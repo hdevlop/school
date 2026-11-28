@@ -1,5 +1,5 @@
 import type {
-  HomeworkAttachment, HomeworkCompletionEntry, HomeworkMissedRecord, HomeworkRosterEntry, HomeworkRow,
+  HomeworkAttachment, HomeworkCompletionEntry, HomeworkMissedRecord, HomeworkReport, HomeworkRosterEntry, HomeworkRow,
 } from '@sms/contracts';
 import { api, fileRequest, formApi } from './http';
 
@@ -79,6 +79,12 @@ export const saveHomeworkCompletionsApi = async (id: string, entries: HomeworkCo
 /** The selected year's missed homework the reader may see; `studentId` narrows to one pupil. */
 export const getMissedHomeworkApi = async (studentId?: string): Promise<{ data: HomeworkMissedRecord[] }> => {
   const res = await api.get('/homework/missed', { params: studentId ? { studentId } : {} });
+  return res.data;
+};
+
+/** Each section's follow-up over a period, both days included; a class or a section narrows it. Staff only. */
+export const getHomeworkReportApi = async (query: { from: string; to: string; classId?: string; sectionId?: string }): Promise<{ data: HomeworkReport }> => {
+  const res = await api.get('/homework/report', { params: query });
   return res.data;
 };
 

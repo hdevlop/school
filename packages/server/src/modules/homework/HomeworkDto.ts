@@ -50,6 +50,13 @@ export const saveHomeworkCompletionsDto = z.object({
   })).max(HOMEWORK_COMPLETION_BATCH_MAX),
 });
 export const homeworkMissedQuery = z.object({ studentId: z.string().min(1).optional() });
+/** The class report's period, both days included, and a class or one of its sections; neither is every section. */
+export const homeworkReportQuery = z.object({
+  from: isoDate,
+  to: isoDate,
+  classId: z.string().min(1).optional(),
+  sectionId: z.string().min(1).optional(),
+}).refine((query) => query.to >= query.from, { message: 'homework.errors.reportPeriod', path: ['to'] });
 
 export type CreateHomeworkDto = z.infer<typeof createHomeworkDto>;
 export type UpdateHomeworkDto = z.infer<typeof updateHomeworkDto>;
@@ -57,3 +64,4 @@ export type HomeworkPartsQuery = z.infer<typeof homeworkPartsQuery>;
 export type AcknowledgeHomeworkDto =z.infer<typeof acknowledgeHomeworkDto>;
 export type SaveHomeworkCompletionsDto = z.infer<typeof saveHomeworkCompletionsDto>;
 export type HomeworkMissedQuery = z.infer<typeof homeworkMissedQuery>;
+export type HomeworkReportQuery = z.infer<typeof homeworkReportQuery>;

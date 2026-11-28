@@ -18,11 +18,12 @@ import { normalizeSearch } from '@/components/HeaderSearchButton';
 import { useSchoolToday } from '@/hooks/useSchoolFormat';
 import { useDialog } from '@/shared/useDialog';
 import { hasFailedToLoad, isAuthorizationError, isCountUnknown } from '@/services/apiError';
-import { useViewingYearKey } from '@/features/AcademicYears/hooks/useViewingAcademicYear';
+import { useViewingYearCalendar, useViewingYearKey } from '@/features/AcademicYears/hooks/useViewingAcademicYear';
 import { useClassSectionTableScope } from '@/features/Classes/hooks/useClassSectionTableScope';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useHomework, useMissedHomework, type HomeworkSave } from '../hooks/useHomework';
 import { missedByStudent } from '../config/homeworkCompletion';
+import { inPeriod, reportPeriod, scopeLabel } from '../config/homeworkReport';
 import { useHomeworkTableColumns } from '../hooks/useHomeworkTableColumns';
 import HomeworkCard, { homeworkPlacementLabel } from './HomeworkCard';
 import HomeworkCompletionSheet from './HomeworkCompletionSheet';
@@ -80,7 +81,15 @@ function HomeworkTable() {
 
   const { homework, saveHomework, deleteHomework, error, isHomeworkLoading, isSaving, isDeleting } = useHomework({ enabled: !showMissed });
   const { records, isLoading: isMissedLoading, error: missedError } = useMissedHomework({ enabled: showMissed });
-  const missedRows = useMemo(() => missedByStudent(records, today).filter(matches), [records, today, matches]);
+  // The follow-up's period: empty bounds are the whole viewed year. The table and its printed report share it.
+  const [periodChoice, setPeriodChoice] = useState({ yearKey, from: '', to: '' });
+  const periodFrom = periodChoice.yearKey === yearKey ? periodChoice.from : '';
+  const periodTo = periodChoice.yearKey === yearKey ? periodChoice.to : '';
+  const period = useMemo(() => ({ from: periodFrom, to: periodTo }), [periodFrom, periodTo]);
+  const yearCalendar = useViewingYearCalendar();
+  const missedRows = useMemo(() => missedByStudent((records ?? []).filter((record) => inPeriod(record.date, period)), today).filter(matches),
+    [records, today, matches, period]);
+  const printPlace = { classId: scope.classId, sectionId: scope.sectionId, label: scopeLabel(scope.filters, scope.classId, scope.sectionId) };
   const subjects = useMemo(() => {
     const names = new Map<string, string>();
     for (const row of homework ?? []) {
@@ -234,7 +243,10 @@ function HomeworkTable() {
         <HomeworkFollowUpTable
           rows={missedRows}
           filters={scope.filters}
-          hasSelection={scope.hasSelection}
+          hasSelection={scope.hasSelection || Boolean(period.from || period.to)}
+          period={period}
+          onPeriodChange={(range) => setPeriodChoice({ yearKey, from: range?.from ?? '', to: range?.to ?? '' })}
+          print={{ place: printPlace, period: reportPeriod(period, yearCalendar) }}
           isPhone={isPhone}
           isLoading={isMissedLoading}
           error={hasFailedToLoad(missedError, records) ? missedError : null}

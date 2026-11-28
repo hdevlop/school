@@ -1,21 +1,21 @@
 "use client"
 
 import React, { useMemo } from 'react';
-import { Eye, ShieldAlert } from 'lucide-react';
-import { NAvatar, NBadge, NButton, NEmptyState, NErrorState, NForbiddenState } from 'najm-kit';
+import { Eye, ShieldAlert, X } from 'lucide-react';
+import { DateRangeInput, NAvatar, NBadge, NButton, NEmptyState, NErrorState, NForbiddenState, type NTableProps } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { useDialog } from '@/shared/useDialog';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { isAuthorizationError } from '@/services/apiError';
-import type { useClassSectionTableScope } from '@/features/Classes/hooks/useClassSectionTableScope';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import DisciplineForm from '@/features/Discipline/components/DisciplineForm';
 import { useDiscipline } from '@/features/Discipline/hooks/useDiscipline';
 import { missedThisMonth, personInitials, type MissedByStudent } from '../config/homeworkCompletion';
 import MissedHomeworkCard from './MissedHomeworkCard';
 import MissedHomeworkList from './MissedHomeworkList';
+import HomeworkReportPrint from './HomeworkReportPrint';
 import styles from './HomeworkMobile.module.css';
 
 type Cell = { row: { original: MissedByStudent } };
@@ -31,9 +31,14 @@ const Count = ({ value, tone }: { value: number; tone: string }) => (
  * this month is marked "to report", and a person may open a discipline
  * incident from here; the page never writes one itself.
  */
-export default function HomeworkFollowUpTable({ rows, filters, hasSelection, isPhone, isLoading, error, today }: {
+export default function HomeworkFollowUpTable({ rows, filters, hasSelection, isPhone, isLoading, error, today, period, onPeriodChange, print }: {
   rows: MissedByStudent[];
-  filters: ReturnType<typeof useClassSectionTableScope>['filters'];
+  filters: NonNullable<NTableProps['filters']>;
+  /** The days the rows are counted over; empty bounds are the whole year. */
+  period: { from: string; to: string };
+  onPeriodChange: (range: { from: string; to: string } | undefined) => void;
+  /** The class report the toolbar's print menu prints: the table's place and period. */
+  print: React.ComponentProps<typeof HomeworkReportPrint>;
   hasSelection: boolean;
   isPhone: boolean;
   isLoading: boolean;
@@ -159,11 +164,35 @@ export default function HomeworkFollowUpTable({ rows, filters, hasSelection, isP
     <NTable
       exportTitle={t('homeworkFollowUp.title')}
       responsiveSkeleton
-      className={`min-h-0 flex-1 ${styles.table}`}
+      className={`min-h-0 flex-1 ${styles.table} ${styles.followUp}`}
       data={rows}
       getRowId={(row: MissedByStudent) => row.student.id}
       columns={columns}
       filters={isPhone ? undefined : filters}
+      // najm-kit's range picker right after Classe and Section; the print menu, which
+      // prints the same period, stays beside the settings.
+      renderToolbar={() => (
+        <>
+          <div className="me-auto hidden w-64 min-w-0 items-center gap-1 md:flex">
+            <DateRangeInput
+              value={period.from && period.to ? period : undefined}
+              onChange={({ from, to }) => { if (typeof from === 'string' && typeof to === 'string') onPeriodChange({ from, to }); }}
+              ariaLabel={t('homeworkReport.periodFilter')}
+              placeholder={t('homeworkReport.periodFilter')}
+              className="min-w-0 flex-1"
+            />
+            {(period.from || period.to) && (
+              <NButton type="button" variant="outline" size="icon" className="size-10" onClick={() => onPeriodChange(undefined)}
+                aria-label={t('homeworkReport.clearPeriod')} title={t('homeworkReport.clearPeriod')}>
+                <X className="size-4" aria-hidden />
+              </NButton>
+            )}
+          </div>
+          <div className="hidden md:flex">
+            <HomeworkReportPrint {...print} />
+          </div>
+        </>
+      )}
       onRowClick={handleView}
       menuButton
       menu={{

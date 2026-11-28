@@ -5,5 +5,6 @@ export { HomeworkValidator } from './HomeworkValidator';
 export { HomeworkAttachmentService } from './HomeworkAttachmentService';
 export { HomeworkAttachmentRepository } from './HomeworkAttachmentRepository';
 export { HomeworkCompletionRepository } from './HomeworkCompletionRepository';
+export { HomeworkReportRepository } from './HomeworkReportRepository';
 export { HomeworkCleanupService } from './HomeworkCleanupService';
 export * from './HomeworkGuards';

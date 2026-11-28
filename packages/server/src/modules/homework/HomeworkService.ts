@@ -3,7 +3,9 @@ import { AcademicSourceService } from '../academicSources/AcademicSourceService'
 import type { HomeworkCompletionEntry } from '@sms/contracts';
 import { HomeworkAttachmentService } from './HomeworkAttachmentService';
 import { HomeworkCompletionRepository } from './HomeworkCompletionRepository';
-import type { CreateHomeworkDto, HomeworkPartsQuery, UpdateHomeworkDto } from './HomeworkDto';
+import type { CreateHomeworkDto, HomeworkPartsQuery, HomeworkReportQuery, UpdateHomeworkDto } from './HomeworkDto';
+import { HomeworkReportRepository } from './HomeworkReportRepository';
+import { buildHomeworkReport } from './homeworkReport';
 import { HomeworkRepository, type HomeworkListFilters, type HomeworkReader } from './HomeworkRepository';
 import { HomeworkValidator, type HomeworkActor } from './HomeworkValidator';
 
@@ -19,6 +21,7 @@ export class HomeworkService {
     private sources: AcademicSourceService,
     private attachments: HomeworkAttachmentService,
     private completions: HomeworkCompletionRepository,
+    private reports: HomeworkReportRepository,
   ) {}
 
   // A parent reads which of their children each homework is for, with each
@@ -175,6 +178,16 @@ export class HomeworkService {
   /** The missed homework the reader may see: a family its own child's, staff that of their classes. */
   async missed(filters: { studentId?: string }) {
     return this.completions.missed(filters);
+  }
+
+  /**
+   * Each section's homework follow-up over a period, for every teacher the
+   * reader may see. Staff only: a family reads its own child's, never the class's.
+   */
+  async report(query: HomeworkReportQuery, actor: HomeworkActor) {
+    this.validator.ensureMayReadRoster(actor);
+    const [subjects, pupils] = await Promise.all([this.reports.subjects(query), this.reports.pupils(query)]);
+    return buildHomeworkReport({ from: query.from, to: query.to }, subjects, pupils);
   }
 
   async clearForSeedReset() {

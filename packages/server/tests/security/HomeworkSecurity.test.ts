@@ -48,6 +48,8 @@ describe('homework routes', () => {
       readAttachment: 'read:homework', acknowledge: 'read:homework', parts: 'read:homework',
       // The follow-up: a family reaches only its own child's records (ownership), never the class list (validator).
       missed: 'read:homework', roster: 'read:homework',
+      // The class report: staff ownership of each homework (a teacher their own), and families refused (validator).
+      report: 'read:homework',
       create: 'create:homework',
       update: 'update:homework', addAttachments: 'update:homework', removeAttachment: 'update:homework',
       saveCompletions: 'update:homework',

@@ -7,8 +7,8 @@ import { HomeworkService } from './HomeworkService';
 import type { HomeworkActor } from './HomeworkValidator';
 import {
   acknowledgeHomeworkDto, createHomeworkDto, homeworkAttachmentParams, homeworkIdParam, homeworkMissedQuery, homeworkPartsQuery,
-  homeworkSectionParam, homeworkStudentParam, homeworkUploadDto, saveHomeworkCompletionsDto, updateHomeworkDto,
-  type AcknowledgeHomeworkDto, type CreateHomeworkDto, type HomeworkMissedQuery, type HomeworkPartsQuery,
+  homeworkReportQuery, homeworkSectionParam, homeworkStudentParam, homeworkUploadDto, saveHomeworkCompletionsDto, updateHomeworkDto,
+  type AcknowledgeHomeworkDto, type CreateHomeworkDto, type HomeworkMissedQuery, type HomeworkPartsQuery, type HomeworkReportQuery,
   type SaveHomeworkCompletionsDto, type UpdateHomeworkDto,
 } from './HomeworkDto';
 
@@ -81,6 +81,18 @@ export class HomeworkController {
   @ResMsg('homework.success.retrieved')
   missed(@Query() query: HomeworkMissedQuery) {
     return this.service.missed(query);
+  }
+
+  // The class report: each section's follow-up over a period, by teacher and
+  // by pupil. Read through each homework's staff ownership: a teacher gets
+  // their own subjects, school-wide staff every teacher's; families none.
+  @Get('/report')
+  @Can('read:homework')
+  @Validate({ query: homeworkReportQuery })
+  @McpTool({ description: "Report the selected year's homework follow-up (suivi des devoirs · تتبع الواجبات) by section over a period (from, to): for each teacher and subject the homework given and followed up, and for each pupil how many were done, incomplete or not done. classId or sectionId narrows it.", readOnly: true })
+  @ResMsg('homework.success.retrieved')
+  report(@Query() query: HomeworkReportQuery, @User() actor: HomeworkActor) {
+    return this.service.report(query, actor);
   }
 
   @Get('/:id/completions')

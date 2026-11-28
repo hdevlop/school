@@ -119,6 +119,60 @@ export interface HomeworkMissedRecord {
   section: { id: string; name: string } | null;
 }
 
+/**
+ * Recorded follow-ups over a period. `checked` is how many were recorded;
+ * a homework never checked for a pupil is in none of these counts.
+ */
+export interface HomeworkReportCounts {
+  checked: number;
+  done: number;
+  incomplete: number;
+  notDone: number;
+}
+
+/** What one teacher gave a section in one subject over the report's period. */
+export interface HomeworkReportSubject {
+  subject: { id: string; name: string };
+  teacher: { id: string; name: string } | null;
+  /** Homework given to the section, and how many of them have a follow-up recorded for any of its pupils. */
+  given: number;
+  followedUp: number;
+  counts: HomeworkReportCounts;
+}
+
+/** One pupil the section's homework was given to over the period. */
+export interface HomeworkReportPupil {
+  id: string;
+  name: string;
+  counts: HomeworkReportCounts;
+  /** By subject id. A subject absent here gave the pupil no homework in the period. */
+  bySubject: Record<string, HomeworkReportCounts>;
+}
+
+/** One section of the report: its teachers' homework and its pupils' follow-up. */
+export interface HomeworkReportSection {
+  section: { id: string; name: string };
+  class: { id: string; name: string };
+  given: number;
+  followedUp: number;
+  counts: HomeworkReportCounts;
+  /** By subject, then teacher. */
+  subjects: HomeworkReportSubject[];
+  /** As Massar lists them, then by name. */
+  pupils: HomeworkReportPupil[];
+}
+
+/**
+ * The homework follow-up of each section over a period, for every teacher
+ * the reader may see: a teacher their own, school-wide staff everyone's.
+ * Sections come in class order, then by name.
+ */
+export interface HomeworkReport {
+  from: string;
+  to: string;
+  sections: HomeworkReportSection[];
+}
+
 export interface HomeworkRow {
   id: string;
   academicYearId: string | null;

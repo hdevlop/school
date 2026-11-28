@@ -236,3 +236,18 @@
     background: var(--homework-card);
   }
 }
+
+/*
+ * The follow-up's period sits right after Classe and Section, not across the row from them:
+ * the filters stop stretching, and the header slot (SchoolTable's phone-only actions, empty on
+ * a wider screen) is left out, so the period's own end margin pushes print and settings right.
+ */
+@media (width >= 768px) {
+  .followUp :global([data-ntable-desktop-filters]) {
+    flex: 0 1 auto;
+  }
+
+  .followUp :global([data-ntable-header]) > :global(.ml-auto) {
+    display: none;
+  }
+}
