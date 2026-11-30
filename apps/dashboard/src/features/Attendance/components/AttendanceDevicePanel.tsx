@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Fingerprint, RotateCcw, Search, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Fingerprint, RotateCcw, Search, Sparkles, X } from 'lucide-react';
 import { ComboboxInput, NBadge, NButton, NEmptyState, NErrorState, NSkeleton } from 'najm-kit';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
@@ -12,6 +12,12 @@ import type { AttendanceDevice } from '@/services/attendanceDeviceApi';
 import { nameTokens, suggestDeviceMatches } from '../config/deviceMatches';
 
 const NOT_LINKED = '';
+type Show = 'all' | 'unlinked' | 'linked';
+const SHOW_LABELS: Record<Show, string> = {
+  all: 'attendanceDevices.people.showAll',
+  unlinked: 'attendanceDevices.people.showUnlinked',
+  linked: 'attendanceDevices.people.showLinked',
+};
 
 /** Where a request to send a day's scans again stands, as a catalog key. */
 function resendKey(device: AttendanceDevice) {
@@ -37,7 +43,9 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
   // zone: its date is formatted as a calendar day and its time kept as is.
   const scanTime = (punchedAt: string) => `${displayDateOnly(punchedAt.slice(0, 10))} ${punchedAt.slice(11, 16)}`;
   const { devices, waiting, people, isLoading, error } = useAttendanceDevices();
-  const { staff } = useStaff();
+  // The register's own list: everyone employed today, teachers included. The
+  // general staff list leaves teachers out, who have a screen of their own.
+  const { staff } = useStaff({ attendanceRoster: true });
   const link = useLinkDeviceUser();
   const linkMany = useLinkDeviceUsers();
   const resend = useRequestDeviceResend();
@@ -45,23 +53,38 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
   // Device ID → suggested staff ID, shown until saved, dismissed or replaced.
   const [suggestions, setSuggestions] = useState<Map<string, string>>(new Map());
   const [search, setSearch] = useState('');
+  const [show, setShow] = useState<Show>('all');
 
-  const activeStaff = useMemo(() => (staff ?? [])
-    .filter((person: any) => person.status !== 'inactive' && person.status !== 'terminated'), [staff]);
-  const staffItems = useMemo(() => [
-    { value: NOT_LINKED, label: t('attendanceDevices.people.notLinked') },
-    ...activeStaff.map((person: any) => ({ value: person.id, label: person.name })),
-  ], [activeStaff, t]);
+  const activeStaff = useMemo(() => [...(staff ?? [])]
+    .filter((person: any) => person.status !== 'inactive' && person.status !== 'terminated')
+    .sort((a: any, b: any) => String(a.name ?? '').localeCompare(String(b.name ?? ''))), [staff]);
+  // The role beside each name tells a teacher from a namesake on the staff.
+  const staffItems = useMemo(() => {
+    const roleLabel = (role?: string | null) => {
+      if (!role) return '';
+      const key = `staff.roles.${role}`;
+      return t(key) === key ? role : t(key);
+    };
+    return [
+      { value: NOT_LINKED, label: t('attendanceDevices.people.notLinked') },
+      ...activeStaff.map((person: any) => ({
+        value: person.id,
+        label: [person.name, roleLabel(person.role)].filter(Boolean).join(' · '),
+      })),
+    ];
+  }, [activeStaff, t]);
 
   // Matches the device ID, the name on the device or the linked staff member.
   const visiblePeople = useMemo(() => {
     const words = nameTokens(search);
-    if (!words.length) return people;
     return people.filter((person) => {
+      if (show === 'linked' && !person.staffId) return false;
+      if (show === 'unlinked' && person.staffId) return false;
+      if (!words.length) return true;
       const haystack = nameTokens(`${person.deviceUserId} ${person.deviceName ?? ''} ${person.staffName ?? ''}`).join(' ');
       return words.every((word) => haystack.includes(word));
     });
-  }, [people, search]);
+  }, [people, search, show]);
 
   const suggest = () => {
     const found = suggestDeviceMatches(people, activeStaff);
@@ -84,19 +107,20 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
   if (isLoading) {
     return (
       <div className="flex flex-col gap-2">
-        <NSkeleton className="h-14 w-full" />
-        <NSkeleton className="h-40 w-full" />
+        <NSkeleton className="h-16 w-full" />
+        <NSkeleton className="h-64 w-full" />
       </div>
     );
   }
 
   const unlinked = people.filter((person) => !person.staffId).length;
+  const linked = people.length - unlinked;
 
   return (
-    <div className="flex max-h-[70dvh] min-h-0 flex-col gap-3">
-      <section className="flex shrink-0 flex-col gap-1.5">
+    <div className="flex h-[75dvh] min-h-0 flex-col gap-3">
+      <section className="flex shrink-0 flex-col gap-2">
         {devices.length === 0 && waiting.length === 0 && (
-          <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+          <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
             {t('attendanceDevices.devices.noneConfigured')}
           </p>
         )}
@@ -104,38 +128,40 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
           const resendState = resendKey(device);
           const refused = device.resendResult !== null && device.resendResult < 0;
           return (
-            <div key={device.id} className="flex flex-col gap-1.5 rounded-md border px-3 py-2">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <Fingerprint className="h-4 w-4 text-muted-foreground" aria-hidden />
-                <span className="font-mono text-sm">{device.serialNumber}</span>
-                <NBadge color={device.online ? 'success' : 'neutral'} label={t(device.online ? 'attendanceDevices.devices.online' : 'attendanceDevices.devices.offline')} />
-                <span className="ms-auto text-xs text-muted-foreground">
+            <div key={device.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-muted/30 px-4 py-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background">
+                <Fingerprint className="h-5 w-5 text-primary" aria-hidden />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-semibold">{device.serialNumber}</span>
+                  <NBadge color={device.online ? 'success' : 'neutral'} label={t(device.online ? 'attendanceDevices.devices.online' : 'attendanceDevices.devices.offline')} />
+                </div>
+                <div className="text-xs text-muted-foreground">
                   {device.lastPunchAt
                     ? t('attendanceDevices.devices.lastScan', { time: scanTime(device.lastPunchAt) })
                     : t('attendanceDevices.devices.noScanYet')}
                   {device.lastSeenAt && <> · {t('attendanceDevices.devices.lastContact', { time: displayDateTime(device.lastSeenAt) })}</>}
-                </span>
-              </div>
-              {(canEdit || resendState) && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`min-w-0 flex-1 text-xs ${refused ? 'text-destructive' : 'text-muted-foreground'}`}>
+                </div>
+                {(canEdit || resendState) && (
+                  <div className={`text-xs ${refused ? 'text-destructive' : 'text-muted-foreground'}`}>
                     {resendState
                       ? t(resendState, { date: displayDateOnly(device.resendDate!), code: device.resendResult })
                       : t('attendanceDevices.devices.resendHelp')}
-                  </span>
-                  {canEdit && (
-                    <NButton type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={resend.isPending}
-                      onClick={() => resend.mutate(device.id)} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>
-                      {t('attendanceDevices.devices.resend')}
-                    </NButton>
-                  )}
-                </div>
+                  </div>
+                )}
+              </div>
+              {canEdit && (
+                <NButton type="button" size="sm" variant="outline" disabled={resend.isPending}
+                  onClick={() => resend.mutate(device.id)} leftIcon={<RotateCcw className="h-4 w-4" />}>
+                  {t('attendanceDevices.devices.resend')}
+                </NButton>
               )}
             </div>
           );
         })}
         {waiting.map((serial) => (
-          <div key={serial} className="flex items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm">
+          <div key={serial} className="flex items-center gap-2 rounded-lg border border-dashed px-4 py-3 text-sm">
             <Fingerprint className="h-4 w-4 text-muted-foreground" aria-hidden />
             <span className="font-mono">{serial}</span>
             <span className="text-muted-foreground">{t('attendanceDevices.devices.waiting')}</span>
@@ -146,29 +172,56 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
       <section className="flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold">{t('attendanceDevices.people.title')}</h3>
-          {unlinked > 0 && <span className="text-xs text-amber-700">{t('attendanceDevices.people.unlinkedCount', { count: unlinked })}</span>}
-          {canEdit && unlinked > 0 && (
-            <NButton type="button" size="sm" variant="outline" className="ms-auto h-7 px-2 text-xs" disabled={busy} onClick={suggest}
-              leftIcon={<Sparkles className="h-3.5 w-3.5" />}>
-              {t('attendanceDevices.people.suggest')}
-            </NButton>
-          )}
+          <NBadge color="success" label={t('attendanceDevices.people.linkedCount', { count: linked })} />
+          {unlinked > 0 && <NBadge color="warning" label={t('attendanceDevices.people.unlinkedCount', { count: unlinked })} />}
+          <details className="text-xs text-muted-foreground [&[open]]:basis-full">
+            <summary className="cursor-pointer select-none">{t('attendanceDevices.people.howItWorks')}</summary>
+            <p className="mt-1 max-w-3xl">{t('attendanceDevices.people.help')}</p>
+          </details>
         </div>
-        <details className="text-xs text-muted-foreground">
-          <summary className="cursor-pointer select-none">{t('attendanceDevices.people.howItWorks')}</summary>
-          <p className="mt-1">{t('attendanceDevices.people.help')}</p>
-        </details>
+
+        {people.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative min-w-48 flex-1">
+              <Search className="pointer-events-none absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t('attendanceDevices.people.search')}
+                aria-label={t('attendanceDevices.people.search')}
+                className="h-9 w-full rounded-md border bg-background ps-8 pe-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </label>
+            <div className="flex rounded-md border p-0.5" role="group" aria-label={t('attendanceDevices.people.show')}>
+              {(Object.keys(SHOW_LABELS) as Show[]).map((value) => (
+                <button key={value} type="button" aria-pressed={show === value} onClick={() => setShow(value)}
+                  className={`rounded px-2.5 py-1 text-xs font-medium ${show === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>
+                  {t(SHOW_LABELS[value])}
+                </button>
+              ))}
+            </div>
+            {canEdit && unlinked > 0 && (
+              <NButton type="button" size="sm" variant="outline" disabled={busy} onClick={suggest} leftIcon={<Sparkles className="h-4 w-4" />}>
+                {t('attendanceDevices.people.suggest')}
+              </NButton>
+            )}
+          </div>
+        )}
+
         {suggestions.size > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
+            <Sparkles className="h-4 w-4 text-primary" aria-hidden />
             <span className="min-w-0 flex-1">{t('attendanceDevices.people.suggestionsFound', { count: suggestions.size })}</span>
-            <NButton type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={busy} onClick={() => setSuggestions(new Map())}>
+            <NButton type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setSuggestions(new Map())}>
               {t('attendanceDevices.people.clearSuggestions')}
             </NButton>
-            <NButton type="button" size="sm" className="h-7 px-2 text-xs" disabled={busy} loading={linkMany.isPending} onClick={saveSuggestions}>
+            <NButton type="button" size="sm" disabled={busy} loading={linkMany.isPending} onClick={saveSuggestions}>
               {t('attendanceDevices.people.saveSuggestions', { count: suggestions.size })}
             </NButton>
           </div>
         )}
+
         {people.length === 0
           ? (
             <NEmptyState
@@ -179,70 +232,72 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
             />
           )
           : (
-            <>
-              <label className="relative block">
-                <Search className="pointer-events-none absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t('attendanceDevices.people.search')}
-                  aria-label={t('attendanceDevices.people.search')}
-                  className="h-8 w-full rounded-md border bg-background ps-7 pe-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              </label>
-              <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain rounded-md border">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+              <div className="hidden shrink-0 grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_20rem] gap-3 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground md:grid">
+                <span>{t('attendanceDevices.people.columnId')}</span>
+                <span>{t('attendanceDevices.people.columnName')}</span>
+                <span>{t('attendanceDevices.people.columnScans')}</span>
+                <span>{t('attendanceDevices.people.columnStaff')}</span>
+              </div>
+              <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
                 {visiblePeople.length === 0 && (
-                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">{t('attendanceDevices.people.noMatch')}</p>
+                  <p className="px-3 py-6 text-center text-sm text-muted-foreground">{t('attendanceDevices.people.noMatch')}</p>
                 )}
                 {visiblePeople.map((person) => {
                   const suggested = suggestions.get(person.deviceUserId);
                   const rule = person.staffId
                     ? t(person.staffCompensationMode === 'hourly' ? 'attendanceDevices.people.ruleVacataire' : 'attendanceDevices.people.rulePermanent')
                     : null;
-                  const scans = person.lastPunchAt
-                    ? t('attendanceDevices.people.scans', { count: person.punchCount, time: scanTime(person.lastPunchAt) })
-                    : t('attendanceDevices.people.noScans');
                   return (
-                    <div key={person.deviceUserId} className={`flex items-center gap-2 px-2 py-1.5 ${suggested ? 'bg-primary/5' : ''}`}>
-                      <span className="w-9 shrink-0 font-mono text-xs text-muted-foreground">#{person.deviceUserId}</span>
-                      <div className="min-w-0 flex-1" title={[person.deviceName, rule, scans].filter(Boolean).join(' · ')}>
-                        <div className="truncate text-sm leading-tight">
-                          {person.deviceName || <span className="text-muted-foreground">{t('attendanceDevices.people.noDeviceName')}</span>}
+                    <div key={person.deviceUserId}
+                      className={`grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-3 py-2 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_20rem] ${suggested ? 'bg-primary/5' : ''}`}>
+                      <span className="font-mono text-xs text-muted-foreground">#{person.deviceUserId}</span>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium" title={person.deviceName ?? undefined}>
+                          {person.deviceName || <span className="font-normal text-muted-foreground">{t('attendanceDevices.people.noDeviceName')}</span>}
                         </div>
-                        <div className="truncate text-[11px] leading-tight text-muted-foreground">
-                          {rule && <span className="font-medium text-foreground/80">{rule} · </span>}
-                          {suggested ? <span className="text-primary">{t('attendanceDevices.people.suggested')}</span> : scans}
-                        </div>
+                        {suggested
+                          ? <div className="text-[11px] text-primary">{t('attendanceDevices.people.suggested')}</div>
+                          : rule && <div className="text-[11px] text-muted-foreground">{rule}</div>}
                       </div>
-                      <ComboboxInput
-                        ariaLabel={t('attendanceDevices.people.staffFor', { id: person.deviceUserId })}
-                        placeholder={t('attendanceDevices.people.chooseStaff')}
-                        items={staffItems}
-                        value={suggested ?? person.staffId ?? NOT_LINKED}
-                        disabled={!canEdit || busy}
-                        onChange={(value: string) => {
-                          const staffId = value || null;
-                          // Choosing by hand replaces the suggestion and saves at once.
-                          if (suggested) dismiss(person.deviceUserId);
-                          if (staffId === (person.staffId ?? null)) return;
-                          link.mutate({ deviceUserId: person.deviceUserId, staffId });
-                        }}
-                        showIcon={false}
-                        className={`w-40 shrink-0 sm:w-56 ${suggested ? 'rounded-md ring-2 ring-primary/50' : ''}`}
-                      />
-                      {suggested && (
-                        <button type="button" className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          aria-label={t('attendanceDevices.people.dismissSuggestion')} title={t('attendanceDevices.people.dismissSuggestion')}
-                          onClick={() => dismiss(person.deviceUserId)}>
-                          <X className="h-3.5 w-3.5" aria-hidden />
-                        </button>
-                      )}
+                      <div className="col-start-2 truncate text-xs text-muted-foreground md:col-start-auto">
+                        {person.lastPunchAt
+                          ? t('attendanceDevices.people.scans', { count: person.punchCount, time: scanTime(person.lastPunchAt) })
+                          : t('attendanceDevices.people.noScans')}
+                      </div>
+                      <div className="col-start-2 flex min-w-0 items-center gap-1.5 md:col-start-auto">
+                        {person.staffId && !suggested
+                          ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+                          : <span className="w-4 shrink-0" aria-hidden />}
+                        <ComboboxInput
+                          ariaLabel={t('attendanceDevices.people.staffFor', { id: person.deviceUserId })}
+                          placeholder={t('attendanceDevices.people.chooseStaff')}
+                          items={staffItems}
+                          value={suggested ?? person.staffId ?? NOT_LINKED}
+                          disabled={!canEdit || busy}
+                          onChange={(value: string) => {
+                            const staffId = value || null;
+                            // Choosing by hand replaces the suggestion and saves at once.
+                            if (suggested) dismiss(person.deviceUserId);
+                            if (staffId === (person.staffId ?? null)) return;
+                            link.mutate({ deviceUserId: person.deviceUserId, staffId });
+                          }}
+                          showIcon={false}
+                          className={`min-w-0 flex-1 ${suggested ? 'rounded-md ring-2 ring-primary/50' : ''}`}
+                        />
+                        {suggested && (
+                          <button type="button" className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            aria-label={t('attendanceDevices.people.dismissSuggestion')} title={t('attendanceDevices.people.dismissSuggestion')}
+                            onClick={() => dismiss(person.deviceUserId)}>
+                            <X className="h-4 w-4" aria-hidden />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            </>
+            </div>
           )}
       </section>
     </div>

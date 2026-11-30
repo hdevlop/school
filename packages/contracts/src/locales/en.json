@@ -9191,7 +9191,16 @@
       "dismissSuggestion": "Dismiss",
       "howItWorks": "How it works",
       "search": "Search an ID or a name",
-      "noMatch": "No device ID matches this search."
+      "noMatch": "No device ID matches this search.",
+      "linkedCount": "Linked: {{count}}",
+      "show": "Show",
+      "showAll": "All",
+      "showUnlinked": "Not linked",
+      "showLinked": "Linked",
+      "columnId": "ID",
+      "columnName": "Name on the device",
+      "columnScans": "Scans",
+      "columnStaff": "Staff member"
     }
   }
 }

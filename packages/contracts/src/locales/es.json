@@ -8484,7 +8484,16 @@
       "dismissSuggestion": "Descartar",
       "howItWorks": "Cómo funciona",
       "search": "Buscar un identificador o un nombre",
-      "noMatch": "Ningún identificador coincide con esta búsqueda."
+      "noMatch": "Ningún identificador coincide con esta búsqueda.",
+      "linkedCount": "Vinculados: {{count}}",
+      "show": "Mostrar",
+      "showAll": "Todos",
+      "showUnlinked": "Sin vincular",
+      "showLinked": "Vinculados",
+      "columnId": "ID",
+      "columnName": "Nombre en el dispositivo",
+      "columnScans": "Fichajes",
+      "columnStaff": "Miembro del personal"
     }
   }
 }

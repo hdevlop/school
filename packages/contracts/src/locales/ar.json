@@ -8498,7 +8498,16 @@
       "dismissSuggestion": "تجاهل",
       "howItWorks": "كيف يعمل",
       "search": "ابحث عن معرّف أو اسم",
-      "noMatch": "لا يوجد معرّف يطابق هذا البحث."
+      "noMatch": "لا يوجد معرّف يطابق هذا البحث.",
+      "linkedCount": "مرتبطة: {{count}}",
+      "show": "عرض",
+      "showAll": "الكل",
+      "showUnlinked": "غير مرتبطة",
+      "showLinked": "مرتبطة",
+      "columnId": "المعرّف",
+      "columnName": "الاسم على الجهاز",
+      "columnScans": "البصمات",
+      "columnStaff": "الموظف"
     }
   }
 }

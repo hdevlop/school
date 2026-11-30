@@ -8585,7 +8585,16 @@
       "dismissSuggestion": "Ignorer",
       "howItWorks": "Comment ça marche",
       "search": "Rechercher un identifiant ou un nom",
-      "noMatch": "Aucun identifiant ne correspond à cette recherche."
+      "noMatch": "Aucun identifiant ne correspond à cette recherche.",
+      "linkedCount": "Associés : {{count}}",
+      "show": "Afficher",
+      "showAll": "Tous",
+      "showUnlinked": "Non associés",
+      "showLinked": "Associés",
+      "columnId": "ID",
+      "columnName": "Nom sur la pointeuse",
+      "columnScans": "Pointages",
+      "columnStaff": "Membre du personnel"
     }
   }
 }

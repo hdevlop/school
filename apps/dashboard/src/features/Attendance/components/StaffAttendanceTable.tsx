@@ -43,7 +43,7 @@ function StaffAttendanceTable() {
   const openDevices = () => openDialog({
     title: t('attendanceDevices.title'),
     children: <AttendanceDevicePanel canEdit={canEdit} />,
-    width: 'lg',
+    width: '4xl',
     showButtons: false,
   });
   const [search, setSearch] = useState('');
