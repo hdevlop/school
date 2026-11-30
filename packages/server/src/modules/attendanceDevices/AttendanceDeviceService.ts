@@ -105,10 +105,18 @@ export class AttendanceDeviceService {
   async handshake(serialNumber: string | undefined) {
     const serial = this.validator.ensureAllowedDevice(serialNumber);
     await this.devices.touchDevice(serial);
+    return handshakeReply(serial, await this.deviceTimeZoneHours());
+  }
+
+  /**
+   * The offset the device sets its clock with: ATTENDANCE_DEVICE_TIMEZONE when
+   * set, else the school's time zone in whole hours (the device takes no
+   * fraction), else none rather than the server machine's own zone.
+   */
+  private async deviceTimeZoneHours() {
+    if (env.attendance.deviceTimeZoneHours !== null) return env.attendance.deviceTimeZoneHours;
     const settings = await this.settings.getStaffAttendanceDay();
-    // Whole hours: the device takes no fraction (Morocco is +1, or 0 in Ramadan).
-    const hours = settings?.timeZone ? Math.round(utcOffsetMinutes(settings.timeZone, this.now()) / 60) : null;
-    return handshakeReply(serial, hours);
+    return settings?.timeZone ? Math.round(utcOffsetMinutes(settings.timeZone, this.now()) / 60) : null;
   }
 
   /** An upload: scans (ATTLOG) or users (OPERLOG, USERINFO). Returns how many lines it took. */

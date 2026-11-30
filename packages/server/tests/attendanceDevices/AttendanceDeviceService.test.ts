@@ -216,6 +216,16 @@ describe('the opening request', () => {
     const { service } = school({ people: [] });
     expect((await service.handshake(SERIAL)).split('\n')).toContain('TimeZone=0');
   });
+
+  it('sends ATTENDANCE_DEVICE_TIMEZONE instead when it is set', async () => {
+    const { service } = school({ people: [] });
+    process.env.ATTENDANCE_DEVICE_TIMEZONE = '-5';
+    try {
+      expect((await service.handshake(SERIAL)).split('\n')).toContain('TimeZone=-5');
+    } finally {
+      delete process.env.ATTENDANCE_DEVICE_TIMEZONE;
+    }
+  });
 });
 
 describe('a device clock running ahead', () => {

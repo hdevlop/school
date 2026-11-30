@@ -80,6 +80,7 @@ const SOURCE = {
   FINANCIAL_CRON_SECRET: () => process.env.FINANCIAL_CRON_SECRET,
 
   ATTENDANCE_DEVICE_SERIALS: () => process.env.ATTENDANCE_DEVICE_SERIALS,
+  ATTENDANCE_DEVICE_TIMEZONE: () => process.env.ATTENDANCE_DEVICE_TIMEZONE,
 
   SEED_MODE: () => process.env.SEED_MODE,
   SCHOOL_SEED_LANDING: () => process.env.SCHOOL_SEED_LANDING,
@@ -280,6 +281,23 @@ export const env = {
       const malformed = serials.find((serial) => !/^[A-Za-z0-9_-]{1,64}$/u.test(serial));
       if (malformed) throw new Error(`ATTENDANCE_DEVICE_SERIALS holds a malformed serial number: '${malformed}'`);
       return serials;
+    },
+    /**
+     * ATTENDANCE_DEVICE_TIMEZONE: the hours the school's wall clock is ahead
+     * of UTC (0 for Morocco on GMT, -5 for New York in winter), sent to the
+     * fingerprint terminals, which set their clock from it and the server's
+     * UTC time. Unset derives it from the school's time zone setting, which
+     * relies on the server's time-zone database: that still put Morocco at
+     * +1 after the country moved to GMT, and the device ran an hour ahead.
+     */
+    get deviceTimeZoneHours(): number | null {
+      const value = text('ATTENDANCE_DEVICE_TIMEZONE');
+      if (!value) return null;
+      const hours = Number(value);
+      if (!Number.isInteger(hours) || hours < -12 || hours > 14) {
+        throw new Error(`ATTENDANCE_DEVICE_TIMEZONE must be whole hours from -12 to 14, got '${value}'`);
+      }
+      return hours;
     },
   },
 
