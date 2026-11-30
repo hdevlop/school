@@ -6261,16 +6261,139 @@
       "unmarked": "Not recorded"
     }
   },
+  "classGoals": {
+    "success": {
+      "retrieved": "Class goals retrieved",
+      "saved": "Class goal saved",
+      "deleted": "Class goal removed"
+    },
+    "errors": {
+      "notFound": "Class goal not found",
+      "sectionNotFound": "Section not found",
+      "sectionNotAssigned": "You can set goals only for the sections you teach or follow",
+      "periodOutsideYear": "This month is outside the selected school year",
+      "invalidPeriod": "Choose a month, a semester or the year",
+      "invalidGoal": "The goal is a number of stars between 1 and 9999",
+      "prizeTooLong": "The prize is at most 80 characters"
+    }
+  },
   "behaviorRewards": {
     "certificates": {
       "printOne": "Print certificate",
-      "printSelected": "Print certificates ({{count}} selected)",
+      "printSelected": "Print certificates ({{count}})",
+      "menuLabel": "Certificates",
       "selectToPrint": "Select the students whose certificates you want to print.",
       "first": "1st place",
       "second": "2nd place",
       "third": "3rd place",
       "empty": "None of the selected rewards is a certificate with a place.",
-      "failed": "The certificates could not be printed."
+      "failed": "The certificates could not be printed.",
+      "sheet": {
+        "title": "Certificate of Appreciation",
+        "awardedTo": "Awarded to:",
+        "effort": "In recognition of their effort, seriousness and commitment to their schoolwork.",
+        "recognition": "In appreciation of their effort, seriousness and commitment to their schoolwork.",
+        "first": "We congratulate them on their outstanding results and encourage them to keep up the effort.",
+        "second": "We congratulate them on their progress and encourage them to continue on this path.",
+        "third": "We congratulate them on their progress and encourage them to persevere.",
+        "bravo": "Well done and congratulations!",
+        "year": "School year:",
+        "signature": "Teacher’s signature:",
+        "ministry": "Ministry logo"
+      }
+    },
+    "goals": {
+      "button": "Class goals",
+      "help": "Set your classes’ goals once: they print on the star chart, whoever prints it. Without one, the suggested goal prints.",
+      "empty": "No section to show with the table’s filters.",
+      "pupils": "{{count}} pupils",
+      "byDefault": "By default: {{goal}} ★, no prize (suggested goal)",
+      "set": "Set the goal",
+      "edit": "Edit",
+      "remove": "Remove the goal",
+      "setBy": "Set by {{name}}",
+      "formTitle": "Goal – {{section}}",
+      "save": "Save"
+    },
+    "chart": {
+      "year": "School year",
+      "title": "Star chart",
+      "week": "Wk {{number}}",
+      "pupil": "Pupil",
+      "stars": "Stars",
+      "points": "Points",
+      "legend": "One star = one reward received that week",
+      "cheer": "Well done, everyone. Keep it up!",
+      "empty": "No rewards ({{period}}) with the chosen filters.",
+      "failed": "Could not print the star chart.",
+      "class": "Class",
+      "teacher": "Teacher",
+      "pupils": "Pupils",
+      "printedOn": "Printed on",
+      "period": "Period",
+      "semester1": "1st semester",
+      "semester2": "2nd semester",
+      "wholeYear": "Whole year",
+      "legendMonth": "One star = one reward received that month",
+      "legendCount": "Each number = the rewards received that month",
+      "goalTitle": "Class goal",
+      "goalReached": "Goal reached. Well done, everyone!",
+      "goalReachedPrize": "Goal reached! The class has won: {{prize}}",
+      "goalLeft": "{{count}} more stars to reach the goal!",
+      "goalLeftPrize": "{{count}} more stars to win: {{prize}}",
+      "dialogTitle": "Print for the class",
+      "language": "Sheet language",
+      "sheet": "Sheet",
+      "sheetChart": "Star chart",
+      "sheetStar": "Star of the week",
+      "periodField": "Period",
+      "goal": "Class goal (stars)",
+      "goalPlaceholder": "E.g. 100. Empty: no goal",
+      "goalSuggestion": "Suggested goal: {{goal}} stars ({{pupils}} pupils × {{stars}} a month)",
+      "prize": "Class prize",
+      "prizePlaceholder": "E.g. an outing, a film, a game",
+      "prizeGroup": {
+        "week": "Small goal (1 week)",
+        "month": "Medium goal (1 month)",
+        "semester": "Big goal (semester or year)"
+      },
+      "prizeIdea": {
+        "freePlay": "15 minutes of free play",
+        "music": "Music while we work",
+        "recessGame": "Choose the playtime game",
+        "story": "A story read by the teacher",
+        "freeDrawing": "Free drawing at the end of the day",
+        "film": "Watch an educational film",
+        "boardGames": "Board games session",
+        "outdoor": "A lesson outdoors",
+        "craft": "Drawing or craft workshop",
+        "swapSeats": "Swap seats for a day",
+        "noHomework": "A day with no homework",
+        "party": "A little class party",
+        "outing": "School outing (garden, museum, library)",
+        "talentShow": "Class talent show",
+        "sportsDay": "Sports and games day",
+        "breakfast": "Shared breakfast in class"
+      },
+      "goalInvalid": "The goal is a number of stars from 1 to 9999.",
+      "chartHelp": "One sheet per section, with the table's filters. Pupils with no star are left off.",
+      "starHelp": "One card (half an A4 page) per section, two per sheet to cut apart: the pupil with the most rewards this week. Search for a pupil in the table to choose them.",
+      "sheetGuide": "Teacher’s guide",
+      "guideHelp": "One A4 page summing up the points, the progression ladder, the class goal and good practice. To pin up in the staff room.",
+      "certificatesHelp": "Rewards checked in the table: {{count}}. A certificate prints for each “Certificate” reward that records its place."
+    },
+    "star": {
+      "title": "Star of the week",
+      "kicker": "Star of the week",
+      "week": "Week",
+      "weekRange": "{{from}} to {{to}}",
+      "for": "For:",
+      "count": "Rewards this week: {{count}}",
+      "cheer": "Well done, keep it up!",
+      "signature": "Signature",
+      "empty": "No rewards that week with the chosen filters.",
+      "failed": "Could not print the star of the week.",
+      "weekField": "Week"
     },
     "table": {
       "recordCount": "{{count}} recognition records",
@@ -6315,6 +6438,7 @@
       "rewardType": "Reward type",
       "rewardTypePlaceholder": "Select a reward",
       "points": "Awarded points (0–100)",
+      "pointsByType": "Set by the reward type",
       "rewardNote": "Reward note",
       "rewardNotePlaceholder": "Add optional details about the recognition",
       "certificatePlace": "Certificate place",
@@ -6375,6 +6499,54 @@
       "futureBehaviorDate": "Behavior date cannot be in the future",
       "certificatePlaceRequired": "A certificate reward needs its place (1st, 2nd or 3rd)",
       "subjectNotFound": "Subject not found"
+    },
+    "guide": {
+      "title": "Teacher’s guide",
+      "subtitle": "Rewards and the star chart",
+      "intro": "Every good behaviour earns the pupil a star. The reward type sets the points, the same in every class.",
+      "points": {
+        "title": "1. Points by type",
+        "type": "Type",
+        "points": "Points",
+        "when": "When to use it"
+      },
+      "use": {
+        "verbal_praise": "Everyday good behaviour, said in front of the class",
+        "written_praise": "A note in the home–school notebook for the parents",
+        "merit": "Careful work or a clear effort in one lesson",
+        "badge": "A real effort kept up over several days",
+        "privilege": "A small responsibility or a perk",
+        "prize": "The end of a contest or a project",
+        "certificate": "Rare: pupil of the month or the end of the semester",
+        "other": "Anything that fits no other type"
+      },
+      "ladder": {
+        "title": "2. The progression ladder",
+        "when": "When",
+        "give": "Reward to give",
+        "eachWhen": "Every good behaviour",
+        "eachGive": "Verbal praise (1 star)",
+        "fiveWhen": "Every 5 stars",
+        "fiveGive": "Written praise: a note to the parents",
+        "tenWhen": "Every 10 stars",
+        "tenGive": "A badge",
+        "monthWhen": "Most stars of the month",
+        "monthGive": "A certificate (1st, 2nd or 3rd place)"
+      },
+      "goal": {
+        "title": "3. The class goal",
+        "suggested": "Suggested goal: about {{stars}} stars per pupil per month (25 pupils = 100 stars for a month).",
+        "level": "A goal reached in 3 to 4 weeks motivates; set too high, it discourages."
+      },
+      "tips": {
+        "title": "4. Good practice",
+        "everyone": "Every child counts: look for good behaviour in quiet pupils too.",
+        "precise": "Be specific: “helped Sara finish her exercise” teaches more than “well done”.",
+        "sameDay": "Record it the same day: the date counts for the week and the month.",
+        "neverRemove": "A star is never taken away: a typing mistake is corrected, it is not a punishment.",
+        "regular": "Print regularly: a chart every month, the star of the week every Monday."
+      },
+      "failed": "The teacher’s guide could not be printed."
     }
   },
   "rewardTemplates": {

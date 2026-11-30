@@ -18,7 +18,6 @@ const template = {
   title: 'Outstanding teamwork',
   category: 'teamwork',
   rewardType: 'badge',
-  points: 10,
   description: 'Led the group project.',
   active: true,
 };
@@ -40,9 +39,8 @@ describe('rewardTemplateSchema', () => {
     expect(schema.safeParse({ ...template, title: 'x'.repeat(121) }).success).toBe(false);
   });
 
-  it('bounds points as a recorded reward does', () => {
-    for (const points of [-1, 101, 2.5]) expect(schema.safeParse({ ...template, points }).success).toBe(false);
-    expect(schema.parse({ ...template, points: '25' }).points).toBe(25);
+  it('takes no points: the reward type decides them', () => {
+    expect(schema.parse({ ...template, points: 25 })).not.toHaveProperty('points');
   });
 });
 
@@ -79,7 +77,7 @@ describe('templatesFor', () => {
         ...(entry.rewardType === 'certificate' ? { certificatePlace: 'first' } : {}) };
       expect(rewardSchema.safeParse(filled).success).toBe(true);
     }
-    expect(templateFormValues({ points: 0, description: null })).toEqual({ points: 0, description: '' });
+    expect(templateFormValues({ description: null })).toEqual({ description: '' });
   });
 });
 

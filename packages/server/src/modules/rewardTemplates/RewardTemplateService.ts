@@ -1,10 +1,11 @@
+import { rewardTypePoints } from '@sms/contracts';
 import { Service } from '../../najm';
 import { pickProps } from '../../shared';
 import { createRewardTemplateDto, type CreateRewardTemplateDto, type UpdateRewardTemplateDto } from './RewardTemplateDto';
 import { RewardTemplateRepository } from './RewardTemplateRepository';
 import { RewardTemplateValidator } from './RewardTemplateValidator';
 
-const MUTABLE_FIELDS = ['title', 'category', 'rewardType', 'points', 'description', 'active'] as const;
+const MUTABLE_FIELDS = ['title', 'category', 'rewardType', 'description', 'active'] as const;
 
 @Service()
 export class RewardTemplateService {
@@ -27,7 +28,7 @@ export class RewardTemplateService {
       title: data.title,
       category: data.category,
       rewardType: data.rewardType,
-      points: data.points,
+      points: rewardTypePoints(data.rewardType),
       description: data.description ?? '',
       active: data.active ?? true,
       createdBy: actor.id,
@@ -44,7 +45,10 @@ export class RewardTemplateService {
         id,
       );
     }
-    return this.rewardTemplateRepository.update(id, pickProps(data, MUTABLE_FIELDS));
+    return this.rewardTemplateRepository.update(id, {
+      ...pickProps(data, MUTABLE_FIELDS),
+      points: rewardTypePoints(data.rewardType ?? existing.rewardType),
+    });
   }
 
   /**
@@ -56,6 +60,7 @@ export class RewardTemplateService {
     const rows = templates.map((template) => createRewardTemplateDto.parse(template));
     return this.rewardTemplateRepository.insertMissing(rows.map((row) => ({
       ...row,
+      points: rewardTypePoints(row.rewardType),
       description: row.description ?? '',
       active: row.active ?? true,
       createdBy: null,

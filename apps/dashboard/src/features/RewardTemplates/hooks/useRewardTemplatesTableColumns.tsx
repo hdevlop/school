@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { NBadge } from 'najm-kit';
+import { rewardTypePoints } from '@sms/contracts';
 import { useTranslation } from 'najm-i18n/react';
 import { exportLabel, exportStatus } from '@/shared/tableExport';
 import {
@@ -48,7 +49,9 @@ export const useRewardTemplatesTableColumns = () => {
       cell: ({ getValue }) => <RewardChip type={getValue() as string} />,
     },
     {
-      accessorKey: 'points',
+      // The reward type's points, whatever an older template stored.
+      id: 'points',
+      accessorFn: (row) => rewardTypePoints(row.rewardType),
       size: 90,
       header: t('behaviorRewards.table.points'),
       enableSorting: true,

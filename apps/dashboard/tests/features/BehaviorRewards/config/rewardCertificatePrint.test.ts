@@ -67,5 +67,37 @@ describe('reward certificates', () => {
     expect(html).toContain('brillants résultats');
     expect(html).toContain('continuer sur cette voie');
     expect(html).toContain('l’encourageons à persévérer');
+    // French prints the artwork as drawn: no words written over the medal.
+    expect(html).not.toContain('class="medal"');
+  });
+
+  it('prints in each language, writing over the artwork only the words it draws in French', () => {
+    const print = (language: 'fr' | 'ar' | 'en' | 'es') => buildRewardCertificateDocument(CERTIFICATE_PLACES.map(place => ({
+      id: place, name: 'Sara', arabicName: 'سارة', place, teacherName: 'Mme A',
+    })), { school: { name: 'École' }, academicYear: '2026-2027', assetOrigin: 'https://school.test', language });
+
+    for (const language of ['fr', 'ar', 'en', 'es'] as const) {
+      const html = print(language);
+      expect(html).not.toContain('behaviorRewards.');
+      expect(html).toContain(`<html lang="${language}">`);
+      expect(html.match(/<article class="certificate /g)).toHaveLength(3);
+    }
+
+    const english = print('en');
+    expect(english).toContain('Certificate of Appreciation');
+    expect(english).toContain('Well done and congratulations!');
+    expect(english).not.toContain('certificate-title-ribbon.png');
+    expect(english).not.toContain('certificate-congratulations-ribbon.png');
+    expect(english.match(/class="medal"/g)).toHaveLength(3);
+    for (const place of ['1st place', '2nd place', '3rd place']) expect(english).toContain(place);
+
+    // Arabic keeps the drawn title, which already reads in Arabic, and turns the page right to left.
+    const arabic = print('ar');
+    expect(arabic).toContain('certificate-title-ribbon.png');
+    expect(arabic).not.toContain('certificate-congratulations-ribbon.png');
+    expect(arabic.match(/dir="rtl"/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(arabic).toContain('المرتبة الأولى');
+
+    expect(print('es')).toContain('1.er puesto');
   });
 });

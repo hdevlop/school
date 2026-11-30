@@ -20,7 +20,8 @@ import BehaviorRewardCard from './BehaviorRewardCard';
 import BehaviorRewardsMobileFilters from './BehaviorRewardsMobileFilters';
 import { BehaviorRewardCardSkeleton } from '@/shared/CardSkeletons';
 import BehaviorRewardDetails, { type BehaviorRewardDetail } from './BehaviorRewardDetails';
-import { RewardCertificatesButton } from './RewardCertificatesButton';
+import { ClassGoalsButton } from './ClassGoalsButton';
+import { RewardChartPrint } from './RewardChartPrint';
 import BehaviorRewardForm from './BehaviorRewardForm';
 import { useBehaviorRewards } from '../hooks/useBehaviorRewards';
 import { useBehaviorRewardsTableColumns } from '../hooks/useBehaviorRewardsTableColumns';
@@ -131,6 +132,12 @@ const BehaviorRewardsTable = () => {
       </Link>
     </NButton>
   ) : null;
+  // Setting up (the bank, the class goals) lives in the header; the toolbar keeps one print button.
+  // The header keeps only this page's own setup and fullscreen: the year, alerts, language and theme are reached elsewhere.
+  const goalsButton = can('update:class-goals') && !isFamily
+    ? <ClassGoalsButton classId={scope.classId} sectionId={scope.sectionId} />
+    : null;
+  const setup = bankLink || goalsButton ? <>{goalsButton}{bankLink}</> : null;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
@@ -143,13 +150,13 @@ const BehaviorRewardsTable = () => {
           <div className="flex shrink-0 items-center">
             <HeaderSearchButton search={search} onSearch={setSearch}
               label={t('behaviorRewards.filters.searchLabel')} placeholder={t('behaviorRewards.filters.search')} />
-            <HeaderActionsMenu contentClassName="md:hidden" hasOwnActions={Boolean(bankLink)}>{bankLink}<PageHeaderGlobalActions /></HeaderActionsMenu>
+            <HeaderActionsMenu contentClassName="md:hidden" hasOwnActions={Boolean(setup)}>{setup}<PageHeaderGlobalActions fullscreenOnly /></HeaderActionsMenu>
           </div>
         ) : undefined}
       >
         <NPageHeaderActions>
-          {bankLink}
-          <PageHeaderGlobalActions />
+          {setup}
+          <PageHeaderGlobalActions fullscreenOnly />
         </NPageHeaderActions>
       </NPageHeader>
 
@@ -162,7 +169,9 @@ const BehaviorRewardsTable = () => {
         getRowId={(reward) => reward.id}
         rowSelection={rowSelection}
         onRowSelectionChange={setRowSelection}
-        headerSlot={canPrint ? <RewardCertificatesButton hasRows={tableData.length > 0 && !isBehaviorRewardsLoading} /> : undefined}
+        headerSlot={canPrint ? (
+          <RewardChartPrint classId={scope.classId} sectionId={scope.sectionId} disabled={isBehaviorRewardsLoading} />
+        ) : undefined}
         columns={columns}
         filters={filters}
         inlinePhoneFilters={false}

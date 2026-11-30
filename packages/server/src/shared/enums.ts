@@ -63,6 +63,7 @@ export const alertStatusEnum = createZodEnum('alertStatus');
 export const behaviorRewardCategoryEnum = createZodEnum('behaviorRewardCategory');
 export const behaviorRewardTypeEnum = createZodEnum('behaviorRewardType');
 export const behaviorRewardCertificatePlaceEnum = createZodEnum('behaviorRewardCertificatePlace');
+export const classGoalPrizeIdeaEnum = createZodEnum('classGoalPrizeIdea');
 
 export const disciplineCategoryEnum = createZodEnum('disciplineCategory');
 export const disciplineSeverityEnum = createZodEnum('disciplineSeverity');

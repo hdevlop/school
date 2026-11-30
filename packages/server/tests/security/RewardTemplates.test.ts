@@ -8,7 +8,7 @@ import { createRewardTemplateDto, updateRewardTemplateDto } from '../../src/modu
 import { RewardTemplateValidator } from '../../src/modules/rewardTemplates/RewardTemplateValidator';
 import rolePermissions from '../../src/modules/seed-data/admin/rolePermissions.json';
 import rewardTemplatesData from '../../src/modules/seed-data/school/rewardTemplates.json';
-import { BEHAVIOR_REWARD_CATEGORY_VALUES } from '@sms/contracts';
+import { BEHAVIOR_REWARD_CATEGORY_VALUES, BEHAVIOR_REWARD_TYPE_POINTS, BEHAVIOR_REWARD_TYPE_VALUES } from '@sms/contracts';
 import { withEnglishMessages } from '../support/englishMessages';
 
 const RESOURCE_ACTIONS = ['read', 'create', 'update', 'delete'].map((action) => `${action}:reward-templates`);
@@ -54,10 +54,22 @@ describe('the reward bank', () => {
     for (const name of RESOURCE_ACTIONS) expect(migration).toContain(`'${name}'`);
   });
 
+  it('resets the bank’s stored points to the reward-type scale on deploy, as the contracts declare it', () => {
+    const migration = readFileSync(new URL('../../src/database/migrations/0149_reward_template_type_points.sql', import.meta.url), 'utf8');
+    const journal = readFileSync(new URL('../../src/database/migrations/meta/_journal.json', import.meta.url), 'utf8');
+    expect(journal).toContain('"tag": "0149_reward_template_type_points"');
+    for (const type of BEHAVIOR_REWARD_TYPE_VALUES) {
+      if (type === 'other') continue;
+      const cases = [...migration.matchAll(new RegExp(`WHEN '${type}' THEN ([0-9]+)`, 'g'))].map((match) => Number(match[1]));
+      expect(cases).toEqual([BEHAVIOR_REWARD_TYPE_POINTS[type], BEHAVIOR_REWARD_TYPE_POINTS[type]]);
+    }
+    expect([...migration.matchAll(/ELSE (\d+)/g)].map((match) => Number(match[1]))).toEqual([BEHAVIOR_REWARD_TYPE_POINTS.other, BEHAVIOR_REWARD_TYPE_POINTS.other]);
+  });
+
   it('accepts what a recorded reward accepts', () => {
-    const valid = { title: 'Outstanding teamwork', category: 'teamwork', rewardType: 'badge', points: 10 };
-    expect(createRewardTemplateDto.parse({ ...valid, points: undefined }).points).toBe(0);
-    for (const points of [-1, 101, 2.5]) expect(createRewardTemplateDto.safeParse({ ...valid, points }).success).toBe(false);
+    const valid = { title: 'Outstanding teamwork', category: 'teamwork', rewardType: 'badge' };
+    // Points are the reward type's: any sent are dropped.
+    expect(createRewardTemplateDto.parse({ ...valid, points: 10 })).not.toHaveProperty('points');
     expect(createRewardTemplateDto.safeParse({ ...valid, title: ' ' }).success).toBe(false);
     expect(createRewardTemplateDto.safeParse({ ...valid, category: 'bribery' }).success).toBe(false);
     expect(updateRewardTemplateDto.safeParse({ active: false }).success).toBe(true);

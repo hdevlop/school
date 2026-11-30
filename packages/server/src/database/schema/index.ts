@@ -160,6 +160,7 @@ export {
   behaviorRewardTypeDbEnum,
 } from '../../modules/behaviorRewards/behaviorRewardSchema';
 export { behaviorRewardTemplates } from '../../modules/rewardTemplates/rewardTemplateSchema';
+export { classRewardGoals } from '../../modules/classGoals/classGoalSchema';
 export {
   disciplineIncidents,
   disciplineCategoryEnum,

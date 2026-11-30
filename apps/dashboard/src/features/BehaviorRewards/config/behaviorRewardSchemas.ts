@@ -3,6 +3,9 @@ import {
   BEHAVIOR_REWARD_CATEGORY_VALUES,
   BEHAVIOR_REWARD_CERTIFICATE_PLACE_VALUES,
   BEHAVIOR_REWARD_TYPE_VALUES,
+  CLASS_GOAL_MAX,
+  CLASS_GOAL_PRIZE_MAX,
+  LANGUAGE_VALUES,
 } from '@sms/contracts';
 
 type T = (key: string) => string;
@@ -27,11 +30,8 @@ export const createBehaviorRewardSchema = (t: T) => z.object({
   behaviorTime: z.string().min(1, t('validationMessages.behaviorTimeIsRequired')),
   category: z.enum(BEHAVIOR_REWARD_CATEGORY_VALUES),
   description: z.string().trim().max(2000, t('validationMessages.descriptionIsTooLong')).optional(),
+  // No points field: the reward type decides them (BEHAVIOR_REWARD_TYPE_POINTS).
   rewardType: z.enum(BEHAVIOR_REWARD_TYPE_VALUES),
-  points: z.coerce.number(t('validationMessages.pointsMustBeAnInteger'))
-    .int(t('validationMessages.pointsMustBeAnInteger'))
-    .min(0, t('validationMessages.pointsRange'))
-    .max(100, t('validationMessages.pointsRange')),
   rewardNote: z.string().trim().max(1000, t('validationMessages.rewardNoteIsTooLong')).optional().nullable(),
   // Asked only for a certificate: the place its printed certificate names.
   certificatePlace: z.enum(BEHAVIOR_REWARD_CERTIFICATE_PLACE_VALUES).optional().nullable(),
@@ -44,3 +44,36 @@ export const createBehaviorRewardSchema = (t: T) => z.object({
 });
 
 export type BehaviorRewardFormValues = z.input<ReturnType<typeof createBehaviorRewardSchema>>;
+
+/** What the page's print dialog prints: the star chart, the star of the week, the checked rewards' certificates, the teacher's guide. */
+export const REWARD_PRINT_SHEETS = ['chart', 'star', 'certificates', 'guide'] as const;
+export type RewardPrintSheet = (typeof REWARD_PRINT_SHEETS)[number];
+
+/**
+ * The classroom print dialog. `period` is a chart period key (`month:2026-11`,
+ * `semester:1`, `year`) and `week` a Monday (`2026-11-23`); each is asked only
+ * for its own sheet. `language` is the sheet's, whatever the interface's is.
+ * The class goals are not asked: each section's teacher sets them beforehand.
+ */
+export const createRewardPrintSchema = () => z.object({
+  sheet: z.enum(REWARD_PRINT_SHEETS),
+  language: z.enum(LANGUAGE_VALUES),
+  period: z.string(),
+  week: z.string(),
+});
+
+/**
+ * A section's class goal for one period: the stars it aims for (required) and
+ * its prize, typed or picked from the ideas. The server checks it again.
+ */
+export const createClassGoalSchema = (t: T) => z.object({
+  goal: z.preprocess(
+    (value) => (value === '' || value === null || value === undefined ? undefined : Number(value)),
+    z.number(t('behaviorRewards.chart.goalInvalid')).int(t('behaviorRewards.chart.goalInvalid'))
+      .min(1, t('behaviorRewards.chart.goalInvalid')).max(CLASS_GOAL_MAX, t('behaviorRewards.chart.goalInvalid')),
+  ),
+  prize: z.string().trim().max(CLASS_GOAL_PRIZE_MAX, t('classGoals.errors.prizeTooLong')).optional(),
+});
+
+export type ClassGoalValues = z.output<ReturnType<typeof createClassGoalSchema>>;
+export type RewardPrintValues = z.output<ReturnType<typeof createRewardPrintSchema>>;

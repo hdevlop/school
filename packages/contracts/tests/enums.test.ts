@@ -19,6 +19,12 @@ const PERSISTED_ENUMS: Partial<Record<EnumKey, readonly string[]>> = {
   massarSheetKind: ['components', 'exam'],
   homeworkAttachmentKind: ['image', 'pdf'],
   behaviorRewardCertificatePlace: ['first', 'second', 'third'],
+  // Stored as text in class_reward_goals.prize_idea: a removed idea orphans the goals naming it.
+  classGoalPrizeIdea: [
+    'freePlay', 'music', 'recessGame', 'story', 'freeDrawing',
+    'film', 'boardGames', 'outdoor', 'craft', 'swapSeats', 'noHomework',
+    'party', 'outing', 'talentShow', 'sportsDay', 'breakfast',
+  ],
   homeworkCompletionStatus: ['done', 'incomplete', 'not_done'],
   competencyLevel: ['not_acquired', 'beginning', 'in_progress', 'advanced', 'mastered'],
   visitRequestStatus: ['new', 'contacted', 'scheduled', 'closed'],
@@ -152,8 +158,9 @@ describe('shared enum contract', () => {
   it('covers every enum that backs a database column', () => {
     // A new `pgEnum(...)` without an entry above would ship unpinned, so the
     // count is asserted rather than left to whoever adds the next one: fifty-one
-    // pgEnums plus the yearly enrollment status CHECK constraint.
-    expect(Object.keys(PERSISTED_ENUMS)).toHaveLength(61);
+    // pgEnums plus the yearly enrollment status CHECK constraint, plus the
+    // class-goal prize ideas stored as text.
+    expect(Object.keys(PERSISTED_ENUMS)).toHaveLength(62);
   });
 
   it('gives every enum at least one member', () => {

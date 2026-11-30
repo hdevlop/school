@@ -11,9 +11,9 @@ const behaviorRewardInput = z.object({
   category: behaviorRewardCategoryEnum,
   // Optional: the category and reward already say what happened; a note only adds detail.
   description: z.string().trim().max(2000, 'Description is too long').optional(),
+  // No points: the reward type decides them (BEHAVIOR_REWARD_TYPE_POINTS), and
+  // points sent by an older client are dropped with the other unknown keys.
   rewardType: behaviorRewardTypeEnum,
-  points: z.number().int('Points must be an integer')
-    .min(0, 'validationMessages.pointsRange').max(100, 'validationMessages.pointsRange'),
   rewardNote: z.string().trim().max(1000, 'Reward note is too long').nullable().optional(),
   // Required with a `certificate` reward and dropped with any other; the service decides.
   certificatePlace: behaviorRewardCertificatePlaceEnum.nullable().optional(),
@@ -21,9 +21,7 @@ const behaviorRewardInput = z.object({
   subjectId: z.string().trim().nullable().optional(),
 });
 
-export const createBehaviorRewardDto = behaviorRewardInput.extend({
-  points: behaviorRewardInput.shape.points.default(0),
-});
+export const createBehaviorRewardDto = behaviorRewardInput;
 export const updateBehaviorRewardDto = behaviorRewardInput.partial();
 export const behaviorRewardIdParam = z.object({ id: z.string().min(1) });
 

@@ -12,7 +12,7 @@ import { generateCandidates, nextTemplate, templateFormValues, type RewardTempla
 
 /**
  * A small "generate" button for the description's label row. Each click fills
- * the points and description from the next reward for the chosen category
+ * the description from the next reward for the chosen category
  * and reward type: the school's own bank first, then School's built-in bank
  * in the interface language, so it works on a school whose bank is empty.
  * Clicking again regenerates; both fields stay editable. Nothing is filled
@@ -52,7 +52,6 @@ export function RewardTemplateGenerateButton({ className }: { className?: string
     const template = nextTemplate(matches, lastId, getValues('description'));
     if (!template) return;
     const values = templateFormValues(template);
-    setValue('points', values.points, { shouldDirty: true, shouldValidate: true });
     setValue('description', values.description, { shouldDirty: true, shouldValidate: true });
     setLastId(template.id);
   };

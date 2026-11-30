@@ -1,6 +1,7 @@
 'use client';
 
 import { NBadge } from 'najm-kit';
+import { rewardTypePoints } from '@sms/contracts';
 import {
   CategoryLabel,
   CategoryTile,
@@ -21,7 +22,7 @@ const RewardTemplateCard = ({ data }: { data: any }) => (
       {data.description && <p className="line-clamp-2 text-xs text-muted-foreground">{data.description}</p>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <RewardChip type={data.rewardType} />
-        <PointsMark points={data.points} />
+        <PointsMark points={rewardTypePoints(data.rewardType)} />
       </div>
     </div>
   </div>

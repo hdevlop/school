@@ -4,6 +4,7 @@ import { MassarGradesController } from '../modules/massar/MassarGradesController
 import { AlertController } from '../modules/alerts/AlertController';
 import { AnnouncementController } from '../modules/announcements/AnnouncementController';
 import { BehaviorRewardController } from '../modules/behaviorRewards/BehaviorRewardController';
+import { ClassGoalController } from '../modules/classGoals/ClassGoalController';
 import { ClassController } from '../modules/classes/ClassController';
 import { ClassRoutineController } from '../modules/classRoutines/ClassRoutineController';
 import { DisciplineController } from '../modules/discipline/DisciplineController';
@@ -74,6 +75,7 @@ export const yearScopedModules = {
   alerts: AlertController,
   announcements: AnnouncementController,
   behavior_rewards: BehaviorRewardController,
+  class_goals: ClassGoalController,
   classes: ClassController,
   'class-routines': ClassRoutineController,
   sections: SectionController,

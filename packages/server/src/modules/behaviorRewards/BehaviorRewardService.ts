@@ -1,6 +1,6 @@
 import { Service } from '../../najm';
 import { pickProps } from '../../shared';
-import type { BehaviorRewardCertificatePlace } from '@sms/contracts';
+import { rewardTypePoints, type BehaviorRewardCertificatePlace } from '@sms/contracts';
 import type { CreateBehaviorRewardDto, UpdateBehaviorRewardDto } from './BehaviorRewardDto';
 import { BehaviorRewardRepository } from './BehaviorRewardRepository';
 import { BehaviorRewardValidator, type BehaviorRewardActor } from './BehaviorRewardValidator';
@@ -11,7 +11,6 @@ const MUTABLE_FIELDS = [
   'category',
   'description',
   'rewardType',
-  'points',
   'rewardNote',
 ] as const;
 
@@ -42,7 +41,7 @@ export class BehaviorRewardService {
       category: data.category,
       description: data.description ?? '',
       rewardType: data.rewardType,
-      points: data.points,
+      points: rewardTypePoints(data.rewardType),
       rewardNote: data.rewardNote || null,
       certificatePlace: certificatePlace as BehaviorRewardCertificatePlace | null,
       subjectId,
@@ -59,6 +58,8 @@ export class BehaviorRewardService {
     const updateData: Record<string, unknown> = pickProps(data, MUTABLE_FIELDS);
     if (data.behaviorAt) this.behaviorRewardValidator.ensureBehaviorDate(data.behaviorAt);
     if ('rewardNote' in data) updateData.rewardNote = data.rewardNote || null;
+    // A new type brings its points; the same type keeps what the reward was given.
+    if (data.rewardType !== undefined && data.rewardType !== existing.rewardType) updateData.points = rewardTypePoints(data.rewardType);
     if ('subjectId' in data) updateData.subjectId = await this.behaviorRewardValidator.subjectFor(data.subjectId);
     if (data.rewardType !== undefined || 'certificatePlace' in data) {
       updateData.certificatePlace = this.behaviorRewardValidator.certificatePlaceFor(

@@ -58,8 +58,7 @@ export const nextTemplate = <Template extends RewardTemplate>(
   return matches[(index + 1) % matches.length];
 };
 
-/** The values a template writes into the reward form. */
-export const templateFormValues = (template: Pick<RewardTemplate, 'points' | 'description'>) => ({
-  points: Number(template.points || 0),
+/** The values a template writes into the reward form: its wording (the reward type sets the points). */
+export const templateFormValues = (template: Pick<RewardTemplate, 'description'>) => ({
   description: template.description ?? '',
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { Award, BookOpen, CalendarClock, FileBadge, FileText, Gift, Star, UserRound } from 'lucide-react';
+import { BookOpen, CalendarClock, FileBadge, FileText, Gift, Star, UserRound } from 'lucide-react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { FormInput, NForm, NFormSectionHeader } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
@@ -19,6 +19,7 @@ import {
   buildRewardSubjectOptions,
   NO_REWARD_SUBJECT,
 } from '../config/behaviorRewardOptions';
+import { RewardTypePointsField } from './RewardTypePointsField';
 import { RewardTemplateGenerateButton } from '@/features/RewardTemplates/components/RewardTemplateGenerateButton';
 import { useSubjects } from '@/features/Subjects/hooks/useSubjects';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
@@ -97,7 +98,6 @@ const BehaviorRewardForm = ({ behaviorReward = null }: { behaviorReward?: any })
     category: behaviorReward?.category || 'academic_effort',
     description: behaviorReward?.description || '',
     rewardType: behaviorReward?.rewardType || 'verbal_praise',
-    points: behaviorReward?.points ?? 0,
     certificatePlace: behaviorReward?.certificatePlace ?? null,
     subjectId: behaviorReward?.subject?.id || behaviorReward?.subjectId || NO_REWARD_SUBJECT,
   };
@@ -107,7 +107,6 @@ const BehaviorRewardForm = ({ behaviorReward = null }: { behaviorReward?: any })
     pop({
       ...payload,
       behaviorAt: new Date(`${behaviorDate}T${behaviorTime}`).toISOString(),
-      points: Number(formData.points || 0),
       certificatePlace: payload.rewardType === 'certificate' ? payload.certificatePlace : null,
       subjectId: payload.subjectId && payload.subjectId !== NO_REWARD_SUBJECT ? payload.subjectId : null,
     });
@@ -174,13 +173,7 @@ const BehaviorRewardForm = ({ behaviorReward = null }: { behaviorReward?: any })
             items={buildBehaviorRewardTypeOptions(t)}
             required
           />
-          <FormInput
-            name="points"
-            type="number"
-            icon={Award}
-            formLabel={t('behaviorRewards.form.points')}
-            placeholder="0"
-          />
+          <RewardTypePointsField stored={behaviorReward?.id ? { rewardType: behaviorReward.rewardType, points: behaviorReward.points } : null} />
         </div>
 
         <CertificatePlaceField />

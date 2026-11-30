@@ -1,0 +1,241 @@
+{
+  "chart-frame.png": {
+    "width": 2480,
+    "height": 3508,
+    "safeArea": {
+      "left": 6,
+      "top": 4,
+      "right": 94,
+      "bottom": 96
+    },
+    "mirrorable": false
+  },
+  "chart-title-banner.png": {
+    "width": 2200,
+    "height": 420,
+    "safeArea": {
+      "left": 15,
+      "top": 25,
+      "right": 85,
+      "bottom": 75
+    },
+    "mirrorable": true
+  },
+  "star-sticker.png": {
+    "width": 256,
+    "height": 256,
+    "mirrorable": true
+  },
+  "star-sticker-outline.png": {
+    "width": 256,
+    "height": 256,
+    "mirrorable": true
+  },
+  "goal-jar.png": {
+    "width": 600,
+    "height": 700,
+    "mirrorable": false
+  },
+  "goal-jar-full.png": {
+    "width": 600,
+    "height": 700,
+    "mirrorable": false
+  },
+  "goal-trophy.png": {
+    "width": 400,
+    "height": 400,
+    "mirrorable": true
+  },
+  "mascot-cheer.png": {
+    "width": 700,
+    "height": 700,
+    "mirrorable": true
+  },
+  "star-week-frame.png": {
+    "width": 2480,
+    "height": 3508,
+    "safeArea": {
+      "left": 8,
+      "top": 12,
+      "right": 92,
+      "bottom": 90
+    },
+    "mirrorable": true
+  },
+  "star-week-medal.png": {
+    "width": 1000,
+    "height": 1000,
+    "mirrorable": true
+  },
+  "star-week-plaque.png": {
+    "width": 2000,
+    "height": 600,
+    "safeArea": {
+      "left": 10,
+      "top": 15,
+      "right": 90,
+      "bottom": 85
+    },
+    "mirrorable": true
+  },
+  "confetti-strip.png": {
+    "width": 2480,
+    "height": 300,
+    "mirrorable": false
+  },
+  "badge-academic_effort.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-classwork.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-improvement.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-respect.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": true
+  },
+  "badge-helpfulness.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-leadership.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": true
+  },
+  "badge-teamwork.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-responsibility.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-community_service.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-excellent_attendance.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": false
+  },
+  "badge-other.png": {
+    "width": 512,
+    "height": 512,
+    "mirrorable": true
+  },
+  "chart-background.png": {
+    "width": 2480,
+    "height": 3508,
+    "mirrorable": false,
+    "zones": {
+      "pageFrame": {
+        "left": 0,
+        "top": 0,
+        "right": 100,
+        "bottom": 100
+      },
+      "ministryEmblemSlot": {
+        "left": 4,
+        "top": 2.5,
+        "right": 17,
+        "bottom": 9
+      },
+      "schoolLogoSlot": {
+        "left": 83,
+        "top": 2.5,
+        "right": 96,
+        "bottom": 9
+      },
+      "titleRibbon": {
+        "left": 18,
+        "top": 2.5,
+        "right": 82,
+        "bottom": 8.5
+      },
+      "titleText": {
+        "left": 26,
+        "top": 3.5,
+        "right": 74,
+        "bottom": 7.5
+      },
+      "yearPill": {
+        "left": 33,
+        "top": 9,
+        "right": 67,
+        "bottom": 11.5
+      },
+      "headerBand": {
+        "left": 0,
+        "top": 0,
+        "right": 100,
+        "bottom": 12.5
+      },
+      "contentArea": {
+        "left": 4,
+        "top": 13,
+        "right": 96,
+        "bottom": 86
+      },
+      "footerBand": {
+        "left": 0,
+        "top": 86,
+        "right": 100,
+        "bottom": 98
+      },
+      "footerLeft": {
+        "left": 4,
+        "top": 88,
+        "right": 20,
+        "bottom": 97
+      },
+      "footerMascot": {
+        "left": 24,
+        "top": 87,
+        "right": 40,
+        "bottom": 97
+      },
+      "footerTextSlot": {
+        "left": 42,
+        "top": 88,
+        "right": 80,
+        "bottom": 96
+      },
+      "footerRight": {
+        "left": 82,
+        "top": 88,
+        "right": 96,
+        "bottom": 97
+      }
+    }
+  },
+  "star-sticker-soft.png": {
+    "width": 256,
+    "height": 256,
+    "mirrorable": true
+  },
+  "goal-jar-ribbon.png": {
+    "width": 600,
+    "height": 700,
+    "mirrorable": false
+  },
+  "goal-trophy-star.png": {
+    "width": 400,
+    "height": 400,
+    "mirrorable": false
+  }
+}

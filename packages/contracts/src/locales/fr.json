@@ -3369,16 +3369,139 @@
       "failed": "Impossible d’ajouter la consommation."
     }
   },
+  "classGoals": {
+    "success": {
+      "retrieved": "Objectifs de classe récupérés",
+      "saved": "Objectif de classe enregistré",
+      "deleted": "Objectif de classe retiré"
+    },
+    "errors": {
+      "notFound": "Objectif de classe introuvable",
+      "sectionNotFound": "Section introuvable",
+      "sectionNotAssigned": "Vous ne fixez des objectifs que pour les sections que vous enseignez ou suivez",
+      "periodOutsideYear": "Ce mois est en dehors de l’année scolaire choisie",
+      "invalidPeriod": "Choisissez un mois, un semestre ou l’année",
+      "invalidGoal": "L’objectif est un nombre d’étoiles entre 1 et 9999",
+      "prizeTooLong": "La récompense fait au plus 80 caractères"
+    }
+  },
   "behaviorRewards": {
     "certificates": {
       "printOne": "Imprimer le certificat",
-      "printSelected": "Imprimer les certificats ({{count}} sélectionné(s))",
+      "printSelected": "Imprimer les certificats ({{count}})",
+      "menuLabel": "Certificats",
       "selectToPrint": "Sélectionnez les élèves dont vous voulez imprimer le certificat.",
       "first": "1ère place",
       "second": "2ème place",
       "third": "3ème place",
       "empty": "Aucune des récompenses sélectionnées n’est un certificat avec une place.",
-      "failed": "Impossible d’imprimer les certificats."
+      "failed": "Impossible d’imprimer les certificats.",
+      "sheet": {
+        "title": "Certificat d’appréciation",
+        "awardedTo": "Décerné à l’élève :",
+        "effort": "En récompense de ses efforts, de son sérieux et de son engagement dans son travail scolaire.",
+        "recognition": "En reconnaissance de ses efforts, de son sérieux et de son engagement dans son travail scolaire.",
+        "first": "Nous le félicitons pour ses brillants résultats et l’encourageons à poursuivre ses efforts.",
+        "second": "Nous le félicitons pour ses progrès et l’encourageons à continuer sur cette voie.",
+        "third": "Nous le félicitons pour ses progrès et l’encourageons à persévérer.",
+        "bravo": "Bravo et félicitations !",
+        "year": "Année scolaire :",
+        "signature": "Signature de l’enseignant(e) :",
+        "ministry": "Logo du ministère"
+      }
+    },
+    "goals": {
+      "button": "Objectifs de classe",
+      "help": "Fixez l’objectif de vos classes une fois : il s’imprime sur le tableau des étoiles, quelle que soit la personne qui imprime. Sans objectif fixé, l’objectif conseillé s’imprime.",
+      "empty": "Aucune section à afficher avec les filtres du tableau.",
+      "pupils": "{{count}} élèves",
+      "byDefault": "Par défaut : {{goal}} ★, sans récompense (objectif conseillé)",
+      "set": "Fixer l’objectif",
+      "edit": "Modifier",
+      "remove": "Retirer l’objectif",
+      "setBy": "Fixé par {{name}}",
+      "formTitle": "Objectif – {{section}}",
+      "save": "Enregistrer"
+    },
+    "chart": {
+      "year": "Année scolaire",
+      "title": "Tableau des étoiles",
+      "week": "Sem. {{number}}",
+      "pupil": "Élève",
+      "stars": "Étoiles",
+      "points": "Points",
+      "legend": "Une étoile = une récompense reçue cette semaine",
+      "cheer": "Bravo à tous, continuez vos efforts !",
+      "empty": "Aucune récompense ({{period}}) avec les filtres choisis.",
+      "failed": "Impossible d’imprimer le tableau des étoiles.",
+      "class": "Classe",
+      "teacher": "Prof.",
+      "pupils": "Élèves",
+      "printedOn": "Imprimé le",
+      "period": "Période",
+      "semester1": "1er semestre",
+      "semester2": "2e semestre",
+      "wholeYear": "Toute l’année",
+      "legendMonth": "Une étoile = une récompense reçue ce mois-ci",
+      "legendCount": "Chaque nombre = les récompenses reçues ce mois-là",
+      "goalTitle": "Objectif de la classe",
+      "goalReached": "Objectif atteint, bravo à toute la classe !",
+      "goalReachedPrize": "Objectif atteint ! La classe a gagné : {{prize}}",
+      "goalLeft": "Encore {{count}} étoiles pour atteindre l’objectif !",
+      "goalLeftPrize": "Encore {{count}} étoiles pour gagner : {{prize}}",
+      "dialogTitle": "Imprimer pour la classe",
+      "language": "Langue de la feuille",
+      "sheet": "Feuille",
+      "sheetChart": "Tableau des étoiles",
+      "sheetStar": "Étoile de la semaine",
+      "periodField": "Période",
+      "goal": "Objectif de la classe (étoiles)",
+      "goalPlaceholder": "Ex. 100 — vide : pas d’objectif",
+      "goalSuggestion": "Objectif conseillé : {{goal}} étoiles ({{pupils}} élèves × {{stars}} par mois)",
+      "prize": "Récompense de la classe",
+      "prizePlaceholder": "Ex. une sortie, un film, un jeu",
+      "prizeGroup": {
+        "week": "Petit objectif (1 semaine)",
+        "month": "Objectif moyen (1 mois)",
+        "semester": "Grand objectif (semestre ou année)"
+      },
+      "prizeIdea": {
+        "freePlay": "15 minutes de jeu libre",
+        "music": "Musique pendant le travail",
+        "recessGame": "Choisir le jeu de la récréation",
+        "story": "Une histoire lue par l’enseignant(e)",
+        "freeDrawing": "Dessin libre en fin de journée",
+        "film": "Regarder un film éducatif",
+        "boardGames": "Séance de jeux de société",
+        "outdoor": "Cours en plein air",
+        "craft": "Atelier dessin ou bricolage",
+        "swapSeats": "Changer de place pour une journée",
+        "noHomework": "Journée sans devoirs",
+        "party": "Petite fête de classe",
+        "outing": "Sortie scolaire (jardin, musée, bibliothèque)",
+        "talentShow": "Concours de talents de la classe",
+        "sportsDay": "Journée sport et jeux",
+        "breakfast": "Petit-déjeuner partagé en classe"
+      },
+      "goalInvalid": "L’objectif est un nombre d’étoiles entre 1 et 9999.",
+      "chartHelp": "Une feuille par section, avec les filtres du tableau. Les élèves sans étoile n’apparaissent pas.",
+      "starHelp": "Une carte (demi-page A4) par section, deux par feuille à découper : l’élève avec le plus de récompenses cette semaine. Recherchez un élève dans le tableau pour le choisir.",
+      "sheetGuide": "Guide de l’enseignant",
+      "guideHelp": "Une page A4 qui résume les points, l’échelle de progression, l’objectif de la classe et les bonnes pratiques. À afficher en salle des professeurs.",
+      "certificatesHelp": "Récompenses cochées dans le tableau : {{count}}. Un certificat sort pour chaque récompense « Certificat » qui indique sa place."
+    },
+    "star": {
+      "title": "Étoile de la semaine",
+      "kicker": "Étoile de la semaine",
+      "week": "Semaine",
+      "weekRange": "du {{from}} au {{to}}",
+      "for": "Pour :",
+      "count": "Récompenses cette semaine : {{count}}",
+      "cheer": "Bravo, continue comme ça !",
+      "signature": "Signature",
+      "empty": "Aucune récompense cette semaine avec les filtres choisis.",
+      "failed": "Impossible d’imprimer l’étoile de la semaine.",
+      "weekField": "Semaine"
     },
     "table": {
       "recordCount": "{{count}} reconnaissances",
@@ -3423,6 +3546,7 @@
       "rewardType": "Type de récompense",
       "rewardTypePlaceholder": "Sélectionner une récompense",
       "points": "Points attribués (0–100)",
+      "pointsByType": "Fixés par le type de récompense",
       "rewardNote": "Note sur la récompense",
       "rewardNotePlaceholder": "Ajouter des détails facultatifs sur la reconnaissance",
       "certificatePlace": "Place du certificat",
@@ -3483,6 +3607,54 @@
       "futureBehaviorDate": "La date du comportement ne peut pas être future",
       "certificatePlaceRequired": "Une récompense de type certificat doit indiquer sa place (1re, 2e ou 3e)",
       "subjectNotFound": "Matière introuvable"
+    },
+    "guide": {
+      "title": "Guide de l’enseignant",
+      "subtitle": "Récompenses et tableau des étoiles",
+      "intro": "Chaque bon comportement donne une étoile à l’élève. Le type de récompense fixe les points, les mêmes dans toutes les classes.",
+      "points": {
+        "title": "1. Les points selon le type",
+        "type": "Type",
+        "points": "Points",
+        "when": "Quand l’utiliser"
+      },
+      "use": {
+        "verbal_praise": "Le bon comportement de tous les jours, dit devant la classe",
+        "written_praise": "Un mot dans le cahier de liaison pour les parents",
+        "merit": "Un travail soigné ou un effort net sur une séance",
+        "badge": "Un vrai effort tenu sur plusieurs jours",
+        "privilege": "Une petite responsabilité ou un avantage",
+        "prize": "La fin d’un concours ou d’un projet",
+        "certificate": "Rare : l’élève du mois ou la fin du semestre",
+        "other": "Ce qui n’entre dans aucun type"
+      },
+      "ladder": {
+        "title": "2. L’échelle de progression",
+        "when": "Quand",
+        "give": "Récompense à donner",
+        "eachWhen": "Chaque bon comportement",
+        "eachGive": "Félicitations verbales (1 étoile)",
+        "fiveWhen": "Toutes les 5 étoiles",
+        "fiveGive": "Félicitations écrites : un mot aux parents",
+        "tenWhen": "Toutes les 10 étoiles",
+        "tenGive": "Un badge",
+        "monthWhen": "Le plus d’étoiles du mois",
+        "monthGive": "Un certificat (1re, 2e ou 3e place)"
+      },
+      "goal": {
+        "title": "3. L’objectif de la classe",
+        "suggested": "Objectif conseillé : environ {{stars}} étoiles par élève et par mois (25 élèves = 100 étoiles pour un mois).",
+        "level": "Un objectif atteint en 3 à 4 semaines motive ; trop haut, il décourage."
+      },
+      "tips": {
+        "title": "4. Bonnes pratiques",
+        "everyone": "Chaque enfant compte : cherchez le bon comportement chez les élèves discrets aussi.",
+        "precise": "Soyez précis : « a aidé Sara à finir son exercice » apprend plus que « bravo ».",
+        "sameDay": "Enregistrez le jour même : la date compte pour la semaine et le mois.",
+        "neverRemove": "On ne retire jamais d’étoile : une erreur de saisie se corrige, ce n’est pas une punition.",
+        "regular": "Imprimez régulièrement : un tableau chaque mois, l’étoile de la semaine chaque lundi."
+      },
+      "failed": "Impossible d’imprimer le guide de l’enseignant."
     }
   },
   "rewardTemplates": {

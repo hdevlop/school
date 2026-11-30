@@ -185,6 +185,46 @@ export const BEHAVIOR_REWARD_TYPE_VALUES = [
 ] as const;
 export type BehaviorRewardType = (typeof BEHAVIOR_REWARD_TYPE_VALUES)[number];
 
+/**
+ * The points each reward type gives. The type decides them, never the
+ * teacher, so points compare between teachers and classes: everyday praise
+ * gives 1, a certificate (kept rare) 5. A reward recorded before this scale
+ * keeps the points it was given until its type changes.
+ */
+export const BEHAVIOR_REWARD_TYPE_POINTS = {
+  verbal_praise: 1,
+  written_praise: 2,
+  merit: 2,
+  badge: 3,
+  privilege: 3,
+  prize: 4,
+  certificate: 5,
+  other: 1,
+} as const satisfies Record<BehaviorRewardType, number>;
+// Takes a string because the server's Zod adapter types the type as one; an unknown type gives none.
+export const rewardTypePoints = (type: BehaviorRewardType | string): number =>
+  BEHAVIOR_REWARD_TYPE_POINTS[type as BehaviorRewardType] ?? 0;
+
+/**
+ * A section's class goal: the stars the whole class aims for over a period,
+ * and the prize it wins. Set once by its teacher, printed on the star chart by
+ * whoever prints it. The period is `month:YYYY-MM`, `semester:1|2` or `year`.
+ */
+export const CLASS_GOAL_PERIOD_PATTERN = /^(?:month:\d{4}-(?:0[1-9]|1[0-2])|semester:[12]|year)$/;
+export const CLASS_GOAL_MAX = 9999;
+export const CLASS_GOAL_PRIZE_MAX = 80;
+
+/**
+ * The prize ideas a teacher picks instead of typing a prize. Saved by name, so
+ * the chart prints the idea in its own language (French, Arabic…).
+ */
+export const CLASS_GOAL_PRIZE_IDEA_VALUES = [
+  'freePlay', 'music', 'recessGame', 'story', 'freeDrawing',
+  'film', 'boardGames', 'outdoor', 'craft', 'swapSeats', 'noHomework',
+  'party', 'outing', 'talentShow', 'sportsDay', 'breakfast',
+] as const;
+export type ClassGoalPrizeIdea = (typeof CLASS_GOAL_PRIZE_IDEA_VALUES)[number];
+
 /** The place a `certificate` reward is printed with; other reward types hold none. */
 export const BEHAVIOR_REWARD_CERTIFICATE_PLACE_VALUES = ['first', 'second', 'third'] as const;
 export type BehaviorRewardCertificatePlace = (typeof BEHAVIOR_REWARD_CERTIFICATE_PLACE_VALUES)[number];

@@ -4,6 +4,7 @@ import {
   BEHAVIOR_REWARD_CATEGORY_VALUES,
   BEHAVIOR_REWARD_CERTIFICATE_PLACE_VALUES,
   BEHAVIOR_REWARD_TYPE_VALUES,
+  rewardTypePoints,
 } from '@sms/contracts';
 
 import { createBehaviorRewardSchema } from '@/features/BehaviorRewards/config/behaviorRewardSchemas';
@@ -19,7 +20,6 @@ const reward = {
   category: 'leadership',
   description: 'Ran the reading corner all week.',
   rewardType: 'badge',
-  points: 10,
 };
 
 describe('behaviorRewardSchema', () => {
@@ -42,29 +42,10 @@ describe('behaviorRewardSchema', () => {
     expect(behaviorRewardSchema.safeParse({ ...reward, certificatePlace: null }).success).toBe(true);
   });
 
-  it('coerces the points the number input submits as text', () => {
-    expect(behaviorRewardSchema.parse({ ...reward, points: '25' }).points).toBe(25);
-  });
-
-  it('keeps points a whole number between nothing and a hundred', () => {
-    expect(behaviorRewardSchema.safeParse({ ...reward, points: 2.5 }).success).toBe(false);
-    expect(behaviorRewardSchema.safeParse({ ...reward, points: -1 }).success).toBe(false);
-    expect(behaviorRewardSchema.safeParse({ ...reward, points: 101 }).success).toBe(false);
-    expect(behaviorRewardSchema.safeParse({ ...reward, points: 0 }).success).toBe(true);
-  });
-
-  it('uses translated range feedback in every language', () => {
-    for (const language of ['en', 'fr', 'es', 'ar'] as const) {
-      const t = (key: string) => schoolI18n.translate(language, key as never);
-      for (const points of [-1, 101]) {
-        const result = createBehaviorRewardSchema(t).safeParse({ ...reward, points });
-        expect(result.success).toBe(false);
-        expect(result.error!.issues.find(issue => issue.path[0] === 'points')?.message)
-          .toBe(t('validationMessages.pointsRange'));
-        expect(t('validationMessages.pointsRange')).not.toBe('validationMessages.pointsRange');
-      }
-      expect(createBehaviorRewardSchema(t).safeParse({ ...reward, points: 100 }).success).toBe(true);
-    }
+  it('takes no points: the reward type decides them, here and on the server', () => {
+    expect(behaviorRewardSchema.parse({ ...reward, points: 25 })).not.toHaveProperty('points');
+    for (const rewardType of BEHAVIOR_REWARD_TYPE_VALUES) expect(rewardTypePoints(rewardType)).toBeGreaterThan(0);
+    expect(rewardTypePoints('verbal_praise')).toBeLessThan(rewardTypePoints('certificate'));
   });
 
   it('records a reward without a description', () => {

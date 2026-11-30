@@ -327,6 +327,8 @@ describe('the monitor role migration', () => {
     migrated.push('read:competencies');
     // 0143 lets every role that records rewards read the reward bank.
     migrated.push('read:reward-templates');
+    // 0150 lets every role that records rewards set its classes' goals.
+    migrated.push('update:class-goals');
     expect(migrated.sort()).toEqual([...grants].sort());
   });
 

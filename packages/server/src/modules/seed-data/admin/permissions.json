@@ -684,6 +684,12 @@
     "action": "delete"
   },
   {
+    "name": "update:class-goals",
+    "description": "Permission to set and remove the class goals printed on the star chart",
+    "resource": "class-goals",
+    "action": "update"
+  },
+  {
     "name": "create:reward-templates",
     "description": "Permission to add rewards to the reward bank",
     "resource": "reward-templates",
