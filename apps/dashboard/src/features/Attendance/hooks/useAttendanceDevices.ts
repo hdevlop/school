@@ -55,6 +55,10 @@ export function useLinkDeviceUsers() {
   return useLinkMutation(deviceApi.linkAttendanceDeviceUsersApi);
 }
 
+export function useRemoveDeviceUsers() {
+  return useLinkMutation(deviceApi.removeAttendanceDeviceUsersApi);
+}
+
 export function useRequestDeviceResend() {
   return useLinkMutation(deviceApi.requestAttendanceDeviceResendApi);
 }

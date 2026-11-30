@@ -11,11 +11,14 @@ import { StaffRepository } from '../staff/StaffRepository';
 import {
   arrivalDeadline,
   arrivalTimeOf,
+  clockAheadMinutes,
   closableDates,
   dateOf,
   departureTimeOf,
   expectedOn,
+  FUTURE_TOLERANCE_MINUTES,
   handshakeReply,
+  minutesFromNow,
   parseAttendanceLog,
   parseCommandResults,
   parseDeviceUsers,
@@ -115,8 +118,15 @@ export class AttendanceDeviceService {
     if (kind === 'ATTLOG') {
       // Logs from before the device first reached School stay on the device.
       const firstDay = this.firstDay(device);
-      const punches = parseAttendanceLog(body).filter((punch) => dateOf(punch.punchedAt) >= firstDay);
-      accepted = punches.length;
+      const sent = parseAttendanceLog(body).filter((punch) => dateOf(punch.punchedAt) >= firstDay);
+      // A device whose clock runs ahead stamps scans with times not reached
+      // yet; they would make marks for the wrong hour or day, so they stay on
+      // the device, and the window says how far ahead its clock is.
+      const now = await this.schoolNow();
+      const punches = now ? sent.filter((punch) => minutesFromNow(punch.punchedAt, now) <= FUTURE_TOLERANCE_MINUTES) : sent;
+      const ahead = now ? clockAheadMinutes(sent, now) : null;
+      if (ahead !== null && ahead !== device.clockAheadMinutes) await this.devices.setClockAhead(device.id, ahead);
+      accepted = sent.length;
       const fresh = await this.devices.insertPunches(device.id, punches);
       await this.countPunches(fresh);
     } else if (kind === 'OPERLOG' || kind === 'USERINFO' || kind === 'USER') {
@@ -157,6 +167,28 @@ export class AttendanceDeviceService {
     if (!answers.length) return;
     const outcome = resendOutcome(device.resendResult, answers);
     if (outcome !== null && outcome !== device.resendResult) await this.devices.setResendResult(device.id, outcome);
+  }
+
+  /**
+   * Forgets device IDs deleted on the device, which never says so. A linked
+   * ID is refused: unlinking it first keeps a person's marks from going with it.
+   */
+  @Transaction()
+  async removePeople(deviceUserIds: string[]) {
+    await this.validator.ensureNoneLinked(deviceUserIds);
+    await this.devices.removeDeviceUsers(deviceUserIds);
+    return { removed: deviceUserIds.length };
+  }
+
+  /** The current time; a test sets its own. */
+  now = () => new Date();
+
+  /** The school's date and minute of the day, or null before the school is set up. */
+  private async schoolNow() {
+    const settings = await this.settings.getStaffAttendanceDay();
+    if (!settings) return null;
+    const clock = schoolClock(settings.timeZone, this.now(), getBusinessDateOverride());
+    return { date: clock.date, minutes: clock.minutes };
   }
 
   /**

@@ -23,6 +23,9 @@ export const attendanceDevices = pgTable('attendance_devices', {
   resendSentAt: timestamp('resend_sent_at', { mode: 'string' }),
   resendCommandId: integer('resend_command_id'),
   resendResult: integer('resend_result'),
+  // How many minutes ahead of the school clock the device stamps its scans,
+  // judged on scans sent as they are made; 0 when its clock looks right.
+  clockAheadMinutes: integer('clock_ahead_minutes'),
   ...timestamps,
 });
 

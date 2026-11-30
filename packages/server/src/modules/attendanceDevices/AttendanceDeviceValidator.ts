@@ -30,6 +30,14 @@ export class AttendanceDeviceValidator {
     return row!;
   }
 
+  /** A linked device ID is unlinked before it can be removed from the list. */
+  async ensureNoneLinked(deviceUserIds: string[]) {
+    for (const deviceUserId of deviceUserIds) {
+      const holder = await this.staff.findNameByDeviceUserId(deviceUserId);
+      if (holder) Err(409, this.t('deviceUserIdLinked', { id: deviceUserId, name: holder.name }));
+    }
+  }
+
   /** A PIN belongs to one staff member; linking it elsewhere first needs it unlinked. */
   async ensureDeviceUserIdFree(deviceUserId: string, staffId: string) {
     const holder = await this.staff.findNameByDeviceUserId(deviceUserId);

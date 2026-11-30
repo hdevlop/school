@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import {
   arrivalDeadline,
+  clockAheadMinutes,
   closableDates,
   expectedOn,
   handshakeReply,
+  minutesFromNow,
   normalizePunchTime,
   parseAttendanceLog,
   parseCommandResults,
@@ -64,6 +66,22 @@ describe('ADMS handshake', () => {
     expect(reply.split('\n')[0]).toBe('GET OPTION FROM: ABC123');
     expect(reply).toContain('Realtime=1');
     expect(reply).toContain('TransFlag=TransData AttLog');
+  });
+});
+
+describe('a device clock', () => {
+  const now = { date: '2026-11-30', minutes: 19 * 60 + 7 };
+
+  it('measures a scan from now, across midnight', () => {
+    expect(minutesFromNow('2026-12-01 00:05:00', now)).toBe(298);
+    expect(minutesFromNow('2026-11-30 18:07:00', now)).toBe(-60);
+  });
+
+  it('runs ahead when a scan is in the future, looks right after a scan just made', () => {
+    const punch = (punchedAt: string) => ({ deviceUserId: '1', punchedAt });
+    expect(clockAheadMinutes([punch('2026-12-01 00:05:00'), punch('2026-11-30 19:00:00')], now)).toBe(298);
+    expect(clockAheadMinutes([punch('2026-11-30 19:10:00')], now)).toBe(0);
+    expect(clockAheadMinutes([punch('2026-11-30 08:00:00')], now)).toBeNull();
   });
 });
 

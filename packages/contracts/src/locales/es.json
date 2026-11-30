@@ -8440,13 +8440,15 @@
       "deviceNotAllowed": "Este dispositivo no puede enviar asistencia.",
       "staffNotFound": "Miembro del personal no encontrado.",
       "deviceUserIdTaken": "Este ID del dispositivo ya pertenece a {{name}}. Desvincúlalo allí primero.",
-      "deviceNotFound": "Dispositivo no encontrado."
+      "deviceNotFound": "Dispositivo no encontrado.",
+      "deviceUserIdLinked": "El identificador {{id}} está vinculado a {{name}}. Desvincúlelo primero."
     },
     "success": {
       "retrieved": "Información del dispositivo obtenida.",
       "linked": "ID del dispositivo guardado.",
       "linkedMany": "Identificadores del dispositivo guardados.",
-      "resendRequested": "Solicitud guardada. El dispositivo vuelve a enviar los fichajes de hoy en su próximo contacto, en un minuto."
+      "resendRequested": "Solicitud guardada. El dispositivo vuelve a enviar los fichajes de hoy en su próximo contacto, en un minuto.",
+      "removed": "Identificadores quitados de la lista."
     },
     "devices": {
       "title": "Dispositivos",
@@ -8462,7 +8464,8 @@
       "resendWaiting": "Fichajes del {{date}} solicitados: esperando el contacto del dispositivo.",
       "resendSent": "Fichajes del {{date}} solicitados: el dispositivo recibió la solicitud.",
       "resendDone": "El dispositivo volvió a enviar los fichajes del {{date}}.",
-      "resendFailed": "El dispositivo se negó a reenviar los fichajes del {{date}} (código {{code}})."
+      "resendFailed": "El dispositivo se negó a reenviar los fichajes del {{date}} (código {{code}}).",
+      "clockAhead": "El reloj del dispositivo va adelantado unas {{hours}} h {{minutes}} min. Ajústelo en el dispositivo (Menú > Sistema > Fecha/Hora); los fichajes con fecha futura se ignoran."
     },
     "people": {
       "title": "IDs del dispositivo",
@@ -8496,7 +8499,15 @@
       "columnId": "ID",
       "columnName": "Nombre en el dispositivo",
       "columnScans": "Fichajes",
-      "columnStaff": "Miembro del personal"
+      "columnStaff": "Miembro del personal",
+      "selected": "{{count}} seleccionado(s)",
+      "remove": "Quitar de la lista",
+      "removeConfirm": "¿Quitar {{count}} identificadores de la lista? Un identificador vuelve si ficha de nuevo o el dispositivo lo envía.",
+      "removeYes": "Sí, quitar",
+      "cancel": "Cancelar",
+      "selectAll": "Seleccionar todos los identificadores sin vincular mostrados",
+      "select": "Seleccionar el identificador {{id}}",
+      "unlinkFirst": "Desvincúlelo antes de quitarlo"
     }
   }
 }

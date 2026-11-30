@@ -38,11 +38,12 @@ function school(options: {
     resendSentAt: null as string | null,
     resendCommandId: null as number | null,
     resendResult: null as number | null,
+    clockAheadMinutes: null as number | null,
     updatedAt: null as string | null,
   };
   const punches: { id: string; deviceUserId: string; punchedAt: string; staffId: string | null }[] = [];
   const marks: StaffMark[] = [...(options.marks ?? [])];
-  const calls = { plan: 0, touched: 0 };
+  const calls = { plan: 0, touched: 0, removed: [] as string[] };
 
   const devices = {
     touchDevice: async () => { calls.touched += 1; return { ...device }; },
@@ -54,6 +55,11 @@ function school(options: {
     },
     markResendSent: async (_id: string, commandId: number) => { Object.assign(device, { resendSentAt: 'now', resendCommandId: commandId }); },
     setResendResult: async (_id: string, result: number) => { device.resendResult = result; },
+    setClockAhead: async (_id: string, minutes: number) => { device.clockAheadMinutes = minutes; },
+    removeDeviceUsers: async (pins: string[]) => {
+      calls.removed.push(...pins);
+      for (let i = punches.length - 1; i >= 0; i -= 1) if (pins.includes(punches[i].deviceUserId) && !punches[i].staffId) punches.splice(i, 1);
+    },
     insertPunches: async (_id: string, list: { deviceUserId: string; punchedAt: string }[]) => {
       const fresh = list
         .filter((punch) => !punches.some((known) => known.deviceUserId === punch.deviceUserId && known.punchedAt === punch.punchedAt))
@@ -132,8 +138,10 @@ function school(options: {
     devices as any, validator, attendance as any, academicYears as any,
     events as any, settings as any, staff as any, routines as any,
   );
+  // The school's clock reads late evening today, so every scan of the day is past.
+  service.now = () => new Date(`${today}T23:00:00Z`);
   const markOf = (staffId: string, date = today) => marks.find((mark) => mark.staffId === staffId && (mark as StaffMark & { date?: string }).date === date);
-  return { service, device, marks, markOf, calls };
+  return { service, device, marks, markOf, calls, punches };
 }
 
 const log = (...lines: [pin: string, time: string][]) => lines.map(([pin, time]) => `${pin}\t${time}\t0\t1`).join('\n');
@@ -200,6 +208,31 @@ describe('a fingerprint scan', () => {
     const { service, calls } = school({ people: [] });
     await expect(service.receive('UNKNOWN', 'ATTLOG', log(['1', `${today} 08:00:00`]))).rejects.toMatchObject({ status: 403 });
     expect(calls.touched).toBe(0);
+  });
+});
+
+describe('a device clock running ahead', () => {
+  it('keeps scans stamped in the future out and records how far ahead it runs', async () => {
+    const { service, markOf, device, punches } = school({ people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }] });
+    const tomorrow = addDays(today, 1);
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${tomorrow} 00:05:00`]));
+    expect(markOf('s1', tomorrow)).toBeUndefined();
+    expect(punches).toHaveLength(0);
+    expect(device.clockAheadMinutes).toBe(65);
+
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 22:55:00`]));
+    expect(markOf('s1')).toMatchObject({ arrivalTime: '22:55' });
+    expect(device.clockAheadMinutes).toBe(0);
+  });
+});
+
+describe('removing device IDs', () => {
+  it('forgets unlinked IDs and refuses a linked one', async () => {
+    const { service, calls } = school({ people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }] });
+    expect(await service.removePeople(['7', '8'])).toEqual({ removed: 2 });
+    expect(calls.removed).toEqual(['7', '8']);
+    await expect(service.removePeople(['9', '1'])).rejects.toThrow();
+    expect(calls.removed).toEqual(['7', '8']);
   });
 });
 

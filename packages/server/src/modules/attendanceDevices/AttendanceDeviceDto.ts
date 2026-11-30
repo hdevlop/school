@@ -34,6 +34,12 @@ export const linkDeviceUsersDto = z.object({
   { message: 'validationMessages.deviceLinksRepeated', path: ['links'] },
 );
 
+/** Device IDs to forget: deleted on the device, which never says so. */
+export const removeDeviceUsersDto = z.object({
+  deviceUserIds: z.array(deviceUserIdParam.shape.deviceUserId).min(1).max(500),
+});
+
 export type AdmsQueryDto = z.infer<typeof admsQueryDto>;
 export type LinkDeviceUserDto = z.infer<typeof linkDeviceUserDto>;
 export type LinkDeviceUsersDto = z.infer<typeof linkDeviceUsersDto>;
+export type RemoveDeviceUsersDto = z.infer<typeof removeDeviceUsersDto>;

@@ -61,6 +61,7 @@ export class AttendanceDeviceRepository {
       resendRequestedAt: attendanceDevices.resendRequestedAt,
       resendSentAt: attendanceDevices.resendSentAt,
       resendResult: attendanceDevices.resendResult,
+      clockAheadMinutes: attendanceDevices.clockAheadMinutes,
     })
       .from(attendanceDevices)
       .leftJoin(lastPunch, eq(lastPunch.deviceId, attendanceDevices.id))
@@ -80,6 +81,23 @@ export class AttendanceDeviceRepository {
     await this.db.update(attendanceDevices)
       .set({ resendSentAt: sql`CURRENT_TIMESTAMP`, resendCommandId: commandId })
       .where(eq(attendanceDevices.id, deviceId));
+  }
+
+  async setClockAhead(deviceId: string, minutes: number) {
+    await this.db.update(attendanceDevices)
+      .set({ clockAheadMinutes: minutes })
+      .where(eq(attendanceDevices.id, deviceId));
+  }
+
+  /**
+   * Forgets device IDs: the names the device sent and the scans no one was
+   * linked to. Linked scans stay with the staff member they were counted for.
+   */
+  async removeDeviceUsers(deviceUserIds: string[]) {
+    if (!deviceUserIds.length) return;
+    await this.db.delete(attendanceDeviceUsers).where(inArray(attendanceDeviceUsers.deviceUserId, deviceUserIds));
+    await this.db.delete(attendanceDevicePunches)
+      .where(and(inArray(attendanceDevicePunches.deviceUserId, deviceUserIds), isNull(attendanceDevicePunches.staffId)));
   }
 
   async setResendResult(deviceId: string, result: number) {

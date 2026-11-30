@@ -9147,13 +9147,15 @@
       "deviceNotAllowed": "This device is not allowed to send attendance.",
       "staffNotFound": "Staff member not found.",
       "deviceUserIdTaken": "This device ID already belongs to {{name}}. Unlink it there first.",
-      "deviceNotFound": "Device not found."
+      "deviceNotFound": "Device not found.",
+      "deviceUserIdLinked": "Device ID {{id}} is linked to {{name}}. Unlink it first."
     },
     "success": {
       "retrieved": "Device information retrieved.",
       "linked": "Device ID saved.",
       "linkedMany": "Device IDs saved.",
-      "resendRequested": "Request saved. The device sends today's scans again at its next contact, within a minute."
+      "resendRequested": "Request saved. The device sends today's scans again at its next contact, within a minute.",
+      "removed": "Device IDs removed from the list."
     },
     "devices": {
       "title": "Devices",
@@ -9169,7 +9171,8 @@
       "resendWaiting": "Scans of {{date}} asked for: waiting for the device to make contact.",
       "resendSent": "Scans of {{date}} asked for: the device received the request.",
       "resendDone": "The device sent the scans of {{date}} again.",
-      "resendFailed": "The device refused to send the scans of {{date}} again (code {{code}})."
+      "resendFailed": "The device refused to send the scans of {{date}} again (code {{code}}).",
+      "clockAhead": "The device's clock is about {{hours}} h {{minutes}} min ahead. Set it on the device (Menu > System > Date/Time); scans stamped in the future are ignored."
     },
     "people": {
       "title": "Device IDs",
@@ -9203,7 +9206,15 @@
       "columnId": "ID",
       "columnName": "Name on the device",
       "columnScans": "Scans",
-      "columnStaff": "Staff member"
+      "columnStaff": "Staff member",
+      "selected": "{{count}} selected",
+      "remove": "Remove from the list",
+      "removeConfirm": "Remove {{count}} device IDs from the list? An ID comes back if it scans again or the device sends it.",
+      "removeYes": "Yes, remove",
+      "cancel": "Cancel",
+      "selectAll": "Select every unlinked ID shown",
+      "select": "Select device ID {{id}}",
+      "unlinkFirst": "Unlink it before removing it"
     }
   }
 }

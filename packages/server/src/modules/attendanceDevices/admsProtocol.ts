@@ -167,6 +167,28 @@ export function staffMarkFor(punchedAt: string, deadline: string | null): 'prese
 /** `HH:MM`, the form attendance stores an arrival in. */
 export const arrivalTimeOf = (punchedAt: string) => punchedAt.slice(11, 16);
 
+/** A scan stamped further ahead of the school clock than this is not a real scan yet. */
+export const FUTURE_TOLERANCE_MINUTES = 15;
+
+/** Minutes from the school's `now` to a scan's stamp: positive when the scan is in the future. */
+export function minutesFromNow(punchedAt: string, now: { date: string; minutes: number }): number {
+  const days = (Date.parse(`${dateOf(punchedAt)}T00:00:00Z`) - Date.parse(`${now.date}T00:00:00Z`)) / 86_400_000;
+  return days * 1440 + toMinutes(arrivalTimeOf(punchedAt)) - now.minutes;
+}
+
+/**
+ * How far ahead the device's clock runs, judged on an upload: the furthest a
+ * scan is ahead of now when one is in the future; 0 when a scan was made in
+ * the last half hour and none is ahead (the clock looks right); null when the
+ * upload holds only older scans, which tell nothing about the clock.
+ */
+export function clockAheadMinutes(punches: readonly DevicePunch[], now: { date: string; minutes: number }): number | null {
+  const offsets = punches.map((punch) => minutesFromNow(punch.punchedAt, now));
+  const ahead = offsets.filter((offset) => offset > FUTURE_TOLERANCE_MINUTES);
+  if (ahead.length) return Math.max(...ahead);
+  return offsets.some((offset) => offset >= -30) ? 0 : null;
+}
+
 /** A second scan this soon after the first is the same arrival, not a departure. */
 export const MIN_STAY_MINUTES = 30;
 

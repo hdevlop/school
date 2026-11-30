@@ -14,6 +14,8 @@ export type AttendanceDevice = {
   resendRequestedAt: string | null;
   resendSentAt: string | null;
   resendResult: number | null;
+  /** How many minutes ahead of the school clock the device stamps its scans; 0 when right. */
+  clockAheadMinutes: number | null;
 };
 
 export type AttendanceDevicePerson = {
@@ -41,6 +43,12 @@ export const getAttendanceDevicePeopleApi = async () => {
 
 export const linkAttendanceDeviceUserApi = async ({ deviceUserId, staffId }: { deviceUserId: string; staffId: string | null }) => {
   const res = await api.put(`/attendance-devices/people/${encodeURIComponent(deviceUserId)}`, { staffId });
+  return res.data;
+};
+
+/** Forgets device IDs deleted on the device, which never says so; linked ones are refused. */
+export const removeAttendanceDeviceUsersApi = async (deviceUserIds: string[]) => {
+  const res = await api.post('/attendance-devices/people/remove', { deviceUserIds });
   return res.data;
 };
 

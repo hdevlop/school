@@ -2,7 +2,8 @@ import { Body, Controller, Get, Params, Post, Put, ResMsg, Validate } from '../.
 import { CanSchoolWide } from '../../auth';
 import { AttendanceDeviceService } from './AttendanceDeviceService';
 import {
-  deviceIdParam, deviceUserIdParam, linkDeviceUserDto, linkDeviceUsersDto, type LinkDeviceUserDto, type LinkDeviceUsersDto,
+  deviceIdParam, deviceUserIdParam, linkDeviceUserDto, linkDeviceUsersDto, removeDeviceUsersDto,
+  type LinkDeviceUserDto, type LinkDeviceUsersDto, type RemoveDeviceUsersDto,
 } from './AttendanceDeviceDto';
 
 /**
@@ -33,6 +34,14 @@ export class AttendanceDeviceController {
   @ResMsg('attendanceDevices.success.resendRequested')
   async requestResend(@Params('deviceId') deviceId: string) {
     return this.service.requestResend(deviceId);
+  }
+
+  @Post('/people/remove')
+  @CanSchoolWide('update:staff-attendance')
+  @Validate({ body: removeDeviceUsersDto })
+  @ResMsg('attendanceDevices.success.removed')
+  async removePeople(@Body() body: RemoveDeviceUsersDto) {
+    return this.service.removePeople(body.deviceUserIds);
   }
 
   @Put('/people')

@@ -1,13 +1,15 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Fingerprint, RotateCcw, Search, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Fingerprint, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { ComboboxInput, NBadge, NButton, NEmptyState, NErrorState, NSkeleton } from 'najm-kit';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { useStaff } from '@/features/Staff/hooks/useStaff';
-import { useAttendanceDevices, useLinkDeviceUser, useLinkDeviceUsers, useRequestDeviceResend } from '../hooks/useAttendanceDevices';
+import {
+  useAttendanceDevices, useLinkDeviceUser, useLinkDeviceUsers, useRemoveDeviceUsers, useRequestDeviceResend,
+} from '../hooks/useAttendanceDevices';
 import type { AttendanceDevice } from '@/services/attendanceDeviceApi';
 import { nameTokens, suggestDeviceMatches } from '../config/deviceMatches';
 
@@ -49,7 +51,11 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
   const link = useLinkDeviceUser();
   const linkMany = useLinkDeviceUsers();
   const resend = useRequestDeviceResend();
-  const busy = link.isPending || linkMany.isPending;
+  const remove = useRemoveDeviceUsers();
+  const busy = link.isPending || linkMany.isPending || remove.isPending;
+  // Unlinked device IDs ticked for removal, and whether removing them awaits a yes.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   // Device ID → suggested staff ID, shown until saved, dismissed or replaced.
   const [suggestions, setSuggestions] = useState<Map<string, string>>(new Map());
   const [search, setSearch] = useState('');
@@ -98,6 +104,14 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
     next.delete(deviceUserId);
     return next;
   });
+  const toggle = (deviceUserId: string) => setSelected((previous) => {
+    const next = new Set(previous);
+    if (next.has(deviceUserId)) next.delete(deviceUserId); else next.add(deviceUserId);
+    return next;
+  });
+  const clearSelection = () => { setSelected(new Set()); setConfirmingRemove(false); };
+  const removeSelected = () => remove.mutate([...selected], { onSuccess: clearSelection });
+
   const saveSuggestions = () => linkMany.mutate(
     [...suggestions].map(([deviceUserId, staffId]) => ({ deviceUserId, staffId })),
     { onSuccess: () => setSuggestions(new Map()) },
@@ -115,6 +129,8 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
 
   const unlinked = people.filter((person) => !person.staffId).length;
   const linked = people.length - unlinked;
+  const selectable = visiblePeople.filter((person) => !person.staffId).map((person) => person.deviceUserId);
+  const allSelected = selectable.length > 0 && selectable.every((pin) => selected.has(pin));
 
   return (
     <div className="flex h-[75dvh] min-h-0 flex-col gap-3">
@@ -127,6 +143,7 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
         {devices.map((device) => {
           const resendState = resendKey(device);
           const refused = device.resendResult !== null && device.resendResult < 0;
+          const ahead = device.clockAheadMinutes ?? 0;
           return (
             <div key={device.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-muted/30 px-4 py-3">
               <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background">
@@ -143,6 +160,12 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
                     : t('attendanceDevices.devices.noScanYet')}
                   {device.lastSeenAt && <> · {t('attendanceDevices.devices.lastContact', { time: displayDateTime(device.lastSeenAt) })}</>}
                 </div>
+                {ahead > 15 && (
+                  <div className="mt-1 flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span>{t('attendanceDevices.devices.clockAhead', { hours: Math.floor(ahead / 60), minutes: ahead % 60 })}</span>
+                  </div>
+                )}
                 {(canEdit || resendState) && (
                   <div className={`text-xs ${refused ? 'text-destructive' : 'text-muted-foreground'}`}>
                     {resendState
@@ -209,6 +232,32 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
           </div>
         )}
 
+        {selected.size > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+            <Trash2 className="h-4 w-4 text-destructive" aria-hidden />
+            <span className="min-w-0 flex-1">
+              {confirmingRemove
+                ? t('attendanceDevices.people.removeConfirm', { count: selected.size })
+                : t('attendanceDevices.people.selected', { count: selected.size })}
+            </span>
+            <NButton type="button" size="sm" variant="ghost" disabled={busy} onClick={clearSelection}>
+              {t('attendanceDevices.people.cancel')}
+            </NButton>
+            {confirmingRemove
+              ? (
+                <NButton type="button" size="sm" variant="destructive" disabled={busy} loading={remove.isPending} onClick={removeSelected}>
+                  {t('attendanceDevices.people.removeYes')}
+                </NButton>
+              )
+              : (
+                <NButton type="button" size="sm" variant="outline" disabled={busy} onClick={() => setConfirmingRemove(true)}
+                  leftIcon={<Trash2 className="h-4 w-4" />}>
+                  {t('attendanceDevices.people.remove')}
+                </NButton>
+              )}
+          </div>
+        )}
+
         {suggestions.size > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden />
@@ -233,8 +282,15 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
           )
           : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
-              <div className="hidden shrink-0 grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_20rem] gap-3 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground md:grid">
-                <span>{t('attendanceDevices.people.columnId')}</span>
+              <div className="hidden shrink-0 grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)_20rem] items-center gap-3 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground md:grid">
+                <span className="flex items-center gap-2">
+                  {canEdit && (
+                    <input type="checkbox" className="size-3.5 accent-primary" checked={allSelected} disabled={!selectable.length || busy}
+                      aria-label={t('attendanceDevices.people.selectAll')} title={t('attendanceDevices.people.selectAll')}
+                      onChange={() => setSelected(allSelected ? new Set() : new Set(selectable))} />
+                  )}
+                  {t('attendanceDevices.people.columnId')}
+                </span>
                 <span>{t('attendanceDevices.people.columnName')}</span>
                 <span>{t('attendanceDevices.people.columnScans')}</span>
                 <span>{t('attendanceDevices.people.columnStaff')}</span>
@@ -250,8 +306,16 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
                     : null;
                   return (
                     <div key={person.deviceUserId}
-                      className={`grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-3 py-2 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_20rem] ${suggested ? 'bg-primary/5' : ''}`}>
-                      <span className="font-mono text-xs text-muted-foreground">#{person.deviceUserId}</span>
+                      className={`grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-3 py-2 md:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)_20rem] ${suggested ? 'bg-primary/5' : selected.has(person.deviceUserId) ? 'bg-destructive/5' : ''}`}>
+                      <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                        {canEdit && (
+                          <input type="checkbox" className="size-3.5 accent-primary" disabled={Boolean(person.staffId) || busy}
+                            checked={selected.has(person.deviceUserId)} onChange={() => toggle(person.deviceUserId)}
+                            aria-label={t('attendanceDevices.people.select', { id: person.deviceUserId })}
+                            title={person.staffId ? t('attendanceDevices.people.unlinkFirst') : undefined} />
+                        )}
+                        #{person.deviceUserId}
+                      </span>
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium" title={person.deviceName ?? undefined}>
                           {person.deviceName || <span className="font-normal text-muted-foreground">{t('attendanceDevices.people.noDeviceName')}</span>}

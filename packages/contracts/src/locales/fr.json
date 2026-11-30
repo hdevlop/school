@@ -8541,13 +8541,15 @@
       "deviceNotAllowed": "Cet appareil n'est pas autorisé à envoyer des pointages.",
       "staffNotFound": "Membre du personnel introuvable.",
       "deviceUserIdTaken": "Cet identifiant de pointeuse appartient déjà à {{name}}. Retirez-le d'abord de sa fiche.",
-      "deviceNotFound": "Pointeuse introuvable."
+      "deviceNotFound": "Pointeuse introuvable.",
+      "deviceUserIdLinked": "L'identifiant {{id}} est associé à {{name}}. Dissociez-le d'abord."
     },
     "success": {
       "retrieved": "Informations de la pointeuse récupérées.",
       "linked": "Identifiant de pointeuse enregistré.",
       "linkedMany": "Identifiants de la pointeuse enregistrés.",
-      "resendRequested": "Demande enregistrée. La pointeuse renvoie les pointages d'aujourd'hui à son prochain contact, dans la minute."
+      "resendRequested": "Demande enregistrée. La pointeuse renvoie les pointages d'aujourd'hui à son prochain contact, dans la minute.",
+      "removed": "Identifiants retirés de la liste."
     },
     "devices": {
       "title": "Appareils",
@@ -8563,7 +8565,8 @@
       "resendWaiting": "Pointages du {{date}} demandés : en attente du contact de la pointeuse.",
       "resendSent": "Pointages du {{date}} demandés : la pointeuse a reçu la demande.",
       "resendDone": "La pointeuse a renvoyé les pointages du {{date}}.",
-      "resendFailed": "La pointeuse a refusé de renvoyer les pointages du {{date}} (code {{code}})."
+      "resendFailed": "La pointeuse a refusé de renvoyer les pointages du {{date}} (code {{code}}).",
+      "clockAhead": "L'horloge de la pointeuse avance d'environ {{hours}} h {{minutes}} min. Réglez-la sur la pointeuse (Menu > Système > Date/Heure) ; les pointages datés dans le futur sont ignorés."
     },
     "people": {
       "title": "Identifiants de la pointeuse",
@@ -8597,7 +8600,15 @@
       "columnId": "ID",
       "columnName": "Nom sur la pointeuse",
       "columnScans": "Pointages",
-      "columnStaff": "Membre du personnel"
+      "columnStaff": "Membre du personnel",
+      "selected": "{{count}} sélectionné(s)",
+      "remove": "Retirer de la liste",
+      "removeConfirm": "Retirer {{count}} identifiant(s) de la liste ? Un identifiant revient s'il pointe à nouveau ou si la pointeuse le renvoie.",
+      "removeYes": "Oui, retirer",
+      "cancel": "Annuler",
+      "selectAll": "Sélectionner tous les identifiants non associés affichés",
+      "select": "Sélectionner l'identifiant {{id}}",
+      "unlinkFirst": "Dissociez-le avant de le retirer"
     }
   }
 }
