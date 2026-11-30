@@ -87,6 +87,41 @@ export function handshakeReply(serialNumber: string): string {
   ].join('\n');
 }
 
+/**
+ * The commands that make a device upload one day's scans again, answered on
+ * its next poll: DATA QUERY for that day, and CHECK for firmware without it
+ * (it re-reads the options, whose stamps ask for every stored scan). A scan
+ * School already has is ignored, so sending both is safe.
+ */
+export function resendCommands(commandId: number, date: string): string {
+  return [
+    `C:${commandId}:DATA QUERY ATTLOG StartTime=${date} 00:00:00\tEndTime=${date} 23:59:59`,
+    `C:${commandId + 1}:CHECK`,
+  ].join('\n');
+}
+
+/** The answers in a POST /iclock/devicecmd, one `ID=…&Return=…&CMD=…` per line. */
+export function parseCommandResults(body: string): { id: number; result: number }[] {
+  const results: { id: number; result: number }[] = [];
+  for (const line of body.split(/\r?\n/u)) {
+    const fields = new URLSearchParams(line.trim());
+    const id = Number(fields.get('ID'));
+    const result = Number(fields.get('Return'));
+    if (fields.get('ID') && fields.get('Return') && Number.isInteger(id) && Number.isInteger(result)) results.push({ id, result });
+  }
+  return results;
+}
+
+/**
+ * A resend's outcome from the device's answers so far: 0 once either command
+ * ran, else the first refusal code (negative), else null (no answer yet).
+ */
+export function resendOutcome(previous: number | null, results: number[]): number | null {
+  const all = previous === null ? results : [previous, ...results];
+  if (!all.length) return null;
+  return all.some((result) => result >= 0) ? 0 : all[0];
+}
+
 /** The school's rules for one staff member's day. */
 export type StaffHours = {
   /** Permanent (monthly) staff: the fixed arrival time, `HH:MM`. */

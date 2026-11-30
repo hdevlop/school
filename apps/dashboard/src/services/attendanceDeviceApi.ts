@@ -9,6 +9,11 @@ export type AttendanceDevice = {
   lastPunchAt: string | null;
   closedThrough: string | null;
   createdAt: string | null;
+  /** A request to send a day's scans again: the day, when asked, when the device was told, and its answer (0 = done). */
+  resendDate: string | null;
+  resendRequestedAt: string | null;
+  resendSentAt: string | null;
+  resendResult: number | null;
 };
 
 export type AttendanceDevicePerson = {
@@ -36,5 +41,17 @@ export const getAttendanceDevicePeopleApi = async () => {
 
 export const linkAttendanceDeviceUserApi = async ({ deviceUserId, staffId }: { deviceUserId: string; staffId: string | null }) => {
   const res = await api.put(`/attendance-devices/people/${encodeURIComponent(deviceUserId)}`, { staffId });
+  return res.data;
+};
+
+/** Asks the device to send today's scans again at its next contact. */
+export const requestAttendanceDeviceResendApi = async (deviceId: string) => {
+  const res = await api.post(`/attendance-devices/${encodeURIComponent(deviceId)}/resend`);
+  return res.data;
+};
+
+/** Several device IDs linked at once, all or none: the accepted suggestions. */
+export const linkAttendanceDeviceUsersApi = async (links: Array<{ deviceUserId: string; staffId: string }>) => {
+  const res = await api.put('/attendance-devices/people', { links });
   return res.data;
 };

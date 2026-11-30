@@ -1,4 +1,4 @@
-import { date, index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { date, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 import { idField, timestamps } from '../../database/shared';
 import { staffRef } from '../staff/staffSchema';
@@ -15,6 +15,14 @@ export const attendanceDevices = pgTable('attendance_devices', {
   lastSeenAt: timestamp('last_seen_at', { mode: 'string' }),
   // The last school day the end-of-day close marked absences for.
   closedThrough: date('closed_through'),
+  // A request to send one day's scans again: the day, when it was asked for,
+  // when the device was told, the command's ID and the device's answer (0 or
+  // more when it ran the command).
+  resendDate: date('resend_date'),
+  resendRequestedAt: timestamp('resend_requested_at', { mode: 'string' }),
+  resendSentAt: timestamp('resend_sent_at', { mode: 'string' }),
+  resendCommandId: integer('resend_command_id'),
+  resendResult: integer('resend_result'),
   ...timestamps,
 });
 

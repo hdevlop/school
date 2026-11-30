@@ -72,7 +72,9 @@ function StaffAttendanceTable() {
       disabled={!canMark || getStatus(person.id) === 'unmarked'}
       onChange={(details) => setDetails(person.id, details)} />
   ), [canMark, getDetails, getStatus, setDetails]);
-  const columns = useStaffRosterColumns({ readOnly: !canMark, getStatus: roster.getStatus, setStatus: roster.setStatus, renderDetails });
+  // The arrival time has its own column, so a scan's time shows whoever looks.
+  const getArrivalTime = useCallback((id: string) => getDetails(id).arrivalTime, [getDetails]);
+  const columns = useStaffRosterColumns({ readOnly: !canMark, getStatus: roster.getStatus, setStatus: roster.setStatus, renderDetails, getArrivalTime });
 
   // The staff register is the same nine-column table as the student one and was
   // squeezed the same way below the card breakpoint.
@@ -84,7 +86,10 @@ function StaffAttendanceTable() {
         readOnly={!canMark}
         getStatus={roster.getStatus}
         setStatus={roster.setStatus}
-        detail={activeStaffRoles.find((item) => item.code === props.data?.role)?.label || t(`staff.roles.${props.data?.role}`)}
+        detail={[
+          activeStaffRoles.find((item) => item.code === props.data?.role)?.label || t(`staff.roles.${props.data?.role}`),
+          props.data?.id && getDetails(props.data.id).arrivalTime && `${t('attendance.roster.arrivedAt')} ${getDetails(props.data.id).arrivalTime}`,
+        ].filter(Boolean).join(' · ')}
         avatarSrc={props.data?.image || getStaffAvatar(props.data?.role, props.data?.gender)}
         actions={(
           <StaffAttendanceDetails iconOnly name={props.data?.name} details={getDetails(props.data.id)}

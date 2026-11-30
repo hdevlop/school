@@ -1058,6 +1058,13 @@
       "when": 1795804384289,
       "tag": "0150_class_reward_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1795804444289,
+      "tag": "0151_attendance_device_resend",
+      "breakpoints": true
     }
   ]
 }

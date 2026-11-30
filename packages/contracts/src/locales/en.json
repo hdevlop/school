@@ -6258,7 +6258,8 @@
       "noStudents": "No students found.",
       "noStudentsInSection": "No students found in the selected section.",
       "search": "Search",
-      "unmarked": "Not recorded"
+      "unmarked": "Not recorded",
+      "arrivedAt": "arrived"
     }
   },
   "classGoals": {
@@ -8014,7 +8015,8 @@
     "rewardTemplateTitleRequired": "Name is required",
     "rewardTemplateTitleTooLong": "Name is too long (120 characters max)",
     "deviceUserIdInvalid": "A device user ID is letters and digits only.",
-    "hourlyStaffLeadInvalid": "Enter whole minutes from 0 to 60."
+    "hourlyStaffLeadInvalid": "Enter whole minutes from 0 to 60.",
+    "deviceLinksRepeated": "Each device ID and each staff member can appear only once."
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",
@@ -9141,11 +9143,14 @@
     "errors": {
       "deviceNotAllowed": "This device is not allowed to send attendance.",
       "staffNotFound": "Staff member not found.",
-      "deviceUserIdTaken": "This device ID already belongs to {{name}}. Unlink it there first."
+      "deviceUserIdTaken": "This device ID already belongs to {{name}}. Unlink it there first.",
+      "deviceNotFound": "Device not found."
     },
     "success": {
       "retrieved": "Device information retrieved.",
-      "linked": "Device ID saved."
+      "linked": "Device ID saved.",
+      "linkedMany": "Device IDs saved.",
+      "resendRequested": "Request saved. The device sends today's scans again at its next contact, within a minute."
     },
     "devices": {
       "title": "Devices",
@@ -9155,7 +9160,13 @@
       "lastScan": "Last scan {{time}}",
       "noScanYet": "No scan yet",
       "lastContact": "last contact {{time}}",
-      "waiting": "set up, waiting for its first connection"
+      "waiting": "set up, waiting for its first connection",
+      "resend": "Re-send today's scans",
+      "resendHelp": "Missing scans from today? Ask the device to send them again.",
+      "resendWaiting": "Scans of {{date}} asked for: waiting for the device to make contact.",
+      "resendSent": "Scans of {{date}} asked for: the device received the request.",
+      "resendDone": "The device sent the scans of {{date}} again.",
+      "resendFailed": "The device refused to send the scans of {{date}} again (code {{code}})."
     },
     "people": {
       "title": "Device IDs",
@@ -9170,7 +9181,17 @@
       "chooseStaff": "Choose a staff member",
       "notLinked": "Not linked",
       "rulePermanent": "Permanent",
-      "ruleVacataire": "Vacataire"
+      "ruleVacataire": "Vacataire",
+      "suggest": "Suggest matches",
+      "suggestionsFound": "{{count}} suggested matches. Check them, then save.",
+      "noSuggestions": "No clear match: each name on the device fits no one, or more than one person.",
+      "saveSuggestions": "Link {{count}}",
+      "clearSuggestions": "Clear suggestions",
+      "suggested": "Suggested, not saved yet",
+      "dismissSuggestion": "Dismiss",
+      "howItWorks": "How it works",
+      "search": "Search an ID or a name",
+      "noMatch": "No device ID matches this search."
     }
   }
 }

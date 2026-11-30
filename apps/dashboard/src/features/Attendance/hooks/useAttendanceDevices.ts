@@ -30,10 +30,10 @@ export function useAttendanceDevices(enabled = true) {
   };
 }
 
-export function useLinkDeviceUser() {
+function useLinkMutation<T>(mutationFn: (input: T) => Promise<any>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: deviceApi.linkAttendanceDeviceUserApi,
+    mutationFn,
     onSuccess: (response) => {
       if (response?.message) toast.success(response.message);
       queryClient.invalidateQueries({ queryKey: DEVICES_KEY });
@@ -45,4 +45,16 @@ export function useLinkDeviceUser() {
       toast.error(error?.response?.data?.message || error?.message);
     },
   });
+}
+
+export function useLinkDeviceUser() {
+  return useLinkMutation(deviceApi.linkAttendanceDeviceUserApi);
+}
+
+export function useLinkDeviceUsers() {
+  return useLinkMutation(deviceApi.linkAttendanceDeviceUsersApi);
+}
+
+export function useRequestDeviceResend() {
+  return useLinkMutation(deviceApi.requestAttendanceDeviceResendApi);
 }

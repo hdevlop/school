@@ -53,7 +53,6 @@ export default function StaffAttendanceDetails({ name, details, disabled, onChan
       </NButton>
       {!iconOnly && (disabled ? (!compact && <span className="text-xs text-muted-foreground">{t('attendance.roster.markBeforeDetails')}</span>) : (
         <>
-          {details.arrivalTime && <span className="shrink-0 text-xs font-medium" dir="ltr">{details.arrivalTime}</span>}
           {details.notes && <span className={cn('truncate text-xs text-muted-foreground', compact ? 'min-w-0 flex-1' : 'max-w-48')} title={details.notes}>{details.notes}</span>}
         </>
       ))}

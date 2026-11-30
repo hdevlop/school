@@ -2892,7 +2892,8 @@
       "noStudentsInSection": "Aucun élève trouvé dans la section sélectionnée.",
       "search": "Rechercher",
       "submitError": "Échec de l'enregistrement de la présence",
-      "unmarked": "Non renseigné"
+      "unmarked": "Non renseigné",
+      "arrivedAt": "arrivé(e) à"
     }
   },
   "expenses": {
@@ -7408,7 +7409,8 @@
     "rewardTemplateTitleRequired": "Le nom est obligatoire",
     "rewardTemplateTitleTooLong": "Le nom est trop long (120 caractères max)",
     "deviceUserIdInvalid": "Un identifiant de pointeuse ne contient que des lettres et des chiffres.",
-    "hourlyStaffLeadInvalid": "Saisissez un nombre entier de minutes entre 0 et 60."
+    "hourlyStaffLeadInvalid": "Saisissez un nombre entier de minutes entre 0 et 60.",
+    "deviceLinksRepeated": "Chaque identifiant de la pointeuse et chaque membre du personnel ne peuvent apparaître qu’une fois."
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",
@@ -8535,11 +8537,14 @@
     "errors": {
       "deviceNotAllowed": "Cet appareil n'est pas autorisé à envoyer des pointages.",
       "staffNotFound": "Membre du personnel introuvable.",
-      "deviceUserIdTaken": "Cet identifiant de pointeuse appartient déjà à {{name}}. Retirez-le d'abord de sa fiche."
+      "deviceUserIdTaken": "Cet identifiant de pointeuse appartient déjà à {{name}}. Retirez-le d'abord de sa fiche.",
+      "deviceNotFound": "Pointeuse introuvable."
     },
     "success": {
       "retrieved": "Informations de la pointeuse récupérées.",
-      "linked": "Identifiant de pointeuse enregistré."
+      "linked": "Identifiant de pointeuse enregistré.",
+      "linkedMany": "Identifiants de la pointeuse enregistrés.",
+      "resendRequested": "Demande enregistrée. La pointeuse renvoie les pointages d'aujourd'hui à son prochain contact, dans la minute."
     },
     "devices": {
       "title": "Appareils",
@@ -8549,7 +8554,13 @@
       "lastScan": "Dernier pointage {{time}}",
       "noScanYet": "Aucun pointage",
       "lastContact": "dernier contact {{time}}",
-      "waiting": "configurée, en attente de sa première connexion"
+      "waiting": "configurée, en attente de sa première connexion",
+      "resend": "Renvoyer les pointages du jour",
+      "resendHelp": "Des pointages d'aujourd'hui manquent ? Demandez à la pointeuse de les renvoyer.",
+      "resendWaiting": "Pointages du {{date}} demandés : en attente du contact de la pointeuse.",
+      "resendSent": "Pointages du {{date}} demandés : la pointeuse a reçu la demande.",
+      "resendDone": "La pointeuse a renvoyé les pointages du {{date}}.",
+      "resendFailed": "La pointeuse a refusé de renvoyer les pointages du {{date}} (code {{code}})."
     },
     "people": {
       "title": "Identifiants de la pointeuse",
@@ -8564,7 +8575,17 @@
       "chooseStaff": "Choisir un membre du personnel",
       "notLinked": "Non associé",
       "rulePermanent": "Permanent",
-      "ruleVacataire": "Vacataire"
+      "ruleVacataire": "Vacataire",
+      "suggest": "Suggérer les correspondances",
+      "suggestionsFound": "{{count}} correspondances suggérées. Vérifiez-les, puis enregistrez.",
+      "noSuggestions": "Aucune correspondance sûre : chaque nom de la pointeuse ne correspond à personne, ou à plusieurs personnes.",
+      "saveSuggestions": "Associer {{count}}",
+      "clearSuggestions": "Effacer les suggestions",
+      "suggested": "Suggéré, pas encore enregistré",
+      "dismissSuggestion": "Ignorer",
+      "howItWorks": "Comment ça marche",
+      "search": "Rechercher un identifiant ou un nom",
+      "noMatch": "Aucun identifiant ne correspond à cette recherche."
     }
   }
 }

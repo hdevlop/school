@@ -16,7 +16,10 @@ import {
   expectedOn,
   handshakeReply,
   parseAttendanceLog,
+  parseCommandResults,
   parseDeviceUsers,
+  resendCommands,
+  resendOutcome,
   staffMarkFor,
 } from './admsProtocol';
 import { AttendanceDeviceRepository } from './AttendanceDeviceRepository';
@@ -124,12 +127,47 @@ export class AttendanceDeviceService {
     return accepted;
   }
 
-  /** The device's poll for commands; School sends none, and closes any owed day. */
+  /**
+   * The device's poll for commands: closes any owed day, then answers with a
+   * waiting request to send a day's scans again, or `OK` when there is none.
+   */
   @Transaction()
   async poll(serialNumber: string | undefined) {
     const serial = this.validator.ensureAllowedDevice(serialNumber);
     const device = await this.devices.touchDevice(serial);
     await this.closeOwedDays(device);
+    if (!device.resendDate || !device.resendRequestedAt || device.resendSentAt) return 'OK';
+    // Unique enough for the device to tell its commands apart; fits an int.
+    const commandId = Math.floor(Date.now() / 1000) % 1_000_000_000;
+    await this.devices.markResendSent(device.id, commandId);
+    return resendCommands(commandId, device.resendDate);
+  }
+
+  /** The device's answer to the commands from its last poll. */
+  @Transaction()
+  async commandResult(serialNumber: string | undefined, body: string) {
+    const serial = this.validator.ensureAllowedDevice(serialNumber);
+    const device = await this.devices.touchDevice(serial);
+    const commandId = device.resendCommandId;
+    if (commandId === null || commandId === undefined) return;
+    const answers = parseCommandResults(body)
+      .filter((answer) => answer.id === commandId || answer.id === commandId + 1)
+      .map((answer) => answer.result);
+    if (!answers.length) return;
+    const outcome = resendOutcome(device.resendResult, answers);
+    if (outcome !== null && outcome !== device.resendResult) await this.devices.setResendResult(device.id, outcome);
+  }
+
+  /**
+   * Asks a device to send today's scans again at its next contact: some
+   * firmware uploads only what was scanned after ADMS was switched on.
+   */
+  @Transaction()
+  async requestResend(deviceId: string) {
+    const settings = await this.settings.getStaffAttendanceDay();
+    const today = schoolClock(settings?.timeZone, new Date(), getBusinessDateOverride()).date;
+    this.validator.ensureDeviceFound(await this.devices.requestResend(deviceId, today));
+    return { deviceId, date: today };
   }
 
   // ---------- the dashboard ----------
@@ -169,6 +207,23 @@ export class AttendanceDeviceService {
     const punches = await this.devices.unassignedPunchesFor(deviceUserId);
     await this.countPunches(punches);
     return { deviceUserId, staffId, counted: punches.length };
+  }
+
+  /**
+   * Links several PINs at once (the suggestions accepted in the panel), all
+   * or none, then counts every one's waiting scans together.
+   */
+  @Transaction()
+  async linkMany(links: { deviceUserId: string; staffId: string }[]) {
+    const punches: Punch[] = [];
+    for (const { deviceUserId, staffId } of links) {
+      await this.validator.ensureStaffExists(staffId);
+      await this.validator.ensureDeviceUserIdFree(deviceUserId, staffId);
+      await this.staff.setDeviceUserId(staffId, deviceUserId);
+      punches.push(...await this.devices.unassignedPunchesFor(deviceUserId));
+    }
+    await this.countPunches(punches);
+    return { linked: links.length, counted: punches.length };
   }
 
   // ---------- marks ----------

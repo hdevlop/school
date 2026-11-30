@@ -38,16 +38,15 @@ export class AdmsController {
   @RawResponse()
   @Validate({ query: admsQueryDto })
   async poll(@Query() query: AdmsQueryDto) {
-    await this.service.poll(query.SN);
-    return text('OK');
+    return text(await this.service.poll(query.SN));
   }
 
-  // The device reports the result of a command; School sends none.
+  // The device reports what came of the commands its last poll received.
   @Post('/devicecmd')
   @RawResponse()
   @Validate({ query: admsQueryDto })
-  async commandResult(@Query() query: AdmsQueryDto) {
-    await this.service.poll(query.SN);
+  async commandResult(@Query() query: AdmsQueryDto, @TextBody() body: string) {
+    await this.service.commandResult(query.SN, body ?? '');
     return text('OK');
   }
 }

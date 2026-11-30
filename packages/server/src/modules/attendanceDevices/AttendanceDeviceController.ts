@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Params, Put, ResMsg, Validate } from '../../najm';
+import { Body, Controller, Get, Params, Post, Put, ResMsg, Validate } from '../../najm';
 import { CanSchoolWide } from '../../auth';
 import { AttendanceDeviceService } from './AttendanceDeviceService';
-import { deviceUserIdParam, linkDeviceUserDto, type LinkDeviceUserDto } from './AttendanceDeviceDto';
+import {
+  deviceIdParam, deviceUserIdParam, linkDeviceUserDto, linkDeviceUsersDto, type LinkDeviceUserDto, type LinkDeviceUsersDto,
+} from './AttendanceDeviceDto';
 
 /**
  * The staff-attendance screen's view of the fingerprint terminals: which ones
@@ -23,6 +25,22 @@ export class AttendanceDeviceController {
   @ResMsg('attendanceDevices.success.retrieved')
   async listPeople() {
     return this.service.listPeople();
+  }
+
+  @Post('/:deviceId/resend')
+  @CanSchoolWide('update:staff-attendance')
+  @Validate({ params: deviceIdParam })
+  @ResMsg('attendanceDevices.success.resendRequested')
+  async requestResend(@Params('deviceId') deviceId: string) {
+    return this.service.requestResend(deviceId);
+  }
+
+  @Put('/people')
+  @CanSchoolWide('update:staff-attendance')
+  @Validate({ body: linkDeviceUsersDto })
+  @ResMsg('attendanceDevices.success.linkedMany')
+  async linkMany(@Body() body: LinkDeviceUsersDto) {
+    return this.service.linkMany(body.links);
   }
 
   @Put('/people/:deviceUserId')

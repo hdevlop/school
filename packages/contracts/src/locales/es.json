@@ -2184,7 +2184,8 @@
       "noStudentsInSection": "No se encontraron alumnos en la sección seleccionada.",
       "search": "Buscar",
       "submitError": "Error al guardar la asistencia",
-      "unmarked": "Sin registrar"
+      "unmarked": "Sin registrar",
+      "arrivedAt": "llegó a las"
     }
   },
   "fees": {
@@ -7307,7 +7308,8 @@
     "rewardTemplateTitleRequired": "El nombre es obligatorio",
     "rewardTemplateTitleTooLong": "El nombre es demasiado largo (máx. 120 caracteres)",
     "deviceUserIdInvalid": "Un ID del dispositivo solo tiene letras y números.",
-    "hourlyStaffLeadInvalid": "Introduce minutos enteros entre 0 y 60."
+    "hourlyStaffLeadInvalid": "Introduce minutos enteros entre 0 y 60.",
+    "deviceLinksRepeated": "Cada identificador del dispositivo y cada miembro del personal solo pueden aparecer una vez."
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",
@@ -8434,11 +8436,14 @@
     "errors": {
       "deviceNotAllowed": "Este dispositivo no puede enviar asistencia.",
       "staffNotFound": "Miembro del personal no encontrado.",
-      "deviceUserIdTaken": "Este ID del dispositivo ya pertenece a {{name}}. Desvincúlalo allí primero."
+      "deviceUserIdTaken": "Este ID del dispositivo ya pertenece a {{name}}. Desvincúlalo allí primero.",
+      "deviceNotFound": "Dispositivo no encontrado."
     },
     "success": {
       "retrieved": "Información del dispositivo obtenida.",
-      "linked": "ID del dispositivo guardado."
+      "linked": "ID del dispositivo guardado.",
+      "linkedMany": "Identificadores del dispositivo guardados.",
+      "resendRequested": "Solicitud guardada. El dispositivo vuelve a enviar los fichajes de hoy en su próximo contacto, en un minuto."
     },
     "devices": {
       "title": "Dispositivos",
@@ -8448,7 +8453,13 @@
       "lastScan": "Último fichaje {{time}}",
       "noScanYet": "Sin fichajes aún",
       "lastContact": "último contacto {{time}}",
-      "waiting": "configurado, esperando su primera conexión"
+      "waiting": "configurado, esperando su primera conexión",
+      "resend": "Reenviar los fichajes de hoy",
+      "resendHelp": "¿Faltan fichajes de hoy? Pida al dispositivo que los envíe de nuevo.",
+      "resendWaiting": "Fichajes del {{date}} solicitados: esperando el contacto del dispositivo.",
+      "resendSent": "Fichajes del {{date}} solicitados: el dispositivo recibió la solicitud.",
+      "resendDone": "El dispositivo volvió a enviar los fichajes del {{date}}.",
+      "resendFailed": "El dispositivo se negó a reenviar los fichajes del {{date}} (código {{code}})."
     },
     "people": {
       "title": "IDs del dispositivo",
@@ -8463,7 +8474,17 @@
       "chooseStaff": "Elige un miembro del personal",
       "notLinked": "Sin vincular",
       "rulePermanent": "Fijo",
-      "ruleVacataire": "Por horas"
+      "ruleVacataire": "Por horas",
+      "suggest": "Sugerir coincidencias",
+      "suggestionsFound": "{{count}} coincidencias sugeridas. Revíselas y luego guarde.",
+      "noSuggestions": "Ninguna coincidencia clara: cada nombre del dispositivo no corresponde a nadie o a más de una persona.",
+      "saveSuggestions": "Vincular {{count}}",
+      "clearSuggestions": "Borrar sugerencias",
+      "suggested": "Sugerido, aún no guardado",
+      "dismissSuggestion": "Descartar",
+      "howItWorks": "Cómo funciona",
+      "search": "Buscar un identificador o un nombre",
+      "noMatch": "Ningún identificador coincide con esta búsqueda."
     }
   }
 }

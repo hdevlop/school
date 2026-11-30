@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Clock3 } from 'lucide-react';
 import { NBadge, NAvatar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { useStudentsTableColumns } from '@/features/Students/hooks/useStudentsTableColumns';
@@ -16,6 +17,8 @@ interface RosterColumnsOptions {
   getStatus: (id: string) => RosterMark;
   setStatus: (id: string, status: RosterStatus) => void;
   renderDetails?: (person: any) => React.ReactNode;
+  /** The time a staff member arrived (their fingerprint scan, or typed in), `HH:MM` or ''. */
+  getArrivalTime?: (id: string) => string;
 }
 
 const statusCell = ({ getStatus, setStatus, readOnly }: RosterColumnsOptions, label: string) => ({
@@ -52,7 +55,7 @@ export const useTeacherRosterColumns = ({ getStatus, setStatus }: RosterColumnsO
   return useStaffRosterColumns({ getStatus, setStatus });
 };
 
-export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, readOnly }: RosterColumnsOptions) => {
+export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, readOnly, getArrivalTime }: RosterColumnsOptions) => {
   const { t } = useTranslation();
 
   return useMemo(() => [
@@ -106,11 +109,28 @@ export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, rea
       },
     },
     statusCell({ getStatus, setStatus, readOnly }, t('common.status')),
+    ...(getArrivalTime ? [{
+      id: 'arrivalTime',
+      accessorFn: (row: any) => getArrivalTime(row.id),
+      header: t('attendance.roster.arrivalTime'),
+      meta: { exportHeader: t('attendance.roster.arrivalTime') },
+      enableSorting: true,
+      cell: ({ row }: any) => {
+        const time = getArrivalTime(row.original.id);
+        if (!time) return <span className="text-muted-foreground">—</span>;
+        const late = getStatus(row.original.id) === 'late';
+        return (
+          <span dir="ltr" className={`inline-flex items-center gap-1 font-medium tabular-nums ${late ? 'text-amber-700' : ''}`}>
+            <Clock3 className="h-3.5 w-3.5" aria-hidden />{time}
+          </span>
+        );
+      },
+    }] : []),
     ...(renderDetails ? [{
       id: 'attendanceDetails', header: t('attendance.roster.details'), enableSorting: false,
       cell: ({ row }: any) => renderDetails(row.original),
     }] : []),
-  ], [t, getStatus, setStatus, renderDetails, readOnly]);
+  ], [t, getStatus, setStatus, renderDetails, readOnly, getArrivalTime]);
 };
 
 export const useStudentAttendanceTableColumns = () => {

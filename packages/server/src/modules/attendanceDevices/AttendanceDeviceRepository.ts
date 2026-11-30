@@ -57,10 +57,35 @@ export class AttendanceDeviceRepository {
       closedThrough: attendanceDevices.closedThrough,
       createdAt: attendanceDevices.createdAt,
       lastPunchAt: lastPunch.lastPunchAt,
+      resendDate: attendanceDevices.resendDate,
+      resendRequestedAt: attendanceDevices.resendRequestedAt,
+      resendSentAt: attendanceDevices.resendSentAt,
+      resendResult: attendanceDevices.resendResult,
     })
       .from(attendanceDevices)
       .leftJoin(lastPunch, eq(lastPunch.deviceId, attendanceDevices.id))
       .orderBy(asc(attendanceDevices.serialNumber));
+  }
+
+  /** Asks for `date`'s scans again, replacing an earlier request. Null when there is no such device. */
+  async requestResend(deviceId: string, date: string) {
+    const [row] = await this.db.update(attendanceDevices)
+      .set({ resendDate: date, resendRequestedAt: sql`CURRENT_TIMESTAMP`, resendSentAt: null, resendCommandId: null, resendResult: null })
+      .where(eq(attendanceDevices.id, deviceId))
+      .returning({ id: attendanceDevices.id });
+    return row ?? null;
+  }
+
+  async markResendSent(deviceId: string, commandId: number) {
+    await this.db.update(attendanceDevices)
+      .set({ resendSentAt: sql`CURRENT_TIMESTAMP`, resendCommandId: commandId })
+      .where(eq(attendanceDevices.id, deviceId));
+  }
+
+  async setResendResult(deviceId: string, result: number) {
+    await this.db.update(attendanceDevices)
+      .set({ resendResult: result })
+      .where(eq(attendanceDevices.id, deviceId));
   }
 
   // ---------- users and scans ----------

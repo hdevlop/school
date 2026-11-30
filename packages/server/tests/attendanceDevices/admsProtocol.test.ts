@@ -6,7 +6,10 @@ import {
   handshakeReply,
   normalizePunchTime,
   parseAttendanceLog,
+  parseCommandResults,
   parseDeviceUsers,
+  resendCommands,
+  resendOutcome,
   staffMarkFor,
 } from '../../src/modules/attendanceDevices/admsProtocol';
 
@@ -61,6 +64,27 @@ describe('ADMS handshake', () => {
     expect(reply.split('\n')[0]).toBe('GET OPTION FROM: ABC123');
     expect(reply).toContain('Realtime=1');
     expect(reply).toContain('TransFlag=TransData AttLog');
+  });
+});
+
+describe('ADMS resend commands', () => {
+  it('asks for the day, then CHECK for firmware without DATA QUERY', () => {
+    expect(resendCommands(500, '2026-11-30').split('\n')).toEqual([
+      'C:500:DATA QUERY ATTLOG StartTime=2026-11-30 00:00:00\tEndTime=2026-11-30 23:59:59',
+      'C:501:CHECK',
+    ]);
+  });
+
+  it('reads the device\'s answers and skips anything else', () => {
+    expect(parseCommandResults('ID=500&Return=-1002&CMD=DATA\r\nID=501&Return=0&CMD=CHECK\nnoise\nID=x&Return=0'))
+      .toEqual([{ id: 500, result: -1002 }, { id: 501, result: 0 }]);
+  });
+
+  it('counts the resend done once either command ran', () => {
+    expect(resendOutcome(null, [])).toBeNull();
+    expect(resendOutcome(null, [-1002])).toBe(-1002);
+    expect(resendOutcome(-1002, [0])).toBe(0);
+    expect(resendOutcome(0, [-1002])).toBe(0);
   });
 });
 

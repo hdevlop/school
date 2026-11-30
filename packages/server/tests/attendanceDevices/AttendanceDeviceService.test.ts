@@ -13,7 +13,7 @@ process.env.ATTENDANCE_DEVICE_SERIALS = SERIAL;
 const today = schoolClock('UTC').date;
 const yesterday = addDays(today, -1);
 
-type Person = { id: string; deviceUserId: string; teacherId: string | null; status?: string; compensationMode?: 'monthly' | 'hourly' };
+type Person = { id: string; deviceUserId: string | null; teacherId: string | null; status?: string; compensationMode?: 'monthly' | 'hourly' };
 
 /**
  * One school in memory: a device, staff with PINs, attendance marks and the
@@ -33,6 +33,11 @@ function school(options: {
     lastSeenAt: null as string | null,
     closedThrough: options.closedThrough === undefined ? yesterday : options.closedThrough,
     createdAt: `${addDays(today, -30)} 09:00:00`,
+    resendDate: null as string | null,
+    resendRequestedAt: null as string | null,
+    resendSentAt: null as string | null,
+    resendCommandId: null as number | null,
+    resendResult: null as number | null,
     updatedAt: null as string | null,
   };
   const punches: { id: string; deviceUserId: string; punchedAt: string; staffId: string | null }[] = [];
@@ -42,6 +47,13 @@ function school(options: {
   const devices = {
     touchDevice: async () => { calls.touched += 1; return { ...device }; },
     setClosedThrough: async (_id: string, date: string) => { device.closedThrough = date; },
+    requestResend: async (id: string, date: string) => {
+      if (id !== device.id) return null;
+      Object.assign(device, { resendDate: date, resendRequestedAt: 'now', resendSentAt: null, resendCommandId: null, resendResult: null });
+      return { id };
+    },
+    markResendSent: async (_id: string, commandId: number) => { Object.assign(device, { resendSentAt: 'now', resendCommandId: commandId }); },
+    setResendResult: async (_id: string, result: number) => { device.resendResult = result; },
     insertPunches: async (_id: string, list: { deviceUserId: string; punchedAt: string }[]) => {
       const fresh = list
         .filter((punch) => !punches.some((known) => known.deviceUserId === punch.deviceUserId && known.punchedAt === punch.punchedAt))
@@ -84,8 +96,14 @@ function school(options: {
     compensationMode: person.compensationMode ?? 'monthly',
   }));
   const staff = {
-    getByDeviceUserIds: async (pins: string[]) => staffRecords.filter((person) => pins.includes(person.deviceUserId)),
-    getOnDeviceWorkingOn: async () => staffRecords.filter((person) => person.status === 'active').map(({ id, teacherId, compensationMode }) => ({ id, teacherId, compensationMode })),
+    getByDeviceUserIds: async (pins: string[]) => staffRecords.filter((person) => person.deviceUserId && pins.includes(person.deviceUserId)),
+    findNameById: async (id: string) => staffRecords.find((person) => person.id === id) && { id, name: id },
+    findNameByDeviceUserId: async (pin: string) => {
+      const holder = staffRecords.find((person) => person.deviceUserId === pin);
+      return holder && { id: holder.id, name: holder.id };
+    },
+    setDeviceUserId: async (id: string, pin: string) => { staffRecords.find((person) => person.id === id)!.deviceUserId = pin; },
+    getOnDeviceWorkingOn: async () => staffRecords.filter((person) => person.deviceUserId && person.status === 'active').map(({ id, teacherId, compensationMode }) => ({ id, teacherId, compensationMode })),
   };
   const settings = {
     getStaffAttendanceDay: async () => ({
@@ -230,6 +248,53 @@ describe('the end-of-day close', () => {
     await early.service.poll(SERIAL);
     expect(early.calls.plan).toBe(0);
     expect(early.device.closedThrough).toBe(yesterday);
+  });
+});
+
+describe('asking the device to send today again', () => {
+  it('sends the commands once, at the next poll, and records the answer', async () => {
+    const { service, device } = school({ people: [] });
+    expect(await service.poll(SERIAL)).toBe('OK');
+
+    expect(await service.requestResend('d1')).toEqual({ deviceId: 'd1', date: today });
+    const commands = await service.poll(SERIAL);
+    const id = device.resendCommandId!;
+    expect(commands).toBe(`C:${id}:DATA QUERY ATTLOG StartTime=${today} 00:00:00\tEndTime=${today} 23:59:59\nC:${id + 1}:CHECK`);
+    expect(await service.poll(SERIAL)).toBe('OK');
+
+    await service.commandResult(SERIAL, `ID=${id}&Return=-1002&CMD=DATA`);
+    expect(device.resendResult).toBe(-1002);
+    await service.commandResult(SERIAL, `ID=${id + 1}&Return=0&CMD=CHECK`);
+    expect(device.resendResult).toBe(0);
+    await service.commandResult(SERIAL, `ID=${id + 7}&Return=-1&CMD=INFO`);
+    expect(device.resendResult).toBe(0);
+  });
+
+  it('refuses an unknown device', async () => {
+    const { service } = school({ people: [] });
+    await expect(service.requestResend('nope')).rejects.toThrow();
+  });
+});
+
+describe('linking accepted suggestions', () => {
+  it('links every PIN at once and counts the scans each one made before', async () => {
+    const { service, markOf } = school({
+      people: [{ id: 's1', deviceUserId: null, teacherId: 't1' }, { id: 's2', deviceUserId: null, teacherId: 't2' }],
+    });
+    await service.receive(SERIAL, 'ATTLOG', log(['7', `${today} 08:05:00`], ['8', `${today} 08:40:00`]));
+    expect(markOf('s1')).toBeUndefined();
+
+    expect(await service.linkMany([{ deviceUserId: '7', staffId: 's1' }, { deviceUserId: '8', staffId: 's2' }]))
+      .toEqual({ linked: 2, counted: 2 });
+    expect(markOf('s1')).toMatchObject({ status: 'present', arrivalTime: '08:05' });
+    expect(markOf('s2')).toMatchObject({ status: 'late', arrivalTime: '08:40' });
+  });
+
+  it('refuses a PIN that already belongs to someone else', async () => {
+    const { service } = school({
+      people: [{ id: 's1', deviceUserId: '7', teacherId: 't1' }, { id: 's2', deviceUserId: null, teacherId: 't2' }],
+    });
+    await expect(service.linkMany([{ deviceUserId: '7', staffId: 's2' }])).rejects.toThrow();
   });
 });
 

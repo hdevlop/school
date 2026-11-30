@@ -2198,7 +2198,8 @@
       "noStudentsInSection": "لم يتم العثور على طلاب في الفصل المحدد.",
       "search": "بحث",
       "submitError": "فشل حفظ الحضور",
-      "unmarked": "غير مسجل"
+      "unmarked": "غير مسجل",
+      "arrivedAt": "وصل على"
     }
   },
   "fees": {
@@ -7321,7 +7322,8 @@
     "rewardTemplateTitleRequired": "الاسم مطلوب",
     "rewardTemplateTitleTooLong": "الاسم طويل جدًا (120 حرفًا كحد أقصى)",
     "deviceUserIdInvalid": "معرّف جهاز البصمة يتكون من حروف وأرقام فقط.",
-    "hourlyStaffLeadInvalid": "أدخل عددًا صحيحًا من الدقائق بين 0 و60."
+    "hourlyStaffLeadInvalid": "أدخل عددًا صحيحًا من الدقائق بين 0 و60.",
+    "deviceLinksRepeated": "يمكن أن يظهر كل معرّف على الجهاز وكل موظف مرة واحدة فقط."
   },
   "academic": {
     "accountantAssignmentOptional": "اختر سلكًا دراسيًا أو أكثر، أو اتركه فارغًا للمدرسة كاملة.",
@@ -8448,11 +8450,14 @@
     "errors": {
       "deviceNotAllowed": "هذا الجهاز غير مسموح له بإرسال الحضور.",
       "staffNotFound": "الموظف غير موجود.",
-      "deviceUserIdTaken": "هذا المعرّف مرتبط بالفعل بـ {{name}}. ألغِ الربط هناك أولًا."
+      "deviceUserIdTaken": "هذا المعرّف مرتبط بالفعل بـ {{name}}. ألغِ الربط هناك أولًا.",
+      "deviceNotFound": "جهاز البصمة غير موجود."
     },
     "success": {
       "retrieved": "تم جلب معلومات الجهاز.",
-      "linked": "تم حفظ معرّف الجهاز."
+      "linked": "تم حفظ معرّف الجهاز.",
+      "linkedMany": "تم حفظ معرّفات جهاز البصمة.",
+      "resendRequested": "تم حفظ الطلب. سيعيد الجهاز إرسال بصمات اليوم عند اتصاله التالي، خلال دقيقة."
     },
     "devices": {
       "title": "الأجهزة",
@@ -8462,7 +8467,13 @@
       "lastScan": "آخر بصمة {{time}}",
       "noScanYet": "لا توجد بصمة بعد",
       "lastContact": "آخر اتصال {{time}}",
-      "waiting": "تم إعداده، في انتظار أول اتصال"
+      "waiting": "تم إعداده، في انتظار أول اتصال",
+      "resend": "إعادة إرسال بصمات اليوم",
+      "resendHelp": "هل تنقص بصمات اليوم؟ اطلب من الجهاز إعادة إرسالها.",
+      "resendWaiting": "طُلبت بصمات {{date}}: في انتظار اتصال الجهاز.",
+      "resendSent": "طُلبت بصمات {{date}}: استلم الجهاز الطلب.",
+      "resendDone": "أعاد الجهاز إرسال بصمات {{date}}.",
+      "resendFailed": "رفض الجهاز إعادة إرسال بصمات {{date}} (الرمز {{code}})."
     },
     "people": {
       "title": "معرّفات الجهاز",
@@ -8477,7 +8488,17 @@
       "chooseStaff": "اختر موظفًا",
       "notLinked": "غير مرتبط",
       "rulePermanent": "رسمي",
-      "ruleVacataire": "عرضي"
+      "ruleVacataire": "عرضي",
+      "suggest": "اقتراح المطابقات",
+      "suggestionsFound": "{{count}} مطابقات مقترحة. تحقق منها ثم احفظ.",
+      "noSuggestions": "لا توجد مطابقة واضحة: كل اسم على الجهاز لا يطابق أحدًا أو يطابق أكثر من شخص.",
+      "saveSuggestions": "ربط {{count}}",
+      "clearSuggestions": "مسح الاقتراحات",
+      "suggested": "مقترح، لم يُحفظ بعد",
+      "dismissSuggestion": "تجاهل",
+      "howItWorks": "كيف يعمل",
+      "search": "ابحث عن معرّف أو اسم",
+      "noMatch": "لا يوجد معرّف يطابق هذا البحث."
     }
   }
 }

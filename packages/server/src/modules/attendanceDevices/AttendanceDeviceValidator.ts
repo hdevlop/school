@@ -19,6 +19,11 @@ export class AttendanceDeviceValidator {
     return serial;
   }
 
+  ensureDeviceFound<T>(row: T | null): T {
+    if (!row) Err(404, this.t('deviceNotFound'));
+    return row!;
+  }
+
   async ensureStaffExists(staffId: string) {
     const row = await this.staff.findNameById(staffId);
     if (!row) Err(404, this.t('staffNotFound'));
