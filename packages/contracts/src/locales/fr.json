@@ -8549,7 +8549,8 @@
       "linked": "Identifiant de pointeuse enregistré.",
       "linkedMany": "Identifiants de la pointeuse enregistrés.",
       "resendRequested": "Demande enregistrée. La pointeuse renvoie les pointages d'aujourd'hui à son prochain contact, dans la minute.",
-      "removed": "Identifiants retirés de la liste."
+      "removed": "Identifiants retirés de la liste.",
+      "clockRepaired": "Pointages mal horodatés corrigés ; le registre est à jour."
     },
     "devices": {
       "title": "Appareils",
@@ -8566,7 +8567,10 @@
       "resendSent": "Pointages du {{date}} demandés : la pointeuse a reçu la demande.",
       "resendDone": "La pointeuse a renvoyé les pointages du {{date}}.",
       "resendFailed": "La pointeuse a refusé de renvoyer les pointages du {{date}} (code {{code}}).",
-      "clockAhead": "L'horloge de la pointeuse avance d'environ {{hours}} h {{minutes}} min. Réglez-la sur la pointeuse (Menu > Système > Date/Heure) ; les pointages datés dans le futur sont ignorés."
+      "clockAhead": "L'horloge de la pointeuse avance d'environ {{hours}} h {{minutes}} min. Réglez-la sur la pointeuse (Menu > Système > Date/Heure) ; les pointages datés dans le futur sont ignorés.",
+      "repairClock": "Corriger les heures décalées",
+      "repairClockConfirm": "Donner à chaque pointage des 7 derniers jours daté plus tard que sa réception l'heure à laquelle il est arrivé, puis mettre à jour arrivées et départs ? Les heures saisies à la main sont gardées.",
+      "repairClockYes": "Oui, corriger"
     },
     "people": {
       "title": "Identifiants de la pointeuse",

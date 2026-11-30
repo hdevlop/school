@@ -8448,7 +8448,8 @@
       "linked": "ID del dispositivo guardado.",
       "linkedMany": "Identificadores del dispositivo guardados.",
       "resendRequested": "Solicitud guardada. El dispositivo vuelve a enviar los fichajes de hoy en su próximo contacto, en un minuto.",
-      "removed": "Identificadores quitados de la lista."
+      "removed": "Identificadores quitados de la lista.",
+      "clockRepaired": "Fichajes con hora errónea corregidos; el registro está al día."
     },
     "devices": {
       "title": "Dispositivos",
@@ -8465,7 +8466,10 @@
       "resendSent": "Fichajes del {{date}} solicitados: el dispositivo recibió la solicitud.",
       "resendDone": "El dispositivo volvió a enviar los fichajes del {{date}}.",
       "resendFailed": "El dispositivo se negó a reenviar los fichajes del {{date}} (código {{code}}).",
-      "clockAhead": "El reloj del dispositivo va adelantado unas {{hours}} h {{minutes}} min. Ajústelo en el dispositivo (Menú > Sistema > Fecha/Hora); los fichajes con fecha futura se ignoran."
+      "clockAhead": "El reloj del dispositivo va adelantado unas {{hours}} h {{minutes}} min. Ajústelo en el dispositivo (Menú > Sistema > Fecha/Hora); los fichajes con fecha futura se ignoran.",
+      "repairClock": "Corregir las horas desfasadas",
+      "repairClockConfirm": "¿Dar a cada fichaje de los últimos 7 días con hora posterior a su recepción la hora en que llegó, y actualizar llegadas y salidas? Las horas escritas a mano se mantienen.",
+      "repairClockYes": "Sí, corregir"
     },
     "people": {
       "title": "IDs del dispositivo",

@@ -194,6 +194,26 @@ export function clockAheadMinutes(punches: readonly DevicePunch[], now: { date: 
   return offsets.some((offset) => offset >= -30) ? 0 : null;
 }
 
+/**
+ * When a scan reached School, on the school's wall clock: `receivedAt` is the
+ * database's UTC time, shifted by the school's offset from UTC in hours.
+ */
+export function receivedLocal(receivedAt: string, offsetHours: number): string {
+  const utc = Date.parse(`${receivedAt.slice(0, 19).replace(' ', 'T')}Z`);
+  return new Date(utc + offsetHours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/**
+ * The time a scan was really made, when its stamp is later than when School
+ * received it: a device sends each scan as it is made, so a stamp more than
+ * FUTURE_TOLERANCE_MINUTES after receipt came from a clock running ahead, and
+ * the receipt is the true time. Null when the stamp can stand.
+ */
+export function correctedStamp(punchedAt: string, received: string): string | null {
+  const [date, time] = received.split(' ');
+  return minutesFromNow(punchedAt, { date, minutes: toMinutes(time) }) > FUTURE_TOLERANCE_MINUTES ? received : null;
+}
+
 /** A second scan this soon after the first is the same arrival, not a departure. */
 export const MIN_STAY_MINUTES = 30;
 

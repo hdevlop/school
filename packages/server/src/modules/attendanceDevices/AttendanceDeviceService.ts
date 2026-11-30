@@ -13,6 +13,7 @@ import {
   arrivalTimeOf,
   clockAheadMinutes,
   closableDates,
+  correctedStamp,
   dateOf,
   departureTimeOf,
   expectedOn,
@@ -22,6 +23,7 @@ import {
   parseAttendanceLog,
   parseCommandResults,
   parseDeviceUsers,
+  receivedLocal,
   resendCommands,
   resendOutcome,
   staffMarkFor,
@@ -189,6 +191,60 @@ export class AttendanceDeviceService {
     await this.validator.ensureNoneLinked(deviceUserIds);
     await this.devices.removeDeviceUsers(deviceUserIds);
     return { removed: deviceUserIds.length };
+  }
+
+  /**
+   * Puts right the scans a device stamped ahead of time over the last week:
+   * each one takes the time School received it (the device sends a scan as
+   * it is made), then the arrival, lateness and departure of everyone whose
+   * day changed are worked out again from all their scans that day. A
+   * departure typed in the register stays, unless it came from a misdated scan.
+   */
+  @Transaction()
+  async repairClock(deviceId: string) {
+    this.validator.ensureDeviceFound(await this.devices.findDevice(deviceId));
+    const offset = (await this.deviceTimeZoneHours()) ?? 0;
+    const since = receivedLocal(this.now().toISOString().slice(0, 19).replace('T', ' '), -7 * 24);
+    const received = await this.devices.punchesReceivedSince(deviceId, since);
+    const taken = new Set(received.map((punch) => `${punch.deviceUserId}|${punch.punchedAt}`));
+
+    const days = new Map<string, { staffId: string; date: string; wrong: Set<string> }>();
+    const pins = new Set<string>();
+    let corrected = 0;
+    for (const punch of received) {
+      if (!punch.receivedAt) continue;
+      const stamp = correctedStamp(punch.punchedAt, receivedLocal(punch.receivedAt, offset));
+      if (!stamp || taken.has(`${punch.deviceUserId}|${stamp}`)) continue;
+      await this.devices.movePunch(punch.id, stamp);
+      taken.add(`${punch.deviceUserId}|${stamp}`);
+      corrected += 1;
+      if (!punch.staffId) continue;
+      pins.add(punch.deviceUserId);
+      const key = `${punch.staffId}:${dateOf(stamp)}`;
+      const day = days.get(key) ?? { staffId: punch.staffId, date: dateOf(stamp), wrong: new Set<string>() };
+      day.wrong.add(arrivalTimeOf(punch.punchedAt));
+      days.set(key, day);
+    }
+
+    const context = await this.context();
+    let marks = 0;
+    if (context && days.size) {
+      const people = await this.staff.getByDeviceUserIds([...pins]);
+      const byId = new Map(people.map((person) => [person.id, person]));
+      for (const day of days.values()) {
+        const person = byId.get(day.staffId);
+        const stamps = await this.devices.staffPunchesOn(day.staffId, day.date);
+        if (!person || !stamps.length) continue;
+        await this.applyScan(context, person, day.date, stamps[0], stamps[stamps.length - 1]);
+        const [mark] = await this.attendance.getStaffMarksOn([day.staffId], day.date);
+        if (!mark) continue;
+        const departure = departureTimeOf(mark.arrivalTime ?? arrivalTimeOf(stamps[0]), stamps[stamps.length - 1]);
+        const fromDevice = mark.source !== 'manual' || (mark.departureTime !== null && day.wrong.has(mark.departureTime));
+        if (fromDevice && mark.departureTime !== departure) await this.attendance.replaceStaffDeparture(mark.id, departure);
+        marks += 1;
+      }
+    }
+    return { corrected, marks };
   }
 
   /** The current time; a test sets its own. */

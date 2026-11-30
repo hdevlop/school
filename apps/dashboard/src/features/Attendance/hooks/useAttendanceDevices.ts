@@ -59,6 +59,10 @@ export function useRemoveDeviceUsers() {
   return useLinkMutation(deviceApi.removeAttendanceDeviceUsersApi);
 }
 
+export function useRepairDeviceClock() {
+  return useLinkMutation(deviceApi.repairAttendanceDeviceClockApi);
+}
+
 export function useRequestDeviceResend() {
   return useLinkMutation(deviceApi.requestAttendanceDeviceResendApi);
 }

@@ -536,6 +536,13 @@ export class AttendanceRepository {
     return saved.length;
   }
 
+  /** Puts right a departure a misdated scan set (AttendanceDeviceService.repairClock). */
+  async replaceStaffDeparture(markId: string, departureTime: string | null) {
+    await this.db.update(attendance)
+      .set({ departureTime, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(eq(attendance.id, markId));
+  }
+
   /**
    * Sets when a staff member left from their last scan. A person's mark gets
    * it only while it has none: a departure typed in the register stays.

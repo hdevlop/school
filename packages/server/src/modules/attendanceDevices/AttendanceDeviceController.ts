@@ -44,6 +44,14 @@ export class AttendanceDeviceController {
     return this.service.removePeople(body.deviceUserIds);
   }
 
+  @Post('/:deviceId/repair-clock')
+  @CanSchoolWide('update:staff-attendance')
+  @Validate({ params: deviceIdParam })
+  @ResMsg('attendanceDevices.success.clockRepaired')
+  async repairClock(@Params('deviceId') deviceId: string) {
+    return this.service.repairClock(deviceId);
+  }
+
   @Put('/people')
   @CanSchoolWide('update:staff-attendance')
   @Validate({ body: linkDeviceUsersDto })

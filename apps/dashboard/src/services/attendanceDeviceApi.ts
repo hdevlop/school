@@ -52,6 +52,12 @@ export const removeAttendanceDeviceUsersApi = async (deviceUserIds: string[]) =>
   return res.data;
 };
 
+/** Gives scans stamped ahead of time over the last week the time they were received. */
+export const repairAttendanceDeviceClockApi = async (deviceId: string) => {
+  const res = await api.post(`/attendance-devices/${encodeURIComponent(deviceId)}/repair-clock`);
+  return res.data;
+};
+
 /** Asks the device to send today's scans again at its next contact. */
 export const requestAttendanceDeviceResendApi = async (deviceId: string) => {
   const res = await api.post(`/attendance-devices/${encodeURIComponent(deviceId)}/resend`);

@@ -9155,7 +9155,8 @@
       "linked": "Device ID saved.",
       "linkedMany": "Device IDs saved.",
       "resendRequested": "Request saved. The device sends today's scans again at its next contact, within a minute.",
-      "removed": "Device IDs removed from the list."
+      "removed": "Device IDs removed from the list.",
+      "clockRepaired": "Misdated scans corrected; the register is up to date."
     },
     "devices": {
       "title": "Devices",
@@ -9172,7 +9173,10 @@
       "resendSent": "Scans of {{date}} asked for: the device received the request.",
       "resendDone": "The device sent the scans of {{date}} again.",
       "resendFailed": "The device refused to send the scans of {{date}} again (code {{code}}).",
-      "clockAhead": "The device's clock is about {{hours}} h {{minutes}} min ahead. Set it on the device (Menu > System > Date/Time); scans stamped in the future are ignored."
+      "clockAhead": "The device's clock is about {{hours}} h {{minutes}} min ahead. Set it on the device (Menu > System > Date/Time); scans stamped in the future are ignored.",
+      "repairClock": "Correct misdated times",
+      "repairClockConfirm": "Give each scan of the last 7 days stamped later than it was received the time it reached the school, then update arrivals and departures? Times typed in by hand stay.",
+      "repairClockYes": "Yes, correct"
     },
     "people": {
       "title": "Device IDs",

@@ -41,7 +41,7 @@ function school(options: {
     clockAheadMinutes: null as number | null,
     updatedAt: null as string | null,
   };
-  const punches: { id: string; deviceUserId: string; punchedAt: string; staffId: string | null }[] = [];
+  const punches: { id: string; deviceUserId: string; punchedAt: string; staffId: string | null; receivedAt?: string }[] = [];
   const marks: StaffMark[] = [...(options.marks ?? [])];
   const calls = { plan: 0, touched: 0, removed: [] as string[] };
 
@@ -56,6 +56,12 @@ function school(options: {
     markResendSent: async (_id: string, commandId: number) => { Object.assign(device, { resendSentAt: 'now', resendCommandId: commandId }); },
     setResendResult: async (_id: string, result: number) => { device.resendResult = result; },
     setClockAhead: async (_id: string, minutes: number) => { device.clockAheadMinutes = minutes; },
+    findDevice: async (id: string) => (id === device.id ? { id } : null),
+    punchesReceivedSince: async () => punches.map(({ id, deviceUserId, staffId, punchedAt, receivedAt }) => ({ id, deviceUserId, staffId, punchedAt, receivedAt: receivedAt ?? null })),
+    movePunch: async (id: string, punchedAt: string) => { punches.find((punch) => punch.id === id)!.punchedAt = punchedAt; },
+    staffPunchesOn: async (staffId: string, date: string) => punches
+      .filter((punch) => punch.staffId === staffId && punch.punchedAt.startsWith(date))
+      .map((punch) => punch.punchedAt).sort(),
     removeDeviceUsers: async (pins: string[]) => {
       calls.removed.push(...pins);
       for (let i = punches.length - 1; i >= 0; i -= 1) if (pins.includes(punches[i].deviceUserId) && !punches[i].staffId) punches.splice(i, 1);
@@ -87,6 +93,9 @@ function school(options: {
         saved += 1;
       }
       return saved;
+    },
+    replaceStaffDeparture: async (id: string, departureTime: string | null) => {
+      marks.find((row) => row.id === id)!.departureTime = departureTime;
     },
     setDeviceDeparture: async (id: string, departureTime: string) => {
       const stored = marks.find((row) => row.id === id);
@@ -240,6 +249,43 @@ describe('a device clock running ahead', () => {
     await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 22:55:00`]));
     expect(markOf('s1')).toMatchObject({ arrivalTime: '22:55' });
     expect(device.clockAheadMinutes).toBe(0);
+  });
+});
+
+describe('repairing scans from a clock running ahead', () => {
+  it('gives each misdated scan the time it was received, then fixes the departure', async () => {
+    const { service, markOf, punches } = school({
+      people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }, { id: 's2', deviceUserId: '2', teacherId: 't2' }, { id: 's3', deviceUserId: '3', teacherId: 't3' }],
+      marks: [
+        { id: 'm1', staffId: 's1', status: 'present', source: 'device', arrivalTime: '08:00', departureTime: '23:45', date: today } as StaffMark,
+        { id: 'm2', staffId: 's2', status: 'present', source: 'manual', arrivalTime: '07:55', departureTime: '15:00', date: today } as StaffMark,
+        { id: 'm3', staffId: 's3', status: 'present', source: 'manual', arrivalTime: '07:50', departureTime: '23:47', date: today } as StaffMark,
+      ],
+    });
+    punches.push(
+      // Sent again late in the morning: stamped before it was received, so it stands.
+      { id: 'a1', deviceUserId: '1', staffId: 's1', punchedAt: `${today} 08:00:00`, receivedAt: `${today} 11:00:00` },
+      { id: 'd1', deviceUserId: '1', staffId: 's1', punchedAt: `${today} 23:45:00`, receivedAt: `${today} 16:02:10` },
+      { id: 'a2', deviceUserId: '2', staffId: 's2', punchedAt: `${today} 07:55:00`, receivedAt: `${today} 11:00:00` },
+      { id: 'd2', deviceUserId: '2', staffId: 's2', punchedAt: `${today} 23:46:00`, receivedAt: `${today} 16:03:00` },
+      { id: 'a3', deviceUserId: '3', staffId: 's3', punchedAt: `${today} 07:50:00`, receivedAt: `${today} 11:00:00` },
+      { id: 'd3', deviceUserId: '3', staffId: 's3', punchedAt: `${today} 23:47:00`, receivedAt: `${today} 16:05:00` },
+      { id: 'u9', deviceUserId: '9', staffId: null, punchedAt: `${today} 23:50:00`, receivedAt: `${today} 16:10:00` },
+    );
+
+    expect(await service.repairClock('d1')).toEqual({ corrected: 4, marks: 3 });
+    expect(punches.find((punch) => punch.id === 'a1')!.punchedAt).toBe(`${today} 08:00:00`);
+    expect(punches.find((punch) => punch.id === 'd1')!.punchedAt).toBe(`${today} 16:02:10`);
+    expect(punches.find((punch) => punch.id === 'u9')!.punchedAt).toBe(`${today} 16:10:00`);
+    expect(markOf('s1')).toMatchObject({ arrivalTime: '08:00', departureTime: '16:02' });
+    // A departure typed in stays; one a misdated scan set is put right.
+    expect(markOf('s2')).toMatchObject({ departureTime: '15:00' });
+    expect(markOf('s3')).toMatchObject({ departureTime: '16:05' });
+  });
+
+  it('refuses an unknown device', async () => {
+    const { service } = school({ people: [] });
+    await expect(service.repairClock('nope')).rejects.toThrow();
   });
 });
 

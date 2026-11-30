@@ -4,6 +4,7 @@ import {
   arrivalDeadline,
   clockAheadMinutes,
   closableDates,
+  correctedStamp,
   expectedOn,
   handshakeReply,
   minutesFromNow,
@@ -11,6 +12,7 @@ import {
   parseAttendanceLog,
   parseCommandResults,
   parseDeviceUsers,
+  receivedLocal,
   resendCommands,
   resendOutcome,
   staffMarkFor,
@@ -98,6 +100,20 @@ describe('a device clock', () => {
     expect(clockAheadMinutes([punch('2026-12-01 00:05:00'), punch('2026-11-30 19:00:00')], now)).toBe(298);
     expect(clockAheadMinutes([punch('2026-11-30 19:10:00')], now)).toBe(0);
     expect(clockAheadMinutes([punch('2026-11-30 08:00:00')], now)).toBeNull();
+  });
+});
+
+describe('a misdated scan', () => {
+  it('reads the receipt on the school clock', () => {
+    expect(receivedLocal('2026-11-30 16:02:10.123', 0)).toBe('2026-11-30 16:02:10');
+    expect(receivedLocal('2026-11-30 23:30:00', 1)).toBe('2026-12-01 00:30:00');
+  });
+
+  it('takes the receipt when stamped well after it, and stands otherwise', () => {
+    expect(correctedStamp('2026-11-30 23:45:00', '2026-11-30 16:02:10')).toBe('2026-11-30 16:02:10');
+    expect(correctedStamp('2026-12-01 00:05:00', '2026-11-30 16:20:00')).toBe('2026-11-30 16:20:00');
+    expect(correctedStamp('2026-11-30 08:00:00', '2026-11-30 11:00:00')).toBeNull();
+    expect(correctedStamp('2026-11-30 16:10:00', '2026-11-30 16:02:00')).toBeNull();
   });
 });
 

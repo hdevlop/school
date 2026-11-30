@@ -1,14 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Fingerprint, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock4, Fingerprint, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { ComboboxInput, NBadge, NButton, NEmptyState, NErrorState, NSkeleton } from 'najm-kit';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { useStaff } from '@/features/Staff/hooks/useStaff';
 import {
-  useAttendanceDevices, useLinkDeviceUser, useLinkDeviceUsers, useRemoveDeviceUsers, useRequestDeviceResend,
+  useAttendanceDevices, useLinkDeviceUser, useLinkDeviceUsers, useRemoveDeviceUsers, useRepairDeviceClock, useRequestDeviceResend,
 } from '../hooks/useAttendanceDevices';
 import type { AttendanceDevice } from '@/services/attendanceDeviceApi';
 import { nameTokens, suggestDeviceMatches } from '../config/deviceMatches';
@@ -52,6 +52,9 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
   const linkMany = useLinkDeviceUsers();
   const resend = useRequestDeviceResend();
   const remove = useRemoveDeviceUsers();
+  const repair = useRepairDeviceClock();
+  // The device whose misdated scans await a yes before they are put right.
+  const [repairing, setRepairing] = useState<string | null>(null);
   const busy = link.isPending || linkMany.isPending || remove.isPending;
   // Unlinked device IDs ticked for removal, and whether removing them awaits a yes.
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -175,10 +178,28 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
                 )}
               </div>
               {canEdit && (
-                <NButton type="button" size="sm" variant="outline" disabled={resend.isPending}
-                  onClick={() => resend.mutate(device.id)} leftIcon={<RotateCcw className="h-4 w-4" />}>
-                  {t('attendanceDevices.devices.resend')}
-                </NButton>
+                <div className="flex flex-col items-stretch gap-1.5">
+                  <NButton type="button" size="sm" variant="outline" disabled={resend.isPending}
+                    onClick={() => resend.mutate(device.id)} leftIcon={<RotateCcw className="h-4 w-4" />}>
+                    {t('attendanceDevices.devices.resend')}
+                  </NButton>
+                  <NButton type="button" size="sm" variant="ghost" disabled={repair.isPending}
+                    onClick={() => setRepairing(device.id)} leftIcon={<Clock4 className="h-4 w-4" />}>
+                    {t('attendanceDevices.devices.repairClock')}
+                  </NButton>
+                </div>
+              )}
+              {repairing === device.id && (
+                <div className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  <span className="min-w-0 flex-1">{t('attendanceDevices.devices.repairClockConfirm')}</span>
+                  <NButton type="button" size="sm" variant="ghost" disabled={repair.isPending} onClick={() => setRepairing(null)}>
+                    {t('attendanceDevices.people.cancel')}
+                  </NButton>
+                  <NButton type="button" size="sm" loading={repair.isPending}
+                    onClick={() => repair.mutate(device.id, { onSettled: () => setRepairing(null) })}>
+                    {t('attendanceDevices.devices.repairClockYes')}
+                  </NButton>
+                </div>
               )}
             </div>
           );

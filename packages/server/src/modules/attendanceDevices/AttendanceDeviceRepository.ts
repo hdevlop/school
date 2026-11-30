@@ -149,6 +149,42 @@ export class AttendanceDeviceRepository {
       .where(inArray(attendanceDevicePunches.id, ids));
   }
 
+  async findDevice(deviceId: string) {
+    const [row] = await this.db.select({ id: attendanceDevices.id })
+      .from(attendanceDevices).where(eq(attendanceDevices.id, deviceId)).limit(1);
+    return row ?? null;
+  }
+
+  /** The device's scans School received since `since` (database time), with when. */
+  async punchesReceivedSince(deviceId: string, since: string) {
+    return this.db.select({
+      id: attendanceDevicePunches.id,
+      deviceUserId: attendanceDevicePunches.deviceUserId,
+      staffId: attendanceDevicePunches.staffId,
+      punchedAt: attendanceDevicePunches.punchedAt,
+      receivedAt: attendanceDevicePunches.createdAt,
+    })
+      .from(attendanceDevicePunches)
+      .where(and(eq(attendanceDevicePunches.deviceId, deviceId), gte(attendanceDevicePunches.createdAt, since)));
+  }
+
+  async movePunch(id: string, punchedAt: string) {
+    await this.db.update(attendanceDevicePunches).set({ punchedAt }).where(eq(attendanceDevicePunches.id, id));
+  }
+
+  /** A staff member's scans on one day, earliest first. */
+  async staffPunchesOn(staffId: string, date: string) {
+    const rows = await this.db.select({ punchedAt: attendanceDevicePunches.punchedAt })
+      .from(attendanceDevicePunches)
+      .where(and(
+        eq(attendanceDevicePunches.staffId, staffId),
+        gte(attendanceDevicePunches.punchedAt, `${date} 00:00:00`),
+        lt(attendanceDevicePunches.punchedAt, `${addDays(date, 1)} 00:00:00`),
+      ))
+      .orderBy(asc(attendanceDevicePunches.punchedAt));
+    return rows.map((row) => row.punchedAt);
+  }
+
   async hasPunchesOn(deviceId: string, date: string) {
     const [row] = await this.db.select({ id: attendanceDevicePunches.id })
       .from(attendanceDevicePunches)
