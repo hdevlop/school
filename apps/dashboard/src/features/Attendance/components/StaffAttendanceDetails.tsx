@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Clock3, FileText } from 'lucide-react';
+import { Clock3, FileText, LogOut } from 'lucide-react';
 import { FormInput, NButton, NForm, cn, inputBorderClasses } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { z } from 'zod';
@@ -13,11 +13,15 @@ function DetailsForm({ details }: { details: Details }) {
   const { pop } = useDialog();
   const schema = useMemo(() => z.object({
     arrivalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, t('validationMessages.arrivalTimeInvalid')).or(z.literal('')),
+    departureTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, t('validationMessages.departureTimeInvalid')).or(z.literal('')),
     notes: z.string().max(500, t('validationMessages.notesTooLong')),
   }), [t]);
   return (
     <NForm id="staff-attendance-details" schema={schema} defaultValues={details} onSubmit={async values => { await pop(values); }}>
-      <FormInput name="arrivalTime" type="time" formLabel={t('attendance.roster.arrivalTime')} icon={Clock3} />
+      <div className="grid grid-cols-2 gap-3">
+        <FormInput name="arrivalTime" type="time" formLabel={t('attendance.roster.arrivalTime')} icon={Clock3} />
+        <FormInput name="departureTime" type="time" formLabel={t('attendance.roster.departureTime')} icon={LogOut} />
+      </div>
       <FormInput name="notes" type="textarea" formLabel={t('attendance.form.notes')} icon={FileText} rows={3} />
       <p className="text-sm text-muted-foreground">{t('attendance.roster.detailsSaveHint')}</p>
     </NForm>
@@ -29,8 +33,8 @@ export default function StaffAttendanceDetails({ name, details, disabled, onChan
 }) {
   const { t } = useTranslation();
   const { openDialog } = useDialog();
-  const hasDetails = Boolean(details.arrivalTime || details.notes);
-  const title = [t('attendance.roster.details'), details.arrivalTime, details.notes].filter(Boolean).join(' · ');
+  const hasDetails = Boolean(details.arrivalTime || details.departureTime || details.notes);
+  const title = [t('attendance.roster.details'), details.arrivalTime, details.departureTime, details.notes].filter(Boolean).join(' · ');
   return (
     <div className={cn('flex min-w-0 items-center', iconOnly ? 'shrink-0' : compact ? 'justify-end gap-2' : 'flex-col gap-1')} onClick={event => event.stopPropagation()}
       title={disabled ? t('attendance.roster.markBeforeDetails') : undefined}>

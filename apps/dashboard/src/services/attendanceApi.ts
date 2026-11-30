@@ -64,6 +64,7 @@ export const upsertStaffAttendanceRosterApi = async (items: Array<{
   status: 'present' | 'absent' | 'late';
   notes?: string | null;
   arrivalTime?: string | null;
+  departureTime?: string | null;
 }>) => {
   const res = await api.post('/attendance/staff/bulk', { items });
   return res.data;

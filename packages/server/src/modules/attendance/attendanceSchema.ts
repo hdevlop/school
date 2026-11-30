@@ -24,6 +24,8 @@ export const attendance = pgTable('attendance', {
   date: date('date').notNull(),
   status: attendanceStatusEnum('status').notNull().default('present'),
   arrivalTime: text('arrival_time'),
+  // Staff only: when they left (their last scan of the day, or typed in).
+  departureTime: text('departure_time'),
   // A person's mark, a fingerprint scan, or the end-of-day close (ATTENDANCE_SOURCE_VALUES).
   // A scan never replaces a person's mark.
   source: attendanceSourceEnum('source').notNull().default('manual'),

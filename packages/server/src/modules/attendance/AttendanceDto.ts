@@ -5,6 +5,7 @@ import { attendanceStatusEnum, attendanceTypeEnum } from '../../shared/enums';
 const mcpRequiredId = z.string().min(1, 'ID is required');
 const notesField = z.string().max(500, 'Notes too long').optional();
 const arrivalTimeField = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'validationMessages.arrivalTimeInvalid').nullish();
+const departureTimeField = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'validationMessages.departureTimeInvalid').nullish();
 
 const createAttendanceInputSchema = z.object({
   type: attendanceTypeEnum.default('student'),
@@ -17,6 +18,7 @@ const createAttendanceInputSchema = z.object({
   status: attendanceStatusEnum.default('present'),
   notes: notesField,
   arrivalTime: arrivalTimeField,
+  departureTime: departureTimeField,
 });
 
 export const createAttendanceInputDto = createAttendanceInputSchema;
@@ -59,6 +61,7 @@ export const updateAttendanceDto = z.object({
   status: attendanceStatusEnum.optional(),
   notes: z.string().max(500, 'Notes too long').optional(),
   arrivalTime: arrivalTimeField,
+  departureTime: departureTimeField,
 });
 
 export const updateAttendanceStatusDto = z.object({
@@ -75,6 +78,7 @@ export const staffAttendanceRosterItemDto = z.object({
   status: attendanceStatusEnum.default('present'),
   notes: notesField.nullable(),
   arrivalTime: arrivalTimeField,
+  departureTime: departureTimeField,
 });
 
 export const upsertStaffAttendanceRosterDto = z.object({
@@ -131,6 +135,7 @@ export type StaffAttendanceDto = {
   status: AttendanceStatus;
   notes?: string;
   arrivalTime?: string | null;
+  departureTime?: string | null;
 };
 
 export type CreateAttendanceDto = StudentAttendanceDto | StaffAttendanceDto;

@@ -201,6 +201,7 @@ export const useAttendanceRoster = ({
       if (kind === 'staff') {
         const details = getDetails(person.id);
         payload.arrivalTime = details.arrivalTime || null;
+        payload.departureTime = details.departureTime || null;
         payload.notes = details.notes;
       }
       return payload;

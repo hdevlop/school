@@ -2199,7 +2199,9 @@
       "search": "بحث",
       "submitError": "فشل حفظ الحضور",
       "unmarked": "غير مسجل",
-      "arrivedAt": "وصل على"
+      "arrivedAt": "وصل على",
+      "departureTime": "وقت المغادرة",
+      "leftAt": "غادر على"
     }
   },
   "fees": {
@@ -7323,7 +7325,8 @@
     "rewardTemplateTitleTooLong": "الاسم طويل جدًا (120 حرفًا كحد أقصى)",
     "deviceUserIdInvalid": "معرّف جهاز البصمة يتكون من حروف وأرقام فقط.",
     "hourlyStaffLeadInvalid": "أدخل عددًا صحيحًا من الدقائق بين 0 و60.",
-    "deviceLinksRepeated": "يمكن أن يظهر كل معرّف على الجهاز وكل موظف مرة واحدة فقط."
+    "deviceLinksRepeated": "يمكن أن يظهر كل معرّف على الجهاز وكل موظف مرة واحدة فقط.",
+    "departureTimeInvalid": "أدخل وقت مغادرة صحيحاً (HH:MM)."
   },
   "academic": {
     "accountantAssignmentOptional": "اختر سلكًا دراسيًا أو أكثر، أو اتركه فارغًا للمدرسة كاملة.",

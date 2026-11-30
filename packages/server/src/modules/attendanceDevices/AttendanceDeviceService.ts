@@ -13,6 +13,7 @@ import {
   arrivalTimeOf,
   closableDates,
   dateOf,
+  departureTimeOf,
   expectedOn,
   handshakeReply,
   parseAttendanceLog,
@@ -251,7 +252,8 @@ export class AttendanceDeviceService {
     const people = await this.staff.getByDeviceUserIds([...new Set(punches.map((punch) => punch.deviceUserId))]);
     const byPin = new Map(people.map((person) => [person.deviceUserId, person]));
 
-    const earliest = new Map<string, { person: (typeof people)[number]; date: string; punchedAt: string }>();
+    // Each person's first and last scan of each day in this upload.
+    const days = new Map<string, { person: (typeof people)[number]; date: string; first: string; last: string }>();
     const idsByStaff = new Map<string, string[]>();
     for (const punch of punches) {
       const person = byPin.get(punch.deviceUserId);
@@ -259,11 +261,15 @@ export class AttendanceDeviceService {
       idsByStaff.set(person.id, [...(idsByStaff.get(person.id) ?? []), punch.id]);
       const date = dateOf(punch.punchedAt);
       const key = `${person.id}:${date}`;
-      const known = earliest.get(key);
-      if (!known || punch.punchedAt < known.punchedAt) earliest.set(key, { person, date, punchedAt: punch.punchedAt });
+      const known = days.get(key);
+      if (!known) days.set(key, { person, date, first: punch.punchedAt, last: punch.punchedAt });
+      else {
+        if (punch.punchedAt < known.first) known.first = punch.punchedAt;
+        if (punch.punchedAt > known.last) known.last = punch.punchedAt;
+      }
     }
     for (const [staffId, ids] of idsByStaff) await this.devices.assignPunches(ids, staffId);
-    for (const scan of earliest.values()) await this.applyScan(context, scan.person, scan.date, scan.punchedAt);
+    for (const scan of days.values()) await this.applyScan(context, scan.person, scan.date, scan.first, scan.last);
   }
 
   private async applyScan(
@@ -271,6 +277,7 @@ export class AttendanceDeviceService {
     person: { id: string; status: string; hireDate: string; endDate: string | null; compensationMode: string | null },
     date: string,
     punchedAt: string,
+    lastPunchedAt: string,
   ) {
     const working = (person.status === 'active' || person.status === 'onLeave')
       && person.hireDate <= date && (!person.endDate || person.endDate >= date);
@@ -284,14 +291,23 @@ export class AttendanceDeviceService {
 
     const [mark] = await this.attendance.getStaffMarksOn([person.id], date);
     if (!mark) {
-      await this.attendance.insertDeviceStaffMarks([{ staffId: person.id, academicYearId: year.id, date, status, arrivalTime, source: 'device' }]);
+      await this.attendance.insertDeviceStaffMarks([{
+        staffId: person.id, academicYearId: year.id, date, status, arrivalTime,
+        departureTime: departureTimeOf(arrivalTime, lastPunchedAt), source: 'device',
+      }]);
       return;
     }
-    if (mark.source === 'manual') return;
-    // A later scan the same day changes nothing; an earlier one (a delayed
-    // upload) or a scan after the close's absence does.
-    if (mark.source === 'device' && mark.arrivalTime && mark.arrivalTime <= arrivalTime) return;
-    await this.attendance.replaceDeviceStaffMark(mark, { status, arrivalTime });
+    // A later scan the same day keeps the arrival; an earlier one (a delayed
+    // upload) or a scan after the close's absence replaces it. A person's
+    // mark keeps its status and arrival whatever the device sends.
+    let arrived = mark.arrivalTime;
+    const earlier = !(mark.source === 'device' && mark.arrivalTime && mark.arrivalTime <= arrivalTime);
+    if (mark.source !== 'manual' && earlier && await this.attendance.replaceDeviceStaffMark(mark, { status, arrivalTime })) arrived = arrivalTime;
+    // The last scan is when they left; a person's mark takes it only while it has none.
+    const departure = departureTimeOf(arrived ?? arrivalTime, lastPunchedAt);
+    if (departure && (!mark.departureTime || (mark.source !== 'manual' && departure > mark.departureTime))) {
+      await this.attendance.setDeviceDeparture(mark.id, departure);
+    }
   }
 
   // ---------- the end-of-day close ----------

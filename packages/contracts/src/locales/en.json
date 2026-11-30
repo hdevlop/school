@@ -6259,7 +6259,9 @@
       "noStudentsInSection": "No students found in the selected section.",
       "search": "Search",
       "unmarked": "Not recorded",
-      "arrivedAt": "arrived"
+      "arrivedAt": "arrived",
+      "departureTime": "Departure time",
+      "leftAt": "left"
     }
   },
   "classGoals": {
@@ -8016,7 +8018,8 @@
     "rewardTemplateTitleTooLong": "Name is too long (120 characters max)",
     "deviceUserIdInvalid": "A device user ID is letters and digits only.",
     "hourlyStaffLeadInvalid": "Enter whole minutes from 0 to 60.",
-    "deviceLinksRepeated": "Each device ID and each staff member can appear only once."
+    "deviceLinksRepeated": "Each device ID and each staff member can appear only once.",
+    "departureTimeInvalid": "Enter a valid departure time (HH:MM)."
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",

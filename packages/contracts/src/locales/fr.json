@@ -2893,7 +2893,9 @@
       "search": "Rechercher",
       "submitError": "Échec de l'enregistrement de la présence",
       "unmarked": "Non renseigné",
-      "arrivedAt": "arrivé(e) à"
+      "arrivedAt": "arrivé(e) à",
+      "departureTime": "Heure de départ",
+      "leftAt": "parti(e) à"
     }
   },
   "expenses": {
@@ -7410,7 +7412,8 @@
     "rewardTemplateTitleTooLong": "Le nom est trop long (120 caractères max)",
     "deviceUserIdInvalid": "Un identifiant de pointeuse ne contient que des lettres et des chiffres.",
     "hourlyStaffLeadInvalid": "Saisissez un nombre entier de minutes entre 0 et 60.",
-    "deviceLinksRepeated": "Chaque identifiant de la pointeuse et chaque membre du personnel ne peuvent apparaître qu’une fois."
+    "deviceLinksRepeated": "Chaque identifiant de la pointeuse et chaque membre du personnel ne peuvent apparaître qu’une fois.",
+    "departureTimeInvalid": "Saisissez une heure de départ valide (HH:MM)."
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",

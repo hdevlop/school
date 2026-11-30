@@ -166,6 +166,19 @@ export function staffMarkFor(punchedAt: string, deadline: string | null): 'prese
 
 /** `HH:MM`, the form attendance stores an arrival in. */
 export const arrivalTimeOf = (punchedAt: string) => punchedAt.slice(11, 16);
+
+/** A second scan this soon after the first is the same arrival, not a departure. */
+export const MIN_STAY_MINUTES = 30;
+
+/**
+ * When someone left, `HH:MM`, from their last scan of the day; null when it
+ * came less than MIN_STAY_MINUTES after they arrived (a scan made twice).
+ */
+export function departureTimeOf(arrivalTime: string | null, lastPunchedAt: string): string | null {
+  if (!arrivalTime) return null;
+  const departure = arrivalTimeOf(lastPunchedAt);
+  return toMinutes(departure) - toMinutes(arrivalTime) >= MIN_STAY_MINUTES ? departure : null;
+}
 export const dateOf = (punchedAt: string) => punchedAt.slice(0, 10);
 
 /**

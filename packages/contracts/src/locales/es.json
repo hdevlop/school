@@ -2185,7 +2185,9 @@
       "search": "Buscar",
       "submitError": "Error al guardar la asistencia",
       "unmarked": "Sin registrar",
-      "arrivedAt": "llegó a las"
+      "arrivedAt": "llegó a las",
+      "departureTime": "Hora de salida",
+      "leftAt": "salió a las"
     }
   },
   "fees": {
@@ -7309,7 +7311,8 @@
     "rewardTemplateTitleTooLong": "El nombre es demasiado largo (máx. 120 caracteres)",
     "deviceUserIdInvalid": "Un ID del dispositivo solo tiene letras y números.",
     "hourlyStaffLeadInvalid": "Introduce minutos enteros entre 0 y 60.",
-    "deviceLinksRepeated": "Cada identificador del dispositivo y cada miembro del personal solo pueden aparecer una vez."
+    "deviceLinksRepeated": "Cada identificador del dispositivo y cada miembro del personal solo pueden aparecer una vez.",
+    "departureTimeInvalid": "Introduzca una hora de salida válida (HH:MM)."
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",

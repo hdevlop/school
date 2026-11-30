@@ -1065,6 +1065,13 @@
       "when": 1795804444289,
       "tag": "0151_attendance_device_resend",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1795804504289,
+      "tag": "0152_attendance_departure_time",
+      "breakpoints": true
     }
   ]
 }

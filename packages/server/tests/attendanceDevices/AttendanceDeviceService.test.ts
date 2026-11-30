@@ -74,10 +74,17 @@ function school(options: {
       let saved = 0;
       for (const row of rows) {
         if (marks.some((mark) => mark.staffId === row.staffId && (mark as StaffMark & { date?: string }).date === row.date)) continue;
-        marks.push({ id: `m${marks.length + 1}`, staffId: row.staffId, status: row.status, source: row.source, arrivalTime: row.arrivalTime, date: row.date } as StaffMark);
+        marks.push({
+          id: `m${marks.length + 1}`, staffId: row.staffId, status: row.status, source: row.source,
+          arrivalTime: row.arrivalTime, departureTime: row.departureTime ?? null, date: row.date,
+        } as StaffMark);
         saved += 1;
       }
       return saved;
+    },
+    setDeviceDeparture: async (id: string, departureTime: string) => {
+      const stored = marks.find((row) => row.id === id);
+      if (stored && (stored.source !== 'manual' || !stored.departureTime)) stored.departureTime = departureTime;
     },
     replaceDeviceStaffMark: async (mark: StaffMark, next: { status: 'present' | 'late'; arrivalTime: string }) => {
       const stored = marks.find((row) => row.id === mark.id);
@@ -193,6 +200,33 @@ describe('a fingerprint scan', () => {
     const { service, calls } = school({ people: [] });
     await expect(service.receive('UNKNOWN', 'ATTLOG', log(['1', `${today} 08:00:00`]))).rejects.toMatchObject({ status: 403 });
     expect(calls.touched).toBe(0);
+  });
+});
+
+describe('the departure time', () => {
+  it('is the last scan of the day, half an hour or more after the first', async () => {
+    const { service, markOf } = school({ people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }, { id: 's2', deviceUserId: '2', teacherId: 't2' }] });
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 08:00:00`], ['1', `${today} 08:01:00`], ['2', `${today} 08:05:00`]));
+    expect(markOf('s1')).toMatchObject({ arrivalTime: '08:00', departureTime: null });
+
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 15:50:00`]));
+    expect(markOf('s1')).toMatchObject({ status: 'present', arrivalTime: '08:00', departureTime: '15:50' });
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 16:10:00`], ['2', `${today} 12:00:00`]));
+    expect(markOf('s1')).toMatchObject({ departureTime: '16:10' });
+    expect(markOf('s2')).toMatchObject({ arrivalTime: '08:05', departureTime: '12:00' });
+  });
+
+  it('fills a departure a person left empty, never one they typed', async () => {
+    const { service, markOf } = school({
+      people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }, { id: 's2', deviceUserId: '2', teacherId: 't2' }],
+      marks: [
+        { id: 'm1', staffId: 's1', status: 'excused', source: 'manual', arrivalTime: null, departureTime: null, date: today } as StaffMark,
+        { id: 'm2', staffId: 's2', status: 'present', source: 'manual', arrivalTime: '08:00', departureTime: '15:00', date: today } as StaffMark,
+      ],
+    });
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 08:00:00`], ['1', `${today} 16:00:00`], ['2', `${today} 16:30:00`]));
+    expect(markOf('s1')).toMatchObject({ status: 'excused', arrivalTime: null, departureTime: '16:00' });
+    expect(markOf('s2')).toMatchObject({ departureTime: '15:00' });
   });
 });
 

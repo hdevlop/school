@@ -1,6 +1,6 @@
 import { Repository } from '../../najm';
 import { Owned, type OwnedWhere } from '../../auth';
-import { and, desc, eq, asc, or, gte, lte, sql, inArray, isNull, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, asc, or, gte, lte, ne, sql, inArray, isNull, isNotNull } from 'drizzle-orm';
 import { attendance, attendanceHistory, settings, students, teacherAssignments, teachers, staff, subjects, classes, sections, users } from '../../database/schema';
 import { DB } from '../../database/db';
 import { alias } from 'drizzle-orm/pg-core';
@@ -25,6 +25,7 @@ export const attendanceSelect = {
   status: attendance.status,
   notes: attendance.notes,
   arrivalTime: attendance.arrivalTime,
+  departureTime: attendance.departureTime,
   markedBy: attendance.markedBy,
   createdAt: attendance.createdAt,
   updatedAt: attendance.updatedAt,
@@ -211,7 +212,7 @@ export class AttendanceRepository {
   }
 
   async upsertStaffRoster(
-    items: Array<{ staffId: string; date: string; status: string; notes?: string | null; arrivalTime?: string | null }>,
+    items: Array<{ staffId: string; date: string; status: string; notes?: string | null; arrivalTime?: string | null; departureTime?: string | null }>,
     userId: string,
   ) {
     const rows = await this.db
@@ -224,6 +225,7 @@ export class AttendanceRepository {
         status: item.status as 'present' | 'absent' | 'late',
         notes: item.notes ?? null,
         arrivalTime: item.arrivalTime ?? null,
+        departureTime: item.departureTime ?? null,
         source: 'manual' as const,
         markedBy: userId,
       })))
@@ -236,6 +238,8 @@ export class AttendanceRepository {
           notes: sql`excluded.notes`,
           arrivalTime: sql`case when ${inArray(attendance.staffId, items.filter(item => item.arrivalTime !== undefined).map(item => item.staffId))}
             then excluded.arrival_time else ${attendance.arrivalTime} end`,
+          departureTime: sql`case when ${inArray(attendance.staffId, items.filter(item => item.departureTime !== undefined).map(item => item.staffId))}
+            then excluded.departure_time else ${attendance.departureTime} end`,
           academicYearId: sql`excluded.academic_year_id`,
           // A person's save makes the mark theirs: a later scan no longer replaces it.
           source: 'manual',
@@ -504,6 +508,7 @@ export class AttendanceRepository {
       status: attendance.status,
       source: attendance.source,
       arrivalTime: attendance.arrivalTime,
+      departureTime: attendance.departureTime,
     })
       .from(attendance)
       .where(and(eq(attendance.type, 'staff'), inArray(attendance.staffId, staffIds), eq(attendance.date, date)));
@@ -518,6 +523,16 @@ export class AttendanceRepository {
       .onConflictDoNothing()
       .returning({ id: attendance.id });
     return saved.length;
+  }
+
+  /**
+   * Sets when a staff member left from their last scan. A person's mark gets
+   * it only while it has none: a departure typed in the register stays.
+   */
+  async setDeviceDeparture(markId: string, departureTime: string) {
+    await this.db.update(attendance)
+      .set({ departureTime, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(and(eq(attendance.id, markId), or(ne(attendance.source, 'manual'), isNull(attendance.departureTime))));
   }
 
   /**
@@ -543,6 +558,7 @@ export type StaffMark = {
   status: AttendanceStatus;
   source: AttendanceSource;
   arrivalTime: string | null;
+  departureTime: string | null;
 };
 
 export type DeviceStaffMark = {
@@ -551,5 +567,6 @@ export type DeviceStaffMark = {
   date: string;
   status: AttendanceStatus;
   arrivalTime: string | null;
+  departureTime?: string | null;
   source: Exclude<AttendanceSource, 'manual'>;
 };

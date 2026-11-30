@@ -74,7 +74,10 @@ function StaffAttendanceTable() {
   ), [canMark, getDetails, getStatus, setDetails]);
   // The arrival time has its own column, so a scan's time shows whoever looks.
   const getArrivalTime = useCallback((id: string) => getDetails(id).arrivalTime, [getDetails]);
-  const columns = useStaffRosterColumns({ readOnly: !canMark, getStatus: roster.getStatus, setStatus: roster.setStatus, renderDetails, getArrivalTime });
+  const getDepartureTime = useCallback((id: string) => getDetails(id).departureTime, [getDetails]);
+  const columns = useStaffRosterColumns({
+    readOnly: !canMark, getStatus: roster.getStatus, setStatus: roster.setStatus, renderDetails, getArrivalTime, getDepartureTime,
+  });
 
   // The staff register is the same nine-column table as the student one and was
   // squeezed the same way below the card breakpoint.
@@ -89,6 +92,7 @@ function StaffAttendanceTable() {
         detail={[
           activeStaffRoles.find((item) => item.code === props.data?.role)?.label || t(`staff.roles.${props.data?.role}`),
           props.data?.id && getDetails(props.data.id).arrivalTime && `${t('attendance.roster.arrivedAt')} ${getDetails(props.data.id).arrivalTime}`,
+          props.data?.id && getDetails(props.data.id).departureTime && `${t('attendance.roster.leftAt')} ${getDetails(props.data.id).departureTime}`,
         ].filter(Boolean).join(' · ')}
         avatarSrc={props.data?.image || getStaffAvatar(props.data?.role, props.data?.gender)}
         actions={(
