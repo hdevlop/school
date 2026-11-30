@@ -184,7 +184,9 @@ describe('seeded permissions', () => {
     // Monitors have no Massar access (decided 2026-11-06).
     const keptBySupervisor = ['read:massar', 'sidebar:massar', 'read:insurance', 'update:students', 'read:parents', 'read:visit-requests', 'update:visit-requests', 'create:alerts', 'create:announcements', 'update:announcements',
       // The supervisor opens Contrôles and sets exam days for their classes (0144); a monitor does not plan.
-      'update:exam-planning', 'create:exam-controls', 'update:exam-controls', 'delete:exam-controls'];
+      'update:exam-planning', 'create:exam-controls', 'update:exam-controls', 'delete:exam-controls',
+      // The supervisor sees staff attendance, read-only (0154); a monitor does not.
+      'read:staff-attendance'];
     expect([...grants.monitor].sort()).toEqual(grants.supervisor.filter((permission: string) => !keptBySupervisor.includes(permission)).sort());
     for (const received of ['read:alerts', 'update:alerts', 'read:announcements']) expect(grants.monitor).toContain(received);
   });

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, User, Query, 
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { AttendanceService, attendanceReadEvidence } from './AttendanceService';
 import { Attendance, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './AttendanceGuards';
-import { isAdmin, CanSchoolWide } from '../../auth';
+import { isAdmin, CanSchoolWide, CanReadStaffAttendance } from '../../auth';
 import {
   attendanceDateFilterDto,
   attendanceRangeDto,
@@ -39,13 +39,11 @@ export class AttendanceController {
   // Staff readers do not need student-attendance access. Fix the type here
   // so query parameters cannot widen this permission to student records.
   @Get('/staff/records')
-  @CanSchoolWide('read:staff-attendance')
+  @CanReadStaffAttendance()
   @Validate({ query: staffAttendanceReadQueryDto })
   @ResMsg('attendance.success.retrieved')
   async listStaffRecords(@Query() query: StaffAttendanceReadQueryDto) {
-    return query?.date
-      ? this.attendanceService.getByDate(query.date, 'staff')
-      : this.attendanceService.getAll({ type: 'staff' });
+    return this.attendanceService.getStaffRecords(query?.date);
   }
 
   @Get()

@@ -123,6 +123,17 @@ export const CanSchoolWide = (permission: string, ...additionalPermissions: stri
   composeGuards(isSchoolWide(), ...[permission, ...additionalPermissions].map(name => Permission(name)))();
 
 /**
+ * Reading staff attendance: the school-wide roles, and the supervisor
+ * (surveillant général), who watches staff presence without marking it. Only
+ * read routes use it; marking and linking device IDs stay `CanSchoolWide`.
+ * Staff attendance rows are read without ownership (`getStaffRecords`), so a
+ * supervisor's student-only attendance rule never widens to an update.
+ */
+const isStaffAttendanceReader = createGroupGuard([...SCHOOL_WIDE_ROLE_KEYS, 'SUPERVISOR']);
+export const CanReadStaffAttendance = () =>
+  composeGuards(isStaffAttendanceReader(), Permission('read:staff-attendance'))();
+
+/**
  * najm-auth's `own` with School's school-wide roles. Rules are join chains
  * ending at the user (`join`, `where`) and/or `when()` conditions on the owned
  * row; `ownedIds()` turns another token's rule into an id subquery.

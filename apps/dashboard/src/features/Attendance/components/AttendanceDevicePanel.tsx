@@ -324,9 +324,14 @@ export default function AttendanceDevicePanel({ canEdit }: { canEdit: boolean })
                           ? <div className="text-[11px] text-primary">{t('attendanceDevices.people.suggested')}</div>
                           : rule && <div className="text-[11px] text-muted-foreground">{rule}</div>}
                       </div>
-                      <div className="col-start-2 truncate text-xs text-muted-foreground md:col-start-auto">
+                      <div className="col-start-2 text-xs leading-tight text-muted-foreground md:col-start-auto">
                         {person.lastPunchAt
-                          ? t('attendanceDevices.people.scans', { count: person.punchCount, time: scanTime(person.lastPunchAt) })
+                          ? (
+                            <>
+                              <div>{t('attendanceDevices.people.scanCount', { count: person.punchCount })}</div>
+                              <div className="font-medium text-foreground/80" dir="ltr">{scanTime(person.lastPunchAt)}</div>
+                            </>
+                          )
                           : t('attendanceDevices.people.noScans')}
                       </div>
                       <div className="col-start-2 flex min-w-0 items-center gap-1.5 md:col-start-auto">

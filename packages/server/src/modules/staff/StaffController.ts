@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Params, Post, Put, Query, ResMsg, User, Validate } from '../../najm';
 import { McpTool, ToolGroup } from 'najm-mcp';
-import { CanSchoolWide, isAuth } from '../../auth';
+import { CanReadStaffAttendance, CanSchoolWide, isAuth } from '../../auth';
 
 import { StaffService } from './StaffService';
 import {
@@ -39,7 +39,7 @@ export class StaffController {
   }
 
   @Get('/attendance-roster')
-  @CanSchoolWide('read:staff-attendance')
+  @CanReadStaffAttendance()
   @Validate({ query: staffAttendanceRosterQueryDto })
   @McpTool({ description: 'List staff for attendance roster', readOnly: true })
   @ResMsg('staff.success.retrieved')

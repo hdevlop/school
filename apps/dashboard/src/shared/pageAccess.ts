@@ -21,6 +21,9 @@ export const isSchoolWideRole = (role: string | null | undefined) => !!role && S
 const inRoles = (roles: readonly string[]): PageRule => ({ role }) => !!role && roles.includes(role.toLowerCase());
 const can = (permission: string): PageRule => (viewer) => viewer.can(permission);
 const schoolWide = (permission: string): PageRule => (viewer) => isSchoolWideRole(viewer.role) && viewer.can(permission);
+// The supervisor reads staff attendance too (CanReadStaffAttendance on the server).
+const schoolWideOrSupervisor = (permission: string): PageRule => (viewer) =>
+  (isSchoolWideRole(viewer.role) || viewer.role?.toLowerCase() === 'supervisor') && viewer.can(permission);
 
 export const PAGE_ACCESS = {
   // The role picks the layout (teacher, monitor, supervisor, school).
@@ -38,7 +41,8 @@ export const PAGE_ACCESS = {
   reminders: schoolWide('read:fees'),
   financialOperations: schoolWide('read:financial-operations'),
   studentAttendance: can('read:attendance'),
-  staffAttendance: schoolWide('read:staff-attendance'),
+  // The supervisor watches staff presence too, read-only.
+  staffAttendance: schoolWideOrSupervisor('read:staff-attendance'),
   alerts: can('read:alerts'),
   announcements: can('read:announcements'),
   discipline: can('read:discipline'),

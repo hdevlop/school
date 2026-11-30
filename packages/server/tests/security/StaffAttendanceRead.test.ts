@@ -8,14 +8,13 @@ import { AttendanceController } from '../../src/modules/attendance/AttendanceCon
 import { AttendanceService } from '../../src/modules/attendance/AttendanceService';
 
 const records = [{ id: 'staff-mark', type: 'staff' }];
-const getAll = mock(async () => records);
-const getByDate = mock(async () => records);
+const getStaffRecords = mock(async (_date?: string) => records);
 let server: Server;
 
 beforeAll(async () => {
   server = new Server({ isolated: true, silent: true })
     .use(guards()).use(validation()).base('/api').load({ AttendanceController });
-  server.container.set(AttendanceService, { getAll, getByDate } as unknown as AttendanceService);
+  server.container.set(AttendanceService, { getStaffRecords } as unknown as AttendanceService);
   for (const { methodName } of getRoutes(AttendanceController)) {
     for (const { guardClass } of getGuardMetadata(AttendanceController, methodName)) {
       server.container.set(guardClass);
@@ -49,32 +48,42 @@ function request(path: string, permissions?: string[], role = 'accounting') {
 
 describe('staff attendance read access', () => {
   it('loads a day with only staff View permission, ignoring a forged student type', async () => {
-    getByDate.mockClear();
+    getStaffRecords.mockClear();
     const response = await request('/staff/records?date=2026-10-23&type=student', ['read:staff-attendance']);
     expect(response.status, await response.clone().text()).toBe(200);
-    expect(getByDate).toHaveBeenCalledWith('2026-10-23', 'staff');
+    expect(getStaffRecords).toHaveBeenCalledWith('2026-10-23');
   });
 
   it('loads the selected year with the same staff View permission', async () => {
-    getAll.mockClear();
+    getStaffRecords.mockClear();
     const response = await request('/staff/records', ['read:staff-attendance']);
     expect(response.status, await response.clone().text()).toBe(200);
-    expect(getAll).toHaveBeenCalledWith({ type: 'staff' });
+    expect(getStaffRecords).toHaveBeenCalledWith(undefined);
+  });
+
+  // The surveillant général watches staff presence (0154), read-only.
+  it('lets the supervisor read staff attendance with the same View permission', async () => {
+    getStaffRecords.mockClear();
+    const response = await request('/staff/records?date=2026-10-23', ['read:staff-attendance'], 'supervisor');
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(getStaffRecords).toHaveBeenCalledWith('2026-10-23');
   });
 
   it('refuses student-only readers, writers without View, scoped roles and anonymous users', async () => {
-    getAll.mockClear();
+    getStaffRecords.mockClear();
     for (const [permissions, role] of [
       [['read:attendance'], 'accounting'],
       [['update:staff-attendance'], 'accounting'],
       [['read:staff-attendance'], 'teacher'],
+      [['read:staff-attendance'], 'monitor'],
+      [['read:attendance'], 'supervisor'],
       [[], 'accounting'],
       [undefined, 'accounting'],
     ] as const) {
       const response = await request('/staff/records', permissions ? [...permissions] : undefined, role);
       expect([401, 403]).toContain(response.status);
     }
-    expect(getAll).not.toHaveBeenCalled();
+    expect(getStaffRecords).not.toHaveBeenCalled();
   });
 
   it('does not grant staff readers access to student attendance', async () => {
@@ -83,9 +92,9 @@ describe('staff attendance read access', () => {
   });
 
   it('rejects an invalid date before reading records', async () => {
-    getByDate.mockClear();
+    getStaffRecords.mockClear();
     const response = await request('/staff/records?date=invalid', ['read:staff-attendance']);
     expect(response.status).toBe(400);
-    expect(getByDate).not.toHaveBeenCalled();
+    expect(getStaffRecords).not.toHaveBeenCalled();
   });
 });

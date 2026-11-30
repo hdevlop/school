@@ -150,6 +150,17 @@ export class AttendanceRepository {
     return result;
   }
 
+  /**
+   * Staff attendance without ownership: its route (CanReadStaffAttendance)
+   * lets in only the school-wide roles and the supervisor, who read every
+   * staff member's marks; ownership would give the supervisor student rows only.
+   */
+  async getStaffRecords(date?: string) {
+    return await this.buildAttendanceQuery()
+      .where(and(eq(attendance.type, 'staff'), date ? eq(attendance.date, date) : undefined, inYear(this.year)))
+      .orderBy(desc(attendance.date));
+  }
+
   async getByDate(date, type?: string) {
     const conditions = [eq(attendance.date, date)];
     if (type) conditions.push(eq(attendance.type, type));

@@ -8507,7 +8507,8 @@
       "cancel": "Cancelar",
       "selectAll": "Seleccionar todos los identificadores sin vincular mostrados",
       "select": "Seleccionar el identificador {{id}}",
-      "unlinkFirst": "Desvincúlelo antes de quitarlo"
+      "unlinkFirst": "Desvincúlelo antes de quitarlo",
+      "scanCount": "Fichajes: {{count}} · último"
     }
   }
 }

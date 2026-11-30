@@ -9214,7 +9214,8 @@
       "cancel": "Cancel",
       "selectAll": "Select every unlinked ID shown",
       "select": "Select device ID {{id}}",
-      "unlinkFirst": "Unlink it before removing it"
+      "unlinkFirst": "Unlink it before removing it",
+      "scanCount": "Scans: {{count}} · last"
     }
   }
 }

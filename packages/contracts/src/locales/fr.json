@@ -8608,7 +8608,8 @@
       "cancel": "Annuler",
       "selectAll": "Sélectionner tous les identifiants non associés affichés",
       "select": "Sélectionner l'identifiant {{id}}",
-      "unlinkFirst": "Dissociez-le avant de le retirer"
+      "unlinkFirst": "Dissociez-le avant de le retirer",
+      "scanCount": "Pointages : {{count}} · dernier"
     }
   }
 }

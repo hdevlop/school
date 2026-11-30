@@ -359,6 +359,7 @@
     "roleName": "supervisor",
     "permissions": [
       "read:dashboard",
+      "read:staff-attendance",
       "read:students",
       "read:insurance",
       "update:students",

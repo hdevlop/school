@@ -69,6 +69,11 @@ export class AttendanceService {
   }
 
   // The repository keeps the date and selected year in one read predicate.
+  /** Staff attendance in the selected year, of one day or all; read-only callers (see CanReadStaffAttendance). */
+  async getStaffRecords(date?: string) {
+    return this.attendanceRepository.getStaffRecords(date);
+  }
+
   async getByDate(date: string, type?: string) {
     return await this.attendanceRepository.getByDate(date, type);
   }

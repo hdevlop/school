@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Params, Post, Put, ResMsg, Validate } from '../../najm';
-import { CanSchoolWide } from '../../auth';
+import { CanReadStaffAttendance, CanSchoolWide } from '../../auth';
 import { AttendanceDeviceService } from './AttendanceDeviceService';
 import {
   deviceIdParam, deviceUserIdParam, linkDeviceUserDto, linkDeviceUsersDto, removeDeviceUsersDto,
@@ -15,14 +15,14 @@ export class AttendanceDeviceController {
   constructor(private service: AttendanceDeviceService) {}
 
   @Get()
-  @CanSchoolWide('read:staff-attendance')
+  @CanReadStaffAttendance()
   @ResMsg('attendanceDevices.success.retrieved')
   async listDevices() {
     return this.service.listDevices();
   }
 
   @Get('/people')
-  @CanSchoolWide('read:staff-attendance')
+  @CanReadStaffAttendance()
   @ResMsg('attendanceDevices.success.retrieved')
   async listPeople() {
     return this.service.listPeople();
