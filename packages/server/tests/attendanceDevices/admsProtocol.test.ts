@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { utcOffsetMinutes } from '../../src/shared/schoolClock';
 import {
   arrivalDeadline,
   clockAheadMinutes,
@@ -66,6 +67,21 @@ describe('ADMS handshake', () => {
     expect(reply.split('\n')[0]).toBe('GET OPTION FROM: ABC123');
     expect(reply).toContain('Realtime=1');
     expect(reply).toContain('TransFlag=TransData AttLog');
+    expect(reply).not.toContain('TimeZone=');
+  });
+
+  it("tells the device the school's offset from UTC, so it sets its clock right", () => {
+    expect(handshakeReply('ABC123', 1).split('\n')).toContain('TimeZone=1');
+    expect(handshakeReply('ABC123', 0).split('\n')).toContain('TimeZone=0');
+  });
+});
+
+describe('a time zone offset', () => {
+  it('is minutes ahead of UTC at the moment asked', () => {
+    const now = new Date('2026-11-30T18:52:30Z');
+    expect(utcOffsetMinutes('UTC', now)).toBe(0);
+    expect(utcOffsetMinutes('Etc/GMT-1', now)).toBe(60);
+    expect(utcOffsetMinutes('America/New_York', now)).toBe(-300);
   });
 });
 

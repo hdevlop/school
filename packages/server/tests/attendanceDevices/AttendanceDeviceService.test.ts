@@ -211,6 +211,13 @@ describe('a fingerprint scan', () => {
   });
 });
 
+describe('the opening request', () => {
+  it("sends the school's offset from UTC with the options", async () => {
+    const { service } = school({ people: [] });
+    expect((await service.handshake(SERIAL)).split('\n')).toContain('TimeZone=0');
+  });
+});
+
 describe('a device clock running ahead', () => {
   it('keeps scans stamped in the future out and records how far ahead it runs', async () => {
     const { service, markOf, device, punches } = school({ people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }] });

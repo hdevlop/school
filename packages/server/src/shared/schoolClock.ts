@@ -46,6 +46,13 @@ function zonedParts(now: Date, timeZone: string | null | undefined) {
   }
 }
 
+/** How many minutes the zone is ahead of UTC at `now` (60 for Morocco, outside Ramadan). */
+export function utcOffsetMinutes(timeZone: string | null | undefined, now = new Date()): number {
+  const parts = zonedParts(now, timeZone);
+  const local = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+  return Math.round((local - Math.floor(now.getTime() / 60_000) * 60_000) / 60_000);
+}
+
 export function weekdayOf(date: string): Weekday {
   return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
 }

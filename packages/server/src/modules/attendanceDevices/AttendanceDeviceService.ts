@@ -1,7 +1,7 @@
 import { Injectable, Transaction } from '../../najm';
 import { env } from '../../env';
 import { getBusinessDateOverride } from '../../shared/businessDate';
-import { schoolClock, toMinutes, weekdayOf } from '../../shared/schoolClock';
+import { schoolClock, toMinutes, utcOffsetMinutes, weekdayOf } from '../../shared/schoolClock';
 import { AcademicYearRepository } from '../academicYears/AcademicYearRepository';
 import { AttendanceRepository } from '../attendance/AttendanceRepository';
 import { ClassRoutineRepository } from '../classRoutines/ClassRoutineRepository';
@@ -105,7 +105,10 @@ export class AttendanceDeviceService {
   async handshake(serialNumber: string | undefined) {
     const serial = this.validator.ensureAllowedDevice(serialNumber);
     await this.devices.touchDevice(serial);
-    return handshakeReply(serial);
+    const settings = await this.settings.getStaffAttendanceDay();
+    // Whole hours: the device takes no fraction (Morocco is +1, or 0 in Ramadan).
+    const hours = settings?.timeZone ? Math.round(utcOffsetMinutes(settings.timeZone, this.now()) / 60) : null;
+    return handshakeReply(serial, hours);
   }
 
   /** An upload: scans (ATTLOG) or users (OPERLOG, USERINFO). Returns how many lines it took. */

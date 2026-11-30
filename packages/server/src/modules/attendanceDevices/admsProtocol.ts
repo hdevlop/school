@@ -69,9 +69,13 @@ export function parseDeviceUsers(body: string): DeviceUser[] {
 
 /**
  * The options School sends on the opening request: send each scan at once
- * (Realtime) and every minute after a failure, with user changes.
+ * (Realtime) and every minute after a failure, with user changes. TimeZone is
+ * the school's offset from UTC in hours: the device sets its clock from the
+ * server's time (the HTTP Date header, in UTC) and this offset, and without
+ * it applies its own default zone, which put JHL's F18 hours ahead again
+ * each time someone set it by hand.
  */
-export function handshakeReply(serialNumber: string): string {
+export function handshakeReply(serialNumber: string, timeZoneHours: number | null = null): string {
   return [
     `GET OPTION FROM: ${serialNumber}`,
     'ATTLOGStamp=None',
@@ -82,6 +86,7 @@ export function handshakeReply(serialNumber: string): string {
     'TransTimes=00:00;14:05',
     'TransInterval=1',
     'TransFlag=TransData AttLog OpLog EnrollUser ChgUser',
+    ...(timeZoneHours === null ? [] : [`TimeZone=${timeZoneHours}`]),
     'Realtime=1',
     'Encrypt=None',
   ].join('\n');
