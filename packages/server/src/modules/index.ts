@@ -18,6 +18,7 @@ export * from './subjects';
 export * from './sections';
 export * from './classes';
 export * from './classRoutines';
+export * from './dutyRosters';
 export * from './attendance';
 export * from './attendanceDevices';
 export * from './discipline';

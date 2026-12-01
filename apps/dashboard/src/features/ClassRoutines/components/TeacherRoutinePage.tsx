@@ -14,6 +14,7 @@ import { useTeacherRoutine } from '../hooks/useClassRoutines';
 import { ROUTINE_DAYS, type RoutineDay, type RoutineSchedule } from '../types';
 import ClassRoutineSkeleton from './ClassRoutineSkeleton';
 import TeacherWeek from './TeacherWeek';
+import DutyRosterLink from '@/features/DutyRosters/components/DutyRosterLink';
 
 const Chip = ({ icon: Icon, label, value }: { icon: typeof Clock; label: string; value: string }) => (
   <span className="flex min-w-0 items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-xs text-muted-foreground">
@@ -52,6 +53,7 @@ export default function TeacherRoutinePage() {
         className="shrink-0"
       >
         <NPageHeaderActions>
+          <DutyRosterLink />
           <PageHeaderGlobalActions />
         </NPageHeaderActions>
       </NPageHeader>

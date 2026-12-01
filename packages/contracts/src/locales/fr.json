@@ -2614,6 +2614,117 @@
       "schoolHoursMismatch": "Cet emploi du temps diffère des horaires dans les paramètres. Ouvrez les périodes puis utilisez les horaires de l’école pour vérifier une grille adaptée."
     }
   },
+  "dutyRosters": {
+    "success": {
+      "retrieved": "Gardes récupérées",
+      "created": "Tableau de garde créé",
+      "updated": "Tableau de garde modifié",
+      "deleted": "Tableau de garde supprimé"
+    },
+    "errors": {
+      "notFound": "Tableau de garde introuvable pour l'année sélectionnée",
+      "nameTaken": "Un autre tableau de cette année porte déjà ce nom",
+      "invalidTime": "Les heures s’écrivent HH:MM",
+      "invalidTimes": "Une garde a un début et une fin plus tardive, ou aucun des deux",
+      "duplicateGroup": "Chaque colonne n’apparaît qu’une fois",
+      "duplicateDay": "Chaque jour n’apparaît qu’une fois",
+      "unknownGroup": "Une case désigne une colonne absente du tableau",
+      "duplicateStaff": "La même personne figure deux fois dans une case",
+      "staffNotFound": "Un membre du personnel du tableau n’existe plus",
+      "tooManyStaff": "Une case accepte au plus quatre personnes en alternance",
+      "nameRequired": "Nommez le tableau",
+      "nameTooLong": "Le nom du tableau est trop long",
+      "groupLabelRequired": "Nommez chaque colonne",
+      "groupLabelTooLong": "Un nom de colonne est trop long",
+      "groupRequired": "Un tableau a au moins une colonne",
+      "tooManyGroups": "Un tableau a au plus huit colonnes"
+    },
+    "ui": {
+      "title": "Gardes",
+      "subtitle": "Surveillance des entrées et sorties · {{year}}",
+      "link": "Gardes",
+      "thisWeek": "cette semaine",
+      "turnsLabel": "En alternance chaque semaine",
+      "rotationNote": "Les noms séparés par « / » se relaient chaque semaine dans cet ordre, le premier commençant la semaine du {{date}}.",
+      "fields": {
+        "name": "Nom du tableau",
+        "groups": "Colonnes",
+        "groupNumber": "Colonne {{number}}",
+        "days": "Jours",
+        "day": "Jour",
+        "rotationStartsOn": "L’alternance commence la semaine du",
+        "entry": "Entrée",
+        "exit": "Sortie",
+        "from": "De",
+        "to": "À",
+        "everyDay": "Appliquer ces horaires à tous les jours du tableau",
+        "week": "Semaine {{number}}",
+        "staff": "Membre du personnel"
+      },
+      "placeholders": {
+        "name": "ex. Primaire",
+        "groupLabel": "ex. CP-CE1",
+        "days": "Choisir les jours",
+        "nobody": "Personne"
+      },
+      "hints": {
+        "groups": "Une colonne par groupe de niveaux partageant une porte, ex. CP-CE1, CE2-CM1.",
+        "rotation": "Quand plusieurs personnes partagent une case, la première est de garde cette semaine, la suivante la semaine d’après, etc. Laissez vide pour commencer au premier jour de classe de l’année.",
+        "hours": "Laissez les deux heures vides s’il n’y a pas de garde.",
+        "turns": "Ajoutez une deuxième personne pour une alternance chaque semaine. Laissez la semaine suivante sur « Personne » si la même personne assure la garde chaque semaine."
+      },
+      "actions": {
+        "addGroup": "Ajouter une colonne",
+        "removeGroup": "Retirer la colonne {{number}}",
+        "backToTimetable": "Emploi du temps",
+        "printAll": "Imprimer",
+        "newRoster": "Nouveau tableau",
+        "print": "Imprimer {{name}}",
+        "edit": "Modifier {{name}}",
+        "delete": "Supprimer {{name}}",
+        "save": "Enregistrer",
+        "confirmDelete": "Supprimer",
+        "editHours": "Modifier les horaires de {{name}}",
+        "removeStaff": "Retirer {{name}}"
+      },
+      "dialogs": {
+        "newRoster": "Nouveau tableau de garde",
+        "editRoster": "Paramètres du tableau",
+        "editHours": "Horaires du {{day}}",
+        "editCell": "{{day}} · {{group}}",
+        "deleteTitle": "Supprimer ce tableau ?",
+        "deleteDescription": "« {{name}} » ainsi que tous ses jours et toutes ses gardes seront supprimés."
+      },
+      "messages": {
+        "created": "Tableau créé",
+        "updated": "Tableau enregistré",
+        "deleted": "Tableau supprimé",
+        "saveError": "Le tableau n’a pas pu être enregistré",
+        "loadError": "Les gardes n’ont pas pu être chargées",
+        "printFailed": "Le tableau n’a pas pu être imprimé"
+      },
+      "empty": {
+        "title": "Aucune garde pour le moment",
+        "description": "Créez un tableau pour chaque partie de l’école, ex. Primaire et Maternelle, puis indiquez qui surveille chaque porte.",
+        "noDays": "Ce tableau n’a aucun jour. Modifiez-le pour les choisir."
+      },
+      "print": {
+        "days": "Jours"
+      },
+      "validation": {
+        "nameRequired": "Nommez le tableau",
+        "nameMax": "Le nom est trop long",
+        "dayRequired": "Choisissez au moins un jour",
+        "groupLabelRequired": "Nommez cette colonne",
+        "groupLabelMax": "Le nom de la colonne est trop long",
+        "groupRequired": "Ajoutez au moins une colonne",
+        "groupMax": "Huit colonnes au plus",
+        "groupLabelsDiffer": "Donnez un nom différent à chaque colonne",
+        "endAfterStart": "La fin doit être après le début",
+        "staffDiffer": "Choisissez une personne différente pour chaque semaine"
+      }
+    }
+  },
   "payroll": {
     "subtitle": {
       "count": "Employés : {{count}}"
@@ -2895,7 +3006,10 @@
       "unmarked": "Non renseigné",
       "arrivedAt": "arrivé(e) à",
       "departureTime": "Heure de départ",
-      "leftAt": "parti(e) à"
+      "leftAt": "parti(e) à",
+      "expectedArrival": "avant {{time}}",
+      "expectedDeparture": "prévu {{time}}",
+      "leftEarly": "Parti avant {{time}}"
     }
   },
   "expenses": {
@@ -7413,7 +7527,10 @@
     "deviceUserIdInvalid": "Un identifiant de pointeuse ne contient que des lettres et des chiffres.",
     "hourlyStaffLeadInvalid": "Saisissez un nombre entier de minutes entre 0 et 60.",
     "deviceLinksRepeated": "Chaque identifiant de la pointeuse et chaque membre du personnel ne peuvent apparaître qu’une fois.",
-    "departureTimeInvalid": "Saisissez une heure de départ valide (HH:MM)."
+    "departureTimeInvalid": "Saisissez une heure de départ valide (HH:MM).",
+    "cycleArrivalsRepeated": "Chaque cycle n’apparaît qu’une fois.",
+    "allowanceMinutesInvalid": "Saisissez entre 1 et 240 minutes.",
+    "cycleHoursOrder": "Indiquez les deux heures, le départ après l’arrivée."
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",
@@ -8542,7 +8659,9 @@
       "staffNotFound": "Membre du personnel introuvable.",
       "deviceUserIdTaken": "Cet identifiant de pointeuse appartient déjà à {{name}}. Retirez-le d'abord de sa fiche.",
       "deviceNotFound": "Pointeuse introuvable.",
-      "deviceUserIdLinked": "L'identifiant {{id}} est associé à {{name}}. Dissociez-le d'abord."
+      "deviceUserIdLinked": "L'identifiant {{id}} est associé à {{name}}. Dissociez-le d'abord.",
+      "cycleNotFound": "Cycle introuvable.",
+      "allowanceNotFound": "Cet aménagement n’existe plus."
     },
     "success": {
       "retrieved": "Informations de la pointeuse récupérées.",
@@ -8550,7 +8669,11 @@
       "linkedMany": "Identifiants de la pointeuse enregistrés.",
       "resendRequested": "Demande enregistrée. La pointeuse renvoie les pointages d'aujourd'hui à son prochain contact, dans la minute.",
       "removed": "Identifiants retirés de la liste.",
-      "clockRepaired": "Pointages mal horodatés corrigés ; le registre est à jour."
+      "clockRepaired": "Pointages mal horodatés corrigés ; le registre est à jour.",
+      "hoursRetrieved": "Horaires du personnel récupérés.",
+      "cycleArrivalsSaved": "Heures d’arrivée enregistrées ; le registre est à jour.",
+      "allowanceAdded": "Aménagement ajouté ; le registre est à jour.",
+      "allowanceRemoved": "Aménagement retiré ; le registre est à jour."
     },
     "devices": {
       "title": "Appareils",
@@ -8614,6 +8737,25 @@
       "select": "Sélectionner l'identifiant {{id}}",
       "unlinkFirst": "Dissociez-le avant de le retirer",
       "scanCount": "Pointages : {{count}} · dernier"
+    },
+    "hours": {
+      "open": "Horaires",
+      "title": "Horaires du personnel",
+      "cyclesTitle": "Horaires par niveau",
+      "schoolTime": "École {{arrival}} – {{departure}}",
+      "inactive": "inactif",
+      "noCycles": "Aucun niveau pour le moment. Ajoutez les cycles (collège, lycée…) dans Académique > Cycles.",
+      "save": "Enregistrer les heures",
+      "allowancesTitle": "Aménagements personnels",
+      "staff": "Membre du personnel",
+      "chooseStaff": "Choisir une personne",
+      "minutes": "Minutes en plus",
+      "add": "Ajouter",
+      "empty": "Aucun aménagement personnel.",
+      "extra": "+{{minutes}} min",
+      "remove": "Retirer",
+      "removeConfirm": "Retirer ?",
+      "levelHours": "Arrivée – départ"
     }
   }
 }

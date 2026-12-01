@@ -30,6 +30,15 @@ export class AttendanceDeviceValidator {
     return row!;
   }
 
+  ensureCycleFound(found: boolean) {
+    if (!found) Err(404, this.t('cycleNotFound'));
+  }
+
+  ensureAllowanceFound<T>(row: T | null): T {
+    if (!row) Err(404, this.t('allowanceNotFound'));
+    return row!;
+  }
+
   /** A linked device ID is unlinked before it can be removed from the list. */
   async ensureNoneLinked(deviceUserIds: string[]) {
     for (const deviceUserId of deviceUserIds) {

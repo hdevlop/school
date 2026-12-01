@@ -53,3 +53,33 @@ export function describeRoutineContent(groups: RoutineContentGroup[], subjectNam
     ? group.label
     : group.options.join(` ${orLabel} `)).join(' · ');
 }
+
+/**
+ * Gate duty ("garde"): staff who watch pupils arrive and leave. A roster names
+ * its columns (groups of levels), and each cell holds the staff who take turns
+ * there, one week each, in order.
+ */
+export const MAX_DUTY_ROSTER_GROUPS = 8;
+export const MAX_DUTY_TURN_STAFF = 4;
+export const MAX_DUTY_ROSTER_NAME_LENGTH = 80;
+export const MAX_DUTY_GROUP_LABEL_LENGTH = 40;
+
+const DAY_MS = 86_400_000;
+
+/** The Monday of the week holding a YYYY-MM-DD date, as YYYY-MM-DD. */
+export function weekStartOf(date: string): string {
+  const time = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(time)) throw new Error('Invalid date');
+  const weekday = (new Date(time).getUTCDay() + 6) % 7;
+  return new Date(time - weekday * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Which of `count` staff holds the week of `date` when they take turns week by
+ * week, the first holding the week of `startsOn`. Weeks before it count back.
+ */
+export function dutyTurnIndex(startsOn: string, date: string, count: number): number {
+  if (count <= 1) return 0;
+  const weeks = Math.round((Date.parse(`${weekStartOf(date)}T00:00:00Z`) - Date.parse(`${weekStartOf(startsOn)}T00:00:00Z`)) / (7 * DAY_MS));
+  return ((weeks % count) + count) % count;
+}

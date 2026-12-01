@@ -1086,6 +1086,20 @@
       "when": 1795804624289,
       "tag": "0154_supervisor_reads_staff_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1795891024289,
+      "tag": "0155_staff_arrival_hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1795977424289,
+      "tag": "0156_duty_rosters",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { BehaviorRewardController } from '../modules/behaviorRewards/BehaviorRew
 import { ClassGoalController } from '../modules/classGoals/ClassGoalController';
 import { ClassController } from '../modules/classes/ClassController';
 import { ClassRoutineController } from '../modules/classRoutines/ClassRoutineController';
+import { DutyRosterController } from '../modules/dutyRosters/DutyRosterController';
 import { DisciplineController } from '../modules/discipline/DisciplineController';
 import { ExamController } from '../modules/exams/ExamController';
 import { ExamPlanningController } from '../modules/examPlanning/ExamPlanningController';
@@ -78,6 +79,7 @@ export const yearScopedModules = {
   class_goals: ClassGoalController,
   classes: ClassController,
   'class-routines': ClassRoutineController,
+  'duty-rosters': DutyRosterController,
   sections: SectionController,
   discipline: DisciplineController,
   exams: ExamController,

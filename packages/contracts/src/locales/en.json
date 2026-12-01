@@ -5980,6 +5980,117 @@
       "schoolHoursMismatch": "This timetable differs from the school day in Settings. Open Periods and use school hours to review an aligned layout."
     }
   },
+  "dutyRosters": {
+    "success": {
+      "retrieved": "Gate duty retrieved",
+      "created": "Gate duty roster created",
+      "updated": "Gate duty roster updated",
+      "deleted": "Gate duty roster deleted"
+    },
+    "errors": {
+      "notFound": "Gate duty roster not found in the selected year",
+      "nameTaken": "Another roster of this year already has that name",
+      "invalidTime": "Times use HH:MM",
+      "invalidTimes": "A watch needs a start and a later end, or neither",
+      "duplicateGroup": "Each column appears once",
+      "duplicateDay": "Each day appears once",
+      "unknownGroup": "A cell names a column the roster does not have",
+      "duplicateStaff": "The same person appears twice in one cell",
+      "staffNotFound": "A staff member on the roster no longer exists",
+      "tooManyStaff": "A cell takes at most four people in turn",
+      "nameRequired": "Name the roster",
+      "nameTooLong": "The roster name is too long",
+      "groupLabelRequired": "Name every column",
+      "groupLabelTooLong": "A column name is too long",
+      "groupRequired": "A roster needs at least one column",
+      "tooManyGroups": "A roster has at most eight columns"
+    },
+    "ui": {
+      "title": "Gate duty",
+      "subtitle": "Who watches pupils arrive and leave · {{year}}",
+      "link": "Gate duty",
+      "thisWeek": "this week",
+      "turnsLabel": "Takes turns week by week",
+      "rotationNote": "Names separated by \"/\" take turns week by week, the first one starting the week of {{date}}.",
+      "fields": {
+        "name": "Roster name",
+        "groups": "Columns",
+        "groupNumber": "Column {{number}}",
+        "days": "Days",
+        "day": "Day",
+        "rotationStartsOn": "Turns start the week of",
+        "entry": "Entry",
+        "exit": "Exit",
+        "from": "From",
+        "to": "To",
+        "everyDay": "Use these hours for every day of this roster",
+        "week": "Week {{number}}",
+        "staff": "Staff member"
+      },
+      "placeholders": {
+        "name": "e.g. Primary",
+        "groupLabel": "e.g. CP-CE1",
+        "days": "Choose days",
+        "nobody": "Nobody"
+      },
+      "hints": {
+        "groups": "One column per group of levels that shares a gate, e.g. CP-CE1, CE2-CM1.",
+        "rotation": "When several people share a cell, the first one is on duty this week, the next the week after, and so on. Leave empty to start on the first teaching day of the year.",
+        "hours": "Leave both times empty when there is no watch.",
+        "turns": "Add a second person to have them take turns week by week. Leave the next week as Nobody when the same person is on duty every week."
+      },
+      "actions": {
+        "addGroup": "Add column",
+        "removeGroup": "Remove column {{number}}",
+        "backToTimetable": "Timetable",
+        "printAll": "Print",
+        "newRoster": "New roster",
+        "print": "Print {{name}}",
+        "edit": "Edit {{name}}",
+        "delete": "Delete {{name}}",
+        "save": "Save",
+        "confirmDelete": "Delete",
+        "editHours": "Edit {{name}} hours",
+        "removeStaff": "Remove {{name}}"
+      },
+      "dialogs": {
+        "newRoster": "New gate duty roster",
+        "editRoster": "Roster settings",
+        "editHours": "{{day}} hours",
+        "editCell": "{{day}} · {{group}}",
+        "deleteTitle": "Delete this roster?",
+        "deleteDescription": "\"{{name}}\" and all its days and turns will be deleted."
+      },
+      "messages": {
+        "created": "Roster created",
+        "updated": "Roster saved",
+        "deleted": "Roster deleted",
+        "saveError": "The roster could not be saved",
+        "loadError": "Gate duty could not be loaded",
+        "printFailed": "The roster could not be printed"
+      },
+      "empty": {
+        "title": "No gate duty yet",
+        "description": "Create a roster for each part of the school, e.g. Primary and Kindergarten, then assign who watches each gate.",
+        "noDays": "This roster has no days. Edit it to choose them."
+      },
+      "print": {
+        "days": "Days"
+      },
+      "validation": {
+        "nameRequired": "Name the roster",
+        "nameMax": "The name is too long",
+        "dayRequired": "Choose at least one day",
+        "groupLabelRequired": "Name this column",
+        "groupLabelMax": "The column name is too long",
+        "groupRequired": "Add at least one column",
+        "groupMax": "At most eight columns",
+        "groupLabelsDiffer": "Give each column a different name",
+        "endAfterStart": "The end must be after the start",
+        "staffDiffer": "Choose a different person for each week"
+      }
+    }
+  },
   "payroll": {
     "subtitle": {
       "count": "Employees: {{count}}"
@@ -6261,7 +6372,10 @@
       "unmarked": "Not recorded",
       "arrivedAt": "arrived",
       "departureTime": "Departure time",
-      "leftAt": "left"
+      "leftAt": "left",
+      "expectedArrival": "due by {{time}}",
+      "expectedDeparture": "expected {{time}}",
+      "leftEarly": "Left before {{time}}"
     }
   },
   "classGoals": {
@@ -8019,7 +8133,10 @@
     "deviceUserIdInvalid": "A device user ID is letters and digits only.",
     "hourlyStaffLeadInvalid": "Enter whole minutes from 0 to 60.",
     "deviceLinksRepeated": "Each device ID and each staff member can appear only once.",
-    "departureTimeInvalid": "Enter a valid departure time (HH:MM)."
+    "departureTimeInvalid": "Enter a valid departure time (HH:MM).",
+    "cycleArrivalsRepeated": "Each cycle appears once.",
+    "allowanceMinutesInvalid": "Enter between 1 and 240 minutes.",
+    "cycleHoursOrder": "Set both times, the departure after the arrival."
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",
@@ -9148,7 +9265,9 @@
       "staffNotFound": "Staff member not found.",
       "deviceUserIdTaken": "This device ID already belongs to {{name}}. Unlink it there first.",
       "deviceNotFound": "Device not found.",
-      "deviceUserIdLinked": "Device ID {{id}} is linked to {{name}}. Unlink it first."
+      "deviceUserIdLinked": "Device ID {{id}} is linked to {{name}}. Unlink it first.",
+      "cycleNotFound": "Cycle not found.",
+      "allowanceNotFound": "This arrangement no longer exists."
     },
     "success": {
       "retrieved": "Device information retrieved.",
@@ -9156,7 +9275,11 @@
       "linkedMany": "Device IDs saved.",
       "resendRequested": "Request saved. The device sends today's scans again at its next contact, within a minute.",
       "removed": "Device IDs removed from the list.",
-      "clockRepaired": "Misdated scans corrected; the register is up to date."
+      "clockRepaired": "Misdated scans corrected; the register is up to date.",
+      "hoursRetrieved": "Staff hours retrieved.",
+      "cycleArrivalsSaved": "Arrival times saved; the register is up to date.",
+      "allowanceAdded": "Arrangement added; the register is up to date.",
+      "allowanceRemoved": "Arrangement removed; the register is up to date."
     },
     "devices": {
       "title": "Devices",
@@ -9220,6 +9343,25 @@
       "select": "Select device ID {{id}}",
       "unlinkFirst": "Unlink it before removing it",
       "scanCount": "Scans: {{count}} · last"
+    },
+    "hours": {
+      "open": "Hours",
+      "title": "Staff hours",
+      "cyclesTitle": "Hours per level",
+      "schoolTime": "School {{arrival}} – {{departure}}",
+      "inactive": "inactive",
+      "noCycles": "No levels yet. Add cycles (collège, lycée…) under Academic > Cycles.",
+      "save": "Save times",
+      "allowancesTitle": "Personal arrangements",
+      "staff": "Staff member",
+      "chooseStaff": "Choose a person",
+      "minutes": "Extra minutes",
+      "add": "Add",
+      "empty": "No personal arrangement.",
+      "extra": "+{{minutes}} min",
+      "remove": "Remove",
+      "removeConfirm": "Remove?",
+      "levelHours": "Arrival – departure"
     }
   }
 }

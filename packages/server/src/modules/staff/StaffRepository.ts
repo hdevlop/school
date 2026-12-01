@@ -385,6 +385,17 @@ export class StaffRepository {
     await this.db.update(staff).set({ deviceUserId: null }).where(eq(staff.deviceUserId, deviceUserId));
   }
 
+  /** Staff who work on `date` (active or on leave, hired, not yet left), with their pay rule. */
+  async getWorkingOn(date: string) {
+    return this.db.select({ id: staff.id, compensationMode: staff.compensationMode })
+      .from(staff)
+      .where(and(
+        inArray(staff.status, ['active', 'onLeave']),
+        lte(staff.hireDate, date),
+        or(isNull(staff.endDate), gte(staff.endDate, date)),
+      ));
+  }
+
   /** Active staff with a device PIN who work on `date` (hired, not yet left). */
   async getOnDeviceWorkingOn(date: string) {
     return this.db.select({ id: staff.id, teacherId: teachers.id, compensationMode: staff.compensationMode })

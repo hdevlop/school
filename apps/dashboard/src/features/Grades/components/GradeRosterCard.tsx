@@ -22,7 +22,8 @@ interface GradeRosterCardProps {
  * to the next student). Feedback stays folded behind its button until it is
  * opened or already holds text. A long press or a double tap on the card opens
  * the student's menu (GradeStudentMenu): absent, clear the mark, the remark.
- * The absent tag, tapped, still undoes an absence.
+ * The absent tag, tapped, still undoes an absence. Whoever may only read the
+ * grades sees the same card with the field grayed.
  */
 export default function GradeRosterCard({ data: row, canEdit, onEdit, onToggleStatus, allowFeedback = true }: GradeRosterCardProps) {
   const { t } = useTranslation();
@@ -65,7 +66,9 @@ export default function GradeRosterCard({ data: row, canEdit, onEdit, onToggleSt
           <div className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()}>
             <GradeStatus status={status} editable={editable} onToggle={() => onToggleStatus(row)} />
           </div>
-        ) : editable || row.marksObtained != null ? (
+        ) : (
+          // Always the field, as the desktop sheet shows it: grayed and empty for
+          // a reader (a supervisor, say) until the teacher types the mark.
           <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
             <GradeMarkField
               value={row.marksObtained} total={row.totalMarks} disabled={!editable}
@@ -83,7 +86,7 @@ export default function GradeRosterCard({ data: row, canEdit, onEdit, onToggleSt
               </NButton>
             ) : null}
           </div>
-        ) : null}
+        )}
       </div>
       {showFeedback ? (
         <Input

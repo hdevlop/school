@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Clock3, LogOut } from 'lucide-react';
+import { leftEarly } from '../config/staffHours';
 import { NBadge, NAvatar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { useStudentsTableColumns } from '@/features/Students/hooks/useStudentsTableColumns';
@@ -21,6 +22,8 @@ interface RosterColumnsOptions {
   getArrivalTime?: (id: string) => string;
   /** When they left (their last scan, or typed in), `HH:MM` or ''. */
   getDepartureTime?: (id: string) => string;
+  /** When the hours expect them: arrive by, and leave at; null when nothing is expected. */
+  getExpected?: (id: string) => { arrival: string | null; departure: string | null } | undefined;
 }
 
 const statusCell = ({ getStatus, setStatus, readOnly }: RosterColumnsOptions, label: string) => ({
@@ -57,7 +60,7 @@ export const useTeacherRosterColumns = ({ getStatus, setStatus }: RosterColumnsO
   return useStaffRosterColumns({ getStatus, setStatus });
 };
 
-export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime }: RosterColumnsOptions) => {
+export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime, getExpected }: RosterColumnsOptions) => {
   const { t } = useTranslation();
 
   return useMemo(() => [
@@ -119,11 +122,18 @@ export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, rea
       enableSorting: true,
       cell: ({ row }: any) => {
         const time = getArrivalTime(row.original.id);
-        if (!time) return <span className="text-muted-foreground">—</span>;
+        const expected = getExpected?.(row.original.id)?.arrival;
         const late = getStatus(row.original.id) === 'late';
         return (
-          <span dir="ltr" className={`inline-flex items-center gap-1 font-medium tabular-nums ${late ? 'text-amber-700' : ''}`}>
-            <Clock3 className="h-3.5 w-3.5" aria-hidden />{time}
+          <span className="inline-flex flex-col leading-tight">
+            {time
+              ? (
+                <span dir="ltr" className={`inline-flex items-center gap-1 font-medium tabular-nums ${late ? 'text-amber-700' : ''}`}>
+                  <Clock3 className="h-3.5 w-3.5" aria-hidden />{time}
+                </span>
+              )
+              : <span className="text-muted-foreground">—</span>}
+            {expected && <span className="text-[11px] text-muted-foreground">{t('attendance.roster.expectedArrival', { time: expected })}</span>}
           </span>
         );
       },
@@ -136,10 +146,19 @@ export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, rea
       enableSorting: true,
       cell: ({ row }: any) => {
         const time = getDepartureTime(row.original.id);
-        if (!time) return <span className="text-muted-foreground">—</span>;
+        const expected = getExpected?.(row.original.id)?.departure;
+        const early = leftEarly(time, expected);
         return (
-          <span dir="ltr" className="inline-flex items-center gap-1 font-medium tabular-nums">
-            <LogOut className="h-3.5 w-3.5" aria-hidden />{time}
+          <span className="inline-flex flex-col leading-tight">
+            {time
+              ? (
+                <span dir="ltr" className={`inline-flex items-center gap-1 font-medium tabular-nums ${early ? 'text-amber-700' : ''}`}
+                  title={early ? t('attendance.roster.leftEarly', { time: expected }) : undefined}>
+                  <LogOut className="h-3.5 w-3.5" aria-hidden />{time}
+                </span>
+              )
+              : <span className="text-muted-foreground">—</span>}
+            {expected && <span className="text-[11px] text-muted-foreground">{t('attendance.roster.expectedDeparture', { time: expected })}</span>}
           </span>
         );
       },
@@ -148,7 +167,7 @@ export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, rea
       id: 'attendanceDetails', header: t('attendance.roster.details'), enableSorting: false,
       cell: ({ row }: any) => renderDetails(row.original),
     }] : []),
-  ], [t, getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime]);
+  ], [t, getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime, getExpected]);
 };
 
 export const useStudentAttendanceTableColumns = () => {

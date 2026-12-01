@@ -4,7 +4,7 @@ import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
 import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState } from 'najm-kit';
-import { Fingerprint } from 'lucide-react';
+import { Clock4, Fingerprint } from 'lucide-react';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 
@@ -33,6 +33,8 @@ import { useViewingYearDate } from '@/features/AcademicYears/hooks/useViewingAca
 import { useSchoolToday } from '@/hooks/useSchoolFormat';
 import StaffAttendanceDetails from './StaffAttendanceDetails';
 import AttendanceDevicePanel from './AttendanceDevicePanel';
+import StaffHoursPanel from './StaffHoursPanel';
+import { useStaffDayHours } from '../hooks/useStaffHours';
 import styles from './StudentAttendanceTable.module.css';
 
 function StaffAttendanceTable() {
@@ -43,6 +45,12 @@ function StaffAttendanceTable() {
   const openDevices = () => openDialog({
     title: t('attendanceDevices.title'),
     children: <AttendanceDevicePanel canEdit={canEdit} />,
+    width: '4xl',
+    showButtons: false,
+  });
+  const openHours = () => openDialog({
+    title: t('attendanceDevices.hours.title'),
+    children: <StaffHoursPanel canEdit={canEdit} />,
     width: '4xl',
     showButtons: false,
   });
@@ -75,8 +83,11 @@ function StaffAttendanceTable() {
   // The arrival time has its own column, so a scan's time shows whoever looks.
   const getArrivalTime = useCallback((id: string) => getDetails(id).arrivalTime, [getDetails]);
   const getDepartureTime = useCallback((id: string) => getDetails(id).departureTime, [getDetails]);
+  // When the hours expect each person that day: their level's, their own arrangement, or the school's.
+  const expectedHours = useStaffDayHours(selectedDate);
+  const getExpected = useCallback((id: string) => expectedHours.get(id), [expectedHours]);
   const columns = useStaffRosterColumns({
-    readOnly: !canMark, getStatus: roster.getStatus, setStatus: roster.setStatus, renderDetails, getArrivalTime, getDepartureTime,
+    readOnly: !canMark, getStatus: roster.getStatus, setStatus: roster.setStatus, renderDetails, getArrivalTime, getDepartureTime, getExpected,
   });
 
   // The staff register is the same nine-column table as the student one and was
@@ -163,6 +174,9 @@ function StaffAttendanceTable() {
           <RosterStats stats={roster.stats} loading={isRosterLoading} className="lg:hidden" />
           <NButton type="button" variant="outline" size="sm" onClick={openDevices} leftIcon={<Fingerprint className="h-4 w-4" />}>
             {t('attendanceDevices.open')}
+          </NButton>
+          <NButton type="button" variant="outline" size="sm" onClick={openHours} leftIcon={<Clock4 className="h-4 w-4" />}>
+            {t('attendanceDevices.hours.open')}
           </NButton>
           <PageHeaderGlobalActions />
         </NPageHeaderActions>

@@ -1,7 +1,7 @@
 import { Injectable, Transaction } from '../../najm';
 import { env } from '../../env';
 import { getBusinessDateOverride } from '../../shared/businessDate';
-import { schoolClock, toMinutes, utcOffsetMinutes, weekdayOf } from '../../shared/schoolClock';
+import { addDays, schoolClock, toMinutes, utcOffsetMinutes, weekdayOf } from '../../shared/schoolClock';
 import { AcademicYearRepository } from '../academicYears/AcademicYearRepository';
 import { AttendanceRepository } from '../attendance/AttendanceRepository';
 import { ClassRoutineRepository } from '../classRoutines/ClassRoutineRepository';
@@ -9,6 +9,7 @@ import { EventRepository } from '../events/EventRepository';
 import { SettingsRepository } from '../settings/SettingsRepository';
 import { StaffRepository } from '../staff/StaffRepository';
 import {
+  allowanceOn,
   arrivalDeadline,
   arrivalTimeOf,
   clockAheadMinutes,
@@ -16,6 +17,7 @@ import {
   correctedStamp,
   dateOf,
   departureTimeOf,
+  expectedDeparture,
   expectedOn,
   FUTURE_TOLERANCE_MINUTES,
   handshakeReply,
@@ -31,12 +33,19 @@ import {
 import { AttendanceDeviceRepository } from './AttendanceDeviceRepository';
 import { devicePeople } from './devicePeople';
 import { AttendanceDeviceValidator } from './AttendanceDeviceValidator';
+import { StaffHoursRepository } from './StaffHoursRepository';
 
 type Device = Awaited<ReturnType<AttendanceDeviceRepository['touchDevice']>>;
 type Punch = { id: string; deviceUserId: string; punchedAt: string };
 type DayPlan = Awaited<ReturnType<ClassRoutineRepository['getStaffDayPlan']>>;
 type SchoolDay = NonNullable<Awaited<ReturnType<SettingsRepository['getStaffAttendanceDay']>>>;
 type Year = { id: string; label: string };
+type Allowance = Awaited<ReturnType<StaffHoursRepository['allowanceRules']>>[number];
+type CycleHours = Awaited<ReturnType<StaffHoursRepository['cycleHours']>>;
+type DeadlinePerson = { id: string; compensationMode: string | null };
+
+/** Judged marks reach back this many days when the hours change. */
+const REJUDGE_DAYS = 30;
 
 const DEFAULT_ARRIVAL = '08:15';
 const DEFAULT_DEPARTURE = '15:45';
@@ -45,12 +54,21 @@ const DEFAULT_DEPARTURE = '15:45';
 class DayContext {
   private years = new Map<string, Promise<Year | null>>();
   private plans = new Map<string, Promise<DayPlan>>();
+  private rules: Promise<{ cycles: CycleHours; allowances: Allowance[] }> | null = null;
 
   constructor(
     private academicYears: AcademicYearRepository,
     private routines: ClassRoutineRepository,
+    private staffHours: StaffHoursRepository,
     readonly settings: SchoolDay,
   ) {}
+
+  /** Each cycle's staff hours and the personal allowances, read once and only when needed. */
+  hours() {
+    this.rules ??= Promise.all([this.staffHours.cycleHours(), this.staffHours.allowanceRules()])
+      .then(([cycles, allowances]) => ({ cycles, allowances }));
+    return this.rules;
+  }
 
   year(date: string) {
     if (!this.years.has(date)) this.years.set(date, this.academicYears.findForDate(date));
@@ -71,11 +89,15 @@ class DayContext {
  * Staff attendance from a fingerprint terminal. A scan marks its staff member
  * present or late, by one of two rules (`arrivalDeadline`):
  *
- * - permanent (monthly) staff keep the school's fixed hours: late after the
- *   staff arrival time (08:15), expected every teaching day;
+ * - permanent (monthly) staff keep fixed hours: late after the staff arrival
+ *   time (08:15), or the arrival time of the cycle their first lesson of the
+ *   day is in when it sets one; expected every teaching day;
  * - a vacataire (hourly) is late after their first lesson or duty of the day
  *   minus the lead minutes (5), and expected only on a day they teach; on a
  *   day without a lesson a scan is only present.
+ *
+ * A personal allowance (a nursing mother's hour) moves either deadline later
+ * on the days it covers.
  *
  * The earliest scan of the day counts. A person's mark always wins: a scan
  * replaces only a scan's or the close's mark.
@@ -100,6 +122,7 @@ export class AttendanceDeviceService {
     private settings: SettingsRepository,
     private staff: StaffRepository,
     private routines: ClassRoutineRepository,
+    private staffHours: StaffHoursRepository,
   ) {}
 
   // ---------- the device ----------
@@ -332,16 +355,74 @@ export class AttendanceDeviceService {
     return (device.createdAt ?? '').slice(0, 10) || '0000-01-01';
   }
 
-  private hours(context: DayContext) {
-    return {
-      arrivalTime: context.settings.arrivalTime ?? DEFAULT_ARRIVAL,
+  /** The latest on-time arrival for `person` on `date`, `HH:MM`, or null when nothing is late. */
+  private async deadlineFor(context: DayContext, person: DeadlinePerson, date: string) {
+    const [plan, rules] = await Promise.all([context.plan(date), context.hours()]);
+    const day = plan.get(person.id);
+    const cycleArrival = day?.firstCycleId ? rules.cycles.get(day.firstCycleId)?.arrival : null;
+    return arrivalDeadline(person.compensationMode, day?.firstStart, {
+      arrivalTime: cycleArrival || context.settings.arrivalTime || DEFAULT_ARRIVAL,
       hourlyLeadMinutes: context.settings.hourlyLeadMinutes ?? 5,
-    };
+    }, allowanceOn(rules.allowances, person.id, date));
+  }
+
+  /** When `person` is expected to leave on `date`, `HH:MM`, or null when nothing is expected. */
+  private async departureFor(context: DayContext, person: DeadlinePerson, date: string) {
+    const [plan, rules] = await Promise.all([context.plan(date), context.hours()]);
+    const day = plan.get(person.id);
+    const cycleDeparture = day?.lastCycleId ? rules.cycles.get(day.lastCycleId)?.departure : null;
+    return expectedDeparture(person.compensationMode, day?.lastEnd,
+      cycleDeparture || context.settings.departureTime || DEFAULT_DEPARTURE);
+  }
+
+  /**
+   * Every staff member working on `date` with the arrival deadline and the
+   * departure the rules give them that day, for the register to show.
+   */
+  async expectedOn(date: string) {
+    const context = await this.context();
+    if (!context) return [];
+    const people = await this.staff.getWorkingOn(date);
+    return Promise.all(people.map(async (person) => ({
+      staffId: person.id,
+      arrival: await this.deadlineFor(context, person, date),
+      departure: await this.departureFor(context, person, date),
+    })));
   }
 
   private async context() {
     const settings = await this.settings.getStaffAttendanceDay();
-    return settings ? new DayContext(this.academicYears, this.routines, settings) : null;
+    return settings ? new DayContext(this.academicYears, this.routines, this.staffHours, settings) : null;
+  }
+
+  /**
+   * Judges the device's marks again after the hours changed: present or late
+   * from the arrival already recorded, for `staffId` or everyone on the
+   * device, from `from` to `to` (none: today), no further back than
+   * REJUDGE_DAYS and never past today. A person's mark is left as it is.
+   * Returns how many marks changed.
+   */
+  async rejudge(range: { staffId?: string; from?: string | null; to?: string | null }) {
+    const context = await this.context();
+    if (!context) return 0;
+    const today = schoolClock(context.settings.timeZone, this.now(), getBusinessDateOverride()).date;
+    const earliest = addDays(today, -REJUDGE_DAYS);
+    const from = range.from && range.from > earliest ? range.from : earliest;
+    const to = range.to && range.to < today ? range.to : today;
+    const people = (await this.staff.getLinkedToDevice())
+      .filter((person) => !range.staffId || person.id === range.staffId);
+    if (!people.length) return 0;
+    const byId = new Map(people.map((person) => [person.id, person]));
+    let changed = 0;
+    for (let date = from; date <= to; date = addDays(date, 1)) {
+      for (const mark of await this.attendance.getStaffMarksOn([...byId.keys()], date)) {
+        if (mark.source !== 'device' || !mark.arrivalTime || (mark.status !== 'present' && mark.status !== 'late')) continue;
+        const deadline = await this.deadlineFor(context, byId.get(mark.staffId)!, date);
+        const status = staffMarkFor(`${date} ${mark.arrivalTime}:00`, deadline);
+        if (status !== mark.status && await this.attendance.replaceDeviceStaffMark(mark, { status, arrivalTime: mark.arrivalTime })) changed += 1;
+      }
+    }
+    return changed;
   }
 
   private async countPunches(punches: Punch[]) {
@@ -383,8 +464,7 @@ export class AttendanceDeviceService {
     if (!working) return;
     const year = await context.year(date);
     if (!year) return;
-    const plan = await context.plan(date);
-    const deadline = arrivalDeadline(person.compensationMode, plan.get(person.id)?.firstStart, this.hours(context));
+    const deadline = await this.deadlineFor(context, person, date);
     const status = staffMarkFor(punchedAt, deadline);
     const arrivalTime = arrivalTimeOf(punchedAt);
 
@@ -427,9 +507,10 @@ export class AttendanceDeviceService {
     const departure = toMinutes(context.settings.departureTime ?? DEFAULT_DEPARTURE);
     if (!owed(departure).length) return;
 
-    const todayPlan = await context.plan(clock.date);
+    const [todayPlan, rules] = await Promise.all([context.plan(clock.date), context.hours()]);
     const lastEnds = [...todayPlan.values()].map((entry) => toMinutes(entry.lastEnd));
-    const closingMinutes = Math.max(departure, ...lastEnds);
+    const cycleDepartures = [...rules.cycles.values()].flatMap((hours) => (hours.departure ? [toMinutes(hours.departure)] : []));
+    const closingMinutes = Math.max(departure, ...lastEnds, ...cycleDepartures);
     for (const date of owed(closingMinutes)) {
       if (await this.devices.hasPunchesOn(device.id, date)) await this.closeDay(context, date);
       await this.devices.setClosedThrough(device.id, date);

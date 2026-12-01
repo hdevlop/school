@@ -21,7 +21,9 @@ type Person = { id: string; deviceUserId: string | null; teacherId: string | nul
  */
 function school(options: {
   people: Person[];
-  plan?: Record<string, { firstStart: string; lastEnd: string }>;
+  plan?: Record<string, { firstStart: string; lastEnd: string; firstCycleId?: string | null; lastCycleId?: string | null }>;
+  cycleHours?: Record<string, { arrival: string | null; departure: string | null }>;
+  allowances?: { staffId: string; minutes: number; startDate: string | null; endDate: string | null }[];
   marks?: StaffMark[];
   holidays?: string[];
   departureTime?: string;
@@ -125,6 +127,9 @@ function school(options: {
       return holder && { id: holder.id, name: holder.id };
     },
     setDeviceUserId: async (id: string, pin: string) => { staffRecords.find((person) => person.id === id)!.deviceUserId = pin; },
+    getWorkingOn: async () => staffRecords.filter((person) => person.status === 'active').map(({ id, compensationMode }) => ({ id, compensationMode })),
+    getLinkedToDevice: async () => staffRecords.filter((person) => person.deviceUserId)
+      .map(({ id, deviceUserId, compensationMode }) => ({ id, name: id, role: null, deviceUserId, compensationMode })),
     getOnDeviceWorkingOn: async () => staffRecords.filter((person) => person.deviceUserId && person.status === 'active').map(({ id, teacherId, compensationMode }) => ({ id, teacherId, compensationMode })),
   };
   const settings = {
@@ -139,18 +144,23 @@ function school(options: {
   const routines = {
     getStaffDayPlan: async () => { calls.plan += 1; return new Map(Object.entries(options.plan ?? {})); },
   };
+  const allowances = [...(options.allowances ?? [])];
+  const staffHours = {
+    cycleHours: async () => new Map(Object.entries(options.cycleHours ?? {})),
+    allowanceRules: async () => allowances,
+  };
   const academicYears = { findForDate: async () => ({ id: 'y1', label: '2026-2027' }) };
   const events = { isHolidayOn: async (date: string) => (options.holidays ?? []).includes(date) };
 
   const validator = withEnglishMessages(new AttendanceDeviceValidator(staff as any));
   const service = new AttendanceDeviceService(
     devices as any, validator, attendance as any, academicYears as any,
-    events as any, settings as any, staff as any, routines as any,
+    events as any, settings as any, staff as any, routines as any, staffHours as any,
   );
   // The school's clock reads late evening today, so every scan of the day is past.
   service.now = () => new Date(`${today}T23:00:00Z`);
   const markOf = (staffId: string, date = today) => marks.find((mark) => mark.staffId === staffId && (mark as StaffMark & { date?: string }).date === date);
-  return { service, device, marks, markOf, calls, punches };
+  return { service, device, marks, markOf, calls, punches, allowances };
 }
 
 const log = (...lines: [pin: string, time: string][]) => lines.map(([pin, time]) => `${pin}\t${time}\t0\t1`).join('\n');
@@ -177,6 +187,83 @@ describe('a fingerprint scan', () => {
     await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 10:25:00`], ['2', `${today} 10:26:00`]));
     expect(markOf('v1')).toMatchObject({ status: 'present', arrivalTime: '10:25' });
     expect(markOf('v2')).toMatchObject({ status: 'late', arrivalTime: '10:26' });
+  });
+
+  it("holds a permanent teacher to the arrival time of their first lesson's cycle", async () => {
+    const { service, markOf } = school({
+      people: [
+        { id: 'c1', deviceUserId: '1', teacherId: 't1' },
+        { id: 'l1', deviceUserId: '2', teacherId: 't2' },
+        { id: 'a1', deviceUserId: '3', teacherId: null },
+      ],
+      plan: {
+        c1: { firstStart: '08:30', lastEnd: '12:00', firstCycleId: 'college' },
+        l1: { firstStart: '08:00', lastEnd: '12:00', firstCycleId: 'lycee' },
+      },
+      cycleHours: { college: { arrival: '08:30', departure: '16:30' } },
+    });
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 08:25:00`], ['2', `${today} 08:25:00`], ['3', `${today} 08:25:00`]));
+    expect(markOf('c1')).toMatchObject({ status: 'present' });
+    // A cycle without its own time, and staff with no lesson, keep the school's 08:15.
+    expect(markOf('l1')).toMatchObject({ status: 'late' });
+    expect(markOf('a1')).toMatchObject({ status: 'late' });
+  });
+
+  it('tells the register when each person is due and expected to leave', async () => {
+    const { service } = school({
+      people: [
+        { id: 'c1', deviceUserId: '1', teacherId: 't1' },
+        { id: 'm1', deviceUserId: '2', teacherId: 't2' },
+        { id: 'v1', deviceUserId: '3', teacherId: 't3', compensationMode: 'hourly' },
+        { id: 'v2', deviceUserId: null, teacherId: 't4', compensationMode: 'hourly' },
+      ],
+      plan: {
+        // Collège in the morning, lycée last: the lycée has no hours of its own.
+        c1: { firstStart: '08:30', lastEnd: '17:00', firstCycleId: 'college', lastCycleId: 'lycee' },
+        m1: { firstStart: '08:00', lastEnd: '12:00', firstCycleId: 'lycee', lastCycleId: 'college' },
+        v1: { firstStart: '10:00', lastEnd: '12:00', firstCycleId: 'college', lastCycleId: 'college' },
+      },
+      cycleHours: { college: { arrival: '08:30', departure: '16:30' } },
+      allowances: [{ staffId: 'm1', minutes: 60, startDate: today, endDate: null }],
+      departureTime: '15:45',
+    });
+    const expected = new Map((await service.expectedOn(today)).map((row) => [row.staffId, row]));
+    expect(expected.get('c1')).toEqual({ staffId: 'c1', arrival: '08:30', departure: '15:45' });
+    expect(expected.get('m1')).toEqual({ staffId: 'm1', arrival: '09:15', departure: '16:30' });
+    expect(expected.get('v1')).toEqual({ staffId: 'v1', arrival: '09:55', departure: '12:00' });
+    expect(expected.get('v2')).toEqual({ staffId: 'v2', arrival: null, departure: null });
+  });
+
+  it('gives a staff member their allowance on the days it covers', async () => {
+    const { service, markOf } = school({
+      people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }, { id: 's2', deviceUserId: '2', teacherId: 't2' }],
+      allowances: [
+        { staffId: 's1', minutes: 60, startDate: yesterday, endDate: null },
+        { staffId: 's2', minutes: 60, startDate: addDays(today, 1), endDate: null },
+      ],
+    });
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 09:10:00`], ['2', `${today} 09:10:00`]));
+    expect(markOf('s1')).toMatchObject({ status: 'present', arrivalTime: '09:10' });
+    expect(markOf('s2')).toMatchObject({ status: 'late' });
+  });
+
+  it('judges marks again when the hours change, leaving a person’s mark alone', async () => {
+    const { service, markOf, allowances } = school({
+      people: [{ id: 's1', deviceUserId: '1', teacherId: 't1' }, { id: 's2', deviceUserId: '2', teacherId: 't2' }],
+      marks: [{ id: 'm1', staffId: 's2', status: 'late', source: 'manual', arrivalTime: '09:00', departureTime: null, date: today } as StaffMark],
+    });
+    await service.receive(SERIAL, 'ATTLOG', log(['1', `${today} 09:00:00`]));
+    expect(markOf('s1')).toMatchObject({ status: 'late' });
+    allowances.push(
+      { staffId: 's1', minutes: 60, startDate: null, endDate: null },
+      { staffId: 's2', minutes: 60, startDate: null, endDate: null },
+    );
+    expect(await service.rejudge({ from: today })).toBe(1);
+    expect(markOf('s1')).toMatchObject({ status: 'present', arrivalTime: '09:00', source: 'device' });
+    expect(markOf('s2')).toMatchObject({ status: 'late', source: 'manual' });
+    allowances.length = 0;
+    expect(await service.rejudge({ staffId: 's1', from: today })).toBe(1);
+    expect(markOf('s1')).toMatchObject({ status: 'late' });
   });
 
   it('never replaces a mark a person saved', async () => {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { utcOffsetMinutes } from '../../src/shared/schoolClock';
 import {
+  allowanceOn,
   arrivalDeadline,
+  expectedDeparture,
   clockAheadMinutes,
   closableDates,
   correctedStamp,
@@ -153,6 +155,35 @@ describe('staff lateness', () => {
     expect(staffMarkFor('2026-11-27 08:25:00', '08:25')).toBe('present');
     expect(staffMarkFor('2026-11-27 08:26:00', '08:25')).toBe('late');
     expect(arrivalDeadline('hourly', '10:00', hours)).toBe('09:55');
+  });
+
+  it('moves either deadline later by a personal allowance, never past 23:59', () => {
+    expect(arrivalDeadline('monthly', null, { ...hours, arrivalTime: '08:30' })).toBe('08:30');
+    expect(arrivalDeadline('monthly', null, hours, 60)).toBe('09:15');
+    expect(arrivalDeadline('hourly', '10:00', hours, 30)).toBe('10:25');
+    expect(arrivalDeadline('hourly', null, hours, 60)).toBeNull();
+    expect(arrivalDeadline('monthly', null, { ...hours, arrivalTime: '23:30' }, 60)).toBe('23:59');
+  });
+
+  it('expects permanent staff at a fixed departure and a vacataire at the end of their last lesson', () => {
+    expect(expectedDeparture('monthly', '17:00:00', '16:30')).toBe('16:30');
+    expect(expectedDeparture('hourly', '12:00:00', '16:30')).toBe('12:00');
+    expect(expectedDeparture('hourly', null, '16:30')).toBeNull();
+  });
+
+  it('takes the largest allowance in force on the day', () => {
+    const allowances = [
+      { staffId: 's1', minutes: 60, startDate: '2026-12-01', endDate: '2028-11-30' },
+      { staffId: 's1', minutes: 15, startDate: '2026-01-01', endDate: null },
+      { staffId: 's2', minutes: 90, startDate: '2026-01-01', endDate: null },
+      { staffId: 's4', minutes: 60, startDate: null, endDate: null },
+    ];
+    expect(allowanceOn(allowances, 's4', '2020-01-01')).toBe(60);
+    expect(allowanceOn(allowances, 's1', '2026-11-30')).toBe(15);
+    expect(allowanceOn(allowances, 's1', '2026-12-01')).toBe(60);
+    expect(allowanceOn(allowances, 's1', '2028-11-30')).toBe(60);
+    expect(allowanceOn(allowances, 's1', '2028-12-01')).toBe(15);
+    expect(allowanceOn(allowances, 's3', '2026-12-01')).toBe(0);
   });
 
   it('gives a vacataire no deadline on a day without a lesson', () => {

@@ -30,6 +30,10 @@ const preferredColor = ({ id, code }: ColoredSubject) => printedColor(code) ?? h
 
 export const colorFor = (subject: ColoredSubject) => SUBJECT_COLORS[preferredColor(subject)];
 
+/** The palette in order, for a sheet that colors its columns rather than subjects. */
+export const paletteColor = (index: number) =>
+  SUBJECT_COLORS[((index % SUBJECT_COLORS.length) + SUBJECT_COLORS.length) % SUBJECT_COLORS.length];
+
 /** A palette entry's light fill and ink, for the printed sheet, which has no Tailwind. */
 export function printedInk(color: string) {
   const [, fill = '#e6e9ef', ink = '#4a5568'] = /bg-\[(#[0-9a-f]{6})\] text-\[(#[0-9a-f]{6})\]/i.exec(color) ?? [];

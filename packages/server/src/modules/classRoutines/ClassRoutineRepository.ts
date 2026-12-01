@@ -25,6 +25,35 @@ import { supervisesClass } from '../staff/supervisorScope';
 
 export type RoutineReader = { id: string; role: string };
 
+/** One staff member's day: their first start and last end, and the cycle each is in. */
+export type StaffDay = { firstStart: string; lastEnd: string; firstCycleId: string | null; lastCycleId: string | null };
+
+/**
+ * Folds rows of (staff, cycle, first start, last end) into each staff member's
+ * day; the earliest start and the latest end each decide a cycle, and an
+ * earlier row wins a tie.
+ */
+export function mergeDayPlan(rows: readonly { staffId: string | null; cycleId: string | null; firstStart: string | null; lastEnd: string | null }[]) {
+  const plan = new Map<string, StaffDay>();
+  for (const row of rows) {
+    if (!row.staffId || !row.firstStart || !row.lastEnd) continue;
+    const known = plan.get(row.staffId);
+    if (!known) {
+      plan.set(row.staffId, { firstStart: row.firstStart, lastEnd: row.lastEnd, firstCycleId: row.cycleId ?? null, lastCycleId: row.cycleId ?? null });
+      continue;
+    }
+    if (row.firstStart < known.firstStart) {
+      known.firstStart = row.firstStart;
+      known.firstCycleId = row.cycleId ?? null;
+    }
+    if (row.lastEnd > known.lastEnd) {
+      known.lastEnd = row.lastEnd;
+      known.lastCycleId = row.cycleId ?? null;
+    }
+  }
+  return plan;
+}
+
 @Repository()
 export class ClassRoutineRepository {
   declare db: DB;
@@ -176,8 +205,9 @@ export class ClassRoutineRepository {
    * Each staff member's first start and last end on a weekday of `yearLabel`,
    * from the lessons they teach (the lesson's teacher, as the timetable shows
    * it) and the duties they hold, in each section's current timetable (draft
-   * or published). The year is named, not selected: the fingerprint device
-   * asks with no selected year, for the year of the scan's own date.
+   * or published), with the cycles their first and last ones are in. The year is named,
+   * not selected: the fingerprint device asks with no selected year, for the
+   * year of the scan's own date.
    */
   async getStaffDayPlan(yearLabel: string, weekday: RoutineDay) {
     const current = and(
@@ -188,6 +218,7 @@ export class ClassRoutineRepository {
     const [lessons, duties] = await Promise.all([
       this.db.select({
         staffId: teachers.staffId,
+        cycleId: classes.cycleId,
         firstStart: min(routinePeriods.startTime),
         lastEnd: max(routinePeriods.endTime),
       })
@@ -196,31 +227,25 @@ export class ClassRoutineRepository {
         .innerJoin(routinePeriods, eq(routineEntries.periodId, routinePeriods.id))
         .leftJoin(teacherAssignments, eq(routineEntries.teacherAssignmentId, teacherAssignments.id))
         .innerJoin(teachers, eq(teachers.id, this.lessonTeacherId()))
+        .leftJoin(sections, eq(sections.id, routineSchedules.sectionId))
+        .leftJoin(classes, eq(classes.id, sections.classId))
         .where(and(current, eq(routineEntries.dayOfWeek, weekday)))
-        .groupBy(teachers.staffId),
+        .groupBy(teachers.staffId, classes.cycleId),
       this.db.select({
         staffId: routineDuties.staffId,
+        cycleId: classes.cycleId,
         firstStart: min(routinePeriods.startTime),
         lastEnd: max(routinePeriods.endTime),
       })
         .from(routineDuties)
         .innerJoin(routineSchedules, eq(routineDuties.scheduleId, routineSchedules.id))
         .innerJoin(routinePeriods, eq(routineDuties.periodId, routinePeriods.id))
+        .leftJoin(sections, eq(sections.id, routineSchedules.sectionId))
+        .leftJoin(classes, eq(classes.id, sections.classId))
         .where(and(current, eq(routineDuties.dayOfWeek, weekday)))
-        .groupBy(routineDuties.staffId),
+        .groupBy(routineDuties.staffId, classes.cycleId),
     ]);
-    const plan = new Map<string, { firstStart: string; lastEnd: string }>();
-    for (const row of [...lessons, ...duties]) {
-      if (!row.staffId || !row.firstStart || !row.lastEnd) continue;
-      const known = plan.get(row.staffId);
-      plan.set(row.staffId, known
-        ? {
-          firstStart: row.firstStart < known.firstStart ? row.firstStart : known.firstStart,
-          lastEnd: row.lastEnd > known.lastEnd ? row.lastEnd : known.lastEnd,
-        }
-        : { firstStart: row.firstStart, lastEnd: row.lastEnd });
-    }
-    return plan;
+    return mergeDayPlan([...lessons, ...duties]);
   }
 
   /** The assignment a new lesson takes by default: the same teacher lessonTeacherId reads. */

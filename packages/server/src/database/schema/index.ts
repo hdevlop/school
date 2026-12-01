@@ -105,6 +105,7 @@ export {
   routineStatusEnum,
   routineDayEnum,
 } from '../../modules/classRoutines/ClassRoutineSchema';
+export { dutyRosters, dutyRosterDays, dutyRosterTurns } from '../../modules/dutyRosters/dutyRosterSchema';
 
 export {
   fees,
@@ -133,6 +134,7 @@ export {
   attendanceDevicePunches,
   attendanceDeviceUsers,
 } from '../../modules/attendanceDevices/attendanceDeviceSchema';
+export { staffArrivalAllowances } from '../../modules/attendanceDevices/staffHoursSchema';
 export {
   assessments,
   assessmentRef,

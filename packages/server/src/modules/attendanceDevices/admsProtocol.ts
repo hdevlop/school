@@ -129,27 +129,61 @@ export function resendOutcome(previous: number | null, results: number[]): numbe
 
 /** The school's rules for one staff member's day. */
 export type StaffHours = {
-  /** Permanent (monthly) staff: the fixed arrival time, `HH:MM`. */
+  /** Permanent (monthly) staff: the fixed arrival time, `HH:MM` (their cycle's, else the school's). */
   arrivalTime: string;
   /** A vacataire (hourly) arrives this many minutes before their first lesson or duty. */
   hourlyLeadMinutes: number;
 };
 
+const LAST_MINUTE = 23 * 60 + 59;
+const clockOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
 /**
  * The latest on-time arrival, `HH:MM`, or null when the day has no deadline.
- * Permanent (monthly) staff keep the school's fixed arrival time whatever
- * they teach. A vacataire (hourly) is due `hourlyLeadMinutes` before their
- * first lesson or duty, and has no deadline on a day without one.
+ * Permanent (monthly) staff keep a fixed arrival time whatever they teach. A
+ * vacataire (hourly) is due `hourlyLeadMinutes` before their first lesson or
+ * duty, and has no deadline on a day without one. A personal allowance (a
+ * nursing mother's hour) moves either deadline later, never past 23:59.
  */
 export function arrivalDeadline(
   compensationMode: string | null | undefined,
   firstStart: string | null | undefined,
   hours: StaffHours,
+  allowanceMinutes = 0,
 ): string | null {
-  if (compensationMode !== 'hourly') return hours.arrivalTime.slice(0, 5);
-  if (!firstStart) return null;
-  const minutes = Math.max(0, toMinutes(firstStart) - Math.max(0, hours.hourlyLeadMinutes));
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  let minutes: number;
+  if (compensationMode !== 'hourly') minutes = toMinutes(hours.arrivalTime.slice(0, 5));
+  else if (!firstStart) return null;
+  else minutes = Math.max(0, toMinutes(firstStart) - Math.max(0, hours.hourlyLeadMinutes));
+  return clockOf(Math.min(LAST_MINUTE, minutes + Math.max(0, allowanceMinutes)));
+}
+
+/**
+ * When a staff member is expected to leave, `HH:MM`, or null when nothing is
+ * expected: permanent (monthly) staff at a fixed departure time (the cycle of
+ * their last lesson's, else the school's), a vacataire (hourly) at the end of
+ * their last lesson or duty, and not at all on a day without one.
+ */
+export function expectedDeparture(
+  compensationMode: string | null | undefined,
+  lastEnd: string | null | undefined,
+  departureTime: string,
+): string | null {
+  if (compensationMode !== 'hourly') return departureTime.slice(0, 5);
+  return lastEnd ? lastEnd.slice(0, 5) : null;
+}
+
+/** A staff member's allowance minutes on `date`: the largest one in force, or 0. */
+export function allowanceOn(
+  allowances: readonly { staffId: string; minutes: number; startDate: string | null; endDate: string | null }[],
+  staffId: string,
+  date: string,
+) {
+  return allowances
+    .filter((allowance) => allowance.staffId === staffId
+      && (!allowance.startDate || allowance.startDate <= date)
+      && (!allowance.endDate || allowance.endDate >= date))
+    .reduce((most, allowance) => Math.max(most, allowance.minutes), 0);
 }
 
 /**

@@ -22,6 +22,7 @@ import RoutineGrid from './RoutineGrid';
 import RoutinePeriodsEditor from './RoutinePeriodsEditor';
 import { RoutineDataActions } from './RoutineDataActions';
 import TeacherRoutinePage from './TeacherRoutinePage';
+import DutyRosterLink from '@/features/DutyRosters/components/DutyRosterLink';
 import {
   useRoutine,
   useRoutineDetails,
@@ -310,6 +311,7 @@ function ClassRoutinePageForYear({ accountId }: { accountId: string }) {
           </>
         )}
         <MobileFeatureActions><div className="flex shrink-0 justify-end gap-2 empty:hidden md:ms-auto">
+          <DutyRosterLink />
           <NButton variant="outline" className="h-10 w-10 border-border p-0 text-foreground" disabled={busy || printBusy || !printableRoutines.length} onClick={() => printRoutines(printableRoutines)} aria-label={t('classRoutines.ui.actions.print')} title={t('classRoutines.ui.actions.print')}>
             <Printer className="h-4 w-4 text-foreground" />
           </NButton>

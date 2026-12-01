@@ -1951,6 +1951,117 @@
       "schoolHoursMismatch": "Este horario difiere de los ajustes de la escuela. Abra Períodos y use el horario escolar para revisar una distribución ajustada."
     }
   },
+  "dutyRosters": {
+    "success": {
+      "retrieved": "Guardias obtenidas",
+      "created": "Cuadro de guardias creado",
+      "updated": "Cuadro de guardias actualizado",
+      "deleted": "Cuadro de guardias eliminado"
+    },
+    "errors": {
+      "notFound": "Cuadro de guardias no encontrado en el año seleccionado",
+      "nameTaken": "Otro cuadro de este año ya tiene ese nombre",
+      "invalidTime": "Las horas se escriben HH:MM",
+      "invalidTimes": "Una guardia tiene un inicio y un fin posterior, o ninguno",
+      "duplicateGroup": "Cada columna aparece una sola vez",
+      "duplicateDay": "Cada día aparece una sola vez",
+      "unknownGroup": "Una casilla nombra una columna que el cuadro no tiene",
+      "duplicateStaff": "La misma persona aparece dos veces en una casilla",
+      "staffNotFound": "Un miembro del personal del cuadro ya no existe",
+      "tooManyStaff": "Una casilla admite como máximo cuatro personas por turnos",
+      "nameRequired": "Ponga nombre al cuadro",
+      "nameTooLong": "El nombre del cuadro es demasiado largo",
+      "groupLabelRequired": "Ponga nombre a cada columna",
+      "groupLabelTooLong": "El nombre de una columna es demasiado largo",
+      "groupRequired": "Un cuadro necesita al menos una columna",
+      "tooManyGroups": "Un cuadro tiene como máximo ocho columnas"
+    },
+    "ui": {
+      "title": "Guardias",
+      "subtitle": "Vigilancia de entradas y salidas · {{year}}",
+      "link": "Guardias",
+      "thisWeek": "esta semana",
+      "turnsLabel": "Por turnos semanales",
+      "rotationNote": "Los nombres separados por «/» se turnan cada semana; el primero empieza la semana del {{date}}.",
+      "fields": {
+        "name": "Nombre del cuadro",
+        "groups": "Columnas",
+        "groupNumber": "Columna {{number}}",
+        "days": "Días",
+        "day": "Día",
+        "rotationStartsOn": "Los turnos empiezan la semana del",
+        "entry": "Entrada",
+        "exit": "Salida",
+        "from": "De",
+        "to": "A",
+        "everyDay": "Usar este horario para todos los días del cuadro",
+        "week": "Semana {{number}}",
+        "staff": "Miembro del personal"
+      },
+      "placeholders": {
+        "name": "p. ej. Primaria",
+        "groupLabel": "p. ej. CP-CE1",
+        "days": "Elegir días",
+        "nobody": "Nadie"
+      },
+      "hints": {
+        "groups": "Una columna por grupo de niveles que comparte una puerta, p. ej. CP-CE1, CE2-CM1.",
+        "rotation": "Cuando varias personas comparten una casilla, la primera está de guardia esta semana, la siguiente la semana próxima, y así sucesivamente. Déjelo vacío para empezar el primer día lectivo del año.",
+        "hours": "Deje ambas horas vacías si no hay guardia.",
+        "turns": "Añada una segunda persona para turnarse cada semana. Deje la semana siguiente en «Nadie» si la misma persona hace la guardia todas las semanas."
+      },
+      "actions": {
+        "addGroup": "Añadir columna",
+        "removeGroup": "Quitar la columna {{number}}",
+        "backToTimetable": "Horario",
+        "printAll": "Imprimir",
+        "newRoster": "Nuevo cuadro",
+        "print": "Imprimir {{name}}",
+        "edit": "Editar {{name}}",
+        "delete": "Eliminar {{name}}",
+        "save": "Guardar",
+        "confirmDelete": "Eliminar",
+        "editHours": "Editar el horario de {{name}}",
+        "removeStaff": "Quitar a {{name}}"
+      },
+      "dialogs": {
+        "newRoster": "Nuevo cuadro de guardias",
+        "editRoster": "Ajustes del cuadro",
+        "editHours": "Horario del {{day}}",
+        "editCell": "{{day}} · {{group}}",
+        "deleteTitle": "¿Eliminar este cuadro?",
+        "deleteDescription": "Se eliminarán «{{name}}» y todos sus días y turnos."
+      },
+      "messages": {
+        "created": "Cuadro creado",
+        "updated": "Cuadro guardado",
+        "deleted": "Cuadro eliminado",
+        "saveError": "No se pudo guardar el cuadro",
+        "loadError": "No se pudieron cargar las guardias",
+        "printFailed": "No se pudo imprimir el cuadro"
+      },
+      "empty": {
+        "title": "Todavía no hay guardias",
+        "description": "Cree un cuadro para cada parte del centro, p. ej. Primaria e Infantil, y luego indique quién vigila cada puerta.",
+        "noDays": "Este cuadro no tiene días. Edítelo para elegirlos."
+      },
+      "print": {
+        "days": "Días"
+      },
+      "validation": {
+        "nameRequired": "Ponga nombre al cuadro",
+        "nameMax": "El nombre es demasiado largo",
+        "dayRequired": "Elija al menos un día",
+        "groupLabelRequired": "Ponga nombre a esta columna",
+        "groupLabelMax": "El nombre de la columna es demasiado largo",
+        "groupRequired": "Añada al menos una columna",
+        "groupMax": "Ocho columnas como máximo",
+        "groupLabelsDiffer": "Dé un nombre distinto a cada columna",
+        "endAfterStart": "El fin debe ser posterior al inicio",
+        "staffDiffer": "Elija una persona distinta para cada semana"
+      }
+    }
+  },
   "payroll": {
     "subtitle": {
       "count": "Empleados: {{count}}"
@@ -2187,7 +2298,10 @@
       "unmarked": "Sin registrar",
       "arrivedAt": "llegó a las",
       "departureTime": "Hora de salida",
-      "leftAt": "salió a las"
+      "leftAt": "salió a las",
+      "expectedArrival": "antes de {{time}}",
+      "expectedDeparture": "prevista {{time}}",
+      "leftEarly": "Salió antes de {{time}}"
     }
   },
   "fees": {
@@ -7312,7 +7426,10 @@
     "deviceUserIdInvalid": "Un ID del dispositivo solo tiene letras y números.",
     "hourlyStaffLeadInvalid": "Introduce minutos enteros entre 0 y 60.",
     "deviceLinksRepeated": "Cada identificador del dispositivo y cada miembro del personal solo pueden aparecer una vez.",
-    "departureTimeInvalid": "Introduzca una hora de salida válida (HH:MM)."
+    "departureTimeInvalid": "Introduzca una hora de salida válida (HH:MM).",
+    "cycleArrivalsRepeated": "Cada ciclo aparece una sola vez.",
+    "allowanceMinutesInvalid": "Introduce entre 1 y 240 minutos.",
+    "cycleHoursOrder": "Indica las dos horas, la salida después de la llegada."
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",
@@ -8441,7 +8558,9 @@
       "staffNotFound": "Miembro del personal no encontrado.",
       "deviceUserIdTaken": "Este ID del dispositivo ya pertenece a {{name}}. Desvincúlalo allí primero.",
       "deviceNotFound": "Dispositivo no encontrado.",
-      "deviceUserIdLinked": "El identificador {{id}} está vinculado a {{name}}. Desvincúlelo primero."
+      "deviceUserIdLinked": "El identificador {{id}} está vinculado a {{name}}. Desvincúlelo primero.",
+      "cycleNotFound": "Ciclo no encontrado.",
+      "allowanceNotFound": "Este ajuste ya no existe."
     },
     "success": {
       "retrieved": "Información del dispositivo obtenida.",
@@ -8449,7 +8568,11 @@
       "linkedMany": "Identificadores del dispositivo guardados.",
       "resendRequested": "Solicitud guardada. El dispositivo vuelve a enviar los fichajes de hoy en su próximo contacto, en un minuto.",
       "removed": "Identificadores quitados de la lista.",
-      "clockRepaired": "Fichajes con hora errónea corregidos; el registro está al día."
+      "clockRepaired": "Fichajes con hora errónea corregidos; el registro está al día.",
+      "hoursRetrieved": "Horarios del personal obtenidos.",
+      "cycleArrivalsSaved": "Horas de llegada guardadas; el registro está al día.",
+      "allowanceAdded": "Ajuste añadido; el registro está al día.",
+      "allowanceRemoved": "Ajuste eliminado; el registro está al día."
     },
     "devices": {
       "title": "Dispositivos",
@@ -8513,6 +8636,25 @@
       "select": "Seleccionar el identificador {{id}}",
       "unlinkFirst": "Desvincúlelo antes de quitarlo",
       "scanCount": "Fichajes: {{count}} · último"
+    },
+    "hours": {
+      "open": "Horarios",
+      "title": "Horarios del personal",
+      "cyclesTitle": "Horario por nivel",
+      "schoolTime": "Centro {{arrival}} – {{departure}}",
+      "inactive": "inactivo",
+      "noCycles": "Aún no hay niveles. Añade los ciclos (secundaria, bachillerato…) en Académico > Ciclos.",
+      "save": "Guardar horas",
+      "allowancesTitle": "Ajustes personales",
+      "staff": "Miembro del personal",
+      "chooseStaff": "Elegir una persona",
+      "minutes": "Minutos extra",
+      "add": "Añadir",
+      "empty": "Ningún ajuste personal.",
+      "extra": "+{{minutes}} min",
+      "remove": "Eliminar",
+      "removeConfirm": "¿Eliminar?",
+      "levelHours": "Llegada – salida"
     }
   }
 }
