@@ -67,17 +67,23 @@ export const NO_REWARD_SUBJECT = '__none__';
 type RewardSubject = { id: string; name: string; code?: string | null };
 
 /**
- * The form's subjects, "none" first: then those the teacher teaches the pupil,
- * then every other one, so a teacher finds theirs at the top without being
- * barred from the rest. `taught` is null for a role that teaches no class.
+ * The form's subjects, "none" first. A teacher is offered only the subjects
+ * they teach (`taught`), plus the one an edited reward already names so
+ * editing never rewrites it; `taught` is null for a role that teaches no
+ * class, which is offered every subject.
  */
-export function buildRewardSubjectOptions(subjects: readonly RewardSubject[], taught: ReadonlySet<string> | null, t: Translate) {
-  const rank = (subject: RewardSubject) => (taught?.has(subject.id) ? 0 : 1);
+export function buildRewardSubjectOptions(
+  subjects: readonly RewardSubject[],
+  taught: ReadonlySet<string> | null,
+  t: Translate,
+  storedSubjectId?: string | null,
+) {
+  const offered = taught
+    ? subjects.filter((subject) => taught.has(subject.id) || subject.id === storedSubjectId)
+    : subjects;
   return [
     { value: NO_REWARD_SUBJECT, label: t('behaviorRewards.form.subjectPlaceholder') },
-    ...[...subjects]
-      .sort((left, right) => rank(left) - rank(right))
-      .map((subject) => ({ value: subject.id, label: subject.code ? `${subject.name} (${subject.code})` : subject.name })),
+    ...offered.map((subject) => ({ value: subject.id, label: subject.code ? `${subject.name} (${subject.code})` : subject.name })),
   ];
 }
 

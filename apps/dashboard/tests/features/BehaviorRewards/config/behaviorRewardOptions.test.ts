@@ -44,9 +44,12 @@ describe('the reward subject', () => {
     { id: 'ar', name: 'Arabe' },
   ];
 
-  it("offers none first, then the teacher's own subjects, then the others", () => {
-    expect(buildRewardSubjectOptions(subjects, new Set(['maths']), echo).map((o) => o.value))
-      .toEqual([NO_REWARD_SUBJECT, 'maths', 'fr', 'ar']);
+  it("offers a teacher only their own subjects, every subject to the other roles", () => {
+    expect(buildRewardSubjectOptions(subjects, new Set(['maths', 'ar']), echo).map((o) => o.value))
+      .toEqual([NO_REWARD_SUBJECT, 'maths', 'ar']);
+    // An edited reward keeps the subject it names, even one the teacher no longer teaches.
+    expect(buildRewardSubjectOptions(subjects, new Set(['maths']), echo, 'fr').map((o) => o.value))
+      .toEqual([NO_REWARD_SUBJECT, 'fr', 'maths']);
     expect(buildRewardSubjectOptions(subjects, null, echo).map((o) => o.value))
       .toEqual([NO_REWARD_SUBJECT, 'fr', 'maths', 'ar']);
     expect(buildRewardSubjectOptions(subjects, null, echo)[2].label).toBe('Mathématiques (MATH)');

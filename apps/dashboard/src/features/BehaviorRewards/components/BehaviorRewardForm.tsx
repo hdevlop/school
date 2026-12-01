@@ -29,27 +29,46 @@ import { taughtSubjectIds } from '@/features/Homework/config/homeworkTeaching';
 type PlacedStudent = { id: string; classId?: string | null; sectionId?: string | null };
 
 /**
- * The subject the behavior was in, optional. A teacher's subjects for the
- * pupil's section come first, and a new reward from a teacher who teaches the
- * pupil one subject starts on it.
+ * The subject the behavior was in, optional. A teacher is offered only the
+ * subjects they teach the pupil's section (all of theirs before a pupil is
+ * chosen, or when none is taught there); with one, the field is not shown and
+ * a new reward takes that subject. Other roles choose among every subject.
  */
-function RewardSubjectField({ students, isNew }: { students: readonly PlacedStudent[]; isNew: boolean }) {
+function RewardSubjectField({ students, isNew, storedSubjectId }: {
+  students: readonly PlacedStudent[]; isNew: boolean; storedSubjectId: string | null;
+}) {
   const { t } = useTranslation();
   const { role } = useViewerRole();
-  const own = useOwnTeaching(role === 'teacher');
+  const isTeacher = role === 'teacher';
+  const own = useOwnTeaching(isTeacher);
   const { subjects, isSubjectsLoading } = useSubjects();
-  const { getFieldState, setValue } = useFormContext();
+  const { getValues, setValue } = useFormContext();
   const studentId = useWatch({ name: 'studentId' });
   const student = students.find((item) => item.id === studentId);
-  const taught = useMemo(() => (own.assignments && student?.classId
-    ? taughtSubjectIds(own.assignments, student.classId, student.sectionId ? [student.sectionId] : [])
-    : own.assignments ? taughtSubjectIds(own.assignments, '', []) : null), [own.assignments, student?.classId, student?.sectionId]);
-  const items = useMemo(() => buildRewardSubjectOptions(subjects || [], taught, t), [subjects, taught, t]);
+  const taught = useMemo(() => {
+    if (!own.assignments) return null;
+    const all = taughtSubjectIds(own.assignments, '', []);
+    if (!student?.classId) return all;
+    const here = taughtSubjectIds(own.assignments, student.classId, student.sectionId ? [student.sectionId] : []);
+    return here && here.size > 0 ? here : all;
+  }, [own.assignments, student?.classId, student?.sectionId]);
+  const items = useMemo(() => buildRewardSubjectOptions(subjects || [], taught, t, storedSubjectId), [subjects, taught, t, storedSubjectId]);
   const only = taught?.size === 1 ? [...taught][0] : null;
+  // An edited reward naming another subject keeps the field, to show what it names.
+  const hidden = !!only && (isNew || !storedSubjectId || storedSubjectId === only);
   useEffect(() => {
-    if (isNew && only && student && !getFieldState('subjectId').isDirty) setValue('subjectId', only);
-  }, [isNew, only, student, getFieldState, setValue]);
+    if (!isNew || !taught) return;
+    const current = getValues('subjectId');
+    if (only) {
+      if (current !== only) setValue('subjectId', only);
+    } else if (current && current !== NO_REWARD_SUBJECT && !taught.has(current)) {
+      // Another pupil's section: a subject the teacher does not teach there is dropped.
+      setValue('subjectId', NO_REWARD_SUBJECT);
+    }
+  }, [isNew, taught, only, getValues, setValue]);
 
+  // A teacher's field waits for their subjects, so it never shows the whole list first.
+  if (hidden || (isTeacher && own.isLoading)) return null;
   return (
     <FormInput
       name="subjectId"
@@ -151,7 +170,10 @@ const BehaviorRewardForm = ({ behaviorReward = null }: { behaviorReward?: any })
           />
         </div>
 
-        <RewardSubjectField students={activeStudents} isNew={!behaviorReward?.id} />
+        <RewardSubjectField
+          students={activeStudents} isNew={!behaviorReward?.id}
+          storedSubjectId={behaviorReward?.subject?.id || behaviorReward?.subjectId || null}
+        />
 
         <FormInput
           name="category"
