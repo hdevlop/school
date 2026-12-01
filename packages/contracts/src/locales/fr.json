@@ -3013,7 +3013,15 @@
       "notesOnly": "Note de justification",
       "notesOnlyHint": "Seule la note change ; le statut et les heures restent tels qu’enregistrés.",
       "noMarkForNotes": "Aucune présence enregistrée",
-      "saveNotes": "Enregistrer la note"
+      "saveNotes": "Enregistrer la note",
+      "staffKind": "Type",
+      "allStaffKinds": "Tout le monde",
+      "teachersOnly": "Enseignants",
+      "otherStaff": "Personnel",
+      "level": "Niveau",
+      "allLevels": "Tous les niveaux",
+      "clearTime": "Effacer l’heure",
+      "justified": "Absence justifiée (justificatif reçu)"
     }
   },
   "expenses": {

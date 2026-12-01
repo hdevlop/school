@@ -71,8 +71,8 @@ export const upsertStaffAttendanceRosterApi = async (items: Array<{
 };
 
 /** The supervisor's justification on a staff mark: only its note changes. */
-export const setStaffAttendanceNotesApi = async ({ id, notes }: { id: string; notes: string | null }) => {
-  const res = await api.put(`/attendance/staff/${encodeURIComponent(id)}/notes`, { notes });
+export const setStaffAttendanceNotesApi = async ({ id, notes, justified }: { id: string; notes: string | null; justified?: boolean }) => {
+  const res = await api.put(`/attendance/staff/${encodeURIComponent(id)}/notes`, { notes, justified });
   return res.data;
 };
 

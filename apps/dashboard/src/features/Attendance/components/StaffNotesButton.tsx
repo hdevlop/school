@@ -10,13 +10,14 @@ import { z } from 'zod';
 import { useDialog } from '@/shared/useDialog';
 import { setStaffAttendanceNotesApi } from '@/services/attendanceApi';
 
-function NotesForm({ notes }: { notes: string }) {
+function NotesForm({ notes, absence, justified }: { notes: string; absence: boolean; justified: boolean }) {
   const { t } = useTranslation();
   const { pop } = useDialog();
-  const schema = useMemo(() => z.object({ notes: z.string().max(500, t('validationMessages.notesTooLong')) }), [t]);
+  const schema = useMemo(() => z.object({ notes: z.string().max(500, t('validationMessages.notesTooLong')), justified: z.boolean() }), [t]);
   return (
-    <NForm id="staff-attendance-notes" schema={schema} defaultValues={{ notes }} onSubmit={async (values) => { await pop(values); }}>
+    <NForm id="staff-attendance-notes" schema={schema} defaultValues={{ notes, justified }} onSubmit={async (values) => { await pop(values); }}>
       <FormInput name="notes" type="textarea" formLabel={t('attendance.roster.notesOnly')} icon={FileText} rows={4} />
+      {absence && <FormInput name="justified" type="checkbox" label={t('attendance.roster.justified')} variant="ghost" bordered={false} className="h-auto px-0" />}
       <p className="text-sm text-muted-foreground">{t('attendance.roster.notesOnlyHint')}</p>
     </NForm>
   );
@@ -29,7 +30,7 @@ function NotesForm({ notes }: { notes: string }) {
  */
 export default function StaffNotesButton({ name, mark, iconOnly = false }: {
   name: string;
-  mark: { id: string; notes?: string | null } | undefined;
+  mark: { id: string; status?: string; notes?: string | null } | undefined;
   iconOnly?: boolean;
 }) {
   const { t } = useTranslation();
@@ -44,6 +45,8 @@ export default function StaffNotesButton({ name, mark, iconOnly = false }: {
     onError: (error: any) => toast.error(error?.response?.data?.message || error?.message),
   });
   const notes = mark?.notes ?? '';
+  const absence = mark?.status === 'absent' || mark?.status === 'excused';
+  const justified = mark?.status === 'excused';
   const label = `${t('attendance.roster.notesOnly')} — ${name}`;
   return (
     <div className={cn('flex min-w-0 items-center', iconOnly ? 'shrink-0' : 'flex-col gap-1')} onClick={(event) => event.stopPropagation()}
@@ -54,10 +57,12 @@ export default function StaffNotesButton({ name, mark, iconOnly = false }: {
         aria-label={label} title={notes || label}
         onClick={() => mark && openDialog({
           title: label,
-          children: <NotesForm notes={notes} />,
+          children: <NotesForm notes={notes} absence={absence} justified={justified} />,
           primaryButton: {
             form: 'staff-attendance-notes', text: t('attendance.roster.saveNotes'),
-            onClick: (values: { notes: string }) => { save.mutate({ id: mark.id, notes: values.notes.trim() || null }); },
+            onClick: (values: { notes: string; justified?: boolean }) => {
+              save.mutate({ id: mark.id, notes: values.notes.trim() || null, ...(absence ? { justified: Boolean(values.justified) } : {}) });
+            },
           },
         })}>
         <FileText className={iconOnly ? 'h-3.5 w-3.5' : 'h-4 w-4'} aria-hidden />

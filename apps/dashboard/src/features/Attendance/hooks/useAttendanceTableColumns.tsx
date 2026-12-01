@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { Clock3, LogOut } from 'lucide-react';
 import { leftEarly } from '../config/staffHours';
+import RosterTimeCell from '../components/RosterTimeCell';
 import { STAFF_ROSTER_STATUSES, isAbsence } from '../config/rosterMarks';
 import { NBadge, NAvatar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -27,6 +27,8 @@ interface RosterColumnsOptions {
   getExpected?: (id: string) => { arrival: string | null; departure: string | null } | undefined;
   /** The marks offered; the staff register adds a justified absence. */
   statuses?: readonly RosterStatus[];
+  /** Types a time straight into the row; none leaves the times read-only. */
+  onTimeChange?: (id: string, field: 'arrivalTime' | 'departureTime', value: string) => void;
 }
 
 const statusCell = ({ getStatus, setStatus, readOnly, statuses }: RosterColumnsOptions, label: string) => ({
@@ -64,7 +66,7 @@ export const useTeacherRosterColumns = ({ getStatus, setStatus }: RosterColumnsO
   return useStaffRosterColumns({ getStatus, setStatus });
 };
 
-export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime, getExpected }: RosterColumnsOptions) => {
+export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime, getExpected, onTimeChange }: RosterColumnsOptions) => {
   const { t } = useTranslation();
 
   return useMemo(() => [
@@ -127,20 +129,14 @@ export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, rea
       cell: ({ row }: any) => {
         // An absent person has no time to show, kept or expected.
         if (isAbsence(getStatus(row.original.id))) return <span className="text-muted-foreground">—</span>;
-        const time = getArrivalTime(row.original.id);
-        const expected = getExpected?.(row.original.id)?.arrival;
-        const late = getStatus(row.original.id) === 'late';
+        const id = row.original.id;
+        const expected = getExpected?.(id)?.arrival;
+        // The expected time on hover only: under every row it repeated the same hour.
         return (
-          <span className="inline-flex flex-col leading-tight">
-            {time
-              ? (
-                <span dir="ltr" className={`inline-flex items-center gap-1 font-medium tabular-nums ${late ? 'text-amber-700' : ''}`}>
-                  <Clock3 className="h-3.5 w-3.5" aria-hidden />{time}
-                </span>
-              )
-              : <span className="text-muted-foreground">—</span>}
-            {expected && <span className="text-[11px] text-muted-foreground">{t('attendance.roster.expectedArrival', { time: expected })}</span>}
-          </span>
+          <RosterTimeCell kind="arrival" value={getArrivalTime(id)} readOnly={Boolean(readOnly) || getStatus(id) === 'unmarked'}
+            onChange={onTimeChange && ((value) => onTimeChange(id, 'arrivalTime', value))}
+            warn={getStatus(id) === 'late'} label={`${t('attendance.roster.arrivalTime')} — ${row.original.name ?? ''}`}
+            hint={expected ? t('attendance.roster.expectedArrival', { time: expected }) : undefined} />
         );
       },
     }] : []),
@@ -152,21 +148,15 @@ export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, rea
       enableSorting: true,
       cell: ({ row }: any) => {
         if (isAbsence(getStatus(row.original.id))) return <span className="text-muted-foreground">—</span>;
-        const time = getDepartureTime(row.original.id);
-        const expected = getExpected?.(row.original.id)?.departure;
+        const id = row.original.id;
+        const time = getDepartureTime(id);
+        const expected = getExpected?.(id)?.departure;
         const early = leftEarly(time, expected);
         return (
-          <span className="inline-flex flex-col leading-tight">
-            {time
-              ? (
-                <span dir="ltr" className={`inline-flex items-center gap-1 font-medium tabular-nums ${early ? 'text-amber-700' : ''}`}
-                  title={early ? t('attendance.roster.leftEarly', { time: expected }) : undefined}>
-                  <LogOut className="h-3.5 w-3.5" aria-hidden />{time}
-                </span>
-              )
-              : <span className="text-muted-foreground">—</span>}
-            {expected && <span className="text-[11px] text-muted-foreground">{t('attendance.roster.expectedDeparture', { time: expected })}</span>}
-          </span>
+          <RosterTimeCell kind="departure" value={time} readOnly={Boolean(readOnly) || getStatus(id) === 'unmarked'}
+            onChange={onTimeChange && ((value) => onTimeChange(id, 'departureTime', value))}
+            warn={early} label={`${t('attendance.roster.departureTime')} — ${row.original.name ?? ''}`}
+            hint={expected ? t(early ? 'attendance.roster.leftEarly' : 'attendance.roster.expectedDeparture', { time: expected }) : undefined} />
         );
       },
     }] : []),
@@ -174,7 +164,7 @@ export const useStaffRosterColumns = ({ getStatus, setStatus, renderDetails, rea
       id: 'attendanceDetails', header: t('attendance.roster.details'), enableSorting: false,
       cell: ({ row }: any) => renderDetails(row.original),
     }] : []),
-  ], [t, getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime, getExpected]);
+  ], [t, getStatus, setStatus, renderDetails, readOnly, getArrivalTime, getDepartureTime, getExpected, onTimeChange]);
 };
 
 export const useStudentAttendanceTableColumns = () => {

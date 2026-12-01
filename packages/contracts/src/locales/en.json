@@ -6379,7 +6379,15 @@
       "notesOnly": "Justification note",
       "notesOnlyHint": "Only the note changes; the status and times stay as recorded.",
       "noMarkForNotes": "No mark recorded yet",
-      "saveNotes": "Save note"
+      "saveNotes": "Save note",
+      "staffKind": "Type",
+      "allStaffKinds": "Everyone",
+      "teachersOnly": "Teachers",
+      "otherStaff": "Staff",
+      "level": "Level",
+      "allLevels": "All levels",
+      "clearTime": "Clear the time",
+      "justified": "Excused absence (justification received)"
     }
   },
   "classGoals": {

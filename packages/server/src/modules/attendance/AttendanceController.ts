@@ -173,8 +173,8 @@ export class AttendanceController {
   @CanNoteStaffAttendance()
   @Validate({ params: attendanceIdParam, body: staffAttendanceNotesDto })
   @ResMsg('attendance.success.notesSaved')
-  async setStaffNotes(@Params('id') id: string, @Body() body: StaffAttendanceNotesDto) {
-    return this.attendanceService.setStaffNotes(id, body.notes);
+  async setStaffNotes(@Params('id') id: string, @Body() body: StaffAttendanceNotesDto, @User() user: { id: string }) {
+    return this.attendanceService.setStaffNotes(id, body.notes, body.justified, user);
   }
 
   @Post('/staff/bulk')

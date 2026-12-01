@@ -1,5 +1,6 @@
 import { DB } from '../../database/db';
 import {
+  academicYears,
   accountantAssignments,
   assistantAssignments,
   busAssistantAssignments,
@@ -14,6 +15,7 @@ import {
   staff,
   staffRoles,
   supervisorAssignments,
+  teacherAssignments,
   teachers,
   users,
   vehicleAssignments,
@@ -270,7 +272,36 @@ export class StaffRepository {
         inArray(staff.status, ['active', 'onLeave']),
       ))
       .orderBy(desc(staff.createdAt));
-    return this.withAssignments(rows);
+    const cycles = await this.teachingCyclesOn(rows.map((row) => row.id), date);
+    return (await this.withAssignments(rows)).map((row) => ({ ...row, cycleIds: cycles.get(row.id) ?? [] }));
+  }
+
+  /**
+   * The cycles each staff member teaches in during the school year of `date`,
+   * from their class assignments: the one with the most classes first, so the
+   * register can sort and filter staff by level.
+   */
+  private async teachingCyclesOn(staffIds: string[], date: string) {
+    const byStaff = new Map<string, string[]>();
+    if (!staffIds.length) return byStaff;
+    const rows = await this.db.select({ staffId: teachers.staffId, cycleId: classes.cycleId, classCount: count() })
+      .from(teacherAssignments)
+      .innerJoin(teachers, eq(teachers.id, teacherAssignments.teacherId))
+      .innerJoin(classes, eq(classes.id, teacherAssignments.classId))
+      .innerJoin(academicYears, eq(academicYears.label, classes.academicYear))
+      .where(and(
+        inArray(teachers.staffId, staffIds),
+        isNotNull(classes.cycleId),
+        lte(academicYears.reportingStartsOn, date),
+        gte(academicYears.reportingEndsOn, date),
+      ))
+      .groupBy(teachers.staffId, classes.cycleId)
+      .orderBy(desc(count()));
+    for (const row of rows) {
+      if (!row.staffId || !row.cycleId) continue;
+      byStaff.set(row.staffId, [...(byStaff.get(row.staffId) ?? []), row.cycleId]);
+    }
+    return byStaff;
   }
 
   async getCount() {

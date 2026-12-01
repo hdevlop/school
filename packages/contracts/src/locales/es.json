@@ -2305,7 +2305,15 @@
       "notesOnly": "Nota de justificación",
       "notesOnlyHint": "Solo cambia la nota; el estado y las horas se mantienen como se registraron.",
       "noMarkForNotes": "Aún sin asistencia registrada",
-      "saveNotes": "Guardar nota"
+      "saveNotes": "Guardar nota",
+      "staffKind": "Tipo",
+      "allStaffKinds": "Todos",
+      "teachersOnly": "Profesores",
+      "otherStaff": "Personal",
+      "level": "Nivel",
+      "allLevels": "Todos los niveles",
+      "clearTime": "Borrar la hora",
+      "justified": "Ausencia justificada (justificante recibido)"
     }
   },
   "fees": {

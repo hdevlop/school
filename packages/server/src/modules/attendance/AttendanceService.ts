@@ -1,4 +1,5 @@
 import { Service, Transaction } from '../../najm';
+import type { AttendanceStatus } from '@sms/contracts';
 import { AttendanceRepository, type AttendanceListFilters } from './AttendanceRepository';
 import { AttendanceValidator } from './AttendanceValidator';
 import { AcademicYearValidator } from '../academicYears/AcademicYearValidator';
@@ -222,10 +223,22 @@ export class AttendanceService {
     return saved;
   }
 
-  /** The supervisor's justification on a staff mark: only its note changes. */
-  async setStaffNotes(id: string, notes: string | null) {
-    const saved = await this.attendanceRepository.setStaffNotes(id, notes || null);
-    return this.attendanceValidator.ensureStaffMarkFound(saved);
+  /**
+   * The justification on a staff mark: its note and, for an absence, whether
+   * it is justified (absent ↔ excused). A present or late mark keeps its status.
+   */
+  @Transaction()
+  async setStaffNotes(id: string, notes: string | null, justified: boolean | undefined, user?: { id?: string }) {
+    const mark = this.attendanceValidator.ensureStaffMarkFound(await this.attendanceRepository.findStaffMark(id));
+    const absence = mark.status === 'absent' || mark.status === 'excused';
+    const status: AttendanceStatus = absence && justified !== undefined ? (justified ? 'excused' : 'absent') : mark.status as AttendanceStatus;
+    const saved = this.attendanceValidator.ensureStaffMarkFound(await this.attendanceRepository.setStaffNotes(id, notes || null, status));
+    if (status !== mark.status) {
+      await this.attendanceRepository.createHistory({
+        attendanceId: id, oldStatus: mark.status, newStatus: status, note: 'justification', changedBy: user?.id ?? null,
+      });
+    }
+    return saved;
   }
 
   async update(id: string, data: UpdateAttendanceDto, user: { id: string; role?: string; teacherId?: string }) {

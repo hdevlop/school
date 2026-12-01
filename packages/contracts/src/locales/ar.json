@@ -2319,7 +2319,15 @@
       "notesOnly": "ملاحظة التبرير",
       "notesOnlyHint": "تتغير الملاحظة فقط؛ تبقى الحالة والأوقات كما سُجلت.",
       "noMarkForNotes": "لا يوجد حضور مسجل بعد",
-      "saveNotes": "حفظ الملاحظة"
+      "saveNotes": "حفظ الملاحظة",
+      "staffKind": "النوع",
+      "allStaffKinds": "الجميع",
+      "teachersOnly": "الأساتذة",
+      "otherStaff": "الموظفون",
+      "level": "المستوى",
+      "allLevels": "كل المستويات",
+      "clearTime": "مسح الوقت",
+      "justified": "غياب مبرر (تم استلام المبرر)"
     }
   },
   "fees": {

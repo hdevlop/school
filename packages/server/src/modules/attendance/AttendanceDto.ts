@@ -88,9 +88,13 @@ export const staffAttendanceRosterItemDto = z.object({
   departureTime: departureTimeField,
 });
 
-/** A staff mark's note alone: the supervisor records a justification, nothing else. */
+/**
+ * A staff mark's note, and for an absence whether it is justified: what the
+ * supervisor records when a justification comes in, nothing else.
+ */
 export const staffAttendanceNotesDto = z.object({
   notes: z.string().trim().max(500, 'validationMessages.notesTooLong').nullable(),
+  justified: z.boolean().optional(),
 });
 
 export const upsertStaffAttendanceRosterDto = z.object({

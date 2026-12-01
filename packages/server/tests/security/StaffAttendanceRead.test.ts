@@ -9,7 +9,7 @@ import { AttendanceService } from '../../src/modules/attendance/AttendanceServic
 
 const records = [{ id: 'staff-mark', type: 'staff' }];
 const getStaffRecords = mock(async (_date?: string) => records);
-const setStaffNotes = mock(async (id: string, notes: string | null) => ({ id, notes }));
+const setStaffNotes = mock(async (id: string, notes: string | null, _justified?: boolean, _user?: unknown) => ({ id, notes }));
 let server: Server;
 
 beforeAll(async () => {
@@ -59,7 +59,14 @@ describe("the supervisor's justification note on a staff mark", () => {
     setStaffNotes.mockClear();
     const response = await note(['read:staff-attendance', 'note:staff-attendance'], 'supervisor');
     expect(response.status, await response.clone().text()).toBe(200);
-    expect(setStaffNotes).toHaveBeenCalledWith('mark-1', 'Certificat médical');
+    expect(setStaffNotes.mock.calls[0]?.slice(0, 3)).toEqual(['mark-1', 'Certificat médical', undefined]);
+  });
+
+  it('passes whether the absence is justified', async () => {
+    setStaffNotes.mockClear();
+    const response = await note(['note:staff-attendance'], 'supervisor', { notes: 'Certificat', justified: true });
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(setStaffNotes.mock.calls[0]?.slice(0, 3)).toEqual(['mark-1', 'Certificat', true]);
   });
 
   it('refuses the supervisor without it, scoped roles, and anonymous users', async () => {

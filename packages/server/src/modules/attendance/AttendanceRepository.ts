@@ -536,16 +536,24 @@ export class AttendanceRepository {
     return saved.length;
   }
 
-  /**
-   * A staff mark's note alone, as the supervisor records a justification:
-   * status, times and who wrote the mark stay as they are. Null when no staff
-   * mark of the selected year has this ID.
-   */
-  async setStaffNotes(id: string, notes: string | null) {
-    const [updated] = await this.db.update(attendance)
-      .set({ notes, updatedAt: sql`CURRENT_TIMESTAMP` })
+  /** A staff mark of the selected year, for its note and justification; null when none has this ID. */
+  async findStaffMark(id: string) {
+    const [row] = await this.db.select({ id: attendance.id, status: attendance.status })
+      .from(attendance)
       .where(and(eq(attendance.id, id), eq(attendance.type, 'staff'), inYear(this.year)))
-      .returning({ id: attendance.id, notes: attendance.notes });
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * A staff mark's note and, for an absence, whether it is justified: times
+   * and who wrote the mark stay as they are.
+   */
+  async setStaffNotes(id: string, notes: string | null, status: AttendanceStatus) {
+    const [updated] = await this.db.update(attendance)
+      .set({ notes, status, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(and(eq(attendance.id, id), eq(attendance.type, 'staff'), inYear(this.year)))
+      .returning({ id: attendance.id, notes: attendance.notes, status: attendance.status });
     return updated ?? null;
   }
 

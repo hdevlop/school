@@ -65,7 +65,8 @@ export default function RosterMarks({ current, onSelect, className, disabled = f
       {statuses.map((status) => {
         const meta = ROSTER_STATUS_META[status];
         const Icon = meta.icon;
-        const active = current === status;
+        // A justified absence is an absence: the Absent mark shows it.
+        const active = current === status || (status === 'absent' && current === 'excused');
         return (
           <NButton
             key={status}
@@ -80,6 +81,8 @@ export default function RosterMarks({ current, onSelect, className, disabled = f
               // Cards sit inside a clickable row; marking must not also count
               // as opening the record.
               event.stopPropagation();
+              // Absent again keeps a justified absence justified.
+              if (active) return;
               onSelect(status);
             }}
             className={cn(

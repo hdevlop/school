@@ -4,8 +4,11 @@ export type RosterMark = RosterStatus | 'unmarked';
 
 /** The marks a pupil's register offers. */
 export const STUDENT_ROSTER_STATUSES: readonly RosterStatus[] = ['present', 'absent', 'late'];
-/** The marks the staff register offers: a justified absence too. */
-export const STAFF_ROSTER_STATUSES: readonly RosterStatus[] = ['present', 'absent', 'excused', 'late'];
+/**
+ * The marks the staff register offers. A justified absence is not a button of
+ * its own: it is an absence ticked "justified" in its note, and shows as Absent.
+ */
+export const STAFF_ROSTER_STATUSES: readonly RosterStatus[] = ['present', 'absent', 'late'];
 
 /** Absent, justified or not: such a mark shows no arrival or departure. */
 export const isAbsence = (mark: RosterMark) => mark === 'absent' || mark === 'excused';

@@ -36,11 +36,12 @@ import AttendanceDevicePanel from './AttendanceDevicePanel';
 import StaffHoursPanel from './StaffHoursPanel';
 import StaffNotesButton from './StaffNotesButton';
 import { STAFF_ROSTER_STATUSES, isAbsence } from '../config/rosterMarks';
-import { useStaffDayHours } from '../hooks/useStaffHours';
+import { useStaffDayHours, useStaffHours } from '../hooks/useStaffHours';
+import { filterStaffByKind, orderStaffRoster, type StaffKind } from '../config/staffRosterOrder';
 import styles from './StudentAttendanceTable.module.css';
 
 function StaffAttendanceTable() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { can } = useViewerRole();
   const canEdit = can('update:staff-attendance');
   // The supervisor writes a justification on a mark, nothing else.
@@ -60,6 +61,12 @@ function StaffAttendanceTable() {
   });
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [kind, setKind] = useState<StaffKind>('');
+  const [cycleId, setCycleId] = useState('');
+  // The school's cycles, in its own order: they sort the register (collège last) and filter it.
+  const { hours: staffHours } = useStaffHours();
+  const cycles = useMemo(() => (staffHours?.cycles ?? []).filter((cycle) => cycle.active), [staffHours]);
+  const cycleOrder = useMemo(() => cycles.map((cycle) => cycle.id), [cycles]);
   const [selectedDate, setSelectedDate] = useViewingYearDate(useSchoolToday());
   const { staff, error: staffError, isStaffLoading } = useStaff({ attendanceRoster: true, attendanceDate: selectedDate });
   const { activeStaffRoles, isStaffRolesLoading } = useStaffRoles({ activeOnly: true });
@@ -79,21 +86,29 @@ function StaffAttendanceTable() {
   const canMark = canEdit && !isSubmittingRoster && !isRosterLoading && !attendanceError && !staffError;
   const canSubmit = canMark && staffRows.length > 0;
   const { getDetails, getStatus, setDetails, getSaved } = roster;
+  const setMark = roster.setStatus;
   const renderDetails = useCallback((person: any) => (notesOnly
     ? <StaffNotesButton name={person.name} mark={getSaved(person.id)} />
     : (
-      <StaffAttendanceDetails name={person.name} details={getDetails(person.id)}
+      <StaffAttendanceDetails name={person.name} details={getDetails(person.id)} noteOnly
+        absence={isAbsence(getStatus(person.id))} justified={getStatus(person.id) === 'excused'}
+        onJustify={(justified) => setMark(person.id, justified ? 'excused' : 'absent')}
         disabled={!canMark || getStatus(person.id) === 'unmarked'}
         onChange={(details) => setDetails(person.id, details)} />
-    )), [notesOnly, canMark, getDetails, getSaved, getStatus, setDetails]);
+    )), [notesOnly, canMark, getDetails, getSaved, getStatus, setDetails, setMark]);
   // The arrival time has its own column, so a scan's time shows whoever looks.
   const getArrivalTime = useCallback((id: string) => getDetails(id).arrivalTime, [getDetails]);
   const getDepartureTime = useCallback((id: string) => getDetails(id).departureTime, [getDetails]);
+  // A time typed in the row waits, like a mark, for "Save attendance".
+  const onTimeChange = useCallback((id: string, field: 'arrivalTime' | 'departureTime', value: string) => {
+    setDetails(id, { ...getDetails(id), [field]: value });
+  }, [getDetails, setDetails]);
   // When the hours expect each person that day: their level's, their own arrangement, or the school's.
   const expectedHours = useStaffDayHours(selectedDate);
   const getExpected = useCallback((id: string) => expectedHours.get(id), [expectedHours]);
   const columns = useStaffRosterColumns({
     readOnly: !canMark, getStatus: roster.getStatus, setStatus: roster.setStatus, renderDetails, getArrivalTime, getDepartureTime, getExpected,
+    onTimeChange: canMark ? onTimeChange : undefined,
   });
 
   // The staff register is the same nine-column table as the student one and was
@@ -117,18 +132,50 @@ function StaffAttendanceTable() {
           ? <StaffNotesButton iconOnly name={props.data?.name} mark={getSaved(props.data.id)} />
           : (
             <StaffAttendanceDetails iconOnly name={props.data?.name} details={getDetails(props.data.id)}
+              noteOnly={isAbsence(getStatus(props.data.id))}
+              absence={isAbsence(getStatus(props.data.id))} justified={getStatus(props.data.id) === 'excused'}
+              onJustify={(justified) => setMark(props.data.id, justified ? 'excused' : 'absent')}
               disabled={!canMark || getStatus(props.data.id) === 'unmarked'}
               onChange={(details) => setDetails(props.data.id, details)} />
           )}
       />
     ),
-    [t, notesOnly, canMark, roster.getStatus, roster.setStatus, activeStaffRoles, getDetails, getSaved, getStatus, setDetails],
+    [t, notesOnly, canMark, roster.getStatus, roster.setStatus, activeStaffRoles, getDetails, getSaved, getStatus, setDetails, setMark],
   );
   const rawFilters = useStaffRosterFilters(
     { value: roster.selectedDate, onChange: roster.goToDate },
     activeStaffRoles,
   );
-  const filters = rawFilters.filter((filter) => filter.name !== 'role').map((filter) => {
+  const levelFilters = [
+    {
+      name: 'kind',
+      type: 'select',
+      showIcon: false,
+      label: t('attendance.roster.staffKind'),
+      placeholder: t('attendance.roster.allStaffKinds'),
+      value: kind,
+      onChange: (value: string) => setKind((value || '') as StaffKind),
+      options: [
+        { value: '', label: t('attendance.roster.allStaffKinds') },
+        { value: 'teachers', label: t('attendance.roster.teachersOnly') },
+        { value: 'staff', label: t('attendance.roster.otherStaff') },
+      ],
+    },
+    ...(cycles.length ? [{
+      name: 'cycle',
+      type: 'select',
+      showIcon: false,
+      label: t('attendance.roster.level'),
+      placeholder: t('attendance.roster.allLevels'),
+      value: cycleId,
+      onChange: (value: string) => setCycleId(value || ''),
+      options: [
+        { value: '', label: t('attendance.roster.allLevels') },
+        ...cycles.map((cycle) => ({ value: cycle.id, label: cycle.labels?.[language] || cycle.name })),
+      ],
+    }] : []),
+  ];
+  const filters = [...rawFilters.filter((filter) => filter.name !== 'role').map((filter) => {
     const binding = filter.name === 'name'
       ? { label: t('attendance.roster.search'), value: search, onChange: setSearch }
       : filter.name === 'status'
@@ -145,17 +192,19 @@ function StaffAttendanceTable() {
           }
         : {}),
     };
-  });
+  }), ...levelFilters];
+  // Staff who do not teach first, then teachers by cycle, collège last.
+  const orderedStaff = useMemo(() => orderStaffRoster(staff || [], cycleOrder), [staff, cycleOrder]);
   const visibleStaff = useMemo(
-    () => filterRoster(staff || [], { search, status }, roster.getStatus),
-    [staff, search, status, roster.getStatus],
+    () => filterRoster(filterStaffByKind(orderedStaff, { kind, cycleId }), { search, status }, roster.getStatus),
+    [orderedStaff, kind, cycleId, search, status, roster.getStatus],
   );
   const total = staffRows.length;
   // The print menu picks the marks, so it prints every staff member whatever
   // the search and status filters show.
   const print = useRosterPrint();
   const genderLabel = (gender?: string | null) => gender === 'M' ? t('common.male') : gender === 'F' ? t('common.female') : gender ?? '';
-  const printRoster = (choice: RosterPrintChoice) => print(choice, staffRows.map((person: any) => ({
+  const printRoster = (choice: RosterPrintChoice) => print(choice, orderedStaff.map((person: any) => ({
     cells: [person.name ?? '', genderLabel(person.gender), person.phone ?? '', person.role ? t(`staff.roles.${person.role}`) : ''],
     mark: roster.getStatus(person.id),
   })), {

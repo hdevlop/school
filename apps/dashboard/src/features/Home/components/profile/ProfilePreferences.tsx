@@ -41,7 +41,8 @@ export function ProfilePreferences() {
         label={t('mobileHome.profile.language')}
         action={(
           <SegmentedControl<SchoolLocale>
-            size="sm"
+            // Each language is a finger-sized tab on a phone, not Najm's compact 24px one.
+            className="gap-0.5 rounded-xl p-1 [&_button]:h-10 [&_button]:min-w-11 [&_button]:rounded-lg [&_button]:px-2.5 [&_button]:text-sm [&_button]:font-semibold"
             value={(language ?? 'en') as SchoolLocale}
             options={languageOptions}
             ariaLabel={t('navigation.changeLanguage')}
