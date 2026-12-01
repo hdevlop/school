@@ -1,9 +1,18 @@
-export type RosterStatus = 'present' | 'absent' | 'late';
+/** `excused` is a justified absence, offered by the staff register only. */
+export type RosterStatus = 'present' | 'absent' | 'late' | 'excused';
 export type RosterMark = RosterStatus | 'unmarked';
+
+/** The marks a pupil's register offers. */
+export const STUDENT_ROSTER_STATUSES: readonly RosterStatus[] = ['present', 'absent', 'late'];
+/** The marks the staff register offers: a justified absence too. */
+export const STAFF_ROSTER_STATUSES: readonly RosterStatus[] = ['present', 'absent', 'excused', 'late'];
+
+/** Absent, justified or not: such a mark shows no arrival or departure. */
+export const isAbsence = (mark: RosterMark) => mark === 'absent' || mark === 'excused';
 
 export function rosterMark(draft: RosterStatus | undefined, saved: unknown, fallback: RosterMark = 'unmarked'): RosterMark {
   if (draft) return draft;
-  return saved === 'present' || saved === 'absent' || saved === 'late' ? saved : fallback;
+  return saved === 'present' || saved === 'absent' || saved === 'late' || saved === 'excused' ? saved : fallback;
 }
 
 /** Include default marks for new records when the register supplies a default. */

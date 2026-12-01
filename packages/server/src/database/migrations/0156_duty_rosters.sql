@@ -1,12 +1,11 @@
 -- Gate-duty rosters ("gardes"): who watches pupils arrive and leave, each day,
--- for each group of levels, with staff taking turns week by week in a cell.
+-- for each group of levels; a cell may hold several staff, all on duty together.
 CREATE TABLE IF NOT EXISTS "duty_rosters" (
   "id" text PRIMARY KEY NOT NULL,
   "academic_year" text NOT NULL,
   "name" text NOT NULL,
   "sort_order" integer DEFAULT 0 NOT NULL,
   "groups" jsonb DEFAULT '[]'::jsonb NOT NULL,
-  "rotation_starts_on" date,
   "created_at" timestamp DEFAULT now(),
   "updated_at" timestamp DEFAULT now(),
   CONSTRAINT "duty_rosters_groups_array_check" CHECK (jsonb_typeof("groups") = 'array')

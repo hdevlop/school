@@ -132,6 +132,9 @@ export const CanSchoolWide = (permission: string, ...additionalPermissions: stri
 const isStaffAttendanceReader = createGroupGuard([...SCHOOL_WIDE_ROLE_KEYS, 'SUPERVISOR']);
 export const CanReadStaffAttendance = () =>
   composeGuards(isStaffAttendanceReader(), Permission('read:staff-attendance'))();
+/** The supervisor's notes-only access: a justification on a staff mark, nothing else. */
+export const CanNoteStaffAttendance = () =>
+  composeGuards(isStaffAttendanceReader(), Permission('note:staff-attendance'))();
 
 /**
  * najm-auth's `own` with School's school-wide roles. Rules are join chains

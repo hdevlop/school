@@ -121,7 +121,8 @@
       "reset": "Reset access",
       "admin": "System administration",
       "*": "Full access",
-      "manage": "Manage"
+      "manage": "Manage",
+      "note": "Note"
     },
     "resources": {
       "attendance": "Student attendance",
@@ -5997,7 +5998,7 @@
       "unknownGroup": "A cell names a column the roster does not have",
       "duplicateStaff": "The same person appears twice in one cell",
       "staffNotFound": "A staff member on the roster no longer exists",
-      "tooManyStaff": "A cell takes at most four people in turn",
+      "tooManyStaff": "A cell takes at most four people",
       "nameRequired": "Name the roster",
       "nameTooLong": "The roster name is too long",
       "groupLabelRequired": "Name every column",
@@ -6009,22 +6010,17 @@
       "title": "Gate duty",
       "subtitle": "Who watches pupils arrive and leave · {{year}}",
       "link": "Gate duty",
-      "thisWeek": "this week",
-      "turnsLabel": "Takes turns week by week",
-      "rotationNote": "Names separated by \"/\" take turns week by week, the first one starting the week of {{date}}.",
       "fields": {
         "name": "Roster name",
         "groups": "Columns",
         "groupNumber": "Column {{number}}",
         "days": "Days",
         "day": "Day",
-        "rotationStartsOn": "Turns start the week of",
         "entry": "Entry",
         "exit": "Exit",
         "from": "From",
         "to": "To",
         "everyDay": "Use these hours for every day of this roster",
-        "week": "Week {{number}}",
         "staff": "Staff member"
       },
       "placeholders": {
@@ -6035,9 +6031,8 @@
       },
       "hints": {
         "groups": "One column per group of levels that shares a gate, e.g. CP-CE1, CE2-CM1.",
-        "rotation": "When several people share a cell, the first one is on duty this week, the next the week after, and so on. Leave empty to start on the first teaching day of the year.",
         "hours": "Leave both times empty when there is no watch.",
-        "turns": "Add a second person to have them take turns week by week. Leave the next week as Nobody when the same person is on duty every week."
+        "turns": "Add up to four people who watch this door together."
       },
       "actions": {
         "addGroup": "Add column",
@@ -6059,7 +6054,7 @@
         "editHours": "{{day}} hours",
         "editCell": "{{day}} · {{group}}",
         "deleteTitle": "Delete this roster?",
-        "deleteDescription": "\"{{name}}\" and all its days and turns will be deleted."
+        "deleteDescription": "\"{{name}}\" and all its days and duties will be deleted."
       },
       "messages": {
         "created": "Roster created",
@@ -6087,7 +6082,7 @@
         "groupMax": "At most eight columns",
         "groupLabelsDiffer": "Give each column a different name",
         "endAfterStart": "The end must be after the start",
-        "staffDiffer": "Choose a different person for each week"
+        "staffDiffer": "Choose each person only once"
       }
     }
   },
@@ -6273,7 +6268,8 @@
       "deleted": "Attendance record deleted",
       "allDeleted": "All attendance records deleted",
       "seeded": "Attendance demo data seeded",
-      "created": "Attendance recorded successfully"
+      "created": "Attendance recorded successfully",
+      "notesSaved": "Note saved."
     },
     "errors": {
       "selectTeacherSubject": "Select a teacher and subject before saving student attendance.",
@@ -6297,7 +6293,9 @@
       "duplicateStaffInRoster": "Each staff member may appear only once in a roster",
       "mixedRosterDates": "All staff attendance records must use the same date",
       "staffNotEligible": "Staff member {{staffId}} is not eligible for attendance on {{date}}",
-      "teacherAndSubjectRequired": "Teacher and subject are required"
+      "teacherAndSubjectRequired": "Teacher and subject are required",
+      "excusedStaffOnly": "An excused absence is recorded for staff only.",
+      "staffMarkNotFound": "This staff attendance mark no longer exists in the selected year."
     },
     "filters": {
       "searchByStudent": "Search by student name...",
@@ -6308,7 +6306,8 @@
     "status": {
       "present": "Present",
       "absent": "Absent",
-      "late": "Late"
+      "late": "Late",
+      "excused": "Excused absence"
     },
     "roster": {
       "arrivalTime": "Arrival time",
@@ -6375,7 +6374,12 @@
       "leftAt": "left",
       "expectedArrival": "due by {{time}}",
       "expectedDeparture": "expected {{time}}",
-      "leftEarly": "Left before {{time}}"
+      "leftEarly": "Left before {{time}}",
+      "excused": "Excused absence",
+      "notesOnly": "Justification note",
+      "notesOnlyHint": "Only the note changes; the status and times stay as recorded.",
+      "noMarkForNotes": "No mark recorded yet",
+      "saveNotes": "Save note"
     }
   },
   "classGoals": {
@@ -8136,7 +8140,8 @@
     "departureTimeInvalid": "Enter a valid departure time (HH:MM).",
     "cycleArrivalsRepeated": "Each cycle appears once.",
     "allowanceMinutesInvalid": "Enter between 1 and 240 minutes.",
-    "cycleHoursOrder": "Set both times, the departure after the arrival."
+    "cycleHoursOrder": "Set both times, the departure after the arrival.",
+    "excusedStaffOnly": "An excused absence is recorded for staff only."
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",

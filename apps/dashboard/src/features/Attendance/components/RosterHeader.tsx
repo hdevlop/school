@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react';
 import { NButton, NSkeleton, SimpleTooltip, inputBorderClasses } from 'najm-kit';
 
-import { Send, CheckCircle2, XCircle, Clock3 } from 'lucide-react';
+import { Send, CheckCircle2, XCircle, Clock3, FileCheck2 } from 'lucide-react';
 import { cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { MobileFeatureActions } from '@/shared/FeatureActions';
 
-interface Stats { total: number; present: number; absent: number; late: number; unmarked: number }
+interface Stats { total: number; present: number; absent: number; late: number; excused?: number; unmarked: number }
 
 interface Props {
   hasChanges: boolean;
@@ -35,13 +35,14 @@ function StatItem({
   icon: any;
   label: string;
   value: number;
-  tone?: 'emerald' | 'red' | 'amber';
+  tone?: 'emerald' | 'red' | 'amber' | 'sky';
   className?: string;
 }) {
   const toneClass =
     tone === 'emerald' ? 'text-emerald-600'
     : tone === 'red' ? 'text-red-600'
     : tone === 'amber' ? 'text-amber-600'
+    : tone === 'sky' ? 'text-sky-600'
     : 'text-foreground';
 
   return (
@@ -61,6 +62,9 @@ export function RosterStats({ stats, loading = false, compact = false, className
     <div className={cn('flex min-w-0 shrink-0 items-center divide-x divide-border rounded-md bg-card px-1', compact ? 'h-8' : 'h-10', inputBorderClasses(), className)}>
       <StatItem icon={CheckCircle2} label={t('attendance.roster.present')} value={stats.present} tone="emerald" className="hidden sm:flex" />
       <StatItem icon={XCircle} label={t('attendance.roster.absent')} value={stats.absent} tone="red" />
+      {stats.excused !== undefined && stats.excused > 0 && (
+        <StatItem icon={FileCheck2} label={t('attendance.roster.excused')} value={stats.excused} tone="sky" />
+      )}
       <StatItem icon={Clock3} label={t('attendance.roster.late')} value={stats.late} tone="amber" />
     </div>
   );

@@ -185,8 +185,8 @@ describe('seeded permissions', () => {
     const keptBySupervisor = ['read:massar', 'sidebar:massar', 'read:insurance', 'update:students', 'read:parents', 'read:visit-requests', 'update:visit-requests', 'create:alerts', 'create:announcements', 'update:announcements',
       // The supervisor opens Contrôles and sets exam days for their classes (0144); a monitor does not plan.
       'update:exam-planning', 'create:exam-controls', 'update:exam-controls', 'delete:exam-controls',
-      // The supervisor sees staff attendance, read-only (0154); a monitor does not.
-      'read:staff-attendance'];
+      // The supervisor sees staff attendance (0154) and notes justifications on it (0157); a monitor does not.
+      'read:staff-attendance', 'note:staff-attendance'];
     expect([...grants.monitor].sort()).toEqual(grants.supervisor.filter((permission: string) => !keptBySupervisor.includes(permission)).sort());
     for (const received of ['read:alerts', 'update:alerts', 'read:announcements']) expect(grants.monitor).toContain(received);
   });
@@ -200,6 +200,14 @@ describe('seeded permissions', () => {
     }
     for (const kept of ['read:students', 'read:exams', 'read:assessments', 'read:parents', 'update:parents', 'read:visit-requests', 'update:visit-requests']) {
       expect(grants.secretary, kept).toContain(kept);
+    }
+  });
+
+  // The secretary keeps the school's planning: the timetable and the gate-duty
+  // rosters (gardes), which share the class-routines permissions.
+  it('let the secretary build and change the planning', () => {
+    for (const permission of ['read:class-routines', 'create:class-routines', 'update:class-routines', 'delete:class-routines']) {
+      expect(grants.secretary, permission).toContain(permission);
     }
   });
 

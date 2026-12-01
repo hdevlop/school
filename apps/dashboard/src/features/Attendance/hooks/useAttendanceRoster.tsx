@@ -153,7 +153,7 @@ export const useAttendanceRoster = ({
   const setStatus = useCallback((id: string, status: RosterStatus) => setStatuses({ [id]: status }), [setStatuses]);
 
   const stats = useMemo(() => {
-    const s = { total: roster.length, present: 0, absent: 0, late: 0, unmarked: 0 };
+    const s = { total: roster.length, present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 };
     roster.forEach((p) => { s[getStatus(p.id)]++; });
     return s;
   }, [roster, getStatus]);
@@ -237,6 +237,8 @@ export const useAttendanceRoster = ({
     setStatuses,
     getDetails,
     setDetails,
+    /** The saved mark of a staff member that day, if any. */
+    getSaved: (id: string) => existingByPerson.get(id) as { id: string; status: string; notes?: string | null } | undefined,
     shiftDate,
     goToDate,
     goToToday,

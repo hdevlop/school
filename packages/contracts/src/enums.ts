@@ -111,8 +111,13 @@ export type ExamStatus = (typeof EXAM_STATUS_VALUES)[number];
 export const GRADE_STATUS_VALUES = ['pending', 'graded', 'missed'] as const;
 export type GradeStatus = (typeof GRADE_STATUS_VALUES)[number];
 
-export const ATTENDANCE_STATUS_VALUES = ['present', 'absent', 'late'] as const;
+/** `excused` is an absence with a justification, for staff only (STUDENT_ATTENDANCE_STATUS_VALUES). */
+export const ATTENDANCE_STATUS_VALUES = ['present', 'absent', 'late', 'excused'] as const;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUS_VALUES)[number];
+
+/** What a pupil's mark may hold: a justified absence is recorded for staff only. */
+export const STUDENT_ATTENDANCE_STATUS_VALUES = ['present', 'absent', 'late'] as const satisfies readonly AttendanceStatus[];
+export type StudentAttendanceStatus = (typeof STUDENT_ATTENDANCE_STATUS_VALUES)[number];
 
 export const ATTENDANCE_TYPE_VALUES = ['student', 'staff'] as const;
 export type AttendanceType = (typeof ATTENDANCE_TYPE_VALUES)[number];

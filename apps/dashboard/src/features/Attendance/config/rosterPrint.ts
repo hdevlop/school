@@ -5,9 +5,10 @@ import type { RosterMark } from './rosterMarks';
 
 /** What the register's print menu offers, in menu order. */
 export const ROSTER_PRINT_CHOICES = [
-  { key: 'absent', label: 'attendance.roster.absent', marks: ['absent'] },
+  // A justified absence is an absence: it prints with the others, under its own label.
+  { key: 'absent', label: 'attendance.roster.absent', marks: ['absent', 'excused'] },
   { key: 'late', label: 'attendance.roster.late', marks: ['late'] },
-  { key: 'absentAndLate', label: 'attendance.roster.absentAndLate', marks: ['absent', 'late'] },
+  { key: 'absentAndLate', label: 'attendance.roster.absentAndLate', marks: ['absent', 'excused', 'late'] },
 ] as const satisfies readonly { key: string; label: string; marks: readonly RosterMark[] }[];
 
 export type RosterPrintChoice = (typeof ROSTER_PRINT_CHOICES)[number];
@@ -45,7 +46,7 @@ export function rowsForChoice(rows: readonly RosterDocumentRow[], choice: Roster
   return rows.filter((row) => marks.includes(row.mark));
 }
 
-const MARK_ORDER: readonly RosterMark[] = ['present', 'absent', 'late', 'unmarked'];
+const MARK_ORDER: readonly RosterMark[] = ['present', 'absent', 'excused', 'late', 'unmarked'];
 
 /** The register as a printable sheet: the marks on screen, unsaved ones included. */
 export function buildRosterDocument(rows: readonly RosterDocumentRow[], options: RosterDocumentOptions): string {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useFieldArray } from 'react-hook-form';
-import { CalendarDays, CalendarRange, Columns3, Plus, Tag, Trash2 } from 'lucide-react';
+import { CalendarDays, Columns3, Plus, Tag, Trash2 } from 'lucide-react';
 import { FormInput, NButton, NForm, useNForm } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { MAX_DUTY_ROSTER_GROUPS } from '@sms/contracts/routines';
@@ -25,7 +25,6 @@ export default function DutyRosterSettingsForm({ draft, onSubmit, readOnly = fal
     schema,
     defaultValues: {
       name: draft.name,
-      rotationStartsOn: draft.rotationStartsOn ?? '',
       days: draft.days.map((day) => day.dayOfWeek),
       groups: draft.groups.length ? draft.groups : [{ id: newGroupId([]), label: '' }],
     },
@@ -35,7 +34,6 @@ export default function DutyRosterSettingsForm({ draft, onSubmit, readOnly = fal
 
   const submit = (values: DutyRosterSettingsValues) => onSubmit({
     name: values.name.trim(),
-    rotationStartsOn: values.rotationStartsOn ? String(values.rotationStartsOn).slice(0, 10) : null,
     days: values.days,
     groups: values.groups.map((group) => ({ id: group.id, label: group.label.trim() })),
   });
@@ -104,16 +102,6 @@ export default function DutyRosterSettingsForm({ draft, onSubmit, readOnly = fal
           items={dutyDayItems(t)}
           required
         />
-
-        <div className="flex flex-col gap-1">
-          <FormInput
-            name="rotationStartsOn"
-            type="date"
-            formLabel={t('dutyRosters.ui.fields.rotationStartsOn')}
-            icon={CalendarRange}
-          />
-          <p className="text-xs text-muted-foreground">{t('dutyRosters.ui.hints.rotation')}</p>
-        </div>
       </fieldset>
     </NForm>
   );

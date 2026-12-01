@@ -121,7 +121,8 @@
       "reset": "Réinitialiser l’accès",
       "admin": "Administration système",
       "*": "Accès complet",
-      "manage": "Gérer"
+      "manage": "Gérer",
+      "note": "Annoter"
     },
     "resources": {
       "attendance": "Présence des élèves",
@@ -2631,7 +2632,7 @@
       "unknownGroup": "Une case désigne une colonne absente du tableau",
       "duplicateStaff": "La même personne figure deux fois dans une case",
       "staffNotFound": "Un membre du personnel du tableau n’existe plus",
-      "tooManyStaff": "Une case accepte au plus quatre personnes en alternance",
+      "tooManyStaff": "Une case accepte au plus quatre personnes",
       "nameRequired": "Nommez le tableau",
       "nameTooLong": "Le nom du tableau est trop long",
       "groupLabelRequired": "Nommez chaque colonne",
@@ -2643,22 +2644,17 @@
       "title": "Gardes",
       "subtitle": "Surveillance des entrées et sorties · {{year}}",
       "link": "Gardes",
-      "thisWeek": "cette semaine",
-      "turnsLabel": "En alternance chaque semaine",
-      "rotationNote": "Les noms séparés par « / » se relaient chaque semaine dans cet ordre, le premier commençant la semaine du {{date}}.",
       "fields": {
         "name": "Nom du tableau",
         "groups": "Colonnes",
         "groupNumber": "Colonne {{number}}",
         "days": "Jours",
         "day": "Jour",
-        "rotationStartsOn": "L’alternance commence la semaine du",
         "entry": "Entrée",
         "exit": "Sortie",
         "from": "De",
         "to": "À",
         "everyDay": "Appliquer ces horaires à tous les jours du tableau",
-        "week": "Semaine {{number}}",
         "staff": "Membre du personnel"
       },
       "placeholders": {
@@ -2669,9 +2665,8 @@
       },
       "hints": {
         "groups": "Une colonne par groupe de niveaux partageant une porte, ex. CP-CE1, CE2-CM1.",
-        "rotation": "Quand plusieurs personnes partagent une case, la première est de garde cette semaine, la suivante la semaine d’après, etc. Laissez vide pour commencer au premier jour de classe de l’année.",
         "hours": "Laissez les deux heures vides s’il n’y a pas de garde.",
-        "turns": "Ajoutez une deuxième personne pour une alternance chaque semaine. Laissez la semaine suivante sur « Personne » si la même personne assure la garde chaque semaine."
+        "turns": "Ajoutez jusqu’à quatre personnes qui surveillent cette porte ensemble."
       },
       "actions": {
         "addGroup": "Ajouter une colonne",
@@ -2721,7 +2716,7 @@
         "groupMax": "Huit colonnes au plus",
         "groupLabelsDiffer": "Donnez un nom différent à chaque colonne",
         "endAfterStart": "La fin doit être après le début",
-        "staffDiffer": "Choisissez une personne différente pour chaque semaine"
+        "staffDiffer": "Choisissez chaque personne une seule fois"
       }
     }
   },
@@ -2907,7 +2902,8 @@
       "deleted": "Présence supprimée",
       "allDeleted": "Toutes les présences supprimées",
       "seeded": "Données de démonstration de présence créées",
-      "created": "Présence enregistrée avec succès"
+      "created": "Présence enregistrée avec succès",
+      "notesSaved": "Note enregistrée."
     },
     "errors": {
       "selectTeacherSubject": "Sélectionnez un enseignant et une matière avant d’enregistrer les présences.",
@@ -2931,7 +2927,9 @@
       "duplicateStaffInRoster": "Un membre du personnel ne peut apparaître qu'une fois dans la liste",
       "mixedRosterDates": "Toutes les présences du personnel doivent porter la même date",
       "staffNotEligible": "Le membre du personnel {{staffId}} n'est pas concerné par la présence le {{date}}",
-      "teacherAndSubjectRequired": "L'enseignant et la matière sont requis"
+      "teacherAndSubjectRequired": "L'enseignant et la matière sont requis",
+      "excusedStaffOnly": "Une absence justifiée ne s’enregistre que pour le personnel.",
+      "staffMarkNotFound": "Cette présence du personnel n’existe plus dans l’année sélectionnée."
     },
     "filters": {
       "searchByStudent": "Rechercher par nom d'élève...",
@@ -2942,7 +2940,8 @@
     "status": {
       "present": "Présent",
       "absent": "Absent",
-      "late": "En retard"
+      "late": "En retard",
+      "excused": "Absent justifié"
     },
     "roster": {
       "arrivalTime": "Heure d’arrivée",
@@ -3009,7 +3008,12 @@
       "leftAt": "parti(e) à",
       "expectedArrival": "avant {{time}}",
       "expectedDeparture": "prévu {{time}}",
-      "leftEarly": "Parti avant {{time}}"
+      "leftEarly": "Parti avant {{time}}",
+      "excused": "Absent justifié",
+      "notesOnly": "Note de justification",
+      "notesOnlyHint": "Seule la note change ; le statut et les heures restent tels qu’enregistrés.",
+      "noMarkForNotes": "Aucune présence enregistrée",
+      "saveNotes": "Enregistrer la note"
     }
   },
   "expenses": {
@@ -7530,7 +7534,8 @@
     "departureTimeInvalid": "Saisissez une heure de départ valide (HH:MM).",
     "cycleArrivalsRepeated": "Chaque cycle n’apparaît qu’une fois.",
     "allowanceMinutesInvalid": "Saisissez entre 1 et 240 minutes.",
-    "cycleHoursOrder": "Indiquez les deux heures, le départ après l’arrivée."
+    "cycleHoursOrder": "Indiquez les deux heures, le départ après l’arrivée.",
+    "excusedStaffOnly": "Une absence justifiée ne s’enregistre que pour le personnel."
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",

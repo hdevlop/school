@@ -61,12 +61,18 @@ export const markAttendanceApi = async (data: any) => {
 export const upsertStaffAttendanceRosterApi = async (items: Array<{
   staffId: string;
   date: string;
-  status: 'present' | 'absent' | 'late';
+  status: 'present' | 'absent' | 'late' | 'excused';
   notes?: string | null;
   arrivalTime?: string | null;
   departureTime?: string | null;
 }>) => {
   const res = await api.post('/attendance/staff/bulk', { items });
+  return res.data;
+};
+
+/** The supervisor's justification on a staff mark: only its note changes. */
+export const setStaffAttendanceNotesApi = async ({ id, notes }: { id: string; notes: string | null }) => {
+  const res = await api.put(`/attendance/staff/${encodeURIComponent(id)}/notes`, { notes });
   return res.data;
 };
 

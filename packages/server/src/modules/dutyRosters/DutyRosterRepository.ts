@@ -20,11 +20,6 @@ export class DutyRosterRepository {
     return eq(dutyRosters.academicYear, this.year.label);
   }
 
-  /** The week the first staff member of each cell holds when a roster names none. */
-  yearStartsOn() {
-    return this.year.instructionStartsOn;
-  }
-
   async list() {
     return this.db.select().from(dutyRosters)
       .where(this.inSelectedYear())
@@ -82,14 +77,14 @@ export class DutyRosterRepository {
     return rows.reduce((highest, roster) => Math.max(highest, roster.sortOrder + 1), 0);
   }
 
-  async create(data: { name: string; groups: DutyRosterGroup[]; rotationStartsOn: string | null; sortOrder: number }) {
+  async create(data: { name: string; groups: DutyRosterGroup[]; sortOrder: number }) {
     const [roster] = await this.db.insert(dutyRosters)
       .values({ ...data, academicYear: this.year.label })
       .returning({ id: dutyRosters.id });
     return roster;
   }
 
-  async update(id: string, data: { name: string; groups: DutyRosterGroup[]; rotationStartsOn: string | null; sortOrder?: number }) {
+  async update(id: string, data: { name: string; groups: DutyRosterGroup[]; sortOrder?: number }) {
     await this.db.update(dutyRosters).set(data)
       .where(and(this.inSelectedYear(), eq(dutyRosters.id, id)));
   }

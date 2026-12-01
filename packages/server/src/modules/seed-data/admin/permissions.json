@@ -804,6 +804,12 @@
     "action": "read"
   },
   {
+    "name": "note:staff-attendance",
+    "description": "Permission to record a justification note on a staff attendance mark",
+    "resource": "staff-attendance",
+    "action": "note"
+  },
+  {
     "name": "update:staff-attendance",
     "description": "Permission to record and correct the staff attendance roster",
     "resource": "staff-attendance",

@@ -48,7 +48,7 @@ export default function DutyRosterCellForm({ staff, onSubmit, readOnly = false }
                 <FormInput
                   name={`turns.${index}`}
                   type="select"
-                  formLabel={visible > 1 ? t('dutyRosters.ui.fields.week', { number: index + 1 }) : t('dutyRosters.ui.fields.staff')}
+                  formLabel={t('dutyRosters.ui.fields.staff')}
                   icon={UserRound}
                   items={items}
                 />

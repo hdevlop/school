@@ -34,6 +34,8 @@ import { useSchoolToday } from '@/hooks/useSchoolFormat';
 import StaffAttendanceDetails from './StaffAttendanceDetails';
 import AttendanceDevicePanel from './AttendanceDevicePanel';
 import StaffHoursPanel from './StaffHoursPanel';
+import StaffNotesButton from './StaffNotesButton';
+import { STAFF_ROSTER_STATUSES, isAbsence } from '../config/rosterMarks';
 import { useStaffDayHours } from '../hooks/useStaffHours';
 import styles from './StudentAttendanceTable.module.css';
 
@@ -41,6 +43,8 @@ function StaffAttendanceTable() {
   const { t } = useTranslation();
   const { can } = useViewerRole();
   const canEdit = can('update:staff-attendance');
+  // The supervisor writes a justification on a mark, nothing else.
+  const notesOnly = !canEdit && can('note:staff-attendance');
   const { openDialog } = useDialog();
   const openDevices = () => openDialog({
     title: t('attendanceDevices.title'),
@@ -74,12 +78,14 @@ function StaffAttendanceTable() {
   const isRosterLoading = isStaffLoading || isAttendanceLoading || isStaffRolesLoading;
   const canMark = canEdit && !isSubmittingRoster && !isRosterLoading && !attendanceError && !staffError;
   const canSubmit = canMark && staffRows.length > 0;
-  const { getDetails, getStatus, setDetails } = roster;
-  const renderDetails = useCallback((person: any) => (
-    <StaffAttendanceDetails name={person.name} details={getDetails(person.id)}
-      disabled={!canMark || getStatus(person.id) === 'unmarked'}
-      onChange={(details) => setDetails(person.id, details)} />
-  ), [canMark, getDetails, getStatus, setDetails]);
+  const { getDetails, getStatus, setDetails, getSaved } = roster;
+  const renderDetails = useCallback((person: any) => (notesOnly
+    ? <StaffNotesButton name={person.name} mark={getSaved(person.id)} />
+    : (
+      <StaffAttendanceDetails name={person.name} details={getDetails(person.id)}
+        disabled={!canMark || getStatus(person.id) === 'unmarked'}
+        onChange={(details) => setDetails(person.id, details)} />
+    )), [notesOnly, canMark, getDetails, getSaved, getStatus, setDetails]);
   // The arrival time has its own column, so a scan's time shows whoever looks.
   const getArrivalTime = useCallback((id: string) => getDetails(id).arrivalTime, [getDetails]);
   const getDepartureTime = useCallback((id: string) => getDetails(id).departureTime, [getDetails]);
@@ -100,20 +106,23 @@ function StaffAttendanceTable() {
         readOnly={!canMark}
         getStatus={roster.getStatus}
         setStatus={roster.setStatus}
+        statuses={STAFF_ROSTER_STATUSES}
         detail={[
           activeStaffRoles.find((item) => item.code === props.data?.role)?.label || t(`staff.roles.${props.data?.role}`),
-          props.data?.id && getDetails(props.data.id).arrivalTime && `${t('attendance.roster.arrivedAt')} ${getDetails(props.data.id).arrivalTime}`,
-          props.data?.id && getDetails(props.data.id).departureTime && `${t('attendance.roster.leftAt')} ${getDetails(props.data.id).departureTime}`,
+          props.data?.id && !isAbsence(getStatus(props.data.id)) && getDetails(props.data.id).arrivalTime && `${t('attendance.roster.arrivedAt')} ${getDetails(props.data.id).arrivalTime}`,
+          props.data?.id && !isAbsence(getStatus(props.data.id)) && getDetails(props.data.id).departureTime && `${t('attendance.roster.leftAt')} ${getDetails(props.data.id).departureTime}`,
         ].filter(Boolean).join(' · ')}
         avatarSrc={props.data?.image || getStaffAvatar(props.data?.role, props.data?.gender)}
-        actions={(
-          <StaffAttendanceDetails iconOnly name={props.data?.name} details={getDetails(props.data.id)}
-            disabled={!canMark || getStatus(props.data.id) === 'unmarked'}
-            onChange={(details) => setDetails(props.data.id, details)} />
-        )}
+        actions={notesOnly
+          ? <StaffNotesButton iconOnly name={props.data?.name} mark={getSaved(props.data.id)} />
+          : (
+            <StaffAttendanceDetails iconOnly name={props.data?.name} details={getDetails(props.data.id)}
+              disabled={!canMark || getStatus(props.data.id) === 'unmarked'}
+              onChange={(details) => setDetails(props.data.id, details)} />
+          )}
       />
     ),
-    [t, canMark, roster.getStatus, roster.setStatus, activeStaffRoles, getDetails, getStatus, setDetails],
+    [t, notesOnly, canMark, roster.getStatus, roster.setStatus, activeStaffRoles, getDetails, getSaved, getStatus, setDetails],
   );
   const rawFilters = useStaffRosterFilters(
     { value: roster.selectedDate, onChange: roster.goToDate },

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, date, index, integer, jsonb, pgTable, text, time, uniqueIndex } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgTable, text, time, uniqueIndex } from 'drizzle-orm/pg-core';
 
 import { idField, timestamps } from '../../database/shared';
 import { routineDayEnum } from '../classRoutines/ClassRoutineSchema';
@@ -10,8 +10,8 @@ export type DutyRosterGroup = { id: string; label: string };
 
 /**
  * A gate-duty roster ("garde") of one academic year: who watches pupils
- * arrive and leave, each day, for each group of levels. Turns rotate weekly
- * from `rotationStartsOn`; none means from the year's first teaching day.
+ * arrive and leave, each day, for each group of levels. Everyone a cell names
+ * is on duty there together, every week.
  */
 export const dutyRosters = pgTable('duty_rosters', {
   id: idField(10),
@@ -19,7 +19,6 @@ export const dutyRosters = pgTable('duty_rosters', {
   name: text('name').notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   groups: jsonb('groups').$type<DutyRosterGroup[]>().notNull().default(sql`'[]'::jsonb`),
-  rotationStartsOn: date('rotation_starts_on'),
   ...timestamps,
 }, (table) => ({
   yearNameUnique: uniqueIndex('duty_rosters_year_name_unique').on(table.academicYear, table.name),
@@ -40,7 +39,7 @@ export const dutyRosterDays = pgTable('duty_roster_days', {
   rosterDayUnique: uniqueIndex('duty_roster_days_roster_day_unique').on(table.rosterId, table.dayOfWeek),
 }));
 
-/** One staff member's place in a cell's weekly rotation; position 0 holds the starting week. */
+/** One staff member on duty in a cell; position keeps the order they were listed in. */
 export const dutyRosterTurns = pgTable('duty_roster_turns', {
   id: idField(10),
   rosterId: text('roster_id').notNull().references(() => dutyRosters.id, { onDelete: 'cascade' }),

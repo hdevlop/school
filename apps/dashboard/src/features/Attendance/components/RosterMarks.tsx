@@ -1,13 +1,13 @@
 'use client';
 
-import { Check, Clock, X } from 'lucide-react';
+import { Check, Clock, FileCheck2, X } from 'lucide-react';
 import { NButton, cn, inputBorderClasses, surfaceBorderClasses } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { RosterStatus, RosterMark } from '../hooks/useAttendanceRoster';
+import { STUDENT_ROSTER_STATUSES } from '../config/rosterMarks';
 
 const IDLE = 'bg-transparent text-muted-foreground hover:bg-muted';
 
-export const ROSTER_STATUSES: RosterStatus[] = ['present', 'absent', 'late'];
 
 export const ROSTER_STATUS_META: Record<RosterStatus, { labelKey: string; icon: any; idle: string; active: string }> = {
   present: {
@@ -21,6 +21,12 @@ export const ROSTER_STATUS_META: Record<RosterStatus, { labelKey: string; icon: 
     icon: X,
     idle: IDLE + ' hover:text-red-600 dark:hover:text-red-400',
     active: 'bg-red-600 text-white hover:bg-red-700 hover:text-white dark:bg-red-600 dark:text-white dark:hover:bg-red-700',
+  },
+  excused: {
+    labelKey: 'attendance.status.excused',
+    icon: FileCheck2,
+    idle: IDLE + ' hover:text-sky-600 dark:hover:text-sky-400',
+    active: 'bg-sky-600 text-white hover:bg-sky-700 hover:text-white dark:bg-sky-600 dark:text-white dark:hover:bg-sky-700',
   },
   late: {
     labelKey: 'attendance.status.late',
@@ -39,6 +45,8 @@ interface RosterMarksProps {
   showHint?: boolean;
   /** A card's smaller marks, leaving a narrow phone room for the name. */
   compact?: boolean;
+  /** The marks offered; a pupil's three by default, the staff register adds a justified absence. */
+  statuses?: readonly RosterStatus[];
 }
 
 /**
@@ -48,13 +56,13 @@ interface RosterMarksProps {
  * with the same control — same labels, same pressed state, same handler — and
  * neither can drift from the other.
  */
-export default function RosterMarks({ current, onSelect, className, disabled = false, showHint = true, compact = false }: RosterMarksProps) {
+export default function RosterMarks({ current, onSelect, className, disabled = false, showHint = true, compact = false, statuses = STUDENT_ROSTER_STATUSES }: RosterMarksProps) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-1">
     {showHint && current === 'unmarked' && <span className="text-xs text-muted-foreground">{t('attendance.roster.unmarked')}</span>}
     <div role="group" aria-label={t('common.status')} data-bordered="true" className={cn('inline-flex w-fit shrink-0 gap-0 overflow-hidden rounded-lg bg-background', inputBorderClasses(), className)}>
-      {ROSTER_STATUSES.map((status) => {
+      {statuses.map((status) => {
         const meta = ROSTER_STATUS_META[status];
         const Icon = meta.icon;
         const active = current === status;

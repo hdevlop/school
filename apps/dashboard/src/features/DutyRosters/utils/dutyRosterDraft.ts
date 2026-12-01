@@ -11,7 +11,6 @@ export function toDraft(roster: DutyRoster): DutyRosterDraft {
   return {
     name: roster.name,
     groups: roster.groups.map((group) => ({ ...group })),
-    rotationStartsOn: roster.rotationStartSet ? roster.rotationStartsOn : null,
     days: roster.days.map((day) => ({
       dayOfWeek: day.dayOfWeek,
       entryStart: day.entryStart,
@@ -46,7 +45,7 @@ export function withHours(draft: DutyRosterDraft, dayOfWeek: RoutineDay, hours: 
 }
 
 /**
- * Name, columns, start week and days. A kept day keeps its hours and staff; a
+ * Name, columns and days. A kept day keeps its hours and staff; a
  * new day takes the hours of the first kept one, or `defaultHours`. A removed
  * column takes its cells with it.
  */
@@ -63,7 +62,6 @@ export function withSettings(draft: DutyRosterDraft, settings: DutyRosterSetting
   return {
     name: settings.name,
     groups: settings.groups,
-    rotationStartsOn: settings.rotationStartsOn,
     days: [...kept, ...added].sort(byWeek).map((day) => ({
       ...day,
       turns: day.turns.filter((cell) => groupIds.has(cell.groupId)),
@@ -71,7 +69,7 @@ export function withSettings(draft: DutyRosterDraft, settings: DutyRosterSetting
   };
 }
 
-export const EMPTY_DRAFT: DutyRosterDraft = { name: '', groups: [], rotationStartsOn: null, days: [] };
+export const EMPTY_DRAFT: DutyRosterDraft = { name: '', groups: [], days: [] };
 
 /** Arrival watch for the half hour before the school day, departure for the half hour after it. */
 export function hoursAroundSchoolDay(start?: string | null, end?: string | null): DutyRosterHours {
@@ -103,8 +101,8 @@ export function newGroupId(taken: readonly string[]): string {
 export const chosenStaff = (id: string | undefined): id is string => Boolean(id) && id !== NO_STAFF;
 
 /**
- * How many week selects a cell shows: up to the last filled one and one more,
- * so a cell grows one turn at a time and an emptied week never hides a later one.
+ * How many staff selects a cell shows: up to the last filled one and one more,
+ * so a cell grows one person at a time and an emptied select never hides a later one.
  */
 export function visibleTurns(turns: readonly (string | undefined)[]) {
   let last = -1;
@@ -112,7 +110,7 @@ export function visibleTurns(turns: readonly (string | undefined)[]) {
   return Math.min(last + 2, MAX_DUTY_TURN_STAFF);
 }
 
-/** Takes one week out of a cell: the weeks after it move up, and the last week is left free. */
+/** Takes one person out of a cell: the ones after them move up, and the last select is left free. */
 export function withoutTurn(turns: readonly string[], index: number) {
   if (index < 0 || index >= turns.length) return [...turns];
   return [...turns.slice(0, index), ...turns.slice(index + 1), NO_STAFF];

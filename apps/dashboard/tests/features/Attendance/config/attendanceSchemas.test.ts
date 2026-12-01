@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { schoolI18n } from '@sms/contracts/locales';
-import { ATTENDANCE_STATUS_VALUES } from '@sms/contracts';
+import { STUDENT_ATTENDANCE_STATUS_VALUES } from '@sms/contracts';
 
 import { createAttendanceSchema } from '@/features/Attendance/config/attendanceSchemas';
 
@@ -22,7 +22,7 @@ describe('attendanceSchema', () => {
   });
 
   it('accepts every status the register can record', () => {
-    for (const status of ATTENDANCE_STATUS_VALUES) {
+    for (const status of STUDENT_ATTENDANCE_STATUS_VALUES) {
       expect(attendanceSchema.safeParse({ ...valid, status }).success).toBe(true);
     }
     expect(attendanceSchema.safeParse({ ...valid, status: 'excused' }).success).toBe(false);

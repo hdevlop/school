@@ -121,7 +121,8 @@
       "reset": "Restablecer acceso",
       "admin": "Administración del sistema",
       "*": "Acceso completo",
-      "manage": "Gestionar"
+      "manage": "Gestionar",
+      "note": "Anotar"
     },
     "resources": {
       "attendance": "Asistencia de alumnos",
@@ -1968,7 +1969,7 @@
       "unknownGroup": "Una casilla nombra una columna que el cuadro no tiene",
       "duplicateStaff": "La misma persona aparece dos veces en una casilla",
       "staffNotFound": "Un miembro del personal del cuadro ya no existe",
-      "tooManyStaff": "Una casilla admite como máximo cuatro personas por turnos",
+      "tooManyStaff": "Una casilla admite como máximo cuatro personas",
       "nameRequired": "Ponga nombre al cuadro",
       "nameTooLong": "El nombre del cuadro es demasiado largo",
       "groupLabelRequired": "Ponga nombre a cada columna",
@@ -1980,22 +1981,17 @@
       "title": "Guardias",
       "subtitle": "Vigilancia de entradas y salidas · {{year}}",
       "link": "Guardias",
-      "thisWeek": "esta semana",
-      "turnsLabel": "Por turnos semanales",
-      "rotationNote": "Los nombres separados por «/» se turnan cada semana; el primero empieza la semana del {{date}}.",
       "fields": {
         "name": "Nombre del cuadro",
         "groups": "Columnas",
         "groupNumber": "Columna {{number}}",
         "days": "Días",
         "day": "Día",
-        "rotationStartsOn": "Los turnos empiezan la semana del",
         "entry": "Entrada",
         "exit": "Salida",
         "from": "De",
         "to": "A",
         "everyDay": "Usar este horario para todos los días del cuadro",
-        "week": "Semana {{number}}",
         "staff": "Miembro del personal"
       },
       "placeholders": {
@@ -2006,9 +2002,8 @@
       },
       "hints": {
         "groups": "Una columna por grupo de niveles que comparte una puerta, p. ej. CP-CE1, CE2-CM1.",
-        "rotation": "Cuando varias personas comparten una casilla, la primera está de guardia esta semana, la siguiente la semana próxima, y así sucesivamente. Déjelo vacío para empezar el primer día lectivo del año.",
         "hours": "Deje ambas horas vacías si no hay guardia.",
-        "turns": "Añada una segunda persona para turnarse cada semana. Deje la semana siguiente en «Nadie» si la misma persona hace la guardia todas las semanas."
+        "turns": "Añade hasta cuatro personas que vigilan esta puerta juntas."
       },
       "actions": {
         "addGroup": "Añadir columna",
@@ -2030,7 +2025,7 @@
         "editHours": "Horario del {{day}}",
         "editCell": "{{day}} · {{group}}",
         "deleteTitle": "¿Eliminar este cuadro?",
-        "deleteDescription": "Se eliminarán «{{name}}» y todos sus días y turnos."
+        "deleteDescription": "Se eliminarán «{{name}}» y todos sus días y guardias."
       },
       "messages": {
         "created": "Cuadro creado",
@@ -2058,7 +2053,7 @@
         "groupMax": "Ocho columnas como máximo",
         "groupLabelsDiffer": "Dé un nombre distinto a cada columna",
         "endAfterStart": "El fin debe ser posterior al inicio",
-        "staffDiffer": "Elija una persona distinta para cada semana"
+        "staffDiffer": "Elige a cada persona una sola vez"
       }
     }
   },
@@ -2199,7 +2194,8 @@
       "deleted": "Registro de asistencia eliminado",
       "allDeleted": "Todos los registros de asistencia eliminados",
       "seeded": "Datos de demostración de asistencia creados",
-      "created": "Asistencia registrada correctamente"
+      "created": "Asistencia registrada correctamente",
+      "notesSaved": "Nota guardada."
     },
     "errors": {
       "selectTeacherSubject": "Selecciona un profesor y una asignatura antes de guardar la asistencia.",
@@ -2223,7 +2219,9 @@
       "duplicateStaffInRoster": "Cada miembro del personal solo puede aparecer una vez en la lista",
       "mixedRosterDates": "Todos los registros de asistencia del personal deben tener la misma fecha",
       "staffNotEligible": "El miembro del personal {{staffId}} no está sujeto a asistencia el {{date}}",
-      "teacherAndSubjectRequired": "Se requieren el docente y la asignatura"
+      "teacherAndSubjectRequired": "Se requieren el docente y la asignatura",
+      "excusedStaffOnly": "Una ausencia justificada solo se registra para el personal.",
+      "staffMarkNotFound": "Este registro de asistencia del personal ya no existe en el año seleccionado."
     },
     "filters": {
       "searchByStudent": "Buscar por nombre del estudiante...",
@@ -2234,7 +2232,8 @@
     "status": {
       "present": "Presente",
       "absent": "Ausente",
-      "late": "Tarde"
+      "late": "Tarde",
+      "excused": "Ausencia justificada"
     },
     "roster": {
       "arrivalTime": "Hora de llegada",
@@ -2301,7 +2300,12 @@
       "leftAt": "salió a las",
       "expectedArrival": "antes de {{time}}",
       "expectedDeparture": "prevista {{time}}",
-      "leftEarly": "Salió antes de {{time}}"
+      "leftEarly": "Salió antes de {{time}}",
+      "excused": "Ausencia justificada",
+      "notesOnly": "Nota de justificación",
+      "notesOnlyHint": "Solo cambia la nota; el estado y las horas se mantienen como se registraron.",
+      "noMarkForNotes": "Aún sin asistencia registrada",
+      "saveNotes": "Guardar nota"
     }
   },
   "fees": {
@@ -7429,7 +7433,8 @@
     "departureTimeInvalid": "Introduzca una hora de salida válida (HH:MM).",
     "cycleArrivalsRepeated": "Cada ciclo aparece una sola vez.",
     "allowanceMinutesInvalid": "Introduce entre 1 y 240 minutos.",
-    "cycleHoursOrder": "Indica las dos horas, la salida después de la llegada."
+    "cycleHoursOrder": "Indica las dos horas, la salida después de la llegada.",
+    "excusedStaffOnly": "Una ausencia justificada solo se registra para el personal."
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",

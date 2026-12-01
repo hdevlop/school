@@ -15,6 +15,7 @@ export function useRosterPrint() {
         present: t('attendance.roster.present'),
         absent: t('attendance.roster.absent'),
         late: t('attendance.roster.late'),
+        excused: t('attendance.roster.excused'),
         unmarked: t('attendance.roster.unmarked'),
       },
     }));

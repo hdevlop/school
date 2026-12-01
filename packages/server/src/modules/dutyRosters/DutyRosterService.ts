@@ -1,6 +1,5 @@
-import { dutyTurnIndex, ROUTINE_DAYS, type RoutineDay } from '@sms/contracts/routines';
+import { ROUTINE_DAYS, type RoutineDay } from '@sms/contracts/routines';
 import { Service, Transaction } from '../../najm';
-import { getBusinessDateOnly } from '../../shared/businessDate';
 import { DutyRosterRepository, type DutyRosterDayRow, type DutyRosterTurnRow } from './DutyRosterRepository';
 import { DutyRosterValidator } from './DutyRosterValidator';
 import type { SaveDutyRosterDto } from './DutyRosterDto';
@@ -9,10 +8,8 @@ import type { DutyRosterGroup } from './dutyRosterSchema';
 export type DutyRosterStaff = { id: string; name: string };
 export type DutyRosterCell = {
   groupId: string;
-  /** In turn order: the first holds the starting week. */
+  /** Everyone on duty in the cell, together, in the order they were listed. */
   staff: DutyRosterStaff[];
-  /** Whose week the school's today falls in, when the cell has anyone. */
-  onDutyThisWeek: DutyRosterStaff | null;
 };
 export type DutyRosterDayView = {
   dayOfWeek: RoutineDay;
@@ -27,27 +24,19 @@ export type DutyRosterView = {
   name: string;
   sortOrder: number;
   groups: DutyRosterGroup[];
-  /** The week the first staff member of each cell holds. */
-  rotationStartsOn: string;
-  /** False when the roster follows the year's first teaching day. */
-  rotationStartSet: boolean;
   days: DutyRosterDayView[];
 };
 
 // A time column reads back with seconds; the roster speaks in HH:mm.
 const clock = (value: string | null) => value ? value.slice(0, 5) : null;
 
-type RosterRow = { id: string; name: string; sortOrder: number; groups: DutyRosterGroup[]; rotationStartsOn: string | null };
+type RosterRow = { id: string; name: string; sortOrder: number; groups: DutyRosterGroup[] };
 type DayRow = { rosterId: string; dayOfWeek: RoutineDay; entryStart: string | null; entryEnd: string | null; exitStart: string | null; exitEnd: string | null };
 type TurnRow = { rosterId: string; dayOfWeek: RoutineDay; groupId: string; position: number; staffId: string; staffName: string };
 
-/**
- * Stored rows as each roster reads: days in week order, cells in column order
- * with staff in turn order, and whose week `today` falls in.
- */
-export function shapeRosters(rosters: readonly RosterRow[], days: readonly DayRow[], turns: readonly TurnRow[], yearStart: string, today: string): DutyRosterView[] {
+/** Stored rows as each roster reads: days in week order, cells in column order, staff in listed order. */
+export function shapeRosters(rosters: readonly RosterRow[], days: readonly DayRow[], turns: readonly TurnRow[]): DutyRosterView[] {
   return rosters.map((roster) => {
-    const startsOn = roster.rotationStartsOn ?? yearStart;
     const rosterDays = days
       .filter((day) => day.rosterId === roster.id)
       .sort((a, b) => ROUTINE_DAYS.indexOf(a.dayOfWeek) - ROUTINE_DAYS.indexOf(b.dayOfWeek));
@@ -56,8 +45,6 @@ export function shapeRosters(rosters: readonly RosterRow[], days: readonly DayRo
       name: roster.name,
       sortOrder: roster.sortOrder,
       groups: roster.groups,
-      rotationStartsOn: startsOn,
-      rotationStartSet: Boolean(roster.rotationStartsOn),
       days: rosterDays.map((day) => ({
         dayOfWeek: day.dayOfWeek,
         entryStart: clock(day.entryStart),
@@ -70,8 +57,7 @@ export function shapeRosters(rosters: readonly RosterRow[], days: readonly DayRo
             .filter((turn) => turn.rosterId === roster.id && turn.dayOfWeek === day.dayOfWeek && turn.groupId === group.id)
             .sort((a, b) => a.position - b.position)
             .map((turn) => ({ id: turn.staffId, name: turn.staffName }));
-          if (!staff.length) return [];
-          return [{ groupId: group.id, staff, onDutyThisWeek: staff[dutyTurnIndex(startsOn, today, staff.length)] ?? null }];
+          return staff.length ? [{ groupId: group.id, staff }] : [];
         }),
       })),
     };
@@ -85,12 +71,12 @@ export class DutyRosterService {
     private validator: DutyRosterValidator,
   ) {}
 
-  /** Every roster of the selected year, each day in week order, with this week's turn in each cell. */
+  /** Every roster of the selected year, each day in week order. */
   async list(): Promise<DutyRosterView[]> {
     const rosters = await this.repository.list();
     const ids = rosters.map((roster) => roster.id);
     const [days, turns] = await Promise.all([this.repository.getDays(ids), this.repository.getTurns(ids)]);
-    return shapeRosters(rosters, days, turns, this.repository.yearStartsOn(), getBusinessDateOnly());
+    return shapeRosters(rosters, days, turns);
   }
 
   async getById(id: string) {
@@ -104,7 +90,6 @@ export class DutyRosterService {
     const roster = await this.repository.create({
       name: data.name,
       groups: data.groups,
-      rotationStartsOn: data.rotationStartsOn ?? null,
       sortOrder: data.sortOrder ?? await this.repository.nextSortOrder(),
     });
     await this.writeCells(roster.id, data);
@@ -118,7 +103,6 @@ export class DutyRosterService {
     await this.repository.update(id, {
       name: data.name,
       groups: data.groups,
-      rotationStartsOn: data.rotationStartsOn ?? null,
       ...(data.sortOrder === undefined ? {} : { sortOrder: data.sortOrder }),
     });
     await this.writeCells(id, data);

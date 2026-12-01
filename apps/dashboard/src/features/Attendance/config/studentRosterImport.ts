@@ -4,7 +4,8 @@ export const STUDENT_ROSTER_IMPORT_COLUMNS = ['studentCode', 'status'] as const;
 
 type ImportIssue = { reason: 'missingFields' | 'unknownStudent' | 'duplicateStudent' | 'invalidStatus'; row: number; code: string };
 type ImportResult = { ok: true; marks: Record<string, RosterStatus>; count: number } | { ok: false; issue: ImportIssue };
-type ImportLabels = { codeHeader: string; statusHeader: string; statuses: Record<RosterStatus, string> };
+// A pupil's import reads the three pupil marks; a justified absence is for staff only.
+type ImportLabels = { codeHeader: string; statusHeader: string; statuses: Record<'present' | 'absent' | 'late', string> };
 
 const text = (value: unknown) => typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? String(value).trim() : '';
 const normalized = (value: string) => value.normalize('NFKC').trim().toLowerCase();

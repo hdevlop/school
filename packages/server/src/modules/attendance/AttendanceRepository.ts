@@ -536,6 +536,19 @@ export class AttendanceRepository {
     return saved.length;
   }
 
+  /**
+   * A staff mark's note alone, as the supervisor records a justification:
+   * status, times and who wrote the mark stay as they are. Null when no staff
+   * mark of the selected year has this ID.
+   */
+  async setStaffNotes(id: string, notes: string | null) {
+    const [updated] = await this.db.update(attendance)
+      .set({ notes, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(and(eq(attendance.id, id), eq(attendance.type, 'staff'), inYear(this.year)))
+      .returning({ id: attendance.id, notes: attendance.notes });
+    return updated ?? null;
+  }
+
   /** Puts right a departure a misdated scan set (AttendanceDeviceService.repairClock). */
   async replaceStaffDeparture(markId: string, departureTime: string | null) {
     await this.db.update(attendance)

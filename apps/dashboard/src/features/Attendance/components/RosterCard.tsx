@@ -19,6 +19,8 @@ interface RosterCardProps {
   classNames?: { avatar?: any; name?: string; root?: string };
   actions?: ReactNode;
   children?: ReactNode;
+  /** The marks offered; the staff register adds a justified absence. */
+  statuses?: readonly RosterStatus[];
 }
 
 /**
@@ -38,6 +40,7 @@ export default function RosterCard({
   detail,
   avatarSrc,
   classNames,
+  statuses,
   actions,
   children,
 }: RosterCardProps) {
@@ -67,6 +70,7 @@ export default function RosterCard({
             disabled={readOnly}
             showHint={false}
             compact
+            statuses={statuses}
             onSelect={(status) => setStatus(data.id, status)}
           />
           {actions}

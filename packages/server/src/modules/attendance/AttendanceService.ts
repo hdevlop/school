@@ -222,11 +222,18 @@ export class AttendanceService {
     return saved;
   }
 
+  /** The supervisor's justification on a staff mark: only its note changes. */
+  async setStaffNotes(id: string, notes: string | null) {
+    const saved = await this.attendanceRepository.setStaffNotes(id, notes || null);
+    return this.attendanceValidator.ensureStaffMarkFound(saved);
+  }
+
   async update(id: string, data: UpdateAttendanceDto, user: { id: string; role?: string; teacherId?: string }) {
     const ATTENDANCE_UPDATE_KEYS = ['status', 'notes', 'arrivalTime', 'departureTime'];
     const attendanceData = pickProps(data, ATTENDANCE_UPDATE_KEYS);
 
     const record = await this.getById(id, user.role);
+    this.attendanceValidator.ensureStatusFitsType(record.type, data.status);
     const teacherId = await this.teacherIdForUser(user);
     await this.attendanceValidator.ensureTeacherCanUpdate(record, teacherId, user.role);
     await this.attendanceValidator.ensureAssignedSection(user, record.sectionId);

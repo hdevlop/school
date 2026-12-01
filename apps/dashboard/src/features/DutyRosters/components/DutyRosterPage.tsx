@@ -6,13 +6,13 @@ import { ArrowLeft, Clock3, Columns3, Plus, Printer, UserRound } from 'lucide-re
 import { toast } from 'sonner';
 import { NButton, NConfirmDialog, NEmptyState, NPageHeaderActions, NSheet, NSkeleton, NajmScroll } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { weekStartOf, type RoutineDay } from '@sms/contracts/routines';
+import type { RoutineDay } from '@sms/contracts/routines';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import { useSchoolPrintOptions } from '@/hooks/useSchoolPrintOptions';
-import { useSchoolFormat, useSchoolToday } from '@/hooks/useSchoolFormat';
+import { useSchoolToday } from '@/hooks/useSchoolFormat';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useActiveAcademicYear, usePublicSettings } from '@/features/Settings/hooks/useSettings';
 import { useViewingAcademicYear } from '@/features/AcademicYears/hooks/useViewingAcademicYear';
@@ -46,7 +46,6 @@ export default function DutyRosterPage() {
   const { publicSettings } = usePublicSettings();
   const printOptions = useSchoolPrintOptions();
   const today = useSchoolToday();
-  const { displayDateOnly } = useSchoolFormat();
   const { data: rosters = [], isPending, isError, refetch } = useDutyRosters(listedYear);
   const mutations = useDutyRosterMutations(listedYear);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -56,8 +55,6 @@ export default function DutyRosterPage() {
   const loading = isResolving || isAcademicYearLoading || (Boolean(listedYear) && isPending);
   const dayLabel = (day: RoutineDay) => routineDayLabel(day, t);
   const groupLabel = (roster: DutyRoster, groupId: string) => roster.groups.find((group) => group.id === groupId)?.label ?? '';
-  const rotationNote = (roster: DutyRoster) => t('dutyRosters.ui.rotationNote', { date: displayDateOnly(weekStartOf(roster.rotationStartsOn)) });
-  const rotates = (roster: DutyRoster) => roster.days.some((day) => day.turns.some((cell) => cell.staff.length > 1));
 
   // A new roster starts on weekdays, watching the half hour either side of the school day.
   const newDraft = useMemo<DutyRosterDraft>(() => {
@@ -99,7 +96,6 @@ export default function DutyRosterPage() {
       entryHeader: t('dutyRosters.ui.fields.entry'),
       exitHeader: t('dutyRosters.ui.fields.exit'),
       dayLabel,
-      note: (roster) => rotates(roster) ? rotationNote(roster) : null,
     });
     try { await printSchoolDocument(html); } catch { toast.error(t('dutyRosters.ui.messages.printFailed')); }
   };
@@ -239,7 +235,6 @@ export default function DutyRosterPage() {
                   onDeleteRoster={setDeleting}
                 />
                 {roster.days.length ? null : <p className="text-xs text-muted-foreground">{t('dutyRosters.ui.empty.noDays')}</p>}
-                {rotates(roster) ? <p className="text-xs text-muted-foreground">{rotationNote(roster)}</p> : null}
               </section>
             ))}
           </div>

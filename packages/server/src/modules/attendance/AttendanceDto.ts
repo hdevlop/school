@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { dateField, requiredId } from '../../shared/fields';
+import { STUDENT_ATTENDANCE_STATUS_VALUES } from '@sms/contracts';
 import { attendanceStatusEnum, attendanceTypeEnum } from '../../shared/enums';
+
+/** A pupil's mark: a justified absence is recorded for staff only. */
+const studentAttendanceStatusEnum = z.enum(STUDENT_ATTENDANCE_STATUS_VALUES);
 
 const mcpRequiredId = z.string().min(1, 'ID is required');
 const notesField = z.string().max(500, 'Notes too long').optional();
@@ -24,6 +28,9 @@ const createAttendanceInputSchema = z.object({
 export const createAttendanceInputDto = createAttendanceInputSchema;
 
 export const createAttendanceDto = createAttendanceInputSchema.superRefine((data, ctx) => {
+  if (data.type !== 'staff' && data.status === 'excused') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['status'], message: 'validationMessages.excusedStaffOnly' });
+  }
   if (data.type === 'staff') {
     if (!data.staffId) {
       ctx.addIssue({
@@ -67,7 +74,7 @@ export const updateAttendanceDto = z.object({
 export const updateAttendanceStatusDto = z.object({
   studentId: z.string().min(1, 'Student ID is required'),
   sectionId: z.string().min(1, 'Section ID is required'),
-  status: attendanceStatusEnum,
+  status: studentAttendanceStatusEnum,
   note: z.string().max(500, 'Note too long').optional(),
   date: dateField.optional(),
 });
@@ -79,6 +86,11 @@ export const staffAttendanceRosterItemDto = z.object({
   notes: notesField.nullable(),
   arrivalTime: arrivalTimeField,
   departureTime: departureTimeField,
+});
+
+/** A staff mark's note alone: the supervisor records a justification, nothing else. */
+export const staffAttendanceNotesDto = z.object({
+  notes: z.string().trim().max(500, 'validationMessages.notesTooLong').nullable(),
 });
 
 export const upsertStaffAttendanceRosterDto = z.object({
@@ -141,6 +153,7 @@ export type StaffAttendanceDto = {
 export type CreateAttendanceDto = StudentAttendanceDto | StaffAttendanceDto;
 export type UpdateAttendanceDto = z.infer<typeof updateAttendanceDto>;
 export type UpdateAttendanceStatusDto = z.infer<typeof updateAttendanceStatusDto>;
+export type StaffAttendanceNotesDto = z.infer<typeof staffAttendanceNotesDto>;
 export type StaffAttendanceRosterItemDto = z.infer<typeof staffAttendanceRosterItemDto>;
 export type UpsertStaffAttendanceRosterDto = z.infer<typeof upsertStaffAttendanceRosterDto>;
 export type SeedAttendanceDto = z.input<typeof seedAttendanceDto>;

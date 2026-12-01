@@ -63,7 +63,7 @@ describe('a gate-duty roster save', () => {
 });
 
 describe('a roster as it reads', () => {
-  const rosters = [{ id: 'r1', name: 'Primaire', sortOrder: 0, groups, rotationStartsOn: null }];
+  const rosters = [{ id: 'r1', name: 'Primaire', sortOrder: 0, groups }];
   const days = [
     { rosterId: 'r1', dayOfWeek: 'friday' as const, entryStart: '08:00:00', entryEnd: '08:30:00', exitStart: '12:30:00', exitEnd: '13:00:00' },
     { rosterId: 'r1', dayOfWeek: 'thursday' as const, entryStart: '08:00:00', entryEnd: '08:30:00', exitStart: null, exitEnd: null },
@@ -74,21 +74,21 @@ describe('a roster as it reads', () => {
     { rosterId: 'r1', dayOfWeek: 'thursday' as const, groupId: 'gone', position: 0, staffId: 's3', staffName: 'AIDA' },
   ];
 
-  it('lists days in week order with HH:mm times and staff in turn order', () => {
-    const [roster] = shapeRosters(rosters, days, turns, '2026-09-07', '2026-09-10');
+  it('lists days in week order with HH:mm times and staff in listed order', () => {
+    const [roster] = shapeRosters(rosters, days, turns);
     expect(roster.days.map((item) => item.dayOfWeek)).toEqual(['thursday', 'friday']);
     expect(roster.days[1]).toMatchObject({ entryStart: '08:00', exitStart: '12:30', exitEnd: '13:00' });
     expect(roster.days[0].turns).toHaveLength(1);
     expect(roster.days[0].turns[0].staff.map((member) => member.name)).toEqual(['IMANE', 'FARAH']);
   });
 
-  it('puts the first person on the starting week and the second on the next, from the year start by default', () => {
-    const week = (today: string) => shapeRosters(rosters, days, turns, '2026-09-07', today)[0].days[0].turns[0].onDutyThisWeek?.name;
-    expect(week('2026-09-10')).toBe('IMANE');
-    expect(week('2026-09-17')).toBe('FARAH');
-    expect(week('2026-09-24')).toBe('IMANE');
-    const [own] = shapeRosters([{ ...rosters[0], rotationStartsOn: '2026-09-14' }], days, turns, '2026-09-07', '2026-09-17');
-    expect(own.rotationStartSet).toBe(true);
-    expect(own.days[0].turns[0].onDutyThisWeek?.name).toBe('IMANE');
+  it('keeps everyone a cell names, all on duty together, and drops the rotation fields', () => {
+    const [roster] = shapeRosters(rosters, days, turns);
+    expect(roster.days[0].turns[0]).toEqual({ groupId: 'g1', staff: [{ id: 's1', name: 'IMANE' }, { id: 's2', name: 'FARAH' }] });
+    expect(roster).not.toHaveProperty('rotationStartsOn');
+  });
+
+  it('refuses a rotation start week, which rosters no longer have', () => {
+    expect(saveDutyRosterDto.safeParse({ name: 'Primaire', groups, days: [], rotationStartsOn: '2026-09-14' }).success).toBe(false);
   });
 });

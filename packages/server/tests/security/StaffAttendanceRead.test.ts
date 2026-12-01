@@ -9,12 +9,13 @@ import { AttendanceService } from '../../src/modules/attendance/AttendanceServic
 
 const records = [{ id: 'staff-mark', type: 'staff' }];
 const getStaffRecords = mock(async (_date?: string) => records);
+const setStaffNotes = mock(async (id: string, notes: string | null) => ({ id, notes }));
 let server: Server;
 
 beforeAll(async () => {
   server = new Server({ isolated: true, silent: true })
     .use(guards()).use(validation()).base('/api').load({ AttendanceController });
-  server.container.set(AttendanceService, { getStaffRecords } as unknown as AttendanceService);
+  server.container.set(AttendanceService, { getStaffRecords, setStaffNotes } as unknown as AttendanceService);
   for (const { methodName } of getRoutes(AttendanceController)) {
     for (const { guardClass } of getGuardMetadata(AttendanceController, methodName)) {
       server.container.set(guardClass);
@@ -40,11 +41,49 @@ beforeAll(async () => {
 
 afterAll(async () => { await server?.stop(); });
 
-function request(path: string, permissions?: string[], role = 'accounting') {
+function request(path: string, permissions?: string[], role = 'accounting', init: { method?: string; body?: unknown } = {}) {
+  const headers: Record<string, string> = permissions ? { 'x-test-user': JSON.stringify({ id: 'reader', role, permissions }) } : {};
+  if (init.body !== undefined) headers['content-type'] = 'application/json';
   return server.fetch(new Request(`http://school.local/api/attendance${path}`, {
-    headers: permissions ? { 'x-test-user': JSON.stringify({ id: 'reader', role, permissions }) } : {},
+    method: init.method ?? 'GET',
+    headers,
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
   }));
 }
+
+describe("the supervisor's justification note on a staff mark", () => {
+  const note = (permissions: string[] | undefined, role: string, body: unknown = { notes: 'Certificat médical' }) =>
+    request('/staff/mark-1/notes', permissions, role, { method: 'PUT', body });
+
+  it('saves the note alone for the supervisor with the note permission', async () => {
+    setStaffNotes.mockClear();
+    const response = await note(['read:staff-attendance', 'note:staff-attendance'], 'supervisor');
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(setStaffNotes).toHaveBeenCalledWith('mark-1', 'Certificat médical');
+  });
+
+  it('refuses the supervisor without it, scoped roles, and anonymous users', async () => {
+    setStaffNotes.mockClear();
+    for (const [permissions, role] of [
+      [['read:staff-attendance'], 'supervisor'],
+      [['update:staff-attendance'], 'supervisor'],
+      [['note:staff-attendance'], 'teacher'],
+      [['note:staff-attendance'], 'monitor'],
+      [undefined, 'supervisor'],
+    ] as const) {
+      const response = await note(permissions ? [...permissions] : undefined, role);
+      expect([401, 403]).toContain(response.status);
+    }
+    expect(setStaffNotes).not.toHaveBeenCalled();
+  });
+
+  it('rejects a note longer than 500 characters', async () => {
+    setStaffNotes.mockClear();
+    const response = await note(['note:staff-attendance'], 'supervisor', { notes: 'x'.repeat(501) });
+    expect(response.status).toBe(400);
+    expect(setStaffNotes).not.toHaveBeenCalled();
+  });
+});
 
 describe('staff attendance read access', () => {
   it('loads a day with only staff View permission, ignoring a forged student type', async () => {

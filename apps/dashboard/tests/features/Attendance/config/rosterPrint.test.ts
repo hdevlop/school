@@ -17,7 +17,7 @@ const options: RosterDocumentOptions = {
   details: [{ label: 'Class', value: '3AC' }],
   columns: ['Code', 'Name'],
   statusHeader: 'Status',
-  statusLabels: { present: 'Present', absent: 'Absent', late: 'Late', unmarked: 'Not recorded' },
+  statusLabels: { present: 'Present', absent: 'Absent', late: 'Late', excused: 'Excused', unmarked: 'Not recorded' },
   totalLabel: 'Total',
   signature: 'Signature',
   assetOrigin: 'https://school.test',

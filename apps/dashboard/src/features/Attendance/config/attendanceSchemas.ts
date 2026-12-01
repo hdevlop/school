@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ATTENDANCE_STATUS_VALUES } from '@sms/contracts';
+import { STUDENT_ATTENDANCE_STATUS_VALUES } from '@sms/contracts';
 
 type T = (key: string) => string;
 
@@ -24,7 +24,8 @@ export const createAttendanceSchema = (t: T) => {
     subjectId: requiredId,
     sectionId: requiredId,
     date: dateField,
-    status: z.enum(ATTENDANCE_STATUS_VALUES).default('present'),
+    // A pupil's record: a justified absence is for staff only.
+    status: z.enum(STUDENT_ATTENDANCE_STATUS_VALUES).default('present'),
     notes: z.string().max(500, t('validationMessages.notesTooLong')).optional(),
   });
 };

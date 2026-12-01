@@ -29,34 +29,18 @@ interface Props {
   onDeleteRoster: (roster: DutyRoster) => void;
 }
 
+// Everyone a cell names is on duty there together, so each is shown alike.
 function StaffCell({ cell }: { cell?: DutyRosterCell }) {
-  const { t } = useTranslation();
   if (!cell?.staff.length) return <span className="text-slate-400 dark:text-muted-foreground">—</span>;
-  if (cell.staff.length === 1) {
-    return (
-      <span className="flex items-center gap-2 text-base font-bold">
-        <UserRound className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
-        {cell.staff[0].name}
-      </span>
-    );
-  }
   return (
-    <ol className="flex flex-col items-center gap-1 text-base" aria-label={t('dutyRosters.ui.turnsLabel')}>
-      {cell.staff.map((member) => {
-        const current = cell.onDutyThisWeek?.id === member.id;
-        return (
-          <li key={member.id} className={cn('flex flex-wrap items-center justify-center gap-1.5', current ? 'font-bold' : 'opacity-60')}>
-            <UserRound className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
-            <span>{member.name}</span>
-            {current ? (
-              <span className="rounded-full border border-dashed border-current px-2 py-px text-[11px] font-semibold uppercase tracking-wide">
-                {t('dutyRosters.ui.thisWeek')}
-              </span>
-            ) : null}
-          </li>
-        );
-      })}
-    </ol>
+    <ul className="flex flex-col items-center gap-1 text-base font-bold">
+      {cell.staff.map((member) => (
+        <li key={member.id} className="flex items-center gap-2">
+          <UserRound className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+          <span>{member.name}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

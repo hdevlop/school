@@ -9,15 +9,14 @@ import {
 
 type Translate = (key: string, params?: Record<string, unknown> | null) => string;
 
-/** A select item cannot carry an empty value, so an empty week has its own. */
+/** A select item cannot carry an empty value, so "nobody" has its own. */
 export const NO_STAFF = 'none';
 
-/** Name, columns, start week and days of a roster. */
+/** Name, columns and days of a roster. */
 export const dutyRosterSettingsSchema = (t: Translate) => z.object({
   name: z.string().trim()
     .min(1, t('dutyRosters.ui.validation.nameRequired'))
     .max(MAX_DUTY_ROSTER_NAME_LENGTH, t('dutyRosters.ui.validation.nameMax')),
-  rotationStartsOn: z.string(),
   days: z.array(z.enum(ROUTINE_DAYS)).min(1, t('dutyRosters.ui.validation.dayRequired')),
   groups: z.array(z.object({
     id: z.string(),
@@ -52,7 +51,7 @@ export const dutyRosterHoursSchema = (t: Translate) => z.object({
   }
 });
 
-/** A cell's staff for each week of the rotation; the same person twice would hold two weeks. */
+/** The staff on duty together in a cell; the same person twice would be counted twice. */
 export const dutyRosterCellSchema = (t: Translate) => z.object({
   turns: z.array(z.string()).max(MAX_DUTY_TURN_STAFF)
     .refine((turns) => {

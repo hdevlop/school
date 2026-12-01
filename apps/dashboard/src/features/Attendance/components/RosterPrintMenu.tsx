@@ -12,7 +12,7 @@ const CHOICE_ICONS = { absent: XCircle, late: Clock3, absentAndLate: ListFilter 
 const CHOICE_TONES = { absent: 'text-red-600 dark:text-red-400', late: 'text-amber-600 dark:text-amber-400', absentAndLate: 'text-muted-foreground' };
 
 export default function RosterPrintMenu({ counts, onPrint, disabled = false }: {
-  counts: Record<RosterMark, number>;
+  counts: Omit<Record<RosterMark, number>, 'excused'> & { excused?: number };
   onPrint: (choice: RosterPrintChoice) => void;
   disabled?: boolean;
 }) {
@@ -22,11 +22,11 @@ export default function RosterPrintMenu({ counts, onPrint, disabled = false }: {
   const isPhone = useMediaQuery('(max-width: 767px)');
   const [expanded, setExpanded] = useState(false);
   const choicesId = useId();
-  const total = counts.absent + counts.late;
+  const total = counts.absent + (counts.excused ?? 0) + counts.late;
   const empty = <p className="px-3 py-3 text-sm leading-relaxed text-muted-foreground">{t('attendance.roster.nothingToPrint')}</p>;
   const choices = ROSTER_PRINT_CHOICES.map((choice) => ({
     choice,
-    count: choice.marks.reduce((sum, mark) => sum + counts[mark], 0),
+    count: choice.marks.reduce((sum, mark) => sum + (counts[mark] ?? 0), 0),
   }));
   const choiceContent = (choice: RosterPrintChoice, count: number) => {
     const Icon = CHOICE_ICONS[choice.key];

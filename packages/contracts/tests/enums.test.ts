@@ -43,7 +43,7 @@ const PERSISTED_ENUMS: Partial<Record<EnumKey, readonly string[]>> = {
   assessmentStatus: ['scheduled', 'active', 'completed', 'cancelled'],
   assessmentType: ['quiz', 'assignment', 'project', 'participation', 'test', 'presentation'],
   assignmentStatus: ['active', 'completed', 'cancelled'],
-  attendanceStatus: ['present', 'absent', 'late'],
+  attendanceStatus: ['present', 'absent', 'late', 'excused'],
   attendanceType: ['student', 'staff'],
   attendanceSource: ['manual', 'device', 'auto'],
   busStatus: ['active', 'inactive', 'maintenance', 'retired'],

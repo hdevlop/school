@@ -92,7 +92,7 @@ export function buildSchoolPrintDocument(options: SchoolPrintDocumentOptions, bo
   return `<!doctype html><html lang="${e(options.language)}" dir="${dir}"><head><meta charset="utf-8"><title>${e(options.title)}</title><style>
     ${schoolPrintAccentCss(options.accent)}
     ${SCHOOL_PRINT_LETTERHEAD_CSS}
-    .mark-present{background:#ecfdf5;color:#047857}.mark-absent{background:#fef2f2;color:#b91c1c}.mark-late{background:#fffbeb;color:#b45309}.mark-unmarked{background:#f3f4f6;color:#4b5563}
+    .mark-present{background:#ecfdf5;color:#047857}.mark-absent{background:#fef2f2;color:#b91c1c}.mark-late{background:#fffbeb;color:#b45309}.mark-excused{background:#f0f9ff;color:#0369a1}.mark-unmarked{background:#f3f4f6;color:#4b5563}
     table{width:100%;max-width:100%;border-collapse:collapse}
     th{background:var(--accent);color:var(--accent-foreground);font-size:8pt;font-weight:600;text-align:start;padding:1.6mm 2.2mm}
     th:first-child{border-start-start-radius:1.5mm}th:last-child{border-start-end-radius:1.5mm}

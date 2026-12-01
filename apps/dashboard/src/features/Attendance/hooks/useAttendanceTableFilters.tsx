@@ -124,6 +124,7 @@ export const useStaffRosterFilters = (date?: DateBinding, roles: any[] = []) => 
       options: [
         { value: 'present', label: t('attendance.roster.present') },
         { value: 'absent', label: t('attendance.roster.absent') },
+        { value: 'excused', label: t('attendance.roster.excused') },
         { value: 'late', label: t('attendance.roster.late') },
           { value: 'unmarked', label: t('attendance.roster.unmarked') },
       ],

@@ -71,8 +71,6 @@ export interface DutyRosterDocumentOptions {
   entryHeader: string;
   exitHeader: string;
   dayLabel: (day: RoutineDay) => string;
-  /** Printed under a roster's table, e.g. how "A / B" take turns there; null for none. */
-  note: (roster: DutyRoster) => string | null;
 }
 
 /**
@@ -90,10 +88,9 @@ export function buildDutyRosterDocument(rosters: readonly DutyRoster[], options:
   const page = (roster: DutyRoster) => {
     const { days, blocks, hoursOf } = dutySheet([roster]);
     // The rows fill what the landscape page leaves, as the timetable's do: 210mm less the margins,
-    // letterhead and two header rows is about 139mm; the note under the table takes 7mm, and 3mm is kept
-    // spare so a slightly taller letterhead never pushes the table onto a second page.
-    const note = options.note(roster);
-    const room = 136 - (note ? 7 : 0);
+    // letterhead and two header rows is about 139mm, less 3mm kept spare so a slightly taller
+    // letterhead never pushes the table onto a second page.
+    const room = 136;
     const rowHeight = Math.min(40, Math.floor(room / Math.max(days.length, 1)));
     const head = `<tr><th scope="col" rowspan="2" class="dayhead">${e(options.dayHeader)}</th>${blocks.map(({ columns }) =>
       `<th scope="colgroup" colspan="${columns.length}" class="cycle"><bdi>${e(roster.name)}</bdi></th>`).join('')}</tr>
@@ -112,7 +109,7 @@ export function buildDutyRosterDocument(rosters: readonly DutyRoster[], options:
       }).join('')}</tr>`;
     }).join('');
     return `<section class="roster-page">${schoolPrintLetterhead({ ...letterhead, title: options.title(roster) }, '')}
-  <div class="frame"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>${note ? `<p class="note">${e(note)}</p>` : ''}</section>`;
+  <div class="frame"><table><thead>${head}</thead><tbody>${body}</tbody></table></div></section>`;
   };
 
   return `<!doctype html><html lang="${e(letterhead.language)}" dir="${dir}"><head><meta charset="utf-8"><title>${e(options.title(rosters[0]))}</title><style>
@@ -139,7 +136,6 @@ export function buildDutyRosterDocument(rosters: readonly DutyRoster[], options:
     .names{font-size:11pt;font-weight:700;text-transform:uppercase;overflow-wrap:anywhere}
     .empty{background:#fafafa}.none{color:#94a3b8}
     .slash{font-weight:400}
-    .note{margin:2.5mm 0 0;font-size:8.5pt;color:#374151}
     @page{size:A4 landscape;margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   </style></head><body>
   ${rosters.map(page).join('')}

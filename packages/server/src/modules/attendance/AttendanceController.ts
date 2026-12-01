@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, User, Query, 
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { AttendanceService, attendanceReadEvidence } from './AttendanceService';
 import { Attendance, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './AttendanceGuards';
-import { isAdmin, CanSchoolWide, CanReadStaffAttendance } from '../../auth';
+import { isAdmin, CanSchoolWide, CanReadStaffAttendance, CanNoteStaffAttendance } from '../../auth';
 import {
   attendanceDateFilterDto,
   attendanceRangeDto,
@@ -24,6 +24,8 @@ import {
   updateAttendanceDto,
   updateAttendanceStatusDto,
   upsertStaffAttendanceRosterDto,
+  staffAttendanceNotesDto,
+  type StaffAttendanceNotesDto,
   type CreateAttendanceDto,
   type UpdateAttendanceDto,
   type UpdateAttendanceStatusDto,
@@ -165,6 +167,14 @@ export class AttendanceController {
   @ResMsg('attendance.success.marked')
   async mark(@Body() body: CreateAttendanceDto, @User() user: { id: string; role?: string; teacherId?: string; permissions?: string[] }) {
     return this.attendanceService.mark(body, user);
+  }
+
+  @Put('/staff/:id/notes')
+  @CanNoteStaffAttendance()
+  @Validate({ params: attendanceIdParam, body: staffAttendanceNotesDto })
+  @ResMsg('attendance.success.notesSaved')
+  async setStaffNotes(@Params('id') id: string, @Body() body: StaffAttendanceNotesDto) {
+    return this.attendanceService.setStaffNotes(id, body.notes);
   }
 
   @Post('/staff/bulk')

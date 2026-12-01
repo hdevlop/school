@@ -184,6 +184,16 @@ export class AttendanceValidator {
     return { staffIds, date };
   }
 
+  /** A justified absence is a staff mark; a pupil's mark never holds one. */
+  ensureStatusFitsType(type: string | null | undefined, status: string | undefined) {
+    if (status === 'excused' && type !== 'staff') Err(400, this.at('excusedStaffOnly'));
+  }
+
+  ensureStaffMarkFound<T>(row: T | null): T {
+    if (!row) Err(404, this.at('staffMarkNotFound'));
+    return row!;
+  }
+
   ensureStaffRosterSaved(savedCount: number, expectedCount: number) {
     if (savedCount !== expectedCount) Err(409, this.at('staffRecordOtherYear'));
   }
