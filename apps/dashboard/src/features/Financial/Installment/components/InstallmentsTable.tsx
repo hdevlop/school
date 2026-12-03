@@ -86,7 +86,9 @@ function InstallmentsTable({ fee, feeName = '', className = '', onPayInstallment
       showExportButton
       toolbarActionDisplay="settings"
       renderToolbar={() => <>
-        <h3 className="me-auto flex min-w-0 items-center gap-2 text-lg text-foreground">
+        {/* First in the header row: NTable puts its filter row, which grows
+            even when it shows nothing, before the toolbar slot. */}
+        <h3 className="order-first me-auto flex min-w-0 items-center gap-2 text-lg text-foreground">
           <span aria-hidden="true">📅</span>
           {t('fees.studentView.installments')}
         </h3>

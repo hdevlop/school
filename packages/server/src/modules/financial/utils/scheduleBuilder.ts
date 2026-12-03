@@ -1,5 +1,5 @@
 import { fromCents, toCents } from './money';
-import { getBusinessDate } from '../../../shared/businessDate';
+import { getOverdueCutoffDateOnly } from '../../../shared/businessDate';
 
 function formatLocalDate(d: Date): string {
   const y = d.getFullYear();
@@ -71,14 +71,15 @@ export function buildInstallments(params: InstallmentParams): Installment[] {
 
   const totalCents = toCents(netAmount);
   const baseCents = Math.floor(totalCents / count);
-  const today = getBusinessDate();
+  const cutoff = getOverdueCutoffDateOnly();
 
   return Array.from({ length: count }, (_, i) => {
     const dueDate = buildDueDate(start, i * interval);
 
     const isLast = i === count - 1;
     const amountCents = isLast ? totalCents - (baseCents * (count - 1)) : baseCents;
-    const isPast = dueDate < today;
+    // Overdue at once only when already past the grace days (OVERDUE_GRACE_DAYS).
+    const isPast = formatLocalDate(dueDate) < cutoff;
 
     return {
       feeId,

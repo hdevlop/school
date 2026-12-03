@@ -2362,8 +2362,9 @@
       "failed": "تعذر استيراد {{count}} من التلاميذ. صحح الأسطر المحددة ثم أعد المحاولة؛ لن تتكرر الأسطر الناجحة."
     },
     "print": {
-      "dueThroughMonth": "المستحق حتى نهاية الشهر",
-      "overdueCount": "عدد الأقساط المتأخرة"
+      "dueThroughMonth": "المستحق حتى اليوم",
+      "overdueCount": "عدد الأقساط المتأخرة",
+      "columns": "الأعمدة المطبوعة"
     },
     "stats": {
       "collectedInPeriod": "المحصّل خلال الفترة",
@@ -2456,7 +2457,7 @@
       "cancelled": "ملغى"
     },
     "filters": {
-      "paymentDates": "تواريخ الأداء",
+      "paymentDates": "مؤدى بين",
       "clearPaymentDates": "مسح تواريخ الأداء",
       "class": "القسم",
       "section": "الشعبة",
@@ -2611,6 +2612,8 @@
       "noFeesLabel": "لا توجد رسوم",
       "installments": "أقساط الرسوم",
       "discountNote": "توجد تخفيضات على هذه الرسوم",
+      "waived": "معفى",
+      "registrationWaived": "إعفاء تلقائي: تم أداء {{months}} أشهر أو أكثر من رسوم الدراسة",
       "discountAmount": "تم خصم {{amount}} من المبلغ الأصلي.",
       "installmentNumber": "القسط رقم {{number}}",
       "paymentInProgress": "دفعة قيد المعالجة",
@@ -2656,6 +2659,14 @@
       "date": "التاريخ",
       "added": "تمت إضافة الاستهلاك",
       "failed": "تعذرت إضافة الاستهلاك."
+    },
+    "months": {
+      "students": "الطلاب: {{count}}",
+      "totalOwed": "مجموع المستحق",
+      "clear": "مسح الأشهر",
+      "column": "الأشهر غير المؤداة",
+      "owedColumn": "المستحق (المحدد)",
+      "paid": "الكل مؤدى"
     }
   },
   "classGoals": {
@@ -8599,7 +8610,8 @@
       "hoursRetrieved": "تم جلب مواعيد الموظفين.",
       "cycleArrivalsSaved": "تم حفظ مواعيد الوصول؛ السجل محدّث.",
       "allowanceAdded": "تمت إضافة الترتيب؛ السجل محدّث.",
-      "allowanceRemoved": "تمت إزالة الترتيب؛ السجل محدّث."
+      "allowanceRemoved": "تمت إزالة الترتيب؛ السجل محدّث.",
+      "exemptSaved": "تم حفظ قائمة المعفيين."
     },
     "devices": {
       "title": "الأجهزة",
@@ -8681,7 +8693,10 @@
       "extra": "+{{minutes}} د",
       "remove": "إزالة",
       "removeConfirm": "إزالة؟",
-      "levelHours": "الوصول – المغادرة"
+      "levelHours": "الوصول – المغادرة",
+      "exemptTitle": "المعفون من البصمة",
+      "exemptHelp": "هؤلاء لا يبصمون: لا يظهرون في السجل ولا يُسجَّلون غائبين أبدًا.",
+      "exemptPlaceholder": "لا أحد معفى"
     }
   }
 }

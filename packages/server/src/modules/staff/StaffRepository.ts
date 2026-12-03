@@ -270,6 +270,8 @@ export class StaffRepository {
         lte(staff.hireDate, date),
         or(isNull(staff.endDate), gte(staff.endDate, date)),
         inArray(staff.status, ['active', 'onLeave']),
+        // Staff excluded from attendance are not on its register.
+        eq(staff.attendanceExempt, false),
       ))
       .orderBy(desc(staff.createdAt));
     const cycles = await this.teachingCyclesOn(rows.map((row) => row.id), date);
@@ -382,6 +384,7 @@ export class StaffRepository {
       hireDate: staff.hireDate,
       endDate: staff.endDate,
       compensationMode: staff.compensationMode,
+      attendanceExempt: staff.attendanceExempt,
       teacherId: teachers.id,
     })
       .from(staff)
@@ -391,7 +394,10 @@ export class StaffRepository {
 
   /** Every staff member holding a device PIN. */
   async getLinkedToDevice() {
-    return this.db.select({ id: staff.id, name: staff.name, role: staff.role, compensationMode: staff.compensationMode, deviceUserId: staff.deviceUserId })
+    return this.db.select({
+      id: staff.id, name: staff.name, role: staff.role, compensationMode: staff.compensationMode,
+      deviceUserId: staff.deviceUserId, attendanceExempt: staff.attendanceExempt,
+    })
       .from(staff)
       .where(isNotNull(staff.deviceUserId));
   }
@@ -422,6 +428,7 @@ export class StaffRepository {
       .from(staff)
       .where(and(
         inArray(staff.status, ['active', 'onLeave']),
+        eq(staff.attendanceExempt, false),
         lte(staff.hireDate, date),
         or(isNull(staff.endDate), gte(staff.endDate, date)),
       ));
@@ -434,6 +441,7 @@ export class StaffRepository {
       .leftJoin(teachers, eq(teachers.staffId, staff.id))
       .where(and(
         isNotNull(staff.deviceUserId),
+        eq(staff.attendanceExempt, false),
         eq(staff.status, 'active'),
         lte(staff.hireDate, date),
         or(isNull(staff.endDate), gte(staff.endDate, date)),

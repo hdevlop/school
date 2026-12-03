@@ -1,7 +1,8 @@
 import { feeInstallments, fees, paymentAllocations, payments, students } from '../../../database/schema';
 import { jsonAggSubquery } from '../../../shared';
 import { asc, eq, sql } from 'drizzle-orm';
-import { getBusinessDateOnly } from '../../../shared/businessDate';
+import { getBusinessDateOnly, getOverdueCutoffDateOnly } from '../../../shared/businessDate';
+import { installmentStatusToday } from '../installments/installmentStatusSql';
 
 export const getTotalFeesCount = () => {
    return sql`COUNT(${fees.id})::int`;
@@ -88,7 +89,8 @@ export const getTotalOverdueAmount = () => {
        FROM ${feeInstallments}
        INNER JOIN ${fees} f ON ${feeInstallments.feeId} = f.id
        WHERE f.student_id = ${students.id}
-       AND ${feeInstallments.status} = 'overdue'),
+       AND ${feeInstallments.status} NOT IN ('paid', 'cancelled')
+       AND ${feeInstallments.dueDate} < ${getOverdueCutoffDateOnly()}::date),
       0
     )::text
   `;
@@ -112,7 +114,7 @@ export const getTotalUnpaidAmount = () => {
 export const getInstallmentIsOverdue = () => {
    const today = getBusinessDateOnly();
    return sql<boolean>`(
-      ${feeInstallments.dueDate} < ${today}::date
+      ${feeInstallments.dueDate} < ${getOverdueCutoffDateOnly()}::date
       AND ${feeInstallments.status} NOT IN ('paid', 'cancelled')
       AND ${feeInstallments.amount}::numeric > COALESCE((
          SELECT SUM(${paymentAllocations.amount}::numeric)
@@ -149,6 +151,7 @@ export function getFeeBaseFields() {
       paidAmount: fees.paidAmount,
       discountAmount: fees.discountAmount,
       discountReason: fees.discountReason,
+      registrationWaiver: fees.registrationWaiver,
       status: fees.status,
       notes: fees.notes,
       createdAt: fees.createdAt,
@@ -223,7 +226,7 @@ export function getFeeRelations() {
             WHERE ${paymentAllocations.installmentId} = ${feeInstallments.id}
             AND ${payments.status} = 'completed'
          ), '[]'::json)`,
-         status: feeInstallments.status,
+         status: installmentStatusToday(),
       }, feeInstallments, eq(feeInstallments.feeId, fees.id), asc(feeInstallments.number)).as('installments'),
       payments: getPaymentsJson().as('payments'),
    };
@@ -264,7 +267,7 @@ export const getFeeStatus = () => {
       WHEN EXISTS (
         SELECT 1 FROM ${feeInstallments}
         WHERE ${feeInstallments.feeId} = ${fees.id}
-        AND ${feeInstallments.dueDate} < CURRENT_DATE
+        AND ${feeInstallments.dueDate} < ${getOverdueCutoffDateOnly()}::date
         AND ${feeInstallments.status} NOT IN ('paid', 'cancelled')
       ) THEN 'overdue'
 

@@ -1,11 +1,11 @@
 import { Repository } from '../../../najm';
-import { eq, and, or, sql, sum, inArray, ne } from 'drizzle-orm';
+import { eq, and, sql, sum, inArray, ne } from 'drizzle-orm';
 import { feeInstallments, paymentAllocations, payments, fees } from '../../../database/schema';
 import { DB } from '../../../database/db';
-import { formatDateOnly } from '../utils/dateOnly';
-import { getBusinessDate } from '../../../shared/businessDate';
+import { getOverdueCutoffDateOnly } from '../../../shared/businessDate';
 import { Year } from '../../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../../academicYears/AcademicYearValidator';
+import { installmentStatusToday } from './installmentStatusSql';
 
 @Repository()
 export class InstallmentRepository {
@@ -32,7 +32,7 @@ export class InstallmentRepository {
         dueDate: feeInstallments.dueDate,
         amount: feeInstallments.amount,
         paidAmount: feeInstallments.paidAmount,
-        status: feeInstallments.status,
+        status: installmentStatusToday(),
         createdAt: feeInstallments.createdAt,
         updatedAt: feeInstallments.updatedAt,
       })
@@ -124,18 +124,15 @@ export class InstallmentRepository {
   }
 
   async getOverdue() {
-    const today = formatDateOnly(getBusinessDate()) as string;
+    const cutoff = getOverdueCutoffDateOnly();
 
+    // Late from the due date plus the grace days, whatever status was stored.
     return await this.buildInstallmentQuery()
-      .where(
-        and(this.inSelectedYear(), or(
-          eq(feeInstallments.status, 'overdue'),
-          and(
-            inArray(feeInstallments.status, ['pending', 'partiallyPaid']),
-            sql`${feeInstallments.dueDate} < ${today}`
-          )
-        ))
-      )
+      .where(and(
+        this.inSelectedYear(),
+        inArray(feeInstallments.status, ['pending', 'partiallyPaid', 'overdue']),
+        sql`${feeInstallments.dueDate} < ${cutoff}`,
+      ))
       .orderBy(feeInstallments.dueDate);
   }
 
@@ -295,7 +292,7 @@ export class InstallmentRepository {
       .update(feeInstallments)
       .set({
         status: sql`CASE
-          WHEN ${feeInstallments.dueDate} < CURRENT_DATE THEN 'overdue'::"feeInstallmentStatus"
+          WHEN ${feeInstallments.dueDate} < ${getOverdueCutoffDateOnly()} THEN 'overdue'::"feeInstallmentStatus"
           ELSE 'pending'::"feeInstallmentStatus"
         END`,
       })

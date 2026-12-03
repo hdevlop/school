@@ -1974,8 +1974,9 @@
       "failed": "{{count}} student(s) could not be imported. Correct the reported rows and retry; successful rows will not be duplicated."
     },
     "print": {
-      "dueThroughMonth": "Due through this month",
-      "overdueCount": "Overdue count"
+      "dueThroughMonth": "Owed to date",
+      "overdueCount": "Overdue count",
+      "columns": "Columns to print"
     },
     "stats": {
       "collectedInPeriod": "Collected in period",
@@ -2264,7 +2265,7 @@
       "feeTypes": "Fee Types"
     },
     "filters": {
-      "paymentDates": "Payment dates",
+      "paymentDates": "Paid between",
       "clearPaymentDates": "Clear payment dates",
       "searchByStudent": "Search by student name...",
       "searchByStudentCode": "Search by student code...",
@@ -2374,6 +2375,8 @@
       "noFeesLabel": "No fees",
       "installments": "Fee installments",
       "discountNote": "This fee has a discount",
+      "waived": "Waived",
+      "registrationWaived": "Waived automatically: {{months}} or more tuition months paid",
       "discountAmount": "{{amount}} reduced from the original amount.",
       "installmentNumber": "Installment #{{number}}",
       "paymentInProgress": "Payment in progress",
@@ -2406,6 +2409,14 @@
       "date": "Date",
       "added": "Charge added",
       "failed": "Could not add the charge."
+    },
+    "months": {
+      "students": "Students: {{count}}",
+      "totalOwed": "Total owed",
+      "clear": "Clear months",
+      "column": "Unpaid months",
+      "owedColumn": "Owed (selected)",
+      "paid": "All paid"
     }
   },
   "students": {
@@ -9292,7 +9303,8 @@
       "hoursRetrieved": "Staff hours retrieved.",
       "cycleArrivalsSaved": "Arrival times saved; the register is up to date.",
       "allowanceAdded": "Arrangement added; the register is up to date.",
-      "allowanceRemoved": "Arrangement removed; the register is up to date."
+      "allowanceRemoved": "Arrangement removed; the register is up to date.",
+      "exemptSaved": "Excluded staff saved."
     },
     "devices": {
       "title": "Devices",
@@ -9374,7 +9386,10 @@
       "extra": "+{{minutes}} min",
       "remove": "Remove",
       "removeConfirm": "Remove?",
-      "levelHours": "Arrival – departure"
+      "levelHours": "Arrival – departure",
+      "exemptTitle": "Excluded from attendance",
+      "exemptHelp": "These people do not scan: they are off the register and never marked absent.",
+      "exemptPlaceholder": "Nobody excluded"
     }
   }
 }

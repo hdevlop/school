@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { buildInstallmentsPreview, calculateFeeAmounts, calculateTotalFees, getFeeDiscountAmount, getFeeDiscountPerPeriod, getFeeEditNetAmount, prepareFeeEdit, getFeeTypeDisplayName, getStudentFeesDisplayData, withFeeYear } from '@/features/Financial/Fees/utils/feeUtils';
+import { buildInstallmentsPreview, calculateFeeAmounts, calculateTotalFees, getFeeDiscountAmount, getFeeDiscountPerPeriod, getFeeEditNetAmount, prepareFeeEdit, getFeeTypeDisplayName, getStudentFeesDisplayData, withFeeYear, withoutRegistrationWaiver } from '@/features/Financial/Fees/utils/feeUtils';
 import { translations } from '@sms/contracts/locales';
 
 const seededFeeTypes = [
@@ -154,5 +154,21 @@ describe('occasional fee preview', () => {
     const fee = { id: 'fee', schedule: 'occasional', baseAmount: 35, grossAmount: 70, netAmount: 70, discountAmount: 0 };
     expect(getFeeEditNetAmount(fee, { schedule: 'occasional', baseAmount: 40, discountAmount: 0 })).toBe(70);
     expect(prepareFeeEdit(fee, { schedule: 'occasional', baseAmount: 40, discountAmount: 0 })).toEqual({ id: 'fee', baseAmount: 40 });
+  });
+});
+
+describe('editing a waived registration fee', () => {
+  it('shows the fee as charged, with only the staff discount, so an unchanged edit sends nothing', () => {
+    const waived = { id: 'reg', schedule: 'oneTime', paymentType: 'oneTime', baseAmount: 1100, grossAmount: 1100, netAmount: 0, discountAmount: 1300, registrationWaiver: 1100 };
+    const editable = withoutRegistrationWaiver(waived);
+    expect(editable).toMatchObject({ netAmount: 1100, discountAmount: 200, discount: 200 });
+    expect(getFeeDiscountPerPeriod(editable)).toBe(200);
+    expect(prepareFeeEdit(editable, { schedule: 'oneTime', baseAmount: 1100, discountAmount: 200 })).toEqual({ id: 'reg' });
+  });
+
+  it('leaves every other fee as it is', () => {
+    const fee = { id: 'fee', netAmount: 900, discountAmount: 100, registrationWaiver: 0 };
+    expect(withoutRegistrationWaiver(fee)).toBe(fee);
+    expect(withoutRegistrationWaiver(null)).toBeNull();
   });
 });

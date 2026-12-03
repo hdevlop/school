@@ -196,6 +196,77 @@ export class BackupRepository {
   }
 
   /**
+   * Makes every value of the replayed enum types usable before the rows go in.
+   * A value added with `ALTER TYPE ... ADD VALUE` cannot be stored until the
+   * transaction that added it commits, unless its type was made in the same
+   * transaction outside a subtransaction. Older migrations create some types in
+   * a `DO ... EXCEPTION` block, which is a subtransaction, so a restore could
+   * not insert a value added to them later (behavior_reward_category's
+   * 'classwork', 0135). Each such type is made again with the same values in
+   * the same order, at the top of the transaction, and its columns, still
+   * empty, move to it. Anything else still using the old type stops the drop,
+   * and with it the restore.
+   */
+  async rebuildUncommittedEnums() {
+    await this.db.execute(sql`
+      DO $$
+      DECLARE
+        enum_type record;
+        col record;
+        label text;
+        usable boolean;
+        old_name text;
+        suffix text;
+      BEGIN
+        FOR enum_type IN
+          SELECT t.oid, t.typname, t.typarray, array_agg(e.enumlabel::text ORDER BY e.enumsortorder) AS labels
+          FROM pg_type t
+          JOIN pg_namespace n ON n.oid = t.typnamespace
+          JOIN pg_enum e ON e.enumtypid = t.oid
+          WHERE n.nspname = 'public'
+            AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')
+          GROUP BY t.oid, t.typname, t.typarray
+        LOOP
+          usable := true;
+          FOREACH label IN ARRAY enum_type.labels LOOP
+            BEGIN
+              EXECUTE format('SELECT %L::public.%I', label, enum_type.typname);
+            EXCEPTION WHEN SQLSTATE '55P04' THEN
+              usable := false;
+            END;
+            EXIT WHEN NOT usable;
+          END LOOP;
+          CONTINUE WHEN usable;
+
+          old_name := left(enum_type.typname, 40) || '__restore_old';
+          EXECUTE format('ALTER TYPE public.%I RENAME TO %I', enum_type.typname, old_name);
+          EXECUTE format('CREATE TYPE public.%I AS ENUM (%s)', enum_type.typname,
+            (SELECT string_agg(quote_literal(value), ', ' ORDER BY position) FROM unnest(enum_type.labels) WITH ORDINALITY AS l(value, position)));
+          FOR col IN
+            SELECT a.attrelid::regclass AS rel, a.attname, a.atttypid = enum_type.typarray AS is_array,
+              pg_get_expr(d.adbin, d.adrelid) AS default_expr
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid AND c.relkind IN ('r', 'p')
+            LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+            WHERE a.atttypid IN (enum_type.oid, enum_type.typarray) AND a.attnum > 0 AND NOT a.attisdropped
+          LOOP
+            suffix := CASE WHEN col.is_array THEN '[]' ELSE '' END;
+            IF col.default_expr IS NOT NULL THEN
+              EXECUTE format('ALTER TABLE %s ALTER COLUMN %I DROP DEFAULT', col.rel, col.attname);
+            END IF;
+            EXECUTE format('ALTER TABLE %s ALTER COLUMN %I TYPE public.%I%s USING %I::text%s::public.%I%s',
+              col.rel, col.attname, enum_type.typname, suffix, col.attname, suffix, enum_type.typname, suffix);
+            IF col.default_expr IS NOT NULL THEN
+              EXECUTE format('ALTER TABLE %s ALTER COLUMN %I SET DEFAULT %s',
+                col.rel, col.attname, replace(col.default_expr, old_name, enum_type.typname));
+            END IF;
+          END LOOP;
+          EXECUTE format('DROP TYPE public.%I', old_name);
+        END LOOP;
+      END $$`);
+  }
+
+  /**
    * Runs the integrity checks deferred to commit now, for the rows restored so
    * far, and for every later change in this transaction as it happens. A table
    * with checks still pending could not be altered by a migration.

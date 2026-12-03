@@ -43,7 +43,7 @@ export class FeeController {
   @Get()
   @CanSchoolWide('read:fees')
   @Validate({ query: listFeesQueryDto })
-  @McpTool({ description: 'List student fee totals in the selected year, optionally filtered by class, section, payment schedule and inclusive payment dates (dateFrom/dateTo). Date filters select students with completed, collected payments in that range; balances remain cumulative. tuitionPayment=paidInFull returns fully paid tuition for students who did not leave during the year.', readOnly: true })
+  @McpTool({ description: 'List student fee totals in the selected year, optionally filtered by class, section, payment schedule and inclusive payment dates (dateFrom/dateTo). Date filters select students with completed, collected payments in that range; balances remain cumulative. Each row lists monthBalances: per due month (YYYY-MM), the balance still owed as of today and whether it is overdue (more than 10 days past its due date). tuitionPayment=paidInFull returns fully paid tuition for students who did not leave during the year.', readOnly: true })
   @ResMsg('fees.success.retrieved')
   async getFees(@Query() filters: ListFeesQueryDto = {}) {
     return this.feeService.getAll(filters);
@@ -52,7 +52,7 @@ export class FeeController {
   @Get('/summary')
   @CanSchoolWide('read:fees')
   @Validate({ query: feePaymentDatesQueryDto })
-  @McpTool({ description: 'Get selected-year fee collections by payment method, optionally filtered by inclusive payment dates (dateFrom/dateTo), and current overdue installment balances through today', readOnly: true })
+  @McpTool({ description: 'Get selected-year fee collections by payment method, optionally filtered by inclusive payment dates (dateFrom/dateTo), and current overdue installment balances (more than 10 days past their due date)', readOnly: true })
   @ResMsg('fees.success.statsRetrieved')
   async getSummary(@Query() filters: FeePaymentDateFilters = {}) {
     return this.feeService.getSummary(filters);
@@ -68,7 +68,7 @@ export class FeeController {
 
   @Get('/overdue')
   @CanSchoolWide('read:fees')
-  @McpTool({ description: 'List all overdue fees with student info. Frais impayés en retard. الرسوم المتأخرة غير المدفوعة.', readOnly: true })
+  @McpTool({ description: 'List all overdue fees (an installment more than 10 days past its due date) with student info. Frais impayés en retard. الرسوم المتأخرة غير المدفوعة.', readOnly: true })
   @ResMsg('fees.success.retrieved')
   async listOverdue() {
     return this.feeService.getOverdue();

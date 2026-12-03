@@ -2,8 +2,8 @@ import { Body, Controller, Delete, Get, Params, Post, Put, Query, ResMsg, Valida
 import { CanReadStaffAttendance, CanSchoolWide } from '../../auth';
 import { StaffHoursService } from './StaffHoursService';
 import {
-  allowanceIdParam, createAllowanceDto, cycleHoursDto, staffDayQuery,
-  type CreateAllowanceDto, type CycleHoursDto, type StaffDayQuery,
+  allowanceIdParam, createAllowanceDto, cycleHoursDto, exemptStaffDto, staffDayQuery,
+  type CreateAllowanceDto, type CycleHoursDto, type ExemptStaffDto, type StaffDayQuery,
 } from './StaffHoursDto';
 
 /**
@@ -36,6 +36,14 @@ export class StaffHoursController {
   @ResMsg('attendanceDevices.success.cycleArrivalsSaved')
   async setCycleHours(@Body() body: CycleHoursDto) {
     return this.service.setCycleHours(body.cycles);
+  }
+
+  @Put('/exempt')
+  @CanSchoolWide('update:staff-attendance')
+  @Validate({ body: exemptStaffDto })
+  @ResMsg('attendanceDevices.success.exemptSaved')
+  async setExempt(@Body() body: ExemptStaffDto) {
+    return this.service.setExempt(body.staffIds);
   }
 
   @Post('/allowances')

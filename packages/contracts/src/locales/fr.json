@@ -3202,8 +3202,9 @@
       "failed": "{{count}} élève(s) non importé(s). Corrigez les lignes indiquées puis réessayez ; les lignes réussies ne seront pas dupliquées."
     },
     "print": {
-      "dueThroughMonth": "Dû à fin du mois",
-      "overdueCount": "Échéances en retard"
+      "dueThroughMonth": "Dû à ce jour",
+      "overdueCount": "Échéances en retard",
+      "columns": "Colonnes à imprimer"
     },
     "stats": {
       "collectedInPeriod": "Encaissé sur la période",
@@ -3296,7 +3297,7 @@
       "cancelled": "Annulé"
     },
     "filters": {
-      "paymentDates": "Dates de paiement",
+      "paymentDates": "Payé entre",
       "clearPaymentDates": "Effacer les dates de paiement",
       "class": "Classe",
       "section": "Section",
@@ -3451,6 +3452,8 @@
       "noFeesLabel": "Aucun frais",
       "installments": "Échéances des frais",
       "discountNote": "Ces frais bénéficient d’une réduction",
+      "waived": "Exonéré",
+      "registrationWaived": "Exonéré automatiquement : au moins {{months}} mois de scolarité payés",
       "discountAmount": "{{amount}} déduits du montant initial.",
       "installmentNumber": "Échéance n° {{number}}",
       "paymentInProgress": "Paiement en cours",
@@ -3496,6 +3499,14 @@
       "date": "Date",
       "added": "Consommation ajoutée",
       "failed": "Impossible d’ajouter la consommation."
+    },
+    "months": {
+      "students": "Élèves : {{count}}",
+      "totalOwed": "Total dû",
+      "clear": "Effacer les mois",
+      "column": "Mois impayés",
+      "owedColumn": "Dû (sélection)",
+      "paid": "Tout payé"
     }
   },
   "classGoals": {
@@ -8686,7 +8697,8 @@
       "hoursRetrieved": "Horaires du personnel récupérés.",
       "cycleArrivalsSaved": "Heures d’arrivée enregistrées ; le registre est à jour.",
       "allowanceAdded": "Aménagement ajouté ; le registre est à jour.",
-      "allowanceRemoved": "Aménagement retiré ; le registre est à jour."
+      "allowanceRemoved": "Aménagement retiré ; le registre est à jour.",
+      "exemptSaved": "Liste des exclus enregistrée."
     },
     "devices": {
       "title": "Appareils",
@@ -8768,7 +8780,10 @@
       "extra": "+{{minutes}} min",
       "remove": "Retirer",
       "removeConfirm": "Retirer ?",
-      "levelHours": "Arrivée – départ"
+      "levelHours": "Arrivée – départ",
+      "exemptTitle": "Exclus du pointage",
+      "exemptHelp": "Ces personnes ne pointent pas : elles n’apparaissent pas dans le registre et ne sont jamais marquées absentes.",
+      "exemptPlaceholder": "Personne n’est exclu"
     }
   }
 }

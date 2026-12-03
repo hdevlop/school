@@ -3,6 +3,7 @@ import type { Schedule } from '@sms/contracts';
 import { isDateOnly } from '@sms/contracts/academic-years';
 import type { FeeRosterSelection } from '../utils/feeRosterSelection';
 import { resolveFeeEntryFilters } from './feeNavigation';
+import { parseFeeMonths } from './feeMonths';
 
 export type FeePaymentDateRange = { from: string; to: string };
 
@@ -12,6 +13,8 @@ export type FeeListFilters = {
   scheduleFilter?: Schedule;
   searchText: string;
   paymentDateRange?: FeePaymentDateRange;
+  /** Ticked unpaid months; absent when none is ticked. */
+  unpaidMonths?: string[];
 };
 
 type FilterStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -34,7 +37,7 @@ export function parseFeeListFilters(value: string | null): FeeListFilters | unde
     return undefined;
   }
   if (!raw || typeof raw !== 'object') return undefined;
-  const { selection, statusFilter, scheduleFilter, searchText, paymentDateRange } = raw as Record<string, unknown>;
+  const { selection, statusFilter, scheduleFilter, searchText, paymentDateRange, unpaidMonths } = raw as Record<string, unknown>;
   const validSelection = selection === null || (
     !!selection && typeof selection === 'object'
     && typeof (selection as FeeRosterSelection).classId === 'string'
@@ -50,12 +53,15 @@ export function parseFeeListFilters(value: string | null): FeeListFilters | unde
     if (typeof from !== 'string' || typeof to !== 'string' || !isDateOnly(from) || !isDateOnly(to) || from > to) return undefined;
     dates = { from, to };
   }
+  const months = unpaidMonths === undefined ? undefined : parseFeeMonths(unpaidMonths);
+  if (unpaidMonths !== undefined && !months) return undefined;
   return {
     selection: selection ? { classId: (selection as FeeRosterSelection).classId, sectionId: (selection as FeeRosterSelection).sectionId } : null,
     statusFilter,
     ...(scheduleFilter ? { scheduleFilter: scheduleFilter as Schedule } : {}),
     searchText,
     ...(dates ? { paymentDateRange: dates } : {}),
+    ...(months?.length ? { unpaidMonths: months } : {}),
   };
 }
 

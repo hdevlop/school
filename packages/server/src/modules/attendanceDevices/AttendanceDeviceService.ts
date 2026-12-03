@@ -410,7 +410,7 @@ export class AttendanceDeviceService {
     const from = range.from && range.from > earliest ? range.from : earliest;
     const to = range.to && range.to < today ? range.to : today;
     const people = (await this.staff.getLinkedToDevice())
-      .filter((person) => !range.staffId || person.id === range.staffId);
+      .filter((person) => !person.attendanceExempt && (!range.staffId || person.id === range.staffId));
     if (!people.length) return 0;
     const byId = new Map(people.map((person) => [person.id, person]));
     let changed = 0;
@@ -454,11 +454,13 @@ export class AttendanceDeviceService {
 
   private async applyScan(
     context: DayContext,
-    person: { id: string; status: string; hireDate: string; endDate: string | null; compensationMode: string | null },
+    person: { id: string; status: string; hireDate: string; endDate: string | null; compensationMode: string | null; attendanceExempt?: boolean },
     date: string,
     punchedAt: string,
     lastPunchedAt: string,
   ) {
+    // Excluded from attendance: the scan is kept with the device, but marks nothing.
+    if (person.attendanceExempt) return;
     const working = (person.status === 'active' || person.status === 'onLeave')
       && person.hireDate <= date && (!person.endDate || person.endDate >= date);
     if (!working) return;

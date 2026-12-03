@@ -157,6 +157,22 @@ export const getFeeDiscountPerPeriod = (fee: {
   return Math.round(getFeeDiscountAmount(fee) * 100 / periods) / 100;
 };
 
+/**
+ * The fee as charged, before the registration waiver: an edit never changes
+ * the waiver, which the server sets aside and gives again by its own rule.
+ */
+export const withoutRegistrationWaiver = <T extends { registrationWaiver?: string | number | null; discountAmount?: string | number | null; netAmount?: string | number | null } | null | undefined>(fee: T): T => {
+  const waiverCents = Math.round(Number(fee?.registrationWaiver || 0) * 100);
+  if (!fee || waiverCents <= 0) return fee;
+  const discount = Math.max(0, Math.round(Number(fee.discountAmount || 0) * 100) - waiverCents) / 100;
+  return {
+    ...fee,
+    discountAmount: discount,
+    discount,
+    netAmount: (Math.round(Number(fee.netAmount || 0) * 100) + waiverCents) / 100,
+  } as T;
+};
+
 /** An unchanged edit must never round or re-submit stored financial totals. */
 export const prepareFeeEdit = (fee: any, values: any) => {
   const update: Record<string, unknown> = { id: fee.id };

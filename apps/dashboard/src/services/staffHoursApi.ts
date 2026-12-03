@@ -30,6 +30,8 @@ export type StaffHours = {
   hourlyLeadMinutes: number;
   cycles: StaffHoursCycle[];
   allowances: StaffAllowance[];
+  /** Everyone who works here; `attendanceExempt` marks who is left out of attendance. */
+  staff: { id: string; name: string; role: string | null; attendanceExempt: boolean }[];
 };
 
 export type NewStaffAllowance = { staffId: string; minutes: number };
@@ -46,6 +48,12 @@ export const getStaffDayHoursApi = async (date: string) => {
 
 export const saveCycleHoursApi = async (cycles: CycleHoursChange[]) => {
   const res = await api.put('/staff-hours/cycles', { cycles });
+  return res.data;
+};
+
+/** Exactly these staff are excluded from attendance. */
+export const saveExemptStaffApi = async (staffIds: string[]) => {
+  const res = await api.put('/staff-hours/exempt', { staffIds });
   return res.data;
 };
 

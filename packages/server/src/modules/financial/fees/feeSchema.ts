@@ -27,6 +27,9 @@ export const fees = pgTable('fees', {
   paidAmount: moneyField('paid_amount').default('0'),
   discountAmount: moneyField('discount_amount').default('0'),
   discountReason: text('discount_reason').default(''),
+  // The part of `discountAmount` the registration waiver gave (see registrationWaiver.ts);
+  // zero on every other fee.
+  registrationWaiver: moneyField('registration_waiver').notNull().default('0'),
   effectiveDate: date('effective_date'),
   status: feeStatusEnum('status').notNull().default('pending'),
   assignedBy: assignedByRef(),

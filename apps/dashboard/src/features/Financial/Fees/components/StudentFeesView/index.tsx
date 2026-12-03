@@ -431,6 +431,7 @@ export const StudentFeesView = ({ studentId, hideHeader = false, initialFeeId = 
           studentFees={{ ...visibleStudentFees, alerts: visibleAlerts }}
           onPayClick={() => handlePayClick()}
           payDisabled={!hasPayableBalance}
+          siblings={family ? siblingNames : ''}
         />
       )}
 
@@ -468,27 +469,6 @@ export const StudentFeesView = ({ studentId, hideHeader = false, initialFeeId = 
         </div>
       )}
 
-      {family && (
-        <div
-          role="status"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <UsersRound className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{t('payments.family.siblings', { names: siblingNames })}</span>
-          </span>
-          <PermissionButton permission="create:payments"
-            size="sm"
-            variant="outline"
-            onClick={() => openFamilyPayment(family.parent, family.children)}
-            className="gap-2 font-semibold"
-          >
-            <UsersRound className="h-4 w-4" />
-            {t('payments.family.openForSiblings')}
-          </PermissionButton>
-        </div>
-      )}
-
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border">
           <TabsList className="max-w-full overflow-x-auto bg-transparent rounded-none justify-start h-auto p-0 border-0">
@@ -500,8 +480,24 @@ export const StudentFeesView = ({ studentId, hideHeader = false, initialFeeId = 
             ))}
           </TabsList>
 
-          {(activeTab === "overview" || hideHeader) && (
+          {(activeTab === "overview" || hideHeader || family) && (
             <div className="flex items-center gap-2 pb-1 pr-1">
+              {/* Brothers and sisters paid by the same parent: one visit, one
+                  receipt. The header names them; the button does too, for the
+                  embedded view without a header. */}
+              {family && (
+                <PermissionButton permission="create:payments"
+                  onClick={() => openFamilyPayment(family.parent, family.children)}
+                  title={t('payments.family.siblings', { names: siblingNames })}
+                  size="sm"
+                  variant="outline"
+                  bordered
+                  className="gap-2 border-border bg-transparent text-foreground font-semibold hover:bg-accent hover:text-accent-foreground"
+                >
+                  <UsersRound className="h-4 w-4" />
+                  {t('payments.family.openForSiblings')}
+                </PermissionButton>
+              )}
               {activeTab === "overview" && (
                 <PermissionButton permission="create:fees"
                   onClick={handleAddFee}

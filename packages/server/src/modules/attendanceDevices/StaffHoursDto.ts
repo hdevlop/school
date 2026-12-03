@@ -39,6 +39,12 @@ export const createAllowanceDto = z.object({
 
 export const allowanceIdParam = z.object({ id: z.string().min(1).max(64) });
 
+/** Who is excluded from staff attendance: the whole list, replacing the last one. */
+export const exemptStaffDto = z.object({
+  staffIds: z.array(z.string().min(1).max(64)).max(1000),
+});
+
 export type CycleHoursDto = z.infer<typeof cycleHoursDto>;
 export type StaffDayQuery = z.infer<typeof staffDayQuery>;
 export type CreateAllowanceDto = z.infer<typeof createAllowanceDto>;
+export type ExemptStaffDto = z.infer<typeof exemptStaffDto>;

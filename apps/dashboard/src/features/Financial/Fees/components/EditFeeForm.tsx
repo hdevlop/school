@@ -11,13 +11,14 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { createFeeSchemas } from '../config/feeSchemas'
 import { buildFeeStatusOptions, buildScheduleOptions } from '../config/feeOptions'
 import { useDialog } from '@/shared/useDialog'
-import { getFeeEditNetAmount, getFeeDiscountPerPeriod, getFeeTypeDisplayName, prepareFeeEdit } from '@/features/Financial/Fees/utils/feeUtils'
+import { getFeeEditNetAmount, getFeeDiscountPerPeriod, getFeeTypeDisplayName, prepareFeeEdit, withoutRegistrationWaiver } from '@/features/Financial/Fees/utils/feeUtils'
 import { usePrefix } from 'najm-kit';
 
 
-const EditFeeForm = ({ fee, feeTypes = [] }) => {
+const EditFeeForm = ({ fee: storedFee, feeTypes = [] }) => {
    const { pop } = useDialog();
    const { t } = useTranslation();
+   const fee = useMemo(() => withoutRegistrationWaiver(storedFee), [storedFee]);
    const feeSchema = useMemo(() => createFeeSchemas(t).fee, [t]);
 
    const defaultValues = {

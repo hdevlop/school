@@ -1,6 +1,5 @@
-import { formatDateOnly } from './dateOnly';
 import { toCents } from './money';
-import { getBusinessDate } from '../../../shared/businessDate';
+import { getOverdueCutoffDateOnly } from '../../../shared/businessDate';
 
 /**
  * Financial Recalculation Utilities
@@ -41,10 +40,10 @@ export function calculateFeeStatus(
     return 'partiallyPaid';
   }
 
-  // Check for overdue installments
-  const today = formatDateOnly(getBusinessDate());
+  // Overdue once an unpaid installment is past the grace days (OVERDUE_GRACE_DAYS)
+  const cutoff = getOverdueCutoffDateOnly();
   const hasOverdue = installments.some(inst => {
-    return inst.dueDate < today && inst.status !== 'paid' && inst.status !== 'cancelled';
+    return inst.dueDate < cutoff && inst.status !== 'paid' && inst.status !== 'cancelled';
   });
 
   return hasOverdue ? 'overdue' : 'pending';
@@ -68,8 +67,8 @@ export function calculateInstallmentStatus(
     return 'partiallyPaid';
   }
 
-  // Check if overdue
-  return dueDate < formatDateOnly(getBusinessDate()) ? 'overdue' : 'pending';
+  // Overdue once past the grace days (OVERDUE_GRACE_DAYS)
+  return dueDate < getOverdueCutoffDateOnly() ? 'overdue' : 'pending';
 }
 
 /**

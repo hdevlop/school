@@ -70,6 +70,19 @@ describe('fee list filters memory', () => {
     expect(createFeeListFilterMemory(() => store).read('range')).toEqual(annuallyIn3ac);
   });
 
+  it('remembers the ticked unpaid months with the other filters', () => {
+    const store = storage();
+    const filters: FeeListFilters = { ...annuallyIn3ac, statusFilter: '__all__', unpaidMonths: ['2026-10', '2026-11'] };
+    createFeeListFilterMemory(() => store).write('months', filters);
+    expect(createFeeListFilterMemory(() => store).read('months')).toEqual(filters);
+  });
+
+  it('drops an empty month selection and rejects a malformed one', () => {
+    expect(parseFeeListFilters(JSON.stringify({ ...annuallyIn3ac, unpaidMonths: [] }))).toEqual(annuallyIn3ac);
+    expect(parseFeeListFilters(JSON.stringify({ ...annuallyIn3ac, unpaidMonths: ['2026-13'] }))).toBeUndefined();
+    expect(parseFeeListFilters(JSON.stringify({ ...annuallyIn3ac, unpaidMonths: '2026-10' }))).toBeUndefined();
+  });
+
   it.each([
     { from: '2026-02-30', to: '2026-03-02' },
     { from: '2026-11-30', to: '2026-11-01' },

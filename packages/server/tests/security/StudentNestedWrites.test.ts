@@ -114,7 +114,7 @@ describe('SEC-001 nested student creation boundary', () => {
 it('SEC-002 ignores forged assignees in ordinary, bulk and nested fee creation', async () => {
   const stored: Array<{ assignedBy: string }> = [], audit: Array<{ actorId: string }> = [];
   const service = new FeeService(
-    { create: async (data: object) => { stored.push(data as never); return { id: 'fee', ...data }; } } as never,
+    { create: async (data: object) => { stored.push(data as never); return { id: 'fee', ...data }; }, getRegistrationWaiverStates: async () => [] } as never,
     new Proxy({}, { get: (_, key) => key === 'validateFeeTypeExists' ? async () => ({ amount: 100, paymentType: 'oneTime' }) : async () => {} }) as never,
     { generateInstallments: async () => {} } as never,
     { getAdminSettings: async () => ({ startMonth: 'september', endMonth: 'june' }) } as never,

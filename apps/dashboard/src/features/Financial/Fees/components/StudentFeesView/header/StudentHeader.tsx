@@ -1,13 +1,14 @@
 import { PermissionButton } from '@/components/PermissionButton';
 import { Label } from 'najm-kit';
 import { NAvatar, NButton } from 'najm-kit';
-import { ArrowLeft, CreditCard } from 'lucide-react';
+import { ArrowLeft, CreditCard, UsersRound } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { SCHOOL_HOME_PATH } from '@/najm.config';
 import { useTranslation } from 'najm-i18n/react';
 import { HeaderActionsMenu } from '@/components/HeaderActionsMenu';
 
-export const StudentHeader = ({ studentFees, onPayClick, payDisabled = false }) => {
+/** `siblings`: the brothers and sisters paid by the same parent, already joined. */
+export const StudentHeader = ({ studentFees, onPayClick, payDisabled = false, siblings = '' }) => {
 
    const { student, alerts, assignment } = studentFees;
    const router = useRouter();
@@ -55,6 +56,15 @@ export const StudentHeader = ({ studentFees, onPayClick, payDisabled = false }) 
                      <>
                         <span className="text-muted-foreground/40">•</span>
                         <span>🏛️ {assignment.section.name}</span>
+                     </>
+                  )}
+                  {siblings && (
+                     <>
+                        <span className="text-muted-foreground/40">•</span>
+                        <span className="flex min-w-0 items-center gap-1">
+                           <UsersRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                           <span className="truncate">{t('payments.family.siblings', { names: siblings })}</span>
+                        </span>
                      </>
                   )}
                </div>

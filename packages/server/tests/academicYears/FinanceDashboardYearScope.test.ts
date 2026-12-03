@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/pg-proxy';
 import { FinanceDashboardRepository } from '../../src/modules/dashboard/finance/FinanceDashboardRepository';
 import { FinanceDashboardService } from '../../src/modules/dashboard/finance/FinanceDashboardService';
 import { getBusinessDateOnly } from '../../src/shared/businessDate';
+import { overdueCutoff } from '@sms/contracts';
 
 type Statement = { sql: string; params: unknown[] };
 
@@ -194,11 +195,11 @@ describe('fee-year balances and collection', () => {
     for (const statement of statements) expect(statement.sql).not.toContain('"students"."class_id"');
   });
 
-  it('counts collection over installments due by today', async () => {
+  it('counts collection over installments owed now, more than the grace days past due', async () => {
     const { repo, statements } = recordingRepository(() => [['300', '120.5']]);
     expect(await repo.getCollectionTotals()).toEqual({ due: 300, paid: 120.5 });
-    expect(statements[0].sql).toContain('"year_installments"."due_date" <= $');
-    expect(statements[0].params).toContain(getBusinessDateOnly());
+    expect(statements[0].sql).toContain('"year_installments"."due_date" < $');
+    expect(statements[0].params).toContain(overdueCutoff(getBusinessDateOnly()));
   });
 
   it('returns the student code and counts days overdue from the business date', async () => {

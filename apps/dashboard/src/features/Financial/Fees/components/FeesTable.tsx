@@ -31,11 +31,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { buildFeeImport, isFeeReport } from '../config/feeImport';
 import { FeesPrintButton } from './FeesPrintButton';
 import { FeesDateFilter, FeesPhoneDateFilter } from './FeesDateFilter';
+import { FeesMonthFilter } from './FeesMonthFilter';
 import { FeeImportDatesPreview } from './FeeImportDatesPreview';
 import { withFeeYear } from '../utils/feeUtils';
 import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
 import { useFeesTableColumns } from '../hooks/useFeesTableColumns';
 import { useFeesPrint } from '../hooks/useFeesPrint';
+import { useFeePrintColumns } from '../hooks/useFeePrintColumns';
 import { buildFeeListFrequencyOptions, getFeeListFrequencyFilter } from '../config/feeOptions';
 import { createFeeListFilterMemory, feeListFiltersKey, resolveFeeListFilters, type FeeListFilters, type FeePaymentDateRange } from '../config/feeListFilters';
 import { useYearSelectionStore } from '@/features/AcademicYears/store/yearSelectionStore';
@@ -45,6 +47,9 @@ import { useViewingAcademicYear, useViewingYearKey } from '@/features/AcademicYe
 import { useYearScopedDetail } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { hasFailedToLoad, isAuthorizationError, isCountUnknown } from '@/services/apiError';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
+import {
+  feeMonthOptions, matchesFeeMonths, owedForFeeMonths,
+} from '../config/feeMonths';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { canPerformAction } from '@/shared/actionPermissions';
 
@@ -89,12 +94,26 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
   const [scheduleFilter, setScheduleFilter] = useState<Schedule | undefined>(initialFilters.scheduleFilter);
   const [paymentDateRange, setPaymentDateRange] = useState<FeePaymentDateRange | undefined>(initialFilters.paymentDateRange);
   const paymentDates = { dateFrom: paymentDateRange?.from, dateTo: paymentDateRange?.to };
+  const [unpaidMonths, setUnpaidMonthsState] = useState<string[]>(initialFilters.unpaidMonths ?? []);
+  const monthsSelected = unpaidMonths.length > 0;
+  // Ticking months already means "owes", so it and the status filter take turns.
+  const setUnpaidMonths = useCallback((months: string[]) => {
+    setUnpaidMonthsState(months);
+    if (months.length) setStatusFilter('__all__');
+  }, []);
+  const changeStatusFilter = useCallback((status: string) => {
+    setStatusFilter(status);
+    if (status !== '__all__') setUnpaidMonthsState([]);
+  }, []);
 
   // Keep the filters for this tab, so opening a student's fees and coming
   // back (Back button or sidebar) returns to the same list.
   useEffect(() => {
-    if (memoryKey) feeListMemory.write(memoryKey, { selection, statusFilter, scheduleFilter, searchText, paymentDateRange });
-  }, [memoryKey, selection, statusFilter, scheduleFilter, searchText, paymentDateRange]);
+    if (memoryKey) feeListMemory.write(memoryKey, {
+      selection, statusFilter, scheduleFilter, searchText, paymentDateRange,
+      ...(monthsSelected ? { unpaidMonths } : {}),
+    });
+  }, [memoryKey, selection, statusFilter, scheduleFilter, searchText, paymentDateRange, unpaidMonths, monthsSelected]);
 
   // Collection cards follow payment dates across the viewed year. Overdue
   // balances still count every collected allocation through today.
@@ -121,7 +140,8 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
   const error = classesError ?? sectionsError ?? feesError;
   const isLoading = isAcademicYearLoading || isClassesLoading || isSectionsLoading || (rosterReady && isFeesLoading);
 
-  const filteredFees = useMemo(() => {
+  // The roster before the status and month filters: what the month options count.
+  const rosterFees = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     // The server already limits the year scope to the viewed year.
     return (fees || []).filter((row: any) => {
@@ -129,6 +149,13 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
       if (selectedSectionId && row.section?.id !== selectedSectionId) return false;
       if (query && !row.student?.name?.toLowerCase().includes(query)
         && !row.student?.studentCode?.toLowerCase().includes(query)) return false;
+      return true;
+    });
+  }, [fees, selectedClassId, selectedSectionId, searchText, isAllClasses]);
+
+  const filteredFees = useMemo(() => {
+    return rosterFees.filter((row: any) => {
+      if (monthsSelected) return matchesFeeMonths(row, unpaidMonths);
       if (statusFilter === 'left' && !isStudentDisabled(row)) return false;
 
       const overdue = Number(row.overdueAmount ?? 0);
@@ -138,7 +165,12 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
       if (statusFilter === 'paying' && (overdue > 0 || totalDue <= 0)) return false;
       return true;
     }).sort(compareStudentActivity);
-  }, [fees, selectedClassId, selectedSectionId, searchText, statusFilter, isAllClasses]);
+  }, [rosterFees, statusFilter, unpaidMonths, monthsSelected]);
+
+  const monthOptions = useMemo(() => feeMonthOptions(rosterFees), [rosterFees]);
+  const selectedOwed = useMemo(() => monthsSelected
+    ? filteredFees.reduce((sum: number, row: any) => sum + Math.round(owedForFeeMonths(row, unpaidMonths) * 100), 0) / 100
+    : 0, [filteredFees, unpaidMonths, monthsSelected]);
 
   const classOptions = useMemo(
     () => [
@@ -155,14 +187,19 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
     [sections, selectedClassId],
   );
 
-  const columns = useFeesTableColumns();
+  const columns = useFeesTableColumns(unpaidMonths);
+  const renderCard = useCallback(({ data }: { data: any }) => <FeeCard data={data} unpaidMonths={unpaidMonths} />, [unpaidMonths]);
   const printTable = useRef<Table<any> | null>(null);
+  const printColumns = useFeePrintColumns();
   const printFees = useFeesPrint({
     academicYear: viewingYear,
     details: [
       ...(!isAllClasses && selectedClassId ? [{ label: t('students.table.class'), value: classOptions.find(option => option.value === selectedClassId)?.label ?? '' }] : []),
       ...(selectedSectionId ? [{ label: t('students.table.section'), value: sectionOptions.find(option => option.value === selectedSectionId)?.label ?? '' }] : []),
     ],
+    unpaidMonths,
+    paymentDateRange,
+    hiddenColumns: printColumns.hidden,
   });
 
   const filters = useMemo<FeeTableFilter[]>(() => [
@@ -215,7 +252,7 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
       showIcon: false,
       placeholder: t('fees.filters.filterByStatus') || 'Status',
       value: statusFilter,
-      onChange: setStatusFilter,
+      onChange: changeStatusFilter,
       options: [
         { value: '__all__', label: t('fees.filters.allStatuses') },
         { value: 'overdue', label: t('fees.status.overdue') || 'Overdue' },
@@ -225,7 +262,7 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
       ],
       className: 'w-full lg:w-44',
     },
-  ], [t, selectedClassId, selectedSectionId, setSelectedClassId, setSelectedSectionId, searchText, statusFilter, scheduleFilter, classOptions, sectionOptions, isAllClasses]);
+  ], [t, selectedClassId, selectedSectionId, setSelectedClassId, setSelectedSectionId, searchText, statusFilter, changeStatusFilter, scheduleFilter, classOptions, sectionOptions, isAllClasses]);
 
   const handleAddClick = () => {
     if (!viewingYear) return;
@@ -377,6 +414,15 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
         : (t('fees.noData.noFees') || 'No fees data available');
 
   const total = filteredFees.length;
+  const monthFilter = (className: string) => (
+    <FeesMonthFilter
+      months={monthOptions}
+      value={unpaidMonths}
+      onChange={setUnpaidMonths}
+      selected={{ students: filteredFees.length, owed: selectedOwed }}
+      className={className}
+    />
+  );
   const failedToLoad = hasFailedToLoad(error, fees);
 
   return (
@@ -477,14 +523,25 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
         toolbarLabels={toolbarLabels}
         filters={filters}
         // SchoolTable lays every filter out on phones; the date range follows them full width.
-        headerSlot={<FeesPhoneDateFilter value={paymentDateRange} onChange={setPaymentDateRange} />}
+        headerSlot={(
+          <FeesPhoneDateFilter value={paymentDateRange} onChange={setPaymentDateRange}>
+            {monthFilter('min-w-0 flex-1')}
+          </FeesPhoneDateFilter>
+        )}
         renderToolbar={() => (
           <>
+            <div className="hidden md:flex">{monthFilter('w-48')}</div>
             <div className="hidden md:flex">
               <FeesDateFilter value={paymentDateRange} onChange={setPaymentDateRange} />
             </div>
             <div className="hidden md:flex">
-              <FeesPrintButton loading={isLoading} tableRef={printTable} />
+              <FeesPrintButton
+                loading={isLoading}
+                tableRef={printTable}
+                hasMonths={monthsSelected}
+                hiddenColumns={printColumns.hidden}
+                onToggleColumn={printColumns.toggle}
+              />
             </div>
           </>
         )}
@@ -500,7 +557,7 @@ function FeesTableForYear({ initialFilters, memoryKey }: { initialFilters: FeeLi
             ? <NForbiddenState surface="panel" />
             : <NErrorState surface="panel" />
         )}
-        renderCard={FeeCard}
+        renderCard={renderCard}
         renderCardSkeleton={FeeCardSkeleton}
         getRowClassName={getStudentRowClassName}
         classNames={{

@@ -40,6 +40,8 @@ function useHoursMutation<T>(mutationFn: (input: T) => Promise<any>) {
       queryClient.invalidateQueries({ queryKey: HOURS_KEY });
       // A change judges the device's marks again: the register may change too.
       queryClient.invalidateQueries({ queryKey: ['attendance-staff'] });
+      // Excluding someone takes them off the register's list, kept per date.
+      queryClient.invalidateQueries({ predicate: (query) => String(query.queryKey[0] ?? '').startsWith('staff-attendance-roster') });
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'attendance'] });
     },
     onError: (error: any) => {
@@ -50,6 +52,10 @@ function useHoursMutation<T>(mutationFn: (input: T) => Promise<any>) {
 
 export function useSaveCycleHours() {
   return useHoursMutation(hoursApi.saveCycleHoursApi);
+}
+
+export function useSaveExemptStaff() {
+  return useHoursMutation(hoursApi.saveExemptStaffApi);
 }
 
 export function useAddStaffAllowance() {

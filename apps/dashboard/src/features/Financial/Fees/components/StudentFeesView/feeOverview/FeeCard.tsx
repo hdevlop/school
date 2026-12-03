@@ -6,6 +6,7 @@ import { AlertTriangle, Calendar, CalendarDays, CheckCircle2, CreditCard, Receip
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { NBadge } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
+import { REGISTRATION_WAIVER_PAID_MONTHS } from '@sms/contracts';
 import FeeCategoryIcon from '../../FeeCategoryIcon';
 
 const FeeCard = ({ data }: { data: any }) => {
@@ -38,7 +39,9 @@ const FeeCard = ({ data }: { data: any }) => {
   const hasDiscount = discountAmount > 0;
   const balance = Number(fee.balance) || 0;
   const isFullyPaid = balance <= 0 && !(fee.schedule === 'occasional' && installmentsCount === 0);
-  const progressPercentage = fee.netAmount > 0 ? (fee.paidAmount / fee.netAmount) * 100 : 0;
+  // The registration fee of a student who paid the year's tuition: nothing is owed.
+  const waived = Number(fee.registrationWaiver) > 0;
+  const progressPercentage = fee.netAmount > 0 ? (fee.paidAmount / fee.netAmount) * 100 : isFullyPaid ? 100 : 0;
 
   const card = (
     <div className={`flex h-full min-h-[132px] flex-col justify-between overflow-hidden rounded-lg p-3 transition-colors ${style.card}`}>
@@ -81,8 +84,8 @@ const FeeCard = ({ data }: { data: any }) => {
           {isFullyPaid ? (
             <NBadge look='solid' color='success' className="gap-1.5 text-black">
               <CheckCircle2 className="h-4 w-4" />
-              <span className="font-semibold">{t('fees.status.paid')}</span>
-              {majorMoney(fee.paidAmount ?? 0)}
+              <span className="font-semibold">{waived ? t('fees.studentView.waived') : t('fees.status.paid')}</span>
+              {(!waived || Number(fee.paidAmount) > 0) && majorMoney(fee.paidAmount ?? 0)}
             </NBadge>
           ) : (
             <Label className="text-md font-bold text-black tabular-nums">
@@ -119,6 +122,7 @@ const FeeCard = ({ data }: { data: any }) => {
         <div className="flex flex-col gap-0.5">
           <span className="font-semibold">{t('fees.studentView.discountNote')}</span>
           <span>{t('fees.studentView.discountAmount', { amount: majorMoney(discountAmount) })}</span>
+          {waived && <span>{t('fees.studentView.registrationWaived', { months: REGISTRATION_WAIVER_PAID_MONTHS })}</span>}
         </div>
       }
     >

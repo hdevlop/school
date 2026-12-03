@@ -11,6 +11,7 @@ import { useTranslation } from 'najm-i18n/react'
 import { useSchoolFormat } from '@/hooks/useSchoolFormat'
 import EditFeeForm from '../../EditFeeForm'
 import { getFeeDiscountAmount } from '../../../utils/feeUtils'
+import { REGISTRATION_WAIVER_PAID_MONTHS } from '@sms/contracts'
 
 interface DiscountsTabProps {
   fees: any[]
@@ -131,6 +132,11 @@ export const DiscountsTab = ({ fees = [] }: DiscountsTabProps) => {
                     )}
                   </div>
 
+                  {Number(fee.registrationWaiver) > 0 && (
+                    <p className="text-xs text-primary">
+                      {t('fees.studentView.registrationWaived', { months: REGISTRATION_WAIVER_PAID_MONTHS })}
+                    </p>
+                  )}
                   {fee.discountReason && (
                     <p className="line-clamp-2 text-xs italic text-muted-foreground">"{fee.discountReason}"</p>
                   )}

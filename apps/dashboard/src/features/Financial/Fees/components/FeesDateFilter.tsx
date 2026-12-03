@@ -2,6 +2,7 @@
 
 import { BaseInput, DateRangeInput, NButton, NSkeleton, useTableStore } from 'najm-kit';
 import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'najm-i18n/react';
 import type { FeePaymentDateRange } from '../config/feeListFilters';
 
@@ -30,19 +31,21 @@ export function FeesDateFilter({ value, onChange, className = 'w-64' }: {
 /**
  * The phone copy, in NTable's header slot: unlike the toolbar slot it renders
  * during the first load, holding the date row's place with a filter skeleton.
+ * `children` (the unpaid months filter) shares the row.
  */
-export function FeesPhoneDateFilter({ value, onChange }: {
+export function FeesPhoneDateFilter({ value, onChange, children }: {
   value?: FeePaymentDateRange;
   onChange: (range: FeePaymentDateRange | undefined) => void;
+  children?: ReactNode;
 }) {
   const isLoading = useTableStore.use.isLoading();
   const isRefreshing = useTableStore.use.isRefreshing();
   const bordered = useTableStore.use.bordered();
   return (
-    <div data-phone-full-row className="flex w-full md:hidden">
+    <div data-phone-full-row className="flex w-full gap-2 md:hidden">
       {isLoading && !isRefreshing
         ? <BaseInput data-ntable-filter-skeleton aria-hidden="true" bordered={bordered} className="w-full"><NSkeleton className="h-4 w-2/3" /></BaseInput>
-        : <FeesDateFilter value={value} onChange={onChange} className="w-full" />}
+        : <>{children}<FeesDateFilter value={value} onChange={onChange} className="min-w-0 flex-1" /></>}
     </div>
   );
 }

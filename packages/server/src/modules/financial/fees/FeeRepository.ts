@@ -1,10 +1,12 @@
 import { Repository } from '../../../najm';
-import { eq, desc, and, gte, lte, inArray, isNotNull, isNull, notInArray, or, sql, sum, type SQL } from 'drizzle-orm';
+import { eq, desc, and, gte, lte, inArray, isNotNull, isNull, ne, notInArray, or, sql, sum, type SQL } from 'drizzle-orm';
 import { fees, feeInstallments, feeTypes, paymentAllocations, payments, students, classes, sections, users, parents, studentParents, studentEnrollments, studentEnrollmentPlacements } from '../../../database/schema';
 import { DB } from '../../../database/db';
 import { alias } from 'drizzle-orm/pg-core';
-import { getBusinessDate, jsonAgg } from '../../../shared';
+import { getBusinessDate, getOverdueCutoffDateOnly, jsonAgg } from '../../../shared';
 import { formatDateOnly } from '../utils/dateOnly';
+import { mergeFeeMonthBalances } from './feeMonthBalances';
+import { TUITION_MONTHS_PER_INSTALLMENT } from './registrationWaiver';
 import { Year } from '../../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../../academicYears/AcademicYearValidator';
 import type { ListFeesQueryDto } from './FeeDto';
@@ -152,7 +154,7 @@ export class FeeRepository {
       .leftJoin(paidInstallments, eq(paidInstallments.installmentId, feeInstallments.id))
       .where(and(
         this.inSelectedYear(),
-        sql`${feeInstallments.dueDate} < ${today}`,
+        sql`${feeInstallments.dueDate} < ${getOverdueCutoffDateOnly()}`,
         sql`${feeInstallments.status} != 'cancelled'`,
       )));
 
@@ -298,13 +300,20 @@ export class FeeRepository {
       .leftJoinLateral(installmentPaid, sql`true`)
       .where(and(eq(feeInstallments.feeId, fees.id), sql`${feeInstallments.status} != 'cancelled'`))
       .as('installment_balance');
-    const overdue = sql`${installmentBalance.dueDate} < ${today}`;
+    // Owed, and late, once past the grace days (OVERDUE_GRACE_DAYS): an
+    // installment within them is not counted yet, this month's included.
+    const overdue = sql`${installmentBalance.dueDate} < ${getOverdueCutoffDateOnly()}`;
     const feeDue = this.db.select({
       overdue: sql<string>`coalesce(sum(${installmentBalance.balance}) filter (where ${overdue}), 0)`.as('fee_due_overdue'),
-      throughMonth: sql<string>`coalesce(sum(${installmentBalance.balance}) filter (
-        where ${installmentBalance.dueDate} < (date_trunc('month', ${today}::date) + interval '1 month')::date
-      ), 0)`.as('fee_due_through_month'),
+      throughMonth: sql<string>`coalesce(sum(${installmentBalance.balance}) filter (where ${overdue}), 0)`.as('fee_due_through_month'),
       overdueCount: sql<number>`count(*) filter (where ${overdue} and ${installmentBalance.balance} > 0)`.as('fee_due_overdue_count'),
+      // Every installment, paid ones too, so a month everyone has paid still
+      // shows on the list's month strip.
+      months: sql<unknown[] | null>`json_agg(json_build_object(
+        'month', to_char(${installmentBalance.dueDate}, 'YYYY-MM'),
+        'owed', ${installmentBalance.balance},
+        'overdue', ${overdue} and ${installmentBalance.balance} > 0
+      ))`.as('fee_due_months'),
     }).from(installmentBalance).as('fee_due');
 
     const result = await this.db.select({
@@ -343,6 +352,7 @@ export class FeeRepository {
       overdueAmount: sql<string>`coalesce(sum(${feeDue.overdue}), 0)::text`.as('overdueAmount'),
       dueThroughMonth: sql<string>`coalesce(sum(${feeDue.throughMonth}), 0)::text`.as('dueThroughMonth'),
       overdueInstallmentCount: sql<number>`coalesce(sum(${feeDue.overdueCount}), 0)::int`.as('overdueInstallmentCount'),
+      installmentMonths: sql<unknown[]>`coalesce(json_agg(${feeDue.months}) filter (where ${feeDue.months} is not null), '[]'::json)`.as('installmentMonths'),
       lastPayment: sql<string | null>`max(${feePaid.lastPayment})`.as('lastPayment'),
       totalDiscount: getTotalDiscountSum().as('totalDiscount'),
       totalDue: sql<string>`coalesce(sum(${fees.netAmount}::numeric - ${feePaid.total}), 0)::text`.as('totalDue'),
@@ -436,6 +446,7 @@ export class FeeRepository {
       overdueAmount: student.overdueAmount,
       dueThroughMonth: student.dueThroughMonth,
       overdueInstallmentCount: student.overdueInstallmentCount,
+      monthBalances: mergeFeeMonthBalances(student.installmentMonths),
       lastPayment: student.lastPayment,
       asOfDate: today,
       totalDiscount: student.totalDiscount,
@@ -645,6 +656,7 @@ export class FeeRepository {
           discount: discountAmount,
           discountAmount,
           discountReason: fee.discountReason,
+          registrationWaiver: Number(fee.registrationWaiver) || 0,
           balance,
           status: fee.status,
           notes: fee.notes,
@@ -678,7 +690,8 @@ export class FeeRepository {
           inner join ${fees} on "fee_installments"."fee_id" = "fees"."id"
           where "fees"."student_id" = ${studentId}
             and "fees"."academic_year" = ${academicYear}
-            and "fee_installments"."status" = 'overdue'
+            and "fee_installments"."status" not in ('paid', 'cancelled')
+            and "fee_installments"."due_date" < ${getOverdueCutoffDateOnly()}
         ), 0)::text`,
         totalUnpaidAmount: sql<string>`coalesce((
           select sum("fee_installments"."amount"::numeric)
@@ -855,6 +868,48 @@ export class FeeRepository {
     return Number(result?.total) || 0;
   }
 
+  /**
+   * Every year's registration fee of one student with its one installment and
+   * the tuition months paid that year, for the registration waiver. A fee with
+   * several live installments (or none) is not a registration charge the rule
+   * understands and is left out.
+   */
+  async getRegistrationWaiverStates(studentId: string) {
+    const monthsPerInstallment = sql.raw(`${Object.entries(TUITION_MONTHS_PER_INSTALLMENT)
+      .map(([schedule, months]) => `WHEN '${schedule}' THEN ${months}`).join(' ')} ELSE 1 END`);
+    const tuition = this.db
+      .select({
+        academicYear: fees.academicYear,
+        months: sql<number>`sum(CASE ${fees.schedule}::text ${monthsPerInstallment})`.as('tuition_paid_months'),
+      })
+      .from(fees)
+      .innerJoin(feeTypes, eq(fees.feeTypeId, feeTypes.id))
+      .innerJoin(feeInstallments, eq(feeInstallments.feeId, fees.id))
+      .where(and(eq(fees.studentId, studentId), eq(feeTypes.category, 'tuition'), eq(feeInstallments.status, 'paid')))
+      .groupBy(fees.academicYear)
+      .as('tuition');
+    const rows = await this.db
+      .select({
+        feeId: fees.id,
+        academicYear: fees.academicYear,
+        netAmount: fees.netAmount,
+        discountAmount: fees.discountAmount,
+        registrationWaiver: fees.registrationWaiver,
+        installmentId: feeInstallments.id,
+        installmentAmount: feeInstallments.amount,
+        installmentPaid: feeInstallments.paidAmount,
+        installments: sql<number>`count(*) OVER (PARTITION BY ${fees.id})`.mapWith(Number),
+        tuitionPaidMonths: sql<number>`coalesce(${tuition.months}, 0)`.mapWith(Number),
+      })
+      .from(fees)
+      .innerJoin(feeTypes, eq(fees.feeTypeId, feeTypes.id))
+      .innerJoin(feeInstallments, and(eq(feeInstallments.feeId, fees.id), ne(feeInstallments.status, 'cancelled')))
+      .leftJoin(tuition, eq(tuition.academicYear, fees.academicYear))
+      .where(and(eq(fees.studentId, studentId), eq(feeTypes.category, 'registration'), ne(fees.schedule, 'occasional')))
+      .orderBy(fees.academicYear);
+    return rows.filter(row => row.installments === 1);
+  }
+
   async getFeeIdsByStudent(studentId: string): Promise<string[]> {
     const result = await this.db
       .select({ id: fees.id })
@@ -866,12 +921,12 @@ export class FeeRepository {
 
   async getOverdue() {
     const { id: academicYearId, label: academicYear } = this.year;
-    const today = formatDateOnly(getBusinessDate());
+    const cutoff = getOverdueCutoffDateOnly();
     const aliasUser = alias(users, 'overdue_year_user');
     const overdue = sql`EXISTS (
       SELECT 1 FROM ${feeInstallments}
       WHERE ${feeInstallments.feeId} = ${fees.id}
-        AND ${feeInstallments.dueDate} < ${today}
+        AND ${feeInstallments.dueDate} < ${cutoff}
         AND ${feeInstallments.status} NOT IN ('paid', 'cancelled')
     )`;
     const completedAllocated = sql<string>`coalesce((
@@ -915,7 +970,7 @@ export class FeeRepository {
       overdueInstallments: sql<number>`(
         SELECT count(*)::int FROM ${feeInstallments}
         WHERE ${feeInstallments.feeId} = ${fees.id}
-          AND ${feeInstallments.dueDate} < ${today}
+          AND ${feeInstallments.dueDate} < ${cutoff}
           AND ${feeInstallments.status} NOT IN ('paid', 'cancelled')
       )`.as('overdue_installments'),
     }).from(fees)
@@ -971,7 +1026,6 @@ export class FeeRepository {
   }
 
   async getOverdueSummary() {
-    const today = formatDateOnly(getBusinessDate());
     const [result] = await this.db.select({
       overdueCount: sql<number>`count(${fees.id})::int`,
       overdueAmount: sql<string>`coalesce(sum(greatest(
@@ -988,7 +1042,7 @@ export class FeeRepository {
       sql`EXISTS (
         SELECT 1 FROM ${feeInstallments}
         WHERE "fee_installments"."fee_id" = "fees"."id"
-          AND "fee_installments"."due_date" < ${today}
+          AND "fee_installments"."due_date" < ${getOverdueCutoffDateOnly()}
           AND "fee_installments"."status" NOT IN ('paid', 'cancelled')
       )`,
     ));
@@ -1000,7 +1054,6 @@ export class FeeRepository {
   }
 
   async getOverdueByStudent(studentId: string) {
-    const today = formatDateOnly(getBusinessDate());
     const paidAmount = sql<string>`coalesce((
       SELECT sum(${paymentAllocations.amount}::numeric)
       FROM ${paymentAllocations}
@@ -1042,7 +1095,7 @@ export class FeeRepository {
           sql`EXISTS (
             SELECT 1 FROM ${feeInstallments}
             WHERE ${feeInstallments.feeId} = ${fees.id}
-            AND ${feeInstallments.dueDate} < ${today}
+            AND ${feeInstallments.dueDate} < ${getOverdueCutoffDateOnly()}
             AND ${feeInstallments.status} NOT IN ('paid', 'cancelled')
           )`
         )

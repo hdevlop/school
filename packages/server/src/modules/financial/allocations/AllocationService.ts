@@ -204,6 +204,10 @@ export class AllocationService {
     if (existing?.feeId) {
       await this.feeService.recalculate(existing.feeId);
     }
+    // A tuition month no longer paid may take back the registration waiver.
+    if (existing?.fee?.studentId) {
+      await this.feeService.applyRegistrationWaivers(existing.fee.studentId, actorId);
+    }
 
     this.events.emit('allocation.deleted', result);
     return result;

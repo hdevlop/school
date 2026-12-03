@@ -1,4 +1,4 @@
-import { date, integer, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
 
 import {
   createRef, employmentTypeEnum, genderEnum, idField, moneyField, timestamps, userRef,
@@ -15,6 +15,8 @@ export const staff = pgTable('staff', {
   employeeCode: text('employee_code').notNull().unique(),
   /** The user ID this person has on the fingerprint terminal (its PIN); scans under it mark their attendance. */
   deviceUserId: text('device_user_id').unique(),
+  /** Not tracked in staff attendance: off the register, never marked absent, their scans make no mark. */
+  attendanceExempt: boolean('attendance_exempt').notNull().default(false),
   name: text('name').notNull(),
   /** The name written in Arabic (محمد العلوي), for what School prints in Arabic. */
   nameAr: text('name_ar'),

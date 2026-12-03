@@ -6,13 +6,12 @@ import {
   getAcademicYearRange,
   getScheduleConfig,
   buildInstallments,
-  formatDateOnly,
   parseDateOnly,
   resolveAcademicPeriodStart,
   toCents,
 } from '../utils';
 import type { CreateInstallmentDto, UpdateInstallmentDto } from './InstallmentDto';
-import { getBusinessDate } from '../../../shared/businessDate';
+import { getBusinessDate, getOverdueCutoffDateOnly } from '../../../shared/businessDate';
 import { FinancialAuditService } from '../auditLog/FinancialAuditService';
 
 @Service()
@@ -163,18 +162,20 @@ export class InstallmentService {
     const installment = await this.installmentRepository.create({
       id, feeId, number: Math.max(0, ...installments.map(item => item.number)) + 1,
       dueDate: data.date, amount: data.amount.toFixed(2), paidAmount: '0.00',
-      status: data.date < formatDateOnly(getBusinessDate()) ? 'overdue' : 'pending',
+      status: data.date < getOverdueCutoffDateOnly() ? 'overdue' : 'pending',
     });
     return { installment, created: true, installments: [...installments, installment] };
   }
 
   async getInstallmentStats() {
     const all = await this.installmentRepository.getAll();
-    const today = formatDateOnly(getBusinessDate());
+    const cutoff = getOverdueCutoffDateOnly();
 
     const active = all.filter(i => i.status !== 'cancelled');
-    const overdue = active.filter(i => i.status === 'overdue' || (i.status === 'pending' && i.dueDate < today));
-    const pending = active.filter(i => i.status === 'pending' && i.dueDate >= today);
+    // Late from the due date plus the grace days, whatever status was stored.
+    const unpaid = (i) => i.status === 'pending' || i.status === 'overdue';
+    const overdue = active.filter(i => unpaid(i) && i.dueDate < cutoff);
+    const pending = active.filter(i => unpaid(i) && i.dueDate >= cutoff);
     const paid = active.filter(i => i.status === 'paid');
     const partiallyPaid = active.filter(i => i.status === 'partiallyPaid');
 
@@ -199,6 +200,11 @@ export class InstallmentService {
     };
   }
 
+  /** Called by FeeService inside its transaction and fee schedule lock; `recalculate` follows. */
+  async setAmount(id: string, amount: string) {
+    return this.installmentRepository.updateAllYears(id, { amount });
+  }
+
   async recalculate(id) {
     if (!id) return;
     const installment = await this.installmentRepository.getByIdAllYears(id);
@@ -215,8 +221,7 @@ export class InstallmentService {
       status = 'partiallyPaid';
     }
     else {
-      const today = formatDateOnly(getBusinessDate());
-      status = installment.dueDate < today ? 'overdue' : 'pending';
+      status = installment.dueDate < getOverdueCutoffDateOnly() ? 'overdue' : 'pending';
     }
 
     await this.installmentRepository.updateAllYears(id, {

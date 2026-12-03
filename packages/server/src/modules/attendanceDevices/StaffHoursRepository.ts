@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
 import { DB } from '../../database/db';
 import { cycles, staff, staffArrivalAllowances } from '../../database/schema';
 import { Repository } from '../../najm';
@@ -46,6 +46,27 @@ export class StaffHoursRepository {
 
   async setCycleHours(id: string, hours: { staffArrivalTime: string | null; staffDepartureTime: string | null }) {
     await this.db.update(cycles).set(hours).where(eq(cycles.id, id));
+  }
+
+  /** Everyone who works here, to choose who is excluded from attendance. */
+  async listStaffChoices() {
+    return this.db.select({ id: staff.id, name: staff.name, role: staff.role, attendanceExempt: staff.attendanceExempt })
+      .from(staff)
+      .where(inArray(staff.status, ['active', 'onLeave']))
+      .orderBy(asc(staff.name));
+  }
+
+  async existingStaffIds(ids: string[]) {
+    if (!ids.length) return new Set<string>();
+    const rows = await this.db.select({ id: staff.id }).from(staff).where(inArray(staff.id, ids));
+    return new Set(rows.map((row) => row.id));
+  }
+
+  /** Exactly these staff are excluded from attendance; everyone else is tracked. */
+  async setExempt(ids: string[]) {
+    await this.db.update(staff).set({ attendanceExempt: false })
+      .where(ids.length ? and(eq(staff.attendanceExempt, true), notInArray(staff.id, ids)) : eq(staff.attendanceExempt, true));
+    if (ids.length) await this.db.update(staff).set({ attendanceExempt: true }).where(inArray(staff.id, ids));
   }
 
   /** Every allowance with its staff member's name, the latest start first. */

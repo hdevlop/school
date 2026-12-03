@@ -1,3 +1,4 @@
+import { overdueCutoff } from '@sms/contracts';
 import { env } from '../env';
 
 const BUSINESS_DATE_ENV = 'APP_BUSINESS_DATE';
@@ -52,6 +53,14 @@ export function getBusinessDate(): Date {
 
 export function getBusinessDateOnly(): string {
   return formatLocalDate(getBusinessDate());
+}
+
+/**
+ * The first due date not yet late today: an unpaid installment due before it
+ * is overdue (OVERDUE_GRACE_DAYS in @sms/contracts).
+ */
+export function getOverdueCutoffDateOnly(): string {
+  return overdueCutoff(getBusinessDateOnly());
 }
 
 export function getBusinessClockInfo() {

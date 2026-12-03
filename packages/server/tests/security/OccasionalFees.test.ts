@@ -22,6 +22,7 @@ function fixture(paymentType = 'recurring') {
     create: async (data: any) => (fee = { ...data, id: 'fee', status: 'pending' }),
     update: async (_id: string, data: any) => Object.assign(fee, data),
     updateAllYears: async (_id: string, data: any) => Object.assign(fee, data),
+    getRegistrationWaiverStates: async () => [],
   };
   const student = { id: 'student', enrollmentDate: '2026-09-01' };
   const validator = withEnglishMessages(new FeeValidator(repo, { checkExists: async () => student } as any,

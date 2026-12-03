@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Clock4, Layers, Plus, Trash2, UserRoundCog } from 'lucide-react';
-import { ComboboxInput, NBadge, NButton, NEmptyState, NErrorState, NSkeleton, NumberInput, TimeRangeInput } from 'najm-kit';
+import { Clock4, Layers, Plus, Save, Trash2, UserRoundCog, UserRoundX } from 'lucide-react';
+import { ComboboxInput, MultiSelectInput, NBadge, NButton, NEmptyState, NErrorState, NSkeleton, NumberInput, TimeRangeInput } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { useStaff } from '@/features/Staff/hooks/useStaff';
-import { useAddStaffAllowance, useRemoveStaffAllowance, useSaveCycleHours, useStaffHours } from '../hooks/useStaffHours';
+import { useAddStaffAllowance, useRemoveStaffAllowance, useSaveCycleHours, useSaveExemptStaff, useStaffHours } from '../hooks/useStaffHours';
 import { changedCycleHours, type LevelHours } from '../config/staffHours';
 
 /**
@@ -19,6 +19,9 @@ export default function StaffHoursPanel({ canEdit }: { canEdit: boolean }) {
   const saveCycles = useSaveCycleHours();
   const addAllowance = useAddStaffAllowance();
   const removeAllowance = useRemoveStaffAllowance();
+  const saveExempt = useSaveExemptStaff();
+  // Who is excluded from attendance, as picked until saved.
+  const [exemptDraft, setExemptDraft] = useState<string[] | null>(null);
 
   // Cycle ID → the hours picked, until saved.
   const [draft, setDraft] = useState<Record<string, LevelHours>>({});
@@ -31,10 +34,24 @@ export default function StaffHoursPanel({ canEdit }: { canEdit: boolean }) {
     .sort((a: any, b: any) => String(a.name ?? '').localeCompare(String(b.name ?? '')))
     .map((person: any) => ({ value: person.id, label: person.name })), [staff]);
 
+  const roleLabel = (role?: string | null) => {
+    if (!role) return '';
+    const key = `staff.roles.${role}`;
+    return t(key) === key ? role : t(key);
+  };
+
   if (isLoading) return <div className="space-y-3"><NSkeleton className="h-40 w-full" /><NSkeleton className="h-24 w-full" /></div>;
   if (error || !hours) return <NErrorState surface="panel" />;
 
   const changes = changedCycleHours(hours.cycles, draft);
+  const savedExempt = hours.staff.filter((person) => person.attendanceExempt).map((person) => person.id);
+  const exempt = exemptDraft ?? savedExempt;
+  const exemptChanged = exemptDraft !== null
+    && (exemptDraft.length !== savedExempt.length || exemptDraft.some((id) => !savedExempt.includes(id)));
+  const everyoneItems = hours.staff.map((person) => ({
+    value: person.id,
+    label: [person.name, roleLabel(person.role)].filter(Boolean).join(' · '),
+  }));
   const cycleName = (cycle: (typeof hours.cycles)[number]) => cycle.labels?.[language] || cycle.name;
   const schoolHours = `${hours.arrivalTime} – ${hours.departureTime}`;
   const canAdd = Boolean(staffId && minutes && Number.isInteger(minutes) && minutes >= 1 && minutes <= 240);
@@ -91,6 +108,30 @@ export default function StaffHoursPanel({ canEdit }: { canEdit: boolean }) {
             </NButton>
           </div>
         )}
+      </section>
+
+      <section className="rounded-lg border p-3">
+        <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold"><UserRoundX className="h-4 w-4" aria-hidden />{t('attendanceDevices.hours.exemptTitle')}</h3>
+        <p className="mb-3 text-xs text-muted-foreground">{t('attendanceDevices.hours.exemptHelp')}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <MultiSelectInput
+            ariaLabel={t('attendanceDevices.hours.exemptTitle')}
+            placeholder={t('attendanceDevices.hours.exemptPlaceholder')}
+            searchPlaceholder={t('attendanceDevices.hours.chooseStaff')}
+            items={everyoneItems}
+            value={exempt}
+            onChange={(value: string[]) => setExemptDraft(value)}
+            disabled={!canEdit || saveExempt.isPending}
+            showIcon={false}
+            className="min-w-64 flex-1"
+          />
+          {canEdit && (
+            <NButton type="button" size="sm" disabled={!exemptChanged || saveExempt.isPending}
+              onClick={() => saveExempt.mutate(exempt, { onSuccess: () => setExemptDraft(null) })} leftIcon={<Save className="h-4 w-4" />}>
+              {t('attendanceDevices.hours.save')}
+            </NButton>
+          )}
+        </div>
       </section>
 
       <section className="rounded-lg border p-3">

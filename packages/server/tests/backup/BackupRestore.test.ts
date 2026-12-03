@@ -33,6 +33,7 @@ function restoreHarness(installed = 300, failure?: { at: number; error: Error })
         if (failure?.at === folderMillis) throw failure.error;
       }
     },
+    rebuildUncommittedEnums: async () => { effects.push('enums'); },
     tables: async () => rebuilt,
     truncate: async (names: string[]) => { effects.push(`truncate:${names.join(',')}`); },
     references: async () => [],
@@ -61,6 +62,8 @@ describe('backup restore', () => {
     expect(h.restored).toEqual({ users: [{ id: 'restored-user' }], permissions: [{ id: 'existing-permission' }] });
     expect(h.effects).toEqual([
       'lock', 'drop', 'migrate:100', 'migrate:200',
+      // Values the replayed migrations added to an enum become storable before any row goes in.
+      'enums',
       // The rows the migrations seeded give way to the backup's, the session table included.
       'truncate:users,permissions,tokens', 'insert:permissions', 'insert:users',
       'constraints', 'sequences', 'migrate:300',

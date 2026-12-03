@@ -1,4 +1,5 @@
 import { Repository } from '../../../najm';
+import { overdueCutoff } from '@sms/contracts';
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { financialNotificationDeliveries, feeInstallments, fees, students, payments, paymentAllocations } from '../../../database/schema';
 import { DB } from '../../../database/db';
@@ -71,7 +72,8 @@ export class NotificationRepository {
       .innerJoin(students, eq(fees.studentId, students.id))
       .where(
         and(
-          sql`${feeInstallments.dueDate} < ${businessDate}`,
+          // Reminded once late: past the grace days (OVERDUE_GRACE_DAYS).
+          sql`${feeInstallments.dueDate} < ${overdueCutoff(businessDate)}`,
           sql`${feeInstallments.amount} - ${feeInstallments.paidAmount} > 0`,
           ne(feeInstallments.status, 'cancelled'),
         ),

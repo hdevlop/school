@@ -2348,8 +2348,9 @@
       "failed": "No se pudieron importar {{count}} alumnos. Corrija las filas indicadas y reintente; las filas correctas no se duplicarán."
     },
     "print": {
-      "dueThroughMonth": "Pendiente hasta fin de mes",
-      "overdueCount": "Cuotas vencidas"
+      "dueThroughMonth": "Pendiente a la fecha",
+      "overdueCount": "Cuotas vencidas",
+      "columns": "Columnas a imprimir"
     },
     "stats": {
       "collectedInPeriod": "Cobrado en el período",
@@ -2442,7 +2443,7 @@
       "cancelled": "Cancelado"
     },
     "filters": {
-      "paymentDates": "Fechas de pago",
+      "paymentDates": "Pagado entre",
       "clearPaymentDates": "Borrar fechas de pago",
       "class": "Clase",
       "section": "Sección",
@@ -2597,6 +2598,8 @@
       "noFeesLabel": "Sin cuotas",
       "installments": "Plazos de cuotas",
       "discountNote": "Esta cuota tiene un descuento",
+      "waived": "Exento",
+      "registrationWaived": "Exento automáticamente: {{months}} o más meses de escolaridad pagados",
       "discountAmount": "{{amount}} descontados del importe original.",
       "installmentNumber": "Plazo n.º {{number}}",
       "paymentInProgress": "Pago en curso",
@@ -2642,6 +2645,14 @@
       "date": "Fecha",
       "added": "Consumo añadido",
       "failed": "No se pudo añadir el consumo."
+    },
+    "months": {
+      "students": "Estudiantes: {{count}}",
+      "totalOwed": "Total adeudado",
+      "clear": "Borrar meses",
+      "column": "Meses impagos",
+      "owedColumn": "Adeudado (selección)",
+      "paid": "Todo pagado"
     }
   },
   "classGoals": {
@@ -8585,7 +8596,8 @@
       "hoursRetrieved": "Horarios del personal obtenidos.",
       "cycleArrivalsSaved": "Horas de llegada guardadas; el registro está al día.",
       "allowanceAdded": "Ajuste añadido; el registro está al día.",
-      "allowanceRemoved": "Ajuste eliminado; el registro está al día."
+      "allowanceRemoved": "Ajuste eliminado; el registro está al día.",
+      "exemptSaved": "Lista de excluidos guardada."
     },
     "devices": {
       "title": "Dispositivos",
@@ -8667,7 +8679,10 @@
       "extra": "+{{minutes}} min",
       "remove": "Eliminar",
       "removeConfirm": "¿Eliminar?",
-      "levelHours": "Llegada – salida"
+      "levelHours": "Llegada – salida",
+      "exemptTitle": "Excluidos del fichaje",
+      "exemptHelp": "Estas personas no fichan: no aparecen en el registro y nunca se marcan ausentes.",
+      "exemptPlaceholder": "Nadie excluido"
     }
   }
 }

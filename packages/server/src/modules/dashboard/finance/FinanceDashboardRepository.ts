@@ -16,11 +16,14 @@ import {
 import { DB } from '../../../database/db';
 import { formatDateOnly } from '../../financial/utils/dateOnly';
 import { getBusinessDate } from '../../../shared/businessDate';
+import { overdueCutoff } from '@sms/contracts';
 import { monthsBetween } from '@sms/contracts/academic-years';
 import { Year } from '../../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../../academicYears/AcademicYearValidator';
 
 const businessToday = () => formatDateOnly(getBusinessDate()) as string;
+/** Owed now: more than OVERDUE_GRACE_DAYS past the due date, as the fee list counts it. */
+const owedNow = (dueDate: AnyColumn | SQL.Aliased) => lt(dueDate as AnyColumn, overdueCutoff(businessToday()));
 
 /** Whole days from one date-only value to another. */
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -28,13 +31,15 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 // The day a receipt counts as cash: its settlement date, else its payment date.
 const cashDate = sql`COALESCE(${payments.settledDate}, ${payments.paymentDate})`;
 
-// Balances by how long past due they are on `today`.
+// Balances by how long past due they are on `today`. Within the grace days
+// (OVERDUE_GRACE_DAYS) a balance is not late yet, so it stays current.
 function agingBuckets(dueDate: AnyColumn | SQLWrapper, balance: SQLWrapper, today: string) {
   const sumWhen = (condition: SQL) =>
     sql<string>`COALESCE(SUM(CASE WHEN ${condition} THEN ${balance} ELSE 0 END), 0)`;
+  const cutoff = overdueCutoff(today);
   return {
-    current: sumWhen(sql`${dueDate} >= ${today}`),
-    d1_30: sumWhen(sql`${dueDate} < ${today} AND ${dueDate} >= (${today}::date - INTERVAL '30 days')`),
+    current: sumWhen(sql`${dueDate} >= ${cutoff}`),
+    d1_30: sumWhen(sql`${dueDate} < ${cutoff} AND ${dueDate} >= (${today}::date - INTERVAL '30 days')`),
     d31_60: sumWhen(sql`${dueDate} < (${today}::date - INTERVAL '30 days') AND ${dueDate} >= (${today}::date - INTERVAL '60 days')`),
     d60plus: sumWhen(sql`${dueDate} < (${today}::date - INTERVAL '60 days')`),
   };
@@ -126,7 +131,7 @@ export class FinanceDashboardRepository {
     }).from(installments)
       .innerJoin(students, eq(installments.studentId, students.id))
       .leftJoin(users, eq(students.userId, users.id))
-      .where(and(lt(installments.dueDate, today), gt(installments.balance, '0')))
+      .where(and(lt(installments.dueDate, overdueCutoff(today)), gt(installments.balance, '0')))
       .groupBy(students.id, students.name, students.studentCode, users.image, students.gender)
       .orderBy(sql`MIN(${installments.dueDate}) ASC`)
       .limit(limit);
@@ -174,14 +179,14 @@ export class FinanceDashboardRepository {
     }));
   }
 
-  /** What was due by today on the selected fee year's installments, and what completed receipts paid on them. */
+  /** What is owed now (past the grace days) on the selected fee year's installments, and what completed receipts paid on them. */
   async getCollectionTotals() {
     const installments = this.yearInstallments();
     const [row] = await this.db.select({
       due: sql<string>`COALESCE(SUM(${installments.amount}), 0)`,
       paid: sql<string>`COALESCE(SUM(${installments.paid}), 0)`,
     }).from(installments)
-      .where(lte(installments.dueDate, businessToday()));
+      .where(owedNow(installments.dueDate));
 
     return { due: Number(row?.due ?? 0), paid: Number(row?.paid ?? 0) };
   }
@@ -364,7 +369,7 @@ export class FinanceDashboardRepository {
       ))
       .leftJoin(lastPlacement, eq(lastPlacement.enrollmentId, studentEnrollments.id))
       .leftJoin(classes, and(eq(classes.id, yearClassId), eq(classes.academicYear, this.year.label)))
-      .where(lte(installments.dueDate, businessToday()))
+      .where(owedNow(installments.dueDate))
       .groupBy(classes.id, classes.name)
       .orderBy(classes.name);
 

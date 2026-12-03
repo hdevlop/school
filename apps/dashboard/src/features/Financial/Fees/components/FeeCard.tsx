@@ -10,10 +10,14 @@ import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { useTranslation } from 'najm-i18n/react';
 import { getFeeCardSummary } from '../utils/feeCardSummary';
 import { isStudentDisabled } from '@/features/Students/config/studentActivity';
+import { owedForFeeMonths, unpaidFeeMonths } from '../config/feeMonths';
+import { useFeeMonthLabel } from '../hooks/useFeeMonthLabel';
 
-const FeeCard = ({ data }: any) => {
+const FeeCard = ({ data, unpaidMonths = [] }: { data: any; unpaidMonths?: readonly string[] }) => {
   const { t } = useTranslation();
   const { majorMoney } = useSchoolFormat();
+  const monthLabel = useFeeMonthLabel('short');
+  const owedMonths = unpaidFeeMonths(data ?? {}, unpaidMonths);
 
   const student = data?.student;
   const className = data?.class?.name;
@@ -72,6 +76,27 @@ const FeeCard = ({ data }: any) => {
             </dd>
           </div>}
         </dl>
+
+        {owedMonths.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 text-xs">
+            <span className="text-muted-foreground">{t('fees.months.column')}:</span>
+            {owedMonths.map(balance => (
+              <span
+                key={balance.month}
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${balance.overdue
+                  ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400'
+                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'}`}
+              >
+                {monthLabel(balance.month)}
+              </span>
+            ))}
+            {unpaidMonths.length > 0 && (
+              <span className="ms-auto font-semibold tabular-nums text-red-600 dark:text-red-400">
+                {t('fees.months.owedColumn')}: {majorMoney(owedForFeeMonths(data, unpaidMonths))}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mt-auto space-y-1">
           <Progress value={progress} className="h-2" color="success" />

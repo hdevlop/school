@@ -15,6 +15,7 @@ import {
   fromCents,
 } from '../utils';
 import { InstallmentService } from '../installments/InstallmentService';
+import { REGISTRATION_WAIVER_PAID_MONTHS, registrationWaiverCents } from './registrationWaiver';
 import { SettingsRepository } from '../../settings/SettingsRepository';
 import { ClassRepository } from '../../classes/ClassRepository';
 import { StudentRepository } from '../../students/StudentRepository';
@@ -206,7 +207,9 @@ export class FeeService {
       after: recalculated,
       metadata: { effectiveDate: resolvedEffectiveDate },
     });
-    return recalculated;
+    // A registration fee charged after the year's tuition is paid is waived at once.
+    const waived = await this.applyRegistrationWaivers(created.studentId, assignedBy);
+    return waived.find(fee => fee?.id === created.id) ?? recalculated;
   }
 
   async createBulk(fees: CreateFeeDto[], assignedBy?: string, role?: string) {
@@ -333,6 +336,10 @@ export class FeeService {
     if (needsRecalculation) {
       this.feeValidator.ensureOccasionalConversionAllowed(existingFee);
       this.feeValidator.ensureScheduleEditable(Number(existingFee.paymentCount || 0));
+      // The registration waiver is set aside while the fee is recalculated and
+      // given again by the rule afterwards: the edit sees the fee as charged.
+      const discountBeforeWaiver = fromCents(Math.max(0,
+        toCents(existingFee.discountAmount || '0') - toCents(existingFee.registrationWaiver || '0')));
 
       const [feeType, student, settings] = await Promise.all([
         this.feeValidator.validateFeeTypeExists(existingFee.feeTypeId),
@@ -366,7 +373,7 @@ export class FeeService {
       this.feeValidator.ensureOccasionalDiscount(schedule, data.discountAmount);
       const discountAmount = data.discountAmount !== undefined
         ? data.discountAmount
-        : getFeeDiscountPerPeriod({ ...existingFee, paymentType: feeType.paymentType }, {
+        : getFeeDiscountPerPeriod({ ...existingFee, discountAmount: discountBeforeWaiver, paymentType: feeType.paymentType }, {
           academicYear: existingFee.academicYear, startMonth, endMonth, effectiveDate: existingFee.effectiveDate,
         });
 
@@ -400,7 +407,7 @@ export class FeeService {
           startMonth, endMonth, effectiveDate: existingFee.effectiveDate }) : 1;
       if (data.discountAmount === undefined && monthsRemaining === previousMonths) {
         // Preserve even an aggregate with a cent remainder on an unrelated edit.
-        totalDiscount = Math.min(Number(existingFee.discountAmount || 0), grossAmount);
+        totalDiscount = Math.min(Number(discountBeforeWaiver), grossAmount);
         netAmount = Math.max(0, Math.round((grossAmount - totalDiscount) * 100) / 100);
       }
 
@@ -411,6 +418,7 @@ export class FeeService {
       feeData.grossAmount = grossAmount;
       feeData.netAmount = netAmount;
       feeData.discountAmount = totalDiscount;
+      feeData.registrationWaiver = '0.00';
       feeData.effectiveDate = resolvedEffectiveDate;
     } else if (data.effectiveDate !== undefined) {
       feeData.effectiveDate = data.effectiveDate;
@@ -420,7 +428,9 @@ export class FeeService {
 
     if (needsRecalculation) {
       await this.installmentService.generateInstallments(updatedFee);
-      const recalculatedFee = await this.recalculate(id);
+      const recalculated = await this.recalculate(id);
+      const waived = await this.applyRegistrationWaivers(updatedFee.studentId, actorId);
+      const recalculatedFee = waived.find(fee => fee?.id === id) ?? recalculated;
       await this.auditService.record({
         entityType: 'fee',
         entityId: id,
@@ -484,6 +494,8 @@ export class FeeService {
       before: existing,
       after: null,
     });
+    // Removing a tuition fee may take back the registration waiver.
+    await this.applyRegistrationWaivers(existing.studentId, actorId);
     this.events.emit('fee.deleted', deletedFee);
     return deletedFee;
   }
@@ -544,7 +556,60 @@ export class FeeService {
         await this.recalculate(feeId);
       })
     );
+    await this.applyRegistrationWaivers(studentId);
     return { studentId, feesRecalculated: feeIds.length };
+  }
+
+  /**
+   * Brings each of the student's registration fees in line with the waiver
+   * rule (registrationWaiver.ts): waives the unpaid rest once the year's paid
+   * tuition months reach the threshold, and takes the waiver back when they no
+   * longer do. Runs after the student's installments are recalculated; sets
+   * absolute amounts, so running it twice changes nothing.
+   */
+  async applyRegistrationWaivers(studentId: string, actorId?: string) {
+    if (!studentId) return [];
+    const candidates = await this.feeRepository.getRegistrationWaiverStates(studentId);
+    for (const { feeId } of candidates) await this.installmentService.lockFeeSchedule(feeId);
+    const changed = [];
+    // Read again under the locks: another payment may have changed them meanwhile.
+    for (const state of candidates.length ? await this.feeRepository.getRegistrationWaiverStates(studentId) : []) {
+      const waiverCents = toCents(state.registrationWaiver ?? '0');
+      const installmentCents = toCents(state.installmentAmount);
+      const targetCents = registrationWaiverCents({
+        tuitionPaidMonths: state.tuitionPaidMonths,
+        installmentCents,
+        paidCents: toCents(state.installmentPaid ?? '0'),
+        waiverCents,
+      });
+      const deltaCents = targetCents - waiverCents;
+      if (deltaCents === 0) continue;
+
+      const before = await this.feeRepository.getByIdAllYears(state.feeId);
+      await this.feeRepository.updateAllYears(state.feeId, {
+        registrationWaiver: fromCents(targetCents),
+        discountAmount: fromCents(Math.max(0, toCents(state.discountAmount ?? '0') + deltaCents)),
+        netAmount: fromCents(Math.max(0, toCents(state.netAmount) - deltaCents)),
+      });
+      await this.installmentService.setAmount(state.installmentId, fromCents(Math.max(0, installmentCents - deltaCents)));
+      await this.installmentService.recalculate(state.installmentId);
+      const after = await this.recalculate(state.feeId);
+      await this.auditService.record({
+        entityType: 'fee',
+        entityId: state.feeId,
+        action: targetCents > 0 ? 'fee.registrationWaived' : 'fee.registrationWaiverRemoved',
+        actorId: actorId ?? null,
+        before,
+        after,
+        metadata: {
+          tuitionPaidMonths: state.tuitionPaidMonths,
+          threshold: REGISTRATION_WAIVER_PAID_MONTHS,
+          waiver: fromCents(targetCents),
+        },
+      });
+      changed.push(after);
+    }
+    return changed;
   }
 
   @Transaction()

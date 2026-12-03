@@ -7,7 +7,7 @@ import { getInstallmentAvailableAmount, isInstallmentPayable, usePaymentStore } 
 import { useTranslation } from 'najm-i18n/react';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { useBusinessDate } from '@/features/Settings/hooks/useSettings';
-import { displayInstallmentStatus, isInstallmentDue } from '@/features/Financial/Installment/config/installmentStatus';
+import { displayInstallmentStatus, hasReachedDueDate, isInstallmentDue } from '@/features/Financial/Installment/config/installmentStatus';
 
 const toAmount = (value: unknown) => Number(value ?? 0) || 0;
 
@@ -80,13 +80,14 @@ const FeeInstallmentsTable = ({
          }))
    ), [fee, stats.fullyPaid]);
 
-   // The dialog collects what is owed now. Future installments stay payable,
-   // to pay ahead, but only on request. Selected or reserved ones always show,
+   // The dialog collects what is owed now, and shows what fell due within the
+   // grace days unselected. Future installments stay payable, to pay ahead,
+   // but only on request. Selected or reserved ones always show,
    // so nothing counted on the register is hidden.
    const [showUpcoming, setShowUpcoming] = useState(false);
    const { visibleRows, hiddenCount } = useMemo(() => {
       const hidden = new Set(rows.filter((inst: any) => inst.status === 'pending'
-         && !isInstallmentDue(inst, businessDate)
+         && !hasReachedDueDate(inst, businessDate)
          && !selectedInstallments[inst.id]
          && toAmount(inst.reservedAmount) <= 0));
       return {

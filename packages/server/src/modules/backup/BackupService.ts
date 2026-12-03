@@ -143,6 +143,7 @@ export class BackupService {
     const before = await this.backupRepository.signedInState();
     await this.backupRepository.dropSchema();
     await this.backupRepository.runMigrations(plan.schema);
+    await this.backupRepository.rebuildUncommittedEnums();
     const tables = await this.backupRepository.tables();
     this.backupValidator.ensureTables(manifest, tables);
     // The migrations add rows of their own (roles, permissions, ...): the backup holds the ones that were there.

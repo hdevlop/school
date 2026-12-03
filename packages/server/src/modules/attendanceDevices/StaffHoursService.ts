@@ -22,10 +22,11 @@ export class StaffHoursService {
   ) {}
 
   async getHours() {
-    const [day, cycles, allowances] = await Promise.all([
+    const [day, cycles, allowances, staff] = await Promise.all([
       this.settings.getStaffAttendanceDay(),
       this.hours.listCycles(),
       this.hours.listAllowances(),
+      this.hours.listStaffChoices(),
     ]);
     return {
       arrivalTime: day?.arrivalTime ?? '08:15',
@@ -33,7 +34,22 @@ export class StaffHoursService {
       hourlyLeadMinutes: day?.hourlyLeadMinutes ?? 5,
       cycles,
       allowances,
+      staff,
     };
+  }
+
+  /**
+   * Who is excluded from staff attendance (the director, a driver who never
+   * comes in...): off the register, never marked absent, their scans mark
+   * nothing. Marks already recorded stay as they are.
+   */
+  @Transaction()
+  async setExempt(staffIds: string[]) {
+    const ids = [...new Set(staffIds)];
+    const known = await this.hours.existingStaffIds(ids);
+    for (const id of ids) if (!known.has(id)) await this.validator.ensureStaffExists(id);
+    await this.hours.setExempt(ids);
+    return { exempt: ids.length };
   }
 
   /** Each working staff member's expected arrival deadline and departure on `date`. */

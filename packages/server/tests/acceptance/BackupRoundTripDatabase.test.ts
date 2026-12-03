@@ -365,3 +365,28 @@ describe('a full reset', () => {
     }
   }, 120_000);
 });
+
+describe('a restore of enum values', () => {
+  // Migration 0039 created behavior_reward_category inside DO ... EXCEPTION, a
+  // subtransaction, and 0135 added 'classwork' to it: inside the restore's one
+  // transaction PostgreSQL would not store that value until commit.
+  it('stores a value added to a type a subtransaction created, keeping every value, its order and the column default', async () => {
+    await inRollback(async (tx) => {
+      const repository = new BackupRepository();
+      repository.db = tx;
+      await tx.execute(sql.raw(`DO $$ BEGIN CREATE TYPE "restore_probe_level" AS ENUM ('low', 'high'); EXCEPTION WHEN duplicate_object THEN null; END $$`));
+      await tx.execute(sql.raw(`ALTER TYPE "restore_probe_level" ADD VALUE 'middle' BEFORE 'high'`));
+      await tx.execute(sql.raw(`CREATE TABLE "restore_probe" ("level" "restore_probe_level" DEFAULT 'low' NOT NULL, "history" "restore_probe_level"[])`));
+      await repository.rebuildUncommittedEnums();
+      await tx.execute(sql.raw(`INSERT INTO "restore_probe" ("history") VALUES ('{middle,high}')`));
+      await tx.execute(sql.raw(`INSERT INTO "restore_probe" ("level") VALUES ('middle')`));
+      const rows = await tx.execute<{ level: string; history: string | null }>(sql.raw(`SELECT level::text, history::text FROM "restore_probe" ORDER BY level`));
+      expect([...rows]).toEqual([{ level: 'low', history: '{middle,high}' }, { level: 'middle', history: null }]);
+      const [labels] = await tx.execute<{ labels: string }>(sql.raw(
+        `SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) AS labels FROM pg_enum WHERE enumtypid = '"restore_probe_level"'::regtype`));
+      expect(labels.labels).toBe('low,middle,high');
+      const [leftover] = await tx.execute<{ count: string }>(sql.raw(`SELECT count(*) AS count FROM pg_type WHERE typname LIKE '%__restore_old'`));
+      expect(Number(leftover.count)).toBe(0);
+    });
+  });
+});

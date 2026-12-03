@@ -13,7 +13,7 @@ process.env.ATTENDANCE_DEVICE_SERIALS = SERIAL;
 const today = schoolClock('UTC').date;
 const yesterday = addDays(today, -1);
 
-type Person = { id: string; deviceUserId: string | null; teacherId: string | null; status?: string; compensationMode?: 'monthly' | 'hourly' };
+type Person = { id: string; deviceUserId: string | null; teacherId: string | null; status?: string; compensationMode?: 'monthly' | 'hourly'; attendanceExempt?: boolean };
 
 /**
  * One school in memory: a device, staff with PINs, attendance marks and the
@@ -118,6 +118,7 @@ function school(options: {
     endDate: null,
     teacherId: person.teacherId,
     compensationMode: person.compensationMode ?? 'monthly',
+    attendanceExempt: person.attendanceExempt ?? false,
   }));
   const staff = {
     getByDeviceUserIds: async (pins: string[]) => staffRecords.filter((person) => person.deviceUserId && pins.includes(person.deviceUserId)),
@@ -127,10 +128,10 @@ function school(options: {
       return holder && { id: holder.id, name: holder.id };
     },
     setDeviceUserId: async (id: string, pin: string) => { staffRecords.find((person) => person.id === id)!.deviceUserId = pin; },
-    getWorkingOn: async () => staffRecords.filter((person) => person.status === 'active').map(({ id, compensationMode }) => ({ id, compensationMode })),
+    getWorkingOn: async () => staffRecords.filter((person) => person.status === 'active' && !person.attendanceExempt).map(({ id, compensationMode }) => ({ id, compensationMode })),
     getLinkedToDevice: async () => staffRecords.filter((person) => person.deviceUserId)
-      .map(({ id, deviceUserId, compensationMode }) => ({ id, name: id, role: null, deviceUserId, compensationMode })),
-    getOnDeviceWorkingOn: async () => staffRecords.filter((person) => person.deviceUserId && person.status === 'active').map(({ id, teacherId, compensationMode }) => ({ id, teacherId, compensationMode })),
+      .map(({ id, deviceUserId, compensationMode, attendanceExempt }) => ({ id, name: id, role: null, deviceUserId, compensationMode, attendanceExempt })),
+    getOnDeviceWorkingOn: async () => staffRecords.filter((person) => person.deviceUserId && person.status === 'active' && !person.attendanceExempt).map(({ id, teacherId, compensationMode }) => ({ id, teacherId, compensationMode })),
   };
   const settings = {
     getStaffAttendanceDay: async () => ({
@@ -425,6 +426,7 @@ describe('the end-of-day close', () => {
         { id: 'permanent-teacher', deviceUserId: '3', teacherId: 't3' },
         { id: 'vacataire-free', deviceUserId: '4', teacherId: 't4', compensationMode: 'hourly' },
         { id: 'vacataire-teaching', deviceUserId: '5', teacherId: 't5', compensationMode: 'hourly' },
+        { id: 'director', deviceUserId: '6', teacherId: null, attendanceExempt: true },
       ],
       // The lesson ends at midnight so the close is already due on the test's clock.
       plan: { 'vacataire-teaching': { firstStart: '00:00', lastEnd: '00:00' } },
@@ -440,7 +442,15 @@ describe('the end-of-day close', () => {
     // A vacataire is expected only on a day they teach.
     expect(world.markOf('vacataire-free')).toBeUndefined();
     expect(world.markOf('vacataire-teaching')).toMatchObject({ status: 'absent', source: 'auto' });
+    // Excluded from attendance: never marked absent.
+    expect(world.markOf('director')).toBeUndefined();
     expect(world.device.closedThrough).toBe(today);
+  });
+
+  it("keeps an excluded person's scan with the device, marking nothing", async () => {
+    await world.service.receive(SERIAL, 'ATTLOG', log(['6', `${today} 07:40:00`]));
+    expect(world.markOf('director')).toBeUndefined();
+    expect(world.punches.some((punch) => punch.deviceUserId === '6' && punch.staffId === 'director')).toBe(true);
   });
 
   it('marks no one absent on a day without scans, but still closes it', async () => {

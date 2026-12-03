@@ -21,6 +21,7 @@ export function feeHarness(paymentType = 'recurring', feeTypeStatus = 'active') 
     getAllocatedTotal: async () => Number(fee?.paidAmount ?? 0),
     hasAllocations: async () => Number(fee?.paymentCount ?? 0) > 0,
     delete: async () => { writes.push({ deleted: fee.id }); const old = fee; fee = null; return old; },
+    getRegistrationWaiverStates: async () => [],
   };
   const validator = withEnglishMessages(new FeeValidator(repo,
     { checkExists: async () => ({ id: 'audit-student' }) } as any,
