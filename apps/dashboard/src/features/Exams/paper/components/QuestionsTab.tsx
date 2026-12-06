@@ -1,0 +1,279 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { AlertTriangle, ChevronDown, GripVertical, Plus, Trash2 } from 'lucide-react';
+import { cn, SimpleTooltip } from 'najm-kit';
+import { useTranslation } from 'najm-i18n/react';
+import { EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
+import { findQuestion, moveQuestion, movePart, partPoints, roundHalf, type QuestionIssue } from '../config/examPaperModel';
+import { NumberField } from './paperFields';
+import { QuestionRow, type QuestionChange } from './QuestionRow';
+
+const PART = 'part:';
+const partKey = (id: string) => `${PART}${id}`;
+const order = (paper: ExamPaper) => paper.parts.map((part) => `${part.id}:${part.questions.map((question) => question.id).join(',')}`).join('|');
+
+export type QuestionsTabActions = {
+  openQuestion: (questionId: string | null) => void;
+  changeQuestion: (questionId: string, change: QuestionChange) => void;
+  duplicateQuestion: (questionId: string) => void;
+  deleteQuestion: (questionId: string) => void;
+  addQuestion: (partId: string, type: ExamQuestionType) => void;
+  changePart: (partId: string, patch: Partial<Pick<ExamPaperPart, 'title' | 'planned'>>) => void;
+  deletePart: (partId: string) => void;
+  addPart: () => void;
+  /** A question or part dropped somewhere else: one undoable change. */
+  move: (next: ExamPaper, kind: 'question' | 'part') => void;
+  toggleFold: (partId: string, folded?: boolean) => void;
+};
+
+type Props = {
+  paper: ExamPaper;
+  numbers: Map<string, number>;
+  issues: Map<string, QuestionIssue[]>;
+  openQuestionId: string | null;
+  focusQuestionId: string | null;
+  folded: ReadonlySet<string>;
+  actions: QuestionsTabActions;
+};
+
+type Drag = { kind: 'question' | 'part'; id: string; start: ExamPaper; paper: ExamPaper };
+
+/** Questions follow the pointer over questions first, then over the part under it; parts over parts. */
+const collision: CollisionDetection = (args) => {
+  const ofType = (type: string) => args.droppableContainers.filter((container) => container.data.current?.type === type);
+  if (args.active.data.current?.type === 'part') return closestCenter({ ...args, droppableContainers: ofType('part') });
+  const questions = ofType('question');
+  const overQuestion = pointerWithin({ ...args, droppableContainers: questions });
+  if (overQuestion.length) return overQuestion;
+  const overPart = pointerWithin({ ...args, droppableContainers: ofType('part') });
+  if (overPart.length) return overPart;
+  return closestCenter({ ...args, droppableContainers: questions.length ? questions : ofType('part') });
+};
+
+function SortableQuestion(props: Omit<React.ComponentProps<typeof QuestionRow>, 'handle'> & { partId: string }) {
+  const { partId, ...row } = props;
+  const sortable = useSortable({ id: row.question.id, data: { type: 'question', partId } });
+  return (
+    <div ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
+      className={cn('min-w-0', sortable.isDragging && 'rounded-lg border-2 border-dashed border-primary/70 bg-primary/5 [&>*]:invisible')}>
+      <QuestionRow {...row} handle={{ ref: sortable.setActivatorNodeRef, attributes: sortable.attributes, listeners: sortable.listeners }} />
+    </div>
+  );
+}
+
+function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, actions }: {
+  part: ExamPaperPart;
+  index: number;
+  numbers: Map<string, number>;
+  issues: Map<string, QuestionIssue[]>;
+  openQuestionId: string | null;
+  focusQuestionId: string | null;
+  folded: boolean;
+  dropTarget: boolean;
+  actions: QuestionsTabActions;
+}) {
+  const { t } = useTranslation();
+  const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
+  const points = partPoints(part);
+  const planned = roundHalf(part.planned);
+  const difference = planned > 0 ? roundHalf(points - planned) : 0;
+
+  return (
+    <section ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
+      className={cn(
+        'min-w-0 overflow-hidden rounded-xl border bg-card',
+        sortable.isDragging && 'border-2 border-dashed border-primary/70 opacity-60',
+        dropTarget && 'outline-2 outline-dashed outline-offset-2 outline-primary',
+      )}
+      aria-label={part.title || t('examPaper.part.untitled', { number: index + 1 })}>
+      <header className="flex min-h-11 flex-wrap items-center gap-1.5 bg-muted/70 px-1.5 py-1">
+        <SimpleTooltip content={t('examPaper.actions.drag')}>
+          <button type="button" ref={sortable.setActivatorNodeRef} {...sortable.attributes} {...sortable.listeners}
+            aria-label={t('examPaper.actions.dragPart')}
+            className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-background active:cursor-grabbing">
+            <GripVertical className="size-4" aria-hidden />
+          </button>
+        </SimpleTooltip>
+        <SimpleTooltip content={folded ? t('examPaper.actions.unfold') : t('examPaper.actions.fold')}>
+          <button type="button" aria-expanded={!folded} aria-label={folded ? t('examPaper.actions.unfold') : t('examPaper.actions.fold')}
+            onClick={() => actions.toggleFold(part.id)}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background">
+            <ChevronDown className={cn('size-4 transition-transform', folded && '-rotate-90 rtl:rotate-90')} aria-hidden />
+          </button>
+        </SimpleTooltip>
+        <input dir="auto" value={part.title} onChange={(event) => actions.changePart(part.id, { title: event.target.value })}
+          placeholder={t('examPaper.part.titlePlaceholder')} aria-label={t('examPaper.part.title')}
+          className="min-w-32 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground hover:border-input focus:border-primary focus:bg-background" />
+        {difference !== 0 ? (
+          <SimpleTooltip content={difference < 0
+            ? t('examPaper.part.missing', { count: Math.abs(difference) })
+            : t('examPaper.part.extra', { count: difference })}>
+            <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+              <AlertTriangle className="size-3" aria-hidden />{t('examPaper.part.mismatch', { points, planned })}
+            </span>
+          </SimpleTooltip>
+        ) : (
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            {t('examPaper.part.summary', { points, count: part.questions.length })}
+          </span>
+        )}
+        <label className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+          {t('examPaper.part.planned')}
+          <NumberField value={part.planned} step={0.5} max={1000} onValue={(value) => actions.changePart(part.id, { planned: value })}
+            className="h-7 w-14 px-1.5 text-center text-xs" aria-label={t('examPaper.part.plannedLabel')} />
+        </label>
+        <SimpleTooltip content={t('examPaper.actions.deletePart')}>
+          <button type="button" aria-label={t('examPaper.actions.deletePart')} onClick={() => actions.deletePart(part.id)}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-destructive">
+            <Trash2 className="size-3.5" aria-hidden />
+          </button>
+        </SimpleTooltip>
+      </header>
+      {!folded && (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2">
+          <SortableContext items={part.questions.map((question) => question.id)} strategy={verticalListSortingStrategy}>
+            {part.questions.map((question) => (
+              <SortableQuestion
+                key={question.id}
+                partId={part.id}
+                question={question}
+                number={numbers.get(question.id) ?? 0}
+                open={openQuestionId === question.id}
+                focusPrompt={focusQuestionId === question.id}
+                issues={issues.get(question.id) ?? []}
+                onToggle={() => actions.openQuestion(openQuestionId === question.id ? null : question.id)}
+                onChange={(change) => actions.changeQuestion(question.id, change)}
+                onDuplicate={() => actions.duplicateQuestion(question.id)}
+                onDelete={() => actions.deleteQuestion(question.id)}
+              />
+            ))}
+          </SortableContext>
+          {!part.questions.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('examPaper.part.empty')}</p>}
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-xs font-medium text-muted-foreground">{t('examPaper.part.add')}</span>
+            {EXAM_QUESTION_TYPE_VALUES.map((type) => (
+              <button key={type} type="button" onClick={() => actions.addQuestion(part.id, type)}
+                className="rounded-md border border-dashed border-muted-foreground/40 px-2 py-1 text-xs hover:border-primary hover:bg-primary/5 hover:text-primary">
+                + {t(`examPaper.types.${type}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The Questions tab: the parts and their questions, reordered by dragging. */
+export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions }: Props) {
+  const { t } = useTranslation();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const dragRef = useRef<Drag | null>(null);
+  const [drag, setDragState] = useState<Drag | null>(null);
+  const [dropPart, setDropPart] = useState<string | null>(null);
+  const setDrag = (next: Drag | null) => { dragRef.current = next; setDragState(next); };
+  const shown = drag?.paper ?? paper;
+
+  const onDragStart = ({ active }: DragStartEvent) => {
+    const kind = active.data.current?.type === 'part' ? 'part' : 'question';
+    const id = kind === 'part' ? String(active.id).slice(PART.length) : String(active.id);
+    actions.openQuestion(null);
+    setDrag({ kind, id, start: paper, paper });
+  };
+
+  const onDragOver = ({ over }: DragOverEvent) => {
+    const current = dragRef.current;
+    if (!current || current.kind !== 'question' || !over) { setDropPart(null); return; }
+    const data = over.data.current as { type?: string; partId?: string } | undefined;
+    const toPartId = data?.type === 'question' ? findQuestion(current.paper, String(over.id))?.part.id : data?.partId;
+    setDropPart(data?.type === 'part' && toPartId && folded.has(toPartId) ? toPartId : null);
+    const from = findQuestion(current.paper, current.id);
+    if (!from || !toPartId || from.part.id === toPartId) return;
+    const target = current.paper.parts.find((part) => part.id === toPartId);
+    if (!target) return;
+    const at = data?.type === 'question' ? target.questions.findIndex((question) => question.id === over.id) : target.questions.length;
+    setDrag({ ...current, paper: moveQuestion(current.paper, current.id, toPartId, at < 0 ? target.questions.length : at) });
+  };
+
+  const onDragEnd = ({ over }: DragEndEvent) => {
+    const current = dragRef.current;
+    setDrag(null);
+    setDropPart(null);
+    if (!current) return;
+    let next = current.paper;
+    if (current.kind === 'part') {
+      const to = over ? current.start.parts.findIndex((part) => partKey(part.id) === over.id) : -1;
+      if (to >= 0) next = movePart(current.start, current.id, to);
+    } else if (over) {
+      const data = over.data.current as { type?: string; partId?: string } | undefined;
+      if (data?.type === 'question' && over.id !== current.id) {
+        const place = findQuestion(next, current.id), target = findQuestion(next, String(over.id));
+        if (place && target && place.part.id === target.part.id) next = moveQuestion(next, current.id, place.part.id, target.index);
+      }
+      const landed = findQuestion(next, current.id)?.part.id;
+      // Dropped on a folded part: it opens on its new last question.
+      if (landed && folded.has(landed)) actions.toggleFold(landed, false);
+    }
+    if (order(next) !== order(current.start)) actions.move(next, current.kind);
+  };
+
+  const active = drag?.kind === 'question' ? findQuestion(shown, drag.id) : null;
+  const activePart = drag?.kind === 'part' ? shown.parts.find((part) => part.id === drag.id) : null;
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
+        onDragCancel={() => { setDrag(null); setDropPart(null); }}>
+        <SortableContext items={shown.parts.map((part) => partKey(part.id))} strategy={verticalListSortingStrategy}>
+          {shown.parts.map((part, index) => (
+            <PartCard
+              key={part.id}
+              part={part}
+              index={index}
+              numbers={numbers}
+              issues={issues}
+              openQuestionId={openQuestionId}
+              focusQuestionId={focusQuestionId}
+              // While a part is dragged every part folds, so they are small and easy to reorder.
+              folded={drag?.kind === 'part' || folded.has(part.id)}
+              dropTarget={dropPart === part.id}
+              actions={actions}
+            />
+          ))}
+        </SortableContext>
+        <DragOverlay dropAnimation={null}>
+          {active && (
+            <QuestionRow question={active.question} number={numbers.get(active.question.id) ?? 0} open={false} overlay
+              issues={issues.get(active.question.id) ?? []} onToggle={() => {}} onChange={() => {}} onDuplicate={() => {}} onDelete={() => {}} />
+          )}
+          {activePart && (
+            <div className="flex min-h-11 rotate-[1deg] items-center gap-2 rounded-xl border bg-muted px-3 text-sm font-semibold shadow-xl">
+              <GripVertical className="size-4 text-muted-foreground" aria-hidden />
+              <span dir="auto" className="truncate">{activePart.title || t('examPaper.part.untitled', { number: shown.parts.indexOf(activePart) + 1 })}</span>
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+      <button type="button" onClick={actions.addPart}
+        className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-muted-foreground/40 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary">
+        <Plus className="size-4" aria-hidden />{t('examPaper.part.addPart')}
+      </button>
+    </div>
+  );
+}

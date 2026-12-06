@@ -468,6 +468,18 @@
     "action": "delete"
   },
   {
+    "name": "read:exam-papers",
+    "description": "Permission to open exam papers in the exam builder and print them: a teacher's own exams, every exam school-wide",
+    "resource": "exam-papers",
+    "action": "read"
+  },
+  {
+    "name": "update:exam-papers",
+    "description": "Permission to write and publish exam papers in the exam builder: a teacher's own exams, every exam school-wide",
+    "resource": "exam-papers",
+    "action": "update"
+  },
+  {
     "name": "create:assessments",
     "description": "Permission to create new assessments",
     "resource": "assessments",

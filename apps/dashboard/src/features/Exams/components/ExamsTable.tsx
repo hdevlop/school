@@ -7,6 +7,7 @@ import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState 
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { BookOpenCheck, Plus } from 'lucide-react';
 import React, { useMemo } from 'react';
 import ExamForm from './ExamForm';
@@ -29,13 +30,15 @@ function ExamsTable() {
   const viewer = useViewerRole();
   const { isFamily } = viewer;
   const { openDialog, confirmDelete } = useDialog();
+  const router = useRouter();
   // A teacher fills in their subjects' lessons in Planning, the one place they plan, which writes
   // each exam to this list once saved.
   const plansInPlanning = !isFamily && !viewer.can('create:exams') && viewer.can('update:exam-planning');
   const planExamButton = plansInPlanning ? (
     <NButton size="sm" asChild autoLoading={false}><Link href="/exam-planning"><BookOpenCheck className="size-4" aria-hidden />{t('examPlanning.myLessons')}</Link></NButton>
   ) : null;
-  const columns = useExamsTableColumns();
+  // The exam builder opens from each exam's paper column.
+  const columns = useExamsTableColumns({ canRead: !isFamily && viewer.can('read:exam-papers'), canWrite: viewer.can('update:exam-papers') });
   const scope = useClassSectionTableScope();
   const typeFilters = useExamsTableFilters();
   const rawFilters = useMemo(() => [...scope.filters, ...typeFilters], [scope.filters, typeFilters]);
@@ -72,8 +75,11 @@ function ExamsTable() {
         form: 'exam-form',
         text: t('exams.dialogs.createButton'),
         loading: isCreating,
+        // A new exam opens in the exam builder, where its paper is written.
         onClick: async (data) => {
-          await createExam(data);
+          const response = await createExam(data);
+          const id = response?.data?.id;
+          if (id && viewer.can('read:exam-papers')) router.push(`/exams/${id}/paper`);
         },
       },
     });

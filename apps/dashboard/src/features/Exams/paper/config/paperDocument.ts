@@ -1,0 +1,163 @@
+import type { ExamPaperLanguage } from '@sms/contracts';
+import { escapePrintHtml } from '@/shared/schoolPrintDocument';
+
+/**
+ * The pupil's paper, styled once for the live preview and the print frame:
+ * what the teacher sees is what prints. Scoped to `.exam-paper` so it never
+ * reaches the rest of the page.
+ */
+export const PAPER_CSS = `
+.exam-paper{position:relative;width:210mm;min-height:297mm;padding:13mm 14mm 15mm;background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:11.5pt;line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.exam-paper[dir="rtl"]{font-size:12.5pt}
+.exam-paper *{box-sizing:border-box}
+.exam-paper .frame{position:absolute;inset:6mm;border:2.5pt double #1f2937;border-radius:2mm;pointer-events:none}
+
+/* The letterhead: the Ministry's emblem, what the paper is, the school. */
+.exam-paper .lh{display:grid;grid-template-columns:38mm minmax(0,1fr) 38mm;align-items:center;gap:4mm;padding-bottom:2.5mm;border-bottom:2.4pt double #1f2937}
+.exam-paper .lh-side{display:flex;flex-direction:column;align-items:center;gap:1mm;text-align:center;min-width:0}
+.exam-paper .ministry{width:36mm;max-height:25mm;object-fit:contain}
+.exam-paper .school-logo{max-width:30mm;max-height:20mm;object-fit:contain}
+.exam-paper .lh-note{font-size:8.5pt;color:#374151;line-height:1.3;overflow-wrap:anywhere}
+.exam-paper .lh-note.school{font-weight:700;color:#111}
+.exam-paper .lh-title{display:flex;flex-direction:column;align-items:center;gap:1.2mm;text-align:center;min-width:0}
+.exam-paper .pill{display:inline-block;white-space:nowrap;border:1pt solid #1f2937;border-radius:999px;padding:0.6mm 4mm;font-size:9.5pt;font-weight:700;background:#f3f4f6}
+.exam-paper .lh-title h2{margin:0.5mm 0 0;font-size:17pt;line-height:1.2;font-weight:700;letter-spacing:0.2pt}
+.exam-paper .lh-title h3{margin:0;font-size:12.5pt;font-weight:700;color:#374151}
+.exam-paper .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:1.2mm 2mm;margin-top:0.5mm}
+.exam-paper .chips span{font-size:8.5pt;border-radius:1.2mm;background:#f3f4f6;padding:0.3mm 2.2mm;color:#1f2937}
+
+/* Where the pupil writes their name, and the mark. */
+.exam-paper .id-strip{display:flex;align-items:stretch;gap:3mm;margin:3mm 0 1mm}
+.exam-paper .id-fields{flex:1;display:flex;flex-wrap:wrap;align-items:stretch;gap:2mm 0;border:1pt solid #9ca3af;border-radius:2mm;padding:2.2mm 3.5mm}
+.exam-paper .slot{display:flex;align-items:flex-end;gap:1.5mm;flex:1 1 30mm;min-width:0;font-size:10pt}
+.exam-paper .slot.wide{flex-basis:70mm;flex-grow:2}
+/* Room for the teacher to write the mark. */
+.exam-paper .slot.mark{flex-basis:42mm;flex-grow:1.4}
+.exam-paper .slot + .slot{border-inline-start:1pt solid #9ca3af;margin-inline-start:3mm;padding-inline-start:3mm}
+.exam-paper .slot b{white-space:nowrap}
+.exam-paper .slot .after{white-space:nowrap;font-weight:700}
+.exam-paper .write{flex:1;border-bottom:0.9pt dotted #374151;min-height:5mm}
+.exam-paper .score{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:2.5mm;min-width:46mm;border:1.4pt solid #1f2937;border-radius:2mm;padding:1.2mm 3mm;text-align:center}
+.exam-paper .score-label{font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:0.4pt;color:#374151}
+.exam-paper[dir=rtl] .score-label{letter-spacing:0}
+.exam-paper .score-value{display:flex;align-items:flex-end;gap:1.5mm;font-size:11pt;font-weight:700;white-space:nowrap}
+.exam-paper .score-value .write{flex:none;width:18mm}
+
+.exam-paper .instruction{font-style:italic;margin:3mm 0 2mm;font-size:10.5pt;color:#374151}
+.exam-paper .text{border:1pt solid #6b7280;border-radius:2mm;padding:3mm 4.5mm;margin-bottom:3mm;background:#fafafa}
+.exam-paper .text h3{text-align:center;margin:0 0 2mm;font-size:13pt}
+.exam-paper .text p{margin:0;text-align:justify;white-space:pre-wrap;line-height:1.65}
+
+.exam-paper .part{margin-top:3.5mm}
+.exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:11.5pt}
+.exam-paper .part h4.topic{background:none;border:0;padding:0;text-align:center;text-decoration:underline;font-size:13pt;margin:2mm 0}
+
+.exam-paper .q{padding:1.2mm 1.5mm;margin:0 -1.5mm 1.5mm;border-radius:1.5mm;break-inside:avoid;cursor:pointer;transition:background-color .15s}
+.exam-paper .q:hover{background:#f8f1f1}
+.exam-paper .q.is-active{background:#fde3e3}
+.exam-paper .q-head{display:flex;gap:2mm;align-items:flex-start}
+.exam-paper .num{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:5.6mm;height:5.6mm;padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:9pt;font-weight:700;line-height:1}
+.exam-paper .prompt{white-space:pre-wrap;flex:1;min-width:0;overflow-wrap:anywhere}
+.exam-paper .q-head .prompt::first-line{font-weight:700}
+.exam-paper.class-test .q-head .prompt::first-line{text-decoration:underline}
+/* Inline-block: a class test's underlined first line leaves its points plain. */
+.exam-paper .pts{display:inline-block;margin-inline-start:1.5mm;font-weight:700;white-space:nowrap}
+
+.exam-paper .choices{display:flex;flex-wrap:wrap;gap:1.5mm 7mm;margin:1.2mm 0 0;padding-inline-start:7.6mm}
+.exam-paper .box{display:inline-flex;align-items:center;justify-content:center;width:3.8mm;height:3.8mm;border:0.9pt solid #111;border-radius:0.6mm;margin-inline-end:1.5mm;vertical-align:-0.6mm;font-size:8.5pt;line-height:1}
+.exam-paper .box.ok{border-color:#15803d;color:#15803d;font-weight:700}
+.exam-paper .lines{margin-top:0.5mm;padding-inline-start:7.6mm}
+.exam-paper .line{height:7.5mm;border-bottom:0.9pt dotted #555;color:#15803d;font-weight:700;display:flex;align-items:flex-end;padding-bottom:0.5mm}
+.exam-paper .blank{display:inline-block;min-width:24mm;border-bottom:0.9pt dotted #000;height:1em}
+.exam-paper .key{color:#15803d;font-weight:700;margin-top:0.8mm;padding-inline-start:7.6mm;white-space:pre-wrap}
+.exam-paper .key-inline{color:#15803d;font-weight:700}
+.exam-paper .pl{display:block}
+.exam-paper .math-line{text-align:center;margin:1.2mm 0;font-weight:700;font-size:11.5pt;unicode-bidi:isolate}
+/* A calculation that is the question itself sits beside its number, on the paper's side. */
+.exam-paper .math-line.lead{margin:0;text-align:left}
+.exam-paper[dir=rtl] .math-line.lead{text-align:right}
+.exam-paper .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:0.82em;line-height:1.1;margin:0 0.6mm}
+.exam-paper .frac > span:first-child{border-bottom:0.8pt solid currentColor;padding:0 0.6mm}
+.exam-paper sup{font-size:0.7em;line-height:0}
+.exam-paper .ops{display:grid;gap:3mm;margin:2mm 0 1mm;padding-inline-start:7.6mm}
+.exam-paper .op{border:0.9pt solid #6b7280;border-radius:1.5mm;padding:0 2.5mm 2mm;break-inside:avoid}
+.exam-paper .op-head{padding:1.6mm 0;border-bottom:0.9pt solid #6b7280;margin:0 -2.5mm;padding-inline:2.5mm;font-weight:700;font-size:11pt;text-align:left;white-space:nowrap;overflow:hidden}
+.exam-paper .op-line{height:6.5mm;border-bottom:0.8pt dotted #6b7280}
+.exam-paper .figure,.exam-paper .chart{display:flex;justify-content:center;margin:2mm 0;break-inside:avoid}
+.exam-paper .figure svg,.exam-paper .chart svg{max-width:100%;height:auto;overflow:visible}
+.exam-paper .figure .edge{fill:none;stroke:#374151;stroke-width:0.06}
+.exam-paper .figure .sq{stroke:#b8bec8;stroke-width:0.035}
+.exam-paper .figure .axis{stroke:#111;stroke-width:0.13}
+.exam-paper .figure .shape{fill:none;stroke:#111;stroke-width:0.09;stroke-linejoin:round;stroke-linecap:round}
+.exam-paper .figure .dot{fill:#111}
+.exam-paper .figure .label{font:700 0.72px Arial,sans-serif;fill:#111}
+.exam-paper .chart .tick{stroke:#d1d5db;stroke-width:0.25}
+.exam-paper .chart .base{stroke:#111;stroke-width:0.4}
+.exam-paper .chart .bar{fill:#4b5563}
+.exam-paper .chart .value{font:3px Arial,sans-serif;fill:#374151}
+.exam-paper .chart .name{font:700 3.2px Arial,sans-serif;fill:#111}
+.exam-paper .dots{color:#4b5563;letter-spacing:0.5pt}
+.exam-paper .sentences{margin:1.2mm 0 0;padding-inline-start:7.6mm;list-style:none}
+.exam-paper .sentences li{margin-bottom:0.8mm}
+.exam-paper .sentences b{display:inline-block;min-width:5mm}
+.exam-paper .sentences.numbered .num-box{display:inline-block;min-width:8mm;font-weight:700;text-align:center;border-bottom:0.9pt dotted #111;margin-inline-end:1.5mm}
+.exam-paper .order{padding-inline-start:7.6mm;margin-top:1mm}
+.exam-paper .order .fill{display:inline-block;min-width:30mm;border-bottom:0.9pt dotted #000;color:#15803d;font-weight:700}
+.exam-paper .match{display:grid;gap:2.5mm;margin:2mm 0 0;padding-inline:7.6mm}
+.exam-paper .match-row{display:grid;grid-template-columns:1fr 4mm 20mm 4mm 1fr;align-items:center;font-weight:700}
+.exam-paper .match-dot{width:2mm;height:2mm;border-radius:50%;background:#111;justify-self:center}
+.exam-paper .match-dot+.match-dot{grid-column:4}
+.exam-paper .match-right{text-align:end}
+.exam-paper .fill-table{border-collapse:collapse;width:100%;margin:2mm 0 0;font-size:11pt;table-layout:fixed}
+.exam-paper .fill-table th,.exam-paper .fill-table td{border:0.9pt solid #374151;padding:1.6mm 2mm;text-align:center;height:9mm}
+.exam-paper .fill-table th{font-weight:700;background:#f3f4f6}
+.exam-paper .transform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 6mm;margin-top:1.5mm;padding-inline-start:7.6mm}
+.exam-paper .transform.wide{grid-template-columns:minmax(0,1fr)}
+.exam-paper .transform .tr{display:flex;gap:2mm;align-items:baseline;min-width:0}
+.exam-paper .transform .example{grid-column:1/-1}
+.exam-paper .transform .arrow{color:#4b5563}
+.exam-paper .empty{color:#6b7280;text-align:center;margin-top:35mm;font-style:italic;font-size:11pt}
+.exam-paper .text .source{margin:1.5mm 0 0;text-align:end;font-style:italic;font-size:9.5pt;text-indent:0;color:#374151}
+.exam-paper .tf-list{list-style:none;margin:1.5mm 0 0;padding-inline-start:7.6mm;display:grid;gap:1.6mm}
+.exam-paper .tf-list li{display:flex;align-items:baseline;justify-content:space-between;gap:4mm}
+.exam-paper .tf-boxes{display:flex;gap:5mm;white-space:nowrap;flex-shrink:0}
+.exam-paper .closing{margin:8mm 0 0;text-align:center;font-weight:700;font-size:12.5pt}
+`;
+
+/** The app's fonts, from the copies in public/fonts/app the print frame can reach. */
+function paperFontFaces(origin: string) {
+  const fonts = `${origin}/fonts/app/`;
+  return `@font-face{font-family:PaperLatin;src:url('${fonts}Lora.woff2') format('woff2');font-weight:400 700;font-display:block}
+@font-face{font-family:PaperArabic;src:url('${fonts}NotoNaskhArabic-400.woff2') format('woff2');font-weight:400;font-display:block;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E}
+@font-face{font-family:PaperArabic;src:url('${fonts}NotoNaskhArabic-700.woff2') format('woff2');font-weight:700;font-display:block;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E}
+:root{--paper-font:PaperArabic,PaperLatin,serif}`;
+}
+
+/**
+ * The double frame on every printed page: a fixed element repeats on each
+ * page, and the page's own padding repeats with it.
+ */
+const FRAME_PRINT_CSS = `@page{margin:0}
+body{padding:13mm 14mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.exam-paper{padding:0;position:static}
+.exam-paper .frame{position:fixed;inset:6mm}`;
+
+/**
+ * The print frame's document: the paper alone on A4, without the editor's
+ * highlight or zoom.
+ */
+export function paperPrintHtml(paper: HTMLElement, options: { title: string; language: ExamPaperLanguage; origin: string }) {
+  const copy = paper.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('.is-active').forEach((element) => element.classList.remove('is-active'));
+  copy.removeAttribute('style');
+  const dir = options.language === 'ar' ? 'rtl' : 'ltr';
+  return `<!doctype html><html lang="${options.language}" dir="${dir}"><head><meta charset="utf-8"><title>${escapePrintHtml(options.title)}</title><style>
+${paperFontFaces(options.origin)}
+html,body{margin:0;background:#fff}
+@page{size:A4 portrait;margin:10mm 12mm 12mm}
+${PAPER_CSS}
+.exam-paper{width:auto;min-height:0;padding:0}
+.exam-paper .q{cursor:auto}.exam-paper .q:hover{background:none}
+${FRAME_PRINT_CSS}
+</style></head><body>${copy.outerHTML}</body></html>`;
+}

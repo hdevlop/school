@@ -54,6 +54,8 @@ export const PAGE_ACCESS = {
   homeworkFollowUp: can('read:homework'),
   assessments: can('read:assessments'),
   exams: can('read:exams'),
+  // The exam builder, nested in the exams' layout: both rules apply.
+  examPapers: can('read:exam-papers'),
   grades: can('read:grades'),
   competencies: can('read:competencies'),
   massarSetup: schoolWide('manage:massar'),

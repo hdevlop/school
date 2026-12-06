@@ -89,6 +89,8 @@
       "update:exams",
       "update:exam-planning",
       "delete:exams",
+      "read:exam-papers",
+      "update:exam-papers",
       "create:exam-controls",
       "update:exam-controls",
       "delete:exam-controls",
@@ -279,6 +281,8 @@
       "delete:competencies",
       "read:exams",
       "update:exam-planning",
+      "read:exam-papers",
+      "update:exam-papers",
       "update:sub-subjects"
     ]
   },

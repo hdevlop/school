@@ -1,0 +1,393 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { cn, NErrorState, NForbiddenState, NLoadingState, toast, useMediaQuery } from 'najm-kit';
+import { useTranslation } from 'najm-i18n/react';
+import { withExamScale, type ExamPaper, type ExamPaperHeader, type ExamPaperLanguage, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
+import { isAuthorizationError } from '@/services/apiError';
+import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
+import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
+import { printSchoolDocument } from '@/shared/schoolPrintDocument';
+import { planningTextLanguage } from '../../planning/examPlanningModel';
+import {
+  addPart, addQuestion, addQuestions, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, findQuestion, isPaperBlank,
+  issueTab, moveQuestionBy, normalizePaper, paperIssues, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
+  updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
+} from '../config/examPaperModel';
+import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
+import type { PastedPaper } from '../config/pasteQuestions';
+import { PAPER_LABELS } from '../config/paperLabels';
+import { paperPrintHtml } from '../config/paperDocument';
+import { useExamPaper, useExamPaperMutations } from '../hooks/useExamPaper';
+import { useExamPaperEditor } from '../hooks/useExamPaperEditor';
+import { BuilderHeader, type BuilderView } from './BuilderHeader';
+import { PasteDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
+import { EditorPanel } from './EditorPanel';
+import { PreviewPanel } from './PreviewPanel';
+
+/** A subject read as Arabic: its name in Arabic letters, or named "Arabe". */
+function subjectLanguage(subject: ExamPaperState['exam']['subject']): ExamPaperLanguage {
+  if (!subject) return 'fr';
+  return /arab|عرب/iu.test(subject.name) || planningTextLanguage(subject.name) === 'ar' ? 'ar' : 'fr';
+}
+
+/** "juin 2027" or "يونيو 2027", from the exam's date. */
+function sessionOf(date: string, language: ExamPaperLanguage) {
+  const day = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(day.getTime())) return '';
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-MA' : 'fr-MA', { month: 'long', year: 'numeric' }).format(day);
+}
+
+/** The paper a first opening starts from: the exam's subject, class and duration. */
+function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: string | null }): ExamPaper {
+  const language = subjectLanguage(state.exam.subject);
+  const subject = state.exam.subject;
+  // A Planning test is a class test: the school's own layout, no points printed.
+  const classTest = state.exam.type === 'test';
+  return emptyPaper({
+    language,
+    header: {
+      kind: classTest ? 'continuous' : 'provincial',
+      showPoints: !classTest,
+      subject: (language === 'ar' ? subject?.nameAr : null) || subject?.name || '',
+      level: state.exam.class?.name ?? '',
+      session: classTest ? '' : sessionOf(state.exam.date, language),
+      duration: durationLabel(state.exam.duration),
+      school: (language === 'ar' ? school.nameAr : null) || school.name,
+    },
+  });
+}
+
+function useUndoToast() {
+  const { t } = useTranslation();
+  return useCallback((message: string, undo?: () => void) => {
+    toast(message, {
+      position: 'bottom-center',
+      duration: undo ? 5000 : 2000,
+      className: '!border-neutral-800 !bg-neutral-900 !text-white',
+      action: undo ? { label: t('examPaper.undo'), onClick: undo } : undefined,
+    });
+  }, [t]);
+}
+
+/** The Ministry of Education's emblem, shared with the Massar and competency documents. */
+const MINISTRY_EMBLEM = '/images/massar/ministry.png';
+
+const isTyping = (target: EventTarget | null) => target instanceof HTMLElement
+  && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
+  const { t } = useTranslation();
+  const { can } = useViewerRole();
+  const canEdit = can('update:exam-papers');
+  // Publishing is an edit: whoever writes the paper publishes it.
+  const canPublish = canEdit;
+  const notify = useUndoToast();
+  const { savePaper, publishPaper, isPublishing } = useExamPaperMutations(examId);
+  const [status, setStatus] = useState<ExamPaperStatus>(state.status);
+  const startLanguage = state.draft?.language ?? subjectLanguage(state.exam.subject);
+  const { school } = useSchoolPrintBranding(startLanguage);
+  // Marked out of the exam's total marks, which the teacher sets on the exam.
+  const [initial] = useState(() => withExamScale(state.draft ? normalizePaper(state.draft) : startingPaper(state, school), state.exam.totalMarks));
+  const editor = useExamPaperEditor({
+    initial,
+    save: canEdit ? savePaper : null,
+    onSaved: (saved) => setStatus(saved.status),
+  });
+  const { paper, change, undo } = editor;
+  const branding = useSchoolPrintBranding(paper.language).school;
+
+  const [tab, setTab] = useState<EditorTab>(state.draft && questionCount(state.draft) ? 'questions' : 'infos');
+  const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
+  const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const [view, setView] = useState<BuilderView>('edit');
+  const [showKey, setShowKey] = useState(false);
+  const [dialog, setDialog] = useState<'publish' | 'paste' | 'shortcuts' | null>(null);
+  const paperRef = useRef<HTMLDivElement>(null);
+  const wide = useMediaQuery('(min-width: 1180px)');
+
+  const numbers = useMemo(() => questionNumbers(paper), [paper]);
+  const issues = useMemo(() => paperIssues(paper), [paper]);
+  const counts = useMemo(() => tabIssueCounts(issues), [issues]);
+  const questionIssueMap = useMemo(() => new Map<string, QuestionIssue[]>(
+    issues.flatMap((issue) => (issue.kind === 'question' ? [[issue.questionId, issue.issues] as const] : [])),
+  ), [issues]);
+  const points = paperPoints(paper);
+  const count = questionCount(paper);
+  const targetsLabel = useMemo(() => {
+    const sections = state.targets.map((target) => target.section?.name).filter(Boolean).join(', ');
+    return [state.exam.class?.name, sections].filter(Boolean).join(' - ');
+  }, [state]);
+  const suggestedTitle = `${PAPER_LABELS[paper.language].kinds[paper.header.kind]} – ${paper.header.subject || state.exam.subject?.name || ''}`.replace(/ – $/u, '');
+
+  // ---- actions ------------------------------------------------------------
+
+  const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean } = {}) => {
+    setOpenQuestionId(questionId);
+    setFocusQuestionId(options.focus ? questionId : null);
+    if (!questionId) return;
+    const place = findQuestion(editor.latest(), questionId);
+    if (place) setFolded((current) => (current.has(place.part.id) ? new Set([...current].filter((id) => id !== place.part.id)) : current));
+  }, [editor]);
+
+  const addQuestionOf = useCallback((partId: string, type: ExamQuestionType, afterId?: string, points?: number) => {
+    const question = createQuestion(type, points !== undefined ? { points } : {});
+    change((current) => addQuestion(current, partId, question, afterId));
+    setTab('questions');
+    openQuestion(question.id, { focus: true });
+  }, [change, openQuestion]);
+
+  const deleteQuestion = useCallback((questionId: string) => {
+    const number = numbers.get(questionId);
+    if (change((current) => removeQuestion(current, questionId), { undoable: true })) {
+      if (openQuestionId === questionId) setOpenQuestionId(null);
+      notify(t('examPaper.toast.questionDeleted', { number }), undo);
+    }
+  }, [change, notify, numbers, openQuestionId, t, undo]);
+
+  const loadTemplate = useCallback((template: ExamPaperTemplate) => {
+    const replacing = !isPaperBlank(editor.latest());
+    change((current) => applyTemplate(current, template), { undoable: true });
+    setOpenQuestionId(null);
+    setFolded(new Set());
+    setTab(template === 'blank' ? 'questions' : 'infos');
+    notify(t(`examPaper.toast.template.${template}`), replacing ? undo : undefined);
+  }, [change, editor, notify, t, undo]);
+
+  const changeLanguage = useCallback((language: ExamPaperLanguage) => {
+    if (language === editor.latest().language) return;
+    // An empty paper takes the language's template; one with questions keeps them and only changes its language.
+    if (isPaperBlank(editor.latest())) { loadTemplate(language === 'ar' ? 'ce6-ar' : 'ce6-fr'); return; }
+    change((current) => ({ ...current, language }), { undoable: true });
+    notify(t('examPaper.toast.languageChanged'), undo);
+  }, [change, editor, loadTemplate, notify, t, undo]);
+
+  const actions = useMemo(() => ({
+    openQuestion: (questionId: string | null) => openQuestion(questionId),
+    changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2]) => change((current) => updateQuestion(current, questionId, update)),
+    duplicateQuestion: (questionId: string) => {
+      let copy: string | null = null;
+      change((current) => { const result = duplicateQuestion(current, questionId); copy = result.id; return result.paper; });
+      if (copy) openQuestion(copy, { focus: true });
+    },
+    deleteQuestion,
+    addQuestion: (partId: string, type: ExamQuestionType) => addQuestionOf(partId, type),
+    changePart: (partId: string, patch: Parameters<typeof updatePart>[2]) => change((current) => updatePart(current, partId, patch)),
+    deletePart: (partId: string) => {
+      const part = editor.latest().parts.find((item) => item.id === partId);
+      if (change((current) => removePart(current, partId), { undoable: true })) {
+        notify(t('examPaper.toast.partDeleted', { name: part?.title.trim() || t('examPaper.part.untitledShort') }), undo);
+      }
+    },
+    addPart: () => change((current) => addPart(current)),
+    move: (next: ExamPaper, kind: 'question' | 'part') => {
+      change(() => next, { undoable: true });
+      notify(kind === 'part' ? t('examPaper.toast.partMoved') : t('examPaper.toast.questionMoved'), undo);
+    },
+    toggleFold: (partId: string, fold?: boolean) => setFolded((current) => {
+      const next = new Set(current);
+      if (fold ?? !current.has(partId)) next.add(partId); else next.delete(partId);
+      return next;
+    }),
+  }), [addQuestionOf, change, deleteQuestion, editor, notify, openQuestion, t, undo]);
+
+  const importPasted = (partId: string | null, pasted: PastedPaper) => {
+    const { questions, text } = pasted;
+    const part = partId || !questions.length ? null : createPart();
+    const target = partId ?? part?.id ?? null;
+    // A reading text found in the paste fills an empty text tab; one already written stays.
+    const takesText = Boolean(text) && !editor.latest().text.body.trim();
+    change((current) => {
+      let next = current;
+      if (questions.length && target) next = addQuestions(part ? addPart(next, part) : next, target, questions);
+      if (text && takesText) next = { ...next, text: { none: false, title: text.title || next.text.title, body: text.body } };
+      return next;
+    }, { undoable: true });
+    setTab('questions');
+    if (target) setFolded((current) => new Set([...current].filter((id) => id !== target)));
+    const message = [
+      questions.length ? t('examPaper.toast.imported', { count: questions.length }) : null,
+      text ? (takesText ? t('examPaper.toast.textImported') : t('examPaper.toast.textKept')) : null,
+    ].filter(Boolean).join(' · ');
+    notify(message, undo);
+  };
+
+  const print = useCallback(async () => {
+    if (!paperRef.current) return;
+    const origin = window.location.origin;
+    try {
+      await printSchoolDocument(paperPrintHtml(paperRef.current, { title: paper.title.trim() || suggestedTitle, language: paper.language, origin }));
+    } catch {
+      toast.error(t('examPaper.toast.printFailed'));
+    }
+  }, [paper.language, paper.title, suggestedTitle, t]);
+
+  const printKey = useCallback(() => {
+    flushSync(() => setShowKey(true));
+    void print();
+  }, [print]);
+
+  const save = useCallback(async () => {
+    if (await editor.flush()) notify(t('examPaper.toast.saved'));
+    else toast.error(t('examPaper.save.failed'));
+  }, [editor, notify, t]);
+
+  const publish = async () => {
+    if (!(await editor.flush())) { toast.error(t('examPaper.save.failed')); return; }
+    try {
+      const published = await publishPaper();
+      setStatus(published.status);
+      setDialog(null);
+      notify(t('examPaper.toast.published', { targets: targetsLabel }));
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : t('examPaper.toast.publishFailed'));
+    }
+  };
+
+  const fix = (issue: PaperIssue) => {
+    setDialog(null);
+    setView('edit');
+    setTab(issueTab(issue));
+    if (issue.kind === 'question') openQuestion(issue.questionId, { focus: true });
+    if (issue.kind === 'part') setFolded((current) => new Set([...current].filter((id) => id !== issue.partId)));
+  };
+
+  // A click on the paper opens the question; on a narrow screen the editor comes back.
+  const selectFromPaper = (questionId: string) => {
+    if (!canEdit) return;
+    setTab('questions');
+    setView('edit');
+    openQuestion(questionId);
+  };
+
+  // ---- keyboard -----------------------------------------------------------
+
+  const keys = useRef({ save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit });
+  useEffect(() => { keys.current = { save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit }; });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const k = keys.current;
+      const mod = event.ctrlKey || event.metaKey;
+      if (k.dialog) return;
+      if (mod && event.key.toLowerCase() === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
+      if (mod && event.key.toLowerCase() === 'p') { event.preventDefault(); void k.print(); return; }
+      if (!k.canEdit) return;
+      if (mod && event.key === 'Enter' && k.openQuestionId) {
+        event.preventDefault();
+        const place = findQuestion(editor.latest(), k.openQuestionId);
+        if (place) k.addQuestionOf(place.part.id, place.question.type, place.question.id, place.question.points);
+        return;
+      }
+      if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && k.openQuestionId) {
+        event.preventDefault();
+        const id = k.openQuestionId;
+        const before = editor.latest();
+        const moved = moveQuestionBy(before, id, event.key === 'ArrowUp' ? -1 : 1);
+        if (moved !== before) k.actions.move(moved, 'question');
+        return;
+      }
+      if (mod && !event.shiftKey && event.key.toLowerCase() === 'z' && !isTyping(event.target)) {
+        event.preventDefault();
+        if (k.undo()) k.notify(t('examPaper.toast.undone'));
+        return;
+      }
+      if (event.key === 'Escape' && k.openQuestionId && !event.defaultPrevented) { setOpenQuestionId(null); return; }
+      if (event.key === '?' && !isTyping(event.target)) { event.preventDefault(); setDialog('shortcuts'); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editor, t]);
+
+  // ---- layout -------------------------------------------------------------
+
+  const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+  const logo = branding.logo ? new URL(branding.logo, origin).href : null;
+  // The Ministry's emblem, as on the school's other printed documents.
+  const ministry = new URL(MINISTRY_EMBLEM, origin).href;
+  const allFolded = paper.parts.length > 0 && paper.parts.every((part) => folded.has(part.id));
+  const preview = (
+    <PreviewPanel paper={paper} numbers={numbers} activeQuestionId={openQuestionId} showKey={showKey} onShowKeyChange={setShowKey}
+      onSelectQuestion={selectFromPaper} onPrint={() => void print()} paperRef={paperRef} logo={logo} ministry={ministry} visible={!canEdit || wide || view === 'preview'} />
+  );
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col gap-2">
+      <BuilderHeader
+        title={paper.title}
+        suggestedTitle={suggestedTitle}
+        onTitle={(title) => change((current) => ({ ...current, title }))}
+        status={status}
+        classLabel={targetsLabel}
+        subjectLabel={state.exam.subject?.name ?? ''}
+        language={paper.language}
+        onLanguage={changeLanguage}
+        duration={paper.header.duration}
+        count={count}
+        points={points}
+        total={paper.header.totalPoints}
+        showPoints={showsPoints(paper)}
+        save={{ status: editor.status, at: editor.savedAt, retry: () => void editor.flush() }}
+        view={view}
+        onView={setView}
+        canEdit={canEdit}
+        canPublish={canPublish}
+        canUndo={editor.canUndo}
+        onTemplate={loadTemplate}
+        onPaste={() => setDialog('paste')}
+        onUndo={() => { if (undo()) notify(t('examPaper.toast.undone')); }}
+        onPrint={() => void print()}
+        onPrintKey={printKey}
+        onShortcuts={() => setDialog('shortcuts')}
+        onSave={() => void save()}
+        onPublish={() => setDialog('publish')}
+      />
+
+      {canEdit ? (
+        <div className="grid min-h-0 flex-1 gap-2 min-[1180px]:grid-cols-2">
+          <div className={cn('min-h-0 min-w-0', view === 'preview' && 'max-[1179px]:hidden')}>
+            <EditorPanel
+              paper={paper}
+              tab={tab}
+              onTab={setTab}
+              counts={counts}
+              numbers={numbers}
+              issues={questionIssueMap}
+              openQuestionId={openQuestionId}
+              focusQuestionId={focusQuestionId}
+              folded={folded}
+              allFolded={allFolded}
+              onFoldAll={(fold) => setFolded(fold ? new Set(paper.parts.map((part) => part.id)) : new Set())}
+              onPaste={() => setDialog('paste')}
+              onTemplate={loadTemplate}
+              onHeader={(patch: Partial<ExamPaperHeader>) => change((current) => ({ ...current, header: { ...current.header, ...patch } }))}
+              onText={(patch) => change((current) => ({ ...current, text: { ...current.text, ...patch } }))}
+              actions={actions}
+            />
+          </div>
+          <div className={cn('min-h-0 min-w-0', view === 'edit' && 'max-[1179px]:hidden')}>{preview}</div>
+        </div>
+      ) : (
+        // Without the right to write, the paper is read and printed only.
+        <div className="min-h-0 flex-1">{preview}</div>
+      )}
+
+      <PublishDialog open={dialog === 'publish'} onClose={() => setDialog(null)} issues={issues} points={points} total={paper.header.totalPoints}
+        targets={targetsLabel} publishing={isPublishing} onFix={fix} onPublish={() => void publish()} />
+      <PasteDialog open={dialog === 'paste'} onClose={() => setDialog(null)} paper={paper}
+        defaultPartId={(openQuestionId && findQuestion(paper, openQuestionId)?.part.id) || paper.parts.at(-1)?.id || null} onImport={importPasted} />
+      <ShortcutsDialog open={dialog === 'shortcuts'} onClose={() => setDialog(null)} />
+    </div>
+  );
+}
+
+/** Évaluations › Examens › the exam's paper. */
+export default function ExamPaperBuilder({ examId }: { examId: string }) {
+  const { data, isLoading, error } = useExamPaper(examId);
+  // A first paper takes the school's name from the settings: they are read first.
+  const { isSettingsLoading } = useSchoolPrintBranding('fr');
+  if (isLoading || (data && !data.draft && isSettingsLoading)) return <NLoadingState surface="panel" />;
+  if (error || !data) return isAuthorizationError(error) ? <NForbiddenState surface="panel" /> : <NErrorState surface="panel" />;
+  return <Builder key={examId} state={data} examId={examId} />;
+}

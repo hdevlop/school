@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
+import Link from 'next/link';
+import { FilePenLine } from 'lucide-react';
 import { formatTimeRangeDuration, NBadge } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { foldSubjectName } from '@sms/contracts';
+import { foldSubjectName, type ExamPaperStatus } from '@sms/contracts';
 import { EXAM_STATUS_COLORS } from '../examBadgeColors';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 
@@ -11,7 +13,9 @@ type Named = { title?: string | null; subject?: { name?: string | null } | null 
 type NamedRef = { id?: string; name?: string | null } | null;
 /** An exam as the list reads it. */
 export type ExamRow = Named & { id: string; date: string; planningEntryId?: string | null; class?: NamedRef; section?: NamedRef; teacher?: NamedRef; sectionIds?: string[] | null;
-  startTime?: string | null; endTime?: string | null; duration?: number | null };
+  startTime?: string | null; endTime?: string | null; duration?: number | null; paperStatus?: ExamPaperStatus };
+
+const PAPER_STATUS_COLORS = { none: 'neutral', draft: 'neutral', published: 'success', modified: 'warning' } as const;
 
 /** The exam's own name (a Planning sub-subject, a manual title), else its subject's. */
 export const examTitle = (exam: Named) => exam.title?.trim() || exam.subject?.name || '';
@@ -53,9 +57,14 @@ export const examName = (exam: Named) => [examTitle(exam), examSubjectLine(exam)
  * of what, and where it stands. Type, duration and the passing mark live in the exam's
  * details and form.
  */
-export const useExamsTableColumns = () => {
+/**
+ * `paper`: the exam builder's column, for whoever may open papers: the paper's
+ * status, or "Prepare" for one never written by whoever may write it.
+ */
+export const useExamsTableColumns = (paper?: { canRead: boolean; canWrite: boolean }) => {
   const { t } = useTranslation();
   const { displayDate } = useSchoolFormat();
+  const canReadPaper = paper?.canRead ?? false, canWritePaper = paper?.canWrite ?? false;
 
   return useMemo(() => [
     {
@@ -140,5 +149,26 @@ export const useExamsTableColumns = () => {
       },
       size: 140,
     },
-  ], [t, displayDate]);
+    ...(canReadPaper ? [{
+      id: 'paper',
+      accessorFn: (row: ExamRow) => row.paperStatus ?? 'none',
+      meta: { exportValue: exportLabel(code => t(`examPaper.status.${code}`)) },
+      header: t('examPaper.column'),
+      enableSorting: true,
+      cell: ({ row }: { row: { original: ExamRow } }) => {
+        const status = row.original.paperStatus ?? 'none';
+        if (status === 'none' && !canWritePaper) return <span className="text-muted-foreground">—</span>;
+        return (
+          <Link href={`/exams/${row.original.id}/paper`} onClick={(event) => event.stopPropagation()}
+            className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-primary hover:underline">
+            <FilePenLine className="size-3.5 shrink-0" aria-hidden />
+            {status === 'none'
+              ? t('examPaper.prepare')
+              : <NBadge color={PAPER_STATUS_COLORS[status]} label={t(`examPaper.status.${status}`)} look="soft" />}
+          </Link>
+        );
+      },
+      size: 150,
+    }] : []),
+  ], [t, displayDate, canReadPaper, canWritePaper]);
 };

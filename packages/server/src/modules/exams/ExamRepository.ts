@@ -10,6 +10,13 @@ import { alias } from 'drizzle-orm/pg-core';
 import { Exam, ExamForPlacedStudent, ExamForPlacedParent } from './ExamGuards';
 import { sourceAssignmentColumns, sourceTeachingColumns } from '../academicSources/academicSourceContext';
 import { studentPlacedOnSourceDate } from '../academicSources/placedOnSourceDate';
+import type { ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
+
+/** The paper's state, as `examPaperStatus` in @sms/contracts derives it. */
+const examPaperStatusSql = sql<ExamPaperStatus>`CASE
+  WHEN ${exams.publishedPaper} IS NULL THEN CASE WHEN ${exams.paper} IS NULL THEN 'none' ELSE 'draft' END
+  WHEN ${exams.paperUpdatedAt} > ${exams.paperPublishedAt} THEN 'modified'
+  ELSE 'published' END`;
 
 export type ExamListFilters = {
   sectionId?: string;
@@ -62,6 +69,7 @@ export class ExamRepository {
         sectionIds: exams.sectionIds,
         parts: exams.parts,
         planningEntryId: exams.planningEntryId,
+        paperStatus: examPaperStatusSql,
         createdAt: exams.createdAt,
         updatedAt: exams.updatedAt,
         subject: {
@@ -251,6 +259,65 @@ export class ExamRepository {
       .limit(1);
 
     return result;
+  }
+
+  // ========================================
+  // PAPER (the exam builder)
+  // ========================================
+
+  /**
+   * The exams one paper is written for, among those the reader may open in the
+   * selected year: this one, and the other sections' exams of its Planning
+   * entry. Never chain another .where(): it would replace the read condition.
+   */
+  async getPaperTargets(id: string, planningEntryId: string | null) {
+    return await this.db
+      .select({
+        id: exams.id,
+        sectionIds: exams.sectionIds,
+        section: { id: sections.id, name: sections.name },
+        paper: exams.paper,
+        publishedPaper: exams.publishedPaper,
+        paperUpdatedAt: exams.paperUpdatedAt,
+        paperPublishedAt: exams.paperPublishedAt,
+      })
+      .from(exams)
+      .leftJoin(teacherAssignments, eq(exams.teacherAssignmentId, teacherAssignments.id))
+      .leftJoin(sections, eq(teacherAssignments.sectionId, sections.id))
+      .where(this.readCondition(planningEntryId
+        ? or(eq(exams.id, id), eq(exams.planningEntryId, planningEntryId))
+        : eq(exams.id, id)))
+      .orderBy(asc(sections.name));
+  }
+
+  /** Names of the sections an exam targets, for its paper's "Publish for". */
+  async getSectionNames(ids: string[]) {
+    if (!ids.length) return [];
+    return await this.db.select({ id: sections.id, name: sections.name }).from(sections).where(inArray(sections.id, ids));
+  }
+
+  /** The subject's Arabic name, which the paper prints when it is in Arabic. */
+  async getSubjectNameAr(subjectId: string) {
+    const [row] = await this.db.select({ nameAr: subjects.nameAr }).from(subjects).where(eq(subjects.id, subjectId)).limit(1);
+    return row?.nameAr ?? null;
+  }
+
+  /** Saves the draft on every target; the version last published stays. */
+  async savePaper(ids: string[], paper: ExamPaper, at: string) {
+    if (!ids.length) return;
+    await this.db
+      .update(exams)
+      .set({ paper, paperUpdatedAt: at })
+      .where(and(inArray(exams.id, ids), this.inSelectedYear()));
+  }
+
+  /** Makes the draft the version the staff print, and its parts the exam's. */
+  async publishPaper(ids: string[], paper: ExamPaper, parts: TestPart[] | undefined, at: string) {
+    if (!ids.length) return;
+    await this.db
+      .update(exams)
+      .set({ paper, publishedPaper: paper, paperUpdatedAt: at, paperPublishedAt: at, ...(parts ? { parts } : {}) })
+      .where(and(inArray(exams.id, ids), this.inSelectedYear()));
   }
 
   async checkExamInUse(examId) {

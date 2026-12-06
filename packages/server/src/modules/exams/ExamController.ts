@@ -2,7 +2,10 @@ import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, Validate } fr
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { ExamService } from './ExamService';
 import { Exam, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './ExamGuards';
-import { isAdmin, CanSchoolWide } from '../../auth';
+import { isAdmin, Can, CanSchoolWide } from '../../auth';
+import { ExamPaperService } from './ExamPaperService';
+import { saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
+import type { ExamPaper } from '@sms/contracts';
 import {
   createExamDto,
   deleteBulkExamDto,
@@ -22,7 +25,7 @@ import {
 @Policy(Exam)
 @Controller('/exams')
 export class ExamController {
-  constructor(private examService: ExamService) { }
+  constructor(private examService: ExamService, private examPaperService: ExamPaperService) { }
 
   @Get()
   @CanList()
@@ -82,6 +85,34 @@ export class ExamController {
   @ResMsg('exams.success.retrieved')
   async getById(@Params('id') id: string) {
     return this.examService.getById(id);
+  }
+
+  // The exam builder's paper. REST only: a paper is written in the builder,
+  // and the staff print it from there; pupils and families never read it.
+  @Get('/:id/paper')
+  @Can('read:exam-papers')
+  @Validate({ params: examIdParam })
+  @ResMsg('exams.success.paperRetrieved')
+  async getPaper(@Params('id') id: string) {
+    return this.examPaperService.get(id);
+  }
+
+  @Put('/:id/paper')
+  @Can('update:exam-papers')
+  @Validate({ params: examIdParam, body: saveExamPaperDto })
+  @ResMsg('exams.success.paperSaved')
+  async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto) {
+    // The DTO requires every field; the server's non-strict nulls only widen them to optional.
+    return this.examPaperService.save(id, body.paper as ExamPaper);
+  }
+
+  // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.
+  @Post('/:id/paper/publish')
+  @Can('update:exam-papers')
+  @Validate({ params: examIdParam })
+  @ResMsg('exams.success.paperPublished')
+  async publishPaper(@Params('id') id: string) {
+    return this.examPaperService.publish(id);
   }
 
   @Post()

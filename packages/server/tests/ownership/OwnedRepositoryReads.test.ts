@@ -143,6 +143,8 @@ const OWNED_READS: Read[] = [
   ['exams getTodayExams', () => inYear(new ExamRepository()), 'getTodayExams', []],
   ['exams getUpcomingExams', () => inYear(new ExamRepository()), 'getUpcomingExams', []],
   ['exams getForStudent', () => inYear(new ExamRepository()), 'getForStudent', ['student-1', '2026-01-01']],
+  // The exam builder's paper: the exam and its Planning siblings, read through the exam's ownership.
+  ['exams getPaperTargets', () => inYear(new ExamRepository()), 'getPaperTargets', ['exam-1', 'entry-1']],
   ['events getAll', () => inYear(new EventRepository()), 'getAll', []],
   ['events getById', () => inYear(new EventRepository()), 'getById', ['event-1']],
   ['events getByType', () => inYear(new EventRepository()), 'getByType', ['sports']],

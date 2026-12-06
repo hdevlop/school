@@ -1,10 +1,10 @@
-import { date, index, integer, jsonb, pgEnum, pgTable, text, time } from 'drizzle-orm/pg-core';
+import { date, index, integer, jsonb, pgEnum, pgTable, text, time, timestamp } from 'drizzle-orm/pg-core';
 
 import { createRef, idField, numericField, timestamps } from '../../database/shared';
 import { getEnumValues } from '../../shared/enums';
 import { teacherAssignmentRef } from '../teachers/teacherSchema';
 import { academicYears } from '../academicYears/AcademicYearSchema';
-import type { TestPart } from '@sms/contracts';
+import type { ExamPaper, TestPart } from '@sms/contracts';
 
 export const examTypeEnum = pgEnum('examType', getEnumValues('examType'));
 export const examStatusEnum = pgEnum('examStatus', getEnumValues('examStatus'));
@@ -31,6 +31,12 @@ export const exams = pgTable('exams', {
   parts: jsonb('parts').$type<TestPart[]>(),
   // The Planning entry this exam comes from (one exam per section); Planning keeps it in sync.
   planningEntryId: text('planning_entry_id'),
+  // The paper the exam builder writes: the draft every save replaces, and the
+  // version last published, which the staff print. Pupils never read either.
+  paper: jsonb('paper').$type<ExamPaper>(),
+  publishedPaper: jsonb('published_paper').$type<ExamPaper>(),
+  paperUpdatedAt: timestamp('paper_updated_at', { mode: 'string' }),
+  paperPublishedAt: timestamp('paper_published_at', { mode: 'string' }),
   ...timestamps,
 }, (table) => [index('exams_year_date_idx').on(table.academicYearId, table.date), index('exams_planning_entry_idx').on(table.planningEntryId)]);
 
