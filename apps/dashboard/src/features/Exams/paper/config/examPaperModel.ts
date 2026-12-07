@@ -368,6 +368,45 @@ const withParts = (paper: ExamPaper, parts: ExamPaperPart[]): ExamPaper => ({ ..
 const mapPart = (paper: ExamPaper, partId: string, change: (part: ExamPaperPart) => ExamPaperPart) =>
   withParts(paper, paper.parts.map((part) => (part.id === partId ? change(part) : part)));
 
+/**
+ * A total shared evenly among questions on half points, adding up to it
+ * exactly: 10 among 3 is 3, 3.5, 3.5. The half points left over go to the last
+ * questions, one each. Null when there are no questions or fewer half points
+ * than questions (a question would get nothing).
+ */
+export function spreadPoints(total: number, count: number): number[] | null {
+  const units = Math.round(total * 2);
+  if (count <= 0 || units < count) return null;
+  const base = Math.floor(units / count);
+  const extra = units - base * count;
+  return Array.from({ length: count }, (_, index) => (base + (index >= count - extra ? 1 : 0)) / 2);
+}
+
+/** The part's planned points shared among its questions (`spreadPoints`), or null when they cannot be. */
+export function spreadPartPoints(paper: ExamPaper, partId: string): ExamPaper | null {
+  const part = paper.parts.find((item) => item.id === partId);
+  if (!part || !(part.planned > 0)) return null;
+  const points = spreadPoints(part.planned, part.questions.length);
+  if (!points) return null;
+  return mapPart(paper, partId, (current) => ({
+    ...current,
+    questions: current.questions.map((question, index) => ({ ...question, points: points[index] })),
+  }));
+}
+
+/** A new question's points: the last value the teacher set in the part, else its last question's, else 1. */
+export function nextQuestionPoints(part: ExamPaperPart | undefined, lastSet?: number): number {
+  if (lastSet !== undefined && lastSet > 0) return lastSet;
+  const last = part?.questions[part.questions.length - 1];
+  return last && last.points > 0 ? last.points : 1;
+}
+
+/** The types only a mathematics paper uses: operations to set out, a figure, a bar chart. */
+export const MATH_QUESTION_TYPES: readonly ExamQuestionType[] = ['operations', 'figure', 'chart'];
+
+/** Whether the paper's subject is mathematics, whose papers use every type. */
+export const isMathSubject = (subject: string) => /math|calcul|رياضيات|الحساب/iu.test(subject);
+
 export function updatePart(paper: ExamPaper, partId: string, patch: Partial<Omit<ExamPaperPart, 'id' | 'questions'>>) {
   return mapPart(paper, partId, (part) => ({ ...part, ...patch }));
 }

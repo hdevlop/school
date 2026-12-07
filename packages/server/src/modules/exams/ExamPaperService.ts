@@ -1,5 +1,6 @@
 import { examControlOf, examDaysOf, examPaperStatus, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type TestPart } from '@sms/contracts';
 import { Err, I18n, Service } from '../../najm';
+import { env } from '../../env';
 import { ExamRepository } from './ExamRepository';
 import { ExamValidator } from './ExamValidator';
 
@@ -98,6 +99,7 @@ export class ExamPaperService {
       }),
       updatedAt: source?.paperUpdatedAt ?? null,
       publishedAt: source?.paperPublishedAt ?? null,
+      spellcheck: Boolean(env.spellcheck.url),
     };
   }
 

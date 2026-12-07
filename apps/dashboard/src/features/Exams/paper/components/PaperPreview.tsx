@@ -1,12 +1,22 @@
 'use client';
 
 import { forwardRef, Fragment, type CSSProperties, type ReactNode } from 'react';
-import type { ExamPaper, ExamPaperHeader, ExamPaperQuestion } from '@sms/contracts';
+import { boldPieces, type ExamPaper, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
 import { formatPoints, partPoints, questionCount, showsPoints, shuffledOrder, splitBlanks } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
 import { Chart, Figure, MathText, Operations } from './PaperMath';
+
+/**
+ * The reading text with its bold words. A plain `<b>` sets no direction of
+ * its own, so a bold run beside a comma or a year reads in the text's order.
+ * A text without bold prints as a single string, as before bold existed.
+ */
+function ReadingText({ text }: { text: ExamPaper['text'] }) {
+  if (!text.bold?.length) return <>{text.body}</>;
+  return <>{boldPieces(text.body, text.bold).map((piece, index) => (piece.bold ? <b key={index}>{piece.text}</b> : <Fragment key={index}>{piece.text}</Fragment>))}</>;
+}
 
 type Props = {
   paper: ExamPaper;
@@ -328,7 +338,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
                 <p className="instruction">{labels.instruction}</p>
                 <div className="text">
                   {text.title.trim() && <h3 dir="auto">{text.title}</h3>}
-                  <p dir="auto">{text.body}</p>
+                  <p dir="auto"><ReadingText text={text} /></p>
                   {text.source?.trim() && <p className="source" dir="auto">{text.source}</p>}
                 </div>
               </>

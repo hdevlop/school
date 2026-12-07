@@ -16,6 +16,8 @@ import { useExamControls } from '../planning/useExamControls'
 import { useDialog } from '@/shared/useDialog'
 import { createExamSchema } from '../config/examSchemas'
 import { TestPartsField } from './TestPartsField'
+import { ExamTitleField } from './ExamTitleField'
+import { examTitleGroups } from '../config/examTitleOptions'
 import { useTranslation } from 'najm-i18n/react'
 import { buildExamStatusOptions, buildExamTypeOptions } from '../config/examOptions'
 import { useClasses } from '@/features/Classes/hooks/useClasses'
@@ -142,21 +144,20 @@ type PlanningCatalog = NonNullable<ReturnType<typeof usePlanningSubjects>['data'
  * A name the exam already has that the lists lack stays offered as it is.
  */
 const TitleField = ({ catalog, classes, locked }: { catalog: PlanningCatalog; classes: ReadonlyArray<{ id: string; name: string }>; locked: boolean }) => {
-  const { t } = useTranslation();
   const { setValue, getValues } = useFormContext();
   const [classId, subjectId, title] = useWatch({ name: ['classId', 'subjectId', 'title'] }) as [string, string, string];
   const level = classes.find((cls) => cls.id === classId)?.name;
-  const choices = useMemo(() => {
+  const subjects = useMemo(() => {
     const allowed = classId && catalog.plannable ? new Set(catalog.plannable[classId] ?? []) : null;
-    const subjects = (level ? subjectsForLevel(catalog.subjects, catalog.levels ?? [], level) : catalog.subjects)
+    return (level ? subjectsForLevel(catalog.subjects, catalog.levels ?? [], level) : catalog.subjects)
       .filter((subject) => !allowed || allowed.has(subject.id))
       .filter((subject) => !subjectId || subject.id === subjectId);
-    return subjects.flatMap((subject) => [subject.name, ...subject.subSubjects.map((part) => part.name)].map((name) => ({ name, subjectId: subject.id })));
   }, [catalog, classId, level, subjectId]);
-  const items = useMemo(() => {
-    const names = [...new Set(choices.map((choice) => choice.name))];
-    return [...(title && !names.includes(title) ? [title] : []), ...names].map((name) => ({ value: name, label: name }));
-  }, [choices, title]);
+  const choices = useMemo(
+    () => subjects.flatMap((subject) => [subject.name, ...subject.subSubjects.map((part) => part.name)].map((name) => ({ name, subjectId: subject.id }))),
+    [subjects],
+  );
+  const groups = useMemo(() => examTitleGroups(subjects, title), [subjects, title]);
   // A name of one subject only, chosen before the subject: the subject follows.
   useEffect(() => {
     if (!title || getValues('subjectId')) return;
@@ -171,18 +172,11 @@ const TitleField = ({ catalog, classes, locked }: { catalog: PlanningCatalog; cl
     const current = getValues('title');
     if (subjectId && current && !choices.some((choice) => choice.name === current)) setValue('title', '');
   }, [subjectId, choices, getValues, setValue]);
-  return (
-    <FormInput
-      name='title'
-      type='select'
-      formLabel={t('exams.form.title')}
-      placeholder={t('exams.form.titlePlaceholder')}
-      icon={GraduationCap}
-      items={items}
-      required={true}
-      disabled={locked}
-    />
-  );
+  // Chosen under a subject, the name brings it when none is chosen yet.
+  const onSubject = (id: string) => {
+    if (!getValues('subjectId')) setValue('subjectId', id, { shouldValidate: true });
+  };
+  return <ExamTitleField groups={groups} disabled={locked} onSubject={onSubject} />;
 };
 
 /**
@@ -294,8 +288,9 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
     startTime: exam?.startTime || '',
     endTime: exam?.endTime || '',
     duration: exam?.duration ?? 60,
-    totalMarks: exam?.totalMarks ?? 20,
-    passingMarks: exam?.passingMarks ?? 10,
+    // The database returns "20.00": the form shows 20.
+    totalMarks: Number(exam?.totalMarks ?? 20),
+    passingMarks: Number(exam?.passingMarks ?? 10),
     roomNumber: exam?.roomNumber ?? undefined,
     status: exam?.status || 'scheduled',
     parts: exam?.parts ?? [],

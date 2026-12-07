@@ -3760,7 +3760,10 @@
       "totalMarks": "مجموع النقاط",
       "totalMarksPlaceholder": "أدخل مجموع النقاط",
       "type": "النوع",
-      "typePlaceholder": "اختر النوع"
+      "typePlaceholder": "اختر النوع",
+      "titleSearch": "ابحث عن عنوان…",
+      "titleEmpty": "لا يوجد عنوان مطابق.",
+      "titleCurrent": "العنوان الحالي"
     },
     "status": {
       "active": "نشط",
@@ -3800,7 +3803,8 @@
       "updated": "تم تحديث الامتحان بنجاح",
       "paperRetrieved": "تم جلب ورقة الامتحان",
       "paperSaved": "تم حفظ ورقة الامتحان",
-      "paperPublished": "تم نشر ورقة الامتحان"
+      "paperPublished": "تم نشر ورقة الامتحان",
+      "spellchecked": "تم تدقيق الورقة"
     },
     "errors": {
       "notFound": "الامتحان غير موجود",
@@ -3813,7 +3817,9 @@
       "endTimeBeforeStart": "يجب أن يكون وقت النهاية بعد وقت البداية",
       "outsideSelectedYear": "يجب أن تنتمي شعب الامتحان إلى السنة الدراسية المحددة",
       "yearCannotChange": "لا يمكن نقل الامتحان إلى سنة دراسية أخرى",
-      "paperEmpty": "لا توجد بعد ورقة لهذا الامتحان لنشرها"
+      "paperEmpty": "لا توجد بعد ورقة لهذا الامتحان لنشرها",
+      "spellcheckOff": "التدقيق الإملائي غير مُعَدّ على هذا الخادم",
+      "spellcheckFailed": "لم يستجب خادم التدقيق الإملائي. أعد المحاولة بعد لحظة."
     },
     "fromPlanning": "التخطيط",
     "fromPlanningHint": "مُبرمج في التخطيط: غيّر العنوان أو الدروس أو التاريخ أو المادة أو الساعة هناك.",
@@ -7475,7 +7481,8 @@
     "excusedStaffOnly": "الغياب المبرر يسجل للموظفين فقط.",
     "examPaperHalfPoints": "النقط تكون بأنصاف النقطة",
     "examPaperDuplicateId": "الورقة تكرر معرّفا",
-    "examPaperTooManyQuestions": "الورقة تحتوي على أسئلة كثيرة جدا"
+    "examPaperTooManyQuestions": "الورقة تحتوي على أسئلة كثيرة جدا",
+    "spellcheckTooLong": "النص أطول من أن يُدقَّق دفعة واحدة"
   },
   "academic": {
     "accountantAssignmentOptional": "اختر سلكًا دراسيًا أو أكثر، أو اتركه فارغًا للمدرسة كاملة.",
@@ -8814,7 +8821,11 @@
       "words": "{{count}} كلمة",
       "advised": "المستحسن: من {{min}} إلى {{max}} كلمة",
       "source": "المصدر (يُطبع تحت النص)",
-      "sourcePlaceholder": "مثال: بتصرف عن: كتاب المفيد في اللغة العربية"
+      "sourcePlaceholder": "مثال: بتصرف عن: كتاب المفيد في اللغة العربية",
+      "bold": "خط غليظ",
+      "boldHint": "حدد كلمات ثم اضغط «خط غليظ»: تُطبع بخط غليظ.",
+      "boldShortcut": "خط غليظ (Ctrl+B)",
+      "boldRuns": "مقاطع بخط غليظ: {{count}}"
     },
     "part": {
       "title": "عنوان الجزء",
@@ -8822,14 +8833,22 @@
       "untitled": "الجزء {{number}}",
       "untitledShort": "بدون عنوان",
       "summary": "{{points}} ن · {{count}} س",
-      "mismatch": "{{points}} / {{planned}} ن",
-      "missing": "ينقص هذا الجزء {{count}} ن",
-      "extra": "في هذا الجزء {{count}} ن زائدة",
+      "mismatch": "{{points}} من {{planned}} ن المقررة",
+      "missing": "مجموع نقط الأسئلة {{points}} ن والمقرر للجزء {{planned}} ن: تنقص {{count}} ن.",
+      "extra": "مجموع نقط الأسئلة {{points}} ن والمقرر للجزء {{planned}} ن: {{count}} ن زائدة.",
       "planned": "المقرر",
       "plannedLabel": "النقط المقررة لهذا الجزء",
       "empty": "لا توجد أسئلة بعد.",
       "add": "إضافة:",
-      "addPart": "إضافة جزء"
+      "addPart": "إضافة جزء",
+      "plannedHint": "النقط التي تريدها لهذا الجزء. الشارة بجانبه تجمع نقط أسئلته.",
+      "spread": "توزيع",
+      "spreadHint": "توزيع {{planned}} ن المقررة على {{count}} أسئلة، بأنصاف النقط",
+      "cannotSpread": "لا يمكن توزيع {{planned}} ن على {{count}} أسئلة: يحتاج كل سؤال نصف نقطة على الأقل.",
+      "moreTypes": "أنواع أخرى ({{count}})",
+      "fewerTypes": "أنواع أقل",
+      "sameTypeKeys": "Ctrl+Enter",
+      "sameTypeHint": "يضيف سؤالا من النوع نفسه تحت السؤال المفتوح."
     },
     "types": {
       "mcq": "اختيار من متعدد",
@@ -9020,8 +9039,50 @@
       "publishFailed": "تعذر النشر",
       "printFailed": "تعذرت الطباعة",
       "textImported": "أُضيف النص",
-      "textKept": "احتُفظ بالنص المكتوب"
+      "textKept": "احتُفظ بالنص المكتوب",
+      "pointsSpread": "وُزعت {{planned}} ن على {{count}} أسئلة"
     },
-    "examSaveFailed": "لم يُحفظ الامتحان. تحقق من الحقول ثم أعد المحاولة."
+    "examSaveFailed": "لم يُحفظ الامتحان. تحقق من الحقول ثم أعد المحاولة.",
+    "spelling": {
+      "open": "التدقيق الإملائي",
+      "title": "الإملاء والنحو",
+      "found": "للمراجعة: {{count}}",
+      "description": "يدقّقه خادم LanguageTool الخاص بالمدرسة. لا يتغيّر شيء حتى تختار تصحيحًا.",
+      "checking": "جارٍ تدقيق الورقة…",
+      "clean": "لم يُعثر على أي خطأ إملائي أو نحوي.",
+      "allDone": "تمت مراجعة كل شيء.",
+      "failed": "تعذّر إجراء التدقيق. أعد المحاولة بعد لحظة.",
+      "again": "إعادة التدقيق",
+      "close": "إغلاق",
+      "ignore": "تجاهل",
+      "show": "عرض",
+      "remove": "حذف",
+      "noSuggestion": "لا يوجد اقتراح",
+      "changed": "تغيّر هذا النص منذ التدقيق. أعد التدقيق.",
+      "issue": {
+        "spelling": "إملاء",
+        "grammar": "نحو",
+        "typography": "ترقيم"
+      },
+      "place": {
+        "text": {
+          "title": "النص · العنوان",
+          "body": "النص",
+          "source": "النص · المصدر"
+        },
+        "part": "الجزء {{number}} · العنوان",
+        "question": "السؤال {{number}} · {{field}}",
+        "field": {
+          "prompt": "التعليمة",
+          "expected": "عناصر الإجابة",
+          "choice": "اختيار",
+          "sentence": "جملة",
+          "pair": "سطر",
+          "table": "جدول"
+        }
+      },
+      "showTypography": "عرض ملاحظات الترقيم ({{count}})",
+      "hideTypography": "إخفاء ملاحظات الترقيم"
+    }
   }
 }

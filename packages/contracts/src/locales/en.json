@@ -4631,7 +4631,10 @@
       "roomNumber": "Room",
       "roomNumberPlaceholder": "e.g. 101",
       "status": "Status",
-      "statusPlaceholder": "Select status"
+      "statusPlaceholder": "Select status",
+      "titleSearch": "Search a title…",
+      "titleEmpty": "No title matches.",
+      "titleCurrent": "Current title"
     },
     "dialogs": {
       "createTitle": "Create Exam",
@@ -4693,7 +4696,8 @@
       "seeded": "Exams seeded successfully",
       "paperRetrieved": "Exam paper retrieved",
       "paperSaved": "Exam paper saved",
-      "paperPublished": "Exam paper published"
+      "paperPublished": "Exam paper published",
+      "spellchecked": "Paper checked"
     },
     "errors": {
       "notFound": "Exam not found",
@@ -4706,7 +4710,9 @@
       "endTimeBeforeStart": "End time must be after start time",
       "outsideSelectedYear": "The exam's sections must belong to the selected school year",
       "yearCannotChange": "An exam cannot move to another school year",
-      "paperEmpty": "This exam has no paper to publish yet"
+      "paperEmpty": "This exam has no paper to publish yet",
+      "spellcheckOff": "The spelling check is not set up on this server",
+      "spellcheckFailed": "The spelling check server did not answer. Try again in a moment."
     },
     "fromPlanning": "Planning",
     "fromPlanningHint": "Planned in Planning: change the title, lessons, date, subject or time there.",
@@ -8168,7 +8174,8 @@
     "excusedStaffOnly": "An excused absence is recorded for staff only.",
     "examPaperHalfPoints": "Points go in steps of half a point",
     "examPaperDuplicateId": "The paper repeats an identifier",
-    "examPaperTooManyQuestions": "The paper has too many questions"
+    "examPaperTooManyQuestions": "The paper has too many questions",
+    "spellcheckTooLong": "Too much text to check at once"
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",
@@ -9507,7 +9514,11 @@
       "words": "{{count}} words",
       "advised": "advised: {{min}} to {{max}} words",
       "source": "Source (printed under the text)",
-      "sourcePlaceholder": "e.g. Adapted from: Le français ici et ailleurs, EDICEF"
+      "sourcePlaceholder": "e.g. Adapted from: Le français ici et ailleurs, EDICEF",
+      "bold": "Bold",
+      "boldHint": "Select words, then Bold: they print in bold.",
+      "boldShortcut": "Bold (Ctrl+B)",
+      "boldRuns": "Bold passages: {{count}}"
     },
     "part": {
       "title": "Part title",
@@ -9515,14 +9526,22 @@
       "untitled": "Part {{number}}",
       "untitledShort": "untitled",
       "summary": "{{points}} pt · {{count}} q.",
-      "mismatch": "{{points}} / {{planned}} pt",
-      "missing": "{{count}} pt missing in this part",
-      "extra": "{{count}} pt too many in this part",
+      "mismatch": "{{points}} of {{planned}} p planned",
+      "missing": "The questions add up to {{points}} p and the part plans {{planned}}: {{count}} p missing.",
+      "extra": "The questions add up to {{points}} p and the part plans {{planned}}: {{count}} p too many.",
       "planned": "Planned",
       "plannedLabel": "Points planned for this part",
       "empty": "No questions yet.",
       "add": "Add:",
-      "addPart": "Add a part"
+      "addPart": "Add a part",
+      "plannedHint": "Points you want for this part. The badge beside it adds up its questions’ points.",
+      "spread": "Spread",
+      "spreadHint": "Share the {{planned}} planned points among the {{count}} questions, in half points",
+      "cannotSpread": "Cannot spread {{planned}} p among {{count}} questions: each question needs at least ½ p.",
+      "moreTypes": "More types ({{count}})",
+      "fewerTypes": "Fewer types",
+      "sameTypeKeys": "Ctrl+Enter",
+      "sameTypeHint": "adds a question of the same type below the open one."
     },
     "types": {
       "mcq": "Multiple choice",
@@ -9713,8 +9732,50 @@
       "publishFailed": "Publishing failed",
       "printFailed": "Printing failed",
       "textImported": "reading text added",
-      "textKept": "the reading text already written was kept"
+      "textKept": "the reading text already written was kept",
+      "pointsSpread": "{{planned}} p spread among {{count}} questions"
     },
-    "examSaveFailed": "The exam was not saved. Check the fields and try again."
+    "examSaveFailed": "The exam was not saved. Check the fields and try again.",
+    "spelling": {
+      "open": "Check spelling",
+      "title": "Spelling and grammar",
+      "found": "To check: {{count}}",
+      "description": "Checked by the school’s LanguageTool server. Nothing changes until you choose a correction.",
+      "checking": "Checking the paper…",
+      "clean": "No spelling or grammar mistake found.",
+      "allDone": "Everything has been checked.",
+      "failed": "The check could not be done. Try again in a moment.",
+      "again": "Check again",
+      "close": "Close",
+      "ignore": "Ignore",
+      "show": "Show",
+      "remove": "delete",
+      "noSuggestion": "No suggestion",
+      "changed": "This text has changed since the check. Check again.",
+      "issue": {
+        "spelling": "Spelling",
+        "grammar": "Grammar",
+        "typography": "Typography"
+      },
+      "place": {
+        "text": {
+          "title": "Reading text · title",
+          "body": "Reading text",
+          "source": "Reading text · source"
+        },
+        "part": "Part {{number}} · title",
+        "question": "Question {{number}} · {{field}}",
+        "field": {
+          "prompt": "instruction",
+          "expected": "answer key",
+          "choice": "choice",
+          "sentence": "sentence",
+          "pair": "row",
+          "table": "table"
+        }
+      },
+      "showTypography": "Show typography ({{count}})",
+      "hideTypography": "Hide typography"
+    }
   }
 }

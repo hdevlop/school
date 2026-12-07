@@ -1,3 +1,5 @@
+import type { ExamPaperBold } from './examPaperBold';
+
 /**
  * An exam's paper (la copie · ورقة الامتحان): the reading text, parts and
  * questions a teacher builds in the exam builder, printed for the pupils who
@@ -297,6 +299,8 @@ export interface ExamPaperText {
   body: string;
   /** Where the text comes from, printed under it: "Adapté de : UNICEF France". */
   source?: string;
+  /** Words printed in bold (a vowelization exercise's words to vowelize); none on a paper saved before. */
+  bold?: ExamPaperBold[];
 }
 
 export interface ExamPaper {
@@ -350,6 +354,8 @@ export interface ExamPaperState {
   status: ExamPaperStatus;
   updatedAt: string | null;
   publishedAt: string | null;
+  /** Whether this server checks spelling and grammar (LANGUAGETOOL_URL is set). */
+  spellcheck: boolean;
 }
 
 /** Whether the paper was written, published, and changed since. */

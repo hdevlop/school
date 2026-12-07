@@ -48,6 +48,7 @@ export const PAPER_CSS = `
 .exam-paper .text{border:1pt solid #6b7280;border-radius:2mm;padding:3mm 4.5mm;margin-bottom:3mm;background:#fafafa}
 .exam-paper .text h3{text-align:center;margin:0 0 2mm;font-size:13pt}
 .exam-paper .text p{margin:0;text-align:justify;white-space:pre-wrap;line-height:1.65}
+.exam-paper .text p b{font-weight:700}
 
 .exam-paper .part{margin-top:3.5mm}
 .exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:11.5pt}

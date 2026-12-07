@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Check, ClipboardPaste, Clock, Eye, FileCheck2, Keyboard, LayoutTemplate, Menu, MoreHorizontal, PenLine, Printer, Save, Send, Undo2,
+  AlertTriangle, Check, ClipboardPaste, Clock, Eye, FileCheck2, Keyboard, LayoutTemplate, Menu, MoreHorizontal, PenLine, Printer, Save, Send, SpellCheck2, Undo2,
 } from 'lucide-react';
 import {
   cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -24,9 +24,12 @@ type Props = {
   canEdit: boolean;
   canPublish: boolean;
   canUndo: boolean;
+  /** The server checks spelling and grammar (LanguageTool is set up). */
+  canSpellcheck: boolean;
   /** Opens the templates a paper starts from. */
   onTemplates: () => void;
   onPaste: () => void;
+  onSpellcheck: () => void;
   onUndo: () => void;
   onPrint: () => void;
   onPrintKey: () => void;
@@ -137,6 +140,14 @@ export function BuilderHeader(props: Props) {
           </SimpleTooltip>
         )}
 
+        {props.canEdit && props.canSpellcheck && (
+          <SimpleTooltip content={t('examPaper.spelling.open')}>
+            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onSpellcheck} aria-label={t('examPaper.spelling.open')}>
+              <SpellCheck2 className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.spelling.open')}</span>
+            </NButton>
+          </SimpleTooltip>
+        )}
+
         <DropdownMenu>
           <SimpleTooltip content={t('examPaper.menu.more')}>
             <DropdownMenuTrigger asChild>
@@ -150,6 +161,9 @@ export function BuilderHeader(props: Props) {
               <>
                 <DropdownMenuItem onSelect={props.onTemplates}><LayoutTemplate className="size-4" aria-hidden />{t('examPaper.templates.open')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={props.onPaste}><ClipboardPaste className="size-4" aria-hidden />{t('examPaper.paste.open')}</DropdownMenuItem>
+                {props.canSpellcheck && (
+                  <DropdownMenuItem onSelect={props.onSpellcheck}><SpellCheck2 className="size-4" aria-hidden />{t('examPaper.spelling.open')}{shortcut('F7')}</DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={!props.canUndo} onSelect={props.onUndo}><Undo2 className="size-4" aria-hidden />{t('examPaper.menu.undo')}{shortcut('Ctrl Z')}</DropdownMenuItem>
                 <DropdownMenuSeparator />

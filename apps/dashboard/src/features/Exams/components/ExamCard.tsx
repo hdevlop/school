@@ -31,7 +31,8 @@ const ExamCard = ({ data }: any) => {
   const date = e.date ? displayDateOnly(e.date) : null;
   const duration = formatDuration(e.duration);
   const description = [e.description, e.instructions].filter(Boolean).join('\n\n');
-  const passingDisplay = e.passingMarks != null ? `${e.passingMarks} / ${e.totalMarks}` : `${e.totalMarks}`;
+  // The database returns "20.00": shown as 20.
+  const passingDisplay = e.passingMarks != null ? `${Number(e.passingMarks)} / ${Number(e.totalMarks)}` : `${Number(e.totalMarks)}`;
   const additionalSections = Math.max((e.sectionIds?.length || 0) - (e.section?.name ? 1 : 0), 0);
   const sectionLabel = e.section?.name
     ? `${e.section.name}${additionalSections ? ` +${additionalSections}` : ''}`

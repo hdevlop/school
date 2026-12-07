@@ -16,11 +16,13 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, ChevronDown, GripVertical, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
-import { findQuestion, moveQuestion, movePart, partPoints, roundHalf, type QuestionIssue } from '../config/examPaperModel';
+import {
+  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partPoints, roundHalf, type QuestionIssue,
+} from '../config/examPaperModel';
 import { NumberField } from './paperFields';
 import { QuestionRow, type QuestionChange } from './QuestionRow';
 
@@ -35,6 +37,8 @@ export type QuestionsTabActions = {
   deleteQuestion: (questionId: string) => void;
   addQuestion: (partId: string, type: ExamQuestionType) => void;
   changePart: (partId: string, patch: Partial<Pick<ExamPaperPart, 'title' | 'planned'>>) => void;
+  /** The part's planned points shared evenly among its questions, undoably. */
+  spreadPart: (partId: string) => void;
   deletePart: (partId: string) => void;
   addPart: () => void;
   /** A question or part dropped somewhere else: one undoable change. */
@@ -77,8 +81,10 @@ function SortableQuestion(props: Omit<React.ComponentProps<typeof QuestionRow>, 
   );
 }
 
-function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, actions }: {
+function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, actions }: {
   part: ExamPaperPart;
+  /** A mathematics paper offers every type; another keeps operations, figures and charts under "more". */
+  mathPaper: boolean;
   index: number;
   numbers: Map<string, number>;
   issues: Map<string, QuestionIssue[]>;
@@ -93,6 +99,10 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
   const points = partPoints(part);
   const planned = roundHalf(part.planned);
   const difference = planned > 0 ? roundHalf(points - planned) : 0;
+  const [allTypes, setAllTypes] = useState(false);
+  const types = mathPaper || allTypes
+    ? EXAM_QUESTION_TYPE_VALUES
+    : EXAM_QUESTION_TYPE_VALUES.filter((type) => !MATH_QUESTION_TYPES.includes(type));
 
   return (
     <section ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
@@ -121,19 +131,29 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
           placeholder={t('examPaper.part.titlePlaceholder')} aria-label={t('examPaper.part.title')}
           className="min-w-32 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground hover:border-input focus:border-primary focus:bg-background" />
         {difference !== 0 ? (
-          <SimpleTooltip content={difference < 0
-            ? t('examPaper.part.missing', { count: Math.abs(difference) })
-            : t('examPaper.part.extra', { count: difference })}>
-            <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-              <AlertTriangle className="size-3" aria-hidden />{t('examPaper.part.mismatch', { points, planned })}
-            </span>
-          </SimpleTooltip>
+          <>
+            <SimpleTooltip content={difference < 0
+              ? t('examPaper.part.missing', { count: Math.abs(difference), points, planned })
+              : t('examPaper.part.extra', { count: difference, points, planned })}>
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                <AlertTriangle className="size-3" aria-hidden />{t('examPaper.part.mismatch', { points, planned })}
+              </span>
+            </SimpleTooltip>
+            {part.questions.length > 0 && (
+              <SimpleTooltip content={t('examPaper.part.spreadHint', { planned, count: part.questions.length })}>
+                <button type="button" onClick={() => actions.spreadPart(part.id)}
+                  className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-input bg-background px-2 text-xs font-medium hover:border-primary hover:text-primary">
+                  <Scale className="size-3.5" aria-hidden />{t('examPaper.part.spread')}
+                </button>
+              </SimpleTooltip>
+            )}
+          </>
         ) : (
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
             {t('examPaper.part.summary', { points, count: part.questions.length })}
           </span>
         )}
-        <label className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+        <label className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title={t('examPaper.part.plannedHint')}>
           {t('examPaper.part.planned')}
           <NumberField value={part.planned} step={0.5} max={1000} onValue={(value) => actions.changePart(part.id, { planned: value })}
             className="h-7 w-14 px-1.5 text-center text-xs" aria-label={t('examPaper.part.plannedLabel')} />
@@ -167,13 +187,24 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
           {!part.questions.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('examPaper.part.empty')}</p>}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="text-xs font-medium text-muted-foreground">{t('examPaper.part.add')}</span>
-            {EXAM_QUESTION_TYPE_VALUES.map((type) => (
+            {types.map((type) => (
               <button key={type} type="button" onClick={() => actions.addQuestion(part.id, type)}
                 className="rounded-md border border-dashed border-muted-foreground/40 px-2 py-1 text-xs hover:border-primary hover:bg-primary/5 hover:text-primary">
                 + {t(`examPaper.types.${type}`)}
               </button>
             ))}
+            {!mathPaper && (
+              <button type="button" aria-expanded={allTypes} onClick={() => setAllTypes(!allTypes)}
+                className="rounded-md px-2 py-1 text-xs text-muted-foreground underline-offset-2 hover:text-primary hover:underline">
+                {allTypes ? t('examPaper.part.fewerTypes') : t('examPaper.part.moreTypes', { count: MATH_QUESTION_TYPES.length })}
+              </button>
+            )}
           </div>
+          {part.questions.length > 0 && (
+            <p className="px-1 text-[11px] text-muted-foreground">
+              <kbd className="rounded border bg-muted px-1 font-mono">{t('examPaper.part.sameTypeKeys')}</kbd> {t('examPaper.part.sameTypeHint')}
+            </p>
+          )}
         </div>
       )}
     </section>
@@ -189,6 +220,8 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
   const [dropPart, setDropPart] = useState<string | null>(null);
   const setDrag = (next: Drag | null) => { dragRef.current = next; setDragState(next); };
   const shown = drag?.paper ?? paper;
+  // A paper without a subject yet offers every type.
+  const mathPaper = !paper.header.subject.trim() || isMathSubject(paper.header.subject);
 
   const onDragStart = ({ active }: DragStartEvent) => {
     const kind = active.data.current?.type === 'part' ? 'part' : 'question';
@@ -244,6 +277,7 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
           {shown.parts.map((part, index) => (
             <PartCard
               key={part.id}
+              mathPaper={mathPaper}
               part={part}
               index={index}
               numbers={numbers}

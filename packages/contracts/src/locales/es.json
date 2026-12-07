@@ -3746,7 +3746,10 @@
       "totalMarks": "Nota total",
       "totalMarksPlaceholder": "Ingrese la nota total",
       "type": "Tipo",
-      "typePlaceholder": "Seleccione el tipo"
+      "typePlaceholder": "Seleccione el tipo",
+      "titleSearch": "Buscar un título…",
+      "titleEmpty": "Ningún título coincide.",
+      "titleCurrent": "Título actual"
     },
     "status": {
       "active": "Activo",
@@ -3786,7 +3789,8 @@
       "updated": "Examen actualizado correctamente",
       "paperRetrieved": "Examen escrito recuperado",
       "paperSaved": "Examen escrito guardado",
-      "paperPublished": "Examen escrito publicado"
+      "paperPublished": "Examen escrito publicado",
+      "spellchecked": "Examen revisado"
     },
     "errors": {
       "notFound": "Examen no encontrado",
@@ -3799,7 +3803,9 @@
       "endTimeBeforeStart": "La hora de fin debe ser posterior a la hora de inicio",
       "outsideSelectedYear": "Las secciones del examen deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Un examen no puede pasar a otro año escolar",
-      "paperEmpty": "Este examen aún no tiene un examen escrito que publicar"
+      "paperEmpty": "Este examen aún no tiene un examen escrito que publicar",
+      "spellcheckOff": "La revisión ortográfica no está configurada en este servidor",
+      "spellcheckFailed": "El servidor de revisión ortográfica no respondió. Inténtalo de nuevo en un momento."
     },
     "fromPlanning": "Planificación",
     "fromPlanningHint": "Previsto en la Planificación: cambie allí el título, las lecciones, la fecha, la asignatura o la hora.",
@@ -7461,7 +7467,8 @@
     "excusedStaffOnly": "Una ausencia justificada solo se registra para el personal.",
     "examPaperHalfPoints": "Los puntos van de medio en medio",
     "examPaperDuplicateId": "El examen repite un identificador",
-    "examPaperTooManyQuestions": "El examen tiene demasiadas preguntas"
+    "examPaperTooManyQuestions": "El examen tiene demasiadas preguntas",
+    "spellcheckTooLong": "Demasiado texto para revisar de una vez"
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",
@@ -8800,7 +8807,11 @@
       "words": "{{count}} palabras",
       "advised": "recomendado: de {{min}} a {{max}} palabras",
       "source": "Fuente (impresa bajo el texto)",
-      "sourcePlaceholder": "p. ej. Adaptado de: Le français ici et ailleurs, EDICEF"
+      "sourcePlaceholder": "p. ej. Adaptado de: Le français ici et ailleurs, EDICEF",
+      "bold": "Negrita",
+      "boldHint": "Seleccione palabras y pulse Negrita: se imprimen en negrita.",
+      "boldShortcut": "Negrita (Ctrl+B)",
+      "boldRuns": "Fragmentos en negrita: {{count}}"
     },
     "part": {
       "title": "Título de la parte",
@@ -8808,14 +8819,22 @@
       "untitled": "Parte {{number}}",
       "untitledShort": "sin título",
       "summary": "{{points}} p · {{count}} p.",
-      "mismatch": "{{points}} / {{planned}} p",
-      "missing": "Faltan {{count}} p en esta parte",
-      "extra": "{{count}} p de más en esta parte",
+      "mismatch": "{{points}} de {{planned}} p previstos",
+      "missing": "Las preguntas suman {{points}} p y la parte prevé {{planned}}: faltan {{count}} p.",
+      "extra": "Las preguntas suman {{points}} p y la parte prevé {{planned}}: sobran {{count}} p.",
       "planned": "Previsto",
       "plannedLabel": "Puntos previstos para esta parte",
       "empty": "Aún no hay preguntas.",
       "add": "Añadir:",
-      "addPart": "Añadir una parte"
+      "addPart": "Añadir una parte",
+      "plannedHint": "Puntos que quiere para esta parte. La etiqueta de al lado suma los puntos de sus preguntas.",
+      "spread": "Repartir",
+      "spreadHint": "Repartir los {{planned}} p previstos entre las {{count}} preguntas, por medios puntos",
+      "cannotSpread": "No se pueden repartir {{planned}} p entre {{count}} preguntas: cada una necesita al menos ½ p.",
+      "moreTypes": "Más tipos ({{count}})",
+      "fewerTypes": "Menos tipos",
+      "sameTypeKeys": "Ctrl+Intro",
+      "sameTypeHint": "añade una pregunta del mismo tipo debajo de la abierta."
     },
     "types": {
       "mcq": "Opción múltiple",
@@ -9006,8 +9025,50 @@
       "publishFailed": "No se pudo publicar",
       "printFailed": "No se pudo imprimir",
       "textImported": "texto de lectura añadido",
-      "textKept": "se conservó el texto ya escrito"
+      "textKept": "se conservó el texto ya escrito",
+      "pointsSpread": "{{planned}} p repartidos entre {{count}} preguntas"
     },
-    "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo."
+    "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
+    "spelling": {
+      "open": "Revisar ortografía",
+      "title": "Ortografía y gramática",
+      "found": "Por revisar: {{count}}",
+      "description": "Lo revisa el servidor LanguageTool del centro. Nada cambia hasta que eliges una corrección.",
+      "checking": "Revisando el examen…",
+      "clean": "No se encontró ningún error de ortografía o gramática.",
+      "allDone": "Todo ha sido revisado.",
+      "failed": "No se pudo hacer la revisión. Inténtalo de nuevo en un momento.",
+      "again": "Revisar de nuevo",
+      "close": "Cerrar",
+      "ignore": "Ignorar",
+      "show": "Mostrar",
+      "remove": "eliminar",
+      "noSuggestion": "Sin sugerencia",
+      "changed": "Este texto ha cambiado desde la revisión. Revisa de nuevo.",
+      "issue": {
+        "spelling": "Ortografía",
+        "grammar": "Gramática",
+        "typography": "Tipografía"
+      },
+      "place": {
+        "text": {
+          "title": "Texto · título",
+          "body": "Texto",
+          "source": "Texto · fuente"
+        },
+        "part": "Parte {{number}} · título",
+        "question": "Pregunta {{number}} · {{field}}",
+        "field": {
+          "prompt": "consigna",
+          "expected": "respuesta esperada",
+          "choice": "opción",
+          "sentence": "frase",
+          "pair": "fila",
+          "table": "tabla"
+        }
+      },
+      "showTypography": "Mostrar tipografía ({{count}})",
+      "hideTypography": "Ocultar tipografía"
+    }
   }
 }

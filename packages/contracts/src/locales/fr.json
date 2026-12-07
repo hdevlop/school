@@ -4647,7 +4647,10 @@
       "totalMarks": "Note totale",
       "totalMarksPlaceholder": "Entrez la note totale",
       "type": "Type",
-      "typePlaceholder": "Sélectionnez le type"
+      "typePlaceholder": "Sélectionnez le type",
+      "titleSearch": "Rechercher un titre…",
+      "titleEmpty": "Aucun titre ne correspond.",
+      "titleCurrent": "Titre actuel"
     },
     "status": {
       "active": "Actif",
@@ -4687,7 +4690,8 @@
       "updated": "Examen mis à jour avec succès",
       "paperRetrieved": "Copie de l’examen récupérée",
       "paperSaved": "Copie de l’examen enregistrée",
-      "paperPublished": "Copie de l’examen publiée"
+      "paperPublished": "Copie de l’examen publiée",
+      "spellchecked": "Copie vérifiée"
     },
     "errors": {
       "notFound": "Examen introuvable",
@@ -4700,7 +4704,9 @@
       "endTimeBeforeStart": "L'heure de fin doit être après l'heure de début",
       "outsideSelectedYear": "Les sections de l'examen doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Un examen ne peut pas changer d'année scolaire",
-      "paperEmpty": "Cet examen n’a pas encore de copie à publier"
+      "paperEmpty": "Cet examen n’a pas encore de copie à publier",
+      "spellcheckOff": "La vérification de l’orthographe n’est pas configurée sur ce serveur",
+      "spellcheckFailed": "Le serveur de vérification de l’orthographe n’a pas répondu. Réessayez dans un instant."
     },
     "fromPlanning": "Planning",
     "fromPlanningHint": "Prévu dans le Planning : modifiez-y le titre, les leçons, la date, la matière ou l’heure.",
@@ -7562,7 +7568,8 @@
     "excusedStaffOnly": "Une absence justifiée ne s’enregistre que pour le personnel.",
     "examPaperHalfPoints": "Les points vont par demi-point",
     "examPaperDuplicateId": "La copie répète un identifiant",
-    "examPaperTooManyQuestions": "La copie contient trop de questions"
+    "examPaperTooManyQuestions": "La copie contient trop de questions",
+    "spellcheckTooLong": "Trop de texte à vérifier en une fois"
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",
@@ -8901,7 +8908,11 @@
       "words": "{{count}} mots",
       "advised": "conseillé : {{min}} à {{max}} mots",
       "source": "Source (imprimée sous le texte)",
-      "sourcePlaceholder": "ex. Adapté de : Le français ici et ailleurs, EDICEF"
+      "sourcePlaceholder": "ex. Adapté de : Le français ici et ailleurs, EDICEF",
+      "bold": "Gras",
+      "boldHint": "Sélectionnez des mots puis Gras : ils s’impriment en gras.",
+      "boldShortcut": "Gras (Ctrl+B)",
+      "boldRuns": "Passages en gras : {{count}}"
     },
     "part": {
       "title": "Titre de la partie",
@@ -8909,14 +8920,22 @@
       "untitled": "Partie {{number}}",
       "untitledShort": "sans titre",
       "summary": "{{points}} p · {{count}} q.",
-      "mismatch": "{{points}} / {{planned}} p",
-      "missing": "Il manque {{count}} p dans cette partie",
-      "extra": "{{count}} p en trop dans cette partie",
+      "mismatch": "{{points}} p sur {{planned}} prévus",
+      "missing": "Les questions font {{points}} p, la partie en prévoit {{planned}} : il manque {{count}} p.",
+      "extra": "Les questions font {{points}} p, la partie en prévoit {{planned}} : {{count}} p en trop.",
       "planned": "Prévu",
       "plannedLabel": "Points prévus pour cette partie",
       "empty": "Aucune question pour l’instant.",
       "add": "Ajouter :",
-      "addPart": "Ajouter une partie"
+      "addPart": "Ajouter une partie",
+      "plannedHint": "Points voulus pour cette partie. Le badge à côté additionne les points de ses questions.",
+      "spread": "Répartir",
+      "spreadHint": "Partager les {{planned}} p prévus entre les {{count}} questions, par demi-points",
+      "cannotSpread": "Impossible de répartir {{planned}} p entre {{count}} questions : chaque question doit avoir au moins ½ p.",
+      "moreTypes": "Autres types ({{count}})",
+      "fewerTypes": "Moins de types",
+      "sameTypeKeys": "Ctrl+Entrée",
+      "sameTypeHint": "ajoute une question du même type sous la question ouverte."
     },
     "types": {
       "mcq": "QCM",
@@ -9107,8 +9126,50 @@
       "publishFailed": "La publication a échoué",
       "printFailed": "L’impression a échoué",
       "textImported": "texte support ajouté",
-      "textKept": "le texte support déjà écrit est conservé"
+      "textKept": "le texte support déjà écrit est conservé",
+      "pointsSpread": "{{planned}} p répartis entre {{count}} questions"
     },
-    "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez."
+    "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
+    "spelling": {
+      "open": "Vérifier l’orthographe",
+      "title": "Orthographe et grammaire",
+      "found": "À vérifier : {{count}}",
+      "description": "Vérifié par le serveur LanguageTool de l’école. Rien ne change tant que vous ne choisissez pas une correction.",
+      "checking": "Vérification de la copie…",
+      "clean": "Aucune faute d’orthographe ou de grammaire trouvée.",
+      "allDone": "Tout a été vérifié.",
+      "failed": "La vérification n’a pas pu se faire. Réessayez dans un instant.",
+      "again": "Vérifier à nouveau",
+      "close": "Fermer",
+      "ignore": "Ignorer",
+      "show": "Afficher",
+      "remove": "supprimer",
+      "noSuggestion": "Aucune suggestion",
+      "changed": "Ce texte a changé depuis la vérification. Vérifiez à nouveau.",
+      "issue": {
+        "spelling": "Orthographe",
+        "grammar": "Grammaire",
+        "typography": "Typographie"
+      },
+      "place": {
+        "text": {
+          "title": "Texte · titre",
+          "body": "Texte",
+          "source": "Texte · source"
+        },
+        "part": "Partie {{number}} · titre",
+        "question": "Question {{number}} · {{field}}",
+        "field": {
+          "prompt": "consigne",
+          "expected": "corrigé",
+          "choice": "choix",
+          "sentence": "phrase",
+          "pair": "ligne",
+          "table": "tableau"
+        }
+      },
+      "showTypography": "Afficher la typographie ({{count}})",
+      "hideTypography": "Masquer la typographie"
+    }
   }
 }

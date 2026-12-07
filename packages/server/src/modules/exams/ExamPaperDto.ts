@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import {
+  EXAM_PAPER_BOLD_LIMIT,
   EXAM_PAPER_KIND_VALUES,
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
   EXAM_QUESTION_TYPE_VALUES,
+  tidyBold,
 } from '@sms/contracts';
 
 const id = z.string().trim().min(1).max(limits.id);
@@ -13,6 +15,8 @@ const halfPoints = (max: number) => z.number().min(0).max(max).refine(
   (value) => Number.isInteger(value * 2),
   { message: 'validationMessages.examPaperHalfPoints' },
 );
+/** An offset into the reading text. */
+const offset = z.number().int().min(0).max(limits.textBody);
 const unique = <T extends { id: string }>(items: T[]) => new Set(items.map((item) => item.id)).size === items.length;
 
 const questionDto = z.object({
@@ -82,7 +86,15 @@ export const examPaperDto = z.object({
     title: text(limits.textTitle),
     body: text(limits.textBody),
     source: text(limits.textSource).default(''),
-  }).strict(),
+    bold: z.array(z.object({ start: offset, end: offset }).strict()).max(EXAM_PAPER_BOLD_LIMIT).optional(),
+  }).strict()
+    // Runs are stored on whole characters of the text they belong to, in order and merged,
+    // whatever offsets arrive: a run never ends between an Arabic letter and its diacritics.
+    // The text itself is stored as typed, never normalized.
+    .transform(({ bold, ...rest }) => {
+      const runs = tidyBold(rest.body, bold);
+      return runs.length ? { ...rest, bold: runs } : rest;
+    }),
   parts: z.array(partDto)
     .max(limits.parts)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })

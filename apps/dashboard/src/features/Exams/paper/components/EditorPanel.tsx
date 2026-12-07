@@ -6,7 +6,8 @@ import { Checkbox, cn, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { ADVISED_WORDS, wordCount, type EditorTab, type QuestionIssue } from '../config/examPaperModel';
-import { AreaField, Field, TextField } from './paperFields';
+import { BoldTextArea } from './BoldTextArea';
+import { Field, TextField } from './paperFields';
 import { QuestionsTab, type QuestionsTabActions } from './QuestionsTab';
 
 type Props = {
@@ -72,7 +73,10 @@ function TextTab({ paper, onText }: Pick<Props, 'paper' | 'onText'>) {
               </p>
             ) : <p className="text-xs tabular-nums text-muted-foreground">{t('examPaper.text.words', { count: words })}</p>}
           >
-            {(id) => <AreaField id={id} value={text.body} rows={14} className="min-h-72 leading-relaxed" onChange={(event) => onText({ body: event.target.value })} />}
+            {(id) => (
+              <BoldTextArea id={id} value={text.body} bold={text.bold} className="min-h-72 leading-relaxed"
+                onValue={(body) => onText({ body })} onBold={(bold) => onText({ bold })} />
+            )}
           </Field>
           <Field label={t('examPaper.text.source')}>
             {(id) => <TextField id={id} value={text.source ?? ''} placeholder={t('examPaper.text.sourcePlaceholder')} onChange={(event) => onText({ source: event.target.value })} />}

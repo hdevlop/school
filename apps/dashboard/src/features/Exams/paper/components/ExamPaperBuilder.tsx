@@ -12,6 +12,7 @@ import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import { planningTextLanguage } from '../../planning/examPlanningModel';
 import {
   addPart, addQuestion, addQuestions, createPart, createQuestion, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
+  nextQuestionPoints, spreadPartPoints,
   issueTab, moveQuestionBy, normalizePaper, paperIssues, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
   updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
 } from '../config/examPaperModel';
@@ -28,6 +29,9 @@ import { TemplatesDialog } from './TemplatesDialog';
 import { usePaperHeaderFields } from './PaperHeaderForm';
 import { BuilderHeader, PaperSummary, type BuilderView } from './BuilderHeader';
 import { PasteDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
+import { SpellingDialog } from './SpellingDialog';
+import { applyCorrection, type SpellFinding, type SpellPlace } from '../config/paperSpelling';
+import { patchText } from '../config/paperBold';
 import { EditorPanel } from './EditorPanel';
 import { PreviewPanel } from './PreviewPanel';
 
@@ -125,7 +129,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
   // Publishing is an edit: whoever writes the paper publishes it.
   const canPublish = canEdit;
   const notify = useUndoToast();
-  const { savePaper, publishPaper, isPublishing } = useExamPaperMutations(examId);
+  const { savePaper, publishPaper, isPublishing, spellcheckPaper } = useExamPaperMutations(examId);
+  const canSpellcheck = canEdit && state.spellcheck;
   const [status, setStatus] = useState<ExamPaperStatus>(state.status);
   const startLanguage = state.draft?.language ?? subjectLanguage(state.exam.subject);
   const { school } = useSchoolPrintBranding(startLanguage);
@@ -162,7 +167,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
   const [view, setView] = useState<BuilderView>('edit');
   const [showKey, setShowKey] = useState(false);
   // Templates open from their button only, never by themselves.
-  const [dialog, setDialog] = useState<'publish' | 'paste' | 'shortcuts' | 'templates' | null>(null);
+  const [dialog, setDialog] = useState<'publish' | 'paste' | 'shortcuts' | 'templates' | 'spelling' | null>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1180px)');
 
@@ -214,16 +219,40 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     notify(t(`examPaper.toast.template.${template}`), replacing ? undo : undefined);
   }, [change, editor, notify, t, undo]);
 
+  // The points last typed in each part: the part's next question starts from them.
+  const lastPoints = useRef(new Map<string, number>());
+
   const actions = useMemo(() => ({
     openQuestion: (questionId: string | null) => openQuestion(questionId),
-    changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2]) => change((current) => updateQuestion(current, questionId, update)),
+    changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2]) => {
+      if (typeof update === 'object' && update.points !== undefined) {
+        const place = findQuestion(editor.latest(), questionId);
+        if (place) lastPoints.current.set(place.part.id, update.points);
+      }
+      change((current) => updateQuestion(current, questionId, update));
+    },
     duplicateQuestion: (questionId: string) => {
       let copy: string | null = null;
       change((current) => { const result = duplicateQuestion(current, questionId); copy = result.id; return result.paper; });
       if (copy) openQuestion(copy, { focus: true });
     },
     deleteQuestion,
-    addQuestion: (partId: string, type: ExamQuestionType) => addQuestionOf(partId, type),
+    addQuestion: (partId: string, type: ExamQuestionType) => {
+      const part = editor.latest().parts.find((item) => item.id === partId);
+      addQuestionOf(partId, type, undefined, nextQuestionPoints(part, lastPoints.current.get(partId)));
+    },
+    // Overwrites points typed by hand, so it can be undone from its toast as from Ctrl+Z.
+    spreadPart: (partId: string) => {
+      const part = editor.latest().parts.find((item) => item.id === partId);
+      if (!part) return;
+      if (!spreadPartPoints(editor.latest(), partId)) {
+        toast.error(t('examPaper.part.cannotSpread', { count: part.questions.length, planned: part.planned }));
+        return;
+      }
+      if (change((current) => spreadPartPoints(current, partId) ?? current, { undoable: true })) {
+        notify(t('examPaper.toast.pointsSpread', { planned: part.planned, count: part.questions.length }), undo);
+      }
+    },
     changePart: (partId: string, patch: Parameters<typeof updatePart>[2]) => change((current) => updatePart(current, partId, patch)),
     deletePart: (partId: string) => {
       const part = editor.latest().parts.find((item) => item.id === partId);
@@ -304,6 +333,27 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     if (issue.kind === 'part') setFolded((current) => new Set([...current].filter((id) => id !== issue.partId)));
   };
 
+  // A spelling correction is undoable, as a template or a delete: it changes words the teacher typed.
+  const correctSpelling = useCallback((finding: SpellFinding, replacement: string) => {
+    let applied = false;
+    change((current) => {
+      const next = applyCorrection(current, finding, replacement);
+      applied = next !== null;
+      return next ?? current;
+    }, { undoable: true });
+    if (!applied) toast.error(t('examPaper.spelling.changed'));
+    return applied;
+  }, [change, t]);
+
+  const showSpelling = (place: SpellPlace) => {
+    setDialog(null);
+    setView('edit');
+    if (place.kind === 'text') { setTab('text'); return; }
+    setTab('questions');
+    if (place.kind === 'question') openQuestion(place.questionId, { focus: true });
+    else setFolded((current) => new Set([...current].filter((id) => id !== place.partId)));
+  };
+
   // A click on the paper opens the question; on a narrow screen the editor comes back.
   const selectFromPaper = (questionId: string) => {
     if (!canEdit) return;
@@ -314,8 +364,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
 
   // ---- keyboard -----------------------------------------------------------
 
-  const keys = useRef({ save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit });
-  useEffect(() => { keys.current = { save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit }; });
+  const keys = useRef({ save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck });
+  useEffect(() => { keys.current = { save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck }; });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const k = keys.current;
@@ -324,6 +374,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
       if (mod && event.key.toLowerCase() === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
       if (mod && event.key.toLowerCase() === 'p') { event.preventDefault(); void k.print(); return; }
       if (!k.canEdit) return;
+      if (event.key === 'F7' && k.canSpellcheck) { event.preventDefault(); setDialog('spelling'); return; }
       if (mod && event.key === 'Enter' && k.openQuestionId) {
         event.preventDefault();
         const place = findQuestion(editor.latest(), k.openQuestionId);
@@ -372,6 +423,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
         canEdit={canEdit}
         canPublish={canPublish}
         canUndo={editor.canUndo}
+        canSpellcheck={canSpellcheck}
+        onSpellcheck={() => setDialog('spelling')}
         onPaste={() => setDialog('paste')}
         onUndo={() => { if (undo()) notify(t('examPaper.toast.undone')); }}
         onPrint={() => void print()}
@@ -400,7 +453,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
               onPaste={() => setDialog('paste')}
               examForm={examForm}
               summary={<PaperSummary duration={paper.header.duration} count={count} points={points} total={paper.header.totalPoints} showPoints={showsPoints(paper)} />}
-              onText={(patch) => change((current) => ({ ...current, text: { ...current.text, ...patch } }))}
+              onText={(patch) => change((current) => ({ ...current, text: patchText(current.text, patch) }))}
               actions={actions}
             />
           </div>
@@ -417,6 +470,10 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
         defaultPartId={(openQuestionId && findQuestion(paper, openQuestionId)?.part.id) || paper.parts.at(-1)?.id || null} onImport={importPasted} />
       <ShortcutsDialog open={dialog === 'shortcuts'} onClose={() => setDialog(null)} />
       <TemplatesDialog open={dialog === 'templates'} onClose={() => setDialog(null)} onTemplate={loadTemplate} />
+      {canSpellcheck && (
+        <SpellingDialog open={dialog === 'spelling'} onClose={() => setDialog(null)} paper={editor.latest} check={spellcheckPaper}
+          onCorrect={correctSpelling} onShow={showSpelling} />
+      )}
     </div>
   );
 }

@@ -72,6 +72,8 @@ const SOURCE = {
   CHATBOT_JEV_RERANK: () => process.env.CHATBOT_JEV_RERANK,
   OPENROUTER_API_KEY: () => process.env.OPENROUTER_API_KEY,
 
+  LANGUAGETOOL_URL: () => process.env.LANGUAGETOOL_URL,
+
   NOTIFICATIONS_DISPATCH_ENABLED: () => process.env.NOTIFICATIONS_DISPATCH_ENABLED,
   NOTIFICATIONS_PUSH_ENABLED: () => process.env.NOTIFICATIONS_PUSH_ENABLED,
   VAPID_PUBLIC_KEY: () => process.env.VAPID_PUBLIC_KEY,
@@ -253,6 +255,22 @@ export const env = {
      * A key saved in the AI settings always wins.
      */
     get openRouterApiKey() { return text('OPENROUTER_API_KEY'); },
+  },
+
+  spellcheck: {
+    /**
+     * LANGUAGETOOL_URL: the LanguageTool server the exam builder's spelling
+     * and grammar check asks, as http(s)://host:port without /v2 (in Docker,
+     * `http://languagetool:8010`). Unset turns the check off and hides it.
+     */
+    get url(): string | undefined {
+      const value = text('LANGUAGETOOL_URL');
+      if (!value) return undefined;
+      if (!URL.canParse(value) || !['http:', 'https:'].includes(new URL(value).protocol)) {
+        throw new Error(`LANGUAGETOOL_URL must be an http(s) address such as http://localhost:8010. Got '${value}'.`);
+      }
+      return value.replace(/\/+$/u, '');
+    },
   },
 
   notifications: {

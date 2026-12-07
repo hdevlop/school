@@ -1,3 +1,4 @@
+import type { SpellcheckMatch, SpellcheckText } from '@sms/contracts';
 import { api } from './http';
 
 export const getExamsApi = async () => {
@@ -74,6 +75,12 @@ export const getExamPaperApi = async (id: string) => {
 export const saveExamPaperApi = async ({ id, paper }: { id: string; paper: unknown }) => {
   const res = await api.put(`/exams/${id}/paper`, { paper });
   return res.data;
+};
+
+/** The builder's spelling and grammar check: the paper's texts in, findings out. */
+export const spellcheckExamPaperApi = async (texts: SpellcheckText[]) => {
+  const res = await api.post('/exams/paper/spellcheck', { texts });
+  return res.data as { data: SpellcheckMatch[] };
 };
 
 export const publishExamPaperApi = async (id: string) => {

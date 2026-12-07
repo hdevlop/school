@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ExamPaper, ExamPaperState } from '@sms/contracts';
+import type { ExamPaper, ExamPaperState, SpellcheckText } from '@sms/contracts';
 import { useAcademicYearScope, useYearScopedDetail } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear, yearScopedKey } from '@/features/AcademicYears/utils/yearScope';
 import * as examApi from '@/services/examApi';
@@ -53,8 +53,15 @@ export function useExamPaperMutations(examId: string) {
     onSuccess: () => { void refreshList(); },
   });
 
+  const spellcheck = useMutation({
+    mutationFn: (texts: SpellcheckText[]) => withAcademicYear(scope.academicYear, () => examApi.spellcheckExamPaperApi(texts)),
+  });
+
   return {
     savePaper: async (paper: ExamPaper) => ((await save.mutateAsync(paper)) as { data: ExamPaperState }).data,
+    /** The paper's texts checked for spelling and grammar; nothing is saved. */
+    spellcheckPaper: async (texts: SpellcheckText[]) => (await spellcheck.mutateAsync(texts)).data,
+    isSpellchecking: spellcheck.isPending,
     publishPaper: async () => ((await publish.mutateAsync()) as { data: ExamPaperState }).data,
     isPublishing: publish.isPending,
   };

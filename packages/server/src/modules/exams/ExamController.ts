@@ -5,6 +5,8 @@ import { Exam, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from 
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { ExamPaperService } from './ExamPaperService';
 import { saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
+import { ExamSpellcheckService } from './ExamSpellcheckService';
+import { examSpellcheckDto, type ExamSpellcheckDto } from './ExamSpellcheckDto';
 import type { ExamPaper } from '@sms/contracts';
 import {
   createExamDto,
@@ -25,7 +27,11 @@ import {
 @Policy(Exam)
 @Controller('/exams')
 export class ExamController {
-  constructor(private examService: ExamService, private examPaperService: ExamPaperService) { }
+  constructor(
+    private examService: ExamService,
+    private examPaperService: ExamPaperService,
+    private examSpellcheckService: ExamSpellcheckService,
+  ) { }
 
   @Get()
   @CanList()
@@ -104,6 +110,16 @@ export class ExamController {
   async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto) {
     // The DTO requires every field; the server's non-strict nulls only widen them to optional.
     return this.examPaperService.save(id, body.paper as ExamPaper);
+  }
+
+  // The builder's spelling and grammar check: whoever writes a paper checks it.
+  // It reads the texts sent and nothing of the school's.
+  @Post('/paper/spellcheck')
+  @Can('update:exam-papers')
+  @Validate({ body: examSpellcheckDto })
+  @ResMsg('exams.success.spellchecked')
+  async spellcheck(@Body() body: ExamSpellcheckDto) {
+    return this.examSpellcheckService.check(body.texts);
   }
 
   // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.
