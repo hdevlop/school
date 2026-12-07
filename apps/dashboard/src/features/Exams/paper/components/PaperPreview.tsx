@@ -232,20 +232,19 @@ function Answer({ question, context }: { question: ExamPaperQuestion; context: C
 
 type HeaderProps = { header: ExamPaperHeader; labels: PaperLabels; language: ExamPaper['language']; logo?: string | null; ministry?: string | null };
 
-/** A space for the pupil to write in, with its label, and what follows it ("/ 10"). */
-function Blank({ label, wide, after, className }: { label: string; wide?: boolean; after?: string; className?: string }) {
-  return <div className={['slot', wide && 'wide', className].filter(Boolean).join(' ')}><b>{label}</b><span className="write" />{after && <span className="after">{after}</span>}</div>;
+/** A space for the pupil to write in, with its label. */
+function Blank({ label, wide }: { label: string; wide?: boolean }) {
+  return <div className={['slot', wide && 'wide'].filter(Boolean).join(' ')}><b>{label}</b><span className="write" /></div>;
 }
 
 /**
  * The paper's letterhead, for an exam and a class test alike: the Ministry's
  * emblem and the school's logo around what the paper is, then a strip where
- * the pupil writes their name, and the mark out of the exam's total: a box
- * when points are printed, otherwise a field like the others.
+ * the pupil writes their name, and beside it, in its own bordered box, the
+ * mark out of the exam's total.
  */
 function PaperHeader({ header, labels, language, logo, ministry }: HeaderProps) {
   const classTest = header.kind === 'continuous';
-  const pointed = !classTest || header.showPoints;
   // A class test names its level on its top line, beside the test: "المراقبة المستمرة 1 للأسدس الأول – المستوى الثالث".
   const chips = classTest
     ? []
@@ -283,16 +282,14 @@ function PaperHeader({ header, labels, language, logo, ministry }: HeaderProps) 
       <div className="id-strip">
         <div className="id-fields">
           {classTest
-            // Without points printed, the mark is still written in by the teacher.
-            ? <><Blank label={labels.name} wide /><Blank label={labels.classroom} />{!pointed && <Blank label={labels.mark} after={scale} className="mark" />}</>
+            ? <><Blank label={labels.name} wide /><Blank label={labels.classroom} /></>
             : <><Blank label={labels.pupil} wide /><Blank label={labels.examNumber} /></>}
         </div>
-        {pointed && (
-          <div className="score">
-            <span className="score-label">{labels.mark}</span>
-            <span className="score-value"><span className="write" /> {scale}</span>
-          </div>
-        )}
+        {/* Printed points or not, the teacher writes the mark here. */}
+        <div className="score">
+          <span className="score-label">{labels.mark}</span>
+          <span className="score-value"><span className="write" /> {scale}</span>
+        </div>
       </div>
     </header>
   );

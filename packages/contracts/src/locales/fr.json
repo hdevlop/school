@@ -8811,9 +8811,6 @@
       "modified": "Publié · modifié"
     },
     "meta": {
-      "class": "Classe",
-      "subject": "Matière",
-      "language": "Langue de la copie",
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
       "count": "{{count}} questions"
     },
@@ -8874,22 +8871,22 @@
       },
       "ce6MathAr": "نموذج CE6 – الرياضيات",
       "ce6MathFr": "Modèle CE6 – Mathématiques",
-      "ce6MathDescription": "Nombres et calcul, géométrie, mesure, données : opérations, figures, diagramme."
+      "ce6MathDescription": "Nombres et calcul, géométrie, mesure, données : opérations, figures, diagramme.",
+      "open": "Modèles",
+      "dialogHint": "Un modèle remplace les questions de la copie ; l’examen garde son nom, sa matière, sa date et sa note."
+    },
+    "new": {
+      "title": "Nouvel examen",
+      "hint": "Remplissez l’examen puis créez-le : sa copie s’écrit ensuite dans Texte support et Questions.",
+      "create": "Créer l’examen",
+      "createFirst": "Créez d’abord l’examen pour écrire sa copie.",
+      "previewHint": "La copie apparaît ici une fois l’examen créé.",
+      "controlRequired": "Choisissez le contrôle : il donne sa date à l’examen."
     },
     "header": {
-      "title": "En-tête de la copie",
-      "kind": "Type d’examen",
-      "subject": "Matière",
-      "level": "Niveau",
-      "session": "Session",
-      "duration": "Durée",
       "direction": "Direction provinciale",
-      "school": "Établissement",
-      "markScale": "Noté sur {{total}} : la note totale de l’examen. Modifiez l’examen pour la changer ; les modèles y ramènent leurs points.",
-      "component": "Composante",
-      "componentPlaceholder": "ex. Compréhension de l’écrit",
       "control": "Contrôle",
-      "controlPlaceholder": "ex. المراقبة المستمرة 1 للأسدس الأول",
+      "controlPlaceholder": "Choisir le contrôle",
       "showPoints": "Imprimer les points et la note"
     },
     "kinds": {
@@ -9104,7 +9101,6 @@
         "ce6-math-ar": "Modèle CE6 – Mathématiques (arabe) chargé",
         "ce6-math-fr": "Modèle CE6 – Mathématiques chargé"
       },
-      "languageChanged": "Langue de la copie changée. Les modèles CE6 sont dans ⋯ Plus.",
       "undone": "Action annulée",
       "saved": "Enregistré",
       "published": "Publié pour {{targets}}",
@@ -9112,6 +9108,7 @@
       "printFailed": "L’impression a échoué",
       "textImported": "texte support ajouté",
       "textKept": "le texte support déjà écrit est conservé"
-    }
+    },
+    "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez."
   }
 }

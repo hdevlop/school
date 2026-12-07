@@ -18,6 +18,22 @@ export function useExamPaper(examId: string) {
 }
 
 /**
+ * Saves the exam's form from the builder's first tab, on every section's exam
+ * the paper is written for, as the exams list saves a Planning row. Quiet: it
+ * runs as the teacher types, so success shows in the builder, not as a toast.
+ */
+export function useExamSave() {
+  const queryClient = useQueryClient();
+  const scope = useAcademicYearScope();
+  return useMutation({
+    mutationFn: ({ ids, data }: { ids: readonly string[]; data: Record<string, unknown> }) => withAcademicYear(scope.academicYear, async () => {
+      for (const id of ids) await examApi.updateExamApi({ ...data, id });
+    }),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: yearScopedKey('exams', scope), exact: true }); },
+  });
+}
+
+/**
  * Saving and publishing. Both answer with the paper's new state; the exams
  * list is refreshed for its paper status, never the open builder's draft.
  */

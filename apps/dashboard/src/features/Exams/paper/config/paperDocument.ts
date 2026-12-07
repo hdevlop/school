@@ -6,6 +6,9 @@ import { escapePrintHtml } from '@/shared/schoolPrintDocument';
  * what the teacher sees is what prints. Scoped to `.exam-paper` so it never
  * reaches the rest of the page.
  */
+/** The Ministry of Education's emblem, shared with the Massar and competency documents. */
+export const MINISTRY_EMBLEM = '/images/massar/ministry.png';
+
 export const PAPER_CSS = `
 .exam-paper{position:relative;width:210mm;min-height:297mm;padding:13mm 14mm 15mm;background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:11.5pt;line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .exam-paper[dir="rtl"]{font-size:12.5pt}
@@ -32,10 +35,8 @@ export const PAPER_CSS = `
 .exam-paper .slot{display:flex;align-items:flex-end;gap:1.5mm;flex:1 1 30mm;min-width:0;font-size:10pt}
 .exam-paper .slot.wide{flex-basis:70mm;flex-grow:2}
 /* Room for the teacher to write the mark. */
-.exam-paper .slot.mark{flex-basis:42mm;flex-grow:1.4}
 .exam-paper .slot + .slot{border-inline-start:1pt solid #9ca3af;margin-inline-start:3mm;padding-inline-start:3mm}
 .exam-paper .slot b{white-space:nowrap}
-.exam-paper .slot .after{white-space:nowrap;font-weight:700}
 .exam-paper .write{flex:1;border-bottom:0.9pt dotted #374151;min-height:5mm}
 .exam-paper .score{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:2.5mm;min-width:46mm;border:1.4pt solid #1f2937;border-radius:2mm;padding:1.2mm 3mm;text-align:center}
 .exam-paper .score-label{font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:0.4pt;color:#374151}

@@ -68,6 +68,11 @@ function ExamsTable() {
   }), [exams, scope.matches, today]);
 
   const handleAddClick = () => {
+    // Where its paper can be written, a new exam is made in the exam builder: its first tab is this form.
+    if (viewer.can('read:exam-papers')) {
+      router.push('/exams/new');
+      return;
+    }
     openDialog({
       title: t('exams.dialogs.createTitle'),
       children: <ExamForm />,

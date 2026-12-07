@@ -7,8 +7,12 @@ import React, { useEffect, useRef, useMemo } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 import {
   GraduationCap, FileText, Tag, Building, DoorOpen, BookOpen, User,
-  Calendar, Clock, Award, Activity, Hash,
+  Calendar, Clock, Award, Activity, Hash, ClipboardCheck,
 } from 'lucide-react'
+import { z } from 'zod'
+import { classControlNumber, controlLabel, controlTests, examStatusOn, subjectsForLevel, type ExamControl } from '@sms/contracts'
+import { usePlanningSubjects } from '../planning/PlanningSubjects'
+import { useExamControls } from '../planning/useExamControls'
 import { useDialog } from '@/shared/useDialog'
 import { createExamSchema } from '../config/examSchemas'
 import { TestPartsField } from './TestPartsField'
@@ -18,11 +22,12 @@ import { useClasses } from '@/features/Classes/hooks/useClasses'
 import { useSections } from '@/features/Sections/hooks/useSections'
 import { useSubjects } from '@/features/Subjects/hooks/useSubjects'
 import { useTeachers } from '@/features/Teachers/hooks/useTeachers'
+import { useViewerRole } from '@/features/Users/hooks/useViewerRole'
 import { localDateInput } from 'najm-kit/format'
 import { useAcademicYearOptions, useViewingAcademicYear } from '@/features/AcademicYears/hooks/useViewingAcademicYear'
 import { teachingDateWithinYear } from '@/features/AcademicYears/utils/viewingYear'
 
-const SectionsMultiselect = ({ initialClassId }) => {
+const SectionsMultiselect = ({ initialClassId, locked = false }: { initialClassId: string; locked?: boolean }) => {
   const { t } = useTranslation();
   const { setValue } = useFormContext();
   const { sections, isSectionsLoading } = useSections();
@@ -57,27 +62,208 @@ const SectionsMultiselect = ({ initialClassId }) => {
       emptyMessage={t('exams.form.noSections')}
       maxDisplay={3}
       required={true}
-      disabled={isSectionsLoading || !classId}
+      disabled={locked || isSectionsLoading || !classId}
     />
   );
+};
+
+/** How long typing rests before an embedded form saves itself. */
+const AUTO_SAVE_DELAY_MS = 800;
+
+/**
+ * Saves the form by itself once typing rests, when it is valid: the exam
+ * builder's first tab has no save button, like the rest of the paper.
+ */
+const AutoSave = ({ onSave }: { onSave: (data: any) => Promise<void> }) => {
+  const { trigger, getValues } = useFormContext();
+  const values = useWatch();
+  const first = useRef(true);
+  const latest = useRef(onSave);
+  useEffect(() => { latest.current = onSave; }, [onSave]);
+  const serialized = JSON.stringify(values);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const timer = setTimeout(async () => {
+      if (await trigger()) await latest.current(getValues());
+    }, AUTO_SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [serialized, trigger, getValues]);
+  return null;
+};
+
+/**
+ * The Contrôle a new exam is sat in, among the year's Contrôles (once its
+ * class is chosen, those its class sits in its subject, numbered for that
+ * class as Planning numbers them).
+ * Choosing one gives the exam that Contrôle's first day: its paper then
+ * prints that Contrôle, as it does a Planning exam's.
+ */
+const ControlField = ({ controls }: { controls: readonly ExamControl[] }) => {
+  const { t } = useTranslation();
+  const { setValue } = useFormContext();
+  const [classId, subjectId, controlId] = useWatch({ name: ['classId', 'subjectId', 'controlId'] }) as [string, string, string];
+  // Before the class is chosen, every Contrôle of the year, numbered in its semester; then the class's own, numbered for it.
+  const items = useMemo(() => controls
+    .filter((control) => !classId || ((control.derived || control.classIds.includes(classId)) && controlTests(control, subjectId || null)))
+    .map((control) => ({
+      control,
+      number: classId
+        ? classControlNumber(controls, control, classId, subjectId || null)
+        : controls.filter((other) => other.term === control.term).findIndex((other) => other.id === control.id) + 1,
+    }))
+    .filter(({ number }) => number > 0)
+    .map(({ control, number }) => ({ value: control.id, label: controlLabel({ term: control.term, number }, 'fr'), from: control.dateFrom })), [controls, classId, subjectId]);
+  useEffect(() => {
+    if (!controlId) return;
+    const chosen = items.find((item) => item.value === controlId);
+    if (!chosen) setValue('controlId', '');
+    else setValue('date', chosen.from, { shouldValidate: true });
+  }, [controlId, items, setValue]);
+  return (
+    <FormInput
+      name='controlId'
+      type='select'
+      formLabel={t('examPaper.header.control')}
+      placeholder={t('examPaper.header.controlPlaceholder')}
+      icon={ClipboardCheck}
+      items={items.map(({ value, label }) => ({ value, label }))}
+      required={true}
+    />
+  );
+};
+
+type PlanningCatalog = NonNullable<ReturnType<typeof usePlanningSubjects>['data']>;
+
+/**
+ * The exam's name, chosen as Planning names its exams: the chosen subject, or
+ * one of its parts as the class's level is taught it (Dictée, Expression
+ * orale), among the subjects this account may plan in that class. Before the
+ * subject is chosen, every name is offered, and choosing one sets the subject.
+ * A name the exam already has that the lists lack stays offered as it is.
+ */
+const TitleField = ({ catalog, classes, locked }: { catalog: PlanningCatalog; classes: ReadonlyArray<{ id: string; name: string }>; locked: boolean }) => {
+  const { t } = useTranslation();
+  const { setValue, getValues } = useFormContext();
+  const [classId, subjectId, title] = useWatch({ name: ['classId', 'subjectId', 'title'] }) as [string, string, string];
+  const level = classes.find((cls) => cls.id === classId)?.name;
+  const choices = useMemo(() => {
+    const allowed = classId && catalog.plannable ? new Set(catalog.plannable[classId] ?? []) : null;
+    const subjects = (level ? subjectsForLevel(catalog.subjects, catalog.levels ?? [], level) : catalog.subjects)
+      .filter((subject) => !allowed || allowed.has(subject.id))
+      .filter((subject) => !subjectId || subject.id === subjectId);
+    return subjects.flatMap((subject) => [subject.name, ...subject.subSubjects.map((part) => part.name)].map((name) => ({ name, subjectId: subject.id })));
+  }, [catalog, classId, level, subjectId]);
+  const items = useMemo(() => {
+    const names = [...new Set(choices.map((choice) => choice.name))];
+    return [...(title && !names.includes(title) ? [title] : []), ...names].map((name) => ({ value: name, label: name }));
+  }, [choices, title]);
+  // A name of one subject only, chosen before the subject: the subject follows.
+  useEffect(() => {
+    if (!title || getValues('subjectId')) return;
+    const owners = [...new Set(choices.filter((choice) => choice.name === title).map((choice) => choice.subjectId))];
+    if (owners.length === 1) setValue('subjectId', owners[0], { shouldValidate: true });
+  }, [title, choices, getValues, setValue]);
+  // Another subject chosen: a name it does not have is cleared (never on opening, so an exam keeps its own).
+  const lastSubject = useRef(subjectId);
+  useEffect(() => {
+    if (lastSubject.current === subjectId) return;
+    lastSubject.current = subjectId;
+    const current = getValues('title');
+    if (subjectId && current && !choices.some((choice) => choice.name === current)) setValue('title', '');
+  }, [subjectId, choices, getValues, setValue]);
+  return (
+    <FormInput
+      name='title'
+      type='select'
+      formLabel={t('exams.form.title')}
+      placeholder={t('exams.form.titlePlaceholder')}
+      icon={GraduationCap}
+      items={items}
+      required={true}
+      disabled={locked}
+    />
+  );
+};
+
+/**
+ * A new exam's status follows its day until it is chosen by hand: a day
+ * passed is done, today's under way, a later one planned (`examStatusOn`).
+ */
+const DatedStatus = () => {
+  const { setValue, getFieldState } = useFormContext();
+  const date = useWatch({ name: 'date' }) as string | undefined;
+  useEffect(() => {
+    if (!date || getFieldState('status').isDirty) return;
+    setValue('status', examStatusOn('scheduled', date, localDateInput()));
+  }, [date, getFieldState, setValue]);
+  return null;
+};
+
+/** A teacher creating an exam sets it for themselves: the form takes their own record, not a choice. */
+const OwnTeacher = ({ teacherId }: { teacherId: string | undefined }) => {
+  const { setValue, getValues } = useFormContext();
+  useEffect(() => {
+    if (teacherId && getValues('teacherId') !== teacherId) setValue('teacherId', teacherId);
+  }, [teacherId, getValues, setValue]);
+  return null;
 };
 
 const mergeDescriptionAndInstructions = (description?: string, instructions?: string) =>
   [description, instructions].filter(Boolean).join('\n\n');
 
-const ExamForm = ({ exam = null }) => {
+/**
+ * The exam's form. In a dialog it hands its values back to the dialog. In the
+ * exam builder (`embedded`) it is one form for creating the exam and for
+ * changing it, the same fields in the same places: no type (a new exam is a
+ * class test; a standardized paper comes from its template, and the exam's
+ * type follows the paper's) and no description; what Planning owns shows
+ * locked, and only a school-wide account creating an exam picks its teacher.
+ */
+const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null }: {
+  exam?: any;
+  onSubmit?: ((data: any) => unknown) | null;
+  /** In the exam builder: no Planning note, and no questions of the test, which the paper's parts give on publishing. */
+  embedded?: boolean;
+  /** Saves itself once typing rests, instead of a button. */
+  autoSave?: boolean;
+  /** In the builder, the paper's own fields placed in the form: beside the exam's name (its Contrôle) and its status (printing points). */
+  titleAside?: React.ReactNode;
+  statusAside?: React.ReactNode;
+}) => {
   const { t } = useTranslation();
   const examSchema = useMemo(() => createExamSchema(t), [t]);
   // Planning owns a planned exam's title, lessons, date, class, subject and teacher; the rest is the exam's own.
   const planned = Boolean(exam?.planningEntryId);
-  const plannedSchema = useMemo(() => examSchema.pick({ type: true, totalMarks: true, passingMarks: true, roomNumber: true, status: true, parts: true }), [examSchema]);  const { pop } = useDialog();
+  // A dialog leaves out what Planning owns; the builder shows it, locked, so creating and changing look alike.
+  const hidden = planned && !embedded;
+  const locked = planned && embedded;
+  const plannedSchema = useMemo(() => examSchema.pick({ type: true, totalMarks: true, passingMarks: true, roomNumber: true, status: true, parts: true }), [examSchema]);
+  // A new exam in the builder is sat in one of Planning's Contrôles, which gives it its day; with none in the year, it is dated by hand.
+  const creating = embedded && !exam;
+  const { controls, isLoading: isControlsLoading } = useExamControls(creating);
+  const byControl = creating && (controls?.length ?? 0) > 0;
+  const schema = useMemo(
+    () => (byControl ? examSchema.extend({ controlId: z.string().min(1, t('examPaper.new.controlRequired')) }) : planned ? plannedSchema : examSchema),
+    [byControl, examSchema, planned, plannedSchema, t],
+  );
+  const { pop } = useDialog();
+  const { isSchoolWide, userId } = useViewerRole();
   const { viewingYear, isResolving } = useViewingAcademicYear();
   const { data: registeredYears, isPending: isYearsPending } = useAcademicYearOptions();
   const calendar = registeredYears?.years.find((year) => year.label === viewingYear);
 
   const { classes, isClassesLoading } = useClasses();
+  // In the builder the exam is named as Planning names its exams; without that catalog (not readable here), by hand.
+  const planningSubjects = usePlanningSubjects(embedded);
+  const catalog = embedded && !planningSubjects.error ? planningSubjects.data : null;
   const { subjects, isSubjectsLoading } = useSubjects();
   const { teachers, isTeachersLoading } = useTeachers();
+
+  // Only a school-wide account creating an exam in the builder chooses its teacher.
+  const choosesTeacher = !embedded || (!exam && isSchoolWide);
+  const ownTeacherId = embedded && !exam && !isSchoolWide
+    ? teachers?.find((teacher) => teacher.userId && teacher.userId === userId)?.id
+    : undefined;
 
   const typeOptions = buildExamTypeOptions(t);
   const statusOptions = buildExamStatusOptions(t);
@@ -94,9 +280,11 @@ const ExamForm = ({ exam = null }) => {
 
   const defaultValues = {
     ...(exam?.id && { id: exam.id }),
+    ...(byControl && { controlId: '' }),
     title: exam?.title || '',
     description: mergeDescriptionAndInstructions(exam?.description, exam?.instructions),
-    type: exam?.type || 'midterm',
+    // A new exam in the builder is a class test until a template makes its paper a standardized one.
+    type: exam?.type || (embedded ? 'test' : 'midterm'),
     classId: initialClassId,
     sectionId: initialSectionIds[0] || '',
     sectionIds: initialSectionIds,
@@ -115,7 +303,8 @@ const ExamForm = ({ exam = null }) => {
 
   const classOptions = classes?.map((cls) => ({
     value: cls.id,
-    label: `${cls.name}${cls.academicYear ? ` (${cls.academicYear})` : ''}`,
+    // The form lists the selected year's classes only: the name alone, as everywhere else.
+    label: cls.name,
   })) || [];
 
   const subjectOptions = subjects?.map((s) => ({
@@ -128,24 +317,34 @@ const ExamForm = ({ exam = null }) => {
     label: t.name || t.email || t.id,
   })) || [];
 
+  const done = (data: any) => {
+    const send = onSubmit ?? pop;
+    if (!embedded) return send(data);
+    // The test's questions are the paper's to set on publishing: the form never sends its own copy back.
+    // Nor, once the exam exists, its type or description: the paper's type sets the one, Planning or the dialog the other.
+    const { parts: _parts, type, description: _description, instructions: _instructions, ...rest } = data;
+    return send(exam ? rest : { ...rest, type });
+  };
   const handleSubmit = async (formData) => {
-    // A planned exam sends only its own fields; Planning keeps the rest.
+    // The Contrôle has given the exam its day; the exam does not keep it.
+    const { controlId: _controlId, ...values } = formData as Record<string, any>;
+    // A planned exam sends only its own fields; Planning keeps the rest, shown locked here.
     if (planned) {
-      pop(formData);
+      await done(embedded ? Object.fromEntries(Object.entries(values).filter(([key]) => key in plannedSchema.shape)) : values);
       return;
     }
-    const sectionIds = [...new Set((formData.sectionIds || []).filter(Boolean))];
-    pop({
-      ...formData,
+    const sectionIds = [...new Set((values.sectionIds || []).filter(Boolean))];
+    await done({
+      ...values,
       instructions: '',
       sectionIds,
       sectionId: sectionIds[0] || undefined,
-      startTime: formData.startTime || undefined,
-      endTime: formData.endTime || undefined,
+      startTime: values.startTime || undefined,
+      endTime: values.endTime || undefined,
     });
   };
 
-  if (isResolving || isYearsPending) {
+  if (isResolving || isYearsPending || (creating && isControlsLoading) || (embedded && planningSubjects.isLoading && !planningSubjects.error)) {
     return <NLoadingState surface="panel" label={t('common.loading')} className="min-h-64" />;
   }
   if (!calendar) {
@@ -158,7 +357,7 @@ const ExamForm = ({ exam = null }) => {
         <NForm
           key={viewingYear}
           id='exam-form'
-          schema={planned ? plannedSchema : examSchema}
+          schema={schema}
           defaultValues={defaultValues}
           onSubmit={handleSubmit}
         >
@@ -169,19 +368,21 @@ const ExamForm = ({ exam = null }) => {
               title={t('exams.form.examDetails')}
             />
 
-            {planned && <p className='text-sm text-muted-foreground'>{t('exams.fromPlanningHint')}</p>}
+            {hidden && <p className='text-sm text-muted-foreground'>{t('exams.fromPlanningHint')}</p>}
 
-            <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-              {!planned && <FormInput
+            <div className={embedded && !titleAside && !byControl ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
+              {!hidden && (catalog ? <TitleField catalog={catalog} classes={classes ?? []} locked={locked} /> : <FormInput
                 name='title'
                 type='text'
                 formLabel={t('exams.form.title')}
                 placeholder={t('exams.form.titlePlaceholder')}
                 icon={GraduationCap}
                 required={true}
-              />}
+                disabled={locked}
+              />)}
 
-              <FormInput
+              {byControl ? <ControlField controls={controls} /> : titleAside}
+              {!embedded && <FormInput
                 name='type'
                 type='select'
                 formLabel={t('exams.form.type')}
@@ -189,10 +390,10 @@ const ExamForm = ({ exam = null }) => {
                 icon={Tag}
                 items={typeOptions}
                 required={true}
-              />
+              />}
             </div>
 
-            {!planned && <div className='grid grid-cols-1'>
+            {!hidden && !embedded && <div className='grid grid-cols-1'>
               <FormInput
                 name='description'
                 type='textarea'
@@ -202,12 +403,7 @@ const ExamForm = ({ exam = null }) => {
               />
             </div>}
 
-            {!planned && <FormSectionHeader
-              icon={BookOpen}
-              title={t('exams.form.academicContext')}
-            />}
-
-            {!planned && <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+            {!hidden && <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
               <FormInput
                 name='classId'
                 type='select'
@@ -215,10 +411,10 @@ const ExamForm = ({ exam = null }) => {
                 placeholder={t('exams.form.classPlaceholder')}
                 icon={Building}
                 items={classOptions}
-                disabled={isClassesLoading}
+                disabled={locked || isClassesLoading}
               />
 
-              <SectionsMultiselect initialClassId={initialClassId} />
+              <SectionsMultiselect initialClassId={initialClassId} locked={locked} />
 
               <FormInput
                 name='subjectId'
@@ -228,10 +424,10 @@ const ExamForm = ({ exam = null }) => {
                 icon={BookOpen}
                 items={subjectOptions}
                 required={true}
-                disabled={isSubjectsLoading}
+                disabled={locked || isSubjectsLoading}
               />
 
-              <FormInput
+              {choosesTeacher && <FormInput
                 name='teacherId'
                 type='select'
                 formLabel={t('exams.form.teacher')}
@@ -240,7 +436,7 @@ const ExamForm = ({ exam = null }) => {
                 items={teacherOptions}
                 required={true}
                 disabled={isTeachersLoading}
-              />
+              />}
             </div>}
 
             <FormSectionHeader
@@ -249,13 +445,15 @@ const ExamForm = ({ exam = null }) => {
             />
 
             <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-              {!planned && <FormInput
+              {/* A planned exam's day is Planning's, and a new one's its Contrôle's: both place it in that Contrôle. */}
+              {!planned && !byControl && <FormInput
                 name='date'
                 type='date'
                 formLabel={t('exams.form.date')}
                 placeholder={t('exams.form.datePlaceholder')}
                 icon={Calendar}
                 required={true}
+                disabled={locked}
               />}
 
               <FormInput
@@ -266,13 +464,14 @@ const ExamForm = ({ exam = null }) => {
                 icon={Hash}
               />
 
-              {!planned && <FormInput
+              {!hidden && <FormInput
                 name='duration'
                 type='number'
                 formLabel={t('exams.form.duration')}
                 placeholder={t('exams.form.durationPlaceholder')}
                 icon={Clock}
                 required={true}
+                disabled={locked}
               />}
 
               <FormInput
@@ -302,9 +501,13 @@ const ExamForm = ({ exam = null }) => {
                 items={statusOptions}
                 required={true}
               />
+              {statusAside}
             </div>
 
-            <TestPartsField />
+            {!embedded && <TestPartsField />}
+            {ownTeacherId && <OwnTeacher teacherId={ownTeacherId} />}
+            {!exam && <DatedStatus />}
+            {autoSave && <AutoSave onSave={handleSubmit} />}
 
           </div>
         </NForm>

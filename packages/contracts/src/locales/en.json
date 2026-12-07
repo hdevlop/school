@@ -9417,9 +9417,6 @@
       "modified": "Published · edited"
     },
     "meta": {
-      "class": "Class",
-      "subject": "Subject",
-      "language": "Paper language",
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
       "count": "{{count}} questions"
     },
@@ -9480,22 +9477,22 @@
       },
       "ce6MathAr": "نموذج CE6 – الرياضيات",
       "ce6MathFr": "CE6 template – Mathematics",
-      "ce6MathDescription": "Numbers, geometry, measurement, data: operations, figures, a chart."
+      "ce6MathDescription": "Numbers, geometry, measurement, data: operations, figures, a chart.",
+      "open": "Templates",
+      "dialogHint": "A template replaces the paper’s questions; the exam keeps its name, subject, date and mark."
+    },
+    "new": {
+      "title": "New exam",
+      "hint": "Fill in the exam, then create it: its paper is then written in Reading text and Questions.",
+      "create": "Create the exam",
+      "createFirst": "Create the exam first to write its paper.",
+      "previewHint": "The paper shows here once the exam is created.",
+      "controlRequired": "Choose the test: it gives the exam its day."
     },
     "header": {
-      "title": "Paper header",
-      "kind": "Exam type",
-      "subject": "Subject",
-      "level": "Level",
-      "session": "Session",
-      "duration": "Duration",
       "direction": "Provincial directorate",
-      "school": "School",
-      "markScale": "Marked out of {{total}}: the exam's total marks. Edit the exam to change it; templates bring their points to it.",
-      "component": "Component",
-      "componentPlaceholder": "e.g. Reading comprehension",
       "control": "Test",
-      "controlPlaceholder": "e.g. المراقبة المستمرة 1 للأسدس الأول",
+      "controlPlaceholder": "Choose the test",
       "showPoints": "Print the points and the mark"
     },
     "kinds": {
@@ -9710,7 +9707,6 @@
         "ce6-math-ar": "CE6 Mathematics template (Arabic) loaded",
         "ce6-math-fr": "CE6 Mathematics template loaded"
       },
-      "languageChanged": "Paper language changed. The CE6 templates are under ⋯ More.",
       "undone": "Undone",
       "saved": "Saved",
       "published": "Published for {{targets}}",
@@ -9718,6 +9714,7 @@
       "printFailed": "Printing failed",
       "textImported": "reading text added",
       "textKept": "the reading text already written was kept"
-    }
+    },
+    "examSaveFailed": "The exam was not saved. Check the fields and try again."
   }
 }

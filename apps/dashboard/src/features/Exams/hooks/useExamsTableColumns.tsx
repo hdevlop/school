@@ -4,7 +4,7 @@ import { FilePenLine } from 'lucide-react';
 import { formatTimeRangeDuration, NBadge } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { foldSubjectName, type ExamPaperStatus } from '@sms/contracts';
-import { EXAM_STATUS_COLORS } from '../examBadgeColors';
+import { EXAM_STATUS_COLORS, EXAM_TYPE_COLORS } from '../examBadgeColors';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 
 import { exportLabel } from '@/shared/tableExport';
@@ -136,6 +136,19 @@ export const useExamsTableColumns = (paper?: { canRead: boolean; canWrite: boole
       enableSorting: true,
       cell: ({ row }) => <div className="text-sm font-medium tabular-nums">{Number(row.original.totalMarks)}</div>,
       size: 110,
+    },
+    {
+      // Contrôle continu (a test), standardized, midterm or final: what the list is filtered by.
+      accessorKey: 'type',
+      meta: { exportValue: exportLabel(code => t(`exams.type.${code}`)) },
+      header: t('exams.table.type'),
+      enableSorting: true,
+      enableColumnFilter: true,
+      cell: ({ getValue }) => {
+        const type = getValue() as string;
+        return type ? <NBadge color={EXAM_TYPE_COLORS[type]} label={t(`exams.type.${type}`)} look="soft" /> : null;
+      },
+      size: 130,
     },
     {
       accessorKey: 'status',

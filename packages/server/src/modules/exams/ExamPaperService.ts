@@ -1,4 +1,4 @@
-import { examPaperStatus, TEST_PART_LIMITS, withExamScale, type ExamPaper, type ExamPaperState, type TestPart } from '@sms/contracts';
+import { examControlOf, examDaysOf, examPaperStatus, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type TestPart } from '@sms/contracts';
 import { Err, I18n, Service } from '../../najm';
 import { ExamRepository } from './ExamRepository';
 import { ExamValidator } from './ExamValidator';
@@ -43,15 +43,29 @@ export class ExamPaperService {
     const source = targets.find((row) => row.id === exam.id && (row.paper || row.publishedPaper))
       ?? targets.find((row) => row.paper || row.publishedPaper)
       ?? targets.find((row) => row.id === exam.id);
-    return { exam, targets, source };
+    const subjectNameAr = exam.subject?.id ? await this.examRepository.getSubjectNameAr(exam.subject.id) : null;
+    // A Planning test's Contrôle is Planning's: its paper prints it, whatever the body says.
+    const { stored, plans, planned } = await this.examRepository.getControlInputs();
+    const control = examControlOf(yearExamControls(stored, plans), { classId: exam.class?.id ?? null, subjectId: exam.subject?.id ?? null, date: String(exam.date) }, examDaysOf(planned));
+    // What the paper prints of the exam is the exam's, whatever the body says.
+    const facts: ExamPaperFacts = {
+      title: exam.title,
+      subject: exam.subject?.id ? { name: exam.subject.name, nameAr: subjectNameAr } : null,
+      className: exam.class?.name ?? null,
+      date: exam.date,
+      duration: Number(exam.duration),
+      totalMarks: Number(exam.totalMarks),
+      control,
+      planned: Boolean(exam.planningEntryId),
+    };
+    return { exam, targets, source, subjectNameAr, facts };
   }
 
   async get(id: string): Promise<ExamPaperState> {
-    const { exam, targets, source } = await this.context(id);
+    const { exam, targets, source, subjectNameAr, facts } = await this.context(id);
     const sectionIds = [...new Set(targets.flatMap((row) => row.sectionIds?.length ? row.sectionIds : row.section?.id ? [row.section.id] : []))];
     const names = new Map((await this.examRepository.getSectionNames(sectionIds)).map((row) => [row.id, row.name]));
-    const subjectNameAr = exam.subject?.id ? await this.examRepository.getSubjectNameAr(exam.subject.id) : null;
-    const scaled = (paper: ExamPaper | null) => (paper ? withExamScale(paper, Number(exam.totalMarks)) : null);
+    const scaled = (paper: ExamPaper | null) => (paper ? withExamFacts(paper, facts) : null);
 
     return {
       exam: {
@@ -61,6 +75,8 @@ export class ExamPaperService {
         duration: exam.duration,
         totalMarks: Number(exam.totalMarks),
         type: exam.type,
+        planned: Boolean(exam.planningEntryId),
+        control: facts.control,
         subject: exam.subject?.id ? { id: exam.subject.id, name: exam.subject.name, nameAr: subjectNameAr } : null,
         class: exam.class?.id ? { id: exam.class.id, name: exam.class.name } : null,
         teacher: exam.teacher?.id ? { id: exam.teacher.id, name: exam.teacher.name } : null,
@@ -71,7 +87,7 @@ export class ExamPaperService {
           section: { id: sectionId, name: names.get(sectionId) ?? '' },
         })).sort((a, b) => a.section.name.localeCompare(b.section.name))
         : targets.map((row) => ({ id: row.id, section: null })),
-      // On the exam's scale, as it is now: a total changed on the exam since shows here.
+      // As the exam is now: a subject, date or total changed on the exam since shows here.
       draft: scaled(source?.paper ?? source?.publishedPaper ?? null),
       published: scaled(source?.publishedPaper ?? null),
       status: examPaperStatus({
@@ -87,18 +103,17 @@ export class ExamPaperService {
 
   /** Saves the draft; what was published stays what the staff print until published again. */
   async save(id: string, paper: ExamPaper) {
-    const { exam, targets } = await this.context(id);
-    // The mark's scale is the exam's, whatever the body says.
-    await this.examRepository.savePaper(targets.map((row) => row.id), withExamScale(paper, Number(exam.totalMarks)), new Date().toISOString());
+    const { targets, facts } = await this.context(id);
+    await this.examRepository.savePaper(targets.map((row) => row.id), withExamFacts(paper, facts), new Date().toISOString());
     return this.get(id);
   }
 
   /** Publishes the saved draft for every section's exam it is written for. */
   async publish(id: string) {
-    const { exam, targets, source } = await this.context(id);
+    const { targets, source, facts } = await this.context(id);
     const saved = source?.paper ?? null;
     if (!saved) Err(409, this.et('paperEmpty'));
-    const draft = withExamScale(saved, Number(exam.totalMarks));
+    const draft = withExamFacts(saved, facts);
     await this.examRepository.publishPaper(targets.map((row) => row.id), draft, paperTestParts(draft), new Date().toISOString());
     return this.get(id);
   }

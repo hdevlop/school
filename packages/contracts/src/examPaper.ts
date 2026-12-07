@@ -168,6 +168,114 @@ export interface ExamPaperHeader {
   showPoints: boolean;
 }
 
+/** "1h30", "45 min" or "2h": an exam's duration as a paper prints it. */
+export function durationLabel(minutes: number) {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '';
+  const hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60);
+  if (!hours) return `${rest} min`;
+  return rest ? `${hours}h${String(rest).padStart(2, '0')}` : `${hours}h`;
+}
+
+/** "juin 2027" or "يونيو 2027": the session an exam's date falls in. */
+export function sessionLabel(date: string, language: ExamPaperLanguage) {
+  const day = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(day.getTime())) return '';
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-MA' : 'fr-MA', { month: 'long', year: 'numeric' }).format(day);
+}
+
+const ORDINALS = {
+  fr: ['Première', 'Deuxième', 'Troisième', 'Quatrième', 'Cinquième', 'Sixième'],
+  ar: ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة'],
+  arLevel: ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'],
+} as const;
+
+/**
+ * The primary year a class code names: CP 1, CE1 2, CE2 3, CM1 4, CM2 5, and
+ * CE3 to CE6 their own number (3 to 6), as Moroccan schools name them.
+ */
+function primaryYear(code: string): number | null {
+  const name = code.trim().toUpperCase().replace(/\s+/gu, '');
+  if (name === 'CP') return 1;
+  const ce = name.match(/^CE([1-6])$/u);
+  if (ce) return Number(ce[1]) <= 2 ? Number(ce[1]) + 1 : Number(ce[1]);
+  const cm = name.match(/^CM([12])$/u);
+  if (cm) return Number(cm[1]) + 3;
+  return null;
+}
+
+/**
+ * The level a paper prints, from the exam's class: "CE6" is "Sixième année
+ * primaire" or "السنة السادسة ابتدائي" on an exam, and "المستوى السادس"
+ * (Niveau 6) on a class test, as the school's papers write it. A class the
+ * codes do not name prints as it is called.
+ */
+export function levelLabel(className: string, language: ExamPaperLanguage, classTest: boolean) {
+  const year = primaryYear(className);
+  if (!year) return className.trim();
+  if (language === 'ar') return classTest ? `المستوى ${ORDINALS.arLevel[year - 1]}` : `السنة ${ORDINALS.ar[year - 1]} ابتدائي`;
+  return classTest ? `Niveau ${year}` : `${ORDINALS.fr[year - 1]} année primaire`;
+}
+
+/** What the exam record says that the paper prints: set on the exam, never on its paper. */
+export interface ExamPaperFacts {
+  title: string;
+  subject: { name: string; nameAr?: string | null } | null;
+  className: string | null;
+  date: string;
+  /** Minutes. */
+  duration: number;
+  totalMarks: number;
+  /** The Contrôle Planning places the exam in, which a class test prints; null when none holds its date. */
+  control: ExamPaperControl | null;
+  /** Made from Planning: a class test, whatever a template says. */
+  planned: boolean;
+}
+
+/** A Contrôle as a class test prints it: its semester and its number there. */
+export interface ExamPaperControl {
+  term: 1 | 2;
+  number: number;
+}
+
+/** The most Contrôles a semester offers to choose from when Planning places none. */
+export const EXAM_PAPER_CONTROLS_PER_TERM = 4;
+
+/** "المراقبة المستمرة 1 للأسدس الأول" or "Contrôle continu 1 – Semestre 1": a class test's line. */
+export function controlLabel(control: ExamPaperControl, language: ExamPaperLanguage) {
+  if (language === 'ar') return `المراقبة المستمرة ${control.number} للأسدس ${ORDINALS.arLevel[control.term - 1]}`;
+  return `Contrôle continu ${control.number} – Semestre ${control.term}`;
+}
+
+/** Every Contrôle a class test may print when Planning places it in none, in order. */
+export function controlChoices(language: ExamPaperLanguage, perTerm = EXAM_PAPER_CONTROLS_PER_TERM) {
+  return ([1, 2] as const).flatMap((term) => Array.from({ length: perTerm }, (_, index) => controlLabel({ term, number: index + 1 }, language)));
+}
+
+/**
+ * The paper as its exam describes it: its name, subject (in the paper's
+ * language), level, session and duration come from the exam, and so does its
+ * scale. A class test prints the Contrôle Planning places it in
+ * ("المراقبة المستمرة 1 للأسدس الأول"), else the one its teacher chose.
+ */
+export function withExamFacts(paper: ExamPaper, facts: ExamPaperFacts): ExamPaper {
+  const kind = facts.planned ? 'continuous' : paper.header.kind;
+  const classTest = kind === 'continuous';
+  const subject = facts.subject ? ((paper.language === 'ar' && facts.subject.nameAr?.trim()) || facts.subject.name) : paper.header.subject;
+  const header: ExamPaperHeader = {
+    ...paper.header,
+    kind,
+    subject,
+    // A class test's component (Expression orale, الإملاء) is its exam's name.
+    component: classTest ? facts.title.trim() || paper.header.component : paper.header.component,
+    level: facts.className ? levelLabel(facts.className, paper.language, classTest) : paper.header.level,
+    session: classTest
+      ? (facts.control ? controlLabel(facts.control, paper.language) : paper.header.session)
+      : sessionLabel(facts.date, paper.language) || paper.header.session,
+    duration: durationLabel(facts.duration) || paper.header.duration,
+  };
+  return withExamScale({ ...paper, title: facts.title.trim() || paper.title, header }, facts.totalMarks);
+}
+
 /**
  * The paper on its exam's scale: the questions add up to the exam's total
  * marks and the pupil's mark is written out of them, with no conversion. An
@@ -207,6 +315,18 @@ export interface ExamPaperTarget {
 }
 
 /** What the exam builder opens with. */
+/** The facts a paper prints, from the exam it is read with. */
+export const examPaperFacts = (exam: ExamPaperState['exam']): ExamPaperFacts => ({
+  title: exam.title,
+  subject: exam.subject,
+  className: exam.class?.name ?? null,
+  date: exam.date,
+  duration: exam.duration,
+  totalMarks: exam.totalMarks,
+  control: exam.control,
+  planned: exam.planned,
+});
+
 export interface ExamPaperState {
   exam: {
     id: string;
@@ -215,6 +335,10 @@ export interface ExamPaperState {
     duration: number;
     totalMarks: number;
     type: string;
+    /** Made from Planning, which owns its title, subject, date and duration. */
+    planned: boolean;
+    /** The Contrôle Planning places it in, if any: a class test prints it and its teacher cannot change it. */
+    control: ExamPaperControl | null;
     subject: { id: string; name: string; nameAr: string | null } | null;
     class: { id: string; name: string } | null;
     teacher: { id: string; name: string } | null;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  classControlNumber, controlFirstDays, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
+  classControlNumber, controlFirstDays, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
   type ExamControl,
 } from '../src/examControls';
+import { controlChoices, controlLabel, withExamFacts, type ExamPaper } from '../src/examPaper';
 
 const plans = [
   { classId: 'cp', months: { '2026-11': [{ date: '2026-11-09' }, { date: '2026-11-10' }], '2026-12': [{ date: '2026-12-14' }] } },
@@ -139,5 +140,41 @@ describe('Contrôles of a few subjects, as collège holds them', () => {
     expect(examControlProblem({ ...input, subjectIds: ['maths'] }, controls, '2026-2027')).toBe('overlap');
     // One of every subject shares a subject with each of them.
     expect(examControlProblem({ ...input, subjectIds: [] }, controls, '2026-2027')).toBe('overlap');
+  });
+});
+
+describe("the Contrôle an exam's paper prints", () => {
+  it('is the one of its class and subject whose days hold its date, numbered in its semester', () => {
+    const controls = yearExamControls([saved({ id: 'a' }), saved({ id: 'b', dateFrom: '2026-12-07', dateTo: '2026-12-11' })], []);
+    expect(examControlOf(controls, { classId: 'cp', subjectId: 'fr', date: '2026-12-08' })).toEqual({ term: 1, number: 2 });
+    expect(examControlOf(controls, { classId: 'ce1', subjectId: 'fr', date: '2026-12-08' })).toBeNull();
+    expect(examControlOf(controls, { classId: 'cp', subjectId: 'fr', date: '2026-11-20' })).toBeNull();
+  });
+
+  it("holds its whole month when read from Planning's months", () => {
+    expect(examControlOf(yearExamControls([], plans), { classId: 'cp', subjectId: null, date: '2026-12-28' })).toEqual({ term: 1, number: 2 });
+  });
+
+  it("prints as the school's papers write it, and offers each semester's Contrôles otherwise", () => {
+    expect(controlLabel({ term: 1, number: 1 }, 'ar')).toBe('المراقبة المستمرة 1 للأسدس الأول');
+    expect(controlLabel({ term: 2, number: 3 }, 'fr')).toBe('Contrôle continu 3 – Semestre 2');
+    expect(controlChoices('ar')).toHaveLength(8);
+  });
+});
+
+describe('a Planning exam\'s paper', () => {
+  const paper = { title: '', language: 'fr', header: { kind: 'provincial', subject: '', level: '', session: '', duration: '', component: '', direction: 'Direction', school: '', totalPoints: 10, finalScale: 10, showPoints: true }, text: { title: '', body: '' }, parts: [] } as unknown as ExamPaper;
+  const facts = { title: 'Contrôle', subject: { name: 'Français' }, className: 'CE6', date: '2026-12-08', duration: 60, totalMarks: 10 };
+
+  it('is a class test printing its Contrôle, whatever a template says', () => {
+    const header = withExamFacts(paper, { ...facts, control: { term: 1, number: 2 }, planned: true }).header;
+    expect(header.kind).toBe('continuous');
+    expect(header.session).toBe('Contrôle continu 2 – Semestre 1');
+    expect(header.level).toBe('Niveau 6');
+    expect(header.component).toBe('Contrôle');
+  });
+
+  it('keeps the paper\'s own type when the exam is not Planning\'s', () => {
+    expect(withExamFacts(paper, { ...facts, control: null, planned: false }).header.kind).toBe('provincial');
   });
 });

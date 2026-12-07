@@ -87,6 +87,22 @@ export function classControlNumber(controls: readonly ExamControl[], control: Ex
   return sat.findIndex(other => other.id === control.id) + 1;
 }
 
+/**
+ * The Contrôle an exam is sat in, as Planning places it: the one of its class
+ * and subject whose days hold its date (a Contrôle read from Planning's
+ * months holds its whole month), with its number there. Null when none does.
+ */
+export function examControlOf(controls: readonly ExamControl[], exam: { classId: string | null; subjectId: string | null; date: string }, examDays?: ExamDays) {
+  if (!exam.classId) return null;
+  const day = exam.date.slice(0, 10);
+  const control = controls.find(other => other.classIds.includes(exam.classId!) && controlTests(other, exam.subjectId)
+    && (other.derived ? `${other.dateFrom.slice(0, 7)}-01` : other.dateFrom) <= day
+    && day <= (other.derived ? monthEndOf(other.dateTo) : other.dateTo));
+  if (!control) return null;
+  const number = classControlNumber(controls, control, exam.classId, exam.subjectId, examDays);
+  return number > 0 ? { term: control.term, number } : null;
+}
+
 /** The days each class has a planned exam of each subject: class id → subject id → days. */
 export type ExamDays = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>;
 

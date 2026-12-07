@@ -1,27 +1,32 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { cn, NErrorState, NForbiddenState, NLoadingState, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { withExamScale, type ExamPaper, type ExamPaperHeader, type ExamPaperLanguage, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
+import { examPaperFacts, withExamFacts, type ExamPaper, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import { planningTextLanguage } from '../../planning/examPlanningModel';
 import {
-  addPart, addQuestion, addQuestions, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, findQuestion, isPaperBlank,
+  addPart, addQuestion, addQuestions, createPart, createQuestion, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
   issueTab, moveQuestionBy, normalizePaper, paperIssues, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
   updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
 } from '../config/examPaperModel';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import type { PastedPaper } from '../config/pasteQuestions';
 import { PAPER_LABELS } from '../config/paperLabels';
-import { paperPrintHtml } from '../config/paperDocument';
-import { useExamPaper, useExamPaperMutations } from '../hooks/useExamPaper';
+import { MINISTRY_EMBLEM, paperPrintHtml } from '../config/paperDocument';
+import { useExamPaper, useExamPaperMutations, useExamSave } from '../hooks/useExamPaper';
+import { useExams } from '../../hooks/useExams';
+import { examTypeForPaperKind } from '../../config/examOptions';
+import ExamForm from '../../components/ExamForm';
 import { useExamPaperEditor } from '../hooks/useExamPaperEditor';
-import { BuilderHeader, type BuilderView } from './BuilderHeader';
+import { TemplatesDialog } from './TemplatesDialog';
+import { usePaperHeaderFields } from './PaperHeaderForm';
+import { BuilderHeader, PaperSummary, type BuilderView } from './BuilderHeader';
 import { PasteDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
 import { EditorPanel } from './EditorPanel';
 import { PreviewPanel } from './PreviewPanel';
@@ -32,31 +37,69 @@ function subjectLanguage(subject: ExamPaperState['exam']['subject']): ExamPaperL
   return /arab|عرب/iu.test(subject.name) || planningTextLanguage(subject.name) === 'ar' ? 'ar' : 'fr';
 }
 
-/** "juin 2027" or "يونيو 2027", from the exam's date. */
-function sessionOf(date: string, language: ExamPaperLanguage) {
-  const day = new Date(`${date}T12:00:00`);
-  if (Number.isNaN(day.getTime())) return '';
-  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-MA' : 'fr-MA', { month: 'long', year: 'numeric' }).format(day);
-}
+/** The paper a first opening starts from; the exam's own facts (subject, level, session, duration, total) are laid over it. */
+/** What the exam's creation chose for its first paper: whether it prints points. */
+export type PaperStart = { showPoints: boolean | null };
 
-/** The paper a first opening starts from: the exam's subject, class and duration. */
-function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: string | null }): ExamPaper {
+function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: string | null }, start: PaperStart | null): ExamPaper {
   const language = subjectLanguage(state.exam.subject);
-  const subject = state.exam.subject;
-  // A Planning test is a class test: the school's own layout, no points printed.
-  const classTest = state.exam.type === 'test';
+  // A test (Planning's, or a new exam) is a class test: the school's own layout, no points printed.
+  const kind: ExamPaperKind = state.exam.type === 'test' ? 'continuous' : 'provincial';
+  const classTest = kind === 'continuous';
   return emptyPaper({
     language,
     header: {
-      kind: classTest ? 'continuous' : 'provincial',
-      showPoints: !classTest,
-      subject: (language === 'ar' ? subject?.nameAr : null) || subject?.name || '',
-      level: state.exam.class?.name ?? '',
-      session: classTest ? '' : sessionOf(state.exam.date, language),
-      duration: durationLabel(state.exam.duration),
+      kind,
+      showPoints: classTest ? start?.showPoints ?? false : true,
       school: (language === 'ar' ? school.nameAr : null) || school.name,
     },
   });
+}
+
+/**
+ * The exam's own form, in the builder's first tab: what the paper prints of
+ * the exam is changed here, for every section's exam the paper is written
+ * for, as the exams list saves a Planning row.
+ */
+function ExamFormSection({ examId, targetIds, titleAside, statusAside, onChanged }: {
+  examId: string;
+  targetIds: readonly string[];
+  /** The paper's own header fields, placed in the exam's form. */
+  titleAside: ReactNode;
+  statusAside: ReactNode;
+  onChanged: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  const { exam } = useExams({ examId, enabled: false });
+  const { mutateAsync } = useExamSave();
+  const save = useCallback(async (data) => {
+    try {
+      await mutateAsync({ ids: targetIds, data });
+      await onChanged();
+    } catch {
+      toast.error(t('examPaper.examSaveFailed'));
+    }
+  }, [mutateAsync, onChanged, t, targetIds]);
+  if (!exam) return <NLoadingState surface="panel" className="min-h-40" />;
+  // Keyed by the exam alone: a save read back must not rebuild the form under the teacher's cursor.
+  return <ExamForm key={exam.id} exam={exam} onSubmit={save} embedded autoSave titleAside={titleAside} statusAside={statusAside} />;
+}
+
+/**
+ * The paper's type is the exam's, chosen once in the paper's header: when it
+ * changes (by hand, a template or an undo), every section's exam follows.
+ */
+function useExamTypeFollowsPaper(kind: ExamPaperKind, current: string, targetIds: readonly string[], enabled: boolean, onChanged: () => Promise<unknown>) {
+  const { t } = useTranslation();
+  const { mutateAsync } = useExamSave();
+  const last = useRef(kind);
+  useEffect(() => {
+    if (last.current === kind) return;
+    last.current = kind;
+    const type = examTypeForPaperKind(kind, current);
+    if (!enabled || type === current) return;
+    void mutateAsync({ ids: targetIds, data: { type } }).then(onChanged, () => toast.error(t('examPaper.examSaveFailed')));
+  }, [kind, current, targetIds, enabled, onChanged, mutateAsync, t]);
 }
 
 function useUndoToast() {
@@ -71,13 +114,11 @@ function useUndoToast() {
   }, [t]);
 }
 
-/** The Ministry of Education's emblem, shared with the Massar and competency documents. */
-const MINISTRY_EMBLEM = '/images/massar/ministry.png';
 
 const isTyping = (target: EventTarget | null) => target instanceof HTMLElement
   && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
+function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperState; examId: string; start: PaperStart | null; onExamChanged: () => Promise<unknown> }) {
   const { t } = useTranslation();
   const { can } = useViewerRole();
   const canEdit = can('update:exam-papers');
@@ -88,15 +129,31 @@ function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
   const [status, setStatus] = useState<ExamPaperStatus>(state.status);
   const startLanguage = state.draft?.language ?? subjectLanguage(state.exam.subject);
   const { school } = useSchoolPrintBranding(startLanguage);
-  // Marked out of the exam's total marks, which the teacher sets on the exam.
-  const [initial] = useState(() => withExamScale(state.draft ? normalizePaper(state.draft) : startingPaper(state, school), state.exam.totalMarks));
+  const [initial] = useState(() => (state.draft ? normalizePaper(state.draft) : startingPaper(state, school, start)));
   const editor = useExamPaperEditor({
     initial,
     save: canEdit ? savePaper : null,
     onSaved: (saved) => setStatus(saved.status),
   });
-  const { paper, change, undo } = editor;
-  const branding = useSchoolPrintBranding(paper.language).school;
+  const { paper: written, change, undo } = editor;
+  const targetIds = useMemo(() => [...new Set([examId, ...state.targets.map((target) => target.id)])], [examId, state.targets]);
+  // What the exam says (name, subject, level, session, duration, total) is set on the exam only:
+  // the paper shows and prints it as the exam has it now, whatever a template or an old draft holds.
+  const facts = useMemo(() => examPaperFacts(state.exam), [state.exam]);
+  // The school's name is the settings', in the paper's language.
+  const branding = useSchoolPrintBranding(written.language).school;
+  const paper = useMemo(() => {
+    const described = withExamFacts(written, facts);
+    const school = (described.language === 'ar' ? branding.nameAr : null) || branding.name;
+    return school ? { ...described, header: { ...described.header, school } } : described;
+  }, [written, facts, branding.name, branding.nameAr]);
+  useExamTypeFollowsPaper(paper.header.kind, state.exam.type, targetIds, can('update:exams'), onExamChanged);
+  const onHeader = useCallback((patch: Partial<ExamPaperHeader>) => change((current) => ({ ...current, header: { ...current.header, ...patch } })), [change]);
+  const { titleAside, statusAside } = usePaperHeaderFields({ header: paper.header, language: paper.language, control: state.exam.control, onHeader });
+  // Without the right to change the exam, the paper's own fields stand alone.
+  const examForm = can('update:exams')
+    ? <ExamFormSection examId={examId} targetIds={targetIds} titleAside={titleAside} statusAside={statusAside} onChanged={onExamChanged} />
+    : <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{titleAside}{statusAside}</div>;
 
   const [tab, setTab] = useState<EditorTab>(state.draft && questionCount(state.draft) ? 'questions' : 'infos');
   const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
@@ -104,7 +161,8 @@ function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [view, setView] = useState<BuilderView>('edit');
   const [showKey, setShowKey] = useState(false);
-  const [dialog, setDialog] = useState<'publish' | 'paste' | 'shortcuts' | null>(null);
+  // Templates open from their button only, never by themselves.
+  const [dialog, setDialog] = useState<'publish' | 'paste' | 'shortcuts' | 'templates' | null>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1180px)');
 
@@ -155,14 +213,6 @@ function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
     setTab(template === 'blank' ? 'questions' : 'infos');
     notify(t(`examPaper.toast.template.${template}`), replacing ? undo : undefined);
   }, [change, editor, notify, t, undo]);
-
-  const changeLanguage = useCallback((language: ExamPaperLanguage) => {
-    if (language === editor.latest().language) return;
-    // An empty paper takes the language's template; one with questions keeps them and only changes its language.
-    if (isPaperBlank(editor.latest())) { loadTemplate(language === 'ar' ? 'ce6-ar' : 'ce6-fr'); return; }
-    change((current) => ({ ...current, language }), { undoable: true });
-    notify(t('examPaper.toast.languageChanged'), undo);
-  }, [change, editor, loadTemplate, notify, t, undo]);
 
   const actions = useMemo(() => ({
     openQuestion: (questionId: string | null) => openQuestion(questionId),
@@ -315,31 +365,19 @@ function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
       <BuilderHeader
-        title={paper.title}
-        suggestedTitle={suggestedTitle}
-        onTitle={(title) => change((current) => ({ ...current, title }))}
         status={status}
-        classLabel={targetsLabel}
-        subjectLabel={state.exam.subject?.name ?? ''}
-        language={paper.language}
-        onLanguage={changeLanguage}
-        duration={paper.header.duration}
-        count={count}
-        points={points}
-        total={paper.header.totalPoints}
-        showPoints={showsPoints(paper)}
         save={{ status: editor.status, at: editor.savedAt, retry: () => void editor.flush() }}
         view={view}
         onView={setView}
         canEdit={canEdit}
         canPublish={canPublish}
         canUndo={editor.canUndo}
-        onTemplate={loadTemplate}
         onPaste={() => setDialog('paste')}
         onUndo={() => { if (undo()) notify(t('examPaper.toast.undone')); }}
         onPrint={() => void print()}
         onPrintKey={printKey}
         onShortcuts={() => setDialog('shortcuts')}
+        onTemplates={() => setDialog('templates')}
         onSave={() => void save()}
         onPublish={() => setDialog('publish')}
       />
@@ -360,8 +398,8 @@ function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
               allFolded={allFolded}
               onFoldAll={(fold) => setFolded(fold ? new Set(paper.parts.map((part) => part.id)) : new Set())}
               onPaste={() => setDialog('paste')}
-              onTemplate={loadTemplate}
-              onHeader={(patch: Partial<ExamPaperHeader>) => change((current) => ({ ...current, header: { ...current.header, ...patch } }))}
+              examForm={examForm}
+              summary={<PaperSummary duration={paper.header.duration} count={count} points={points} total={paper.header.totalPoints} showPoints={showsPoints(paper)} />}
               onText={(patch) => change((current) => ({ ...current, text: { ...current.text, ...patch } }))}
               actions={actions}
             />
@@ -378,16 +416,18 @@ function Builder({ state, examId }: { state: ExamPaperState; examId: string }) {
       <PasteDialog open={dialog === 'paste'} onClose={() => setDialog(null)} paper={paper}
         defaultPartId={(openQuestionId && findQuestion(paper, openQuestionId)?.part.id) || paper.parts.at(-1)?.id || null} onImport={importPasted} />
       <ShortcutsDialog open={dialog === 'shortcuts'} onClose={() => setDialog(null)} />
+      <TemplatesDialog open={dialog === 'templates'} onClose={() => setDialog(null)} onTemplate={loadTemplate} />
     </div>
   );
 }
 
 /** Évaluations › Examens › the exam's paper. */
-export default function ExamPaperBuilder({ examId }: { examId: string }) {
-  const { data, isLoading, error } = useExamPaper(examId);
+/** `start`: what the exam's creation chose for its first paper, read once when it has none yet. */
+export default function ExamPaperBuilder({ examId, start = null }: { examId: string; start?: PaperStart | null }) {
+  const { data, isLoading, error, refetch } = useExamPaper(examId);
   // A first paper takes the school's name from the settings: they are read first.
   const { isSettingsLoading } = useSchoolPrintBranding('fr');
   if (isLoading || (data && !data.draft && isSettingsLoading)) return <NLoadingState surface="panel" />;
   if (error || !data) return isAuthorizationError(error) ? <NForbiddenState surface="panel" /> : <NErrorState surface="panel" />;
-  return <Builder key={examId} state={data} examId={examId} />;
+  return <Builder key={examId} state={data} examId={examId} start={start} onExamChanged={refetch} />;
 }

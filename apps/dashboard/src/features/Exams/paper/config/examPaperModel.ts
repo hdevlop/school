@@ -213,12 +213,8 @@ export function formatPoints(value: number, language: ExamPaperLanguage) {
 }
 
 /** 90 → "1h30", 60 → "1h", 45 → "45 min". */
-export function durationLabel(minutes: number) {
-  if (!Number.isFinite(minutes) || minutes <= 0) return '';
-  const hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60);
-  if (!hours) return `${rest} min`;
-  return rest ? `${hours}h${String(rest).padStart(2, '0')}` : `${hours}h`;
-}
+/** An exam's duration as the paper prints it; shared with the server. */
+export { durationLabel } from '@sms/contracts';
 
 export const wordCount = (text: string) => text.trim().split(/\s+/u).filter(Boolean).length;
 

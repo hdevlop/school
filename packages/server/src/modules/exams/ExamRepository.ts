@@ -1,7 +1,7 @@
 import { Repository } from '../../najm';
 import { Owned, type OwnedWhere } from '../../auth';
-import { and, desc, eq, sql, asc, count, gte, inArray, or, type SQL, isNotNull } from 'drizzle-orm';
-import { exams, grades, teacherAssignments, teachers, staff, subjects, classes, sections, users } from '../../database/schema';
+import { and, desc, eq, sql, asc, count, gte, inArray, or, type SQL, isNotNull, ne } from 'drizzle-orm';
+import { exams, grades, teacherAssignments, teachers, staff, subjects, classes, sections, users, examControls, examPlanning } from '../../database/schema';
 import { inReportingYear } from '../academicYears/academicRecordYear';
 import { Year } from '../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../academicYears/AcademicYearValidator';
@@ -10,7 +10,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { Exam, ExamForPlacedStudent, ExamForPlacedParent } from './ExamGuards';
 import { sourceAssignmentColumns, sourceTeachingColumns } from '../academicSources/academicSourceContext';
 import { studentPlacedOnSourceDate } from '../academicSources/placedOnSourceDate';
-import type { ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
+import type { ExamControl, ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
 
 /** The paper's state, as `examPaperStatus` in @sms/contracts derives it. */
 const examPaperStatusSql = sql<ExamPaperStatus>`CASE
@@ -297,6 +297,26 @@ export class ExamRepository {
   }
 
   /** The subject's Arabic name, which the paper prints when it is in Arabic. */
+  /**
+   * What places an exam in a Contrôle, as Massar reads it: the year's saved
+   * Contrôles, Planning's months (until one is saved) and its planned exams.
+   */
+  async getControlInputs() {
+    const [stored, plans, planned] = [
+      await this.db.select({ id: examControls.id, term: examControls.term, dateFrom: examControls.dateFrom, dateTo: examControls.dateTo, classIds: examControls.classIds, subjectIds: examControls.subjectIds })
+        .from(examControls).where(eq(examControls.academicYearId, this.year.id)),
+      await this.db.select({ classId: examPlanning.classId, months: examPlanning.months }).from(examPlanning).where(eq(examPlanning.academicYearId, this.year.id)),
+      await this.db.select({ classId: teacherAssignments.classId, subjectId: teacherAssignments.subjectId, date: exams.date })
+        .from(exams).innerJoin(teacherAssignments, eq(teacherAssignments.id, exams.teacherAssignmentId))
+        .where(and(eq(exams.academicYearId, this.year.id), isNotNull(exams.planningEntryId), ne(exams.status, 'cancelled'))),
+    ];
+    return {
+      stored: stored.map((row): ExamControl => ({ ...row, term: row.term === 2 ? 2 : 1, classIds: row.classIds ?? [], subjectIds: row.subjectIds ?? [] })),
+      plans: plans.map((plan) => ({ classId: plan.classId, months: plan.months ?? {} })),
+      planned,
+    };
+  }
+
   async getSubjectNameAr(subjectId: string) {
     const [row] = await this.db.select({ nameAr: subjects.nameAr }).from(subjects).where(eq(subjects.id, subjectId)).limit(1);
     return row?.nameAr ?? null;

@@ -8710,9 +8710,6 @@
       "modified": "Publicado · modificado"
     },
     "meta": {
-      "class": "Clase",
-      "subject": "Asignatura",
-      "language": "Idioma del examen",
       "summary": "{{count}} preguntas · {{points}}/{{total}} p",
       "count": "{{count}} preguntas"
     },
@@ -8773,22 +8770,22 @@
       },
       "ce6MathAr": "نموذج CE6 – الرياضيات",
       "ce6MathFr": "Plantilla CE6 – Matemáticas",
-      "ce6MathDescription": "Números, geometría, medida, datos: operaciones, figuras, un diagrama."
+      "ce6MathDescription": "Números, geometría, medida, datos: operaciones, figuras, un diagrama.",
+      "open": "Plantillas",
+      "dialogHint": "Una plantilla reemplaza las preguntas de la hoja; el examen conserva su nombre, asignatura, fecha y nota."
+    },
+    "new": {
+      "title": "Nuevo examen",
+      "hint": "Complete el examen y créelo: su hoja se escribe luego en Texto y Preguntas.",
+      "create": "Crear el examen",
+      "createFirst": "Cree primero el examen para escribir su hoja.",
+      "previewHint": "La hoja aparece aquí una vez creado el examen.",
+      "controlRequired": "Elige el control: da al examen su día."
     },
     "header": {
-      "title": "Encabezado del examen",
-      "kind": "Tipo de examen",
-      "subject": "Asignatura",
-      "level": "Nivel",
-      "session": "Convocatoria",
-      "duration": "Duración",
       "direction": "Dirección provincial",
-      "school": "Centro",
-      "markScale": "Calificado sobre {{total}}: la nota total del examen. Edite el examen para cambiarla; las plantillas ajustan sus puntos a ella.",
-      "component": "Componente",
-      "componentPlaceholder": "p. ej. Comprensión lectora",
       "control": "Control",
-      "controlPlaceholder": "p. ej. المراقبة المستمرة 1 للأسدس الأول",
+      "controlPlaceholder": "Elige el control",
       "showPoints": "Imprimir los puntos y la nota"
     },
     "kinds": {
@@ -9003,7 +9000,6 @@
         "ce6-math-ar": "Plantilla CE6 – Matemáticas (árabe) cargada",
         "ce6-math-fr": "Plantilla CE6 – Matemáticas cargada"
       },
-      "languageChanged": "Idioma del examen cambiado. Las plantillas CE6 están en ⋯ Más.",
       "undone": "Acción deshecha",
       "saved": "Guardado",
       "published": "Publicado para {{targets}}",
@@ -9011,6 +9007,7 @@
       "printFailed": "No se pudo imprimir",
       "textImported": "texto de lectura añadido",
       "textKept": "se conservó el texto ya escrito"
-    }
+    },
+    "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo."
   }
 }

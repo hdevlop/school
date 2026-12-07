@@ -3,6 +3,13 @@ import { ExamRepository, type ExamListFilters } from './ExamRepository';
 import { ExamValidator } from './ExamValidator';
 import { pickProps } from '../../shared';
 import { getBusinessDateOnly } from '../../shared/businessDate';
+import { examStatusOn, type ExamStatus } from '@sms/contracts';
+
+/** Exams with the status their day gives them (`examStatusOn`), as the school's day is today. */
+function withDatedStatus<T extends { status: ExamStatus | string; date: string | Date | null }>(exams: T[]): T[] {
+  const today = getBusinessDateOnly();
+  return exams.map((exam) => ({ ...exam, status: examStatusOn(exam.status as ExamStatus, exam.date, today) }));
+}
 import type { CreateExamDto, UpdateExamDto } from './ExamDto';
 import { AcademicSourceService } from '../academicSources/AcademicSourceService';
 
@@ -20,25 +27,26 @@ export class ExamService {
     if (filters.sectionId) await this.examValidator.ensureSectionExists(filters.sectionId);
     if (filters.subjectId) await this.examValidator.ensureSubjectExists(filters.subjectId);
     if (filters.teacherId) await this.examValidator.ensureTeacherExists(filters.teacherId);
-    return this.examRepository.getAll(filters);
+    return withDatedStatus(await this.examRepository.getAll(filters));
   }
 
   async getById(id: string) {
-    return this.examValidator.ensureExists(id);
+    const [exam] = withDatedStatus([await this.examValidator.ensureExists(id)]);
+    return exam;
   }
 
   /** The year's exams one student sat, or will sit, in their section of the day; today's and later ones when `upcoming`. */
   async getForStudent(studentId: string, { upcoming = false } = {}) {
     // Upcoming from the school's business day, not the UTC date.
-    return this.examRepository.getForStudent(studentId, upcoming ? getBusinessDateOnly() : undefined);
+    return withDatedStatus(await this.examRepository.getForStudent(studentId, upcoming ? getBusinessDateOnly() : undefined));
   }
 
   async getTodayExams() {
-    return await this.examRepository.getTodayExams();
+    return withDatedStatus(await this.examRepository.getTodayExams());
   }
 
   async getUpcomingExams() {
-    return await this.examRepository.getUpcomingExams();
+    return withDatedStatus(await this.examRepository.getUpcomingExams());
   }
 
   async getTeacherAssignmentId({ teacherId, subjectId, sectionId }: { teacherId: string; subjectId: string; sectionId: string }) {
@@ -87,6 +95,8 @@ export class ExamService {
       sectionId: normalizedData.sectionId,
       subjectId: normalizedData.subjectId,
     };
+    // Its day decides by default: an exam whose day has passed is done, today's under way.
+    examDetails.status = examStatusOn((examDetails.status ?? 'scheduled') as ExamStatus, examDetails.date as string, getBusinessDateOnly());
 
     await this.examValidator.validate(examDetails);
 
@@ -131,6 +141,9 @@ export class ExamService {
 
     const examData: Record<string, unknown> = pickProps(normalizedData, EXAM_UPDATE_KEYS);
     if (targetYearId && !current.academicYearId) examData.academicYearId = targetYearId;
+    // The status its day gives it, stored with any change: a passed exam is done.
+    const dated = examStatusOn((examData.status ?? current.status) as ExamStatus, (examData.date ?? current.date) as string, getBusinessDateOnly());
+    if (examData.status !== undefined || dated !== current.status) examData.status = dated;
     const sectionIds = normalizedData.sectionIds ?? currentTargetIds;
     const teacherId = normalizedData.teacherId ?? current.teacher?.id;
     const subjectId = normalizedData.subjectId ?? current.subject?.id;

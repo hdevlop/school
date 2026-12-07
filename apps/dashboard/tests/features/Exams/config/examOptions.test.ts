@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { EXAM_STATUS_VALUES, EXAM_TYPE_VALUES } from '@sms/contracts';
 
-import { buildExamStatusOptions, buildExamTypeOptions } from '@/features/Exams/config/examOptions';
+import { buildExamStatusOptions, buildExamTypeOptions, examTypeForPaperKind } from '@/features/Exams/config/examOptions';
 
 const echo = (key: string) => key;
 
@@ -17,5 +17,12 @@ describe('exam option builders', () => {
       value: 'scheduled',
       label: 'exams.status.scheduled',
     });
+  });
+
+  it('reads the exam type each paper type stands for', () => {
+    expect(examTypeForPaperKind('continuous', 'final')).toBe('test');
+    expect(examTypeForPaperKind('local')).toBe('standardized');
+    expect(examTypeForPaperKind('provincial', 'test')).toBe('standardized');
+    expect(examTypeForPaperKind('provincial', 'final')).toBe('final');
   });
 });

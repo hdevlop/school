@@ -24,6 +24,7 @@ export * from './examPlanning';
 export * from './examPlanningJson';
 export * from './examControls';
 export * from './examPaper';
+export * from './examStatus';
 export * from './routineJson';
 export type { StudentFinancialImport, FinancialImportDateCorrection, FinancialImportDatePreview } from './financialImport';
 export * from './massar';

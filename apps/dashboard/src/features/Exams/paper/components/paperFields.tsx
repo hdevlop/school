@@ -82,7 +82,7 @@ export function SelectField<T extends string>({ value, options, onValue, classNa
       {...props}
       value={value}
       onChange={(event) => onValue(event.target.value as T)}
-      className={cn('h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/30', className)}
+      className={cn('h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60', className)}
     >
       {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>

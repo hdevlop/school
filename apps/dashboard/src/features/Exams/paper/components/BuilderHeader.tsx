@@ -3,42 +3,29 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Calculator, Check, ChevronRight, ClipboardPaste, Clock, Eye, FileCheck2, FileText, Keyboard, Languages, Menu, MoreHorizontal, PenLine, Printer, Save, Send, Sparkles, Undo2,
+  AlertTriangle, Check, ClipboardPaste, Clock, Eye, FileCheck2, Keyboard, LayoutTemplate, Menu, MoreHorizontal, PenLine, Printer, Save, Send, Undo2,
 } from 'lucide-react';
 import {
-  cn, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
   NBadge, NButton, SimpleTooltip, useNSidebar,
 } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LANGUAGE_VALUES, type ExamPaperLanguage, type ExamPaperStatus } from '@sms/contracts';
+import type { ExamPaperStatus } from '@sms/contracts';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
-import { CLASS_TEST_TEMPLATES, classTestTitle, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import type { SaveStatus } from '../hooks/useExamPaperEditor';
 
 export type BuilderView = 'edit' | 'preview';
 
 type Props = {
-  title: string;
-  suggestedTitle: string;
-  onTitle: (title: string) => void;
   status: ExamPaperStatus;
-  classLabel: string;
-  subjectLabel: string;
-  language: ExamPaperLanguage;
-  onLanguage: (language: ExamPaperLanguage) => void;
-  duration: string;
-  count: number;
-  points: number;
-  total: number;
-  /** A class test without points shows its question count alone. */
-  showPoints: boolean;
   save: { status: SaveStatus; at: Date | null; retry: () => void };
   view: BuilderView;
   onView: (view: BuilderView) => void;
   canEdit: boolean;
   canPublish: boolean;
   canUndo: boolean;
-  onTemplate: (template: ExamPaperTemplate) => void;
+  /** Opens the templates a paper starts from. */
+  onTemplates: () => void;
   onPaste: () => void;
   onUndo: () => void;
   onPrint: () => void;
@@ -77,16 +64,36 @@ function SaveState({ status, at, retry }: Props['save']) {
   );
 }
 
-function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
-  return <span title={title} className="max-w-48 truncate rounded-full border bg-background px-2 py-0.5 text-xs font-medium" dir="auto">{children}</span>;
+/**
+ * The paper at a glance, at the end of the editor's tab bar: its duration and
+ * its questions, with their points against the total when it prints them.
+ */
+export function PaperSummary({ duration, count, points, total, showPoints }: {
+  duration: string;
+  count: number;
+  points: number;
+  total: number;
+  /** A class test without points shows its question count alone. */
+  showPoints: boolean;
+}) {
+  const { t } = useTranslation();
+  const wrongTotal = showPoints && count > 0 && points !== total;
+  return (
+    <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+      {duration && <span className="flex items-center gap-1"><Clock className="size-3" aria-hidden />{duration}</span>}
+      <span className={cn('flex items-center gap-1 tabular-nums', wrongTotal && 'font-semibold text-amber-700 dark:text-amber-300')}>
+        {wrongTotal && <AlertTriangle className="size-3" aria-hidden />}
+        {showPoints ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count })}
+      </span>
+    </div>
+  );
 }
 
-/** The builder's one-row header: the exam's name and status, what it is, and its actions. */
+/** The builder's header: the exam's name, the paper's status and save state, and its actions. */
 export function BuilderHeader(props: Props) {
   const { t } = useTranslation();
   const sidebar = useNSidebar();
   const PageIcon = FEATURE_ICONS.exams;
-  const wrongTotal = props.showPoints && props.count > 0 && props.points !== props.total;
   const statusLabel = props.status === 'none' ? t('examPaper.status.draft') : t(`examPaper.status.${props.status}`);
   const shortcut = (keys: string) => <span className="ms-auto ps-4 text-xs tracking-wide text-muted-foreground">{keys}</span>;
   const iconLabel = 'hidden min-[1300px]:inline';
@@ -103,41 +110,12 @@ export function BuilderHeader(props: Props) {
         <PageIcon className="size-4 text-primary" aria-hidden />
       </div>
 
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <nav aria-label={t('examPaper.breadcrumb')} className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground min-[1300px]:flex">
-            <Link href="/exams" className="hover:text-foreground hover:underline">{t('navigation.exams')}</Link>
-            <ChevronRight className="size-3 rtl:rotate-180" aria-hidden />
-          </nav>
-          {/* As wide as its text, so a name in Arabic stays beside its badge instead of across the row. */}
-          <input dir="auto" value={props.title} readOnly={!props.canEdit} onChange={(event) => props.onTitle(event.target.value)}
-            placeholder={props.suggestedTitle} aria-label={t('examPaper.name')}
-            title={props.canEdit ? t('examPaper.rename') : undefined}
-            className="min-w-24 max-w-full truncate rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-bold leading-tight outline-none [field-sizing:content] placeholder:text-muted-foreground/70 hover:border-input focus:border-primary focus:bg-background read-only:hover:border-transparent" />
-          <NBadge color={STATUS_COLOR[props.status]} look="soft" label={props.status === 'published' ? `${statusLabel} ✓` : statusLabel} />
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted-foreground">
-          {props.classLabel && <Chip title={t('examPaper.meta.class')}>{props.classLabel}</Chip>}
-          {props.subjectLabel && <Chip title={t('examPaper.meta.subject')}>{props.subjectLabel}</Chip>}
-          <label className="flex items-center gap-1" title={t('examPaper.meta.language')}>
-            <Languages className="size-3" aria-hidden />
-            <span className="sr-only">{t('examPaper.meta.language')}</span>
-            <select value={props.language} disabled={!props.canEdit} onChange={(event) => props.onLanguage(event.target.value as ExamPaperLanguage)}
-              className="rounded-full border bg-background px-2 py-0.5 text-xs font-medium text-foreground outline-none focus-visible:border-primary">
-              {EXAM_PAPER_LANGUAGE_VALUES.map((language) => (
-                <option key={language} value={language}>{language === 'ar' ? 'العربية' : 'Français'}</option>
-              ))}
-            </select>
-          </label>
-          {props.duration && <span className="flex items-center gap-1"><Clock className="size-3" aria-hidden />{props.duration}</span>}
-          <span className={cn('flex items-center gap-1 tabular-nums', wrongTotal && 'font-semibold text-amber-700 dark:text-amber-300')}>
-            {wrongTotal && <AlertTriangle className="size-3" aria-hidden />}
-            {props.showPoints
-              ? t('examPaper.meta.summary', { count: props.count, points: props.points, total: props.total })
-              : t('examPaper.meta.count', { count: props.count })}
-          </span>
-          <SaveState {...props.save} />
-        </div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <nav aria-label={t('examPaper.breadcrumb')} className="flex shrink-0 items-center gap-1 text-sm font-semibold">
+          <Link href="/exams" className="hover:text-primary hover:underline">{t('navigation.exams')}</Link>
+        </nav>
+        <NBadge color={STATUS_COLOR[props.status]} look="soft" label={props.status === 'published' ? `${statusLabel} ✓` : statusLabel} />
+        <span className="flex items-center text-xs"><SaveState {...props.save} /></span>
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 max-[860px]:w-full max-[860px]:justify-end">
@@ -151,6 +129,14 @@ export function BuilderHeader(props: Props) {
           ))}
         </div>
 
+        {props.canEdit && (
+          <SimpleTooltip content={t('examPaper.templates.open')}>
+            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onTemplates} aria-label={t('examPaper.templates.open')}>
+              <LayoutTemplate className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.templates.open')}</span>
+            </NButton>
+          </SimpleTooltip>
+        )}
+
         <DropdownMenu>
           <SimpleTooltip content={t('examPaper.menu.more')}>
             <DropdownMenuTrigger asChild>
@@ -162,23 +148,8 @@ export function BuilderHeader(props: Props) {
           <DropdownMenuContent align="end" className="max-h-[80dvh] w-72 overflow-y-auto">
             {props.canEdit && (
               <>
-                <DropdownMenuLabel>{t('examPaper.menu.quickStart')}</DropdownMenuLabel>
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onSelect={() => props.onTemplate('ce6-fr')}><Sparkles className="size-4" aria-hidden />{t('examPaper.templates.ce6Fr')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => props.onTemplate('ce6-ar')}><Languages className="size-4" aria-hidden /><span lang="ar">{t('examPaper.templates.ce6Ar')}</span></DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => props.onTemplate('ce6-math-ar')}><Calculator className="size-4" aria-hidden /><span lang="ar">{t('examPaper.templates.ce6MathAr')}</span></DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => props.onTemplate('ce6-math-fr')}><Calculator className="size-4" aria-hidden />{t('examPaper.templates.ce6MathFr')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={props.onPaste}><ClipboardPaste className="size-4" aria-hidden />{t('examPaper.paste.open')}</DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>{t('examPaper.templates.classTests')}</DropdownMenuLabel>
-                <DropdownMenuGroup>
-                  {CLASS_TEST_TEMPLATES.map((template) => (
-                    <DropdownMenuItem key={template} onSelect={() => props.onTemplate(template)}>
-                      <FileText className="size-4" aria-hidden /><span lang="ar">{classTestTitle(template)}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
+                <DropdownMenuItem onSelect={props.onTemplates}><LayoutTemplate className="size-4" aria-hidden />{t('examPaper.templates.open')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={props.onPaste}><ClipboardPaste className="size-4" aria-hidden />{t('examPaper.paste.open')}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={!props.canUndo} onSelect={props.onUndo}><Undo2 className="size-4" aria-hidden />{t('examPaper.menu.undo')}{shortcut('Ctrl Z')}</DropdownMenuItem>
                 <DropdownMenuSeparator />

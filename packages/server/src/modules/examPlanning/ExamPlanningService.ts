@@ -1,4 +1,5 @@
-import { derivedExamControls, examControlTerm, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
+import { getBusinessDateOnly } from '../../shared/businessDate';
+import { derivedExamControls, examControlTerm, examStatusOn, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
 import { Err, EventService, Events, I18n, Service, Transaction } from '../../najm';
 import { Year } from '../academicYears/requestYear';
 import { EXAM_CONTROLS_CHANGED } from './examPlanningEvents';
@@ -267,7 +268,7 @@ export class ExamPlanningService {
     await this.repository.deleteExams(gone);
     for (const next of wanted.values()) await this.repository.insertExam({
       teacherAssignmentId: next.assignmentId, academicYearId: yearId, title: next.title, description: next.description, type: 'test', date: next.date,
-      startTime: next.startTime, endTime: next.endTime, duration: planningDuration(next.startTime, next.endTime), totalMarks: String(next.outOf), passingMarks: String(next.outOf / 2), status: 'scheduled', sectionIds: [next.sectionId], planningEntryId: next.entryId,
+      startTime: next.startTime, endTime: next.endTime, duration: planningDuration(next.startTime, next.endTime), totalMarks: String(next.outOf), passingMarks: String(next.outOf / 2), status: examStatusOn('scheduled', next.date, getBusinessDateOnly()), sectionIds: [next.sectionId], planningEntryId: next.entryId,
     });
   }
 }

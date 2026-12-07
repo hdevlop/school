@@ -1,5 +1,5 @@
 import { EXAM_STATUS_VALUES, EXAM_TYPE_VALUES } from '@sms/contracts';
-import type { ExamStatus, ExamType } from '@sms/contracts';
+import type { ExamPaperKind, ExamStatus, ExamType } from '@sms/contracts';
 
 type Translate = (key: string, ...args: any[]) => string;
 
@@ -25,3 +25,13 @@ export const buildExamTypeOptions = (t: Translate): readonly EnumOption<ExamType
 
 export const buildExamStatusOptions = (t: Translate): readonly EnumOption<ExamStatus>[] =>
   optionsFromValues(EXAM_STATUS_VALUES, t, EXAM_STATUS_TRANSLATION_PREFIX);
+
+/**
+ * The exam's type a paper's type stands for: a class test is a test, a
+ * standardized paper a standardized exam. An exam that has a type of its own
+ * (midterm, final) keeps it unless it was a test.
+ */
+export const examTypeForPaperKind = (kind: ExamPaperKind, current?: string | null): ExamType => {
+  if (kind === 'continuous') return 'test';
+  return current && current !== 'test' && (EXAM_TYPE_VALUES as readonly string[]).includes(current) ? current as ExamType : 'standardized';
+};
