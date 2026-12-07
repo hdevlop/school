@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { examStatusOn } from '@sms/contracts';
+import { getBusinessDateOnly } from '../../src/shared/businessDate';
 import { ExamPlanningService } from '../../src/modules/examPlanning/ExamPlanningService';
 import { resolveSubject, suggestSubject } from '../../src/modules/examPlanning/planningSubjects';
 import { SubjectService } from '../../src/modules/subjects/SubjectService';
@@ -46,8 +48,9 @@ function syncing(options: { visible?: boolean; entries?: typeof entry[]; planned
   return { instance, calls, inserted };
 }
 const planned = (values: Partial<Planned> = {}): Planned => ({ id: 'exam-a', planningEntryId: 'arabic', sectionIds: ['cp-a'], teacherAssignmentId: 'arabic-a', title: 'اللغة العربية', description: 'الجملة الاسمية', date: '2026-11-09', status: 'scheduled', graded: false, startTime: null, endTime: null, ...values });
+// A generated exam takes the status its day gives it: 9 November is done once it has passed.
 const exam = (section: string, assignment: string) => ({ teacherAssignmentId: assignment, academicYearId: 'year', title: 'اللغة العربية', description: 'الجملة الاسمية', type: 'test', date: '2026-11-09',
-  startTime: null, endTime: null, duration: 60, totalMarks: '10', passingMarks: '5', status: 'scheduled', sectionIds: [section], planningEntryId: 'arabic' });
+  startTime: null, endTime: null, duration: 60, totalMarks: '10', passingMarks: '5', status: examStatusOn('scheduled', '2026-11-09', getBusinessDateOnly()), sectionIds: [section], planningEntryId: 'arabic' });
 
 describe('Planning creates the Exams page exams', () => {
   it('creates one Contrôle per section, with an empty slot where the subject has no teacher yet', async () => {
