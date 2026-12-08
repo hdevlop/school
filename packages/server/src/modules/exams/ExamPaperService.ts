@@ -1,5 +1,4 @@
-import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type TestPart, type ExamStatus } from '@sms/contracts';
-import { getBusinessDateOnly } from '../../shared/businessDate';
+import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type TestPart } from '@sms/contracts';
 import { Err, I18n, Service } from '../../najm';
 import { env } from '../../env';
 import { ExamRepository } from './ExamRepository';
@@ -72,8 +71,6 @@ export class ExamPaperService {
     const sectionIds = [...new Set(targets.flatMap((row) => row.sectionIds?.length ? row.sectionIds : row.section?.id ? [row.section.id] : []))];
     const names = new Map((await this.examRepository.getSectionNames(sectionIds)).map((row) => [row.id, row.name]));
     const scaled = (paper: ExamPaper | null) => (paper ? withExamFacts(paper, facts) : null);
-    const today = getBusinessDateOnly();
-    const held = examStatusOn(exam.status as ExamStatus, exam.date, today) === 'completed';
 
     return {
       exam: {
@@ -98,14 +95,13 @@ export class ExamPaperService {
         : targets.map((row) => ({ id: row.id, section: null })),
       // As the exam is now: a subject, date or total changed on the exam since shows here.
       draft: scaled(source?.paper ?? source?.publishedPaper ?? null),
-      // A held exam's paper counts as published: staff print the draft it was written as.
-      published: scaled(source?.publishedPaper ?? (held ? source?.paper ?? null : null)),
-      status: examPaperStatusOn(examPaperStatus({
+      published: scaled(source?.publishedPaper ?? null),
+      status: examPaperStatus({
         hasDraft: Boolean(source?.paper),
         hasPublished: Boolean(source?.publishedPaper),
         updatedAt: source?.paperUpdatedAt ?? null,
         publishedAt: source?.paperPublishedAt ?? null,
-      }), exam.status as ExamStatus, exam.date, today),
+      }),
       updatedAt: source?.paperUpdatedAt ?? null,
       publishedAt: source?.paperPublishedAt ?? null,
       spellcheck: Boolean(env.spellcheck.url),
