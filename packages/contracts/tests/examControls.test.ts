@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  classControlNumber, controlFirstDays, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
+  classControlNumber, controlFirstDays, examControlChoices, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
   type ExamControl,
 } from '../src/examControls';
-import { controlChoices, controlLabel, withExamFacts, type ExamPaper } from '../src/examPaper';
+import { controlLabel, subjectPaperLanguage, withExamFacts, type ExamPaper } from '../src/examPaper';
 
 const plans = [
   { classId: 'cp', months: { '2026-11': [{ date: '2026-11-09' }, { date: '2026-11-10' }], '2026-12': [{ date: '2026-12-14' }] } },
@@ -151,14 +151,50 @@ describe("the Contrôle an exam's paper prints", () => {
     expect(examControlOf(controls, { classId: 'cp', subjectId: 'fr', date: '2026-11-20' })).toBeNull();
   });
 
+  it('counts the exam itself, so a test added by hand keeps the Contrôle its day falls in', () => {
+    // CP sat Arabic in the first Contrôle through Planning; its second, of every subject, holds a dictation added by hand.
+    const controls = yearExamControls([saved({ id: 'a' }), saved({ id: 'b', dateFrom: '2027-01-03', dateTo: '2027-01-08' })], []);
+    const planned = examDaysOf([{ classId: 'cp', subjectId: 'ar', date: '2026-11-12' }]);
+    expect(examControlOf(controls, { classId: 'cp', subjectId: 'ar', date: '2027-01-03' }, planned)).toEqual({ term: 1, number: 2 });
+    expect(examControlOf(controls, { classId: 'cp', subjectId: 'ar', date: '2026-11-12' }, planned)).toEqual({ term: 1, number: 1 });
+  });
+
   it("holds its whole month when read from Planning's months", () => {
     expect(examControlOf(yearExamControls([], plans), { classId: 'cp', subjectId: null, date: '2026-12-28' })).toEqual({ term: 1, number: 2 });
   });
 
-  it("prints as the school's papers write it, and offers each semester's Contrôles otherwise", () => {
+  it('is written in Arabic for a subject or a part named in Arabic, or « Arabe »', () => {
+    expect(subjectPaperLanguage('العربية')).toBe('ar');
+    expect(subjectPaperLanguage('الإملاء')).toBe('ar');
+    expect(subjectPaperLanguage('Arabe')).toBe('ar');
+    expect(subjectPaperLanguage('Français')).toBe('fr');
+    expect(subjectPaperLanguage(null)).toBe('fr');
+  });
+
+  it("prints as the school's papers write it", () => {
     expect(controlLabel({ term: 1, number: 1 }, 'ar')).toBe('المراقبة المستمرة 1 للأسدس الأول');
     expect(controlLabel({ term: 2, number: 3 }, 'fr')).toBe('Contrôle continu 3 – Semestre 2');
-    expect(controlChoices('ar')).toHaveLength(8);
+  });
+
+  it("offers otherwise the Contrôles Planning has its class sit in its subject, numbered for that class", () => {
+    const controls = yearExamControls([
+      saved({ id: 'a' }),
+      saved({ id: 'b', dateFrom: '2026-12-07', dateTo: '2026-12-11' }),
+      saved({ id: 'other-class', dateFrom: '2026-12-14', dateTo: '2026-12-18', classIds: ['ce1'] }),
+      saved({ id: 'maths-only', dateFrom: '2026-12-21', dateTo: '2026-12-23', subjectIds: ['maths'] }),
+      saved({ id: 's2', term: 2, dateFrom: '2027-03-01', dateTo: '2027-03-05' }),
+    ], []);
+    // The class's own Contrôles in the subject, in order; another class's and another subject's are left out.
+    expect(examControlChoices(controls, { classId: 'cp', subjectId: 'fr' }))
+      .toEqual([{ term: 1, number: 1 }, { term: 1, number: 2 }, { term: 2, number: 1 }]);
+    expect(examControlChoices(controls, { classId: 'cp', subjectId: 'maths' }))
+      .toEqual([{ term: 1, number: 1 }, { term: 1, number: 2 }, { term: 1, number: 3 }, { term: 2, number: 1 }]);
+    // A Contrôle of every subject still to come is offered though Planning examined the subject only in the first.
+    const planned = examDaysOf([{ classId: 'cp', subjectId: 'fr', date: '2026-11-10' }]);
+    expect(examControlChoices(controls, { classId: 'cp', subjectId: 'fr' }, planned))
+      .toEqual([{ term: 1, number: 1 }, { term: 1, number: 2 }, { term: 2, number: 1 }]);
+    expect(examControlChoices(controls, { classId: null, subjectId: 'fr' })).toEqual([]);
+    expect(examControlChoices([], { classId: 'cp', subjectId: 'fr' })).toEqual([]);
   });
 });
 

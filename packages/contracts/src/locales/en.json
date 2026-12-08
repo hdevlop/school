@@ -9458,7 +9458,8 @@
       "printKey": "Print the answer key",
       "shortcuts": "Keyboard shortcuts",
       "redo": "Redo",
-      "settings": "More options"
+      "settings": "More options",
+      "editing": "Editing"
     },
     "actions": {
       "save": "Save",

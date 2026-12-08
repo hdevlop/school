@@ -8852,7 +8852,8 @@
       "printKey": "Imprimer le corrigé",
       "shortcuts": "Raccourcis clavier",
       "redo": "Rétablir",
-      "settings": "Plus d’options"
+      "settings": "Plus d’options",
+      "editing": "Édition"
     },
     "actions": {
       "save": "Enregistrer",

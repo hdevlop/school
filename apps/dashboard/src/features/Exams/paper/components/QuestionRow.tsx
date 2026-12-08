@@ -1,16 +1,16 @@
 'use client';
 
-import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTMLAttributes, type Ref, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Plus, Trash2, X } from 'lucide-react';
 import { Checkbox, cn, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
-import { useTranslation } from 'najm-i18n/react';
+import { usePartTranslation } from './partLanguage';
 import { EXAM_QUESTION_TYPE_VALUES, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
-  cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES, typedDirection,
+  cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES,
   toAnswerCell, toTextCell, unmarkBlanks, type QuestionIssue,
 } from '../config/examPaperModel';
 import { parseShapes } from '../config/paperMath';
-import { AreaField, Field, NumberField, SelectField, TextField } from './paperFields';
+import { AreaField, Field, fieldDirection, NumberField, SelectField, TextField } from './paperFields';
 
 export type QuestionChange = Partial<ExamPaperQuestion> | ((question: ExamPaperQuestion) => ExamPaperQuestion);
 
@@ -36,10 +36,17 @@ type Props = {
   overlay?: boolean;
 };
 
-function IconButton({ label, onClick, children, className }: { label: string; onClick: () => void; children: React.ReactNode; className?: string }) {
+function IconButton({ label, onClick, children, className, skipTab }: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+  className?: string;
+  /** Left out of the Tab order: a button shown on hover between fields that Tab goes through. */
+  skipTab?: boolean;
+}) {
   return (
     <SimpleTooltip content={label}>
-      <button type="button" aria-label={label} onClick={(event) => { event.stopPropagation(); onClick(); }}
+      <button type="button" aria-label={label} tabIndex={skipTab ? -1 : undefined} onClick={(event) => { event.stopPropagation(); onClick(); }}
         className={cn('flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground', className)}>
         {children}
       </button>
@@ -59,7 +66,7 @@ function AddLineButton({ onClick, children }: { onClick: () => void; children: R
 
 /** Vrai / Faux, the one chosen in green. */
 function TrueFalse({ value, onValue }: { value: boolean | null; onValue: (value: boolean) => void }) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   return (
     <div className="inline-flex w-fit shrink-0 overflow-hidden rounded-md border" role="radiogroup">
       {([true, false] as const).map((option) => (
@@ -83,7 +90,7 @@ const PAIR_WORDS: Record<string, { title: string; left: string; right: string; b
 
 /** Squared paper or a blank box, its size, its axis and the shapes it gives. */
 function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   const { figure } = question;
   const set = (change: Partial<ExamPaperQuestion['figure']>) => onChange((current) => ({ ...current, figure: { ...current.figure, ...change } }));
   const { errors } = parseShapes(figure.shapes);
@@ -141,7 +148,7 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
  * word (اقتنـ{ى}).
  */
 function PromptField({ question, onChange, field }: Pick<Props, 'question' | 'onChange'> & { field: RefObject<HTMLTextAreaElement | null> }) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   const id = useId();
   const fill = question.type === 'fill_blank';
   const marked = fill ? markBlanks(question) : question.prompt;
@@ -160,7 +167,7 @@ function PromptField({ question, onChange, field }: Pick<Props, 'question' | 'on
     requestAnimationFrame(() => { input?.focus(); input?.setSelectionRange(typed.caret, typed.caret); });
   };
 
-  const dir = typedDirection(text);
+  const dir = fieldDirection(text);
   const layer = 'col-start-1 row-start-1 min-h-[4.75rem] w-full whitespace-pre-wrap break-words rounded-md border px-3 py-2 text-base leading-7 md:text-sm md:leading-7';
   const label = question.type === 'true_false' && question.pairs.length === 0 ? t('examPaper.question.statement') : t('examPaper.question.promptLabel');
   return (
@@ -227,7 +234,7 @@ const SIZE_GRID = { columns: 8, rows: 10 } as const;
  * the pointer show it, a click sets it. What is typed stays where it still fits.
  */
 function TableSizePicker({ columns, rows, onSize }: { columns: number; rows: number; onSize: (columns: number, rows: number) => void }) {
-  const { t } = useTranslation();
+  const { t, words } = usePartTranslation();
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState<{ columns: number; rows: number } | null>(null);
   const shown = hover ?? { columns, rows };
@@ -241,7 +248,7 @@ function TableSizePicker({ columns, rows, onSize }: { columns: number; rows: num
           </button>
         </PopoverTrigger>
       </SimpleTooltip>
-      <PopoverContent align="end" className="w-auto p-2">
+      <PopoverContent {...words} align="end" className="w-auto p-2">
         <div dir="ltr" className="grid grid-cols-8 gap-0.5" onMouseLeave={() => setHover(null)}>
           {Array.from({ length: SIZE_GRID.columns * SIZE_GRID.rows }, (_, index) => {
             const size = { columns: (index % SIZE_GRID.columns) + 1, rows: Math.floor(index / SIZE_GRID.columns) + 1 };
@@ -288,9 +295,10 @@ function ToolButton({ label, onClick, disabled, pressed, children }: {
  * and its « Réponse » makes the cell the cursor is in one the pupil fills in,
  * or the whole column from its header: what is typed in it is then its
  * answer, tinted green, which the paper dots and the answer key writes.
+ * Tab goes from cell to cell, and from the last one opens a new row.
  */
 function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   const { columns, rows } = question.table;
   const setTable = (change: (table: ExamPaperQuestion['table']) => ExamPaperQuestion['table']) =>
     onChange((current) => ({ ...current, table: change(current.table) }));
@@ -304,6 +312,13 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
   const focusAt = (row: number, cell: number) => (event: FocusEvent<HTMLInputElement>) => {
     field.current = event.currentTarget;
     setPlace({ row, cell });
+  };
+  const grid = useRef<HTMLTableElement>(null);
+  const tabFromLast = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Tab' || event.shiftKey || event.ctrlKey || event.altKey || rows.length >= 20) return;
+    event.preventDefault();
+    setTable((table) => ({ ...table, rows: [...table.rows, table.columns.map(() => '')] }));
+    requestAnimationFrame(() => grid.current?.querySelector<HTMLInputElement>('tbody tr:last-child input')?.focus());
   };
   const at = place && place.cell < columns.length && place.row < rows.length ? place : null;
   const inHeader = at?.row === -1;
@@ -368,16 +383,16 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
         </ToolButton>
       </div>
       <div className="overflow-x-auto">
-        <table dir={typedDirection([...columns, ...rows.flat()].join(' '))} className="w-full table-fixed border-collapse text-sm">
+        <table ref={grid} dir={fieldDirection([...columns, ...rows.flat()].join(' '))} className="w-full table-fixed border-collapse text-sm">
           <thead>
             <tr>
               {columns.map((column, index) => (
                 <th key={index} className={cn('group/cell relative min-w-24 bg-muted font-semibold', edge, columnAnswers(index) && 'bg-green-100/70 dark:bg-green-900/40')}>
-                  <input dir="auto" value={column} className={cn(input, 'font-semibold placeholder:text-muted-foreground/35')} placeholder={t('examPaper.question.columnPlaceholder', { number: index + 1 })}
+                  <input dir={fieldDirection(column)} value={column} className={cn(input, 'font-semibold placeholder:text-muted-foreground/35')} placeholder={t('examPaper.question.columnPlaceholder', { number: index + 1 })}
                     onFocus={focusAt(-1, index)}
                     onChange={(event) => setTable((table) => ({ ...table, columns: table.columns.map((item, c) => (c === index ? event.target.value : item)) }))} />
                   {columns.length > 1 && (
-                    <IconButton label={t('examPaper.question.removeColumn')} className="absolute inset-y-0 end-0.5 my-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/cell:opacity-100"
+                    <IconButton skipTab label={t('examPaper.question.removeColumn')} className="absolute inset-y-0 end-0.5 my-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/cell:opacity-100"
                       onClick={() => setTable((table) => ({
                         columns: table.columns.filter((_, c) => c !== index),
                         rows: table.rows.map((row) => row.filter((_, c) => c !== index)),
@@ -399,17 +414,18 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
                     <td key={cell} className={cn(edge,
                       isAnswer && (answer.trim() ? 'bg-green-50 dark:bg-green-950/40' : 'bg-amber-50 dark:bg-amber-950/40'),
                       !isAnswer && blankCellTint(text) && 'bg-amber-50/60 dark:bg-amber-950/30')}>
-                      <input dir="auto" value={answer ?? text}
+                      <input dir={fieldDirection(answer ?? text)} value={answer ?? text}
                         placeholder={isAnswer ? t('examPaper.question.answerPlaceholder') : '……'}
                         aria-label={isAnswer ? t('examPaper.question.answerPlaceholder') : undefined}
                         className={cn(input, isAnswer && 'font-semibold text-green-700 dark:text-green-300')}
                         onFocus={focusAt(rowIndex, cell)}
+                        onKeyDown={rowIndex === rows.length - 1 && cell === columns.length - 1 ? tabFromLast : undefined}
                         onChange={(event) => setCell(rowIndex, cell, isAnswer ? `{${event.target.value.replace(/[{}]/g, '')}}` : event.target.value)} />
                     </td>
                   );
                 })}
                 <td className="p-0">
-                  <IconButton label={t('examPaper.question.removeRow')} className="mx-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100"
+                  <IconButton skipTab label={t('examPaper.question.removeRow')} className="mx-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100"
                     onClick={() => setTable((table) => ({ ...table, rows: table.rows.filter((_, r) => r !== rowIndex) }))}>
                     <Trash2 className="size-3.5" aria-hidden />
                   </IconButton>
@@ -424,7 +440,7 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
 }
 
 function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'question' | 'onChange' | 'focusPrompt'>) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   const prompt = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!focusPrompt) return;
@@ -600,7 +616,7 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
  * own words, so « 1 p » never reads « p 1 » in a right-to-left page.
  */
 function PointsBadge({ points, onPoints }: { points: number; onPoints: (points: number) => void }) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
@@ -626,7 +642,7 @@ function PointsBadge({ points, onPoints }: { points: number; onPoints: (points: 
 
 /** One question of a part: a line that opens into its form. */
 export function QuestionRow({ question, number, open, issues, focusPrompt, onToggle, onChange, onDuplicate, onDelete, handle, overlay }: Props) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   const incomplete = issues.length > 0;
   const missing = issues.map((issue) => t(`examPaper.issues.${issue}`)).join(' · ');
   const preview = question.prompt.split('\n')[0].trim();

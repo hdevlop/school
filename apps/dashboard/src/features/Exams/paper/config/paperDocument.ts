@@ -112,12 +112,15 @@ export const PAPER_CSS = `
 .exam-paper .match-row{display:grid;grid-template-columns:1fr 4mm 20mm 4mm 1fr;align-items:center;font-weight:700}
 .exam-paper .match-dot{width:2mm;height:2mm;border-radius:50%;background:#111;justify-self:center}
 .exam-paper .match-dot+.match-dot{grid-column:4}
-.exam-paper .match-right{text-align:end}
+.exam-paper .match-left{text-align:end}
+.exam-paper .match-right{text-align:start}
 .exam-paper .fill-table{border-collapse:collapse;width:100%;margin:2mm 0 0;font-size:11pt;table-layout:fixed}
 .exam-paper .fill-table th,.exam-paper .fill-table td{border:0.9pt solid #374151;padding:1.6mm 2mm;text-align:center;height:9mm}
 .exam-paper .fill-table th{font-weight:700;background:#f3f4f6}
 .exam-paper .fill-table .key-cell{color:#15803d;font-weight:700}
 .exam-paper .fill-table .blank{min-width:max(8mm,calc(var(--room,0) * 0.6em))}
+.exam-paper .blank.box{min-width:6mm;height:6mm;border:0.9pt solid #000;border-radius:0.6mm;vertical-align:-1.4mm;padding:0 0.8mm;line-height:6mm}
+.exam-paper .blank.box.filled{height:6mm}
 .exam-paper .transform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 6mm;margin-top:1.5mm;padding-inline-start:7.6mm}
 .exam-paper .transform.wide{grid-template-columns:minmax(0,1fr)}
 .exam-paper .transform .tr{display:flex;gap:2mm;align-items:baseline;min-width:0}

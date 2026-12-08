@@ -99,12 +99,40 @@ export function examControlOf(controls: readonly ExamControl[], exam: { classId:
     && (other.derived ? `${other.dateFrom.slice(0, 7)}-01` : other.dateFrom) <= day
     && day <= (other.derived ? monthEndOf(other.dateTo) : other.dateTo));
   if (!control) return null;
-  const number = classControlNumber(controls, control, exam.classId, exam.subjectId, examDays);
+  // The exam is itself an exam of its subject on its day, Planning's or not: a test added by
+  // hand in a Contrôle of every subject must not lose that Contrôle to the class's planned exams.
+  const days = examDays && exam.subjectId ? withExamDay(examDays, exam.classId, exam.subjectId, day) : examDays;
+  const number = classControlNumber(controls, control, exam.classId, exam.subjectId, days);
   return number > 0 ? { term: control.term, number } : null;
 }
 
 /** The days each class has a planned exam of each subject: class id → subject id → days. */
 export type ExamDays = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>;
+
+/**
+ * The Contrôles an exam's class sits in its subject, in order, each numbered
+ * as Planning would number it were the exam sat in it: what its paper may
+ * print when its date is in none.
+ */
+export function examControlChoices(controls: readonly ExamControl[], exam: { classId: string | null; subjectId: string | null }, examDays?: ExamDays) {
+  if (!exam.classId) return [];
+  const classId = exam.classId;
+  const seen = new Set<string>();
+  return controls
+    .filter(control => (control.derived || control.classIds.includes(classId)) && controlTests(control, exam.subjectId))
+    .map(control => {
+      const days = examDays && exam.subjectId ? withExamDay(examDays, classId, exam.subjectId, control.dateFrom) : examDays;
+      return { term: control.term, number: classControlNumber(controls, control, classId, exam.subjectId, days) };
+    })
+    .filter(choice => choice.number > 0 && !seen.has(`${choice.term}:${choice.number}`) && seen.add(`${choice.term}:${choice.number}`))
+    .sort((a, b) => a.term - b.term || a.number - b.number);
+}
+
+function withExamDay(examDays: ExamDays, classId: string, subjectId: string, day: string): ExamDays {
+  const bySubject = new Map(examDays.get(classId) ?? []);
+  bySubject.set(subjectId, new Set([...(bySubject.get(subjectId) ?? []), day]));
+  return new Map([...examDays, [classId, bySubject]]);
+}
 
 /** The year's planned exams (those Planning wrote to the Exams page) as `ExamDays`. */
 export function examDaysOf(exams: Iterable<{ classId: string | null; subjectId: string | null; date: string | Date }>): ExamDays {

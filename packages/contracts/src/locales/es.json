@@ -8751,7 +8751,8 @@
       "printKey": "Imprimir la corrección",
       "shortcuts": "Atajos de teclado",
       "redo": "Rehacer",
-      "settings": "Más opciones"
+      "settings": "Más opciones",
+      "editing": "Edición"
     },
     "actions": {
       "save": "Guardar",

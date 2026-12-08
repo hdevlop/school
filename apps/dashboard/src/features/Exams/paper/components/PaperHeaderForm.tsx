@@ -6,7 +6,7 @@ import { ClipboardCheck, Landmark, ToggleRight } from 'lucide-react';
 import { FormInput } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { LockedField } from '../../components/LockedField';
-import { controlChoices, controlLabel, type ExamPaperControl, type ExamPaperHeader, type ExamPaperLanguage } from '@sms/contracts';
+import { controlLabel, type ExamPaperControl, type ExamPaperHeader, type ExamPaperLanguage } from '@sms/contracts';
 
 /** The paper's own header fields: the rest of its header is the exam's (name, subject, class, date, duration, total) or its settings' (the school). */
 type PaperHeaderValues = Pick<ExamPaperHeader, 'kind' | 'session' | 'direction' | 'showPoints'>;
@@ -16,12 +16,13 @@ const valuesOf = (header: ExamPaperHeader): PaperHeaderValues => Object.fromEntr
 const differs = (a: PaperHeaderValues, b: PaperHeaderValues) => FIELDS.some((key) => a[key] !== b[key]);
 
 /**
- * The Contrôles a class test may print: the one Planning places it in, else
- * the semesters' Contrôles, and the line a paper already holds if it is none
- * of them (an older paper's), so it shows as it is instead of being rewritten.
+ * The Contrôles a class test may print, in the paper's language: the one
+ * Planning places it in, else those Planning has its class sit in its subject,
+ * and the line a paper already holds if it is none of them (an older paper's),
+ * so it shows as it is instead of being rewritten.
  */
-function controlOptions(language: ExamPaperLanguage, control: ExamPaperControl | null, current: string) {
-  const labels = control ? [controlLabel(control, language)] : controlChoices(language);
+function controlOptions(language: ExamPaperLanguage, control: ExamPaperControl | null, controls: readonly ExamPaperControl[], current: string) {
+  const labels = (control ? [control] : controls).map((choice) => controlLabel(choice, language));
   const all = current.trim() && !labels.includes(current) ? [current, ...labels] : labels;
   return all.map((label) => ({ value: label, label }));
 }
@@ -34,11 +35,13 @@ function controlOptions(language: ExamPaperLanguage, control: ExamPaperControl |
  * typed goes to the paper at once while a header changed elsewhere (a
  * template) is read back.
  */
-export function usePaperHeaderFields({ header, language, control, onHeader }: {
+export function usePaperHeaderFields({ header, language, control, controls, onHeader }: {
   header: ExamPaperHeader;
   language: ExamPaperLanguage;
   /** The Contrôle Planning places the exam in: the paper prints it and its teacher cannot change it. */
   control: ExamPaperControl | null;
+  /** Planning's Contrôles of the exam's class in its subject: offered when `control` is null. */
+  controls: readonly ExamPaperControl[];
   onHeader: (patch: Partial<ExamPaperHeader>) => void;
 }): { titleAside: ReactNode; statusAside: ReactNode } {
   const { t } = useTranslation();
@@ -71,7 +74,7 @@ export function usePaperHeaderFields({ header, language, control, onHeader }: {
       {classTest ? (
         <LockedField locked={Boolean(control)}>
           <FormInput name="session" type="select" formLabel={t('examPaper.header.control')} placeholder={t('examPaper.header.controlPlaceholder')} icon={ClipboardCheck}
-            items={controlOptions(language, control, header.session)} disabled={Boolean(control)} />
+            items={controlOptions(language, control, controls, header.session)} disabled={Boolean(control)} />
         </LockedField>
       ) : (
         <FormInput name="direction" type="text" formLabel={t('examPaper.header.direction')} icon={Landmark} />

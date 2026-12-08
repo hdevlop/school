@@ -3,7 +3,7 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { boldPieces, type ExamPaper, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
 import {
-  blankAnswers, blankRoom, blankRooms, cellPieces, countBlanks, isBlankCell, formatPoints, languageDirection, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, countBlanks, isBlankCell, isBoxAnswer, formatPoints, languageDirection, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
@@ -79,6 +79,7 @@ function Prompt({ question, after, showKey = false }: { question: ExamPaperQuest
       {lines.map((line, index) => {
         const pieces = question.type === 'fill_blank' ? splitBlanks(line) : [line];
         const rooms = question.type === 'fill_blank' ? blankRooms(line) : [];
+        const boxes = question.type === 'fill_blank' ? blankMarks(line).map((mark) => mark === BOX_BLANK) : [];
         const math = isMathLine(line);
         return (
           <span key={index} className={math ? (index === 0 ? 'pl math-line lead' : 'pl math-line') : 'pl'} dir={math ? 'ltr' : undefined}>
@@ -86,8 +87,8 @@ function Prompt({ question, after, showKey = false }: { question: ExamPaperQuest
               <Fragment key={at}>
                 <MathText text={piece} />
                 {at < pieces.length - 1 && (answers[firstBlank[index] + at]?.trim()
-                  ? <span className="blank filled" dir="auto" style={roomStyle(rooms[at])}>{answers[firstBlank[index] + at].trim()}</span>
-                  : <span className="blank" style={roomStyle(rooms[at])} />)}
+                  ? <span className={boxes[at] ? 'blank box filled' : 'blank filled'} dir="auto" style={roomStyle(rooms[at])}>{answers[firstBlank[index] + at].trim()}</span>
+                  : <span className={boxes[at] ? 'blank box' : 'blank'} style={roomStyle(rooms[at])} />)}
               </Fragment>
             ))}
             {/* An empty line keeps its height. */}
@@ -119,12 +120,13 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
         const right = pairs[order[row]];
         return (
           <div key={pair.id} className="match-row">
-            <span className="match-left" dir="auto">{pair.left}</span>
+            {/* Each column aligned in the row's direction, toward its dots; <bdi> keeps a word's own direction. */}
+            <span className="match-left"><bdi>{pair.left}</bdi></span>
             <span className="match-dot" />
             <span className="match-dot" />
-            <span className="match-right" dir="auto">
-              {right.right}
-              {context.showKey && right.left.trim() && <span className="key-inline"> ← {right.left}</span>}
+            <span className="match-right">
+              <bdi>{right.right}</bdi>
+              {context.showKey && right.left.trim() && <span className="key-inline"> ← <bdi>{right.left}</bdi></span>}
             </span>
           </div>
         );
@@ -165,8 +167,8 @@ function TableCell({ text, showKey }: { text: string; showKey: boolean }) {
   return pieces.map((piece, index) => {
     if (index % 2 === 0) return piece && <MathText key={index} text={piece} />;
     return showKey && piece.trim()
-      ? <span key={index} className="blank filled" dir="auto">{piece.trim()}</span>
-      : <span key={index} className="blank" style={roomStyle(blankRoom(piece))} />;
+      ? <span key={index} className={isBoxAnswer(piece) ? 'blank box filled' : 'blank filled'} dir="auto">{piece.trim()}</span>
+      : <span key={index} className={isBoxAnswer(piece) ? 'blank box' : 'blank'} style={roomStyle(blankRoom(piece))} />;
   });
 }
 

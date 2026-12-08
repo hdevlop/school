@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  blankAnswers, blankRoom, blankRooms, cellAnswer, cellPieces, createPart, isBlankCell, spreadTableKey, tableBlanks, toAnswerCell, toTextCell, createQuestion, emptyPaper, joinPrompt, markBlanks, normalizePaper, nextQuestionPoints, paperIssues, paperTakesText,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellAnswer, isBoxAnswer, cellPieces, createPart, isBlankCell, spreadTableKey, tableBlanks, toAnswerCell, toTextCell, createQuestion, emptyPaper, joinPrompt, markBlanks, normalizePaper, nextQuestionPoints, paperIssues, paperTakesText,
   pointsLeft, promptBody, promptHead, unmarkBlanks, withBlankAnswer,
 } from '@/features/Exams/paper/config/examPaperModel';
 
@@ -59,6 +59,18 @@ describe('answers written in their blanks', () => {
     expect(blankRooms(roomy.prompt)).toEqual([14]);
     expect(markBlanks(roomy)).toBe('Le chat {saute         } sur le mur.');
     expect(markBlanks({ prompt: 'Long ________ et court ___.', expected: '' })).toBe('Long {        } et court {}.');
+  });
+
+  it('prints a small box for a punctuation mark or a sign, a long blank once widened', () => {
+    const marked = unmarkBlanks('هل ذهبت إلى المدرسة{؟} نعم{،} ذهبت{.}\n5 {>} 3 et {saute}');
+    expect(marked.prompt).toBe(`هل ذهبت إلى المدرسة${BOX_BLANK} نعم${BOX_BLANK} ذهبت${BOX_BLANK}\n5 ${BOX_BLANK} 3 et ____`);
+    expect(marked.expected).toBe('؟\n،\n.\n>\nsaute');
+    expect(blankMarks(marked.prompt)).toEqual([BOX_BLANK, BOX_BLANK, BOX_BLANK, BOX_BLANK, '____']);
+    expect(markBlanks(marked)).toBe('هل ذهبت إلى المدرسة{؟} نعم{،} ذهبت{.}\n5 {>} 3 et {saute}');
+    expect(unmarkBlanks('Fin{ ?    }').prompt).toBe('Fin______');
+    expect(isBoxAnswer('?!')).toBe(true);
+    expect(isBoxAnswer('a')).toBe(false);
+    expect(isBoxAnswer('')).toBe(false);
   });
 
   it('keeps a blank typed bare, with no answer', () => {
@@ -160,10 +172,10 @@ describe('reading text by subject', () => {
 
 describe('a new question\'s points', () => {
   it('never passes what is left to give', () => {
-    const part = createPart('', 0, [createQuestion('short_answer', { points: 6 })]);
-    expect(nextQuestionPoints(part, undefined, 14)).toBe(6);
-    expect(nextQuestionPoints(part, undefined, 2)).toBe(2);
-    expect(nextQuestionPoints(part, undefined, 0)).toBe(6);
+    expect(nextQuestionPoints(14)).toBe(1);
+    expect(nextQuestionPoints(0.5)).toBe(0.5);
+    // Nothing left: the question still gets its point, and the total shows the excess.
+    expect(nextQuestionPoints(0)).toBe(1);
   });
 
   it('reads what is left from the part\'s plan, else the paper\'s total', () => {

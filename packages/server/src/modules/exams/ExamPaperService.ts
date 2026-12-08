@@ -1,4 +1,5 @@
-import { examControlOf, examDaysOf, examPaperStatus, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type TestPart } from '@sms/contracts';
+import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type TestPart, type ExamStatus } from '@sms/contracts';
+import { getBusinessDateOnly } from '../../shared/businessDate';
 import { Err, I18n, Service } from '../../najm';
 import { env } from '../../env';
 import { ExamRepository } from './ExamRepository';
@@ -47,7 +48,11 @@ export class ExamPaperService {
     const subjectNameAr = exam.subject?.id ? await this.examRepository.getSubjectNameAr(exam.subject.id) : null;
     // A Planning test's Contrôle is Planning's: its paper prints it, whatever the body says.
     const { stored, plans, planned } = await this.examRepository.getControlInputs();
-    const control = examControlOf(yearExamControls(stored, plans), { classId: exam.class?.id ?? null, subjectId: exam.subject?.id ?? null, date: String(exam.date) }, examDaysOf(planned));
+    const yearControls = yearExamControls(stored, plans);
+    const placed = { classId: exam.class?.id ?? null, subjectId: exam.subject?.id ?? null, date: String(exam.date) };
+    const days = examDaysOf(planned);
+    const control = examControlOf(yearControls, placed, days);
+    const controls = examControlChoices(yearControls, placed, days);
     // What the paper prints of the exam is the exam's, whatever the body says.
     const facts: ExamPaperFacts = {
       title: exam.title,
@@ -59,14 +64,16 @@ export class ExamPaperService {
       control,
       planned: Boolean(exam.planningEntryId),
     };
-    return { exam, targets, source, subjectNameAr, facts };
+    return { exam, targets, source, subjectNameAr, facts, controls };
   }
 
   async get(id: string): Promise<ExamPaperState> {
-    const { exam, targets, source, subjectNameAr, facts } = await this.context(id);
+    const { exam, targets, source, subjectNameAr, facts, controls } = await this.context(id);
     const sectionIds = [...new Set(targets.flatMap((row) => row.sectionIds?.length ? row.sectionIds : row.section?.id ? [row.section.id] : []))];
     const names = new Map((await this.examRepository.getSectionNames(sectionIds)).map((row) => [row.id, row.name]));
     const scaled = (paper: ExamPaper | null) => (paper ? withExamFacts(paper, facts) : null);
+    const today = getBusinessDateOnly();
+    const held = examStatusOn(exam.status as ExamStatus, exam.date, today) === 'completed';
 
     return {
       exam: {
@@ -78,6 +85,7 @@ export class ExamPaperService {
         type: exam.type,
         planned: Boolean(exam.planningEntryId),
         control: facts.control,
+        controls,
         subject: exam.subject?.id ? { id: exam.subject.id, name: exam.subject.name, nameAr: subjectNameAr } : null,
         class: exam.class?.id ? { id: exam.class.id, name: exam.class.name } : null,
         teacher: exam.teacher?.id ? { id: exam.teacher.id, name: exam.teacher.name } : null,
@@ -90,13 +98,14 @@ export class ExamPaperService {
         : targets.map((row) => ({ id: row.id, section: null })),
       // As the exam is now: a subject, date or total changed on the exam since shows here.
       draft: scaled(source?.paper ?? source?.publishedPaper ?? null),
-      published: scaled(source?.publishedPaper ?? null),
-      status: examPaperStatus({
+      // A held exam's paper counts as published: staff print the draft it was written as.
+      published: scaled(source?.publishedPaper ?? (held ? source?.paper ?? null : null)),
+      status: examPaperStatusOn(examPaperStatus({
         hasDraft: Boolean(source?.paper),
         hasPublished: Boolean(source?.publishedPaper),
         updatedAt: source?.paperUpdatedAt ?? null,
         publishedAt: source?.paperPublishedAt ?? null,
-      }),
+      }), exam.status as ExamStatus, exam.date, today),
       updatedAt: source?.paperUpdatedAt ?? null,
       publishedAt: source?.paperPublishedAt ?? null,
       spellcheck: Boolean(env.spellcheck.url),

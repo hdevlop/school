@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Check, Clock, Eye, LayoutTemplate, Menu, PenLine, Save, Scale, Send, SpellCheck2,
+  AlertTriangle, Check, Clock, Eye, LayoutTemplate, Menu, PenLine, Scale, Send,
 } from 'lucide-react';
 import { cn, NBadge, NButton, SimpleTooltip, useNSidebar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperStatus } from '@sms/contracts';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import type { SaveStatus } from '../hooks/useExamPaperEditor';
+import { EXAM_PAPER_STATUS_COLORS } from '../../examBadgeColors';
 
 export type BuilderView = 'edit' | 'preview';
 
@@ -20,16 +21,11 @@ type Props = {
   onView: (view: BuilderView) => void;
   canEdit: boolean;
   canPublish: boolean;
-  /** The server checks spelling and grammar (LanguageTool is set up). */
-  canSpellcheck: boolean;
   /** Opens the templates a paper starts from. */
   onTemplates: () => void;
-  onSpellcheck: () => void;
-  onSave: () => void;
   onPublish: () => void;
 };
 
-const STATUS_COLOR = { none: 'neutral', draft: 'neutral', published: 'success', modified: 'neutral' } as const;
 
 /** "Saving…", "Saved just now", "Saved at 21:32", re-read every 20 seconds. */
 function SaveState({ status, at, retry }: Props['save']) {
@@ -120,7 +116,7 @@ export function BuilderHeader(props: Props) {
         {/* The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
         <SimpleTooltip content={t('examPaper.status.hint')}>
           <span className="inline-flex">
-            <NBadge color={STATUS_COLOR[props.status]} look="soft"
+            <NBadge color={EXAM_PAPER_STATUS_COLORS[props.status]} look="soft"
               label={t('examPaper.status.badge', { status: props.status === 'published' ? `${statusLabel} ✓` : statusLabel })} />
           </span>
         </SimpleTooltip>
@@ -146,21 +142,6 @@ export function BuilderHeader(props: Props) {
           </SimpleTooltip>
         )}
 
-        {props.canEdit && props.canSpellcheck && (
-          <SimpleTooltip content={t('examPaper.spelling.open')}>
-            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onSpellcheck} aria-label={t('examPaper.spelling.open')}>
-              <SpellCheck2 className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.spelling.open')}</span>
-            </NButton>
-          </SimpleTooltip>
-        )}
-
-        {props.canEdit && (
-          <SimpleTooltip content={t('examPaper.actions.save')}>
-            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onSave} aria-label={t('examPaper.actions.save')}>
-              <Save className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.actions.save')}</span>
-            </NButton>
-          </SimpleTooltip>
-        )}
         {props.canPublish && (
           <SimpleTooltip content={t('examPaper.actions.publish')}>
             <NButton type="button" size="sm" autoLoading={false} onClick={props.onPublish} aria-label={t('examPaper.actions.publish')}>

@@ -2,11 +2,10 @@
 
 import { ArrowDownUp, ArrowRight, Check, ListPlus, X } from 'lucide-react';
 import { cn, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, NajmScroll } from 'najm-kit';
-import { useTranslation } from 'najm-i18n/react';
 import type { ExamQuestionType } from '@sms/contracts';
-import { schoolI18n, type SchoolTranslationKey } from '@sms/contracts/locales';
+import { usePartTranslation } from './partLanguage';
 
-type Text = (key: SchoolTranslationKey) => string;
+type Text = ReturnType<typeof usePartTranslation>['t'];
 
 /** A line of text in a sketch: a grey bar, so the sketch reads in every language. */
 function Bar({ width, className }: { width: string; className?: string }) {
@@ -160,36 +159,35 @@ function TypeCard({ type, text, onClick }: { type: ExamQuestionType; text: Text;
  * Adding a question: each type as a card showing how it looks on the paper,
  * so a teacher picks by sight rather than by name. A mathematics paper lists
  * every type together; another lists operations, figures and charts last.
- * The cards speak the part's language: an Arabic part's types read in Arabic,
- * whatever the interface's.
+ * The dialog speaks the part's language, and runs in its direction, as the
+ * rest of the part does: an Arabic part's picker reads right to left, its
+ * first card at the top right.
  */
-export function QuestionTypesDialog({ open, partName, language, types, otherTypes, onClose, onType }: {
+export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onType }: {
   open: boolean;
   /** The part the question goes into, as the teacher named it. */
   partName: string;
-  /** The part's language, when it is not the interface's: the cards are written in it. */
-  language: 'ar' | 'fr' | null;
   types: readonly ExamQuestionType[];
   otherTypes: readonly ExamQuestionType[];
   onClose: () => void;
   onType: (type: ExamQuestionType) => void;
 }) {
-  const { t } = useTranslation();
-  const text: Text = language ? (key) => schoolI18n.translate(language, key) : (key) => t(key);
+  // The dialog is a portal: it takes the part's direction from here, not from the page.
+  const { t: text, words } = usePartTranslation();
   const choose = (type: ExamQuestionType) => { onClose(); onType(type); };
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-3 overflow-hidden">
+      <DialogContent {...words} className="flex max-h-[90vh] max-w-3xl flex-col gap-3 overflow-hidden">
         <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-8 text-start">
           <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ListPlus className="size-5" /></span>
-          <DialogTitle>{t('examPaper.part.addQuestion')}</DialogTitle>
+          <DialogTitle>{text('examPaper.part.addQuestion')}</DialogTitle>
           {/* The part's name keeps its own direction inside the sentence: an Arabic title in a French interface. */}
           <DialogDescription className="ms-auto truncate font-medium text-foreground">
-            {t('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}
+            {text('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}
           </DialogDescription>
         </DialogHeader>
         <NajmScroll axis="y" autoHide="scroll" className="-mx-1 min-h-0 flex-1">
-          <div className="grid gap-3 px-1 pb-1" dir={language ? schoolI18n.direction(language) : undefined} lang={language ?? undefined}>
+          <div className="grid gap-3 px-1 pb-1">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {types.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
             </div>

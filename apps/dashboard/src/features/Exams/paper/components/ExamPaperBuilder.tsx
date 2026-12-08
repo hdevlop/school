@@ -4,12 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { flushSync } from 'react-dom';
 import { cn, NErrorState, NForbiddenState, NLoadingState, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { examPaperFacts, withExamFacts, type ExamPaper, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
+import { examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
-import { planningTextLanguage } from '../../planning/examPlanningModel';
 import {
   addPart, addQuestion, addQuestions, createPart, createQuestion, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
   nextQuestionPoints, pointsLeft, scalePaperPoints, spreadPartPoints,
@@ -36,10 +35,7 @@ import { EditorPanel } from './EditorPanel';
 import { PreviewPanel } from './PreviewPanel';
 
 /** A subject read as Arabic: its name in Arabic letters, or named "Arabe". */
-function subjectLanguage(subject: ExamPaperState['exam']['subject']): ExamPaperLanguage {
-  if (!subject) return 'fr';
-  return /arab|عرب/iu.test(subject.name) || planningTextLanguage(subject.name) === 'ar' ? 'ar' : 'fr';
-}
+const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperLanguage => subjectPaperLanguage(subject?.name);
 
 /** The paper a first opening starts from; the exam's own facts (subject, level, session, duration, total) are laid over it. */
 /** What the exam's creation chose for its first paper: whether it prints points. */
@@ -158,7 +154,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
   }, [written, facts, branding.name, branding.nameAr]);
   useExamTypeFollowsPaper(paper.header.kind, state.exam.type, targetIds, can('update:exams'), onExamChanged);
   const onHeader = useCallback((patch: Partial<ExamPaperHeader>) => change((current) => ({ ...current, header: { ...current.header, ...patch } })), [change]);
-  const { titleAside, statusAside } = usePaperHeaderFields({ header: paper.header, language: paper.language, control: state.exam.control, onHeader });
+  const { titleAside, statusAside } = usePaperHeaderFields({ header: paper.header, language: paper.language, control: state.exam.control, controls: state.exam.controls, onHeader });
   // Without the right to change the exam, the paper's own fields stand alone.
   const examForm = can('update:exams')
     ? <ExamFormSection examId={examId} targetIds={targetIds} titleAside={titleAside} statusAside={statusAside} onChanged={onExamChanged} />
@@ -223,16 +219,9 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     notify(t(`examPaper.toast.template.${template}`), replacing ? undo : undefined);
   }, [change, editor, notify, t, undo]);
 
-  // The points last typed in each part: the part's next question starts from them.
-  const lastPoints = useRef(new Map<string, number>());
-
   const actions = useMemo(() => ({
     openQuestion: (questionId: string | null) => openQuestion(questionId),
     changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2]) => {
-      if (typeof update === 'object' && update.points !== undefined) {
-        const place = findQuestion(editor.latest(), questionId);
-        if (place) lastPoints.current.set(place.part.id, update.points);
-      }
       change((current) => updateQuestion(current, questionId, update));
     },
     duplicateQuestion: (questionId: string) => {
@@ -242,9 +231,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     },
     deleteQuestion,
     addQuestion: (partId: string, type: ExamQuestionType) => {
-      const current = editor.latest();
-      const part = current.parts.find((item) => item.id === partId);
-      addQuestionOf(partId, type, undefined, nextQuestionPoints(part, lastPoints.current.get(partId), pointsLeft(withExamFacts(current, facts), partId)));
+      addQuestionOf(partId, type, undefined, nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), facts), partId)));
     },
     // Overwrites points typed by hand, so it can be undone from its toast as from Ctrl+Z.
     spreadPart: (partId: string) => {
@@ -378,8 +365,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
 
   // ---- keyboard -----------------------------------------------------------
 
-  const keys = useRef({ save, print, undo, redo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck });
-  useEffect(() => { keys.current = { save, print, undo, redo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck }; });
+  const keys = useRef({ save, print, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck });
+  useEffect(() => { keys.current = { save, print, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck }; });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const k = keys.current;
@@ -392,7 +379,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
       if (mod && event.key === 'Enter' && k.openQuestionId) {
         event.preventDefault();
         const place = findQuestion(editor.latest(), k.openQuestionId);
-        if (place) k.addQuestionOf(place.part.id, place.question.type, place.question.id, place.question.points);
+        if (place) k.addQuestionOf(place.part.id, place.question.type, place.question.id, nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), k.facts), place.part.id)));
         return;
       }
       if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && k.openQuestionId) {
@@ -433,7 +420,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
       onSelectQuestion={selectFromPaper} onPrint={() => void print()} paperRef={paperRef} logo={logo} ministry={ministry} visible={!canEdit || wide || view === 'preview'}
       onPrintKey={printKey} onShortcuts={() => setDialog('shortcuts')}
       edit={canEdit ? {
-        canUndo: editor.canUndo, canRedo: editor.canRedo, onPaste: () => setDialog('paste'),
+        canUndo: editor.canUndo, canRedo: editor.canRedo, onPaste: () => setDialog('paste'), onSave: () => void save(),
+        onSpellcheck: canSpellcheck ? () => setDialog('spelling') : undefined,
         onUndo: () => { if (undo()) notify(t('examPaper.toast.undone')); },
         onRedo: () => { if (redo()) notify(t('examPaper.toast.redone')); },
       } : undefined} />
@@ -448,10 +436,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
         onView={setView}
         canEdit={canEdit}
         canPublish={canPublish}
-        canSpellcheck={canSpellcheck}
-        onSpellcheck={() => setDialog('spelling')}
         onTemplates={() => setDialog('templates')}
-        onSave={() => void save()}
         onPublish={() => setDialog('publish')}
       />
 

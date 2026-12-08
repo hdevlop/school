@@ -10,7 +10,7 @@ import {
   Calendar, Clock, Award, Activity, Hash, ClipboardCheck,
 } from 'lucide-react'
 import { z } from 'zod'
-import { classControlNumber, controlLabel, controlTests, examStatusOn, subjectsForLevel, type ExamControl } from '@sms/contracts'
+import { classControlNumber, controlLabel, controlTests, examStatusOn, subjectPaperLanguage, subjectsForLevel, type ExamControl } from '@sms/contracts'
 import { usePlanningSubjects } from '../planning/PlanningSubjects'
 import { useExamControls } from '../planning/useExamControls'
 import { useDialog } from '@/shared/useDialog'
@@ -140,11 +140,14 @@ const AutoSave = ({ onSave, schema }: { onSave: (data: any) => Promise<void>; sc
  * Choosing one gives the exam that Contrôle's first day: its paper then
  * prints that Contrôle, as it does a Planning exam's.
  */
-const ControlField = ({ controls }: { controls: readonly ExamControl[] }) => {
+const ControlField = ({ controls, subjects }: { controls: readonly ExamControl[]; subjects: ReadonlyArray<{ id: string; name: string }> }) => {
   const { t } = useTranslation();
   const { displayDateOnly } = useSchoolFormat();
   const { setValue, getValues, getFieldState } = useFormContext();
-  const [classId, subjectId, controlId] = useWatch({ name: ['classId', 'subjectId', 'controlId'] }) as [string, string, string];
+  const [classId, subjectId, controlId, title] = useWatch({ name: ['classId', 'subjectId', 'controlId', 'title'] }) as [string, string, string, string];
+  // Written as the paper will print it: in Arabic for an Arabic subject or part (« الإملاء »).
+  const subjectName = subjects.find((subject) => subject.id === subjectId)?.name;
+  const language = subjectPaperLanguage(subjectName) === 'ar' || subjectPaperLanguage(title) === 'ar' ? 'ar' : 'fr';
   // Before the class is chosen, every Contrôle of the year, numbered in its semester; then the class's own, numbered for it.
   const items = useMemo(() => controls
     .filter((control) => !classId || ((control.derived || control.classIds.includes(classId)) && controlTests(control, subjectId || null)))
@@ -155,7 +158,7 @@ const ControlField = ({ controls }: { controls: readonly ExamControl[] }) => {
         : controls.filter((other) => other.term === control.term).findIndex((other) => other.id === control.id) + 1,
     }))
     .filter(({ number }) => number > 0)
-    .map(({ control, number }) => ({ value: control.id, label: controlLabel({ term: control.term, number }, 'fr'), from: control.dateFrom })), [controls, classId, subjectId]);
+    .map(({ control, number }) => ({ value: control.id, label: controlLabel({ term: control.term, number }, language), from: control.dateFrom })), [controls, classId, subjectId, language]);
   // What the Contrôle fills in is said, not done silently: its day, and the status that day gives (DatedStatus).
   const told = useRef('');
   useEffect(() => {
@@ -433,7 +436,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
                 disabled={locked}
               />}</LockedField>}
 
-              {byControl ? <ControlField controls={controls} /> : titleAside}
+              {byControl ? <ControlField controls={controls} subjects={subjects ?? []} /> : titleAside}
               {!embedded && <FormInput
                 name='type'
                 type='select'

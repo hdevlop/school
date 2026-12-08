@@ -8,8 +8,8 @@ import type { ExamPaper } from '@sms/contracts';
 import type { PaperIssue } from '../config/examPaperModel';
 import { docxText } from '../config/docxText';
 import { parsePastedPaper, type PastedPaper } from '../config/pasteQuestions';
-import { typedDirection, wordCount } from '../config/examPaperModel';
-import { Field, SelectField } from './paperFields';
+import { wordCount } from '../config/examPaperModel';
+import { Field, fieldDirection, SelectField } from './paperFields';
 
 function DialogIcon({ tone, children }: { tone: 'primary' | 'warning' | 'success'; children: React.ReactNode }) {
   const tones = { primary: 'bg-primary/10 text-primary', warning: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300', success: 'bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-300' };
@@ -135,7 +135,7 @@ export function PasteDialog({ open, onClose, paper, defaultPartId, onImport }: P
         <ul className="grid list-disc gap-0.5 ps-5 text-xs text-muted-foreground">
           {(['number', 'points', 'choices', 'trueFalse', 'matching', 'table', 'blank', 'text', 'continue'] as const).map((rule) => <li key={rule}>{t(`examPaper.paste.rules.${rule}`)}</li>)}
         </ul>
-        <Textarea dir={typedDirection(text)} value={text} onChange={(event) => setText(event.target.value)} rows={12} autoFocus
+        <Textarea dir={fieldDirection(text)} value={text} onChange={(event) => setText(event.target.value)} rows={12} autoFocus
           placeholder={t('examPaper.paste.placeholder')}
           aria-label={t('examPaper.paste.title')}
           className="min-h-56 w-full resize-y bg-background p-3 font-mono text-sm" />

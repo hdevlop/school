@@ -233,9 +233,18 @@ export const wordCount = (text: string) => text.trim().split(/\s+/u).filter(Bool
 /** The length a French reading text is advised to have. */
 export const ADVISED_WORDS = { min: 100, max: 120 } as const;
 
-/** Where a pupil writes a missing word: three underscores or more, or four dots or more. */
-const BLANK = /_{3,}|\.{4,}|…{2,}/u;
-const BLANKS = /_{3,}|\.{4,}|…{2,}/gu;
+/**
+ * Where a pupil writes a missing word: three underscores or more, or four dots
+ * or more; or a small box, □, for a missing punctuation mark or sign.
+ */
+const BLANK = /_{3,}|\.{4,}|…{2,}|□/u;
+const BLANKS = /_{3,}|\.{4,}|…{2,}|□/gu;
+/** A blank the paper prints as a small box: one punctuation mark or sign to write, « ؟ », « ! », « > ». */
+export const BOX_BLANK = '□';
+/** Whether a blank's answer is written in a box: one or two punctuation marks or signs, typed with no space around them. */
+export const isBoxAnswer = (inner: string) => inner === inner.trim() && /^[\p{P}\p{S}]{1,2}$/u.test(inner);
+/** A text's blanks as typed, in their order: ____, ...., □. */
+export const blankMarks = (text: string) => text.match(BLANKS) ?? [];
 export const hasBlank = (text: string) => BLANK.test(text);
 /** The text around each blank: n blanks give n + 1 pieces. */
 export const splitBlanks = (text: string) => text.split(BLANKS);
@@ -270,7 +279,7 @@ export function blankAnswers(question: Pick<ExamPaperQuestion, 'prompt' | 'expec
 }
 
 /** A blank as the builder writes it, its answer between braces: {mot}, or {} for none yet; or a blank typed bare. */
-const MARKED_BLANKS = /\{([^{}\n]*)\}|_{3,}|\.{4,}|…{2,}/gu;
+const MARKED_BLANKS = /\{([^{}\n]*)\}|_{3,}|\.{4,}|…{2,}|□/gu;
 /** What the builder types for a blank with no answer yet. */
 export const EMPTY_MARK = '{}';
 
@@ -292,14 +301,16 @@ export function markBlanks(question: Pick<ExamPaperQuestion, 'prompt' | 'expecte
 /**
  * The prompt and key back from the builder's text: each {answer} becomes a
  * blank on the paper (see blankRoom: as long as a plain one unless widened
- * with spaces) and a line of the key. A blank typed bare (___, ....) stays as typed, with no
+ * with spaces; a small box for a punctuation mark, see isBoxAnswer) and a
+ * line of the key. A blank typed bare (___, ...., □) stays as typed, with no
  * answer.
  */
 export function unmarkBlanks(text: string): Pick<ExamPaperQuestion, 'prompt' | 'expected'> {
   const answers: string[] = [];
   const prompt = text.replace(MARKED_BLANKS, (blank: string, answer: string | undefined) => {
     answers.push(answer?.trim() ?? '');
-    return answer === undefined ? blank : '_'.repeat(blankRoom(answer));
+    if (answer === undefined) return blank;
+    return isBoxAnswer(answer) ? BOX_BLANK : '_'.repeat(blankRoom(answer));
   });
   return { prompt, expected: answers.some(Boolean) ? answers.join('\n') : '' };
 }
@@ -582,14 +593,12 @@ export function spreadPartPoints(paper: ExamPaper, partId: string): ExamPaper | 
 }
 
 /**
- * A new question's points: the last value the teacher set in the part, else
- * its last question's, else 1; but never more than the points still to give
+ * A new question's points: 1, whatever the questions before it carry (a copy
+ * of one is « Dupliquer »); but never more than the points still to give
  * (`left`), so adding a question does not pass the total.
  */
-export function nextQuestionPoints(part: ExamPaperPart | undefined, lastSet?: number, left?: number): number {
-  const last = part?.questions[part.questions.length - 1];
-  const usual = lastSet !== undefined && lastSet > 0 ? lastSet : last && last.points > 0 ? last.points : 1;
-  return left !== undefined && left > 0 ? Math.min(usual, left) : usual;
+export function nextQuestionPoints(left?: number): number {
+  return left !== undefined && left > 0 ? Math.min(1, left) : 1;
 }
 
 /**

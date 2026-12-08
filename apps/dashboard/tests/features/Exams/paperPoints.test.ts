@@ -50,13 +50,9 @@ describe('spreadPartPoints', () => {
 });
 
 describe('nextQuestionPoints', () => {
-  const part = createPart('', 0, [createQuestion('mcq', { points: 1 }), createQuestion('mcq', { points: 1.5 })]);
-
-  it('takes the points last typed in the part, then its last question\'s, then 1', () => {
-    expect(nextQuestionPoints(part, 2)).toBe(2);
-    expect(nextQuestionPoints(part)).toBe(1.5);
-    expect(nextQuestionPoints(createPart())).toBe(1);
-    expect(nextQuestionPoints(undefined)).toBe(1);
+  it('starts at 1, whatever the questions before it carry', () => {
+    expect(nextQuestionPoints()).toBe(1);
+    expect(nextQuestionPoints(14)).toBe(1);
   });
 });
 

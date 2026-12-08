@@ -3,7 +3,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Bold } from 'lucide-react';
 import { cn } from 'najm-kit';
-import { useTranslation } from 'najm-i18n/react';
+import { usePartTranslation } from './partLanguage';
 import { boldPieces, type ExamPaperBold } from '@sms/contracts';
 import { isBoldAt, toggleBold } from '../config/paperBold';
 import { AreaField } from './paperFields';
@@ -34,7 +34,7 @@ type Props = {
  * in, toggles with the button or Ctrl/Cmd+B.
  */
 export function BoldTextArea({ id, value, bold, onValue, onBold, className }: Props) {
-  const { t } = useTranslation();
+  const { t } = usePartTranslation();
   const area = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(false);

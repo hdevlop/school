@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ClipboardPaste, FileCheck2, Keyboard, Minus, Plus, Printer, Redo2, Settings, Undo2 } from 'lucide-react';
+import { ClipboardPaste, FileCheck2, Keyboard, Minus, Plus, Printer, Redo2, Save, Settings, SpellCheck2, Undo2 } from 'lucide-react';
 import {
   Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton, SimpleTooltip,
 } from 'najm-kit';
@@ -29,8 +29,14 @@ type Props = {
   visible: boolean;
   onPrintKey: () => void;
   onShortcuts: () => void;
-  /** What only a writer may do from the bar: undo, redo, paste from Word. Absent when reading only. */
-  edit?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onPaste: () => void };
+  /**
+   * What only a writer may do from the bar: undo, redo, save, check the spelling (when
+   * the server can) and paste from Word. Absent when reading only.
+   */
+  edit?: {
+    canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onSave: () => void; onPaste: () => void;
+    onSpellcheck?: () => void;
+  };
 };
 
 /** A white icon button on the bar's primary colour. */
@@ -73,12 +79,20 @@ export function PreviewPanel({
         <h2 className="text-xs font-semibold uppercase tracking-wide">{t('examPaper.preview.title')}</h2>
         <span className="me-auto rounded-full bg-primary-foreground/15 px-2 py-0.5 text-[11px] font-medium tabular-nums">{t('examPaper.preview.pages', { count: pageCount })}</span>
         {edit && (
-          <div className="flex items-center gap-0.5 border-e border-primary-foreground/25 pe-2" role="group" aria-label={t('examPaper.menu.undo')}>
+          <div className="flex items-center gap-0.5 border-e border-primary-foreground/25 pe-2" role="group" aria-label={t('examPaper.menu.editing')}>
             <BarButton label={t('examPaper.menu.undo')} shortcut="Ctrl Z" disabled={!edit.canUndo} onClick={edit.onUndo}>
               <Undo2 className="size-3.5 rtl:-scale-x-100" aria-hidden />
             </BarButton>
             <BarButton label={t('examPaper.menu.redo')} shortcut="Ctrl Y" disabled={!edit.canRedo} onClick={edit.onRedo}>
               <Redo2 className="size-3.5 rtl:-scale-x-100" aria-hidden />
+            </BarButton>
+            {edit.onSpellcheck && (
+              <BarButton label={t('examPaper.spelling.open')} shortcut="F7" onClick={edit.onSpellcheck}>
+                <SpellCheck2 className="size-3.5" aria-hidden />
+              </BarButton>
+            )}
+            <BarButton label={t('examPaper.actions.save')} shortcut="Ctrl S" onClick={edit.onSave}>
+              <Save className="size-3.5" aria-hidden />
             </BarButton>
           </div>
         )}

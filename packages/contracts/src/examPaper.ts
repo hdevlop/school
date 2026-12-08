@@ -239,18 +239,20 @@ export interface ExamPaperControl {
   number: number;
 }
 
-/** The most Contrôles a semester offers to choose from when Planning places none. */
-export const EXAM_PAPER_CONTROLS_PER_TERM = 4;
+/**
+ * The language a subject's papers are written in: Arabic for a subject (or a
+ * part of one, as « الإملاء ») named in Arabic letters, or named « Arabe ».
+ */
+export function subjectPaperLanguage(name: string | null | undefined): ExamPaperLanguage {
+  if (!name?.trim()) return 'fr';
+  const letter = name.match(/\p{L}/u)?.[0];
+  return /arab|عرب/iu.test(name) || (letter !== undefined && /\p{Script=Arabic}/u.test(letter)) ? 'ar' : 'fr';
+}
 
 /** "المراقبة المستمرة 1 للأسدس الأول" or "Contrôle continu 1 – Semestre 1": a class test's line. */
 export function controlLabel(control: ExamPaperControl, language: ExamPaperLanguage) {
   if (language === 'ar') return `المراقبة المستمرة ${control.number} للأسدس ${ORDINALS.arLevel[control.term - 1]}`;
   return `Contrôle continu ${control.number} – Semestre ${control.term}`;
-}
-
-/** Every Contrôle a class test may print when Planning places it in none, in order. */
-export function controlChoices(language: ExamPaperLanguage, perTerm = EXAM_PAPER_CONTROLS_PER_TERM) {
-  return ([1, 2] as const).flatMap((term) => Array.from({ length: perTerm }, (_, index) => controlLabel({ term, number: index + 1 }, language)));
 }
 
 /**
@@ -343,6 +345,8 @@ export interface ExamPaperState {
     planned: boolean;
     /** The Contrôle Planning places it in, if any: a class test prints it and its teacher cannot change it. */
     control: ExamPaperControl | null;
+    /** Planning's Contrôles its class sits in its subject, numbered for that class: what its teacher may choose when `control` is null. */
+    controls: ExamPaperControl[];
     subject: { id: string; name: string; nameAr: string | null } | null;
     class: { id: string; name: string } | null;
     teacher: { id: string; name: string } | null;

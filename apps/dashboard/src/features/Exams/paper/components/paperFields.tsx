@@ -2,6 +2,7 @@
 
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from 'najm-kit';
+import { usePartTranslation } from './partLanguage';
 import { typedDirection } from '../config/examPaperModel';
 
 /**
@@ -10,6 +11,16 @@ import { typedDirection } from '../config/examPaperModel';
  * text box takes one direction for its whole text (`typedDirection`), so a new
  * line under Arabic starts on the right.
  */
+
+/**
+ * The direction a field takes from its text. Until letters decide, none: the
+ * field keeps its part's, so an empty Arabic field shows its hint right to
+ * left, colon included, and does not flip at the first letter typed.
+ */
+export function fieldDirection(text: string): 'rtl' | 'ltr' | undefined {
+  const typed = typedDirection(text);
+  return typed === 'auto' ? undefined : typed;
+}
 
 export function Field({ label, hint, className, children }: { label: ReactNode; hint?: ReactNode; className?: string; children: (id: string) => ReactNode }) {
   const id = useId();
@@ -23,11 +34,11 @@ export function Field({ label, hint, className, children }: { label: ReactNode; 
 }
 
 export function TextField(props: ComponentProps<typeof Input>) {
-  return <Input dir="auto" {...props} className={cn('h-9 min-w-0', props.className)} />;
+  return <Input {...props} dir={props.dir ?? fieldDirection(String(props.value ?? ''))} className={cn('h-9 min-w-0', props.className)} />;
 }
 
 export function AreaField(props: ComponentProps<typeof Textarea>) {
-  return <Textarea {...props} dir={props.dir ?? typedDirection(String(props.value ?? ''))} className={cn('min-h-16 min-w-0 resize-y', props.className)} />;
+  return <Textarea {...props} dir={props.dir ?? fieldDirection(String(props.value ?? ''))} className={cn('min-h-16 min-w-0 resize-y', props.className)} />;
 }
 
 /**
@@ -76,14 +87,19 @@ export function NumberField({ value, onValue, step = 1, min = 0, max, blankZero 
   );
 }
 
-/** A choice among a few: najm-kit's select, its trigger labelled by the field (`id`). */
+/**
+ * A choice among a few: najm-kit's select, its trigger labelled by the field
+ * (`id`). Its list opens in a portal, outside the part: it is given the part's
+ * direction, so an Arabic part's list reads right to left too.
+ */
 export function SelectField<T extends string>({ id, value, options, onValue, className, disabled, ...props }: Omit<ComponentProps<typeof SelectTrigger>, 'value' | 'onChange'> & {
   value: T;
   options: ReadonlyArray<{ value: T; label: string }>;
   onValue: (value: T) => void;
 }) {
+  const { words } = usePartTranslation();
   return (
-    <Select value={value} onValueChange={(next) => onValue(next as T)} disabled={disabled}>
+    <Select value={value} onValueChange={(next) => onValue(next as T)} disabled={disabled} dir={words.dir}>
       <SelectTrigger {...props} id={id} className={cn('h-9 w-full min-w-0 bg-background', className)}>
         <SelectValue />
       </SelectTrigger>

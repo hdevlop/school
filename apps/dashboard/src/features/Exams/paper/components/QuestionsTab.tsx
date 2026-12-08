@@ -23,9 +23,10 @@ import { EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperPart, type Exa
 import {
   findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, type QuestionIssue,
 } from '../config/examPaperModel';
-import { NumberField } from './paperFields';
+import { fieldDirection, NumberField } from './paperFields';
 import { QuestionRow, type QuestionChange } from './QuestionRow';
 import { QuestionTypesDialog } from './QuestionTypesDialog';
+import { PartLanguage, usePartTranslation, type PartLanguageCode } from './partLanguage';
 
 const PART = 'part:';
 const partKey = (id: string) => `${PART}${id}`;
@@ -82,9 +83,8 @@ function SortableQuestion(props: Omit<React.ComponentProps<typeof QuestionRow>, 
   );
 }
 
-function PartCard({ part, paperLanguage, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, actions }: {
+type PartCardProps = {
   part: ExamPaperPart;
-  paperLanguage: ExamPaper['language'];
   /** A mathematics paper offers every type; another keeps operations, figures and charts under "more". */
   mathPaper: boolean;
   index: number;
@@ -95,8 +95,23 @@ function PartCard({ part, paperLanguage, index, numbers, issues, openQuestionId,
   folded: boolean;
   dropTarget: boolean;
   actions: QuestionsTabActions;
-}) {
-  const { t } = useTranslation();
+};
+
+/** The language a part's editor speaks: its own when it is not the interface's (an Arabic part in a French interface). */
+function usePartLanguage(part: ExamPaperPart | undefined, paperLanguage: ExamPaper['language']): PartLanguageCode {
+  const { language } = useTranslation();
+  if (!part) return null;
+  const own = partLanguage(part, paperLanguage);
+  return own === language ? null : own;
+}
+
+/** A part in its own language: everything inside it, its questions' form and type picker included. */
+function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: ExamPaper['language'] }) {
+  return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} /></PartLanguage>;
+}
+
+function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, actions }: PartCardProps) {
+  const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partPoints(part);
   const planned = roundHalf(part.planned);
@@ -107,7 +122,7 @@ function PartCard({ part, paperLanguage, index, numbers, issues, openQuestionId,
   const [choosing, setChoosing] = useState(false);
 
   return (
-    <section ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
+    <section {...words} ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
       className={cn(
         'min-w-0 overflow-hidden rounded-xl border bg-card',
         sortable.isDragging && 'border-2 border-dashed border-primary/70 opacity-60',
@@ -130,7 +145,7 @@ function PartCard({ part, paperLanguage, index, numbers, issues, openQuestionId,
           </button>
         </SimpleTooltip>
         {/* Reads as the part's heading until hovered or focused. */}
-        <Input dir="auto" value={part.title} onChange={(event) => actions.changePart(part.id, { title: event.target.value })}
+        <Input dir={fieldDirection(part.title)} value={part.title} onChange={(event) => actions.changePart(part.id, { title: event.target.value })}
           placeholder={t('examPaper.part.titlePlaceholder')} aria-label={t('examPaper.part.title')}
           className="h-8 min-w-32 flex-1 border-transparent bg-transparent px-1.5 text-sm font-semibold shadow-none placeholder:font-normal hover:border-input focus-visible:bg-background dark:bg-transparent" />
         {difference !== 0 ? (
@@ -197,8 +212,6 @@ function PartCard({ part, paperLanguage, index, numbers, issues, openQuestionId,
           </button>
           {choosing && (
             <QuestionTypesDialog open partName={part.title.trim() || t('examPaper.part.untitled', { number: index + 1 })}
-              // An Arabic part's types read in Arabic, as its questions will.
-              language={partLanguage(part, paperLanguage) === 'ar' ? 'ar' : null}
               types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} />
           )}
         </div>
@@ -264,6 +277,8 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
 
   const active = drag?.kind === 'question' ? findQuestion(shown, drag.id) : null;
   const activePart = drag?.kind === 'part' ? shown.parts.find((part) => part.id === drag.id) : null;
+  // The question dragged reads as it did in its part.
+  const activeLanguage = usePartLanguage(active?.part, paper.language);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -290,8 +305,10 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
         </SortableContext>
         <DragOverlay dropAnimation={null}>
           {active && (
-            <QuestionRow question={active.question} number={numbers.get(active.question.id) ?? 0} open={false} overlay
-              issues={issues.get(active.question.id) ?? []} onToggle={() => {}} onChange={() => {}} onDuplicate={() => {}} onDelete={() => {}} />
+            <PartLanguage language={activeLanguage}>
+              <QuestionRow question={active.question} number={numbers.get(active.question.id) ?? 0} open={false} overlay
+                issues={issues.get(active.question.id) ?? []} onToggle={() => {}} onChange={() => {}} onDuplicate={() => {}} onDelete={() => {}} />
+            </PartLanguage>
           )}
           {activePart && (
             <div className="flex min-h-11 rotate-[1deg] items-center gap-2 rounded-xl border bg-muted px-3 text-sm font-semibold shadow-xl">
