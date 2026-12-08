@@ -3749,7 +3749,11 @@
       "typePlaceholder": "Seleccione el tipo",
       "titleSearch": "Buscar un título…",
       "titleEmpty": "Ningún título coincide.",
-      "titleCurrent": "Título actual"
+      "titleCurrent": "Título actual",
+      "notSaved": "La información del examen no se ha guardado",
+      "filledFromControl": "Rellenado desde el control: {{fields}}",
+      "filledDate": "fecha {{date}}",
+      "filledStatus": "estado {{status}}"
     },
     "status": {
       "active": "Activo",
@@ -3817,7 +3821,12 @@
       "add": "Añadir una pregunta",
       "remove": "Quitar esta pregunta",
       "empty": "Aún no hay preguntas."
-    }
+    },
+    "duplicate": "Duplicar",
+    "copyTitle": "{{title}} (copia)",
+    "duplicated": "Examen duplicado: cambie su nombre o su clase en Datos",
+    "duplicateFailed": "No se pudo duplicar el examen",
+    "lockedByPlanning": "Fijado en la Planificación: cámbielo allí."
   },
   "expenses": {
     "subtitle": {
@@ -8714,11 +8723,15 @@
       "none": "Sin examen",
       "draft": "Borrador",
       "published": "Publicado",
-      "modified": "Publicado · modificado"
+      "modified": "Publicado · modificado",
+      "badge": "Hoja: {{status}}",
+      "hint": "El estado de la hoja, no del examen: borrador hasta que se publica. El estado del examen sigue su fecha."
     },
     "meta": {
       "summary": "{{count}} preguntas · {{points}}/{{total}} p",
-      "count": "{{count}} preguntas"
+      "count": "{{count}} preguntas",
+      "fit": "Ajustar a {{total}}",
+      "fitHint": "Llevar los {{points}} puntos de las preguntas a {{total}}, manteniendo su peso"
     },
     "save": {
       "saving": "Guardando…",
@@ -8802,12 +8815,9 @@
     },
     "text": {
       "none": "Este examen no tiene texto de lectura",
-      "title": "Título del texto",
       "body": "Texto",
       "words": "{{count}} palabras",
       "advised": "recomendado: de {{min}} a {{max}} palabras",
-      "source": "Fuente (impresa bajo el texto)",
-      "sourcePlaceholder": "p. ej. Adaptado de: Le français ici et ailleurs, EDICEF",
       "bold": "Negrita",
       "boldHint": "Seleccione palabras y pulse Negrita: se imprimen en negrita.",
       "boldShortcut": "Negrita (Ctrl+B)",
@@ -8825,16 +8835,13 @@
       "planned": "Previsto",
       "plannedLabel": "Puntos previstos para esta parte",
       "empty": "Aún no hay preguntas.",
-      "add": "Añadir:",
+      "addQuestion": "Añadir una pregunta",
       "addPart": "Añadir una parte",
-      "plannedHint": "Puntos que quiere para esta parte. La etiqueta de al lado suma los puntos de sus preguntas.",
+      "plannedHint": "Puntos previstos para esta parte. Vacío, la parte vale la suma de sus preguntas (en gris).",
       "spread": "Repartir",
       "spreadHint": "Repartir los {{planned}} p previstos entre las {{count}} preguntas, por medios puntos",
       "cannotSpread": "No se pueden repartir {{planned}} p entre {{count}} preguntas: cada una necesita al menos ½ p.",
-      "moreTypes": "Más tipos ({{count}})",
-      "fewerTypes": "Menos tipos",
-      "sameTypeKeys": "Ctrl+Intro",
-      "sameTypeHint": "añade una pregunta del mismo tipo debajo de la abierta."
+      "otherTypes": "Otros tipos"
     },
     "types": {
       "mcq": "Opción múltiple",
@@ -8849,6 +8856,24 @@
       "operations": "Operaciones",
       "figure": "Figura / construcción",
       "chart": "Diagrama de barras"
+    },
+    "typePicker": {
+      "hint": "Elija el tipo de pregunta: cada tarjeta muestra cómo se ve en la hoja.",
+      "inPart": "Se añade a «{{part}}».",
+      "descriptions": {
+        "mcq": "El alumno marca la respuesta correcta entre varias opciones.",
+        "true_false": "Afirmaciones que el alumno marca como verdaderas o falsas.",
+        "short_answer": "Una pregunta que se responde con una palabra o una línea.",
+        "fill_blank": "Frases con huecos que el alumno completa.",
+        "reorder": "Palabras o frases que el alumno vuelve a ordenar.",
+        "writing": "Un tema de redacción, con líneas para escribir.",
+        "matching": "Dos columnas que el alumno une elemento por elemento.",
+        "table": "Una tabla que el alumno completa.",
+        "transform": "Frases que el alumno transforma según la consigna (tiempo, número, forma).",
+        "operations": "Operaciones para plantear y resolver.",
+        "figure": "Una figura para trazar o completar en una cuadrícula.",
+        "chart": "Un diagrama de barras para leer o completar."
+      }
     },
     "typeShort": {
       "mcq": "Opción",
@@ -8867,7 +8892,6 @@
     "question": {
       "type": "Tipo",
       "points": "Puntos",
-      "prompt": "Pregunta / consigna",
       "statement": "Afirmación",
       "choices": "Respuestas (marca la correcta)",
       "choicePlaceholder": "Respuesta {{number}}",
@@ -8877,15 +8901,12 @@
       "correctAnswer": "Respuesta correcta",
       "true": "Verdadero",
       "false": "Falso",
-      "blankHint": "Escribe ___ en cada lugar que haya que completar.",
-      "blankAnswers": "Respuestas (para la corrección)",
       "sentences": "Frases, en el orden correcto (el examen las mezcla)",
       "addSentence": "frase",
       "removeSentence": "Quitar la frase",
       "expected": "Respuesta esperada (para la corrección)",
       "criteria": "Criterios de corrección",
       "lines": "Líneas",
-      "tip": "Ctrl Intro añade una pregunta del mismo tipo justo después.",
       "noPrompt": "Pregunta sin texto",
       "complete": "Pregunta completa",
       "pairs": "Pares, bien asociados (el examen mezcla la columna derecha)",
@@ -8900,10 +8921,9 @@
       "addRow": "fila",
       "removeRow": "Quitar la fila",
       "table": "Tabla (encabezados y filas)",
-      "columnPlaceholder": "Encabezado {{number}}",
+      "columnPlaceholder": "Encabezado {{number}} (opcional)",
       "addColumn": "columna",
       "removeColumn": "Quitar la columna",
-      "tableHint": "Deja vacías las celdas que completa el alumno: se imprimen punteadas.",
       "operations": "Operaciones (el resultado es para la corrección)",
       "operationLeft": "p. ej. 345 – (24,56 + 7,298)",
       "operationRight": "Resultado (corrección)",
@@ -8921,11 +8941,25 @@
       "figureShapes": "Formas dadas (una por línea)",
       "figureShapesHint": "Cada punto: su nombre y luego columna,fila contadas desde la esquina superior izquierda (cuadros de 5 mm). Repita el primer nombre para cerrar la forma: «A 3,1 B 9,1 C 9,5 D 3,5 A». Un ángulo queda abierto: «A 9,1.5 O 14,7.5 B 26,7.5». Déjelo vacío para un recuadro donde dibujar.",
       "figureShapesError": "Línea ilegible: {{lines}}.",
-      "mathHint": "Escriba 3/4 para una fracción y m2, dm3 para m², dm³.",
       "statements": "Afirmaciones (elija la respuesta de cada una)",
       "addStatements": "varias afirmaciones",
       "addStatement": "afirmación",
-      "statementsHint": "La consigna se imprime una vez y luego cada afirmación con sus casillas Verdadero / Falso."
+      "statementsHint": "La consigna se imprime una vez y luego cada afirmación con sus casillas Verdadero / Falso.",
+      "insertBlank": "Insertar un hueco",
+      "answerCell": "El alumno completa esta celda: escriba su respuesta",
+      "answerCellOff": "Imprimir esta celda tal cual",
+      "answerColumn": "El alumno completa toda esta columna",
+      "answerColumnOff": "Imprimir esta columna tal cual",
+      "answerPlaceholder": "Respuesta",
+      "answerPick": "Pulse una celda y luego aquí: el alumno la completa",
+      "promptLabel": "Consigna (1.ª línea, en negrita) y texto",
+      "promptPlaceholder": "La consigna, p. ej. Responde a las preguntas:\nLuego, tras Intro, el texto bajo la consigna, si lo hay…",
+      "blankPromptPlaceholder": "La consigna, p. ej. Completa:\nLuego las frases, cada respuesta en su hueco: El gato {salta} al muro.",
+      "blank": "Hueco",
+      "editPoints": "Cambiar los puntos",
+      "tableSize": "Tamaño de la tabla",
+      "tableSizeValue": "{{columns}} columnas × {{rows}} filas",
+      "clearTable": "Vaciar la tabla (conserva su tamaño y sus celdas de respuesta)"
     },
     "issues": {
       "prompt": "la pregunta no tiene texto",
@@ -8935,7 +8969,7 @@
       "blank": "no hay ___ que completar",
       "sentences": "necesita al menos 2 frases",
       "pairs": "necesita al menos 2 filas",
-      "table": "la tabla necesita un encabezado y una fila",
+      "table": "la tabla está vacía",
       "operations": "necesita al menos una operación",
       "bars": "necesita al menos 2 barras con un valor",
       "shapes": "una línea de las formas no se puede leer"
@@ -8967,9 +9001,9 @@
       }
     },
     "paste": {
-      "open": "Pegar preguntas",
-      "title": "Pegar preguntas",
-      "description": "Pega las preguntas copiadas de Word: se leen según estas reglas.",
+      "open": "Pegar o importar preguntas (Word)",
+      "title": "Pegar o importar preguntas",
+      "description": "Pegue las preguntas copiadas de Word o abra el archivo Word: se leen según estas reglas.",
       "rules": {
         "number": "Cada pregunta empieza con un número: 1)  1.  1-  1_. Lo anterior a la pregunta 1 (el encabezado) se ignora.",
         "points": "Los puntos al final, entre paréntesis: (2p) (2 pts) (2ن). Si no, 1 punto.",
@@ -8987,7 +9021,10 @@
       "found": "Preguntas reconocidas: {{count}}",
       "cancel": "Cancelar",
       "import": "Importar",
-      "textFound": "texto de lectura: {{count}} palabras"
+      "textFound": "texto de lectura: {{count}} palabras",
+      "openWord": "Abrir un archivo Word",
+      "wordHint": ".docx: su texto aparece arriba, para revisarlo antes de importar.",
+      "wordFailed": "No se pudo leer este archivo: guárdelo como .docx en Word e inténtelo de nuevo."
     },
     "shortcuts": {
       "title": "Atajos de teclado",
@@ -9026,7 +9063,8 @@
       "printFailed": "No se pudo imprimir",
       "textImported": "texto de lectura añadido",
       "textKept": "se conservó el texto ya escrito",
-      "pointsSpread": "{{planned}} p repartidos entre {{count}} preguntas"
+      "pointsSpread": "{{planned}} p repartidos entre {{count}} preguntas",
+      "pointsFitted": "Puntos ajustados a {{total}}"
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
     "spelling": {
@@ -9052,9 +9090,7 @@
       },
       "place": {
         "text": {
-          "title": "Texto · título",
-          "body": "Texto",
-          "source": "Texto · fuente"
+          "body": "Texto"
         },
         "part": "Parte {{number}} · título",
         "question": "Pregunta {{number}} · {{field}}",

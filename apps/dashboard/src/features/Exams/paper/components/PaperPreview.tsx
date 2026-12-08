@@ -2,7 +2,9 @@
 
 import { forwardRef, Fragment, type CSSProperties, type ReactNode } from 'react';
 import { boldPieces, type ExamPaper, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
-import { formatPoints, partPoints, questionCount, showsPoints, shuffledOrder, splitBlanks } from '../config/examPaperModel';
+import {
+  blankAnswers, blankRoom, blankRooms, cellPieces, countBlanks, isBlankCell, formatPoints, languageDirection, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
+} from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
@@ -57,18 +59,27 @@ function Box({ ticked }: { ticked: boolean }) {
  * `after` (its points) right at the end of the first line, the instruction,
  * as the school's papers write them: "أضع وأنجز ما يلي: (7 ن)".
  */
-function Prompt({ question, after }: { question: ExamPaperQuestion; after?: ReactNode }) {
+function Prompt({ question, after, showKey = false }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean }) {
+  const lines = question.prompt.split('\n');
+  // The answer key writes each blank's answer in it: a line's first blank is numbered after the lines above.
+  const answers = showKey && question.type === 'fill_blank' ? blankAnswers(question) : [];
+  const firstBlank = lines.map((_, index) => lines.slice(0, index).reduce((sum, line) => sum + countBlanks(line), 0));
+  // A question not written yet prints dots after its number, not a lone number that reads as a stray mark.
+  if (!question.prompt.trim()) return <span className="pl">{LONG_DOTS}{after}</span>;
   return (
     <>
-      {question.prompt.split('\n').map((line, index) => {
+      {lines.map((line, index) => {
         const pieces = question.type === 'fill_blank' ? splitBlanks(line) : [line];
+        const rooms = question.type === 'fill_blank' ? blankRooms(line) : [];
         const math = isMathLine(line);
         return (
           <span key={index} className={math ? (index === 0 ? 'pl math-line lead' : 'pl math-line') : 'pl'} dir={math ? 'ltr' : undefined}>
             {pieces.map((piece, at) => (
               <Fragment key={at}>
                 <MathText text={piece} />
-                {at < pieces.length - 1 && <span className="blank" />}
+                {at < pieces.length - 1 && (answers[firstBlank[index] + at]?.trim()
+                  ? <span className="blank filled" dir="auto" style={roomStyle(rooms[at])}>{answers[firstBlank[index] + at].trim()}</span>
+                  : <span className="blank" style={roomStyle(rooms[at])} />)}
               </Fragment>
             ))}
             {/* An empty line keeps its height. */}
@@ -80,6 +91,15 @@ function Prompt({ question, after }: { question: ExamPaperQuestion; after?: Reac
     </>
   );
 }
+
+/** Whether two lines say the same, case, spacing, vowel marks and punctuation aside. */
+const samePhrase = (a: string, b: string) => {
+  const bare = (text: string) => text.normalize('NFKD').replace(/\p{M}|\u0640/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+  return Boolean(bare(a)) && bare(a) === bare(b);
+};
+
+/** A blank's room, in characters, for the paper's stylesheet to size it by. */
+const roomStyle = (room = 0) => ({ '--room': room }) as CSSProperties;
 
 /** Two columns to connect with a line: the left in order, the right shuffled. */
 function Matching({ question, context }: { question: ExamPaperQuestion; context: Context }) {
@@ -105,20 +125,40 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
   );
 }
 
-/** A table to fill in: an empty cell is dotted for the pupil. */
-function Table({ question }: { question: ExamPaperQuestion }) {
+/**
+ * A table to fill in. A cell to fill, empty or « {answer} », is dotted for the
+ * pupil; a blank inside a word, « ال{مدير} », is a short line. The answer key
+ * writes each answer in its place.
+ */
+function Table({ question, showKey }: { question: ExamPaperQuestion; showKey: boolean }) {
   const { columns, rows } = question.table;
   if (!columns.length) return null;
   return (
     <table className="fill-table">
-      <thead><tr>{columns.map((column, index) => <th key={index} dir="auto"><MathText text={column} /></th>)}</tr></thead>
+      {columns.some((column) => column.trim()) && (
+        <thead><tr>{columns.map((column, index) => <th key={index} dir="auto"><MathText text={column} /></th>)}</tr></thead>
+      )}
       <tbody>
         {rows.map((row, index) => (
-          <tr key={index}>{columns.map((_, cell) => <td key={cell} dir="auto">{row[cell]?.trim() ? <MathText text={row[cell]} /> : <span className="dots">{LONG_DOTS}</span>}</td>)}</tr>
+          <tr key={index}>{columns.map((_, cell) => <td key={cell} dir="auto"><TableCell text={row[cell] ?? ''} showKey={showKey} /></td>)}</tr>
         ))}
       </tbody>
     </table>
   );
+}
+
+function TableCell({ text, showKey }: { text: string; showKey: boolean }) {
+  const pieces = cellPieces(text.trim());
+  if (isBlankCell(text)) {
+    const answer = pieces[1]?.trim();
+    return showKey && answer ? <span className="key-cell">{answer}</span> : <span className="dots">{LONG_DOTS}</span>;
+  }
+  return pieces.map((piece, index) => {
+    if (index % 2 === 0) return piece && <MathText key={index} text={piece} />;
+    return showKey && piece.trim()
+      ? <span key={index} className="blank filled" dir="auto">{piece.trim()}</span>
+      : <span key={index} className="blank" style={roomStyle(blankRoom(piece))} />;
+  });
 }
 
 /** "given → answer" rows, the first one filled in as the example. */
@@ -196,13 +236,14 @@ function Answer({ question, context }: { question: ExamPaperQuestion; context: C
         </>
       );
     case 'fill_blank':
-      return showKey && question.expected.trim() ? <div className="key" dir="auto">{labels.answer} : {question.expected}</div> : null;
+      // The answers are written in their blanks (Prompt).
+      return null;
     case 'matching':
       return <Matching question={question} context={context} />;
     case 'table':
       return (
         <>
-          <Table question={question} />
+          <Table question={question} showKey={showKey} />
           {showKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
       );
@@ -320,9 +361,14 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
   const classTest = header.kind === 'continuous';
   const pointed = showsPoints(paper);
   const context: Context = { labels, showKey, language, classTest };
-  const points = (value: number) => labels.points(formatPoints(value, language));
-  const hasText = !text.none && Boolean(text.title.trim() || text.body.trim());
+  // Points read in the language of what they follow: "3p" under a French question, "3 ن" under an Arabic one.
+  const points = (value: number, inLanguage: ExamPaper['language'] = language) => PAPER_LABELS[inLanguage].points(formatPoints(value, inLanguage));
+  // The reading text prints as its body alone: a title or source saved before is kept, not printed.
+  const hasText = !text.none && Boolean(text.body.trim());
   const isEmpty = !hasText && questionCount(paper) === 0;
+  // A class test of one part named as its header already names it prints that name once, in the header.
+  const repeatsHeader = (title: string) => classTest && paper.parts.length === 1
+    && [header.component, header.subject].some((line) => samePhrase(line, title));
 
   return (
     <>
@@ -337,36 +383,41 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
               <>
                 <p className="instruction">{labels.instruction}</p>
                 <div className="text">
-                  {text.title.trim() && <h3 dir="auto">{text.title}</h3>}
                   <p dir="auto"><ReadingText text={text} /></p>
-                  {text.source?.trim() && <p className="source" dir="auto">{text.source}</p>}
                 </div>
               </>
             )}
             {paper.parts.map((part, index) => {
               const partTotal = part.planned > 0 ? part.planned : partPoints(part);
               const title = part.title.trim();
+              // A mixed paper: each part, and each question in it, lays out in the language it is written in.
+              const partLang = partLanguage(part, language);
               return (
-                <section key={part.id} className="part">
+                <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
                   {classTest
-                    ? title && <h4 className="topic" dir="auto">{title}{pointed && ` (${points(partTotal)})`}</h4>
-                    : <h4 dir="auto">{PART_NUMERALS[language][index] ?? index + 1}. {title || DOTS} ({points(partTotal)})</h4>}
-                  {part.questions.map((question) => (
-                    <div
-                      key={question.id}
-                      data-question={question.id}
-                      className={question.id === activeQuestionId ? 'q is-active' : 'q'}
-                      onClick={onSelectQuestion ? () => onSelectQuestion(question.id) : undefined}
-                    >
-                      <div className="q-head">
-                        <span className="num">{numbers.get(question.id)}</span>
-                        <span className="prompt" dir="auto">
-                          <Prompt question={question} after={pointed ? <span className="pts">({points(question.points)})</span> : undefined} />
-                        </span>
+                    ? title && !repeatsHeader(title) && <h4 className="topic" dir="auto">{title}{pointed && ` (${points(partTotal, partLang)})`}</h4>
+                    : <h4 dir="auto">{PART_NUMERALS[partLang][index] ?? index + 1}. {title || DOTS} ({points(partTotal, partLang)})</h4>}
+                  {part.questions.map((question) => {
+                    const questionLang = questionLanguage(question, partLang);
+                    return (
+                      <div
+                        key={question.id}
+                        data-question={question.id}
+                        className={question.id === activeQuestionId ? 'q is-active' : 'q'}
+                        dir={languageDirection(questionLang)}
+                        lang={questionLang}
+                        onClick={onSelectQuestion ? () => onSelectQuestion(question.id) : undefined}
+                      >
+                        <div className="q-head">
+                          <span className="num">{numbers.get(question.id)}</span>
+                          <span className="prompt" dir="auto">
+                            <Prompt question={question} showKey={showKey} after={pointed ? <span className="pts">({points(question.points, questionLang)})</span> : undefined} />
+                          </span>
+                        </div>
+                        <Answer question={question} context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang] }} />
                       </div>
-                      <Answer question={question} context={context} />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </section>
               );
             })}

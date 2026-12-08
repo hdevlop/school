@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useRef, type HTMLAttributes, type Ref } from 'react';
-import { Copy, GripVertical, Trash2, X } from 'lucide-react';
-import { cn, SimpleTooltip } from 'najm-kit';
+import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTMLAttributes, type Ref, type RefObject } from 'react';
+import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Plus, Trash2, X } from 'lucide-react';
+import { Checkbox, cn, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_QUESTION_TYPE_VALUES, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
-import { changeQuestionType, newPaperId, PAIRED_TYPES, type QuestionIssue } from '../config/examPaperModel';
+import {
+  cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES, typedDirection,
+  toAnswerCell, toTextCell, unmarkBlanks, type QuestionIssue,
+} from '../config/examPaperModel';
 import { parseShapes } from '../config/paperMath';
 import { AreaField, Field, NumberField, SelectField, TextField } from './paperFields';
 
@@ -44,6 +47,16 @@ function IconButton({ label, onClick, children, className }: { label: string; on
   );
 }
 
+/** Adds a line to a list: a full-width dashed button under it, easy to hit and always in the same place. */
+function AddLineButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-dashed text-xs font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary">
+      <Plus className="size-3.5" aria-hidden />{children}
+    </button>
+  );
+}
+
 /** Vrai / Faux, the one chosen in green. */
 function TrueFalse({ value, onValue }: { value: boolean | null; onValue: (value: boolean) => void }) {
   const { t } = useTranslation();
@@ -78,7 +91,7 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
     <div className="grid gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex h-9 cursor-pointer items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-primary" checked={figure.grid} onChange={(event) => set({ grid: event.target.checked })} />
+          <Checkbox checked={figure.grid} onCheckedChange={(checked) => set({ grid: checked === true })} />
           {t('examPaper.question.figureGrid')}
         </label>
         <Field label={t('examPaper.question.figureColumns')} className="w-24">
@@ -88,8 +101,8 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
           {(id) => <NumberField id={id} value={figure.rows} min={1} max={40} onValue={(rows) => set({ rows: Math.max(1, Math.round(rows)) })} />}
         </Field>
         <label className="flex h-9 cursor-pointer items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-primary" checked={figure.axis !== null}
-            onChange={(event) => set({ axis: event.target.checked ? Math.round(figure.columns / 2) : null })} />
+          <Checkbox checked={figure.axis !== null}
+            onCheckedChange={(checked) => set({ axis: checked === true ? Math.round(figure.columns / 2) : null })} />
           {t('examPaper.question.figureAxis')}
         </label>
         {figure.axis !== null && (
@@ -110,6 +123,306 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
   );
 }
 
+/**
+ * The question's words in one field: its first line is the instruction, which
+ * the paper prints in bold, and what follows Enter is the text under it (a
+ * sentence to complete, a passage, a calculation), as the prompt keeps them.
+ *
+ * The textarea's own letters are transparent over a copy of the text that
+ * shows the first line bold and each {blank} tinted. The bold is drawn with a
+ * shadow, not a heavier weight, so both layers keep the same letter widths and
+ * the cursor stays on the letters it sits between.
+ *
+ * A fill-in question is written with each blank's answer between braces where
+ * it stands, « Le chat {saute} sur le mur », so the text and its key are one
+ * field: the paper prints a blank, the key prints the word. The toolbar's
+ * braces type a blank where the cursor is, or turn the selected word into
+ * one: an Arabic keyboard has no handy brace, and a blank may sit inside a
+ * word (اقتنـ{ى}).
+ */
+function PromptField({ question, onChange, field }: Pick<Props, 'question' | 'onChange'> & { field: RefObject<HTMLTextAreaElement | null> }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const fill = question.type === 'fill_blank';
+  const marked = fill ? markBlanks(question) : question.prompt;
+  // What the teacher typed, kept while it says what the question says: a bare ___ is not rewritten to {} under the cursor.
+  const [draft, setDraft] = useState(marked);
+  const text = fill ? (markBlanks(unmarkBlanks(draft)) === marked ? draft : marked) : question.prompt;
+  const setText = (next: string) => {
+    if (!fill) return onChange({ prompt: next });
+    setDraft(next);
+    onChange(unmarkBlanks(next));
+  };
+  const insertBlank = () => {
+    const input = field.current;
+    const typed = withBlankAt(text, input?.selectionStart ?? text.length, input?.selectionEnd ?? text.length);
+    setText(typed.value);
+    requestAnimationFrame(() => { input?.focus(); input?.setSelectionRange(typed.caret, typed.caret); });
+  };
+
+  const dir = typedDirection(text);
+  const layer = 'col-start-1 row-start-1 min-h-[4.75rem] w-full whitespace-pre-wrap break-words rounded-md border px-3 py-2 text-base leading-7 md:text-sm md:leading-7';
+  const label = question.type === 'true_false' && question.pairs.length === 0 ? t('examPaper.question.statement') : t('examPaper.question.promptLabel');
+  return (
+    <div className="grid gap-1">
+      <div className="flex min-h-7 items-center gap-0.5">
+        <label htmlFor={id} className="me-auto text-xs font-medium text-muted-foreground">{label}</label>
+        {fill && (
+          <ToolButton label={t('examPaper.question.insertBlank')} onClick={insertBlank}>
+            <Braces className="size-4" aria-hidden />{t('examPaper.question.blank')}
+          </ToolButton>
+        )}
+      </div>
+      <div className="grid rounded-md dark:bg-input/30">
+        <div aria-hidden dir={dir} className={cn(layer, 'pointer-events-none select-none border-transparent text-foreground')}>
+          {text.split('\n').map((line, index) => (
+            <Fragment key={index}>
+              {index > 0 && '\n'}
+              <span className={index === 0 ? '[text-shadow:0.4px_0_0_currentColor,-0.4px_0_0_currentColor]' : undefined}>
+                {fill ? line.split(/(\{[^{}\n]*\})/u).map((piece, at) => (at % 2 === 0 ? piece : (
+                  <mark key={at} className={cn('rounded-sm', piece.slice(1, -1).trim()
+                    ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300'
+                    : 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300')}>{piece}</mark>
+                ))) : line}
+              </span>
+            </Fragment>
+          ))}
+          {'​'}
+        </div>
+        <textarea id={id} ref={field} dir={dir} value={text}
+          placeholder={t(fill ? 'examPaper.question.blankPromptPlaceholder' : 'examPaper.question.promptPlaceholder')}
+          onChange={(event) => setText(event.target.value)}
+          style={{ caretColor: 'CanvasText' }}
+          className={cn(layer, 'h-full resize-none overflow-hidden border-input bg-transparent text-transparent shadow-xs outline-none transition-[color,box-shadow]',
+            'selection:bg-primary/25 selection:text-transparent placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50')} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * `value` with a blank typed at the selection: {} with the cursor inside, or
+ * the selected word between braces, made the blank's answer.
+ */
+function withBlankAt(value: string, start: number, end: number) {
+  const word = value.slice(start, end).replace(/[{}\n]/g, '').trim();
+  return { value: `${value.slice(0, start)}{${word}}${value.slice(end)}`, caret: word ? start + word.length + 2 : start + 1 };
+}
+
+/** A table cell with a blank: green once each has an answer, amber while one is empty. */
+function blankCellTint(cell: string) {
+  const answers = cellPieces(cell).filter((_, index) => index % 2 === 1);
+  if (answers.length === 0) return undefined;
+  return answers.every((answer) => answer.trim())
+    ? 'border-green-500 bg-green-50 dark:bg-green-950/40'
+    : 'border-amber-500 bg-amber-50 dark:bg-amber-950/40';
+}
+
+const TOOL_BUTTON = 'flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
+/** The grid the table's size is picked on: as many columns as a table takes, and rows enough for most. */
+const SIZE_GRID = { columns: 8, rows: 10 } as const;
+
+/**
+ * The table's size picked on a grid, as in a word processor: the squares under
+ * the pointer show it, a click sets it. What is typed stays where it still fits.
+ */
+function TableSizePicker({ columns, rows, onSize }: { columns: number; rows: number; onSize: (columns: number, rows: number) => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState<{ columns: number; rows: number } | null>(null);
+  const shown = hover ?? { columns, rows };
+  return (
+    <Popover open={open} onOpenChange={(next) => { setOpen(next); setHover(null); }}>
+      <SimpleTooltip content={t('examPaper.question.tableSize')}>
+        <PopoverTrigger asChild>
+          <button type="button" aria-label={t('examPaper.question.tableSize')} onMouseDown={(event) => event.preventDefault()} className={TOOL_BUTTON}>
+            <Grid3x3 className="size-4" aria-hidden />
+            <span dir="ltr" className="tabular-nums">{columns}×{rows}</span>
+          </button>
+        </PopoverTrigger>
+      </SimpleTooltip>
+      <PopoverContent align="end" className="w-auto p-2">
+        <div dir="ltr" className="grid grid-cols-8 gap-0.5" onMouseLeave={() => setHover(null)}>
+          {Array.from({ length: SIZE_GRID.columns * SIZE_GRID.rows }, (_, index) => {
+            const size = { columns: (index % SIZE_GRID.columns) + 1, rows: Math.floor(index / SIZE_GRID.columns) + 1 };
+            const on = size.columns <= shown.columns && size.rows <= shown.rows;
+            return (
+              <button key={index} type="button" aria-label={`${size.columns} × ${size.rows}`}
+                onMouseEnter={() => setHover(size)} onFocus={() => setHover(size)}
+                onClick={() => { onSize(size.columns, size.rows); setOpen(false); }}
+                className={cn('size-4 rounded-[3px] border', on ? 'border-primary bg-primary/25' : 'border-border bg-background')} />
+            );
+          })}
+        </div>
+        <p dir="ltr" className="mt-1.5 text-center text-xs tabular-nums text-muted-foreground">
+          {t('examPaper.question.tableSizeValue', { columns: shown.columns, rows: shown.rows })}
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** A small toolbar button that keeps the cell's focus and selection. */
+function ToolButton({ label, onClick, disabled, pressed, children }: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <SimpleTooltip content={label}>
+      <button type="button" aria-label={label} aria-pressed={pressed} disabled={disabled}
+        onMouseDown={(event) => event.preventDefault()} onClick={onClick}
+        className={cn(TOOL_BUTTON,
+          pressed && 'bg-green-100 text-green-700 hover:bg-green-100 hover:text-green-800 dark:bg-green-900/50 dark:text-green-300')}>
+        {children}
+      </button>
+    </SimpleTooltip>
+  );
+}
+
+/**
+ * A table to fill in, edited as the paper prints it: one grid, headers on
+ * grey, each cell typed in place. The toolbar above it adds rows and columns,
+ * and its « Réponse » makes the cell the cursor is in one the pupil fills in,
+ * or the whole column from its header: what is typed in it is then its
+ * answer, tinted green, which the paper dots and the answer key writes.
+ */
+function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
+  const { t } = useTranslation();
+  const { columns, rows } = question.table;
+  const setTable = (change: (table: ExamPaperQuestion['table']) => ExamPaperQuestion['table']) =>
+    onChange((current) => ({ ...current, table: change(current.table) }));
+  const setCell = (row: number, cell: number, value: string) => setTable((table) => ({
+    ...table,
+    rows: table.rows.map((item, at) => (at === row ? table.columns.map((_, c) => (c === cell ? value : item[c] ?? '')) : item)),
+  }));
+  // The cell the cursor is in, or was last: row -1 is the header.
+  const [place, setPlace] = useState<{ row: number; cell: number } | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
+  const focusAt = (row: number, cell: number) => (event: FocusEvent<HTMLInputElement>) => {
+    field.current = event.currentTarget;
+    setPlace({ row, cell });
+  };
+  const at = place && place.cell < columns.length && place.row < rows.length ? place : null;
+  const inHeader = at?.row === -1;
+  const columnAnswers = (cell: number) => rows.length > 0 && rows.every((row) => cellAnswer(row[cell] ?? '') !== null);
+  const value = at && !inHeader ? rows[at.row]?.[at.cell] ?? '' : '';
+  const answerOn = at ? (inHeader ? columnAnswers(at.cell) : cellAnswer(value) !== null) : false;
+  const answerLabel = !at ? t('examPaper.question.answerPick')
+    : inHeader ? t(answerOn ? 'examPaper.question.answerColumnOff' : 'examPaper.question.answerColumn')
+      : t(answerOn ? 'examPaper.question.answerCellOff' : 'examPaper.question.answerCell');
+
+  const toggleAnswer = () => {
+    if (!at) return;
+    if (!inHeader) return setCell(at.row, at.cell, answerOn ? toTextCell(value) : toAnswerCell(value));
+    setTable((table) => ({
+      ...table,
+      rows: table.rows.map((row) => table.columns.map((_, c) => (c === at.cell ? (answerOn ? toTextCell : toAnswerCell)(row[c] ?? '') : row[c] ?? ''))),
+    }));
+  };
+  // A blank inside a word, where the cursor is, or the selected letters made its answer.
+  const insertBlank = () => {
+    const input = field.current;
+    if (!at || inHeader || answerOn || !input) return;
+    const typed = withBlankAt(input.value, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length);
+    setCell(at.row, at.cell, typed.value);
+    requestAnimationFrame(() => { input.focus(); input.setSelectionRange(typed.caret, typed.caret); });
+  };
+  const input = 'w-full min-w-0 bg-transparent px-6 py-2 text-center outline-none placeholder:font-normal placeholder:text-muted-foreground/70';
+  const edge = 'border border-foreground/25 p-0 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-primary';
+
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-center gap-0.5">
+        <span className="me-auto text-xs font-medium text-muted-foreground">{t('examPaper.question.table')}</span>
+        <TableSizePicker columns={columns.length} rows={rows.length} onSize={(width, height) => setTable((table) => ({
+          columns: Array.from({ length: width }, (_, c) => table.columns[c] ?? ''),
+          rows: Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => table.rows[r]?.[c] ?? '')),
+        }))} />
+        {rows.length < 20 && (
+          <ToolButton label={t('examPaper.question.addRow')} onClick={() => setTable((table) => ({ ...table, rows: [...table.rows, table.columns.map(() => '')] }))}>
+            <BetweenHorizontalEnd className="size-4" aria-hidden />
+          </ToolButton>
+        )}
+        {columns.length < 8 && (
+          <ToolButton label={t('examPaper.question.addColumn')} onClick={() => setTable((table) => ({ columns: [...table.columns, ''], rows: table.rows.map((row) => [...row, '']) }))}>
+            <BetweenVerticalEnd className="size-4" aria-hidden />
+          </ToolButton>
+        )}
+        {/* Emptied, the table keeps its shape and which cells the pupil fills, for another set of words. */}
+        <ToolButton label={t('examPaper.question.clearTable')} disabled={![...columns, ...rows.flat()].some((cell) => (cellAnswer(cell) ?? cell).trim())}
+          onClick={() => setTable((table) => ({
+            columns: table.columns.map(() => ''),
+            rows: table.rows.map((row) => row.map((cell) => (cellAnswer(cell) !== null ? '{}' : ''))),
+          }))}>
+          <Eraser className="size-4" aria-hidden />
+        </ToolButton>
+        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+        <ToolButton label={t('examPaper.question.insertBlank')} onClick={insertBlank} disabled={!at || inHeader || answerOn}>
+          <Braces className="size-4" aria-hidden />
+        </ToolButton>
+        <ToolButton label={answerLabel} onClick={toggleAnswer} disabled={!at || (inHeader && rows.length === 0)} pressed={answerOn}>
+          <CircleCheck className="size-4" aria-hidden />{t('examPaper.question.answerPlaceholder')}
+        </ToolButton>
+      </div>
+      <div className="overflow-x-auto">
+        <table dir={typedDirection([...columns, ...rows.flat()].join(' '))} className="w-full table-fixed border-collapse text-sm">
+          <thead>
+            <tr>
+              {columns.map((column, index) => (
+                <th key={index} className={cn('group/cell relative min-w-24 bg-muted font-semibold', edge, columnAnswers(index) && 'bg-green-100/70 dark:bg-green-900/40')}>
+                  <input dir="auto" value={column} className={cn(input, 'font-semibold placeholder:text-muted-foreground/35')} placeholder={t('examPaper.question.columnPlaceholder', { number: index + 1 })}
+                    onFocus={focusAt(-1, index)}
+                    onChange={(event) => setTable((table) => ({ ...table, columns: table.columns.map((item, c) => (c === index ? event.target.value : item)) }))} />
+                  {columns.length > 1 && (
+                    <IconButton label={t('examPaper.question.removeColumn')} className="absolute inset-y-0 end-0.5 my-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/cell:opacity-100"
+                      onClick={() => setTable((table) => ({
+                        columns: table.columns.filter((_, c) => c !== index),
+                        rows: table.rows.map((row) => row.filter((_, c) => c !== index)),
+                      }))}><Trash2 className="size-3.5" aria-hidden /></IconButton>
+                  )}
+                </th>
+              ))}
+              <th className="w-6 p-0" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, rowIndex) => (
+              <tr key={rowIndex} className="group/row">
+                {columns.map((_, cell) => {
+                  const text = row[cell] ?? '';
+                  const answer = cellAnswer(text);
+                  const isAnswer = answer !== null;
+                  return (
+                    <td key={cell} className={cn(edge,
+                      isAnswer && (answer.trim() ? 'bg-green-50 dark:bg-green-950/40' : 'bg-amber-50 dark:bg-amber-950/40'),
+                      !isAnswer && blankCellTint(text) && 'bg-amber-50/60 dark:bg-amber-950/30')}>
+                      <input dir="auto" value={answer ?? text}
+                        placeholder={isAnswer ? t('examPaper.question.answerPlaceholder') : '……'}
+                        aria-label={isAnswer ? t('examPaper.question.answerPlaceholder') : undefined}
+                        className={cn(input, isAnswer && 'font-semibold text-green-700 dark:text-green-300')}
+                        onFocus={focusAt(rowIndex, cell)}
+                        onChange={(event) => setCell(rowIndex, cell, isAnswer ? `{${event.target.value.replace(/[{}]/g, '')}}` : event.target.value)} />
+                    </td>
+                  );
+                })}
+                <td className="p-0">
+                  <IconButton label={t('examPaper.question.removeRow')} className="mx-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100"
+                    onClick={() => setTable((table) => ({ ...table, rows: table.rows.filter((_, r) => r !== rowIndex) }))}>
+                    <Trash2 className="size-3.5" aria-hidden />
+                  </IconButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'question' | 'onChange' | 'focusPrompt'>) {
   const { t } = useTranslation();
   const prompt = useRef<HTMLTextAreaElement>(null);
@@ -125,8 +438,6 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
     onChange((current) => ({ ...current, sentences: change(current.sentences) }));
   const setPairs = (change: (pairs: ExamPaperQuestion['pairs']) => ExamPaperQuestion['pairs']) =>
     onChange((current) => ({ ...current, pairs: change(current.pairs) }));
-  const setTable = (change: (table: ExamPaperQuestion['table']) => ExamPaperQuestion['table']) =>
-    onChange((current) => ({ ...current, table: change(current.table) }));
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-t px-3 pb-3 pt-3" onClick={(event) => event.stopPropagation()}>
@@ -140,20 +451,18 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
         </Field>
       </div>
 
-      <Field label={question.type === 'true_false' && question.pairs.length === 0 ? t('examPaper.question.statement') : t('examPaper.question.prompt')}>
-        {(id) => <AreaField id={id} ref={prompt} value={question.prompt} rows={2} onChange={(event) => onChange({ prompt: event.target.value })} />}
-      </Field>
+      <PromptField question={question} onChange={onChange} field={prompt} />
 
       {question.type === 'mcq' && (
-        <div className="grid gap-1.5">
+        <RadioGroup value={question.correctChoiceId ?? ''} onValueChange={(correctChoiceId) => onChange({ correctChoiceId })} className="grid gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.choices')}</span>
           {question.choices.map((choice, index) => (
             <div key={choice.id} className="flex items-center gap-2">
-              <input type="radio" name={`correct-${question.id}`} checked={question.correctChoiceId === choice.id}
-                onChange={() => onChange({ correctChoiceId: choice.id })}
+              {/* The correct choice, ticked in green as the answer key prints it. */}
+              <RadioGroupItem value={choice.id}
                 aria-label={t('examPaper.question.markCorrect', { number: index + 1 })}
                 title={t('examPaper.question.markCorrect', { number: index + 1 })}
-                className="size-4 shrink-0 accent-green-600" />
+                className="text-green-600 data-[state=checked]:border-green-600 [&_svg]:fill-green-600" />
               <TextField className="min-w-0 flex-1" value={choice.text} placeholder={t('examPaper.question.choicePlaceholder', { number: index + 1 })}
                 onChange={(event) => setChoices((choices) => choices.map((item) => (item.id === choice.id ? { ...item, text: event.target.value } : item)))} />
               <IconButton label={t('examPaper.question.removeChoice')} onClick={() => onChange((current) => ({
@@ -164,12 +473,9 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
             </div>
           ))}
           {question.choices.length < 8 && (
-            <button type="button" className="w-fit text-xs font-medium text-primary hover:underline"
-              onClick={() => setChoices((choices) => [...choices, { id: newPaperId(), text: '' }])}>
-              + {t('examPaper.question.addChoice')}
-            </button>
+            <AddLineButton onClick={() => setChoices((choices) => [...choices, { id: newPaperId(), text: '' }])}>{t('examPaper.question.addChoice')}</AddLineButton>
           )}
-        </div>
+        </RadioGroup>
       )}
 
       {question.type === 'true_false' && (question.pairs.length === 0 ? (
@@ -197,23 +503,11 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
             </div>
           ))}
           {question.pairs.length < 20 && (
-            <button type="button" className="w-fit text-xs font-medium text-primary hover:underline"
-              onClick={() => setPairs((pairs) => [...pairs, { id: newPaperId(), left: '', right: '' }])}>
-              + {t('examPaper.question.addStatement')}
-            </button>
+            <AddLineButton onClick={() => setPairs((pairs) => [...pairs, { id: newPaperId(), left: '', right: '' }])}>{t('examPaper.question.addStatement')}</AddLineButton>
           )}
           <p className="text-xs text-muted-foreground">{t('examPaper.question.statementsHint')}</p>
         </div>
       ))}
-
-      {question.type === 'fill_blank' && (
-        <>
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{t('examPaper.question.blankHint')}</p>
-          <Field label={t('examPaper.question.blankAnswers')}>
-            {(id) => <TextField id={id} value={question.expected} onChange={(event) => onChange({ expected: event.target.value })} />}
-          </Field>
-        </>
-      )}
 
       {question.type === 'reorder' && (
         <div className="grid gap-1.5">
@@ -228,9 +522,7 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
             </div>
           ))}
           {question.sentences.length < 12 && (
-            <button type="button" className="w-fit text-xs font-medium text-primary hover:underline" onClick={() => setSentences((sentences) => [...sentences, ''])}>
-              + {t('examPaper.question.addSentence')}
-            </button>
+            <AddLineButton onClick={() => setSentences((sentences) => [...sentences, ''])}>{t('examPaper.question.addSentence')}</AddLineButton>
           )}
         </div>
       )}
@@ -241,7 +533,7 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
           <div className="grid gap-1.5">
             {question.type === 'transform' && (
               <label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
-                <input type="checkbox" className="size-4 accent-primary" checked={question.example} onChange={(event) => onChange({ example: event.target.checked })} />
+                <Checkbox checked={question.example} onCheckedChange={(checked) => onChange({ example: checked === true })} />
                 {t('examPaper.question.exampleFirst')}
               </label>
             )}
@@ -266,10 +558,7 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
               </div>
             ))}
             {question.pairs.length < 20 && (
-              <button type="button" className="w-fit text-xs font-medium text-primary hover:underline"
-                onClick={() => setPairs((pairs) => [...pairs, { id: newPaperId(), left: '', right: '' }])}>
-                + {t('examPaper.question.addRow')}
-              </button>
+              <AddLineButton onClick={() => setPairs((pairs) => [...pairs, { id: newPaperId(), left: '', right: '' }])}>{t('examPaper.question.addRow')}</AddLineButton>
             )}
             <p className="text-xs text-muted-foreground">{t(`examPaper.question.${words.hint}`)}</p>
           </div>
@@ -289,72 +578,7 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
         </div>
       )}
 
-      {question.type === 'table' && (
-        <div className="grid gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.table')}</span>
-          <div className="overflow-x-auto">
-            <table className="w-full border-separate border-spacing-1">
-              <thead>
-                <tr>
-                  {question.table.columns.map((column, index) => (
-                    <th key={index} className="min-w-28 font-normal">
-                      <div className="flex items-center gap-1">
-                        <TextField className="min-w-0 flex-1 font-semibold" value={column} placeholder={t('examPaper.question.columnPlaceholder', { number: index + 1 })}
-                          onChange={(event) => setTable((table) => ({ ...table, columns: table.columns.map((item, at) => (at === index ? event.target.value : item)) }))} />
-                        {question.table.columns.length > 1 && (
-                          <IconButton label={t('examPaper.question.removeColumn')} onClick={() => setTable((table) => ({
-                            columns: table.columns.filter((_, at) => at !== index),
-                            rows: table.rows.map((row) => row.filter((_, at) => at !== index)),
-                          }))}><X className="size-3.5" aria-hidden /></IconButton>
-                        )}
-                      </div>
-                    </th>
-                  ))}
-                  <th className="w-8" />
-                </tr>
-              </thead>
-              <tbody>
-                {question.table.rows.map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {question.table.columns.map((_, cell) => (
-                      <td key={cell}>
-                        <TextField value={row[cell] ?? ''} placeholder="……"
-                          onChange={(event) => setTable((table) => ({
-                            ...table,
-                            rows: table.rows.map((item, at) => (at === rowIndex ? table.columns.map((__, c) => (c === cell ? event.target.value : item[c] ?? '')) : item)),
-                          }))} />
-                      </td>
-                    ))}
-                    <td>
-                      <IconButton label={t('examPaper.question.removeRow')} onClick={() => setTable((table) => ({ ...table, rows: table.rows.filter((_, at) => at !== rowIndex) }))}>
-                        <X className="size-3.5" aria-hidden />
-                      </IconButton>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex gap-4">
-            {question.table.rows.length < 20 && (
-              <button type="button" className="w-fit text-xs font-medium text-primary hover:underline"
-                onClick={() => setTable((table) => ({ ...table, rows: [...table.rows, table.columns.map(() => '')] }))}>
-                + {t('examPaper.question.addRow')}
-              </button>
-            )}
-            {question.table.columns.length < 8 && (
-              <button type="button" className="w-fit text-xs font-medium text-primary hover:underline"
-                onClick={() => setTable((table) => ({ columns: [...table.columns, ''], rows: table.rows.map((row) => [...row, '']) }))}>
-                + {t('examPaper.question.addColumn')}
-              </button>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">{t('examPaper.question.tableHint')}</p>
-          <Field label={t('examPaper.question.blankAnswers')}>
-            {(id) => <TextField id={id} value={question.expected} onChange={(event) => onChange({ expected: event.target.value })} />}
-          </Field>
-        </div>
-      )}
+      {question.type === 'table' && <TableEditor question={question} onChange={onChange} />}
 
       {(question.type === 'short_answer' || question.type === 'writing') && (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
@@ -366,9 +590,37 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
           </Field>
         </div>
       )}
-
-      <p className="text-xs text-muted-foreground">{t('examPaper.question.mathHint')} {t('examPaper.question.tip')}</p>
     </div>
+  );
+}
+
+/**
+ * The question's points in its header, changed without opening it: a click
+ * turns the label into a number field. The label takes its direction from its
+ * own words, so « 1 p » never reads « p 1 » in a right-to-left page.
+ */
+function PointsBadge({ points, onPoints }: { points: number; onPoints: (points: number) => void }) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <NumberField autoFocus dir="ltr" aria-label={t('examPaper.question.points')} value={points} step={0.5} max={100} onValue={onPoints}
+        onClick={(event) => event.stopPropagation()}
+        onBlur={() => setEditing(false)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Enter' || event.key === 'Escape') setEditing(false);
+        }}
+        className="h-7 w-14 shrink-0 px-1.5 text-center text-xs" />
+    );
+  }
+  return (
+    <SimpleTooltip content={t('examPaper.question.editPoints')}>
+      <button type="button" dir="auto" onClick={(event) => { event.stopPropagation(); setEditing(true); }}
+        className="shrink-0 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground hover:border-input hover:bg-background hover:text-foreground">
+        {t('examPaper.pointsShort', { count: points })}
+      </button>
+    </SimpleTooltip>
   );
 }
 
@@ -408,7 +660,7 @@ export function QuestionRow({ question, number, open, issues, focusPrompt, onTog
         <span dir="auto" className={cn('min-w-0 flex-1 truncate text-sm', !preview && 'italic text-muted-foreground')}>
           {preview || t('examPaper.question.noPrompt')}
         </span>
-        <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{t('examPaper.pointsShort', { count: question.points })}</span>
+        <PointsBadge points={question.points} onPoints={(points) => onChange({ points })} />
         <IconButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></IconButton>
         <IconButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></IconButton>
       </div>

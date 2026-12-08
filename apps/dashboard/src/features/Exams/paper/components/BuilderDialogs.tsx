@@ -1,13 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ClipboardPaste, Keyboard, Send } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton } from 'najm-kit';
+import { useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, ClipboardPaste, FileText, Keyboard, Send } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, Textarea } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import type { PaperIssue } from '../config/examPaperModel';
+import { docxText } from '../config/docxText';
 import { parsePastedPaper, type PastedPaper } from '../config/pasteQuestions';
-import { wordCount } from '../config/examPaperModel';
+import { typedDirection, wordCount } from '../config/examPaperModel';
 import { Field, SelectField } from './paperFields';
 
 function DialogIcon({ tone, children }: { tone: 'primary' | 'warning' | 'success'; children: React.ReactNode }) {
@@ -94,7 +95,7 @@ type PasteProps = {
   onImport: (partId: string | null, pasted: PastedPaper) => void;
 };
 
-/** Questions pasted from Word, read by the rules it lists. */
+/** Questions pasted from Word, or read from a Word file (.docx), by the rules it lists. */
 export function PasteDialog({ open, onClose, paper, defaultPartId, onImport }: PasteProps) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
@@ -107,7 +108,19 @@ export function PasteDialog({ open, onClose, paper, defaultPartId, onImport }: P
     ...paper.parts.map((part, index) => ({ value: part.id, label: part.title.trim() || t('examPaper.part.untitled', { number: index + 1 }) })),
     { value: NEW_PART, label: t('examPaper.paste.newPart') },
   ];
-  const close = () => { setText(''); setPartChoice(null); onClose(); };
+  const [wordFailed, setWordFailed] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const close = () => { setText(''); setPartChoice(null); setWordFailed(false); onClose(); };
+  // The file's words land in the box, to check and correct before importing, as if pasted.
+  const openWord = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      setText(docxText(new Uint8Array(await file.arrayBuffer())));
+      setWordFailed(false);
+    } catch {
+      setWordFailed(true);
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
@@ -122,10 +135,20 @@ export function PasteDialog({ open, onClose, paper, defaultPartId, onImport }: P
         <ul className="grid list-disc gap-0.5 ps-5 text-xs text-muted-foreground">
           {(['number', 'points', 'choices', 'trueFalse', 'matching', 'table', 'blank', 'text', 'continue'] as const).map((rule) => <li key={rule}>{t(`examPaper.paste.rules.${rule}`)}</li>)}
         </ul>
-        <textarea dir="auto" value={text} onChange={(event) => setText(event.target.value)} rows={12} autoFocus
+        <Textarea dir={typedDirection(text)} value={text} onChange={(event) => setText(event.target.value)} rows={12} autoFocus
           placeholder={t('examPaper.paste.placeholder')}
           aria-label={t('examPaper.paste.title')}
-          className="min-h-56 w-full resize-y rounded-md border border-input bg-background p-3 font-mono text-sm outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/30" />
+          className="min-h-56 w-full resize-y bg-background p-3 font-mono text-sm" />
+        <div className="flex flex-wrap items-center gap-2">
+          <input ref={picker} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={(event) => { void openWord(event.target.files?.[0]); event.target.value = ''; }} />
+          <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={() => picker.current?.click()}>
+            <FileText className="size-4" aria-hidden />{t('examPaper.paste.openWord')}
+          </NButton>
+          <span className={wordFailed ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} role={wordFailed ? 'alert' : undefined}>
+            {t(wordFailed ? 'examPaper.paste.wordFailed' : 'examPaper.paste.wordHint')}
+          </span>
+        </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <Field label={t('examPaper.paste.into')} className="w-full sm:w-72">
             {(id) => <SelectField id={id} value={partId} options={options} onValue={setPartChoice} />}

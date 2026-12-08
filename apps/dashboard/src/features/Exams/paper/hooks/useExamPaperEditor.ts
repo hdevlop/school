@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExamPaper, ExamPaperState } from '@sms/contracts';
+import { browserUndoStorage, readUndoSteps, writeUndoSteps } from '../config/paperUndoStore';
 
 /** How long typing must pause before the paper is saved. */
 export const AUTOSAVE_DELAY_MS = 500;
+/** The longest a change waits while typing goes on: it is saved by then anyway. */
+export const AUTOSAVE_MAX_WAIT_MS = 3000;
 /** The undoable steps kept: deletes, templates, imports and moves. */
 export const UNDO_LIMIT = 40;
 
@@ -15,15 +18,18 @@ type Options = {
   /** Saves a paper and answers with its new state; null when the reader may not write. */
   save: ((paper: ExamPaper) => Promise<ExamPaperState>) | null;
   onSaved?: (state: ExamPaperState) => void;
+  /** Keeps the undo steps in this browser across reloads: the exam, and the save `initial` is (its `updatedAt`). */
+  keep?: { examId: string; version: string | null };
 };
 
 /**
  * The paper being edited, its undo history and its autosave. Every change is
- * saved half a second after the last one, so there is never an unsaved state
+ * saved half a second after the last one, and at least every three seconds
+ * while typing goes on, so there is never an unsaved state
  * to ask about; a failed save is kept and retried by the next change or the
- * Save button.
+ * Save button. With `keep`, the undo steps outlive a reload (see paperUndoStore).
  */
-export function useExamPaperEditor({ initial, save, onSaved }: Options) {
+export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
   const [paper, setPaper] = useState(initial);
   const current = useRef(initial);
   const history = useRef<ExamPaper[]>([]);
@@ -32,13 +38,31 @@ export function useExamPaperEditor({ initial, save, onSaved }: Options) {
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waitingSince = useRef<number | null>(null);
   const request = useRef<Promise<boolean> | null>(null);
   const saveRef = useRef(save);
   const onSavedRef = useRef(onSaved);
   useEffect(() => { saveRef.current = save; onSavedRef.current = onSaved; });
 
+  // The steps kept from before a reload; written again after every save, with the save they lead to.
+  const examId = keep?.examId ?? null;
+  const version = useRef(keep?.version ?? null);
+  const remember = useCallback(() => {
+    const storage = browserUndoStorage();
+    if (storage && examId) writeUndoSteps(storage, examId, version.current, history.current);
+  }, [examId]);
+  useEffect(() => {
+    const storage = browserUndoStorage();
+    if (!storage || !examId) return;
+    const steps = readUndoSteps(storage, examId, version.current);
+    if (steps.length === 0 || history.current.length > 0) return;
+    history.current = steps;
+    setCanUndo(true);
+  }, [examId]);
+
   const flush = useCallback(async (): Promise<boolean> => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    waitingSince.current = null;
     const write = saveRef.current;
     if (!write) return true;
     // One request at a time: a change made meanwhile is saved right after it.
@@ -48,22 +72,27 @@ export function useExamPaperEditor({ initial, save, onSaved }: Options) {
       dirty.current = false;
       setStatus('saving');
       request.current = write(current.current)
-        .then((state) => { onSavedRef.current?.(state); return true; })
+        .then((state) => { version.current = state.updatedAt; remember(); onSavedRef.current?.(state); return true; })
         .catch(() => { dirty.current = true; return false; })
         .finally(() => { request.current = null; });
       if (!(await request.current)) { setStatus('failed'); return false; }
       wrote = true;
     }
     if (wrote) { setStatus('saved'); setSavedAt(new Date()); }
+    // Another call saved this change already: the status still must not stay on "saving".
+    else if (!dirty.current && !timer.current) setStatus((status) => (status === 'saving' ? 'saved' : status));
     return true;
-  }, []);
+  }, [remember]);
 
   const schedule = useCallback(() => {
     if (!saveRef.current) return;
     dirty.current = true;
     setStatus('saving');
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => { void flush(); }, AUTOSAVE_DELAY_MS);
+    const now = Date.now();
+    waitingSince.current ??= now;
+    const wait = Math.max(0, Math.min(AUTOSAVE_DELAY_MS, waitingSince.current + AUTOSAVE_MAX_WAIT_MS - now));
+    timer.current = setTimeout(() => { void flush(); }, wait);
   }, [flush]);
 
   const commit = useCallback((next: ExamPaper) => {
@@ -109,5 +138,11 @@ export function useExamPaperEditor({ initial, save, onSaved }: Options) {
     if (dirty.current) void flush();
   }, [flush]);
 
-  return { paper, change, undo, canUndo, status, savedAt, flush, latest: () => current.current };
+  /** The paper was saved elsewhere unchanged (a publish): the kept steps now lead to that save. */
+  const adopt = useCallback((nextVersion: string | null) => {
+    version.current = nextVersion;
+    remember();
+  }, [remember]);
+
+  return { paper, change, undo, canUndo, status, savedAt, flush, adopt, latest: () => current.current };
 }

@@ -4634,7 +4634,11 @@
       "statusPlaceholder": "Select status",
       "titleSearch": "Search a title…",
       "titleEmpty": "No title matches.",
-      "titleCurrent": "Current title"
+      "titleCurrent": "Current title",
+      "notSaved": "The exam's information is not saved",
+      "filledFromControl": "Filled in from the Contrôle: {{fields}}",
+      "filledDate": "date {{date}}",
+      "filledStatus": "status {{status}}"
     },
     "dialogs": {
       "createTitle": "Create Exam",
@@ -4724,7 +4728,12 @@
       "add": "Add a question",
       "remove": "Remove this question",
       "empty": "No questions yet."
-    }
+    },
+    "duplicate": "Duplicate",
+    "copyTitle": "{{title}} (copy)",
+    "duplicated": "Exam duplicated: change its name or class in Details",
+    "duplicateFailed": "The exam could not be duplicated",
+    "lockedByPlanning": "Set in Planning: change it there."
   },
   "assessments": {
     "subtitle": {
@@ -9421,11 +9430,15 @@
       "none": "No paper",
       "draft": "Draft",
       "published": "Published",
-      "modified": "Published · edited"
+      "modified": "Published · edited",
+      "badge": "Paper: {{status}}",
+      "hint": "The state of the exam paper, not of the exam: a draft until it is published. The exam's own status follows its date."
     },
     "meta": {
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
-      "count": "{{count}} questions"
+      "count": "{{count}} questions",
+      "fit": "Fit to {{total}}",
+      "fitHint": "Bring the questions' {{points}} points to {{total}}, keeping their weight"
     },
     "save": {
       "saving": "Saving…",
@@ -9509,12 +9522,9 @@
     },
     "text": {
       "none": "This exam has no reading text",
-      "title": "Text title",
       "body": "Text",
       "words": "{{count}} words",
       "advised": "advised: {{min}} to {{max}} words",
-      "source": "Source (printed under the text)",
-      "sourcePlaceholder": "e.g. Adapted from: Le français ici et ailleurs, EDICEF",
       "bold": "Bold",
       "boldHint": "Select words, then Bold: they print in bold.",
       "boldShortcut": "Bold (Ctrl+B)",
@@ -9532,16 +9542,13 @@
       "planned": "Planned",
       "plannedLabel": "Points planned for this part",
       "empty": "No questions yet.",
-      "add": "Add:",
+      "addQuestion": "Add a question",
       "addPart": "Add a part",
-      "plannedHint": "Points you want for this part. The badge beside it adds up its questions’ points.",
+      "plannedHint": "Points wanted for this part. Left empty, the part is worth the sum of its questions (in grey).",
       "spread": "Spread",
       "spreadHint": "Share the {{planned}} planned points among the {{count}} questions, in half points",
       "cannotSpread": "Cannot spread {{planned}} p among {{count}} questions: each question needs at least ½ p.",
-      "moreTypes": "More types ({{count}})",
-      "fewerTypes": "Fewer types",
-      "sameTypeKeys": "Ctrl+Enter",
-      "sameTypeHint": "adds a question of the same type below the open one."
+      "otherTypes": "Other types"
     },
     "types": {
       "mcq": "Multiple choice",
@@ -9556,6 +9563,24 @@
       "operations": "Operations to set out",
       "figure": "Figure / construction",
       "chart": "Bar chart"
+    },
+    "typePicker": {
+      "hint": "Pick a kind of question: each card shows how it looks on the paper.",
+      "inPart": "It goes into “{{part}}”.",
+      "descriptions": {
+        "mcq": "The pupil ticks the right answer among several choices.",
+        "true_false": "Statements the pupil marks true or false.",
+        "short_answer": "A question answered in a word or a line.",
+        "fill_blank": "Sentences with gaps the pupil fills in.",
+        "reorder": "Words or sentences the pupil puts back in order.",
+        "writing": "A writing task, with lines to write on.",
+        "matching": "Two columns the pupil links item by item.",
+        "table": "A table the pupil completes.",
+        "transform": "Sentences the pupil rewrites as asked (tense, number, form).",
+        "operations": "Operations to set out and work out.",
+        "figure": "A figure to draw or complete on a grid.",
+        "chart": "A bar chart to read or complete."
+      }
     },
     "typeShort": {
       "mcq": "MCQ",
@@ -9574,7 +9599,6 @@
     "question": {
       "type": "Type",
       "points": "Points",
-      "prompt": "Question / instruction",
       "statement": "Statement",
       "choices": "Answers (tick the right one)",
       "choicePlaceholder": "Answer {{number}}",
@@ -9584,15 +9608,12 @@
       "correctAnswer": "Right answer",
       "true": "True",
       "false": "False",
-      "blankHint": "Type ___ wherever a word is to be filled in.",
-      "blankAnswers": "Answers (for the answer key)",
       "sentences": "Sentences, in the right order (the paper shuffles them)",
       "addSentence": "sentence",
       "removeSentence": "Remove the sentence",
       "expected": "Expected answer (for the answer key)",
       "criteria": "Marking criteria",
       "lines": "Lines",
-      "tip": "Ctrl Enter adds a question of the same type right after.",
       "noPrompt": "Question with no text",
       "complete": "Complete question",
       "pairs": "Pairs, matched (the paper shuffles the right column)",
@@ -9607,10 +9628,9 @@
       "addRow": "row",
       "removeRow": "Remove the row",
       "table": "Table (headings, then rows)",
-      "columnPlaceholder": "Heading {{number}}",
+      "columnPlaceholder": "Heading {{number}} (optional)",
       "addColumn": "column",
       "removeColumn": "Remove the column",
-      "tableHint": "Leave empty the cells the pupil fills in: they print dotted.",
       "operations": "Operations (the result is for the answer key)",
       "operationLeft": "e.g. 345 – (24.56 + 7.298)",
       "operationRight": "Result (answer key)",
@@ -9628,11 +9648,25 @@
       "figureShapes": "Given shapes (one per line)",
       "figureShapesHint": "Each point: its name then column,row counted from the top-left corner (5 mm squares). Repeat the first name to close the shape: “A 3,1 B 9,1 C 9,5 D 3,5 A”. An angle stays open: “A 9,1.5 O 14,7.5 B 26,7.5”. Leave empty for a box to draw in.",
       "figureShapesError": "Line not readable: {{lines}}.",
-      "mathHint": "Type 3/4 for a fraction and m2, dm3 for m², dm³.",
       "statements": "Statements (choose each one’s answer)",
       "addStatements": "several statements",
       "addStatement": "statement",
-      "statementsHint": "The instruction prints once, then each statement with its True / False boxes."
+      "statementsHint": "The instruction prints once, then each statement with its True / False boxes.",
+      "insertBlank": "Insert a blank",
+      "answerCell": "The pupil fills in this cell: type its answer",
+      "answerCellOff": "Print this cell as it is",
+      "answerColumn": "The pupil fills in this whole column",
+      "answerColumnOff": "Print this column as it is",
+      "answerPlaceholder": "Answer",
+      "answerPick": "Click a cell, then here: the pupil fills it in",
+      "promptLabel": "Instruction (first line, in bold) and text",
+      "promptPlaceholder": "The instruction, e.g. Answer the questions:\nThen, after Enter, the text under it, if any…",
+      "blankPromptPlaceholder": "The instruction, e.g. Complete:\nThen the sentences, each answer in its blank: The cat {jumps} onto the wall.",
+      "blank": "Blank",
+      "editPoints": "Change the points",
+      "tableSize": "Table size",
+      "tableSizeValue": "{{columns}} columns × {{rows}} rows",
+      "clearTable": "Empty the table (keeps its size and answer cells)"
     },
     "issues": {
       "prompt": "the question has no text",
@@ -9642,7 +9676,7 @@
       "blank": "no ___ to fill in",
       "sentences": "it needs at least 2 sentences",
       "pairs": "it needs at least 2 rows",
-      "table": "the table needs a heading and a row",
+      "table": "the table is empty",
       "operations": "it needs at least one operation",
       "bars": "it needs at least 2 bars with a value",
       "shapes": "a line of the shapes cannot be read"
@@ -9674,9 +9708,9 @@
       }
     },
     "paste": {
-      "open": "Paste questions",
-      "title": "Paste questions",
-      "description": "Paste questions copied from Word: they are read by these rules.",
+      "open": "Paste or import questions (Word)",
+      "title": "Paste or import questions",
+      "description": "Paste the questions copied from Word, or open the Word file: they are read by these rules.",
       "rules": {
         "number": "Each question starts with a number: 1)  1.  1-  1_. What comes before question 1 (the header) is left out.",
         "points": "Points end the question, in brackets: (2p) (2 pts) (2ن). 1 point otherwise.",
@@ -9694,7 +9728,10 @@
       "found": "Questions found: {{count}}",
       "cancel": "Cancel",
       "import": "Import",
-      "textFound": "reading text: {{count}} words"
+      "textFound": "reading text: {{count}} words",
+      "openWord": "Open a Word file",
+      "wordHint": ".docx: its text appears above, to check before importing.",
+      "wordFailed": "This file could not be read: save it as .docx in Word and try again."
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -9733,7 +9770,8 @@
       "printFailed": "Printing failed",
       "textImported": "reading text added",
       "textKept": "the reading text already written was kept",
-      "pointsSpread": "{{planned}} p spread among {{count}} questions"
+      "pointsSpread": "{{planned}} p spread among {{count}} questions",
+      "pointsFitted": "Points brought to {{total}}"
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
     "spelling": {
@@ -9759,9 +9797,7 @@
       },
       "place": {
         "text": {
-          "title": "Reading text · title",
-          "body": "Reading text",
-          "source": "Reading text · source"
+          "body": "Reading text"
         },
         "part": "Part {{number}} · title",
         "question": "Question {{number}} · {{field}}",

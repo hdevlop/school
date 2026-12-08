@@ -4650,7 +4650,11 @@
       "typePlaceholder": "Sélectionnez le type",
       "titleSearch": "Rechercher un titre…",
       "titleEmpty": "Aucun titre ne correspond.",
-      "titleCurrent": "Titre actuel"
+      "titleCurrent": "Titre actuel",
+      "notSaved": "Les informations de l'examen ne sont pas enregistrées",
+      "filledFromControl": "Rempli depuis le contrôle : {{fields}}",
+      "filledDate": "date {{date}}",
+      "filledStatus": "statut {{status}}"
     },
     "status": {
       "active": "Actif",
@@ -4718,7 +4722,12 @@
       "add": "Ajouter une question",
       "remove": "Retirer cette question",
       "empty": "Aucune question pour l’instant."
-    }
+    },
+    "duplicate": "Dupliquer",
+    "copyTitle": "{{title}} (copie)",
+    "duplicated": "Examen dupliqué : changez son nom ou sa classe dans Infos",
+    "duplicateFailed": "L'examen n'a pas pu être dupliqué",
+    "lockedByPlanning": "Fixé dans le Planning : modifiez-le là-bas."
   },
   "feeTypes": {
     "subtitle": {
@@ -8815,11 +8824,15 @@
       "none": "Pas de copie",
       "draft": "Brouillon",
       "published": "Publié",
-      "modified": "Publié · modifié"
+      "modified": "Publié · modifié",
+      "badge": "Copie : {{status}}",
+      "hint": "L’état de la copie, pas de l’examen : brouillon tant qu’elle n’est pas publiée. Le statut de l’examen suit sa date."
     },
     "meta": {
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
-      "count": "{{count}} questions"
+      "count": "{{count}} questions",
+      "fit": "Ajuster à {{total}}",
+      "fitHint": "Ramener les {{points}} points des questions à {{total}}, en gardant leur poids"
     },
     "save": {
       "saving": "Enregistrement…",
@@ -8903,12 +8916,9 @@
     },
     "text": {
       "none": "Cet examen n’a pas de texte support",
-      "title": "Titre du texte",
       "body": "Texte",
       "words": "{{count}} mots",
       "advised": "conseillé : {{min}} à {{max}} mots",
-      "source": "Source (imprimée sous le texte)",
-      "sourcePlaceholder": "ex. Adapté de : Le français ici et ailleurs, EDICEF",
       "bold": "Gras",
       "boldHint": "Sélectionnez des mots puis Gras : ils s’impriment en gras.",
       "boldShortcut": "Gras (Ctrl+B)",
@@ -8926,16 +8936,13 @@
       "planned": "Prévu",
       "plannedLabel": "Points prévus pour cette partie",
       "empty": "Aucune question pour l’instant.",
-      "add": "Ajouter :",
+      "addQuestion": "Ajouter une question",
       "addPart": "Ajouter une partie",
-      "plannedHint": "Points voulus pour cette partie. Le badge à côté additionne les points de ses questions.",
+      "plannedHint": "Points voulus pour cette partie. Vide, la partie vaut la somme de ses questions (en gris).",
       "spread": "Répartir",
       "spreadHint": "Partager les {{planned}} p prévus entre les {{count}} questions, par demi-points",
       "cannotSpread": "Impossible de répartir {{planned}} p entre {{count}} questions : chaque question doit avoir au moins ½ p.",
-      "moreTypes": "Autres types ({{count}})",
-      "fewerTypes": "Moins de types",
-      "sameTypeKeys": "Ctrl+Entrée",
-      "sameTypeHint": "ajoute une question du même type sous la question ouverte."
+      "otherTypes": "Autres types"
     },
     "types": {
       "mcq": "QCM",
@@ -8950,6 +8957,24 @@
       "operations": "Opérations à poser",
       "figure": "Figure / construction",
       "chart": "Diagramme en bâtons"
+    },
+    "typePicker": {
+      "hint": "Choisissez le type de question : chaque carte montre son rendu sur la copie.",
+      "inPart": "Elle s’ajoute à « {{part}} ».",
+      "descriptions": {
+        "mcq": "L’élève coche la bonne réponse parmi plusieurs choix.",
+        "true_false": "Des affirmations que l’élève juge vraies ou fausses.",
+        "short_answer": "Une question à laquelle on répond par un mot ou une ligne.",
+        "fill_blank": "Des phrases à trous que l’élève complète.",
+        "reorder": "Des mots ou des phrases à remettre dans l’ordre.",
+        "writing": "Un sujet de rédaction, avec des lignes pour écrire.",
+        "matching": "Deux colonnes que l’élève relie élément par élément.",
+        "table": "Un tableau que l’élève complète.",
+        "transform": "Des phrases à transformer selon la consigne (temps, nombre, forme).",
+        "operations": "Des opérations à poser et à calculer.",
+        "figure": "Une figure à tracer ou à compléter sur un quadrillage.",
+        "chart": "Un diagramme en bâtons à lire ou à compléter."
+      }
     },
     "typeShort": {
       "mcq": "QCM",
@@ -8968,7 +8993,6 @@
     "question": {
       "type": "Type",
       "points": "Points",
-      "prompt": "Question / consigne",
       "statement": "Affirmation",
       "choices": "Réponses (cochez la bonne)",
       "choicePlaceholder": "Réponse {{number}}",
@@ -8978,15 +9002,12 @@
       "correctAnswer": "Bonne réponse",
       "true": "Vrai",
       "false": "Faux",
-      "blankHint": "Tapez ___ à chaque endroit à compléter.",
-      "blankAnswers": "Réponses (pour le corrigé)",
       "sentences": "Phrases, dans le bon ordre (la copie les mélange)",
       "addSentence": "phrase",
       "removeSentence": "Retirer la phrase",
       "expected": "Réponse attendue (pour le corrigé)",
       "criteria": "Critères de correction",
       "lines": "Lignes",
-      "tip": "Ctrl Entrée ajoute une question du même type juste après.",
       "noPrompt": "Question sans texte",
       "complete": "Question complète",
       "pairs": "Paires, bien associées (la copie mélange la colonne de droite)",
@@ -9001,10 +9022,9 @@
       "addRow": "ligne",
       "removeRow": "Retirer la ligne",
       "table": "Tableau (en-têtes, puis lignes)",
-      "columnPlaceholder": "En-tête {{number}}",
+      "columnPlaceholder": "En-tête {{number}} (facultatif)",
       "addColumn": "colonne",
       "removeColumn": "Retirer la colonne",
-      "tableHint": "Laissez vides les cases à remplir par l’élève : elles s’impriment en pointillés.",
       "operations": "Opérations (le résultat sert au corrigé)",
       "operationLeft": "ex. 345 – (24,56 + 7,298)",
       "operationRight": "Résultat (corrigé)",
@@ -9022,11 +9042,25 @@
       "figureShapes": "Formes données (une par ligne)",
       "figureShapesHint": "Chaque point : son nom puis colonne,ligne comptées depuis le coin en haut à gauche (carreaux de 5 mm). Répétez le premier nom pour fermer la forme : « A 3,1 B 9,1 C 9,5 D 3,5 A ». Un angle reste ouvert : « A 9,1.5 O 14,7.5 B 26,7.5 ». Laissez vide pour un cadre où dessiner.",
       "figureShapesError": "Ligne illisible : {{lines}}.",
-      "mathHint": "Écrivez 3/4 pour une fraction et m2, dm3 pour m², dm³.",
       "statements": "Affirmations (cochez la bonne réponse de chacune)",
       "addStatements": "plusieurs affirmations",
       "addStatement": "affirmation",
-      "statementsHint": "La consigne s’imprime une fois, puis chaque affirmation avec ses cases Vrai / Faux."
+      "statementsHint": "La consigne s’imprime une fois, puis chaque affirmation avec ses cases Vrai / Faux.",
+      "insertBlank": "Insérer un vide",
+      "answerCell": "L’élève remplit cette case : tapez sa réponse",
+      "answerCellOff": "Imprimer cette case telle quelle",
+      "answerColumn": "L’élève remplit toute cette colonne",
+      "answerColumnOff": "Imprimer cette colonne telle quelle",
+      "answerPlaceholder": "Réponse",
+      "answerPick": "Cliquez une case, puis ici : l’élève la remplit",
+      "promptLabel": "Consigne (1re ligne, en gras) et texte",
+      "promptPlaceholder": "La consigne, ex. Réponds aux questions :\nPuis, après Entrée, le texte sous la consigne s’il y en a…",
+      "blankPromptPlaceholder": "La consigne, ex. Complète :\nPuis les phrases, chaque réponse dans son vide : Le chat {saute} sur le mur.",
+      "blank": "Vide",
+      "editPoints": "Modifier les points",
+      "tableSize": "Taille du tableau",
+      "tableSizeValue": "{{columns}} colonnes × {{rows}} lignes",
+      "clearTable": "Vider le tableau (garde sa taille et ses cases réponse)"
     },
     "issues": {
       "prompt": "le texte de la question est vide",
@@ -9036,7 +9070,7 @@
       "blank": "aucun ___ à compléter",
       "sentences": "il faut au moins 2 phrases",
       "pairs": "il faut au moins 2 lignes",
-      "table": "le tableau doit avoir un en-tête et une ligne",
+      "table": "le tableau est vide",
       "operations": "il faut au moins une opération",
       "bars": "il faut au moins 2 barres avec une valeur",
       "shapes": "une ligne des formes ne se lit pas"
@@ -9068,9 +9102,9 @@
       }
     },
     "paste": {
-      "open": "Coller des questions",
-      "title": "Coller des questions",
-      "description": "Collez les questions copiées depuis Word : elles sont lues selon ces règles.",
+      "open": "Coller ou importer des questions (Word)",
+      "title": "Coller ou importer des questions",
+      "description": "Collez les questions copiées depuis Word, ou ouvrez le fichier Word : elles sont lues selon ces règles.",
       "rules": {
         "number": "Chaque question commence par un numéro : 1)  1.  1-  1_. Ce qui précède la question 1 (l’en-tête) est ignoré.",
         "points": "Les points en fin de question, entre parenthèses : (2p) (2 pts) (2ن). Sinon 1 point.",
@@ -9088,7 +9122,10 @@
       "found": "Questions reconnues : {{count}}",
       "cancel": "Annuler",
       "import": "Importer",
-      "textFound": "texte support : {{count}} mots"
+      "textFound": "texte support : {{count}} mots",
+      "openWord": "Ouvrir un fichier Word",
+      "wordHint": ".docx : son texte s’affiche ci-dessus, à vérifier avant d’importer.",
+      "wordFailed": "Ce fichier n’a pas pu être lu : enregistrez-le en .docx dans Word puis réessayez."
     },
     "shortcuts": {
       "title": "Raccourcis clavier",
@@ -9127,7 +9164,8 @@
       "printFailed": "L’impression a échoué",
       "textImported": "texte support ajouté",
       "textKept": "le texte support déjà écrit est conservé",
-      "pointsSpread": "{{planned}} p répartis entre {{count}} questions"
+      "pointsSpread": "{{planned}} p répartis entre {{count}} questions",
+      "pointsFitted": "Points ramenés à {{total}}"
     },
     "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
     "spelling": {
@@ -9153,9 +9191,7 @@
       },
       "place": {
         "text": {
-          "title": "Texte · titre",
-          "body": "Texte",
-          "source": "Texte · source"
+          "body": "Texte"
         },
         "part": "Partie {{number}} · titre",
         "question": "Question {{number}} · {{field}}",

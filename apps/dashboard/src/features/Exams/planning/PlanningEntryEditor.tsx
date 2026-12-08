@@ -60,7 +60,7 @@ export function PlanningEntryEditor({ entry, subjects, taken, className, month, 
       </div>
     </div>
     <label className={styles.fieldLabel} htmlFor="planning-lessons">{t('assessmentPlanning.lessons')}{lessonsLanguage !== 'ar' && <span lang="ar" dir="rtl">· الدروس المستهدفة</span>}<span className={styles.labelNote}>· {t('examPlanning.oneLessonPerLine')}</span></label>
-    <Textarea className={styles.lessonsInput} id="planning-lessons" disabled={fieldsOff} dir="auto" lang={lessonsLanguage} value={entry.lessons.join('\n')} onChange={event => onChange({ lessons: event.target.value.split('\n') })} />
+    <Textarea className={styles.lessonsInput} id="planning-lessons" disabled={fieldsOff} dir={lessonsLanguage === 'ar' ? 'rtl' : 'ltr'} lang={lessonsLanguage} value={entry.lessons.join('\n')} onChange={event => onChange({ lessons: event.target.value.split('\n') })} />
     {/* Only a change needs a button; the A4 preview has its own tab. */}
     {!bare && dirty && <div className={styles.editorActions}>
       <NButton variant="outline" type="button" disabled={disabled} onClick={onCancel}>{t('common.cancel')}</NButton>

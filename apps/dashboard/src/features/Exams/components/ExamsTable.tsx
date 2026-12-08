@@ -3,12 +3,12 @@
 import { PermissionButton } from '@/components/PermissionButton';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
-import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState } from 'najm-kit';
+import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, toast } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpenCheck, Plus } from 'lucide-react';
+import { BookOpenCheck, CopyPlus, Plus } from 'lucide-react';
 import React, { useMemo } from 'react';
 import ExamForm from './ExamForm';
 import ExamCard from './ExamCard';
@@ -23,6 +23,11 @@ import { useExamsTableFilters } from '../hooks/useExamsTableFilters';
 import { useClassSectionTableScope } from '@/features/Classes/hooks/useClassSectionTableScope';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { hasFailedToLoad, isCountUnknown, isAuthorizationError } from '@/services/apiError';
+import { permissionMenuItem } from '@/shared/actionPermissions';
+import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
+import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
+import * as examApi from '@/services/examApi';
+import { examCopyInput, type CopiedExam } from '../config/examCopy';
 
 function ExamsTable() {
   const { t } = useTranslation();
@@ -114,6 +119,30 @@ function ExamsTable() {
     });
   };
 
+  // A copy of the exam and of its paper's draft, opened in the builder to change its name or class.
+  const yearScope = useAcademicYearScope();
+  const handleDuplicate = async (exam: CopiedExam) => {
+    try {
+      const response = await createExam(examCopyInput(exam, t('exams.copyTitle', { title: examTitle(exam) })));
+      const id = response?.data?.id as string | undefined;
+      if (!id) return;
+      const source = (exam.members ?? [exam])[0];
+      if (viewer.can('read:exam-papers') && viewer.can('update:exam-papers')) {
+        await withAcademicYear(yearScope.academicYear, async () => {
+          const paper = (await examApi.getExamPaperApi(source.id))?.data?.draft;
+          if (paper) await examApi.saveExamPaperApi({ id, paper });
+        });
+      }
+      toast.success(t('exams.duplicated'));
+      if (viewer.can('read:exam-papers')) router.push(`/exams/${id}/paper`);
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : t('exams.duplicateFailed'));
+    }
+  };
+  const duplicateAction = (exam: CopiedExam) => [permissionMenuItem(viewer, 'create:exams', {
+    label: t('exams.duplicate'), icon: CopyPlus, onSelect: () => { void handleDuplicate(exam); },
+  })];
+
   const handleDelete = (exam) => {
     // Planning owns its exams: one deleted here would come back with the next
     // Planning save, so the entry is deleted there.
@@ -160,6 +189,7 @@ function ExamsTable() {
         onView={handleView}
         onEdit={isFamily ? undefined : handleEdit}
         onDelete={isFamily ? undefined : handleDelete}
+        rowActions={isFamily ? undefined : duplicateAction}
         loading={isExamsLoading}
         error={hasFailedToLoad(error, exams) ? error : null}
         renderError={(currentError) => (

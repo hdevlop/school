@@ -5,6 +5,7 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { ClipboardCheck, Landmark, ToggleRight } from 'lucide-react';
 import { FormInput } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
+import { LockedField } from '../../components/LockedField';
 import { controlChoices, controlLabel, type ExamPaperControl, type ExamPaperHeader, type ExamPaperLanguage } from '@sms/contracts';
 
 /** The paper's own header fields: the rest of its header is the exam's (name, subject, class, date, duration, total) or its settings' (the school). */
@@ -68,8 +69,10 @@ export function usePaperHeaderFields({ header, language, control, onHeader }: {
   const titleAside = (
     <FormProvider {...form}>
       {classTest ? (
-        <FormInput name="session" type="select" formLabel={t('examPaper.header.control')} placeholder={t('examPaper.header.controlPlaceholder')} icon={ClipboardCheck}
-          items={controlOptions(language, control, header.session)} disabled={Boolean(control)} />
+        <LockedField locked={Boolean(control)}>
+          <FormInput name="session" type="select" formLabel={t('examPaper.header.control')} placeholder={t('examPaper.header.controlPlaceholder')} icon={ClipboardCheck}
+            items={controlOptions(language, control, header.session)} disabled={Boolean(control)} />
+        </LockedField>
       ) : (
         <FormInput name="direction" type="text" formLabel={t('examPaper.header.direction')} icon={Landmark} />
       )}

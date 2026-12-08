@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Check, ClipboardPaste, Clock, Eye, FileCheck2, Keyboard, LayoutTemplate, Menu, MoreHorizontal, PenLine, Printer, Save, Send, SpellCheck2, Undo2,
+  AlertTriangle, Check, ClipboardPaste, Clock, Eye, FileCheck2, Keyboard, LayoutTemplate, Menu, MoreHorizontal, PenLine, Printer, Save, Scale, Send, SpellCheck2, Undo2,
 } from 'lucide-react';
 import {
   cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -71,13 +71,15 @@ function SaveState({ status, at, retry }: Props['save']) {
  * The paper at a glance, at the end of the editor's tab bar: its duration and
  * its questions, with their points against the total when it prints them.
  */
-export function PaperSummary({ duration, count, points, total, showPoints }: {
+export function PaperSummary({ duration, count, points, total, showPoints, onFit }: {
   duration: string;
   count: number;
   points: number;
   total: number;
   /** A class test without points shows its question count alone. */
   showPoints: boolean;
+  /** Brings the questions' points to the total, by their weight: offered while they miss it. */
+  onFit?: () => void;
 }) {
   const { t } = useTranslation();
   const wrongTotal = showPoints && count > 0 && points !== total;
@@ -88,6 +90,14 @@ export function PaperSummary({ duration, count, points, total, showPoints }: {
         {wrongTotal && <AlertTriangle className="size-3" aria-hidden />}
         {showPoints ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count })}
       </span>
+      {wrongTotal && onFit && points > 0 && (
+        <SimpleTooltip content={t('examPaper.meta.fitHint', { points, total })}>
+          <button type="button" onClick={onFit}
+            className="flex h-6 items-center gap-1 rounded-md border border-input bg-background px-1.5 font-medium text-foreground hover:border-primary hover:text-primary">
+            <Scale className="size-3" aria-hidden />{t('examPaper.meta.fit', { total })}
+          </button>
+        </SimpleTooltip>
+      )}
     </div>
   );
 }
@@ -117,7 +127,13 @@ export function BuilderHeader(props: Props) {
         <nav aria-label={t('examPaper.breadcrumb')} className="flex shrink-0 items-center gap-1 text-sm font-semibold">
           <Link href="/exams" className="hover:text-primary hover:underline">{t('navigation.exams')}</Link>
         </nav>
-        <NBadge color={STATUS_COLOR[props.status]} look="soft" label={props.status === 'published' ? `${statusLabel} ✓` : statusLabel} />
+        {/* The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
+        <SimpleTooltip content={t('examPaper.status.hint')}>
+          <span className="inline-flex">
+            <NBadge color={STATUS_COLOR[props.status]} look="soft"
+              label={t('examPaper.status.badge', { status: props.status === 'published' ? `${statusLabel} ✓` : statusLabel })} />
+          </span>
+        </SimpleTooltip>
         <span className="flex items-center text-xs"><SaveState {...props.save} /></span>
       </div>
 
@@ -148,7 +164,7 @@ export function BuilderHeader(props: Props) {
           </SimpleTooltip>
         )}
 
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <SimpleTooltip content={t('examPaper.menu.more')}>
             <DropdownMenuTrigger asChild>
               <NButton type="button" variant="outline" size="sm" autoLoading={false} aria-label={t('examPaper.menu.more')}>

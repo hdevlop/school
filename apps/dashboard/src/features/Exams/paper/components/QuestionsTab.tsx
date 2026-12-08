@@ -17,7 +17,7 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, ChevronDown, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
-import { cn, SimpleTooltip } from 'najm-kit';
+import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
 import {
@@ -25,6 +25,7 @@ import {
 } from '../config/examPaperModel';
 import { NumberField } from './paperFields';
 import { QuestionRow, type QuestionChange } from './QuestionRow';
+import { QuestionTypesDialog } from './QuestionTypesDialog';
 
 const PART = 'part:';
 const partKey = (id: string) => `${PART}${id}`;
@@ -99,10 +100,10 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
   const points = partPoints(part);
   const planned = roundHalf(part.planned);
   const difference = planned > 0 ? roundHalf(points - planned) : 0;
-  const [allTypes, setAllTypes] = useState(false);
-  const types = mathPaper || allTypes
-    ? EXAM_QUESTION_TYPE_VALUES
-    : EXAM_QUESTION_TYPE_VALUES.filter((type) => !MATH_QUESTION_TYPES.includes(type));
+  // Another subject's paper lists operations, figures and charts last, under "Other types".
+  const types = mathPaper ? EXAM_QUESTION_TYPE_VALUES : EXAM_QUESTION_TYPE_VALUES.filter((type) => !MATH_QUESTION_TYPES.includes(type));
+  const otherTypes = mathPaper ? [] : MATH_QUESTION_TYPES;
+  const [choosing, setChoosing] = useState(false);
 
   return (
     <section ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
@@ -127,9 +128,10 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
             <ChevronDown className={cn('size-4 transition-transform', folded && '-rotate-90 rtl:rotate-90')} aria-hidden />
           </button>
         </SimpleTooltip>
-        <input dir="auto" value={part.title} onChange={(event) => actions.changePart(part.id, { title: event.target.value })}
+        {/* Reads as the part's heading until hovered or focused. */}
+        <Input dir="auto" value={part.title} onChange={(event) => actions.changePart(part.id, { title: event.target.value })}
           placeholder={t('examPaper.part.titlePlaceholder')} aria-label={t('examPaper.part.title')}
-          className="min-w-32 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground hover:border-input focus:border-primary focus:bg-background" />
+          className="h-8 min-w-32 flex-1 border-transparent bg-transparent px-1.5 text-sm font-semibold shadow-none placeholder:font-normal hover:border-input focus-visible:bg-background dark:bg-transparent" />
         {difference !== 0 ? (
           <>
             <SimpleTooltip content={difference < 0
@@ -155,8 +157,10 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
         )}
         <label className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title={t('examPaper.part.plannedHint')}>
           {t('examPaper.part.planned')}
+          {/* Nothing planned shows empty, the questions' sum in grey, rather than a « 0 » that reads as a mistake. */}
           <NumberField value={part.planned} step={0.5} max={1000} onValue={(value) => actions.changePart(part.id, { planned: value })}
-            className="h-7 w-14 px-1.5 text-center text-xs" aria-label={t('examPaper.part.plannedLabel')} />
+            blankZero placeholder={String(points)}
+            className="h-7 w-14 px-1.5 text-center text-xs placeholder:text-muted-foreground/60" aria-label={t('examPaper.part.plannedLabel')} />
         </label>
         <SimpleTooltip content={t('examPaper.actions.deletePart')}>
           <button type="button" aria-label={t('examPaper.actions.deletePart')} onClick={() => actions.deletePart(part.id)}
@@ -185,25 +189,14 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
             ))}
           </SortableContext>
           {!part.questions.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('examPaper.part.empty')}</p>}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="text-xs font-medium text-muted-foreground">{t('examPaper.part.add')}</span>
-            {types.map((type) => (
-              <button key={type} type="button" onClick={() => actions.addQuestion(part.id, type)}
-                className="rounded-md border border-dashed border-muted-foreground/40 px-2 py-1 text-xs hover:border-primary hover:bg-primary/5 hover:text-primary">
-                + {t(`examPaper.types.${type}`)}
-              </button>
-            ))}
-            {!mathPaper && (
-              <button type="button" aria-expanded={allTypes} onClick={() => setAllTypes(!allTypes)}
-                className="rounded-md px-2 py-1 text-xs text-muted-foreground underline-offset-2 hover:text-primary hover:underline">
-                {allTypes ? t('examPaper.part.fewerTypes') : t('examPaper.part.moreTypes', { count: MATH_QUESTION_TYPES.length })}
-              </button>
-            )}
-          </div>
-          {part.questions.length > 0 && (
-            <p className="px-1 text-[11px] text-muted-foreground">
-              <kbd className="rounded border bg-muted px-1 font-mono">{t('examPaper.part.sameTypeKeys')}</kbd> {t('examPaper.part.sameTypeHint')}
-            </p>
+          {/* One button: the types open as cards showing each on the paper, not a row repeated under every part. */}
+          <button type="button" aria-haspopup="dialog" onClick={() => setChoosing(true)}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-muted-foreground/40 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary">
+            <Plus className="size-3.5" aria-hidden />{t('examPaper.part.addQuestion')}
+          </button>
+          {choosing && (
+            <QuestionTypesDialog open partName={part.title.trim() || t('examPaper.part.untitled', { number: index + 1 })}
+              types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} />
           )}
         </div>
       )}

@@ -1,6 +1,6 @@
 'use client'
 
-import { NErrorState, NForm, NLoadingState } from 'najm-kit'
+import { NErrorState, NForm, NLoadingState, toast } from 'najm-kit'
 import { FormInput } from 'najm-kit';
 import { NFormSectionHeader as FormSectionHeader } from 'najm-kit';
 import React, { useEffect, useRef, useMemo } from 'react'
@@ -19,7 +19,8 @@ import { TestPartsField } from './TestPartsField'
 import { ExamTitleField } from './ExamTitleField'
 import { examTitleGroups } from '../config/examTitleOptions'
 import { useTranslation } from 'najm-i18n/react'
-import { buildExamStatusOptions, buildExamTypeOptions } from '../config/examOptions'
+import { buildExamStatusOptions, buildExamTypeOptions, EXAM_STATUS_TRANSLATION_PREFIX } from '../config/examOptions'
+import { useSchoolFormat } from '@/hooks/useSchoolFormat'
 import { useClasses } from '@/features/Classes/hooks/useClasses'
 import { useSections } from '@/features/Sections/hooks/useSections'
 import { useSubjects } from '@/features/Subjects/hooks/useSubjects'
@@ -28,6 +29,7 @@ import { useViewerRole } from '@/features/Users/hooks/useViewerRole'
 import { localDateInput } from 'najm-kit/format'
 import { useAcademicYearOptions, useViewingAcademicYear } from '@/features/AcademicYears/hooks/useViewingAcademicYear'
 import { teachingDateWithinYear } from '@/features/AcademicYears/utils/viewingYear'
+import { LockedField } from './LockedField'
 
 const SectionsMultiselect = ({ initialClassId, locked = false }: { initialClassId: string; locked?: boolean }) => {
   const { t } = useTranslation();
@@ -74,22 +76,55 @@ const AUTO_SAVE_DELAY_MS = 800;
 
 /**
  * Saves the form by itself once typing rests, when it is valid: the exam
- * builder's first tab has no save button, like the rest of the paper.
+ * builder's first tab has no save button, like the rest of the paper. A change
+ * still waiting is saved when the form closes (another tab, another page) and
+ * the page asks before a reload drops it. A form that cannot be saved says
+ * why, once per reason, instead of keeping the change on screen only.
  */
-const AutoSave = ({ onSave }: { onSave: (data: any) => Promise<void> }) => {
+const AutoSave = ({ onSave, schema }: { onSave: (data: any) => Promise<void>; schema: z.ZodType }) => {
+  const { t } = useTranslation();
   const { trigger, getValues } = useFormContext();
   const values = useWatch();
   const first = useRef(true);
   const latest = useRef(onSave);
+  const pending = useRef(false);
+  const told = useRef('');
   useEffect(() => { latest.current = onSave; }, [onSave]);
+
+  const run = useRef(async () => {});
+  run.current = async () => {
+    pending.current = false;
+    if (await trigger()) {
+      told.current = '';
+      await latest.current(getValues());
+      return;
+    }
+    const reason = schema.safeParse(getValues()).error?.issues[0]?.message ?? '';
+    if (reason === told.current) return;
+    told.current = reason;
+    toast.error(t('exams.form.notSaved'), { description: reason || undefined });
+  };
+
   const serialized = JSON.stringify(values);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    const timer = setTimeout(async () => {
-      if (await trigger()) await latest.current(getValues());
-    }, AUTO_SAVE_DELAY_MS);
+    pending.current = true;
+    const timer = setTimeout(() => { void run.current(); }, AUTO_SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [serialized, trigger, getValues]);
+  }, [serialized]);
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!pending.current) return;
+      void run.current();
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      if (pending.current) void run.current();
+    };
+  }, []);
   return null;
 };
 
@@ -102,7 +137,8 @@ const AutoSave = ({ onSave }: { onSave: (data: any) => Promise<void> }) => {
  */
 const ControlField = ({ controls }: { controls: readonly ExamControl[] }) => {
   const { t } = useTranslation();
-  const { setValue } = useFormContext();
+  const { displayDateOnly } = useSchoolFormat();
+  const { setValue, getValues, getFieldState } = useFormContext();
   const [classId, subjectId, controlId] = useWatch({ name: ['classId', 'subjectId', 'controlId'] }) as [string, string, string];
   // Before the class is chosen, every Contrôle of the year, numbered in its semester; then the class's own, numbered for it.
   const items = useMemo(() => controls
@@ -115,12 +151,22 @@ const ControlField = ({ controls }: { controls: readonly ExamControl[] }) => {
     }))
     .filter(({ number }) => number > 0)
     .map(({ control, number }) => ({ value: control.id, label: controlLabel({ term: control.term, number }, 'fr'), from: control.dateFrom })), [controls, classId, subjectId]);
+  // What the Contrôle fills in is said, not done silently: its day, and the status that day gives (DatedStatus).
+  const told = useRef('');
   useEffect(() => {
     if (!controlId) return;
     const chosen = items.find((item) => item.value === controlId);
-    if (!chosen) setValue('controlId', '');
-    else setValue('date', chosen.from, { shouldValidate: true });
-  }, [controlId, items, setValue]);
+    if (!chosen) { setValue('controlId', ''); return; }
+    if (getValues('date') === chosen.from) return;
+    setValue('date', chosen.from, { shouldValidate: true });
+    if (told.current === `${controlId}:${chosen.from}`) return;
+    told.current = `${controlId}:${chosen.from}`;
+    const filled = [t('exams.form.filledDate', { date: displayDateOnly(chosen.from) })];
+    if (!getFieldState('status').isDirty) {
+      filled.push(t('exams.form.filledStatus', { status: t(`${EXAM_STATUS_TRANSLATION_PREFIX}.${examStatusOn('scheduled', chosen.from, localDateInput())}`) }));
+    }
+    toast.info(t('exams.form.filledFromControl', { fields: filled.join(' · ') }));
+  }, [controlId, items, setValue, getValues, getFieldState, displayDateOnly, t]);
   return (
     <FormInput
       name='controlId'
@@ -234,14 +280,22 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
   const plannedSchema = useMemo(() => examSchema.pick({ type: true, totalMarks: true, passingMarks: true, roomNumber: true, status: true, parts: true }), [examSchema]);
   // A new exam in the builder is sat in one of Planning's Contrôles, which gives it its day; with none in the year, it is dated by hand.
   const creating = embedded && !exam;
+  const { isSchoolWide, userId } = useViewerRole();
   const { controls, isLoading: isControlsLoading } = useExamControls(creating);
   const byControl = creating && (controls?.length ?? 0) > 0;
+  // Only a school-wide account creating an exam in the builder chooses its teacher.
+  const choosesTeacher = !embedded || (!exam && isSchoolWide);
+  // An exam changed in the builder checks only what the form shows and sends: a field it
+  // neither shows nor sends (the test's questions, the description, a teacher it may not
+  // choose) must not stop every other change from being saved.
   const schema = useMemo(
-    () => (byControl ? examSchema.extend({ controlId: z.string().min(1, t('examPaper.new.controlRequired')) }) : planned ? plannedSchema : examSchema),
-    [byControl, examSchema, planned, plannedSchema, t],
+    () => (byControl ? examSchema.extend({ controlId: z.string().min(1, t('examPaper.new.controlRequired')) })
+      : planned ? plannedSchema
+        : embedded && exam ? examSchema.omit({ parts: true, description: true, instructions: true, ...(choosesTeacher ? {} : { teacherId: true as const }) })
+          : examSchema),
+    [byControl, choosesTeacher, embedded, exam, examSchema, planned, plannedSchema, t],
   );
   const { pop } = useDialog();
-  const { isSchoolWide, userId } = useViewerRole();
   const { viewingYear, isResolving } = useViewingAcademicYear();
   const { data: registeredYears, isPending: isYearsPending } = useAcademicYearOptions();
   const calendar = registeredYears?.years.find((year) => year.label === viewingYear);
@@ -253,8 +307,6 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
   const { subjects, isSubjectsLoading } = useSubjects();
   const { teachers, isTeachersLoading } = useTeachers();
 
-  // Only a school-wide account creating an exam in the builder chooses its teacher.
-  const choosesTeacher = !embedded || (!exam && isSchoolWide);
   const ownTeacherId = embedded && !exam && !isSchoolWide
     ? teachers?.find((teacher) => teacher.userId && teacher.userId === userId)?.id
     : undefined;
@@ -317,8 +369,8 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
     if (!embedded) return send(data);
     // The test's questions are the paper's to set on publishing: the form never sends its own copy back.
     // Nor, once the exam exists, its type or description: the paper's type sets the one, Planning or the dialog the other.
-    const { parts: _parts, type, description: _description, instructions: _instructions, ...rest } = data;
-    return send(exam ? rest : { ...rest, type });
+    const { parts: _parts, type, description: _description, instructions: _instructions, teacherId, ...rest } = data;
+    return send(exam ? (choosesTeacher ? { ...rest, teacherId } : rest) : { ...rest, teacherId, type });
   };
   const handleSubmit = async (formData) => {
     // The Contrôle has given the exam its day; the exam does not keep it.
@@ -366,7 +418,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
             {hidden && <p className='text-sm text-muted-foreground'>{t('exams.fromPlanningHint')}</p>}
 
             <div className={embedded && !titleAside && !byControl ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
-              {!hidden && (catalog ? <TitleField catalog={catalog} classes={classes ?? []} locked={locked} /> : <FormInput
+              {!hidden && <LockedField locked={locked}>{catalog ? <TitleField catalog={catalog} classes={classes ?? []} locked={locked} /> : <FormInput
                 name='title'
                 type='text'
                 formLabel={t('exams.form.title')}
@@ -374,7 +426,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
                 icon={GraduationCap}
                 required={true}
                 disabled={locked}
-              />)}
+              />}</LockedField>}
 
               {byControl ? <ControlField controls={controls} /> : titleAside}
               {!embedded && <FormInput
@@ -399,7 +451,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
             </div>}
 
             {!hidden && <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-              <FormInput
+              <LockedField locked={locked}><FormInput
                 name='classId'
                 type='select'
                 formLabel={t('exams.form.class')}
@@ -407,11 +459,11 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
                 icon={Building}
                 items={classOptions}
                 disabled={locked || isClassesLoading}
-              />
+              /></LockedField>
 
-              <SectionsMultiselect initialClassId={initialClassId} locked={locked} />
+              <LockedField locked={locked}><SectionsMultiselect initialClassId={initialClassId} locked={locked} /></LockedField>
 
-              <FormInput
+              <LockedField locked={locked}><FormInput
                 name='subjectId'
                 type='select'
                 formLabel={t('exams.form.subject')}
@@ -420,7 +472,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
                 items={subjectOptions}
                 required={true}
                 disabled={locked || isSubjectsLoading}
-              />
+              /></LockedField>
 
               {choosesTeacher && <FormInput
                 name='teacherId'
@@ -459,7 +511,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
                 icon={Hash}
               />
 
-              {!hidden && <FormInput
+              {!hidden && <LockedField locked={locked}><FormInput
                 name='duration'
                 type='number'
                 formLabel={t('exams.form.duration')}
@@ -467,7 +519,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
                 icon={Clock}
                 required={true}
                 disabled={locked}
-              />}
+              /></LockedField>}
 
               <FormInput
                 name='totalMarks'
@@ -502,7 +554,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
             {!embedded && <TestPartsField />}
             {ownTeacherId && <OwnTeacher teacherId={ownTeacherId} />}
             {!exam && <DatedStatus />}
-            {autoSave && <AutoSave onSave={handleSubmit} />}
+            {autoSave && <AutoSave onSave={handleSubmit} schema={schema} />}
 
           </div>
         </NForm>

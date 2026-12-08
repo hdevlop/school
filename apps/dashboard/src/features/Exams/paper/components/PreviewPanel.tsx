@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Minus, Plus, Printer } from 'lucide-react';
-import { Checkbox, NButton, SimpleTooltip } from 'najm-kit';
+import { Checkbox, NajmScroll, NButton, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { PaperPreview } from './PaperPreview';
@@ -10,6 +10,8 @@ import { PaperPreview } from './PaperPreview';
 /** An A4 sheet is 210 mm wide: 794 CSS pixels. */
 const PAPER_WIDTH_PX = 794;
 const ZOOM = { min: 0.4, max: 2, step: 0.1 } as const;
+/** The paper's zoom when the builder opens: the whole width of a page beside the editor. */
+const DEFAULT_ZOOM = 0.7;
 const clampZoom = (value: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(value * 100) / 100));
 
 type Props = {
@@ -31,16 +33,16 @@ type Props = {
 export function PreviewPanel({ paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, paperRef, logo, ministry, visible }: Props) {
   const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const fitted = useRef(false);
 
-  // Fits the paper to the panel's width the first time the panel has one.
+  // Opens at 70%, or smaller the first time the panel is too narrow for it.
   useLayoutEffect(() => {
     if (fitted.current || !visible || !scroller.current) return;
     const width = scroller.current.clientWidth;
     if (!width) return;
     fitted.current = true;
-    setZoom(clampZoom(Math.min(1.2, (width - 32) / PAPER_WIDTH_PX)));
+    setZoom(clampZoom(Math.min(DEFAULT_ZOOM, (width - 32) / PAPER_WIDTH_PX)));
   }, [visible]);
 
   // The question open in the editor is brought into view on the paper.
@@ -87,7 +89,10 @@ export function PreviewPanel({ paper, numbers, activeQuestionId, showKey, onShow
           <Printer className="size-3.5" aria-hidden />{t('examPaper.preview.print')}
         </NButton>
       </div>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-muted/70 p-4">
+      {/* The frame is measured for the zoom that fits and for what is in view; the scroll inside it has an overlay bar that takes no width. */}
+      <div ref={scroller} className="min-h-0 flex-1 bg-muted/70">
+        <NajmScroll axis="both" autoHide="scroll" className="h-full">
+        <div className="p-4">
         <div className="mx-auto w-fit shadow-[0_2px_12px_rgba(0,0,0,0.18)]">
           <PaperPreview
             ref={paperRef}
@@ -102,6 +107,8 @@ export function PreviewPanel({ paper, numbers, activeQuestionId, showKey, onShow
             style={{ zoom }}
           />
         </div>
+        </div>
+        </NajmScroll>
       </div>
     </section>
   );

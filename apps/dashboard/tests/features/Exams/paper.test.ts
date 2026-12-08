@@ -45,6 +45,7 @@ describe('the exam builder model', () => {
 
   it('warns about the total, each part against its plan, the text and incomplete questions', () => {
     const paper = paperOf(['a', ''], ['c']);
+    paper.header.subject = 'Français';
     paper.parts[0].planned = 3;
     const issues = paperIssues(paper);
     expect(issues.map((issue) => issue.kind)).toEqual(['text', 'total', 'part', 'question']);

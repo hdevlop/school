@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { NButton, NTable, useTableStore, type NTableProps } from 'najm-kit';
+import { NButton, NTable, useTableStore, type ContextMenuItem, type NTableProps } from 'najm-kit';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { useTranslation } from 'najm-i18n/react';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -50,8 +50,11 @@ export function SchoolTable<T = any>({
   deletePermission,
   mobileContextualActions = true,
   inlinePhoneFilters = true,
+  rowActions,
   ...props
 }: Omit<NTableProps<T>, 'columns'> & {
+  /** The row menu's own actions, between Modifier and Supprimer; each states its permission (`permissionMenuItem`). */
+  rowActions?: (row: T) => ContextMenuItem[];
   columns: ReadonlyArray<ColumnDef<NoInfer<T>, any>>;
   classNameColumns?: readonly string[];
   showDeleteSelection?: boolean;
@@ -86,11 +89,12 @@ export function SchoolTable<T = any>({
   // Importing asks for edit as well as add, as the import routes do.
   const canImport = canCreate && canUpdate;
   // Najm owns menus and their rendering; School supplies disabled action items.
-  const defaultMenu = permissionResource && !props.menu && (props.onView || props.onEdit || props.onDelete) ? { row: (row: T) => [
+  const defaultMenu = permissionResource && !props.menu && (props.onView || props.onEdit || props.onDelete || rowActions) ? { row: (row: T) => [
     ...(props.onView ? [{ label: t('common.view'), icon: Eye, onSelect: () => props.onView?.(row) }] : []),
     ...(props.onEdit ? [permissionMenuItem(viewer, `update:${permissionResource}`, {
       label: t('common.edit'), icon: Pencil, onSelect: () => props.onEdit?.(row),
     })] : []),
+    ...(rowActions?.(row) ?? []),
     ...(props.onDelete ? [permissionMenuItem(viewer, deletePermission ?? `delete:${permissionResource}`, {
       label: t('common.delete'), icon: Trash2, danger: true, separatorBefore: true, onSelect: () => props.onDelete?.(row),
     })] : []),

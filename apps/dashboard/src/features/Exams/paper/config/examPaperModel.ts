@@ -48,7 +48,8 @@ export const PAIRED_TYPES: readonly ExamQuestionType[] = ['matching', 'transform
 
 const emptyChoices = (count: number) => Array.from({ length: count }, () => ({ id: newPaperId(), text: '' }));
 export const emptyPairs = (count: number): ExamPaperPair[] => Array.from({ length: count }, () => ({ id: newPaperId(), left: '', right: '' }));
-const emptyTable = () => ({ columns: ['', ''], rows: [['', ''], ['', '']] });
+/** A new table: three columns, three rows under its headers; its toolbar's grid sets another size. */
+const emptyTable = () => ({ columns: ['', '', ''], rows: [['', '', ''], ['', '', ''], ['', '', '']] });
 /** Squared paper the width of the page, two lines of squares less than a third of it high. */
 export const emptyFigure = (): ExamPaperFigure => ({ grid: true, columns: 32, rows: 10, axis: null, shapes: '' });
 const PAIRS_OF: Partial<Record<ExamQuestionType, number>> = { matching: 3, transform: 3, operations: 3, chart: 4 };
@@ -126,7 +127,7 @@ export function normalizePaper(paper: ExamPaper): ExamPaper {
     header: { ...DEFAULT_HEADER, ...paper.header },
     parts: paper.parts.map((part) => ({
       ...part,
-      questions: part.questions.map((question) => ({
+      questions: part.questions.map((question) => withTableKeyInCells({
         ...question,
         pairs: question.pairs ?? [],
         table: question.table ?? { columns: [], rows: [] },
@@ -137,12 +138,23 @@ export function normalizePaper(paper: ExamPaper): ExamPaper {
   };
 }
 
+/**
+ * A table whose answer key was written apart, before answers went in their
+ * cells, with each answer moved to its cell. What finds no row stays in the
+ * key, which the answer key prints under the table.
+ */
+function withTableKeyInCells(question: ExamPaperQuestion): ExamPaperQuestion {
+  if (question.type !== 'table' || !question.expected.trim()) return question;
+  const spread = spreadTableKey(question.table, question.expected);
+  return spread ? { ...question, table: spread.table, expected: spread.rest } : question;
+}
+
 /** Whether the paper prints and checks points. */
 export const showsPoints = (paper: ExamPaper) => examPaperShowsPoints(paper.header);
 
 /** Whether nothing was written yet: a template may replace it without asking. */
 export function isPaperBlank(paper: ExamPaper) {
-  return !paper.text.title.trim() && !paper.text.body.trim()
+  return !paper.text.body.trim()
     && paper.parts.every((part) => !part.title.trim() && part.questions.length === 0);
 }
 
@@ -227,6 +239,162 @@ const BLANKS = /_{3,}|\.{4,}|…{2,}/gu;
 export const hasBlank = (text: string) => BLANK.test(text);
 /** The text around each blank: n blanks give n + 1 pieces. */
 export const splitBlanks = (text: string) => text.split(BLANKS);
+/** How much room each blank of a text leaves, in characters: its length as typed. */
+export const blankRooms = (text: string) => (text.match(BLANKS) ?? []).map((blank) => blank.length);
+/** How many blanks a text leaves to fill. */
+export const countBlanks = (text: string) => text.match(BLANKS)?.length ?? 0;
+/** What a blank is typed as by the « insert a blank » button. */
+export const BLANK_MARK = '____';
+
+/**
+ * The room a blank typed between braces leaves, in characters: a plain
+ * blank's, whatever its answer, so its length gives nothing away; longer only
+ * when the teacher widens it with spaces, « {saute      } ».
+ */
+export const blankRoom = (inner: string) =>
+  inner !== inner.trim() ? Math.max(inner.length, BLANK_MARK.length) : BLANK_MARK.length;
+
+/** What separates the answers of an older key written on one line: a comma or a semicolon, Latin or Arabic. */
+const KEY_SEPARATOR = /\s*[,،;؛]\s*/u;
+
+/**
+ * A fill-in question's answer key, one answer per blank, in their order: the
+ * key keeps one answer per line, as many lines as blanks. An older key written
+ * on one line, « saute, ى, جديدا », is split at its commas.
+ */
+export function blankAnswers(question: Pick<ExamPaperQuestion, 'prompt' | 'expected'>): string[] {
+  const count = countBlanks(question.prompt);
+  let lines = question.expected.split('\n');
+  if (count > 1 && lines.length === 1) lines = lines[0].split(KEY_SEPARATOR);
+  return Array.from({ length: count }, (_, index) => lines[index] ?? '');
+}
+
+/** A blank as the builder writes it, its answer between braces: {mot}, or {} for none yet; or a blank typed bare. */
+const MARKED_BLANKS = /\{([^{}\n]*)\}|_{3,}|\.{4,}|…{2,}/gu;
+/** What the builder types for a blank with no answer yet. */
+export const EMPTY_MARK = '{}';
+
+/**
+ * A fill-in question's prompt as the builder shows it: each blank with its
+ * answer between braces where it stands, « Le chat {saute} sur le mur ». A
+ * blank longer than its answer and than a plain one keeps its extra room as
+ * spaces: « {saute      } ».
+ */
+export function markBlanks(question: Pick<ExamPaperQuestion, 'prompt' | 'expected'>): string {
+  const answers = blankAnswers(question);
+  let index = 0;
+  return question.prompt.replace(BLANKS, (blank) => {
+    const answer = answers[index++] ?? '';
+    return `{${blank.length > Math.max(answer.length, BLANK_MARK.length) ? answer.padEnd(blank.length) : answer}}`;
+  });
+}
+
+/**
+ * The prompt and key back from the builder's text: each {answer} becomes a
+ * blank on the paper (see blankRoom: as long as a plain one unless widened
+ * with spaces) and a line of the key. A blank typed bare (___, ....) stays as typed, with no
+ * answer.
+ */
+export function unmarkBlanks(text: string): Pick<ExamPaperQuestion, 'prompt' | 'expected'> {
+  const answers: string[] = [];
+  const prompt = text.replace(MARKED_BLANKS, (blank: string, answer: string | undefined) => {
+    answers.push(answer?.trim() ?? '');
+    return answer === undefined ? blank : '_'.repeat(blankRoom(answer));
+  });
+  return { prompt, expected: answers.some(Boolean) ? answers.join('\n') : '' };
+}
+
+/** A blank in a table cell, its answer between braces: « {المدير} », or a part of a word, « ال{مدير} ». */
+const CELL_BLANKS = /\{([^{}\n]*)\}/u;
+
+/**
+ * A table cell in pieces: its text, then each blank's answer and the text
+ * after it, so the odd pieces are answers.
+ */
+export const cellPieces = (cell: string) => cell.split(CELL_BLANKS);
+
+/** Whether a whole table cell is to be filled: empty, or nothing but a blank with its answer. */
+export const isBlankCell = (cell: string) => {
+  const pieces = cellPieces(cell.trim());
+  return pieces.length === 1 ? !pieces[0] : pieces.length === 3 && !pieces[0] && !pieces[2];
+};
+
+/** The answer a whole cell holds when the pupil fills it in, « {المدير} » → « المدير »; null for a printed cell. */
+export const cellAnswer = (cell: string) => /^\s*\{([^{}\n]*)\}\s*$/u.exec(cell)?.[1] ?? null;
+
+/** A cell made one the pupil fills in, what it held kept as its answer; dots typed to show a gap are no answer. */
+export const toAnswerCell = (cell: string) => {
+  const text = (cellAnswer(cell) ?? cell).replace(/[{}\n]/g, '').trim();
+  return `{${/^[.…_\s]*$/u.test(text) ? '' : text}}`;
+};
+
+/** A cell printed as it is, its answer, if it had one, kept as its text. */
+export const toTextCell = (cell: string) => cellAnswer(cell) ?? cell;
+
+/** A cell left for the pupil: an answer cell, or empty, or dots typed to show the gap. */
+const isOpenCell = (cell: string) => cellAnswer(cell) !== null || /^[.…_\s]*$/u.test(cell);
+
+/** A word without its vowel marks and tatweel, in lower case, for « المُدِيرُ » to find « مدير ». */
+const bareWord = (text: string) => text.replace(/[ـً-ٰٟ]/gu, '').toLowerCase().trim();
+
+/**
+ * A table's answer key, written apart before answers went in their cells,
+ * put in its cells: one group per row, separated by commas or lines, its
+ * answers by slashes, « المُدِيرُ / لِلمُدير ، الصُّورَةُ / لِلصُّورَةِ ». A
+ * group goes to the row whose printed words it contains, else to the row in
+ * its place when the key has as many groups as the table has rows; its
+ * answers fill the row's open cells in order. `rest` is the key's groups no
+ * row took. Null when no group finds a row.
+ */
+export function spreadTableKey(table: ExamPaperQuestion['table'], expected: string): { table: ExamPaperQuestion['table']; rest: string } | null {
+  const groups = expected.split(/\s*[,،;؛\n]\s*/u).map((group) => group.split(/\s*\/\s*/u).map((answer) => answer.trim()).filter(Boolean)).filter((group) => group.length > 0);
+  const byPlace = groups.length === table.rows.length;
+  const used = new Set<number>();
+  let placed = false;
+  const rows = table.rows.map((row, rowIndex) => {
+    const printed = row.filter((cell) => !isOpenCell(cell)).map(bareWord).filter(Boolean);
+    let match = printed.length > 0
+      ? groups.findIndex((group, index) => !used.has(index) && printed.some((word) => group.some((answer) => bareWord(answer).includes(word))))
+      : -1;
+    if (match < 0 && byPlace && !used.has(rowIndex)) match = rowIndex;
+    if (match < 0) return row;
+    used.add(match);
+    const answers = [...groups[match]];
+    return table.columns.map((_, cell) => {
+      const value = row[cell] ?? '';
+      if (!isOpenCell(value) || answers.length === 0) return value;
+      placed = true;
+      return `{${answers.shift()}}`;
+    });
+  });
+  if (!placed) return null;
+  const rest = groups.filter((_, index) => !used.has(index)).map((group) => group.join(' / ')).join('\n');
+  return { table: { ...table, rows }, rest };
+}
+
+/** A table's blanks, the whole-cell and in-word ones, and how many have an answer. */
+export function tableBlanks(table: ExamPaperQuestion['table']) {
+  const answers = table.rows.flatMap((row) => row.flatMap((cell) => cellPieces(cell).filter((_, index) => index % 2 === 1)));
+  return { count: answers.length, filled: answers.filter((answer) => answer.trim()).length };
+}
+
+/** The key with blank `index` answered `answer`. */
+export function withBlankAnswer(question: Pick<ExamPaperQuestion, 'prompt' | 'expected'>, index: number, answer: string): string {
+  const answers = blankAnswers(question);
+  answers[index] = answer.replace(/\n/g, ' ');
+  return answers.some(Boolean) ? answers.join('\n') : '';
+}
+
+/**
+ * A question's instruction, its first line, which the paper prints in bold,
+ * and the text under it: a sentence to complete, a passage, a calculation.
+ */
+export const promptHead = (prompt: string) => prompt.split('\n')[0];
+export const promptBody = (prompt: string) => {
+  const end = prompt.indexOf('\n');
+  return end < 0 ? '' : prompt.slice(end + 1);
+};
+export const joinPrompt = (head: string, body: string) => (body ? `${head}\n${body}` : head);
 
 // ---------------------------------------------------------------------------
 // Reorder: a shuffle that stays the same on every render and every print
@@ -301,7 +469,8 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
   if (question.type === 'matching' && question.pairs.filter((pair) => pair.left.trim() && pair.right.trim()).length < 2) issues.push('pairs');
   // A transform needs two rows to do, besides its example.
   if (question.type === 'transform' && question.pairs.slice(question.example ? 1 : 0).filter((pair) => pair.left.trim()).length < 2) issues.push('pairs');
-  if (question.type === 'table' && (!question.table.columns.some((column) => column.trim()) || question.table.rows.length === 0)) issues.push('table');
+  // Headers may stay empty (the paper then prints none): a table needs only something written in it.
+  if (question.type === 'table' && (question.table.rows.length === 0 || ![...question.table.columns, ...question.table.rows.flat()].some((cell) => cell.trim()))) issues.push('table');
   if (question.type === 'operations' && !question.pairs.some((pair) => pair.left.trim())) issues.push('operations');
   if (question.type === 'chart' && question.pairs.filter((pair) => pair.left.trim() && chartValue(pair.right) !== null).length < 2) issues.push('bars');
   if (question.type === 'figure' && parseShapes(question.figure.shapes).errors.length) issues.push('shapes');
@@ -316,9 +485,27 @@ export type PaperIssue =
   | { kind: 'question'; partId: string; questionId: string; number: number; issues: QuestionIssue[] };
 
 /** Everything the builder warns about, in the order of the paper. */
+/**
+ * Papers set without a reading text: dictation, writing, handwriting and
+ * mathematics. Read from the paper's component (its exam's name on a class
+ * test, الإملاء) and its subject.
+ */
+const WITHOUT_TEXT = /إملاء|املاء|تعبير|إنشاء|انشاء|الخط|رياضيات|الحساب|dict[ée]e|production|expression|[ée]criture|calligraph|math|calcul/iu;
+/**
+ * Papers set with one: a language's (reading, grammar, vocabulary…). Science,
+ * history or Islamic education papers seldom are, so their empty text is not
+ * flagged; the Text tab still takes one.
+ */
+const LANGUAGE_PAPER = /عربي|العربية|أمازيغ|امازيغ|تمازيغت|قراءة|المقروء|arab|fran[cç]ais|french|anglais|english|espa[nñ]ol|spanish|amazigh|lecture|reading|lang/iu;
+export const paperTakesText = (header: Pick<ExamPaperHeader, 'subject' | 'component'>) => {
+  const names = `${header.component} ${header.subject}`;
+  return LANGUAGE_PAPER.test(names) && !WITHOUT_TEXT.test(names);
+};
+
 export function paperIssues(paper: ExamPaper): PaperIssue[] {
   const issues: PaperIssue[] = [];
-  if (!paper.text.none && !paper.text.body.trim()) issues.push({ kind: 'text' });
+  // A missing reading text is a problem only on a paper that is set with one.
+  if (!paper.text.none && !paper.text.body.trim() && paperTakesText(paper.header)) issues.push({ kind: 'text' });
   const count = questionCount(paper);
   if (!count) issues.push({ kind: 'empty' });
   // A class test that prints no points has none to add up.
@@ -394,11 +581,27 @@ export function spreadPartPoints(paper: ExamPaper, partId: string): ExamPaper | 
   }));
 }
 
-/** A new question's points: the last value the teacher set in the part, else its last question's, else 1. */
-export function nextQuestionPoints(part: ExamPaperPart | undefined, lastSet?: number): number {
-  if (lastSet !== undefined && lastSet > 0) return lastSet;
+/**
+ * A new question's points: the last value the teacher set in the part, else
+ * its last question's, else 1; but never more than the points still to give
+ * (`left`), so adding a question does not pass the total.
+ */
+export function nextQuestionPoints(part: ExamPaperPart | undefined, lastSet?: number, left?: number): number {
   const last = part?.questions[part.questions.length - 1];
-  return last && last.points > 0 ? last.points : 1;
+  const usual = lastSet !== undefined && lastSet > 0 ? lastSet : last && last.points > 0 ? last.points : 1;
+  return left !== undefined && left > 0 ? Math.min(usual, left) : usual;
+}
+
+/**
+ * The points still to give in a part: what its plan leaves, or, in a part
+ * without one, what the paper's total leaves. Undefined on a paper that
+ * prints no points.
+ */
+export function pointsLeft(paper: ExamPaper, partId: string): number | undefined {
+  if (!showsPoints(paper)) return undefined;
+  const part = paper.parts.find((item) => item.id === partId);
+  if (part && part.planned > 0) return roundHalf(part.planned - partPoints(part));
+  return roundHalf(paper.header.totalPoints - paperPoints(paper));
 }
 
 /** The types only a mathematics paper uses: operations to set out, a figure, a bar chart. */
@@ -501,4 +704,53 @@ export function moveQuestionBy(paper: ExamPaper, questionId: string, delta: -1 |
   const neighbour = paper.parts[place.partIndex + delta];
   if (!neighbour) return paper;
   return moveQuestion(paper, questionId, neighbour.id, delta < 0 ? neighbour.questions.length : 0);
+}
+
+// ---------------------------------------------------------------------------
+// Mixed papers: each part and question in its own language
+// ---------------------------------------------------------------------------
+
+const ARABIC_LETTERS = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/gu;
+const LATIN_LETTERS = /[A-Za-zÀ-ɏ]/gu;
+
+/**
+ * The language a text is written in, by its letters: Arabic when Arabic
+ * letters outnumber Latin ones, French when Latin ones do, and `fallback`
+ * when it has none (numbers, a formula, nothing yet).
+ */
+export function textLanguage(text: string, fallback: ExamPaperLanguage): ExamPaperLanguage {
+  const arabic = text.match(ARABIC_LETTERS)?.length ?? 0;
+  const latin = text.match(LATIN_LETTERS)?.length ?? 0;
+  if (arabic === latin) return fallback;
+  return arabic > latin ? 'ar' : 'fr';
+}
+
+/**
+ * The language a question prints in: its instruction's, else that of what
+ * the pupil answers (choices, statements); else its part's. An Arabic
+ * question on a French paper prints right to left, with صحيح / خطأ.
+ */
+export function questionLanguage(question: ExamPaperQuestion, fallback: ExamPaperLanguage): ExamPaperLanguage {
+  const answers = [...question.choices.map((choice) => choice.text), ...question.pairs.map((pair) => pair.left)].join(' ');
+  return textLanguage(question.prompt, textLanguage(answers, fallback));
+}
+
+/** The language a part prints in: its title's, else most of its questions'; else the paper's. */
+export function partLanguage(part: ExamPaperPart, fallback: ExamPaperLanguage): ExamPaperLanguage {
+  return textLanguage(part.title, textLanguage(part.questions.map((question) => question.prompt).join(' '), fallback));
+}
+
+export const languageDirection = (language: ExamPaperLanguage) => (language === 'ar' ? 'rtl' : 'ltr');
+
+/**
+ * The direction to type a text in, from its letters as `textLanguage` reads
+ * them. A text box marked `dir="auto"` gives every line its own direction, so
+ * the empty line Enter opens under Arabic starts on the left; one direction
+ * for the whole text keeps it on the right. `auto` until letters decide.
+ */
+export function typedDirection(text: string): 'rtl' | 'ltr' | 'auto' {
+  const arabic = text.match(ARABIC_LETTERS)?.length ?? 0;
+  const latin = text.match(LATIN_LETTERS)?.length ?? 0;
+  if (arabic === latin) return 'auto';
+  return arabic > latin ? 'rtl' : 'ltr';
 }

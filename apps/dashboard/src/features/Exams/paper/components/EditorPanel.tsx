@@ -2,12 +2,12 @@
 
 import type { ReactNode } from 'react';
 import { Check, ChevronsDownUp, ChevronsUpDown, ClipboardPaste } from 'lucide-react';
-import { Checkbox, cn, SimpleTooltip } from 'najm-kit';
+import { Checkbox, cn, NajmScroll, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { ADVISED_WORDS, wordCount, type EditorTab, type QuestionIssue } from '../config/examPaperModel';
 import { BoldTextArea } from './BoldTextArea';
-import { Field, TextField } from './paperFields';
+import { Field } from './paperFields';
 import { QuestionsTab, type QuestionsTabActions } from './QuestionsTab';
 
 type Props = {
@@ -62,9 +62,6 @@ function TextTab({ paper, onText }: Pick<Props, 'paper' | 'onText'>) {
       </label>
       {!text.none && (
         <>
-          <Field label={t('examPaper.text.title')}>
-            {(id) => <TextField id={id} value={text.title} onChange={(event) => onText({ title: event.target.value })} />}
-          </Field>
           <Field
             label={t('examPaper.text.body')}
             hint={language === 'fr' ? (
@@ -77,9 +74,6 @@ function TextTab({ paper, onText }: Pick<Props, 'paper' | 'onText'>) {
               <BoldTextArea id={id} value={text.body} bold={text.bold} className="min-h-72 leading-relaxed"
                 onValue={(body) => onText({ body })} onBold={(bold) => onText({ bold })} />
             )}
-          </Field>
-          <Field label={t('examPaper.text.source')}>
-            {(id) => <TextField id={id} value={text.source ?? ''} placeholder={t('examPaper.text.sourcePlaceholder')} onChange={(event) => onText({ source: event.target.value })} />}
           </Field>
         </>
       )}
@@ -124,14 +118,16 @@ export function EditorPanel(props: Props) {
           )}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3" role="tabpanel" data-editor-scroll>
+      <NajmScroll axis="y" autoHide="scroll" className="min-h-0 flex-1" role="tabpanel">
+        <div className="p-3">
         {tab === 'infos' && props.examForm}
         {tab === 'text' && <TextTab paper={props.paper} onText={props.onText} />}
         {tab === 'questions' && (
           <QuestionsTab paper={props.paper} numbers={props.numbers} issues={props.issues} openQuestionId={props.openQuestionId}
             focusQuestionId={props.focusQuestionId} folded={props.folded} actions={props.actions} />
         )}
-      </div>
+        </div>
+      </NajmScroll>
     </section>
   );
 }

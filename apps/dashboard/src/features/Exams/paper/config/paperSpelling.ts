@@ -12,7 +12,7 @@ import { patchText } from './paperBold';
 export type SpellQuestionField = 'prompt' | 'expected' | 'choice' | 'sentence' | 'pair' | 'table';
 
 export type SpellPlace =
-  | { kind: 'text'; field: 'title' | 'body' | 'source' }
+  | { kind: 'text'; field: 'body' }
   | { kind: 'part'; partId: string; index: number }
   | { kind: 'question'; questionId: string; number: number; field: SpellQuestionField };
 
@@ -114,13 +114,12 @@ function questionFields(question: ExamPaperQuestion, number: number): SpellField
 export function spellFields(paper: ExamPaper): SpellField[] {
   const fields: SpellField[] = [];
   if (!paper.text.none) {
-    for (const field of ['title', 'body', 'source'] as const) {
-      fields.push({
-        key: `text:${field}`, place: { kind: 'text', field }, text: paper.text[field] ?? '',
-        // A corrected reading text moves its bold runs with the words.
-        write: (current, text) => ({ ...current, text: patchText(current.text, { [field]: text }) }),
-      });
-    }
+    // The body alone: the paper prints no title or source for its text.
+    fields.push({
+      key: 'text:body', place: { kind: 'text', field: 'body' }, text: paper.text.body,
+      // A corrected reading text moves its bold runs with the words.
+      write: (current, text) => ({ ...current, text: patchText(current.text, { body: text }) }),
+    });
   }
   const numbers = questionNumbers(paper);
   paper.parts.forEach((part, index) => {

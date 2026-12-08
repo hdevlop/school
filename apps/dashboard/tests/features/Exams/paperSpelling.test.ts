@@ -15,13 +15,12 @@ const match = (index: number, offset: number, length: number, replacements: stri
   ({ index, offset, length, issue, message: 'm', replacements });
 
 describe('spellFields', () => {
-  it('sends the reading text, part titles and the fields each question type shows, blank ones left out', () => {
+  it('sends the reading text’s body, part titles and the fields each question type shows, blank ones left out', () => {
     const mcq = { ...createQuestion('mcq'), prompt: 'Choisis', choices: [{ id: 'c1', text: 'chat' }, { id: 'c2', text: '' }] };
     const trueFalse = { ...createQuestion('true_false'), prompt: 'Vrai ou faux', pairs: [{ id: 'p1', left: 'Le ciel est bleu', right: 'true' }] };
     const operations = { ...createQuestion('operations'), prompt: 'Calcule', expected: '372', pairs: [{ id: 'p2', left: '345 + 27', right: '372' }] };
     const paper = paperWith((current, partId) => [mcq, trueFalse, operations].reduce((next, question) => addQuestion(next, partId, question), current));
     expect(spellFields(paper).map((field) => [field.key.replace(/:[^:]+:/u, ':id:'), field.text])).toEqual([
-      ['text:title', 'La foret'],
       ['text:body', 'Les enfant sont allé a l’ecole.'],
       ['part:id:title', 'Grammaire'],
       ['q:id:prompt', 'Choisis'],
@@ -52,19 +51,19 @@ describe('spellFields', () => {
 
 describe('spellRequest', () => {
   it('checks Arabic text in Arabic and Latin text in French, or English on an English paper', () => {
-    const paper = paperWith((current) => ({ ...current, text: { ...current.text, title: 'الغابة' } }));
-    expect(spellRequest(paper, spellFields(paper)).map((text) => text.language)).toEqual(['ar', 'fr', 'fr']);
+    const paper = paperWith((current) => ({ ...current, parts: current.parts.map((part) => ({ ...part, title: 'القواعد' })) }));
+    expect(spellRequest(paper, spellFields(paper)).map((text) => text.language)).toEqual(['fr', 'ar']);
     const english = { ...paper, header: { ...paper.header, subject: 'Anglais' } };
     expect(latinLanguage(english)).toBe('en');
-    expect(spellRequest(english, spellFields(english)).map((text) => text.language)).toEqual(['ar', 'en', 'en']);
+    expect(spellRequest(english, spellFields(english)).map((text) => text.language)).toEqual(['en', 'ar']);
   });
 });
 
 describe('corrections', () => {
   const paper = paperWith((current) => current);
   const fields = spellFields(paper);
-  // "Les enfant sont allé a l’ecole." — body is the second field.
-  const findings = spellFindings(fields, [match(1, 4, 6, ['enfants'], 'grammar'), match(1, 16, 4, ['allés']), match(1, 21, 1, ['à']), match(1, 25, 5, ['école']), match(9, 0, 1, ['x'])]);
+  // "Les enfant sont allé a l’ecole." — body is the first field.
+  const findings = spellFindings(fields, [match(0, 4, 6, ['enfants'], 'grammar'), match(0, 16, 4, ['allés']), match(0, 21, 1, ['à']), match(0, 25, 5, ['école']), match(9, 0, 1, ['x'])]);
 
   it('places findings on their fields and drops one the paper has no field for', () => {
     expect(findings.map((finding) => finding.word)).toEqual(['enfant', 'allé', 'a', 'ecole']);
@@ -111,9 +110,9 @@ describe('corrections', () => {
   });
 
   it('ignores every spelling finding on the same word, a grammar one alone', () => {
-    const names = paperWith((current) => ({ ...current, text: { ...current.text, title: 'Yassine', body: 'Yassine et Yassine.' } }));
+    const names = paperWith((current) => ({ ...current, text: { ...current.text, body: 'Yassine et Yassine.' } }));
     const nameFields = spellFields(names);
-    const found = spellFindings(nameFields, [match(0, 0, 7, []), match(1, 0, 7, []), match(1, 11, 7, ['x'], 'grammar')]);
+    const found = spellFindings(nameFields, [match(0, 0, 7, []), match(0, 11, 7, []), match(0, 11, 7, ['x'], 'grammar')]);
     expect(afterIgnoringWord(found, found[0]).map((finding) => finding.issue)).toEqual(['grammar']);
     expect(afterIgnoringWord(found, found[2])).toHaveLength(2);
   });

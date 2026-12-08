@@ -10,10 +10,13 @@ import { escapePrintHtml } from '@/shared/schoolPrintDocument';
 export const MINISTRY_EMBLEM = '/images/massar/ministry.png';
 
 export const PAPER_CSS = `
-.exam-paper{position:relative;width:210mm;min-height:297mm;padding:13mm 14mm 15mm;background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:11.5pt;line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.exam-paper{position:relative;width:210mm;min-height:297mm;padding:10mm 9mm 11mm;background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:11.5pt;line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .exam-paper[dir="rtl"]{font-size:12.5pt}
+/* A mixed paper: an Arabic part reads at the Arabic size on a French paper, and the other way round. */
+.exam-paper[dir="ltr"] .part[lang="ar"]{font-size:12.5pt}
+.exam-paper[dir="rtl"] .part[lang="fr"]{font-size:11.5pt}
 .exam-paper *{box-sizing:border-box}
-.exam-paper .frame{position:absolute;inset:6mm;border:2.5pt double #1f2937;border-radius:2mm;pointer-events:none}
+.exam-paper .frame{position:absolute;inset:5mm;border:2.5pt double #1f2937;border-radius:2mm;pointer-events:none}
 
 /* The letterhead: the Ministry's emblem, what the paper is, the school. */
 .exam-paper .lh{display:grid;grid-template-columns:38mm minmax(0,1fr) 38mm;align-items:center;gap:4mm;padding-bottom:2.5mm;border-bottom:2.4pt double #1f2937}
@@ -45,8 +48,7 @@ export const PAPER_CSS = `
 .exam-paper .score-value .write{flex:none;width:18mm}
 
 .exam-paper .instruction{font-style:italic;margin:3mm 0 2mm;font-size:10.5pt;color:#374151}
-.exam-paper .text{border:1pt solid #6b7280;border-radius:2mm;padding:3mm 4.5mm;margin-bottom:3mm;background:#fafafa}
-.exam-paper .text h3{text-align:center;margin:0 0 2mm;font-size:13pt}
+.exam-paper .text{border:1pt solid #6b7280;border-radius:2mm;padding:2.5mm 3.5mm;margin-bottom:3mm;background:#fafafa}
 .exam-paper .text p{margin:0;text-align:justify;white-space:pre-wrap;line-height:1.65}
 .exam-paper .text p b{font-weight:700}
 
@@ -70,14 +72,15 @@ export const PAPER_CSS = `
 .exam-paper .box.ok{border-color:#15803d;color:#15803d;font-weight:700}
 .exam-paper .lines{margin-top:0.5mm;padding-inline-start:7.6mm}
 .exam-paper .line{height:7.5mm;border-bottom:0.9pt dotted #555;color:#15803d;font-weight:700;display:flex;align-items:flex-end;padding-bottom:0.5mm}
-.exam-paper .blank{display:inline-block;min-width:24mm;border-bottom:0.9pt dotted #000;height:1em}
+.exam-paper .blank{display:inline-block;min-width:max(24mm,calc(var(--room,0) * 0.6em));border-bottom:0.9pt dotted #000;height:1em}
+.exam-paper .blank.filled{min-width:max(14mm,calc(var(--room,0) * 0.6em));height:auto;padding:0 1.5mm;text-align:center;color:#15803d;font-weight:700}
 .exam-paper .key{color:#15803d;font-weight:700;margin-top:0.8mm;padding-inline-start:7.6mm;white-space:pre-wrap}
 .exam-paper .key-inline{color:#15803d;font-weight:700}
 .exam-paper .pl{display:block}
 .exam-paper .math-line{text-align:center;margin:1.2mm 0;font-weight:700;font-size:11.5pt;unicode-bidi:isolate}
 /* A calculation that is the question itself sits beside its number, on the paper's side. */
 .exam-paper .math-line.lead{margin:0;text-align:left}
-.exam-paper[dir=rtl] .math-line.lead{text-align:right}
+.exam-paper .q[dir=rtl] .math-line.lead{text-align:right}
 .exam-paper .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:0.82em;line-height:1.1;margin:0 0.6mm}
 .exam-paper .frac > span:first-child{border-bottom:0.8pt solid currentColor;padding:0 0.6mm}
 .exam-paper sup{font-size:0.7em;line-height:0}
@@ -113,13 +116,14 @@ export const PAPER_CSS = `
 .exam-paper .fill-table{border-collapse:collapse;width:100%;margin:2mm 0 0;font-size:11pt;table-layout:fixed}
 .exam-paper .fill-table th,.exam-paper .fill-table td{border:0.9pt solid #374151;padding:1.6mm 2mm;text-align:center;height:9mm}
 .exam-paper .fill-table th{font-weight:700;background:#f3f4f6}
+.exam-paper .fill-table .key-cell{color:#15803d;font-weight:700}
+.exam-paper .fill-table .blank{min-width:max(8mm,calc(var(--room,0) * 0.6em))}
 .exam-paper .transform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 6mm;margin-top:1.5mm;padding-inline-start:7.6mm}
 .exam-paper .transform.wide{grid-template-columns:minmax(0,1fr)}
 .exam-paper .transform .tr{display:flex;gap:2mm;align-items:baseline;min-width:0}
 .exam-paper .transform .example{grid-column:1/-1}
 .exam-paper .transform .arrow{color:#4b5563}
 .exam-paper .empty{color:#6b7280;text-align:center;margin-top:35mm;font-style:italic;font-size:11pt}
-.exam-paper .text .source{margin:1.5mm 0 0;text-align:end;font-style:italic;font-size:9.5pt;text-indent:0;color:#374151}
 .exam-paper .tf-list{list-style:none;margin:1.5mm 0 0;padding-inline-start:7.6mm;display:grid;gap:1.6mm}
 .exam-paper .tf-list li{display:flex;align-items:baseline;justify-content:space-between;gap:4mm}
 .exam-paper .tf-boxes{display:flex;gap:5mm;white-space:nowrap;flex-shrink:0}
@@ -137,12 +141,13 @@ function paperFontFaces(origin: string) {
 
 /**
  * The double frame on every printed page: a fixed element repeats on each
- * page, and the page's own padding repeats with it.
+ * page, and the page's own padding repeats with it. The frame sits 5 mm in,
+ * where printers still print; the text keeps 4 mm inside it.
  */
 const FRAME_PRINT_CSS = `@page{margin:0}
-body{padding:13mm 14mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+body{padding:10mm 9mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .exam-paper{padding:0;position:static}
-.exam-paper .frame{position:fixed;inset:6mm}`;
+.exam-paper .frame{position:fixed;inset:5mm}`;
 
 /**
  * The print frame's document: the paper alone on A4, without the editor's

@@ -1,12 +1,14 @@
 'use client';
 
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
-import { cn, Input, Textarea } from 'najm-kit';
+import { cn, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from 'najm-kit';
+import { typedDirection } from '../config/examPaperModel';
 
 /**
  * The builder's small fields. Every text field takes its direction from what
- * is typed (`dir="auto"`), so Arabic reads right to left in a French paper and
- * the reverse.
+ * is typed, so Arabic reads right to left in a French paper and the reverse. A
+ * text box takes one direction for its whole text (`typedDirection`), so a new
+ * line under Arabic starts on the right.
  */
 
 export function Field({ label, hint, className, children }: { label: ReactNode; hint?: ReactNode; className?: string; children: (id: string) => ReactNode }) {
@@ -25,7 +27,7 @@ export function TextField(props: ComponentProps<typeof Input>) {
 }
 
 export function AreaField(props: ComponentProps<typeof Textarea>) {
-  return <Textarea dir="auto" {...props} className={cn('min-h-16 min-w-0 resize-y', props.className)} />;
+  return <Textarea {...props} dir={props.dir ?? typedDirection(String(props.value ?? ''))} className={cn('min-h-16 min-w-0 resize-y', props.className)} />;
 }
 
 /**
@@ -33,8 +35,10 @@ export function AreaField(props: ComponentProps<typeof Textarea>) {
  * value changes as soon as what is typed reads as a number. Left empty, it
  * falls back to the minimum.
  */
-export function NumberField({ value, onValue, step = 1, min = 0, max, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'type'> & {
+export function NumberField({ value, onValue, step = 1, min = 0, max, blankZero = false, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'type'> & {
   value: number;
+  /** Shows 0 as an empty field, its placeholder in its place: for a value where 0 means « none set ». */
+  blankZero?: boolean;
   onValue: (value: number) => void;
   step?: number;
   min?: number;
@@ -47,7 +51,7 @@ export function NumberField({ value, onValue, step = 1, min = 0, max, ...props }
       {...props}
       type="text"
       inputMode="decimal"
-      value={draft ?? String(Number.isFinite(value) ? value : 0)}
+      value={draft ?? (blankZero && !value ? '' : String(Number.isFinite(value) ? value : 0))}
       onChange={(event) => {
         setDraft(event.target.value);
         const text = event.target.value.trim().replace(',', '.');
@@ -72,19 +76,20 @@ export function NumberField({ value, onValue, step = 1, min = 0, max, ...props }
   );
 }
 
-export function SelectField<T extends string>({ value, options, onValue, className, ...props }: Omit<ComponentProps<'select'>, 'value' | 'onChange'> & {
+/** A choice among a few: najm-kit's select, its trigger labelled by the field (`id`). */
+export function SelectField<T extends string>({ id, value, options, onValue, className, disabled, ...props }: Omit<ComponentProps<typeof SelectTrigger>, 'value' | 'onChange'> & {
   value: T;
   options: ReadonlyArray<{ value: T; label: string }>;
   onValue: (value: T) => void;
 }) {
   return (
-    <select
-      {...props}
-      value={value}
-      onChange={(event) => onValue(event.target.value as T)}
-      className={cn('h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60', className)}
-    >
-      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
+    <Select value={value} onValueChange={(next) => onValue(next as T)} disabled={disabled}>
+      <SelectTrigger {...props} id={id} className={cn('h-9 w-full min-w-0 bg-background', className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+      </SelectContent>
+    </Select>
   );
 }

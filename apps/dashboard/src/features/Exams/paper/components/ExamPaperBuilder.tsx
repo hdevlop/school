@@ -12,8 +12,8 @@ import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import { planningTextLanguage } from '../../planning/examPlanningModel';
 import {
   addPart, addQuestion, addQuestions, createPart, createQuestion, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
-  nextQuestionPoints, spreadPartPoints,
-  issueTab, moveQuestionBy, normalizePaper, paperIssues, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
+  nextQuestionPoints, pointsLeft, scalePaperPoints, spreadPartPoints,
+  issueTab, moveQuestionBy, normalizePaper, paperIssues, paperTakesText, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
   updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
 } from '../config/examPaperModel';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
@@ -50,7 +50,7 @@ function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: s
   // A test (Planning's, or a new exam) is a class test: the school's own layout, no points printed.
   const kind: ExamPaperKind = state.exam.type === 'test' ? 'continuous' : 'provincial';
   const classTest = kind === 'continuous';
-  return emptyPaper({
+  const paper = emptyPaper({
     language,
     header: {
       kind,
@@ -58,6 +58,9 @@ function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: s
       school: (language === 'ar' ? school.nameAr : null) || school.name,
     },
   });
+  // A dictation, a writing or a mathematics paper starts without a reading text.
+  const takesText = paperTakesText({ component: state.exam.title, subject: state.exam.subject?.nameAr || state.exam.subject?.name || '' });
+  return takesText ? paper : { ...paper, text: { ...paper.text, none: true } };
 }
 
 /**
@@ -139,6 +142,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     initial,
     save: canEdit ? savePaper : null,
     onSaved: (saved) => setStatus(saved.status),
+    keep: { examId, version: state.updatedAt },
   });
   const { paper: written, change, undo } = editor;
   const targetIds = useMemo(() => [...new Set([examId, ...state.targets.map((target) => target.id)])], [examId, state.targets]);
@@ -238,8 +242,9 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     },
     deleteQuestion,
     addQuestion: (partId: string, type: ExamQuestionType) => {
-      const part = editor.latest().parts.find((item) => item.id === partId);
-      addQuestionOf(partId, type, undefined, nextQuestionPoints(part, lastPoints.current.get(partId)));
+      const current = editor.latest();
+      const part = current.parts.find((item) => item.id === partId);
+      addQuestionOf(partId, type, undefined, nextQuestionPoints(part, lastPoints.current.get(partId), pointsLeft(withExamFacts(current, facts), partId)));
     },
     // Overwrites points typed by hand, so it can be undone from its toast as from Ctrl+Z.
     spreadPart: (partId: string) => {
@@ -270,7 +275,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
       if (fold ?? !current.has(partId)) next.add(partId); else next.delete(partId);
       return next;
     }),
-  }), [addQuestionOf, change, deleteQuestion, editor, notify, openQuestion, t, undo]);
+  }), [addQuestionOf, change, deleteQuestion, editor, facts, notify, openQuestion, t, undo]);
 
   const importPasted = (partId: string | null, pasted: PastedPaper) => {
     const { questions, text } = pasted;
@@ -308,6 +313,14 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     void print();
   }, [print]);
 
+  // The questions' points brought to the exam's total, by their weight; undone from its toast.
+  const fitPoints = useCallback(() => {
+    const total = paper.header.totalPoints;
+    if (change((current) => scalePaperPoints(current, total), { undoable: true })) {
+      notify(t('examPaper.toast.pointsFitted', { total }), undo);
+    }
+  }, [change, notify, paper.header.totalPoints, t, undo]);
+
   const save = useCallback(async () => {
     if (await editor.flush()) notify(t('examPaper.toast.saved'));
     else toast.error(t('examPaper.save.failed'));
@@ -318,6 +331,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     try {
       const published = await publishPaper();
       setStatus(published.status);
+      editor.adopt(published.updatedAt);
       setDialog(null);
       notify(t('examPaper.toast.published', { targets: targetsLabel }));
     } catch (error) {
@@ -452,7 +466,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
               onFoldAll={(fold) => setFolded(fold ? new Set(paper.parts.map((part) => part.id)) : new Set())}
               onPaste={() => setDialog('paste')}
               examForm={examForm}
-              summary={<PaperSummary duration={paper.header.duration} count={count} points={points} total={paper.header.totalPoints} showPoints={showsPoints(paper)} />}
+              summary={<PaperSummary duration={paper.header.duration} count={count} points={points} total={paper.header.totalPoints} showPoints={showsPoints(paper)}
+                onFit={canEdit ? fitPoints : undefined} />}
               onText={(patch) => change((current) => ({ ...current, text: patchText(current.text, patch) }))}
               actions={actions}
             />
