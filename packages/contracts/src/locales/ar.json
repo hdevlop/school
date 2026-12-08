@@ -8759,12 +8759,13 @@
       "preview": "المعاينة"
     },
     "menu": {
-      "more": "المزيد",
       "quickStart": "بداية سريعة",
       "undo": "التراجع عن آخر إجراء",
       "print": "طباعة الورقة",
       "printKey": "طباعة عناصر الإجابة",
-      "shortcuts": "اختصارات لوحة المفاتيح"
+      "shortcuts": "اختصارات لوحة المفاتيح",
+      "redo": "إعادة",
+      "settings": "خيارات أخرى"
     },
     "actions": {
       "save": "حفظ",
@@ -8995,7 +8996,8 @@
       "zoomIn": "تكبير",
       "zoomOut": "تصغير",
       "print": "طباعة",
-      "empty": "أضف الأسئلة في المحرر: ستظهر هنا."
+      "empty": "أضف الأسئلة في المحرر: ستظهر هنا.",
+      "pages": "عدد الصفحات: {{count}}"
     },
     "publish": {
       "issuesTitle": "للمراجعة قبل النشر: {{count}}",
@@ -9050,7 +9052,8 @@
       "close": "إغلاق السؤال أو النافذة أو القائمة",
       "help": "عرض الاختصارات",
       "enterKey": "Enter",
-      "escapeKey": "Esc"
+      "escapeKey": "Esc",
+      "redo": "إعادة"
     },
     "toast": {
       "questionDeleted": "حُذف السؤال {{number}}",
@@ -9078,7 +9081,8 @@
       "textImported": "أُضيف النص",
       "textKept": "احتُفظ بالنص المكتوب",
       "pointsSpread": "وُزعت {{planned}} ن على {{count}} أسئلة",
-      "pointsFitted": "أُرجعت النقط إلى {{total}}"
+      "pointsFitted": "أُرجعت النقط إلى {{total}}",
+      "redone": "تمت إعادة الإجراء"
     },
     "examSaveFailed": "لم يُحفظ الامتحان. تحقق من الحقول ثم أعد المحاولة.",
     "spelling": {

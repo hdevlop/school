@@ -144,7 +144,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     onSaved: (saved) => setStatus(saved.status),
     keep: { examId, version: state.updatedAt },
   });
-  const { paper: written, change, undo } = editor;
+  const { paper: written, change, undo, redo } = editor;
   const targetIds = useMemo(() => [...new Set([examId, ...state.targets.map((target) => target.id)])], [examId, state.targets]);
   // What the exam says (name, subject, level, session, duration, total) is set on the exam only:
   // the paper shows and prints it as the exam has it now, whatever a template or an old draft holds.
@@ -378,8 +378,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
 
   // ---- keyboard -----------------------------------------------------------
 
-  const keys = useRef({ save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck });
-  useEffect(() => { keys.current = { save, print, undo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck }; });
+  const keys = useRef({ save, print, undo, redo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck });
+  useEffect(() => { keys.current = { save, print, undo, redo, actions, openQuestionId, addQuestionOf, dialog, notify, canEdit, canSpellcheck }; });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const k = keys.current;
@@ -403,6 +403,12 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
         if (moved !== before) k.actions.move(moved, 'question');
         return;
       }
+      // Ctrl Y, or Ctrl Shift Z as on a Mac, brings back what Ctrl Z took away.
+      if (mod && (event.key.toLowerCase() === 'y' || (event.shiftKey && event.key.toLowerCase() === 'z')) && !isTyping(event.target)) {
+        event.preventDefault();
+        if (k.redo()) k.notify(t('examPaper.toast.redone'));
+        return;
+      }
       if (mod && !event.shiftKey && event.key.toLowerCase() === 'z' && !isTyping(event.target)) {
         event.preventDefault();
         if (k.undo()) k.notify(t('examPaper.toast.undone'));
@@ -424,7 +430,13 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
   const allFolded = paper.parts.length > 0 && paper.parts.every((part) => folded.has(part.id));
   const preview = (
     <PreviewPanel paper={paper} numbers={numbers} activeQuestionId={openQuestionId} showKey={showKey} onShowKeyChange={setShowKey}
-      onSelectQuestion={selectFromPaper} onPrint={() => void print()} paperRef={paperRef} logo={logo} ministry={ministry} visible={!canEdit || wide || view === 'preview'} />
+      onSelectQuestion={selectFromPaper} onPrint={() => void print()} paperRef={paperRef} logo={logo} ministry={ministry} visible={!canEdit || wide || view === 'preview'}
+      onPrintKey={printKey} onShortcuts={() => setDialog('shortcuts')}
+      edit={canEdit ? {
+        canUndo: editor.canUndo, canRedo: editor.canRedo, onPaste: () => setDialog('paste'),
+        onUndo: () => { if (undo()) notify(t('examPaper.toast.undone')); },
+        onRedo: () => { if (redo()) notify(t('examPaper.toast.redone')); },
+      } : undefined} />
   );
 
   return (
@@ -436,14 +448,8 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
         onView={setView}
         canEdit={canEdit}
         canPublish={canPublish}
-        canUndo={editor.canUndo}
         canSpellcheck={canSpellcheck}
         onSpellcheck={() => setDialog('spelling')}
-        onPaste={() => setDialog('paste')}
-        onUndo={() => { if (undo()) notify(t('examPaper.toast.undone')); }}
-        onPrint={() => void print()}
-        onPrintKey={printKey}
-        onShortcuts={() => setDialog('shortcuts')}
         onTemplates={() => setDialog('templates')}
         onSave={() => void save()}
         onPublish={() => setDialog('publish')}

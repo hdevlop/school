@@ -3,12 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Check, ClipboardPaste, Clock, Eye, FileCheck2, Keyboard, LayoutTemplate, Menu, MoreHorizontal, PenLine, Printer, Save, Scale, Send, SpellCheck2, Undo2,
+  AlertTriangle, Check, Clock, Eye, LayoutTemplate, Menu, PenLine, Save, Scale, Send, SpellCheck2,
 } from 'lucide-react';
-import {
-  cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-  NBadge, NButton, SimpleTooltip, useNSidebar,
-} from 'najm-kit';
+import { cn, NBadge, NButton, SimpleTooltip, useNSidebar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperStatus } from '@sms/contracts';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
@@ -23,17 +20,11 @@ type Props = {
   onView: (view: BuilderView) => void;
   canEdit: boolean;
   canPublish: boolean;
-  canUndo: boolean;
   /** The server checks spelling and grammar (LanguageTool is set up). */
   canSpellcheck: boolean;
   /** Opens the templates a paper starts from. */
   onTemplates: () => void;
-  onPaste: () => void;
   onSpellcheck: () => void;
-  onUndo: () => void;
-  onPrint: () => void;
-  onPrintKey: () => void;
-  onShortcuts: () => void;
   onSave: () => void;
   onPublish: () => void;
 };
@@ -108,7 +99,6 @@ export function BuilderHeader(props: Props) {
   const sidebar = useNSidebar();
   const PageIcon = FEATURE_ICONS.exams;
   const statusLabel = props.status === 'none' ? t('examPaper.status.draft') : t(`examPaper.status.${props.status}`);
-  const shortcut = (keys: string) => <span className="ms-auto ps-4 text-xs tracking-wide text-muted-foreground">{keys}</span>;
   const iconLabel = 'hidden min-[1300px]:inline';
 
   return (
@@ -163,34 +153,6 @@ export function BuilderHeader(props: Props) {
             </NButton>
           </SimpleTooltip>
         )}
-
-        <DropdownMenu modal={false}>
-          <SimpleTooltip content={t('examPaper.menu.more')}>
-            <DropdownMenuTrigger asChild>
-              <NButton type="button" variant="outline" size="sm" autoLoading={false} aria-label={t('examPaper.menu.more')}>
-                <MoreHorizontal className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.menu.more')}</span>
-              </NButton>
-            </DropdownMenuTrigger>
-          </SimpleTooltip>
-          <DropdownMenuContent align="end" className="max-h-[80dvh] w-72 overflow-y-auto">
-            {props.canEdit && (
-              <>
-                <DropdownMenuItem onSelect={props.onTemplates}><LayoutTemplate className="size-4" aria-hidden />{t('examPaper.templates.open')}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={props.onPaste}><ClipboardPaste className="size-4" aria-hidden />{t('examPaper.paste.open')}</DropdownMenuItem>
-                {props.canSpellcheck && (
-                  <DropdownMenuItem onSelect={props.onSpellcheck}><SpellCheck2 className="size-4" aria-hidden />{t('examPaper.spelling.open')}{shortcut('F7')}</DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={!props.canUndo} onSelect={props.onUndo}><Undo2 className="size-4" aria-hidden />{t('examPaper.menu.undo')}{shortcut('Ctrl Z')}</DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem onSelect={props.onPrint}><Printer className="size-4" aria-hidden />{t('examPaper.menu.print')}{shortcut('Ctrl P')}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={props.onPrintKey}><FileCheck2 className="size-4" aria-hidden />{t('examPaper.menu.printKey')}</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={props.onShortcuts}><Keyboard className="size-4" aria-hidden />{t('examPaper.menu.shortcuts')}{shortcut('?')}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
 
         {props.canEdit && (
           <SimpleTooltip content={t('examPaper.actions.save')}>

@@ -8846,12 +8846,13 @@
       "preview": "Aperçu"
     },
     "menu": {
-      "more": "Plus",
       "quickStart": "Démarrer vite",
       "undo": "Annuler la dernière action",
       "print": "Imprimer la copie",
       "printKey": "Imprimer le corrigé",
-      "shortcuts": "Raccourcis clavier"
+      "shortcuts": "Raccourcis clavier",
+      "redo": "Rétablir",
+      "settings": "Plus d’options"
     },
     "actions": {
       "save": "Enregistrer",
@@ -9082,7 +9083,8 @@
       "zoomIn": "Agrandir",
       "zoomOut": "Réduire",
       "print": "Imprimer",
-      "empty": "Ajoutez des questions à gauche : elles apparaissent ici."
+      "empty": "Ajoutez des questions à gauche : elles apparaissent ici.",
+      "pages": "Pages : {{count}}"
     },
     "publish": {
       "issuesTitle": "À vérifier avant de publier : {{count}}",
@@ -9137,7 +9139,8 @@
       "close": "Fermer la question, la fenêtre ou le menu",
       "help": "Afficher les raccourcis",
       "enterKey": "Entrée",
-      "escapeKey": "Échap"
+      "escapeKey": "Échap",
+      "redo": "Rétablir"
     },
     "toast": {
       "questionDeleted": "Question {{number}} supprimée",
@@ -9165,7 +9168,8 @@
       "textImported": "texte support ajouté",
       "textKept": "le texte support déjà écrit est conservé",
       "pointsSpread": "{{planned}} p répartis entre {{count}} questions",
-      "pointsFitted": "Points ramenés à {{total}}"
+      "pointsFitted": "Points ramenés à {{total}}",
+      "redone": "Action rétablie"
     },
     "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
     "spelling": {

@@ -85,18 +85,23 @@ const AutoSave = ({ onSave, schema }: { onSave: (data: any) => Promise<void>; sc
   const { t } = useTranslation();
   const { trigger, getValues } = useFormContext();
   const values = useWatch();
-  const first = useRef(true);
   const latest = useRef(onSave);
   const pending = useRef(false);
   const told = useRef('');
   useEffect(() => { latest.current = onSave; }, [onSave]);
+
+  const serialized = JSON.stringify(values);
+  // The values as opened, then as last sent: only a difference from them is saved.
+  const sent = useRef(serialized);
 
   const run = useRef(async () => {});
   run.current = async () => {
     pending.current = false;
     if (await trigger()) {
       told.current = '';
-      await latest.current(getValues());
+      const data = getValues();
+      sent.current = JSON.stringify(data);
+      await latest.current(data);
       return;
     }
     const reason = schema.safeParse(getValues()).error?.issues[0]?.message ?? '';
@@ -105,9 +110,9 @@ const AutoSave = ({ onSave, schema }: { onSave: (data: any) => Promise<void>; sc
     toast.error(t('exams.form.notSaved'), { description: reason || undefined });
   };
 
-  const serialized = JSON.stringify(values);
+  // Compared, not counted: an effect run twice (React's strict mode) or a value put back is no change.
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (serialized === sent.current) { pending.current = false; return; }
     pending.current = true;
     const timer = setTimeout(() => { void run.current(); }, AUTO_SAVE_DELAY_MS);
     return () => clearTimeout(timer);

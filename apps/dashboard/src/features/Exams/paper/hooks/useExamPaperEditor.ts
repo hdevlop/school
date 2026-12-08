@@ -8,7 +8,7 @@ import { browserUndoStorage, readUndoSteps, writeUndoSteps } from '../config/pap
 export const AUTOSAVE_DELAY_MS = 500;
 /** The longest a change waits while typing goes on: it is saved by then anyway. */
 export const AUTOSAVE_MAX_WAIT_MS = 3000;
-/** The undoable steps kept: deletes, templates, imports and moves. */
+/** The undoable steps kept, and the redoable ones: deletes, templates, imports and moves. */
 export const UNDO_LIMIT = 40;
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
@@ -33,7 +33,10 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
   const [paper, setPaper] = useState(initial);
   const current = useRef(initial);
   const history = useRef<ExamPaper[]>([]);
+  // The steps undone, taken back by redo until the next change; kept in this page only.
+  const future = useRef<ExamPaper[]>([]);
   const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const dirty = useRef(false);
@@ -106,6 +109,8 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
     const before = current.current;
     const next = update(before);
     if (next === before) return false;
+    // Any change, typing included, starts a new branch: what was undone cannot come back over it.
+    if (future.current.length > 0) { future.current = []; setCanRedo(false); }
     if (options.undoable) {
       history.current = [...history.current, before].slice(-UNDO_LIMIT);
       setCanUndo(true);
@@ -118,7 +123,20 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
     const previous = history.current.pop();
     setCanUndo(history.current.length > 0);
     if (!previous) return false;
+    future.current = [...future.current, current.current].slice(-UNDO_LIMIT);
+    setCanRedo(true);
     commit(previous);
+    return true;
+  }, [commit]);
+
+  /** Takes back the last undo, while no change was made since. */
+  const redo = useCallback(() => {
+    const next = future.current.pop();
+    setCanRedo(future.current.length > 0);
+    if (!next) return false;
+    history.current = [...history.current, current.current].slice(-UNDO_LIMIT);
+    setCanUndo(true);
+    commit(next);
     return true;
   }, [commit]);
 
@@ -144,5 +162,5 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
     remember();
   }, [remember]);
 
-  return { paper, change, undo, canUndo, status, savedAt, flush, adopt, latest: () => current.current };
+  return { paper, change, undo, redo, canUndo, canRedo, status, savedAt, flush, adopt, latest: () => current.current };
 }

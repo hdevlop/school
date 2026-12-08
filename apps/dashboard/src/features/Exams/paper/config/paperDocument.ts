@@ -128,6 +128,8 @@ export const PAPER_CSS = `
 .exam-paper .tf-list li{display:flex;align-items:baseline;justify-content:space-between;gap:4mm}
 .exam-paper .tf-boxes{display:flex;gap:5mm;white-space:nowrap;flex-shrink:0}
 .exam-paper .closing{margin:8mm 0 0;text-align:center;font-weight:700;font-size:12.5pt}
+.exam-paper > .frame + .part,.exam-paper > .frame + .part > :first-child{margin-top:0}
+.exam-paper .page-no{position:absolute;inset-inline:0;bottom:6mm;text-align:center;font-size:8.5pt;line-height:1;color:#4b5563}
 `;
 
 /** The app's fonts, from the copies in public/fonts/app the print frame can reach. */
@@ -140,18 +142,9 @@ function paperFontFaces(origin: string) {
 }
 
 /**
- * The double frame on every printed page: a fixed element repeats on each
- * page, and the page's own padding repeats with it. The frame sits 5 mm in,
- * where printers still print; the text keeps 4 mm inside it.
- */
-const FRAME_PRINT_CSS = `@page{margin:0}
-body{padding:10mm 9mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.exam-paper{padding:0;position:static}
-.exam-paper .frame{position:fixed;inset:5mm}`;
-
-/**
- * The print frame's document: the paper alone on A4, without the editor's
- * highlight or zoom.
+ * The print frame's document: the preview's sheets, each one A4 page with its
+ * own frame, without the editor's highlight or zoom. The page has no margin
+ * of its own: the sheet's padding is its margin, as on screen.
  */
 export function paperPrintHtml(paper: HTMLElement, options: { title: string; language: ExamPaperLanguage; origin: string }) {
   const copy = paper.cloneNode(true) as HTMLElement;
@@ -161,10 +154,10 @@ export function paperPrintHtml(paper: HTMLElement, options: { title: string; lan
   return `<!doctype html><html lang="${options.language}" dir="${dir}"><head><meta charset="utf-8"><title>${escapePrintHtml(options.title)}</title><style>
 ${paperFontFaces(options.origin)}
 html,body{margin:0;background:#fff}
-@page{size:A4 portrait;margin:10mm 12mm 12mm}
+@page{size:A4 portrait;margin:0}
 ${PAPER_CSS}
-.exam-paper{width:auto;min-height:0;padding:0}
+.exam-paper{break-after:page}
+.exam-paper:last-child{break-after:auto}
 .exam-paper .q{cursor:auto}.exam-paper .q:hover{background:none}
-${FRAME_PRINT_CSS}
 </style></head><body>${copy.outerHTML}</body></html>`;
 }

@@ -96,7 +96,7 @@ export default function NewExamEditor() {
             <h2 className="text-xs font-semibold uppercase tracking-wide">{t('examPaper.preview.title')}</h2>
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-muted/70 p-4">
-            <div className="mx-auto w-fit shadow-[0_2px_12px_rgba(0,0,0,0.18)]">
+            <div className="relative mx-auto w-fit">
               <PaperPreview paper={blank} numbers={new Map()} activeQuestionId={null} showKey={false}
                 // Shown, not printed: the page's own paths, the same on the server and in the browser.
                 logo={school.logo || null} ministry={MINISTRY_EMBLEM}

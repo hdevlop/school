@@ -9452,12 +9452,13 @@
       "preview": "Preview"
     },
     "menu": {
-      "more": "More",
       "quickStart": "Quick start",
       "undo": "Undo the last action",
       "print": "Print the paper",
       "printKey": "Print the answer key",
-      "shortcuts": "Keyboard shortcuts"
+      "shortcuts": "Keyboard shortcuts",
+      "redo": "Redo",
+      "settings": "More options"
     },
     "actions": {
       "save": "Save",
@@ -9688,7 +9689,8 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "print": "Print",
-      "empty": "Add questions on the left: they appear here."
+      "empty": "Add questions on the left: they appear here.",
+      "pages": "Pages: {{count}}"
     },
     "publish": {
       "issuesTitle": "To check before publishing: {{count}}",
@@ -9743,7 +9745,8 @@
       "close": "Close the question, window or menu",
       "help": "Show the shortcuts",
       "enterKey": "Enter",
-      "escapeKey": "Esc"
+      "escapeKey": "Esc",
+      "redo": "Redo"
     },
     "toast": {
       "questionDeleted": "Question {{number}} deleted",
@@ -9771,7 +9774,8 @@
       "textImported": "reading text added",
       "textKept": "the reading text already written was kept",
       "pointsSpread": "{{planned}} p spread among {{count}} questions",
-      "pointsFitted": "Points brought to {{total}}"
+      "pointsFitted": "Points brought to {{total}}",
+      "redone": "Action redone"
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
     "spelling": {

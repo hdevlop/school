@@ -177,6 +177,7 @@ const SHORTCUTS = [
   ['Ctrl Enter', 'newQuestion'],
   ['Alt ↑ / Alt ↓', 'move'],
   ['Ctrl Z', 'undo'],
+  ['Ctrl Y', 'redo'],
   ['Ctrl P', 'print'],
   ['Esc', 'close'],
   ['?', 'help'],

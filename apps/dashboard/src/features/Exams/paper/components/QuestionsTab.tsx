@@ -21,7 +21,7 @@ import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partPoints, roundHalf, type QuestionIssue,
+  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, type QuestionIssue,
 } from '../config/examPaperModel';
 import { NumberField } from './paperFields';
 import { QuestionRow, type QuestionChange } from './QuestionRow';
@@ -82,8 +82,9 @@ function SortableQuestion(props: Omit<React.ComponentProps<typeof QuestionRow>, 
   );
 }
 
-function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, actions }: {
+function PartCard({ part, paperLanguage, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, actions }: {
   part: ExamPaperPart;
+  paperLanguage: ExamPaper['language'];
   /** A mathematics paper offers every type; another keeps operations, figures and charts under "more". */
   mathPaper: boolean;
   index: number;
@@ -196,6 +197,8 @@ function PartCard({ part, index, numbers, issues, openQuestionId, focusQuestionI
           </button>
           {choosing && (
             <QuestionTypesDialog open partName={part.title.trim() || t('examPaper.part.untitled', { number: index + 1 })}
+              // An Arabic part's types read in Arabic, as its questions will.
+              language={partLanguage(part, paperLanguage) === 'ar' ? 'ar' : null}
               types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} />
           )}
         </div>
@@ -272,6 +275,7 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
               key={part.id}
               mathPaper={mathPaper}
               part={part}
+              paperLanguage={paper.language}
               index={index}
               numbers={numbers}
               issues={issues}

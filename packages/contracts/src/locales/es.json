@@ -8745,12 +8745,13 @@
       "preview": "Vista previa"
     },
     "menu": {
-      "more": "Más",
       "quickStart": "Inicio rápido",
       "undo": "Deshacer la última acción",
       "print": "Imprimir el examen",
       "printKey": "Imprimir la corrección",
-      "shortcuts": "Atajos de teclado"
+      "shortcuts": "Atajos de teclado",
+      "redo": "Rehacer",
+      "settings": "Más opciones"
     },
     "actions": {
       "save": "Guardar",
@@ -8981,7 +8982,8 @@
       "zoomIn": "Ampliar",
       "zoomOut": "Reducir",
       "print": "Imprimir",
-      "empty": "Añade preguntas a la izquierda: aparecen aquí."
+      "empty": "Añade preguntas a la izquierda: aparecen aquí.",
+      "pages": "Páginas: {{count}}"
     },
     "publish": {
       "issuesTitle": "Por revisar antes de publicar: {{count}}",
@@ -9036,7 +9038,8 @@
       "close": "Cerrar la pregunta, la ventana o el menú",
       "help": "Mostrar los atajos",
       "enterKey": "Intro",
-      "escapeKey": "Esc"
+      "escapeKey": "Esc",
+      "redo": "Rehacer"
     },
     "toast": {
       "questionDeleted": "Pregunta {{number}} eliminada",
@@ -9064,7 +9067,8 @@
       "textImported": "texto de lectura añadido",
       "textKept": "se conservó el texto ya escrito",
       "pointsSpread": "{{planned}} p repartidos entre {{count}} preguntas",
-      "pointsFitted": "Puntos ajustados a {{total}}"
+      "pointsFitted": "Puntos ajustados a {{total}}",
+      "redone": "Acción rehecha"
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
     "spelling": {

@@ -1,11 +1,12 @@
 'use client';
 
-import { forwardRef, Fragment, type CSSProperties, type ReactNode } from 'react';
+import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { boldPieces, type ExamPaper, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
 import {
   blankAnswers, blankRoom, blankRooms, cellPieces, countBlanks, isBlankCell, formatPoints, languageDirection, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
+import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
 import { Chart, Figure, MathText, Operations } from './PaperMath';
@@ -32,6 +33,8 @@ type Props = {
   /** Shown on a paper with nothing on it yet, in the editor's language. */
   emptyText: string;
   onSelectQuestion?: (questionId: string) => void;
+  /** Told how many sheets the paper takes. */
+  onPageCount?: (count: number) => void;
   style?: CSSProperties;
 };
 
@@ -40,11 +43,16 @@ type Context = { labels: PaperLabels; showKey: boolean; language: ExamPaper['lan
 const DOTS = '……';
 const LONG_DOTS = '……………………';
 
-function Lines({ count, first }: { count: number; first?: string }) {
+/** The rows of a question this page shows: all of them, unless it continues across pages (paperPages). */
+const ALL_ROWS: RowRange = { from: 0, to: null };
+const inRange = (index: number, range: RowRange) => index >= range.from && (range.to === null || index < range.to);
+
+function Lines({ count, first, range = ALL_ROWS }: { count: number; first?: string; range?: RowRange }) {
   if (count <= 0) return null;
   return (
     <div className="lines">
-      {Array.from({ length: count }, (_, index) => <div key={index} className="line" dir="auto">{index === 0 ? first : null}</div>)}
+      {Array.from({ length: count }, (_, index) => index).filter((index) => inRange(index, range))
+        .map((index) => <div key={index} className="line" dir="auto" data-row>{index === 0 ? first : null}</div>)}
     </div>
   );
 }
@@ -130,17 +138,18 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
  * pupil; a blank inside a word, « ال{مدير} », is a short line. The answer key
  * writes each answer in its place.
  */
-function Table({ question, showKey }: { question: ExamPaperQuestion; showKey: boolean }) {
+function Table({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQuestion; showKey: boolean; range?: RowRange }) {
   const { columns, rows } = question.table;
   if (!columns.length) return null;
+  // A table continued on the next page repeats its header row there.
   return (
     <table className="fill-table">
       {columns.some((column) => column.trim()) && (
         <thead><tr>{columns.map((column, index) => <th key={index} dir="auto"><MathText text={column} /></th>)}</tr></thead>
       )}
       <tbody>
-        {rows.map((row, index) => (
-          <tr key={index}>{columns.map((_, cell) => <td key={cell} dir="auto"><TableCell text={row[cell] ?? ''} showKey={showKey} /></td>)}</tr>
+        {rows.map((row, index) => inRange(index, range) && (
+          <tr key={index} data-row>{columns.map((_, cell) => <td key={cell} dir="auto"><TableCell text={row[cell] ?? ''} showKey={showKey} /></td>)}</tr>
         ))}
       </tbody>
     </table>
@@ -185,8 +194,10 @@ function Transform({ question, context }: { question: ExamPaperQuestion; context
   );
 }
 
-function Answer({ question, context }: { question: ExamPaperQuestion; context: Context }) {
+function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQuestion; context: Context; range?: RowRange }) {
   const { labels, showKey } = context;
+  // What follows the rows prints with the last of them.
+  const end = range.to === null;
   switch (question.type) {
     case 'mcq':
       return (
@@ -224,15 +235,15 @@ function Answer({ question, context }: { question: ExamPaperQuestion; context: C
     case 'short_answer':
       return (
         <>
-          <Lines count={question.lines} first={showKey ? question.expected : undefined} />
+          <Lines count={question.lines} first={showKey ? question.expected : undefined} range={range} />
           {showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
       );
     case 'writing':
       return (
         <>
-          <Lines count={question.lines} />
-          {showKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
+          <Lines count={question.lines} range={range} />
+          {end && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
         </>
       );
     case 'fill_blank':
@@ -243,8 +254,8 @@ function Answer({ question, context }: { question: ExamPaperQuestion; context: C
     case 'table':
       return (
         <>
-          <Table question={question} showKey={showKey} />
-          {showKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          <Table question={question} showKey={showKey} range={range} />
+          {end && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
       );
     case 'transform':
@@ -261,8 +272,8 @@ function Answer({ question, context }: { question: ExamPaperQuestion; context: C
     case 'chart':
       return (
         <>
-          <Chart question={question} />
-          <Lines count={question.lines} first={showKey ? question.expected : undefined} />
+          {range.from === 0 && <Chart question={question} />}
+          <Lines count={question.lines} first={showKey ? question.expected : undefined} range={range} />
           {showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
       );
@@ -346,16 +357,21 @@ function PaperHeader({ header, labels, language, logo, ministry }: HeaderProps) 
   );
 }
 
-/**
- * The pupil's paper, as it prints: an A4 sheet in the paper's language and
- * direction. A standardized exam prints its official header and points; a
- * class test prints the school's own layout. Clicking a question opens it in
- * the editor.
- */
-export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPreview(
-  { paper, numbers, activeQuestionId, showKey, logo, ministry, emptyText, onSelectQuestion, style },
-  ref,
-) {
+
+/** The screen's own look of the sheets: apart, each with its shadow. Not printed (paperPrintHtml). */
+const SHEETS_CSS = `
+.exam-pages{display:flex;flex-direction:column;align-items:center;gap:6mm}
+.exam-pages > .exam-paper{box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.exam-measure{position:absolute;top:0;left:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
+`;
+
+/** The paper's blocks `pick` gives rows of: the whole paper in the measured flow, one page's share on a sheet. */
+function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, emptyText, onSelectQuestion, pick, measure }: Omit<Props, 'style'> & {
+  /** The rows of a block this sheet shows; null for a block it does not. */
+  pick: (key: string) => RowRange | null;
+  /** The flow measured for the pages: no question in it answers a click or the editor's scrolling. */
+  measure?: boolean;
+}) {
   const { language, header, text } = paper;
   const labels = PAPER_LABELS[language];
   const classTest = header.kind === 'continuous';
@@ -372,58 +388,142 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
 
   return (
     <>
-      <style>{PAPER_CSS}</style>
-      <div ref={ref} className={classTest ? 'exam-paper class-test' : 'exam-paper'} dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language} style={style}>
-        <div className="frame" aria-hidden />
-        <PaperHeader header={header} labels={labels} language={language} logo={logo} ministry={ministry} />
-
-        {isEmpty ? <p className="empty">{emptyText}</p> : (
-          <>
-            {hasText && (
-              <>
-                <p className="instruction">{labels.instruction}</p>
-                <div className="text">
-                  <p dir="auto"><ReadingText text={text} /></p>
-                </div>
-              </>
-            )}
-            {paper.parts.map((part, index) => {
-              const partTotal = part.planned > 0 ? part.planned : partPoints(part);
-              const title = part.title.trim();
-              // A mixed paper: each part, and each question in it, lays out in the language it is written in.
-              const partLang = partLanguage(part, language);
-              return (
-                <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
-                  {classTest
-                    ? title && !repeatsHeader(title) && <h4 className="topic" dir="auto">{title}{pointed && ` (${points(partTotal, partLang)})`}</h4>
-                    : <h4 dir="auto">{PART_NUMERALS[partLang][index] ?? index + 1}. {title || DOTS} ({points(partTotal, partLang)})</h4>}
-                  {part.questions.map((question) => {
-                    const questionLang = questionLanguage(question, partLang);
-                    return (
-                      <div
-                        key={question.id}
-                        data-question={question.id}
-                        className={question.id === activeQuestionId ? 'q is-active' : 'q'}
-                        dir={languageDirection(questionLang)}
-                        lang={questionLang}
-                        onClick={onSelectQuestion ? () => onSelectQuestion(question.id) : undefined}
-                      >
+      {pick(BLOCK.header) && (
+        <div data-block={BLOCK.header}><PaperHeader header={header} labels={labels} language={language} logo={logo} ministry={ministry} /></div>
+      )}
+      {isEmpty ? pick(BLOCK.empty) && <p className="empty" data-block={BLOCK.empty}>{emptyText}</p> : (
+        <>
+          {hasText && pick(BLOCK.text) && (
+            <div data-block={BLOCK.text}>
+              <p className="instruction">{labels.instruction}</p>
+              <div className="text">
+                <p dir="auto"><ReadingText text={text} /></p>
+              </div>
+            </div>
+          )}
+          {paper.parts.map((part, index) => {
+            const shown = part.questions.flatMap((question) => {
+              const range = pick(BLOCK.question(question.id));
+              return range ? [{ question, range }] : [];
+            });
+            const headed = pick(BLOCK.part(part.id)) !== null;
+            if (!headed && shown.length === 0) return null;
+            const partTotal = part.planned > 0 ? part.planned : partPoints(part);
+            const title = part.title.trim();
+            // A mixed paper: each part, and each question in it, lays out in the language it is written in.
+            const partLang = partLanguage(part, language);
+            const heading = classTest
+              ? title && !repeatsHeader(title) && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{title}{pointed && ` (${points(partTotal, partLang)})`}</h4>
+              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[partLang][index] ?? index + 1}. {title || DOTS} ({points(partTotal, partLang)})</h4>;
+            return (
+              <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
+                {headed && heading}
+                {shown.map(({ question, range }) => {
+                  const questionLang = questionLanguage(question, partLang);
+                  return (
+                    <div
+                      key={question.id}
+                      data-block={BLOCK.question(question.id)}
+                      data-question={measure ? undefined : question.id}
+                      className={question.id === activeQuestionId && !measure ? 'q is-active' : 'q'}
+                      dir={languageDirection(questionLang)}
+                      lang={questionLang}
+                      onClick={onSelectQuestion && !measure ? () => onSelectQuestion(question.id) : undefined}
+                    >
+                      {/* A question continued from the page before goes on with its rows alone. */}
+                      {range.from === 0 && (
                         <div className="q-head">
                           <span className="num">{numbers.get(question.id)}</span>
                           <span className="prompt" dir="auto">
                             <Prompt question={question} showKey={showKey} after={pointed ? <span className="pts">({points(question.points, questionLang)})</span> : undefined} />
                           </span>
                         </div>
-                        <Answer question={question} context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang] }} />
-                      </div>
-                    );
-                  })}
-                </section>
-              );
-            })}
-            <p className="closing">{labels.closing}</p>
-          </>
-        )}
+                      )}
+                      <Answer question={question} range={range} context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang] }} />
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })}
+          {pick(BLOCK.closing) && <p className="closing" data-block={BLOCK.closing}>{labels.closing}</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+const everything = () => ALL_ROWS;
+
+/**
+ * The pupil's paper, as it prints: A4 sheets in the paper's language and
+ * direction. A standardized exam prints its official header and points; a
+ * class test prints the school's own layout. The paper is laid out once,
+ * hidden, and measured; its blocks are then dealt onto sheets (paperPages),
+ * so what shows is what the printer gets, page by page. Clicking a question
+ * opens it in the editor. `ref` holds the sheets, for the print frame.
+ */
+export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPreview(props, ref) {
+  const { paper, style, onPageCount } = props;
+  const { language, header } = paper;
+  const classTest = header.kind === 'continuous';
+  const className = classTest ? 'exam-paper class-test' : 'exam-paper';
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
+
+  const flow = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState<string[][] | null>(null);
+  const measure = useCallback(() => {
+    const element = flow.current;
+    if (!element) return;
+    const top = element.getBoundingClientRect().top;
+    const span = (node: Element) => {
+      const box = node.getBoundingClientRect();
+      return { top: box.top - top, bottom: box.bottom - top };
+    };
+    // A question's rows let it continue across pages when it is taller than one. What a continuation
+    // repeats above them (its padding, its table's header row) is what stands above the first row, the question's head aside.
+    const blocks = Array.from(element.querySelectorAll<HTMLElement>('[data-block]'), (block) => {
+      const box = span(block);
+      const rows = Array.from(block.querySelectorAll('[data-row]'), span);
+      const head = block.querySelector('.q-head')?.getBoundingClientRect().height ?? 0;
+      const after = parseFloat(getComputedStyle(block).marginBottom) || 0;
+      return { key: block.dataset.block ?? '', ...box, rows, after, lead: rows.length ? rows[0].top - box.top - head : 0 };
+    });
+    const next = paginate(blocks);
+    setPages((current) => (samePages(current, next) ? current : next));
+  }, []);
+  // After every change, before it is painted; and again when a font or a picture arrives and the flow grows.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const element = flow.current;
+    if (!element) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    void document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  }, [measure]);
+
+  const count = pages?.length ?? 1;
+  useEffect(() => { onPageCount?.(count); }, [count, onPageCount]);
+
+  // Until the flow is measured, the whole paper on one sheet.
+  const sheets = pages?.map((keys) => new Map(keys.map((key) => { const { key: block, range } = readKey(key); return [block, range]; }))) ?? [null];
+  return (
+    <>
+      <style>{PAPER_CSS}{SHEETS_CSS}</style>
+      <div ref={ref} className="exam-pages" style={style}>
+        {sheets.map((keys, index) => (
+          <div key={index} className={className} dir={dir} lang={language}>
+            <div className="frame" aria-hidden />
+            <PaperBody {...props} pick={keys ? (key) => keys.get(key) ?? null : everything} />
+            {sheets.length > 1 && <span className="page-no" dir="ltr" aria-hidden>{index + 1} / {sheets.length}</span>}
+          </div>
+        ))}
+      </div>
+      <div className="exam-measure" aria-hidden>
+        <div ref={flow} className={className} dir={dir} lang={language}>
+          <PaperBody {...props} pick={everything} measure />
+        </div>
       </div>
     </>
   );

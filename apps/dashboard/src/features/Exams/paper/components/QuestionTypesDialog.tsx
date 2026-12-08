@@ -1,9 +1,12 @@
 'use client';
 
 import { ArrowDownUp, ArrowRight, Check, ListPlus, X } from 'lucide-react';
-import { cn, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from 'najm-kit';
+import { cn, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, NajmScroll } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamQuestionType } from '@sms/contracts';
+import { schoolI18n, type SchoolTranslationKey } from '@sms/contracts/locales';
+
+type Text = (key: SchoolTranslationKey) => string;
 
 /** A line of text in a sketch: a grey bar, so the sketch reads in every language. */
 function Bar({ width, className }: { width: string; className?: string }) {
@@ -140,16 +143,15 @@ function TypeSketch({ type }: { type: ExamQuestionType }) {
   }
 }
 
-function TypeCard({ type, onClick }: { type: ExamQuestionType; onClick: () => void }) {
-  const { t } = useTranslation();
+function TypeCard({ type, text, onClick }: { type: ExamQuestionType; text: Text; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
       className="group grid content-start gap-2 rounded-xl border p-2.5 text-start transition-colors hover:border-primary hover:bg-primary/5 focus-visible:border-primary focus-visible:outline-none">
       <span className="flex h-[4.5rem] flex-col justify-center rounded-lg bg-muted/50 px-3 py-2 transition-colors group-hover:bg-background">
         <TypeSketch type={type} />
       </span>
-      <span className="px-0.5 text-sm font-semibold">{t(`examPaper.types.${type}`)}</span>
-      <span className="px-0.5 text-xs leading-snug text-muted-foreground">{t(`examPaper.typePicker.descriptions.${type}`)}</span>
+      <span className="px-0.5 text-sm font-semibold">{text(`examPaper.types.${type}`)}</span>
+      <span className="px-0.5 text-xs leading-snug text-muted-foreground">{text(`examPaper.typePicker.descriptions.${type}`)}</span>
     </button>
   );
 }
@@ -158,43 +160,49 @@ function TypeCard({ type, onClick }: { type: ExamQuestionType; onClick: () => vo
  * Adding a question: each type as a card showing how it looks on the paper,
  * so a teacher picks by sight rather than by name. A mathematics paper lists
  * every type together; another lists operations, figures and charts last.
+ * The cards speak the part's language: an Arabic part's types read in Arabic,
+ * whatever the interface's.
  */
-export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onType }: {
+export function QuestionTypesDialog({ open, partName, language, types, otherTypes, onClose, onType }: {
   open: boolean;
   /** The part the question goes into, as the teacher named it. */
   partName: string;
+  /** The part's language, when it is not the interface's: the cards are written in it. */
+  language: 'ar' | 'fr' | null;
   types: readonly ExamQuestionType[];
   otherTypes: readonly ExamQuestionType[];
   onClose: () => void;
   onType: (type: ExamQuestionType) => void;
 }) {
   const { t } = useTranslation();
+  const text: Text = language ? (key) => schoolI18n.translate(language, key) : (key) => t(key);
   const choose = (type: ExamQuestionType) => { onClose(); onType(type); };
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="max-h-[90vh] max-w-3xl gap-4 overflow-y-auto">
-        <DialogHeader className="flex-row items-center gap-3 text-start">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ListPlus className="size-5" /></span>
-          <div className="grid min-w-0 gap-0.5">
-            <DialogTitle>{t('examPaper.part.addQuestion')}</DialogTitle>
-            <DialogDescription>
-              {t('examPaper.typePicker.hint')}
-              {/* The part's name keeps its own direction inside the sentence: an Arabic title in a French interface. */}
-              <span className="mt-0.5 block font-medium text-foreground">{t('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}</span>
-            </DialogDescription>
-          </div>
+      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-3 overflow-hidden">
+        <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-8 text-start">
+          <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ListPlus className="size-5" /></span>
+          <DialogTitle>{t('examPaper.part.addQuestion')}</DialogTitle>
+          {/* The part's name keeps its own direction inside the sentence: an Arabic title in a French interface. */}
+          <DialogDescription className="ms-auto truncate font-medium text-foreground">
+            {t('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}
+          </DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {types.map((type) => <TypeCard key={type} type={type} onClick={() => choose(type)} />)}
-        </div>
-        {otherTypes.length > 0 && (
-          <>
-            <h4 className="text-xs font-semibold text-muted-foreground">{t('examPaper.part.otherTypes')}</h4>
+        <NajmScroll axis="y" autoHide="scroll" className="-mx-1 min-h-0 flex-1">
+          <div className="grid gap-3 px-1 pb-1" dir={language ? schoolI18n.direction(language) : undefined} lang={language ?? undefined}>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {otherTypes.map((type) => <TypeCard key={type} type={type} onClick={() => choose(type)} />)}
+              {types.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
             </div>
-          </>
-        )}
+            {otherTypes.length > 0 && (
+              <>
+                <h4 className="text-xs font-semibold text-muted-foreground">{text('examPaper.part.otherTypes')}</h4>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {otherTypes.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
+                </div>
+              </>
+            )}
+          </div>
+        </NajmScroll>
       </DialogContent>
     </Dialog>
   );
