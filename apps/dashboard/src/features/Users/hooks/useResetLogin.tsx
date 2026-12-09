@@ -1,11 +1,12 @@
 'use client'
 
 import React from 'react';
-import { KeyRound, Mail } from 'lucide-react';
+import { KeyRound, Mail, RectangleEllipsis } from 'lucide-react';
 import { useDialog } from '@/shared/useDialog';
 import { useTranslation } from 'najm-i18n/react';
 
 import ResetLoginDialog from '../components/ResetLoginDialog';
+import SetPasswordDialog from '../components/SetPasswordDialog';
 import { useViewerRole } from './useViewerRole';
 
 /**
@@ -26,10 +27,24 @@ export function useResetLogin() {
     showButtons: false,
   });
 
-  /** The menu item for a row's account, or none without permission or a login. */
-  const resetItems = (userId?: string | null, { invitationApproval = false } = {}) => (canReset && userId
-    ? [{ label: t(invitationApproval ? 'staff.invitation.approve' : 'users.accessReset.action'), icon: invitationApproval ? Mail : KeyRound, separatorBefore: true, onSelect: () => openReset(userId, invitationApproval) }]
+  const openSetPassword = (userId: string, name?: string | null) => openDialog({
+    title: t('users.setPassword.title'),
+    children: <SetPasswordDialog userId={userId} name={name} />,
+    width: 'md',
+    showButtons: false,
+  });
+
+  /**
+   * The menu items for a teacher's or staff member's login, or none without
+   * permission or a login: choose a new password to hand over in person, and
+   * the emailed reset or invitation.
+   */
+  const resetItems = (userId?: string | null, { invitationApproval = false, name = null as string | null } = {}) => (canReset && userId
+    ? [
+      { label: t('users.setPassword.action'), icon: RectangleEllipsis, separatorBefore: true, onSelect: () => openSetPassword(userId, name) },
+      { label: t(invitationApproval ? 'staff.invitation.approve' : 'users.accessReset.action'), icon: invitationApproval ? Mail : KeyRound, onSelect: () => openReset(userId, invitationApproval) },
+    ]
     : []);
 
-  return { canReset, resetItems, openReset };
+  return { canReset, resetItems, openReset, openSetPassword };
 }

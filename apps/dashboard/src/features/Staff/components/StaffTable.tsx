@@ -160,7 +160,7 @@ const StaffTable = () => {
   const rowMenu = (staffMember) => [
     { label: t('common.view'), icon: Eye, onSelect: () => handleView(staffMember) },
     { label: t('common.edit'), permission: 'update:staff', icon: Pencil, onSelect: () => handleEdit(staffMember) },
-    ...resetItems(staffMember.userId, { invitationApproval: staffMember.loginStatus === 'pending' }),
+    ...resetItems(staffMember.userId, { invitationApproval: staffMember.loginStatus === 'pending', name: staffMember.name }),
     { label: t('common.delete'), permission: 'delete:staff', icon: Trash2, danger: true, separatorBefore: true, onSelect: () => handleDelete(staffMember) },
   ];
 

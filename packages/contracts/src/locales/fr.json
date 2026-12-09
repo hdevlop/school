@@ -212,7 +212,8 @@
   "accessReset": {
     "success": {
       "reset": "Réinitialisation de l'accès effectuée",
-      "loaded": "Compte chargé"
+      "loaded": "Compte chargé",
+      "passwordSet": "Mot de passe modifié"
     },
     "errors": {
       "notFound": "Aucun utilisateur trouvé avec les informations fournies",
@@ -229,7 +230,8 @@
       "parentCinInvalid": "La CIN de ce parent n'est pas valide ; une réinitialisation par CIN est impossible",
       "staleConfirmation": "Ce compte a changé depuis l'affichage de la confirmation. Rechargez la liste puis réessayez",
       "cooldown": "Une réinitialisation de l'accès vient d'être demandée pour ce compte. Veuillez patienter avant de réessayer",
-      "noEmail": "Ce compte n'a pas d'adresse e-mail : aucun lien ne peut lui être envoyé"
+      "noEmail": "Ce compte n'a pas d'adresse e-mail : aucun lien ne peut lui être envoyé",
+      "passwordNotSupported": "Un nouveau mot de passe ne peut être choisi ici que pour les enseignants et le personnel ayant accès à l'application"
     }
   },
   "financialOperations": {
@@ -694,6 +696,20 @@
     "card": {
       "logins": "Connexions",
       "sessions": "Sessions"
+    },
+    "setPassword": {
+      "action": "Choisir un nouveau mot de passe",
+      "title": "Choisir un nouveau mot de passe",
+      "description": "Saisissez un nouveau mot de passe pour {{name}} et remettez-le-lui en main propre. L'ancien mot de passe ne fonctionne plus et toutes ses sessions sont fermées.",
+      "passwordLabel": "Nouveau mot de passe",
+      "passwordPlaceholder": "Au moins 8 caractères, avec une lettre et un chiffre",
+      "requireChange": "Lui demander de choisir son propre mot de passe à la prochaine connexion",
+      "sessionsHint": "Aucun e-mail n'est envoyé. Notez le mot de passe avant de fermer cette fenêtre.",
+      "submit": "Enregistrer le mot de passe",
+      "pending": "Enregistrement...",
+      "success": "Mot de passe modifié. La personne peut se connecter avec dès maintenant.",
+      "successChange": "Mot de passe modifié. La personne choisira le sien à la prochaine connexion.",
+      "failed": "Le mot de passe n'a pas pu être modifié"
     }
   },
   "roles": {
@@ -7578,7 +7594,10 @@
     "examPaperHalfPoints": "Les points vont par demi-point",
     "examPaperDuplicateId": "La copie répète un identifiant",
     "examPaperTooManyQuestions": "La copie contient trop de questions",
-    "spellcheckTooLong": "Trop de texte à vérifier en une fois"
+    "spellcheckTooLong": "Trop de texte à vérifier en une fois",
+    "passwordIsTooLong": "Le mot de passe est trop long",
+    "passwordMustContainAtLeastOneLetter": "Le mot de passe doit contenir au moins une lettre",
+    "passwordMustContainAtLeastOneNumber": "Le mot de passe doit contenir au moins un chiffre"
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",

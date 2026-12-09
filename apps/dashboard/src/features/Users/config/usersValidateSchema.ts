@@ -20,6 +20,18 @@ export const updateUsersValidationSchema = (t) => z.object({
     status: z.enum(['active', 'inactive', 'pending']),
 })
 
+// A password the admin types for a teacher or staff member and hands over in
+// person. The server's rule (`passwordSchema` in authConfig.ts): 8 characters,
+// a letter and a number, any case. Shown in clear in the form, so there is no
+// confirmation field: the admin reads what they will write down.
+export const setPasswordSchema = (t) => z.object({
+    password: z.string()
+        .min(8, { message: t('auth.validation.passwordMinLength') })
+        .regex(/[a-zA-Z]/, { message: t('auth.validation.passwordLetter') })
+        .regex(/\d/, { message: t('auth.validation.passwordNumber') }),
+    requireChange: z.boolean(),
+})
+
 // Keep the old exports for backward compatibility until all references are updated
 export const createUserSchema = usersValidationSchema;
 export const updateUserSchema = updateUsersValidationSchema;

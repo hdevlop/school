@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import { AccessResetValidator } from '../../src/modules/accessReset/AccessResetValidator';
+import { setPasswordDto } from '../../src/modules/accessReset/AccessResetDto';
 
 /**
  * The eligibility matrix, exercised against a fake repository.
@@ -322,5 +323,74 @@ describe('AccessResetValidator — stale confirmation', () => {
     expect(() => validator.ensureConfirmationFresh('reset_email_sent', 'parent_credential_setup')).toThrow(
       /staleConfirmation/,
     );
+  });
+});
+
+describe('AccessResetValidator — a password the administrator chooses', () => {
+  const teacherRows = (over: Record<string, unknown> = {}): Rows => ({
+    account: account({ roleName: 'teacher', status: 'active', ...over }),
+    staff: { id: 'st1', userId: 'user-1', status: 'active', role: 'teacher', accessRoleId: 'role-1' },
+    teacher: { id: 't1', staffId: 'st1' },
+  });
+
+  const expectPasswordRefusal = async (validator: AccessResetValidator, key: string, actor = ACTOR) => {
+    let thrown: any;
+    try {
+      await validator.resolvePasswordTarget('user-1', actor);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeDefined();
+    expect(String(thrown?.message ?? thrown)).toContain(key);
+  };
+
+  it('accepts a teacher with no email: nothing is sent, so none is needed', async () => {
+    const resolved = await validatorWith(teacherRows({ email: null })).resolvePasswordTarget('user-1', ACTOR);
+    expect(resolved.id).toBe('user-1');
+  });
+
+  it('accepts a pending teacher, whose handed-over password activates the login', async () => {
+    const resolved = await validatorWith(teacherRows({ status: 'pending', email: null })).resolvePasswordTarget('user-1', ACTOR);
+    expect(resolved.status).toBe('pending');
+  });
+
+  it('accepts login-enabled staff', async () => {
+    const validator = validatorWith({
+      account: account({ roleName: 'secretary', status: 'active', email: null }),
+      staff: { id: 'st1', userId: 'user-1', status: 'active', role: 'secretary', accessRoleId: 'role-1' },
+    });
+    expect((await validator.resolvePasswordTarget('user-1', ACTOR)).id).toBe('user-1');
+  });
+
+  it('refuses parents and students: they keep their own recovery paths', async () => {
+    await expectPasswordRefusal(validatorWith({
+      account: account({ roleName: 'parent' }), parent: { id: 'p1', cin: 'BB46123' },
+    }), 'passwordNotSupported');
+    await expectPasswordRefusal(validatorWith({
+      account: account({ roleName: 'student' }), student: { id: 's1', status: 'active' },
+    }), 'passwordNotSupported');
+  });
+
+  it('keeps every refusal the reset has: self, administrator, inactive, broken chain', async () => {
+    await expectPasswordRefusal(validatorWith(teacherRows()), 'selfReset', { id: 'user-1', role: 'admin' });
+    await expectPasswordRefusal(validatorWith(teacherRows({ roleName: 'admin' })), 'adminTarget');
+    await expectPasswordRefusal(validatorWith(teacherRows({ status: 'inactive' })), 'inactiveAccount');
+    await expectPasswordRefusal(validatorWith({ ...teacherRows(), teacher: undefined }), 'teacherChainMismatch');
+    await expectPasswordRefusal(validatorWith({
+      ...teacherRows(),
+      staff: { id: 'st1', userId: 'user-1', status: 'terminated', role: 'teacher', accessRoleId: 'role-1' },
+    }), 'profileNotCurrent');
+  });
+});
+
+describe('setPasswordDto — the same rule as every other new password', () => {
+  it('accepts 8 characters with a letter and a number, in any case, and defaults to no forced change', () => {
+    expect(setPasswordDto.parse({ password: 'ecole2026' })).toEqual({ password: 'ecole2026', requireChange: false });
+  });
+
+  it('refuses a short, letterless, numberless or over-long password', () => {
+    for (const password of ['abc1', '12345678', 'abcdefgh', `a1${'x'.repeat(71)}`]) {
+      expect(setPasswordDto.safeParse({ password }).success).toBe(false);
+    }
   });
 });

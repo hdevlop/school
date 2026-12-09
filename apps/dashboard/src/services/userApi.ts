@@ -77,6 +77,16 @@ export const resetUserAccessApi = async (
   return res.data;
 };
 
+// Admin types a new password for a teacher or staff member and hands it over
+// in person. Nothing is mailed; the server checks the account and the rule.
+export const setUserPasswordApi = async (
+  userId: string,
+  data: { password: string; requireChange: boolean },
+) => {
+  const res = await api.post(`/admin/access/users/${userId}/set-password`, data);
+  return res.data;
+};
+
 export const updateUserLangApi = async ({ language }) => {
   const res = await api.post(`/users/lang/${language}`);
   return res.data;

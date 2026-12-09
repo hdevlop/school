@@ -1,11 +1,21 @@
 import { CacheService } from 'najm-cache';
-import { moroccanCinTemporaryCredential } from 'najm-auth';
+import {
+  CredentialSetupRequirementService,
+  moroccanCinTemporaryCredential,
+  PASSWORD_SETUP_PURPOSE,
+} from 'najm-auth';
 import { nanoid } from 'nanoid';
 
 import { AuthService, UserService } from '../../auth';
 import { Service, Transaction } from '../../najm';
 import { env } from '../../env';
-import type { AccessResetDelivery, AccessResetResult, ResetAccessDto } from './AccessResetDto';
+import type {
+  AccessResetDelivery,
+  AccessResetResult,
+  ResetAccessDto,
+  SetPasswordDto,
+  SetPasswordResult,
+} from './AccessResetDto';
 import { AccessResetRepository } from './AccessResetRepository';
 import {
   AccessResetValidator,
@@ -37,6 +47,7 @@ export class AccessResetService {
     private authService: AuthService,
     private cache: CacheService,
     private userService: UserService,
+    private credentialSetupRequirements: CredentialSetupRequirementService,
   ) {}
 
   /**
@@ -69,6 +80,53 @@ export class AccessResetService {
       return this.replaceParentCredential(target, body, actor);
     }
     return this.sendRecoveryMail(target, body, actor);
+  }
+
+  /**
+   * The administrator types a new password for a teacher or staff member and
+   * gives it to them in person — for people who have no mailbox they use, or
+   * who cannot follow a reset link.
+   *
+   * Either way the old password stops working and every open session ends;
+   * Najm revokes them when the password changes, inside this transaction. With
+   * `requireChange` the person must choose their own password at the next
+   * sign-in, so the administrator no longer knows it. Without it the typed
+   * password is simply theirs, and any first-sign-in requirement left by an
+   * earlier temporary password is cleared, or they would be sent to the
+   * change-password page anyway.
+   *
+   * There is no per-target cooldown here: nothing is sent, so a second command
+   * cannot duplicate anything, and the row lock already serializes two
+   * administrators. An administrator who mistyped can set it again at once.
+   */
+  @Transaction()
+  async setPassword(userId: string, body: SetPasswordDto, actor: AccessResetActor): Promise<SetPasswordResult> {
+    await this.accessResetRepository.lockTarget(userId);
+    const account = await this.accessResetValidator.resolvePasswordTarget(userId, actor);
+
+    if (body.requireChange) {
+      await this.authService.resetToTemporaryCredential(account.id, body.password);
+    } else {
+      await this.userService.update(account.id, { password: body.password });
+      await this.credentialSetupRequirements.completeRequirement(account.id, PASSWORD_SETUP_PURPOSE);
+    }
+
+    // A teacher invited without a working mailbox never could accept the
+    // invitation; the password handed over in person is their activation.
+    if (account.status === 'pending') {
+      await this.userService.update(account.id, { status: 'active' });
+    }
+
+    await this.accessResetRepository.recordAudit({
+      actorId: actor.id,
+      actorRole: actor.role ?? 'admin',
+      targetUserId: account.id,
+      mode: 'password_set',
+      status: 'success',
+      outcome: body.requireChange ? 'password_set_change_required' : 'password_set',
+    });
+
+    return { userId: account.id, requireChange: body.requireChange };
   }
 
   /**

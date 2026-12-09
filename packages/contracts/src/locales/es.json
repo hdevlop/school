@@ -212,7 +212,8 @@
   "accessReset": {
     "success": {
       "reset": "Restablecimiento de acceso completado",
-      "loaded": "Cuenta cargada"
+      "loaded": "Cuenta cargada",
+      "passwordSet": "Contraseña cambiada"
     },
     "errors": {
       "notFound": "No se encontró ningún usuario con la información proporcionada",
@@ -229,7 +230,8 @@
       "parentCinInvalid": "La CIN de este progenitor no es válida, por lo que no es posible un restablecimiento por CIN",
       "staleConfirmation": "Esta cuenta cambió desde que se mostró la confirmación. Recarga la lista e inténtalo de nuevo",
       "cooldown": "Se acaba de solicitar un restablecimiento de acceso para esta cuenta. Espera antes de volver a intentarlo",
-      "noEmail": "Esta cuenta no tiene correo electrónico, así que no se le puede enviar ningún enlace"
+      "noEmail": "Esta cuenta no tiene correo electrónico, así que no se le puede enviar ningún enlace",
+      "passwordNotSupported": "Aquí solo se puede elegir una nueva contraseña para docentes y personal con acceso a la aplicación"
     }
   },
   "financialOperations": {
@@ -694,6 +696,20 @@
     "card": {
       "logins": "Inicios de sesión",
       "sessions": "Sesiones"
+    },
+    "setPassword": {
+      "action": "Elegir una nueva contraseña",
+      "title": "Elegir una nueva contraseña",
+      "description": "Escriba una nueva contraseña para {{name}} y entréguesela en persona. La contraseña anterior deja de funcionar y se cierran todas sus sesiones.",
+      "passwordLabel": "Nueva contraseña",
+      "passwordPlaceholder": "Al menos 8 caracteres, con una letra y un número",
+      "requireChange": "Pedirle que elija su propia contraseña en el próximo inicio de sesión",
+      "sessionsHint": "No se envía ningún correo. Anote la contraseña antes de cerrar esta ventana.",
+      "submit": "Guardar contraseña",
+      "pending": "Guardando...",
+      "success": "Contraseña cambiada. Ya puede iniciar sesión con ella.",
+      "successChange": "Contraseña cambiada. Elegirá la suya en el próximo inicio de sesión.",
+      "failed": "No se pudo cambiar la contraseña"
     }
   },
   "roles": {
@@ -7477,7 +7493,10 @@
     "examPaperHalfPoints": "Los puntos van de medio en medio",
     "examPaperDuplicateId": "El examen repite un identificador",
     "examPaperTooManyQuestions": "El examen tiene demasiadas preguntas",
-    "spellcheckTooLong": "Demasiado texto para revisar de una vez"
+    "spellcheckTooLong": "Demasiado texto para revisar de una vez",
+    "passwordIsTooLong": "La contraseña es demasiado larga",
+    "passwordMustContainAtLeastOneLetter": "La contraseña debe contener al menos una letra",
+    "passwordMustContainAtLeastOneNumber": "La contraseña debe contener al menos un número"
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",

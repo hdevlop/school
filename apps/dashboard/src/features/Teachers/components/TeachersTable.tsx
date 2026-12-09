@@ -156,7 +156,7 @@ function TeachersTable() {
   const rowMenu = (teacher) => [
     { label: t('common.view'), icon: Eye, onSelect: () => handleView(teacher) },
     { label: t('common.edit'), permission: 'update:teachers', icon: Pencil, onSelect: () => handleEdit(teacher) },
-    ...resetItems(teacher.userId, { invitationApproval: teacher.loginStatus === 'pending' }),
+    ...resetItems(teacher.userId, { invitationApproval: teacher.loginStatus === 'pending', name: teacher.name }),
     { label: t('common.delete'), permission: 'delete:teachers', icon: Trash2, danger: true, separatorBefore: true, onSelect: () => handleDelete(teacher) },
   ];
 

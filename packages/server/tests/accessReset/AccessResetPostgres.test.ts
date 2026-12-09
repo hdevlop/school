@@ -263,3 +263,149 @@ describe.skipIf(!probe.ok)('the real command against a real database', () => {
     }
   });
 });
+
+describe.skipIf(!probe.ok)('a password the administrator chooses, against a real database', () => {
+  /**
+   * A teacher login with no email, an open refresh session and a leftover
+   * first-sign-in requirement — the account this command exists for. The
+   * `teacher` access role and job title are created only when the database
+   * lacks them, and only those created here are removed.
+   */
+  let createdRole = false;
+  let createdStaffRole = false;
+  let teacherRoleId = '';
+
+  beforeAll(async () => {
+    if (!probe.ok) return;
+    const [role] = await sql`select id from roles where name = 'teacher' limit 1`;
+    teacherRoleId = role?.id ?? 'pgar-teacher-role';
+    if (!role) {
+      await sql`insert into roles (id, name) values (${teacherRoleId}, 'teacher')`;
+      createdRole = true;
+    }
+    const [jobTitle] = await sql`select access_role_id from staff_roles where code = 'teacher' limit 1`;
+    if (!jobTitle) {
+      await sql`insert into staff_roles (code, label, access_role_id) values ('teacher', 'Teacher', ${teacherRoleId})`;
+      createdStaffRole = true;
+    } else if (jobTitle.access_role_id) {
+      teacherRoleId = jobTitle.access_role_id;
+    }
+  });
+
+  afterAll(async () => {
+    if (!sql) return;
+    if (createdStaffRole) await sql`delete from staff_roles where code = 'teacher'`.catch(() => {});
+    if (createdRole) await sql`delete from roles where id = ${teacherRoleId}`.catch(() => {});
+  });
+
+  let sequence = 0;
+  const makeTeacher = async (status: 'active' | 'pending' = 'active') => {
+    const suffix = `${Date.now().toString(36)}${sequence++}`;
+    const userId = `pgt${suffix}`;
+    const staffId = `pgs${suffix}`;
+    const teacherId = `pgk${suffix}`;
+    await sql`
+      insert into users (id, name, email, phone, password, status, role_id)
+      values (${userId}, 'Password Probe Teacher', null, ${`+2126${String(Date.now() + sequence).slice(-8)}`}, 'original-hash', ${status}, ${teacherRoleId})
+    `;
+    await sql`
+      insert into staff (id, employee_code, name, role, hire_date, user_id, status)
+      values (${staffId}, ${`PG-${suffix}`}, 'Password Probe Teacher', 'teacher', '2026-09-01', ${userId}, 'active')
+    `;
+    await sql`insert into teachers (id, staff_id) values (${teacherId}, ${staffId})`;
+    await sql`
+      insert into tokens (id, user_id, token, type, status, expires_at, token_family)
+      values (${`pgtok${suffix}`}, ${userId}, ${`probe-${suffix}`}, 'refresh', 'active', now() + interval '1 day', ${`fam${suffix}`})
+    `;
+    await sql`
+      insert into credential_setup_requirements (user_id, purpose, required)
+      values (${userId}, 'password', true)
+    `;
+    return { userId, staffId, teacherId };
+  };
+
+  const cleanup = async ({ userId, staffId, teacherId }: { userId: string; staffId: string; teacherId: string }) => {
+    await sql`delete from audit_logs where resource_id = ${userId}`;
+    await sql`delete from credential_setup_requirements where user_id = ${userId}`;
+    await sql`delete from tokens where user_id = ${userId}`;
+    await sql`delete from teachers where id = ${teacherId}`;
+    await sql`delete from staff where id = ${staffId}`;
+    await sql`delete from users where id = ${userId}`;
+  };
+
+  const activeSessions = async (userId: string) =>
+    (await sql`select count(*)::int as n from tokens where user_id = ${userId} and status = 'active'`)[0].n;
+  const setupRequired = async (userId: string) =>
+    (await sql`select count(*)::int as n from credential_setup_requirements where user_id = ${userId} and required`)[0].n;
+
+  it('sets the password, ends open sessions and clears the first-sign-in demand', async () => {
+    const fixture = await makeTeacher('pending');
+    const server = await buildContainer();
+    try {
+      const service = await server.container.resolve(AccessResetService);
+      await service.setPassword(fixture.userId, { password: 'ecole2026', requireChange: false }, ADMIN_ACTOR);
+
+      const [after] = await sql`select password, status from users where id = ${fixture.userId}`;
+      expect(after.password).not.toBe('original-hash');
+      expect(after.password).not.toContain('ecole2026');
+      expect(after.status).toBe('active');
+      expect(await activeSessions(fixture.userId)).toBe(0);
+      expect(await setupRequired(fixture.userId)).toBe(0);
+
+      const [audit] = await sql`select metadata from audit_logs where resource_id = ${fixture.userId}`;
+      expect(audit.metadata.outcome).toBe('password_set');
+      expect(JSON.stringify(audit.metadata)).not.toContain('ecole2026');
+    } finally {
+      await cleanup(fixture);
+    }
+  }, 30_000);
+
+  it('keeps the first-sign-in demand when the teacher must choose their own', async () => {
+    const fixture = await makeTeacher();
+    const server = await buildContainer();
+    try {
+      const service = await server.container.resolve(AccessResetService);
+      await service.setPassword(fixture.userId, { password: 'ecole2026', requireChange: true }, ADMIN_ACTOR);
+
+      const [after] = await sql`select password from users where id = ${fixture.userId}`;
+      expect(after.password).not.toBe('original-hash');
+      expect(await activeSessions(fixture.userId)).toBe(0);
+      expect(await setupRequired(fixture.userId)).toBe(1);
+    } finally {
+      await cleanup(fixture);
+    }
+  }, 30_000);
+
+  it('rolls the password back when the audit write fails', async () => {
+    const fixture = await makeTeacher();
+    const server = await buildContainer();
+    try {
+      const service = await server.container.resolve(AccessResetService);
+      const repository = await server.container.resolve(AccessResetRepository);
+      const original = repository.recordAudit.bind(repository);
+      repository.recordAudit = async () => { throw new Error('audit write failed'); };
+
+      let thrown: unknown;
+      try {
+        await service.setPassword(fixture.userId, { password: 'ecole2026', requireChange: false }, ADMIN_ACTOR);
+      } catch (error) {
+        thrown = error;
+      } finally {
+        repository.recordAudit = original;
+      }
+      expect(String(thrown)).toContain('audit write failed');
+
+      const [after] = await sql`select password from users where id = ${fixture.userId}`;
+      expect(after.password).toBe('original-hash');
+      expect(await setupRequired(fixture.userId)).toBe(1);
+      const [audited] = await sql`select count(*)::int as n from audit_logs where resource_id = ${fixture.userId}`;
+      expect(audited.n).toBe(0);
+      // Najm ends sessions at once rather than at commit, so a failed attempt
+      // still signs the teacher out. That is the safe direction: their old
+      // password, which nothing replaced, lets them back in.
+      expect(await activeSessions(fixture.userId)).toBe(0);
+    } finally {
+      await cleanup(fixture);
+    }
+  }, 30_000);
+});

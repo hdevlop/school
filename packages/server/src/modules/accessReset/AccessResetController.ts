@@ -1,7 +1,13 @@
 import { Body, Controller, Get, Params, Post, ResMsg, User, Validate } from '../../najm';
 import { Can } from '../../auth';
 
-import { accessResetUserParam, resetAccessDto, type ResetAccessDto } from './AccessResetDto';
+import {
+  accessResetUserParam,
+  resetAccessDto,
+  setPasswordDto,
+  type ResetAccessDto,
+  type SetPasswordDto,
+} from './AccessResetDto';
 import { AccessResetService } from './AccessResetService';
 import type { AccessResetActor } from './AccessResetValidator';
 
@@ -33,5 +39,16 @@ export class AccessResetController {
     @User() actor: AccessResetActor,
   ) {
     return this.accessResetService.resetAccess(userId, body, actor);
+  }
+
+  @Post('/:userId/set-password')
+  @Validate({ params: accessResetUserParam, body: setPasswordDto })
+  @ResMsg('accessReset.success.passwordSet')
+  async setPassword(
+    @Params('userId') userId: string,
+    @Body() body: SetPasswordDto,
+    @User() actor: AccessResetActor,
+  ) {
+    return this.accessResetService.setPassword(userId, body, actor);
   }
 }

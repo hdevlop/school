@@ -4,7 +4,7 @@
 import { PermissionButton } from '@/components/PermissionButton';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CalendarDays, CreditCard, LayoutDashboard, Pencil, UserRound } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CreditCard, LayoutDashboard, Pencil, RectangleEllipsis, UserRound } from 'lucide-react';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
 import { NButton, NEmptyState, NErrorState, NForbiddenState, NajmScroll, NLoadingState, NPageHeaderActions, Tabs, TabsContent, TabsList, TabsTrigger } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
@@ -17,6 +17,7 @@ import { useClasses } from '@/features/Classes/hooks/useClasses';
 import { useSubjects } from '@/features/Subjects/hooks/useSubjects';
 import { useTeacherOverview } from '@/features/Dashboard/hooks/useTeacherDashboard';
 import TeacherOverview, { TeacherOverviewDate } from '@/features/Dashboard/components/Teacher/TeacherOverview';
+import { useResetLogin } from '@/features/Users/hooks/useResetLogin';
 import { useTeachers } from '../../hooks/useTeachers';
 import TeacherForm from '../TeacherForm';
 import TeacherDetailsTab from './TeacherDetailsTab';
@@ -58,6 +59,7 @@ const TeacherView: React.FC<TeacherViewProps> = ({ teacherId }) => {
   const { updateTeacher } = useTeachers({ enabled: false });
   const { classes } = useClasses();
   const { subjects } = useSubjects();
+  const { openSetPassword } = useResetLogin();
 
   const name = overviewQuery.data?.teacher.name ?? teacher?.name;
 
@@ -120,6 +122,19 @@ const TeacherView: React.FC<TeacherViewProps> = ({ teacherId }) => {
           </NButton>
           <PermissionButton permission="update:teachers" type="button" variant="outline" size="sm" onClick={handleEdit} disabled={!teacher} aria-label={t('common.edit')}>
             <Pencil className="size-4" />
+          </PermissionButton>
+          {/* A teacher without a login has no password to choose. */}
+          <PermissionButton
+            permission="reset:users"
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => teacher?.userId && openSetPassword(teacher.userId, teacher.name)}
+            disabled={!teacher?.userId}
+            aria-label={t('users.setPassword.action')}
+            title={t('users.setPassword.action')}
+          >
+            <RectangleEllipsis className="size-4" />
           </PermissionButton>
           <TeacherOverviewDate teacherId={teacherId} />
         </NPageHeaderActions>

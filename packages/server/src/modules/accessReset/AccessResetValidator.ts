@@ -68,6 +68,37 @@ export class AccessResetValidator {
    * reactivates, repairs or re-links anything as a side effect.
    */
   async resolveTarget(userId: string, actor: AccessResetActor): Promise<ResolvedAccessTarget> {
+    const { account, role, status } = await this.loadEligibleAccount(userId, actor);
+
+    if (role === 'parent') return this.resolveParent(account, status);
+    if (role === 'student') return this.resolveStudent(account, status);
+    if (role === 'teacher') return this.resolveTeacher(account, status);
+    if (STAFF_ACCESS_ROLES.has(role)) return this.resolveStaff(account, status);
+
+    Err(409, this.at('unknownRole'));
+  }
+
+  /**
+   * Whether an administrator may type a new password for this account and
+   * hand it over in person.
+   *
+   * Teachers and login-enabled staff only: they are adults the school employs
+   * and meets, and many of them have no mailbox they use. The same chain the
+   * reset link needs must hold — profile, job title, login role — but no email
+   * is required, since nothing is sent.
+   */
+  async resolvePasswordTarget(userId: string, actor: AccessResetActor): Promise<AccessResetAccount> {
+    const { account, role } = await this.loadEligibleAccount(userId, actor);
+
+    if (role === 'teacher') await this.ensureTeacherChain(account);
+    else if (STAFF_ACCESS_ROLES.has(role)) await this.ensureStaffRow(account);
+    else Err(409, this.at('passwordNotSupported'));
+
+    return account;
+  }
+
+  /** The refusals every access command shares, before any role is looked at. */
+  private async loadEligibleAccount(userId: string, actor: AccessResetActor) {
     const account = await this.accessResetRepository.getAccount(userId);
     if (!account) Err(404, this.at('notFound'));
 
@@ -80,12 +111,7 @@ export class AccessResetValidator {
     const status = account.status;
     if (status !== 'active' && status !== 'pending') Err(409, this.at('inactiveAccount'));
 
-    if (role === 'parent') return this.resolveParent(account, status);
-    if (role === 'student') return this.resolveStudent(account, status);
-    if (role === 'teacher') return this.resolveTeacher(account, status);
-    if (STAFF_ACCESS_ROLES.has(role)) return this.resolveStaff(account, status);
-
-    Err(409, this.at('unknownRole'));
+    return { account, role, status };
   }
 
   private async resolveParent(
@@ -131,6 +157,13 @@ export class AccessResetValidator {
     account: AccessResetAccount,
     status: 'active' | 'pending',
   ): Promise<ResolvedAccessTarget> {
+    await this.ensureTeacherChain(account);
+    this.ensureMailbox(account);
+
+    return { account, mode: status === 'pending' ? 'invitation_resent' : 'reset_email_sent' };
+  }
+
+  private async ensureTeacherChain(account: AccessResetAccount) {
     const staffRow = await this.ensureStaffRow(account);
 
     // `teachers` has no user of its own: it hangs off the staff row that holds
@@ -138,9 +171,6 @@ export class AccessResetValidator {
     // orphaned and this is not a target.
     const teacher = await this.accessResetRepository.getTeacherByStaffId(staffRow.id);
     if (!teacher) Err(409, this.at('teacherChainMismatch'));
-    this.ensureMailbox(account);
-
-    return { account, mode: status === 'pending' ? 'invitation_resent' : 'reset_email_sent' };
   }
 
   private async resolveStaff(

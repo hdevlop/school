@@ -42,6 +42,32 @@ export const resetAccessDto = z.object({
 
 export type ResetAccessDto = z.infer<typeof resetAccessDto>;
 
+/**
+ * A password the administrator chose and will hand over in person.
+ *
+ * The rule is the one every other new password meets (`passwordSchema` in
+ * authConfig.ts: 8 characters, a letter and a number, at most 72 bytes), so a
+ * password set here is never one the teacher could not have chosen. It is
+ * checked here because the change-at-sign-in path skips Najm's strength check,
+ * which is meant for generated credentials.
+ */
+export const setPasswordDto = z.object({
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters long')
+    .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password is too long')
+    .refine((value) => /[a-zA-Z]/.test(value), 'Password must contain at least one letter')
+    .refine((value) => /\d/.test(value), 'Password must contain at least one number'),
+  requireChange: z.boolean().default(false),
+});
+
+export type SetPasswordDto = z.infer<typeof setPasswordDto>;
+
+export type SetPasswordResult = {
+  userId: string;
+  requireChange: boolean;
+};
+
 export type AccessResetResult = {
   userId: string;
   mode: AccessResetMode;

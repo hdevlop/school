@@ -212,7 +212,8 @@
   "accessReset": {
     "success": {
       "reset": "Access reset completed",
-      "loaded": "Account loaded"
+      "loaded": "Account loaded",
+      "passwordSet": "Password changed"
     },
     "errors": {
       "notFound": "No user found with the provided information",
@@ -229,7 +230,8 @@
       "parentCinInvalid": "This parent's CIN is not valid, so a CIN credential reset is not possible",
       "staleConfirmation": "This account changed since the confirmation was shown. Reload the list and try again",
       "cooldown": "An access reset for this account was just requested. Please wait before trying again",
-      "noEmail": "This account has no email address, so no link can be sent to it"
+      "noEmail": "This account has no email address, so no link can be sent to it",
+      "passwordNotSupported": "A new password can be chosen here only for teachers and staff with app access"
     }
   },
   "financialOperations": {
@@ -694,6 +696,20 @@
     "card": {
       "logins": "Logins",
       "sessions": "Sessions"
+    },
+    "setPassword": {
+      "action": "Choose a new password",
+      "title": "Choose a new password",
+      "description": "Type a new password for {{name}} and give it to them in person. Their old password stops working and they are signed out everywhere.",
+      "passwordLabel": "New password",
+      "passwordPlaceholder": "At least 8 characters, with a letter and a number",
+      "requireChange": "Ask them to choose their own password at their next sign-in",
+      "sessionsHint": "No email is sent. Write the password down before you close this window.",
+      "submit": "Save password",
+      "pending": "Saving...",
+      "success": "Password changed. They can sign in with it now.",
+      "successChange": "Password changed. They will choose their own at their next sign-in.",
+      "failed": "The password could not be changed"
     }
   },
   "roles": {
@@ -8184,7 +8200,10 @@
     "examPaperHalfPoints": "Points go in steps of half a point",
     "examPaperDuplicateId": "The paper repeats an identifier",
     "examPaperTooManyQuestions": "The paper has too many questions",
-    "spellcheckTooLong": "Too much text to check at once"
+    "spellcheckTooLong": "Too much text to check at once",
+    "passwordIsTooLong": "Password is too long",
+    "passwordMustContainAtLeastOneLetter": "Password must contain at least one letter",
+    "passwordMustContainAtLeastOneNumber": "Password must contain at least one number"
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",

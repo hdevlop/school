@@ -389,3 +389,70 @@ describe('AccessResetService — audit privacy', () => {
     expect(serialized).not.toContain('target@example.com');
   });
 });
+
+describe('AccessResetService — a password the administrator chooses', () => {
+  const buildSetPassword = (status: 'active' | 'pending' = 'active') => {
+    const calls: Array<{ method: string; userId: string; data?: unknown }> = [];
+    const audits: any[] = [];
+    const repository = {
+      lockTarget: async (userId: string) => { calls.push({ method: 'lockTarget', userId }); },
+      recordAudit: async (entry: any) => { audits.push(entry); },
+    };
+    const validator = {
+      resolvePasswordTarget: async (userId: string) => {
+        calls.push({ method: 'resolvePasswordTarget', userId });
+        return { id: userId, name: 'Teacher', email: null, status, roleId: 'r', roleName: 'teacher' };
+      },
+    };
+    const authService = {
+      resetToTemporaryCredential: async (userId: string, credential: unknown) => {
+        calls.push({ method: 'resetToTemporaryCredential', userId, data: credential });
+      },
+    };
+    const userService = {
+      update: async (userId: string, data: unknown) => { calls.push({ method: 'update', userId, data }); },
+    };
+    const requirements = {
+      completeRequirement: async (userId: string, purpose: string) => {
+        calls.push({ method: 'completeRequirement', userId, data: purpose });
+      },
+    };
+    const cache = { incr: async () => { throw new Error('a typed password claims no cooldown'); } };
+    const service = new AccessResetService(
+      repository as any, validator as any, authService as any, cache as any, userService as any, requirements as any,
+    );
+    return { service, calls, audits };
+  };
+
+  it('sets the typed password and clears any first-sign-in requirement', async () => {
+    const { service, calls } = buildSetPassword();
+    const result = await service.setPassword('user-1', { password: 'ecole2026', requireChange: false }, ACTOR);
+    expect(result).toEqual({ userId: 'user-1', requireChange: false });
+    expect(calls.map((c) => c.method)).toEqual(['lockTarget', 'resolvePasswordTarget', 'update', 'completeRequirement']);
+    expect(calls[2].data).toEqual({ password: 'ecole2026' });
+    expect(calls[3].data).toBe('password');
+  });
+
+  it('hands over a temporary password when the teacher must choose their own', async () => {
+    const { service, calls } = buildSetPassword();
+    await service.setPassword('user-1', { password: 'ecole2026', requireChange: true }, ACTOR);
+    expect(calls.map((c) => c.method)).toEqual(['lockTarget', 'resolvePasswordTarget', 'resetToTemporaryCredential']);
+    expect(calls[2].data).toBe('ecole2026');
+  });
+
+  it('activates a pending login it hands a password to', async () => {
+    const { service, calls } = buildSetPassword('pending');
+    await service.setPassword('user-1', { password: 'ecole2026', requireChange: false }, ACTOR);
+    expect(calls.at(-1)).toEqual({ method: 'update', userId: 'user-1', data: { status: 'active' } });
+  });
+
+  it('audits who set it and how, never the password itself', async () => {
+    const { service, audits } = buildSetPassword();
+    await service.setPassword('user-1', { password: 'ecole2026', requireChange: true }, ACTOR);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      actorId: 'actor-1', targetUserId: 'user-1', mode: 'password_set', outcome: 'password_set_change_required',
+    });
+    expect(JSON.stringify(audits[0])).not.toContain('ecole2026');
+  });
+});
