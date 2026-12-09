@@ -3,7 +3,8 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { runPieces, styledPieces, type ExamPaper, type ExamPaperBold, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, classifyBank, classifyColumns, countBlanks, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, classifyBank, classifyColumns, countBlanks, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, ORDER_LETTERS, partLanguage, partPoints,
+  problemLettered, problemRows, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
@@ -85,6 +86,8 @@ const LONG_DOTS = '……………………';
 /** The rows of a question this page shows: all of them, unless it continues across pages (paperPages). */
 const ALL_ROWS: RowRange = { from: 0, to: null };
 const inRange = (index: number, range: RowRange) => index >= range.from && (range.to === null || index < range.to);
+/** A question's range as seen by its rows after the first `count`: a second list of rows goes on counting from there. */
+const after = (range: RowRange, count: number): RowRange => ({ from: Math.max(0, range.from - count), to: range.to === null ? null : range.to - count });
 
 function Lines({ count, first, range = ALL_ROWS }: { count: number; first?: string; range?: RowRange }) {
   if (count <= 0) return null;
@@ -286,6 +289,92 @@ function Transform({ question, context }: { question: ExamPaperQuestion; context
   );
 }
 
+/**
+ * A picture with its numbered points, then a line to name each one, two to a
+ * row, and lines for questions about it. The picture is the question's first
+ * row, each name line one more, so a long list can go on to the next page.
+ * The answer key writes each name on its line.
+ */
+function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQuestion; context: Context; range?: RowRange }) {
+  const { labels, showKey } = context;
+  const points = question.labels ?? [];
+  const image = question.image;
+  const first = image ? 1 : 0;
+  const end = range.to === null;
+  return (
+    <>
+      {image && inRange(0, range) && (
+        <div className="pic" data-row>
+          <div className="pic-frame" style={{ width: `${image.width}%` }}>
+            {/* A plain image: the print frame copies the paper's markup, which next/image would not survive. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={image.src} alt="" />
+            {/* Places are on the picture itself, left to right whatever the paper's direction. */}
+            {points.map((point, index) => (
+              <span key={point.id} className="pic-pt" style={{ left: `${point.x}%`, top: `${point.y}%` }}>{index + 1}</span>
+            ))}
+          </div>
+        </div>
+      )}
+      {points.length > 0 && points.some((_, index) => inRange(index + first, range)) && (
+        <ol className="pic-names">
+          {points.map((point, index) => inRange(index + first, range) && (
+            <li key={point.id} data-row>
+              <span className="pic-no">{index + 1}</span>
+              <span className="write" dir="auto">{showKey ? point.text.trim() : null}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Lines count={question.lines} first={showKey ? question.expected : undefined} range={after(range, first + points.length)} />
+      {end && showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+    </>
+  );
+}
+
+/**
+ * A word problem's questions, each above its box: room to set out the
+ * operations, and beside it lines for the answer sentence. Several questions
+ * are lettered a), b)… The answer key writes each answer on its first line,
+ * and the working after the last box. Each box is a row: a long problem goes
+ * on to the next page between two of them.
+ */
+function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQuestion; context: Context; range?: RowRange }) {
+  const { labels, showKey, language } = context;
+  const rows = problemRows(question);
+  const lettered = problemLettered(rows);
+  const height = Math.max(1, question.lines);
+  const lines = Array.from({ length: height }, (_, index) => index);
+  return (
+    <div className="problem">
+      {rows.map((row, index) => inRange(index, range) && (
+        <div key={row.id} data-row>
+          {(lettered || row.left.trim()) && (
+            <p className="pb-q" dir="auto">
+              {lettered && <b>{ORDER_LETTERS[language][index] ?? index + 1}) </b>}
+              <MathText text={row.left} />
+            </p>
+          )}
+          <div className="pb-box">
+            <div className="pb-col">
+              <span className="pb-head">{labels.working}</span>
+              {lines.map((line) => <div key={line} className="pb-line" />)}
+            </div>
+            <div className="pb-col reply">
+              <span className="pb-head">{labels.answer}</span>
+              {lines.map((line) => {
+                const answer = showKey && line === 0 ? row.right.trim() : '';
+                return <div key={line} className={answer ? 'pb-line filled' : 'pb-line'} dir="auto">{answer || null}</div>;
+              })}
+            </div>
+          </div>
+        </div>
+      ))}
+      {range.to === null && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.solution} : {question.expected}</div>}
+    </div>
+  );
+}
+
 function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQuestion; context: Context; range?: RowRange }) {
   const { labels, showKey } = context;
   // What follows the rows prints with the last of them.
@@ -355,6 +444,10 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       );
     case 'transform':
       return <Transform question={question} context={context} />;
+    case 'label':
+      return <Picture question={question} context={context} range={range} />;
+    case 'problem':
+      return <Problem question={question} context={context} range={range} />;
     case 'operations':
       return <Operations question={question} showKey={showKey} />;
     case 'figure':

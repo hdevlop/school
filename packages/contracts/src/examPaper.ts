@@ -13,8 +13,11 @@ export const EXAM_QUESTION_TYPE_VALUES = [
   'mcq', 'true_false', 'short_answer', 'fill_blank', 'reorder', 'writing', 'matching', 'table', 'transform',
   // Words the pupil underlines or circles in sentences; words the pupil sorts into columns.
   'mark', 'classify',
-  // Mathematics: operations to set out and solve, a figure to draw or complete, a bar chart to read.
-  'operations', 'figure', 'chart',
+  // A picture with numbered points the pupil names (or a picture to answer about).
+  'label',
+  // Mathematics: operations to set out and solve, a figure to draw or complete, a bar chart to read,
+  // a word problem with room to work it out and to answer.
+  'operations', 'figure', 'chart', 'problem',
 ] as const;
 export type ExamQuestionType = (typeof EXAM_QUESTION_TYPE_VALUES)[number];
 
@@ -79,8 +82,45 @@ export const EXAM_PAPER_LIMITS = {
   figureColumns: 36,
   figureRows: 40,
   shapes: 2000,
+  /**
+   * A picture as stored, a data: URL, in characters (about 3 bytes for 4): the
+   * builder makes it smaller until it fits. And the pictures one paper holds.
+   */
+  image: 600_000,
+  images: 12,
+  /** A picture's width on the paper, in per cent of the writing width. */
+  imageWidthMin: 20,
+  imageWidthMax: 100,
+  /** The numbered points on a picture. */
+  labels: 20,
   id: 24,
 } as const;
+
+/** The pictures a paper takes: PNG, JPEG or WebP, never SVG (which may carry script). */
+export const EXAM_PAPER_IMAGE_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/u;
+
+/**
+ * A question's picture: a diagram, a map, a photograph. Kept inside the paper,
+ * so it prints, publishes and is backed up with it.
+ */
+export interface ExamPaperImage {
+  /** A data: URL, PNG, JPEG or WebP (EXAM_PAPER_IMAGE_PATTERN). */
+  src: string;
+  /** Its width on the paper, in per cent of the writing width. */
+  width: number;
+}
+
+/**
+ * A numbered point on a question's picture, where the pupil names what it
+ * points at: its place in per cent of the picture's width and height, and its
+ * name, which the answer key writes.
+ */
+export interface ExamPaperLabel {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+}
 
 /** A matching row (left matches right; the paper shuffles the right column) or a transform row (given → answer). */
 export interface ExamPaperPair {
@@ -163,15 +203,16 @@ export interface ExamPaperQuestion {
    * or "false".
    */
   answer: boolean | null;
-  /** The answer key: an expected answer, the missing words, or correction criteria. */
+  /** The answer key: an expected answer, the missing words, correction criteria, or a problem's working. */
   expected: string;
-  /** The answer lines printed under a short answer or a writing task. */
+  /** The answer lines printed under a short answer or a writing task; a problem's working box, in lines. */
   lines: number;
   /** A reorder question's sentences, in the correct order; the paper shuffles them. */
   sentences: string[];
   /**
    * Matching pairs, transform rows, operations (the operation → its result),
-   * a chart's bars (the label → its value) or true/false statements.
+   * a chart's bars (the label → its value), true/false statements or a
+   * problem's questions (the question → its answer).
    */
   pairs: ExamPaperPair[];
   table: ExamPaperTable;
@@ -180,6 +221,10 @@ export interface ExamPaperQuestion {
   figure: ExamPaperFigure;
   /** How a « mark » question's words are marked. Optional: absent means underline. */
   mark?: ExamPaperMark;
+  /** A « label » question's picture. Optional: none on a paper saved before. */
+  image?: ExamPaperImage;
+  /** The numbered points on the picture. Optional: none on a paper saved before. */
+  labels?: ExamPaperLabel[];
 }
 
 export interface ExamPaperPart {

@@ -7594,6 +7594,9 @@
     "examPaperHalfPoints": "Les points vont par demi-point",
     "examPaperDuplicateId": "La copie répète un identifiant",
     "examPaperTooManyQuestions": "La copie contient trop de questions",
+    "examPaperImage": "Une image de la copie n’est pas au format PNG, JPEG ou WebP",
+    "examPaperImageTooLarge": "Une image de la copie est trop lourde",
+    "examPaperTooManyImages": "La copie contient trop d’images",
     "spellcheckTooLong": "Trop de texte à vérifier en une fois",
     "passwordIsTooLong": "Le mot de passe est trop long",
     "passwordMustContainAtLeastOneLetter": "Le mot de passe doit contenir au moins une lettre",
@@ -8988,7 +8991,9 @@
       "figure": "Figure / construction",
       "chart": "Diagramme en bâtons",
       "mark": "Souligner / entourer",
-      "classify": "Classer dans un tableau"
+      "classify": "Classer dans un tableau",
+      "label": "Image à légender",
+      "problem": "Problème"
     },
     "typePicker": {
       "hint": "Choisissez le type de question : chaque carte montre son rendu sur la copie.",
@@ -9007,7 +9012,9 @@
         "figure": "Une figure à tracer ou à compléter sur un quadrillage.",
         "chart": "Un diagramme en bâtons à lire ou à compléter.",
         "mark": "Des phrases où l’élève souligne ou entoure des mots (le verbe, le sujet…).",
-        "classify": "Des mots que l’élève range dans les colonnes d’un tableau (nom, verbe, adjectif…)."
+        "classify": "Des mots que l’élève range dans les colonnes d’un tableau (nom, verbe, adjectif…).",
+        "label": "Une image (schéma, carte, photo) aux points numérotés que l’élève nomme.",
+        "problem": "Un problème, avec la place pour poser les opérations et écrire la réponse."
       }
     },
     "typeShort": {
@@ -9024,7 +9031,9 @@
       "figure": "Figure",
       "chart": "Diagramme",
       "mark": "Souligner",
-      "classify": "Classer"
+      "classify": "Classer",
+      "label": "Image",
+      "problem": "Problème"
     },
     "question": {
       "type": "Type",
@@ -9125,7 +9134,30 @@
       "classifyWordsLabel": "Mots de la colonne {{number}}",
       "addCategory": "colonne",
       "removeCategory": "Supprimer la colonne",
-      "classifyHint": "La copie mélange tous les mots dans une liste au-dessus du tableau ; le corrigé écrit chacun dans sa colonne."
+      "classifyHint": "La copie mélange tous les mots dans une liste au-dessus du tableau ; le corrigé écrit chacun dans sa colonne.",
+      "picture": "Image",
+      "pictureAdd": "Ajouter une image",
+      "pictureDrop": "Cliquez pour la choisir, déposez-la ici ou collez-la (Ctrl+V)",
+      "pictureLoading": "Préparation de l’image…",
+      "pictureReplace": "Remplacer",
+      "pictureRemove": "Retirer l’image",
+      "pictureWidth": "Largeur sur la copie (%)",
+      "pictureNotPicture": "Choisissez une image (PNG, JPEG ou WebP).",
+      "pictureUnreadable": "Ce fichier n’a pas pu être lu comme une image.",
+      "pictureFull": "La copie contient déjà {{count}} images, le maximum.",
+      "picturePoints": "Points numérotés et leur nom (corrigé)",
+      "pictureHint": "Cliquez sur l’image là où va un point ; faites glisser un point pour le déplacer. La copie imprime les numéros sur l’image et une ligne pour nommer chacun ; le corrigé écrit les noms.",
+      "pointName": "Nom du point {{number}}",
+      "pointMove": "Point {{number}} : faites-le glisser, ou déplacez-le avec les flèches",
+      "removePoint": "Retirer le point {{number}}",
+      "labelPromptPlaceholder": "La consigne, ex. Légende le schéma :\nPuis, après Entrée, un texte sous la consigne s’il y en a…",
+      "problemPromptPlaceholder": "La consigne, ex. Résous le problème :\nPuis l’énoncé : Ali achète 3 cahiers à 12 DH l’un…",
+      "problemQuestions": "Questions du problème → leur réponse (corrigé)",
+      "problemQuestion": "Question, ex. Combien paie-t-il ?",
+      "problemAnswer": "Réponse (corrigé)",
+      "problemHint": "Chaque question s’imprime au-dessus de son cadre, Opérations à côté de Réponse. Avec une seule question, elle peut rester vide : l’énoncé la pose.",
+      "solution": "Solution (corrigé)",
+      "boxLines": "Hauteur du cadre (lignes)"
     },
     "issues": {
       "prompt": "le texte de la question est vide",
@@ -9140,7 +9172,9 @@
       "bars": "il faut au moins 2 barres avec une valeur",
       "shapes": "une ligne des formes ne se lit pas",
       "marks": "aucun mot n’est marqué entre {accolades}",
-      "classify": "il faut 2 colonnes nommées et 2 mots"
+      "classify": "il faut 2 colonnes nommées et 2 mots",
+      "image": "il n’a pas d’image",
+      "labels": "un point n’a pas de nom"
     },
     "preview": {
       "title": "Aperçu de la copie",
@@ -9275,7 +9309,8 @@
           "choice": "choix",
           "sentence": "phrase",
           "pair": "ligne",
-          "table": "tableau"
+          "table": "tableau",
+          "label": "point"
         }
       },
       "showTypography": "Afficher la typographie ({{count}})",

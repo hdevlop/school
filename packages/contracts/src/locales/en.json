@@ -8200,6 +8200,9 @@
     "examPaperHalfPoints": "Points go in steps of half a point",
     "examPaperDuplicateId": "The paper repeats an identifier",
     "examPaperTooManyQuestions": "The paper has too many questions",
+    "examPaperImage": "A picture of the paper is not a PNG, JPEG or WebP image",
+    "examPaperImageTooLarge": "A picture of the paper is too large",
+    "examPaperTooManyImages": "The paper has too many pictures",
     "spellcheckTooLong": "Too much text to check at once",
     "passwordIsTooLong": "Password is too long",
     "passwordMustContainAtLeastOneLetter": "Password must contain at least one letter",
@@ -9594,7 +9597,9 @@
       "figure": "Figure / construction",
       "chart": "Bar chart",
       "mark": "Underline / circle",
-      "classify": "Sort into columns"
+      "classify": "Sort into columns",
+      "label": "Label a picture",
+      "problem": "Problem"
     },
     "typePicker": {
       "hint": "Pick a kind of question: each card shows how it looks on the paper.",
@@ -9613,7 +9618,9 @@
         "figure": "A figure to draw or complete on a grid.",
         "chart": "A bar chart to read or complete.",
         "mark": "Sentences in which the pupil underlines or circles words (the verb, the subject…).",
-        "classify": "Words the pupil sorts into the columns of a table (noun, verb, adjective…)."
+        "classify": "Words the pupil sorts into the columns of a table (noun, verb, adjective…).",
+        "label": "A picture (diagram, map, photo) with numbered points the pupil names.",
+        "problem": "A word problem, with room to set out the operations and write the answer."
       }
     },
     "typeShort": {
@@ -9630,7 +9637,9 @@
       "figure": "Figure",
       "chart": "Chart",
       "mark": "Mark",
-      "classify": "Sort"
+      "classify": "Sort",
+      "label": "Picture",
+      "problem": "Problem"
     },
     "question": {
       "type": "Type",
@@ -9731,7 +9740,30 @@
       "classifyWordsLabel": "Words of column {{number}}",
       "addCategory": "column",
       "removeCategory": "Remove the column",
-      "classifyHint": "The paper mixes every word in one list above the table; the answer key writes each in its column."
+      "classifyHint": "The paper mixes every word in one list above the table; the answer key writes each in its column.",
+      "picture": "Picture",
+      "pictureAdd": "Add a picture",
+      "pictureDrop": "Click to choose one, drop it here or paste it (Ctrl+V)",
+      "pictureLoading": "Preparing the picture…",
+      "pictureReplace": "Replace",
+      "pictureRemove": "Remove the picture",
+      "pictureWidth": "Width on the paper (%)",
+      "pictureNotPicture": "Choose a picture (PNG, JPEG or WebP).",
+      "pictureUnreadable": "This file could not be read as a picture.",
+      "pictureFull": "The paper already holds {{count}} pictures, the most it takes.",
+      "picturePoints": "Numbered points and their names (answer key)",
+      "pictureHint": "Click the picture where a point goes; drag a point to move it. The paper prints the numbers on the picture and a line to name each one; the answer key writes the names.",
+      "pointName": "Name of point {{number}}",
+      "pointMove": "Point {{number}}: drag it, or move it with the arrow keys",
+      "removePoint": "Remove point {{number}}",
+      "labelPromptPlaceholder": "The instruction, e.g. Label the diagram:\nThen, after Enter, any text under it…",
+      "problemPromptPlaceholder": "The instruction, e.g. Solve the problem:\nThen the statement: Ali buys 3 notebooks at 12 DH each…",
+      "problemQuestions": "Questions of the problem → their answers (answer key)",
+      "problemQuestion": "Question, e.g. How much does he pay?",
+      "problemAnswer": "Answer (answer key)",
+      "problemHint": "Each question prints above its own box, Operations beside Answer. With one question, it may stay empty: the statement asks it.",
+      "solution": "Working (answer key)",
+      "boxLines": "Box height (lines)"
     },
     "issues": {
       "prompt": "the question has no text",
@@ -9746,7 +9778,9 @@
       "bars": "it needs at least 2 bars with a value",
       "shapes": "a line of the shapes cannot be read",
       "marks": "no word is marked between {braces}",
-      "classify": "it needs 2 named columns and 2 words"
+      "classify": "it needs 2 named columns and 2 words",
+      "image": "it has no picture",
+      "labels": "a point has no name"
     },
     "preview": {
       "title": "Paper preview",
@@ -9881,7 +9915,8 @@
           "choice": "choice",
           "sentence": "sentence",
           "pair": "row",
-          "table": "table"
+          "table": "table",
+          "label": "point"
         }
       },
       "showTypography": "Show typography ({{count}})",

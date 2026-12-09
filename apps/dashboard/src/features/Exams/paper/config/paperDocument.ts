@@ -145,6 +145,27 @@ export const PAPER_CSS = `
 .exam-paper .transform .tr{display:flex;gap:2mm;align-items:baseline;min-width:0}
 .exam-paper .transform .example{grid-column:1/-1}
 .exam-paper .transform .arrow{color:#4b5563}
+/* A « label » question: the picture, its numbered points, and a line to name each one. */
+.exam-paper .pic{display:flex;justify-content:center;margin:2mm 0 1mm}
+.exam-paper .pic-frame{position:relative;max-width:100%}
+.exam-paper .pic-frame img{display:block;width:100%;height:auto}
+.exam-paper .pic-pt,.exam-paper .pic-no{display:inline-flex;align-items:center;justify-content:center;min-width:5mm;height:5mm;padding:0 0.8mm;border:1pt solid #111;border-radius:999px;background:#fff;color:#111;font:700 8.5pt/1 Arial,sans-serif}
+.exam-paper .pic-pt{position:absolute;transform:translate(-50%,-50%)}
+.exam-paper .pic-names{list-style:none;margin:1.5mm 0 0;padding-inline-start:7.6mm;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5mm 6mm}
+.exam-paper .pic-names li{display:flex;align-items:flex-end;gap:2mm;min-width:0}
+.exam-paper .pic-names .write{min-height:6.5mm;color:#15803d;font-weight:700;padding-bottom:0.5mm;display:flex;align-items:flex-end}
+/* A problem: each of its questions above a box, Opérations beside Réponse. */
+.exam-paper .problem{display:grid;gap:2.5mm;margin-top:1.5mm;padding-inline-start:7.6mm}
+.exam-paper .pb-q{margin:0 0 1mm}
+.exam-paper .problem .key{padding-inline-start:0}
+.exam-paper .pb-box{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);border:0.9pt solid #374151;border-radius:1.5mm;overflow:hidden;break-inside:avoid}
+.exam-paper .pb-col + .pb-col{border-inline-start:0.9pt solid #374151}
+.exam-paper .pb-head{display:block;text-align:center;font-weight:700;font-size:10pt;background:#f3f4f6;border-bottom:0.9pt solid #374151;padding:0.6mm 2mm}
+.exam-paper .pb-line{height:7.5mm;margin:0 2.5mm}
+.exam-paper .reply .pb-line{border-bottom:0.8pt dotted #6b7280;color:#15803d;font-weight:700;display:flex;align-items:flex-end;padding-bottom:0.5mm}
+/* The answer key's answer, on the first line, may take more than one. */
+.exam-paper .reply .pb-line.filled{height:auto;min-height:7.5mm;white-space:pre-wrap;overflow-wrap:anywhere}
+.exam-paper .reply .pb-line:last-child{margin-bottom:1.5mm}
 .exam-paper .empty{color:#6b7280;text-align:center;margin-top:35mm;font-style:italic;font-size:11pt}
 .exam-paper .tf-list{list-style:none;margin:1.5mm 0 0;padding-inline-start:7.6mm;display:grid;gap:1.6mm}
 .exam-paper .tf-list li{display:flex;align-items:baseline;justify-content:space-between;gap:4mm}

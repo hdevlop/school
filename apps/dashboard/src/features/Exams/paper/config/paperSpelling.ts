@@ -8,8 +8,8 @@ import { patchText } from './paperBold';
  * the text it was found in. Pure functions; the server asks LanguageTool.
  */
 
-/** The part of a question a text is: its prompt, answer key, a choice, a sentence, a row or a table cell. */
-export type SpellQuestionField = 'prompt' | 'expected' | 'choice' | 'sentence' | 'pair' | 'table';
+/** The part of a question a text is: its prompt, answer key, a choice, a sentence, a row, a table cell or a picture's point. */
+export type SpellQuestionField = 'prompt' | 'expected' | 'choice' | 'sentence' | 'pair' | 'table' | 'label';
 
 export type SpellPlace =
   | { kind: 'text'; field: 'body' }
@@ -48,7 +48,7 @@ export const MIN_LETTERS = 3;
 /** Types whose pairs and answer key are numbers, labels and values: nothing to check there. */
 const NUMERIC_TYPES = new Set<ExamPaperQuestion['type']>(['operations', 'chart']);
 /** Types whose pairs are words on both sides. */
-const WORD_PAIR_TYPES = new Set<ExamPaperQuestion['type']>(['matching', 'transform']);
+const WORD_PAIR_TYPES = new Set<ExamPaperQuestion['type']>(['matching', 'transform', 'problem']);
 
 function questionFields(question: ExamPaperQuestion, number: number): SpellField[] {
   const place = (field: SpellQuestionField) => ({ kind: 'question' as const, questionId: question.id, number, field });
@@ -88,6 +88,14 @@ function questionFields(question: ExamPaperQuestion, number: number): SpellField
           write: edit((current, text) => ({ ...current, pairs: current.pairs.map((item) => (item.id === pair.id ? { ...item, [side]: text } : item)) })),
         });
       }
+    }
+  }
+  if (question.type === 'label') {
+    for (const label of question.labels ?? []) {
+      fields.push({
+        key: `q:${question.id}:label:${label.id}`, place: place('label'), text: label.text,
+        write: edit((current, text) => ({ ...current, labels: (current.labels ?? []).map((item) => (item.id === label.id ? { ...item, text } : item)) })),
+      });
     }
   }
   if (question.type === 'table') {

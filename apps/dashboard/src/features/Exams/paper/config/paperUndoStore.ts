@@ -14,7 +14,49 @@ export const UNDO_KEEP_DAYS = 14;
 const PREFIX = 'sms.examPaper.undo.';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type Stored = { version: string; at: number; steps: readonly ExamPaper[] };
+/**
+ * `images` holds each picture once, by the reference its questions keep in
+ * place of it: forty steps of a paper with pictures would otherwise store
+ * every picture forty times.
+ */
+type Stored = { version: string; at: number; steps: readonly ExamPaper[]; images?: Record<string, string> };
+
+/** What a stored step's question keeps in place of its picture. */
+const IMAGE_REF = '@image:';
+
+/** Each step's pictures given by reference, and the pictures. */
+function packImages(steps: readonly ExamPaper[]) {
+  const ids = new Map<string, string>();
+  const packed = steps.map((step) => mapImages(step, (src) => {
+    let id = ids.get(src);
+    if (!id) { id = `${IMAGE_REF}${ids.size}`; ids.set(src, id); }
+    return id;
+  }));
+  return { steps: packed, images: Object.fromEntries([...ids].map(([src, id]) => [id, src])) };
+}
+
+/** The step with its pictures back; a reference that names none drops the picture. */
+function unpackImages(step: ExamPaper, images: Record<string, string> | undefined): ExamPaper {
+  return mapImages(step, (src) => (src.startsWith(IMAGE_REF) ? images?.[src] ?? null : src));
+}
+
+/** The paper with each question's picture changed: null drops it. A paper without pictures is returned as it is. */
+function mapImages(paper: ExamPaper, change: (src: string) => string | null): ExamPaper {
+  if (!paper.parts?.some((part) => part.questions?.some((question) => question.image))) return paper;
+  return {
+    ...paper,
+    parts: paper.parts.map((part) => ({
+      ...part,
+      questions: part.questions.map((question) => {
+        if (!question.image) return question;
+        const src = change(question.image.src);
+        if (src !== null) return { ...question, image: { ...question.image, src } };
+        const { image: _dropped, ...rest } = question;
+        return rest;
+      }),
+    })),
+  };
+}
 type UndoStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
 function parse(raw: string | null): Stored | null {
@@ -51,7 +93,7 @@ export function readUndoSteps(storage: UndoStorage, examId: string, version: str
       storage.removeItem(PREFIX + examId);
       return [];
     }
-    return stored.steps.map(normalizePaper);
+    return stored.steps.map((step) => normalizePaper(unpackImages(step, stored.images)));
   } catch {
     return [];
   }
@@ -71,7 +113,8 @@ export function writeUndoSteps(storage: UndoStorage, examId: string, version: st
     let kept = steps;
     while (kept.length > 0) {
       try {
-        storage.setItem(key, JSON.stringify({ version, at: now, steps: kept } satisfies Stored));
+        const packed = packImages(kept);
+        storage.setItem(key, JSON.stringify({ version, at: now, steps: packed.steps, ...(Object.keys(packed.images).length ? { images: packed.images } : {}) } satisfies Stored));
         return;
       } catch {
         kept = kept.slice(Math.ceil(kept.length / 2));

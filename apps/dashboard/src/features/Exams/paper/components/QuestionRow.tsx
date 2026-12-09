@@ -12,6 +12,7 @@ import {
 import { isBoldAt, toggleBold } from '../config/paperBold';
 import { figureSizeLimits, figureSquare, parseShapes } from '../config/paperMath';
 import { FigureCanvas } from './FigureCanvas';
+import { PictureEditor } from './PictureEditor';
 import { AreaField, Field, fieldDirection, NumberField, SelectField, TextField } from './paperFields';
 
 export type QuestionChange = Partial<ExamPaperQuestion> | ((question: ExamPaperQuestion) => ExamPaperQuestion);
@@ -36,6 +37,8 @@ type Props = {
   handle?: DragHandleProps;
   /** The floating copy that follows the pointer while dragging. */
   overlay?: boolean;
+  /** Whether the paper may take one more picture. */
+  canAddImage?: boolean;
 };
 
 function IconButton({ label, onClick, children, className, skipTab }: {
@@ -88,6 +91,7 @@ const PAIR_WORDS: Record<string, { title: string; left: string; right: string; b
   transform: { title: 'transformRows', left: 'transformGiven', right: 'transformAnswer', between: '→', hint: 'transformHint' },
   operations: { title: 'operations', left: 'operationLeft', right: 'operationRight', between: '=', hint: 'operationsHint' },
   chart: { title: 'bars', left: 'barLabel', right: 'barValue', between: ':', hint: 'chartHint' },
+  problem: { title: 'problemQuestions', left: 'problemQuestion', right: 'problemAnswer', between: '→', hint: 'problemHint' },
 };
 
 /**
@@ -254,7 +258,11 @@ function PromptField({ question, onChange, field }: Pick<Props, 'question' | 'on
   const dir = fieldDirection(text);
   const layer = 'col-start-1 row-start-1 min-h-[4.75rem] w-full whitespace-pre-wrap break-words rounded-md border px-3 py-2 text-base leading-7 md:text-sm md:leading-7';
   const label = question.type === 'true_false' && question.pairs.length === 0 ? t('examPaper.question.statement') : t('examPaper.question.promptLabel');
-  const placeholder = fill ? 'examPaper.question.blankPromptPlaceholder' : marking ? 'examPaper.question.markPromptPlaceholder' : 'examPaper.question.promptPlaceholder';
+  const placeholder = fill ? 'examPaper.question.blankPromptPlaceholder'
+    : marking ? 'examPaper.question.markPromptPlaceholder'
+      : question.type === 'problem' ? 'examPaper.question.problemPromptPlaceholder'
+        : question.type === 'label' ? 'examPaper.question.labelPromptPlaceholder'
+          : 'examPaper.question.promptPlaceholder';
   const lines = text.split('\n');
   const lineStarts: number[] = [];
   lines.reduce((start, line) => { lineStarts.push(start); return start + line.length + 1; }, 0);
@@ -555,7 +563,7 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
   );
 }
 
-function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'question' | 'onChange' | 'focusPrompt'>) {
+function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }: Pick<Props, 'question' | 'onChange' | 'focusPrompt' | 'canAddImage'>) {
   const { t } = usePartTranslation();
   const prompt = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -675,8 +683,8 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
                 <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
                   {question.type === 'transform' && question.example && index === 0 ? '★' : index + 1}
                 </span>
-                {/* A transform's given is a sentence more often than a word: it takes twice its answer's room. */}
-                <TextField className={cn('min-w-0', question.type === 'operations' || question.type === 'transform' ? 'flex-2' : 'flex-1')} value={pair.left}
+                {/* A transform's given, or a problem's question, is a sentence more often than a word: it takes twice its answer's room. */}
+                <TextField className={cn('min-w-0', question.type === 'operations' || question.type === 'transform' || question.type === 'problem' ? 'flex-2' : 'flex-1')} value={pair.left}
                   dir={question.type === 'operations' ? 'ltr' : undefined}
                   placeholder={t(`examPaper.question.${words.left}`)}
                   onChange={(event) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? { ...item, left: event.target.value } : item)))} />
@@ -700,12 +708,12 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
 
       {question.type === 'figure' && <FigureEditor question={question} onChange={onChange} />}
 
-      {(question.type === 'operations' || question.type === 'chart') && (
+      {(question.type === 'operations' || question.type === 'chart' || question.type === 'problem') && (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
-          <Field label={t('examPaper.question.expected')}>
-            {(id) => <AreaField id={id} value={question.expected} rows={2} onChange={(event) => onChange({ expected: event.target.value })} />}
+          <Field label={question.type === 'problem' ? t('examPaper.question.solution') : t('examPaper.question.expected')}>
+            {(id) => <AreaField id={id} value={question.expected} rows={question.type === 'problem' ? 3 : 2} onChange={(event) => onChange({ expected: event.target.value })} />}
           </Field>
-          <Field label={question.type === 'operations' ? t('examPaper.question.workingLines') : t('examPaper.question.lines')}>
+          <Field label={question.type === 'operations' ? t('examPaper.question.workingLines') : question.type === 'problem' ? t('examPaper.question.boxLines') : t('examPaper.question.lines')}>
             {(id) => <NumberField id={id} value={question.lines} max={30} onValue={(lines) => onChange({ lines: Math.round(lines) })} />}
           </Field>
         </div>
@@ -733,7 +741,9 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
 
       {question.type === 'classify' && <ClassifyEditor question={question} onChange={onChange} />}
 
-      {(question.type === 'short_answer' || question.type === 'writing') && (
+      {question.type === 'label' && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} />}
+
+      {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
           <Field label={question.type === 'writing' ? t('examPaper.question.criteria') : t('examPaper.question.expected')}>
             {(id) => <AreaField id={id} value={question.expected} rows={question.type === 'writing' ? 3 : 2} onChange={(event) => onChange({ expected: event.target.value })} />}
@@ -849,7 +859,7 @@ function PointsBadge({ points, onPoints }: { points: number; onPoints: (points: 
 }
 
 /** One question of a part: a line that opens into its form. */
-export function QuestionRow({ question, number, open, issues, focusPrompt, onToggle, onChange, onDuplicate, onDelete, handle, overlay }: Props) {
+export function QuestionRow({ question, number, open, issues, focusPrompt, onToggle, onChange, onDuplicate, onDelete, handle, overlay, canAddImage }: Props) {
   const { t } = usePartTranslation();
   const incomplete = issues.length > 0;
   const missing = issues.map((issue) => t(`examPaper.issues.${issue}`)).join(' · ');
@@ -888,7 +898,7 @@ export function QuestionRow({ question, number, open, issues, focusPrompt, onTog
         <IconButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></IconButton>
         <IconButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></IconButton>
       </div>
-      {open && !overlay && <QuestionEditor question={question} onChange={onChange} focusPrompt={focusPrompt} />}
+      {open && !overlay && <QuestionEditor question={question} onChange={onChange} focusPrompt={focusPrompt} canAddImage={canAddImage} />}
     </div>
   );
 }

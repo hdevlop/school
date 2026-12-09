@@ -137,6 +137,46 @@ function TypeSketch({ type }: { type: ExamQuestionType }) {
           </div>
         </div>
       );
+    case 'label':
+      // A picture with numbered points, and a line to name each one.
+      return (
+        <svg viewBox="0 0 120 52" className="h-full w-full text-muted-foreground" aria-hidden>
+          <rect x="4" y="3" width="56" height="46" rx="3" className="fill-current opacity-15" />
+          <path d="M10 42 L24 22 L34 32 L42 18 L54 42 Z" className="fill-current opacity-35" />
+          <circle cx="47" cy="11" r="4" className="fill-current opacity-35" />
+          {([[24, 22, 1], [42, 18, 2], [16, 38, 3]] as const).map(([x, y, number]) => (
+            <g key={number}>
+              <circle cx={x} cy={y} r="4.2" className="fill-background stroke-primary" strokeWidth="1.2" />
+              <text x={x} y={y + 2.3} textAnchor="middle" className="fill-primary" style={{ font: '700 6px sans-serif' }}>{number}</text>
+            </g>
+          ))}
+          {[12, 26, 40].map((y, index) => (
+            <g key={y}>
+              <circle cx="72" cy={y} r="3.2" className="fill-none stroke-current" strokeWidth="1" />
+              <text x="72" y={y + 1.9} textAnchor="middle" className="fill-current" style={{ font: '700 5px sans-serif' }}>{index + 1}</text>
+              <line x1="79" y1={y + 2} x2="116" y2={y + 2} className="stroke-current" strokeWidth="0.9" strokeDasharray="1.5 1.5" />
+            </g>
+          ))}
+        </svg>
+      );
+    case 'problem':
+      // The statement, then a box: operations beside the answer.
+      return (
+        <div className="grid gap-1.5">
+          <Bar width="85%" className="bg-foreground/40" />
+          <Bar width="60%" />
+          <div aria-hidden className="grid h-7 grid-cols-[3fr_2fr] overflow-hidden rounded border border-muted-foreground/50">
+            <span className="flex flex-col items-center gap-1 border-e border-muted-foreground/40 pt-1">
+              <Bar width="45%" className="bg-primary/50" />
+              <span dir="ltr" className="font-mono text-[8px] leading-none text-foreground/60">3 × 12</span>
+            </span>
+            <span className="flex flex-col gap-1.5 px-1.5 pt-1">
+              <Bar width="70%" className="mx-auto bg-primary/50" />
+              <Blank />
+            </span>
+          </div>
+        </div>
+      );
     case 'operations':
       return (
         <div aria-hidden dir="ltr" className="grid gap-1 font-mono text-[11px] font-semibold leading-tight text-foreground/70">

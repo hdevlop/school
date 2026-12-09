@@ -19,10 +19,11 @@ import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
 import {
   findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, type QuestionIssue,
 } from '../config/examPaperModel';
+import { paperImageCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
 import { QuestionRow, type QuestionChange } from './QuestionRow';
 import { QuestionTypesDialog } from './QuestionTypesDialog';
@@ -98,6 +99,8 @@ type PartCardProps = {
   focusQuestionId: string | null;
   folded: boolean;
   dropTarget: boolean;
+  /** Whether the paper may take one more picture. */
+  canAddImage: boolean;
   actions: QuestionsTabActions;
 };
 
@@ -114,7 +117,7 @@ function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: 
   return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} /></PartLanguage>;
 }
 
-function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, actions }: PartCardProps) {
+function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, actions }: PartCardProps) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partPoints(part);
@@ -207,6 +210,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
                 open={openQuestionId === question.id}
                 focusPrompt={focusQuestionId === question.id}
                 issues={issues.get(question.id) ?? []}
+                canAddImage={canAddImage}
                 onToggle={() => actions.openQuestion(openQuestionId === question.id ? null : question.id)}
                 onChange={(change) => actions.changeQuestion(question.id, change)}
                 onDuplicate={() => actions.duplicateQuestion(question.id)}
@@ -241,6 +245,7 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
   const shown = drag?.paper ?? paper;
   // A paper without a subject yet offers every type.
   const mathPaper = !paper.header.subject.trim() || isMathSubject(paper.header.subject);
+  const canAddImage = paperImageCount(paper) < EXAM_PAPER_LIMITS.images;
 
   const onDragStart = ({ active }: DragStartEvent) => {
     const kind = active.data.current?.type === 'part' ? 'part' : 'question';
@@ -309,6 +314,7 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
               // While a part is dragged every part folds, so they are small and easy to reorder.
               folded={drag?.kind === 'part' || folded.has(part.id)}
               dropTarget={dropPart === part.id}
+              canAddImage={canAddImage}
               actions={actions}
             />
           ))}

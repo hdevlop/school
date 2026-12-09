@@ -7493,6 +7493,9 @@
     "examPaperHalfPoints": "Los puntos van de medio en medio",
     "examPaperDuplicateId": "El examen repite un identificador",
     "examPaperTooManyQuestions": "El examen tiene demasiadas preguntas",
+    "examPaperImage": "Una imagen del examen no es PNG, JPEG ni WebP",
+    "examPaperImageTooLarge": "Una imagen del examen es demasiado grande",
+    "examPaperTooManyImages": "El examen tiene demasiadas imágenes",
     "spellcheckTooLong": "Demasiado texto para revisar de una vez",
     "passwordIsTooLong": "La contraseña es demasiado larga",
     "passwordMustContainAtLeastOneLetter": "La contraseña debe contener al menos una letra",
@@ -8887,7 +8890,9 @@
       "figure": "Figura / construcción",
       "chart": "Diagrama de barras",
       "mark": "Subrayar / rodear",
-      "classify": "Clasificar en columnas"
+      "classify": "Clasificar en columnas",
+      "label": "Imagen para rotular",
+      "problem": "Problema"
     },
     "typePicker": {
       "hint": "Elija el tipo de pregunta: cada tarjeta muestra cómo se ve en la hoja.",
@@ -8906,7 +8911,9 @@
         "figure": "Una figura para trazar o completar en una cuadrícula.",
         "chart": "Un diagrama de barras para leer o completar.",
         "mark": "Frases en las que el alumno subraya o rodea palabras (el verbo, el sujeto…).",
-        "classify": "Palabras que el alumno clasifica en las columnas de una tabla (sustantivo, verbo, adjetivo…)."
+        "classify": "Palabras que el alumno clasifica en las columnas de una tabla (sustantivo, verbo, adjetivo…).",
+        "label": "Una imagen (esquema, mapa, foto) con puntos numerados que el alumno nombra.",
+        "problem": "Un problema, con espacio para plantear las operaciones y escribir la respuesta."
       }
     },
     "typeShort": {
@@ -8923,7 +8930,9 @@
       "figure": "Figura",
       "chart": "Diagrama",
       "mark": "Marcar",
-      "classify": "Clasificar"
+      "classify": "Clasificar",
+      "label": "Imagen",
+      "problem": "Problema"
     },
     "question": {
       "type": "Tipo",
@@ -9024,7 +9033,30 @@
       "classifyWordsLabel": "Palabras de la columna {{number}}",
       "addCategory": "columna",
       "removeCategory": "Quitar la columna",
-      "classifyHint": "El examen mezcla todas las palabras en una lista encima de la tabla; la clave escribe cada una en su columna."
+      "classifyHint": "El examen mezcla todas las palabras en una lista encima de la tabla; la clave escribe cada una en su columna.",
+      "picture": "Imagen",
+      "pictureAdd": "Añadir una imagen",
+      "pictureDrop": "Haga clic para elegirla, suéltela aquí o péguela (Ctrl+V)",
+      "pictureLoading": "Preparando la imagen…",
+      "pictureReplace": "Reemplazar",
+      "pictureRemove": "Quitar la imagen",
+      "pictureWidth": "Ancho en el examen (%)",
+      "pictureNotPicture": "Elija una imagen (PNG, JPEG o WebP).",
+      "pictureUnreadable": "No se pudo leer este archivo como imagen.",
+      "pictureFull": "El examen ya tiene {{count}} imágenes, el máximo.",
+      "picturePoints": "Puntos numerados y sus nombres (solucionario)",
+      "pictureHint": "Haga clic en la imagen donde va un punto; arrastre un punto para moverlo. El examen imprime los números en la imagen y una línea para nombrar cada uno; el solucionario escribe los nombres.",
+      "pointName": "Nombre del punto {{number}}",
+      "pointMove": "Punto {{number}}: arrástrelo o muévalo con las flechas",
+      "removePoint": "Quitar el punto {{number}}",
+      "labelPromptPlaceholder": "La consigna, p. ej. Rotula el esquema:\nLuego, tras Intro, un texto debajo si lo hay…",
+      "problemPromptPlaceholder": "La consigna, p. ej. Resuelve el problema:\nLuego el enunciado: Alí compra 3 cuadernos a 12 DH cada uno…",
+      "problemQuestions": "Preguntas del problema → sus respuestas (solucionario)",
+      "problemQuestion": "Pregunta, p. ej. ¿Cuánto paga?",
+      "problemAnswer": "Respuesta (solucionario)",
+      "problemHint": "Cada pregunta se imprime encima de su recuadro, Operaciones junto a Respuesta. Con una sola pregunta, puede quedar vacía: la plantea el enunciado.",
+      "solution": "Resolución (solucionario)",
+      "boxLines": "Altura del recuadro (líneas)"
     },
     "issues": {
       "prompt": "la pregunta no tiene texto",
@@ -9039,7 +9071,9 @@
       "bars": "necesita al menos 2 barras con un valor",
       "shapes": "una línea de las formas no se puede leer",
       "marks": "ninguna palabra está marcada entre {llaves}",
-      "classify": "necesita 2 columnas con nombre y 2 palabras"
+      "classify": "necesita 2 columnas con nombre y 2 palabras",
+      "image": "no tiene imagen",
+      "labels": "un punto no tiene nombre"
     },
     "preview": {
       "title": "Vista previa del examen",
@@ -9174,7 +9208,8 @@
           "choice": "opción",
           "sentence": "frase",
           "pair": "fila",
-          "table": "tabla"
+          "table": "tabla",
+          "label": "punto"
         }
       },
       "showTypography": "Mostrar tipografía ({{count}})",

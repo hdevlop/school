@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   EXAM_PAPER_BOLD_LIMIT,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
+  EXAM_PAPER_IMAGE_PATTERN,
   EXAM_PAPER_KIND_VALUES,
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
@@ -66,6 +67,21 @@ const questionDto = z.object({
   // Added with underlined words and « mark » questions: a paper saved before has neither.
   underline: runs(limits.prompt),
   mark: z.enum(EXAM_PAPER_MARK_VALUES).optional(),
+  // Added with « label » questions: a picture, kept in the paper as a data: URL, and its numbered points.
+  image: z.object({
+    src: z.string().max(limits.image, { message: 'validationMessages.examPaperImageTooLarge' })
+      .regex(EXAM_PAPER_IMAGE_PATTERN, { message: 'validationMessages.examPaperImage' }),
+    width: z.number().int().min(limits.imageWidthMin).max(limits.imageWidthMax),
+  }).strict().optional(),
+  labels: z.array(z.object({
+    id,
+    x: z.number().min(0).max(100),
+    y: z.number().min(0).max(100),
+    text: text(limits.pairText),
+  }).strict())
+    .max(limits.labels)
+    .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
+    .optional(),
 }).strict()
   .transform(({ underline, ...rest }) => tidyRuns(rest, 'underline', rest.prompt, underline));
 
@@ -121,6 +137,9 @@ export const examPaperDto = z.object({
     })
     .refine((parts) => unique(parts.flatMap((part) => part.questions)), {
       message: 'validationMessages.examPaperDuplicateId',
+    })
+    .refine((parts) => parts.flatMap((part) => part.questions).filter((question) => question.image).length <= limits.images, {
+      message: 'validationMessages.examPaperTooManyImages',
     }),
 }).strict();
 

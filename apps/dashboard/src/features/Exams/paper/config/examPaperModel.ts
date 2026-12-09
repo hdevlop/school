@@ -12,6 +12,7 @@ import {
 } from '@sms/contracts';
 import { chartValue, parseShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
+import { paperImageCount } from './paperImage';
 
 /**
  * The exam builder's model: pure functions over the paper, so the editor, the
@@ -37,17 +38,21 @@ export const DEFAULT_LINES: Record<ExamQuestionType, number> = {
   transform: 0,
   mark: 0,
   classify: 0,
+  // A picture's numbered points have their own lines; more are for questions about it.
+  label: 0,
   // The working lines under each operation, and the answer lines under a chart.
   operations: 6,
   figure: 0,
   chart: 3,
+  // A problem's box, Opérations beside Réponse, in lines.
+  problem: 5,
 };
 
 /** The types whose answer is written on lines. */
-export const LINED_TYPES: readonly ExamQuestionType[] = ['short_answer', 'writing', 'operations', 'chart'];
+export const LINED_TYPES: readonly ExamQuestionType[] = ['short_answer', 'writing', 'operations', 'chart', 'problem'];
 
-/** The types whose rows are pairs: matching, transforms, operations and a chart's bars. */
-export const PAIRED_TYPES: readonly ExamQuestionType[] = ['matching', 'transform', 'operations', 'chart'];
+/** The types whose rows are pairs: matching, transforms, operations, a chart's bars and a problem's questions. */
+export const PAIRED_TYPES: readonly ExamQuestionType[] = ['matching', 'transform', 'operations', 'chart', 'problem'];
 
 const emptyChoices = (count: number) => Array.from({ length: count }, () => ({ id: newPaperId(), text: '' }));
 export const emptyPairs = (count: number): ExamPaperPair[] => Array.from({ length: count }, () => ({ id: newPaperId(), left: '', right: '' }));
@@ -59,7 +64,8 @@ const emptyColumns = () => ({ columns: ['', ''], rows: [] as string[][] });
 const tableOf = (type: ExamQuestionType) => (type === 'table' ? emptyTable() : type === 'classify' ? emptyColumns() : { columns: [], rows: [] });
 /** Squared paper the width of the page, two lines of squares less than a third of it high. */
 export const emptyFigure = (): ExamPaperFigure => ({ grid: true, columns: 32, rows: 10, axis: null, shapes: '' });
-const PAIRS_OF: Partial<Record<ExamQuestionType, number>> = { matching: 3, transform: 3, operations: 3, chart: 4 };
+/** A problem starts with one question: its statement may ask it alone. */
+const PAIRS_OF: Partial<Record<ExamQuestionType, number>> = { matching: 3, transform: 3, operations: 3, chart: 4, problem: 1 };
 
 export function createQuestion(type: ExamQuestionType, init: Partial<ExamPaperQuestion> = {}): ExamPaperQuestion {
   return {
@@ -594,10 +600,41 @@ export function orderKey(order: number[], language: ExamPaperLanguage) {
 }
 
 // ---------------------------------------------------------------------------
+// Problems and pictures
+// ---------------------------------------------------------------------------
+
+/**
+ * A problem's questions as the paper prints them, each above its own box: the
+ * rows with something written, or one box with no question of its own when
+ * the statement asks it.
+ */
+export function problemRows(question: Pick<ExamPaperQuestion, 'id' | 'pairs'>): ExamPaperPair[] {
+  const rows = question.pairs.filter((pair) => pair.left.trim() || pair.right.trim());
+  return rows.length ? rows : [{ id: `${question.id}:only`, left: '', right: '' }];
+}
+
+/** Whether a problem's questions are numbered a), b)…: when it has more than one. */
+export const problemLettered = (rows: readonly ExamPaperPair[]) => rows.length > 1;
+
+/** A picture's width when it is added, in per cent of the writing width. */
+export const DEFAULT_IMAGE_WIDTH = 70;
+
+/** A place on a picture, in per cent, kept to one decimal and inside it. */
+export const labelPlace = (value: number) => Math.round(Math.min(100, Math.max(0, value)) * 10) / 10;
+
+/** A numbered point added at a place on the picture, after the others. */
+export function addLabel(question: ExamPaperQuestion, x: number, y: number): { question: ExamPaperQuestion; id: string } | null {
+  const labels = question.labels ?? [];
+  if (labels.length >= EXAM_PAPER_LIMITS.labels) return null;
+  const id = newPaperId();
+  return { question: { ...question, labels: [...labels, { id, x: labelPlace(x), y: labelPlace(y), text: '' }] }, id };
+}
+
+// ---------------------------------------------------------------------------
 // Warnings
 // ---------------------------------------------------------------------------
 
-export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify';
+export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify' | 'image' | 'labels';
 
 /** What a question still lacks; none when it is complete. Points count only on a paper that shows them. */
 export function questionIssues(question: ExamPaperQuestion, options: { points?: boolean } = {}): QuestionIssue[] {
@@ -623,6 +660,11 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
   if (question.type === 'classify') {
     const columns = classifyColumns(question.table);
     if (columns.filter((column) => column.title.trim()).length < 2 || columns.reduce((total, column) => total + column.words.length, 0) < 2) issues.push('classify');
+  }
+  if (question.type === 'label') {
+    if (!question.image) issues.push('image');
+    // A point without its name leaves the answer key a line short.
+    else if (question.labels?.some((label) => !label.text.trim())) issues.push('labels');
   }
   return issues;
 }
@@ -752,8 +794,8 @@ export function pointsLeft(paper: ExamPaper, partId: string): number | undefined
   return roundHalf(paper.header.totalPoints - paperPoints(paper));
 }
 
-/** The types only a mathematics paper uses: operations to set out, a figure, a bar chart. */
-export const MATH_QUESTION_TYPES: readonly ExamQuestionType[] = ['operations', 'figure', 'chart'];
+/** The types only a mathematics paper uses: operations to set out, a figure, a bar chart, a problem. */
+export const MATH_QUESTION_TYPES: readonly ExamQuestionType[] = ['operations', 'figure', 'chart', 'problem'];
 
 /** Whether the paper's subject is mathematics, whose papers use every type. */
 export const isMathSubject = (subject: string) => /math|calcul|رياضيات|الحساب/iu.test(subject);
@@ -817,6 +859,24 @@ function withUnderlineMoved(before: ExamPaperQuestion, after: ExamPaperQuestion)
   return plain;
 }
 
+/** How many more pictures the paper takes. */
+const imageRoom = (paper: ExamPaper) => Math.max(0, EXAM_PAPER_LIMITS.images - paperImageCount(paper));
+
+/**
+ * Copies with their pictures while the paper has room for them; past it, a
+ * copy goes without its picture (the builder then says it has none) rather
+ * than a save the server refuses.
+ */
+function withinImageRoom(questions: ExamPaperQuestion[], room: number): ExamPaperQuestion[] {
+  let left = room;
+  return questions.map((question) => {
+    if (!question.image) return question;
+    if (left > 0) { left -= 1; return question; }
+    const { image: _dropped, ...rest } = question;
+    return rest;
+  });
+}
+
 /** A copy of a question with new ids for itself and its answers. */
 function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
   const choiceIds = new Map(question.choices.map((choice) => [choice.id, newPaperId()]));
@@ -830,6 +890,8 @@ function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
     table: { columns: [...question.table.columns], rows: question.table.rows.map((row) => [...row]) },
     figure: { ...question.figure },
     ...(question.underline ? { underline: question.underline.map((run) => ({ ...run })) } : {}),
+    ...(question.image ? { image: { ...question.image } } : {}),
+    ...(question.labels ? { labels: question.labels.map((label) => ({ ...label, id: newPaperId() })) } : {}),
   };
 }
 
@@ -844,7 +906,7 @@ export function duplicatePart(paper: ExamPaper, partId: string): { paper: ExamPa
   if (!part || paper.parts.length >= EXAM_PAPER_LIMITS.parts || questionCount(paper) + part.questions.length > EXAM_PAPER_LIMITS.questions) {
     return { paper, id: null };
   }
-  const copy: ExamPaperPart = { ...part, id: newPaperId(), questions: part.questions.map(copyQuestion) };
+  const copy: ExamPaperPart = { ...part, id: newPaperId(), questions: withinImageRoom(part.questions.map(copyQuestion), imageRoom(paper)) };
   const parts = [...paper.parts];
   parts.splice(index + 1, 0, copy);
   return { paper: withParts(paper, parts), id: copy.id };
@@ -860,7 +922,7 @@ export function removeQuestion(paper: ExamPaper, questionId: string) {
 export function duplicateQuestion(paper: ExamPaper, questionId: string): { paper: ExamPaper; id: string | null } {
   const place = findQuestion(paper, questionId);
   if (!place) return { paper, id: null };
-  const copy = copyQuestion(place.question);
+  const [copy] = withinImageRoom([copyQuestion(place.question)], imageRoom(paper));
   return { paper: addQuestion(paper, place.part.id, copy, questionId), id: copy.id };
 }
 
@@ -915,7 +977,7 @@ export function textLanguage(text: string, fallback: ExamPaperLanguage): ExamPap
  * question on a French paper prints right to left, with صحيح / خطأ.
  */
 export function questionLanguage(question: ExamPaperQuestion, fallback: ExamPaperLanguage): ExamPaperLanguage {
-  const answers = [...question.choices.map((choice) => choice.text), ...question.pairs.map((pair) => pair.left)].join(' ');
+  const answers = [...question.choices.map((choice) => choice.text), ...question.pairs.map((pair) => pair.left), ...(question.labels ?? []).map((label) => label.text)].join(' ');
   return textLanguage(question.prompt, textLanguage(answers, fallback));
 }
 

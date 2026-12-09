@@ -25,6 +25,10 @@ export interface PaperLabels {
   /** Before an expected answer or the correction criteria, on the answer key. */
   answer: string;
   criteria: string;
+  /** Above a problem's room to work it out, beside its answer. */
+  working: string;
+  /** Before a problem's working, on the answer key. */
+  solution: string;
   /** A class test's header asks for the pupil's name on one line. */
   name: string;
   /** The pupil's class, written in by the pupil. */
@@ -59,6 +63,8 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     order: 'Ordre',
     answer: 'Réponse',
     criteria: 'Critères',
+    working: 'Opérations',
+    solution: 'Solution',
     name: 'Nom et prénom',
     classroom: 'Classe',
     example: 'Exemple',
@@ -86,6 +92,8 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     order: 'الترتيب',
     answer: 'الجواب',
     criteria: 'معايير التصحيح',
+    working: 'العمليات',
+    solution: 'الحل',
     name: 'اسم التلميذ',
     classroom: 'القسم',
     example: 'مثال',
