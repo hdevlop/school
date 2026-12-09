@@ -19,6 +19,7 @@ function service(catalog = [{ id: 'cp', name: 'CP' }]) {
     clearContent: async (...args: unknown[]) => { writes.push(args); },
     storedControls: async () => [],
     yearPlans: async () => [],
+    massarLists: async () => [],
     syncContext: async () => ({ classes: [], sections: [], assignments: [], subjects: [], subSubjects: [], planned: [] }),
     deleteExams: async () => {},
   } });
@@ -119,6 +120,7 @@ describe('a teacher plans the subjects they teach in their own classes', () => {
       repository: {
         taughtSubjects: async (...args: unknown[]) => { asked.push(args); return taught; },
         supervisedClassIds: async (_userId: string, classIds: string[]) => classIds.filter(id => supervised.includes(id)),
+        massarLists: async () => [],
       },
       // Every list's names, as the repository reads them for Planning.
       subjectRepository: {

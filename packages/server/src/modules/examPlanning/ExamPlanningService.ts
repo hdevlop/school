@@ -1,5 +1,5 @@
 import { getBusinessDateOnly } from '../../shared/businessDate';
-import { derivedExamControls, examControlTerm, examStatusOn, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
+import { derivedExamControls, examControlTerm, levelListParts, sameSubjectLevel, examStatusOn, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
 import { Err, EventService, Events, I18n, Service, Transaction } from '../../najm';
 import { Year } from '../academicYears/requestYear';
 import { EXAM_CONTROLS_CHANGED } from './examPlanningEvents';
@@ -94,11 +94,15 @@ export class ExamPlanningService {
     const plannable = await this.validator.plannableSubjects(actor, classes.map(cls => cls.id));
     const subjects = await this.subjectRepository.getAll();
     // A name of any list (the school's or a level's) finds its subject.
-    const { subSubjects: parts } = await this.subjectRepository.allNames();
+    // Massar's parts first: a level Massar describes is planned in Massar's words.
+    const massar = await this.repository.massarLists();
+    const parts = [...levelListParts(massar), ...(await this.subjectRepository.allNames()).subSubjects];
     const names = [...new Set(classes.flatMap(cls => Object.values(cls.months).flat().map(entry => entry.subject.trim())).filter(Boolean))].sort((x, y) => x.localeCompare(y));
     const missing = names.filter(name => !resolveSubject(name, parts, subjects)).map(name => ({ name, suggestedSubjectId: suggestSubject(name, subjects) }));
-    // Each subject's school list, and each level's own list (a class name: CE2, 3APG).
-    const levels = await this.subjectRepository.levelLists();
+    // Each subject's school list, and each level's own list (a class name: CE2,
+    // 3APG). A level the year's Massar files describe uses Massar's lists only.
+    const own = (await this.subjectRepository.levelLists()).filter(list => !massar.some(item => sameSubjectLevel(item.level, list.level)));
+    const levels = [...massar, ...own];
     return { subjects: subjects.map(({ id, name, nameAr, subSubjects }) => ({ id, name, nameAr, subSubjects })), levels, missing, plannable };
   }
 
@@ -235,11 +239,13 @@ export class ExamPlanningService {
   private async syncYear(yearId: string, all: Array<{ id: string; visible: boolean; months: Record<string, ExamPlanningEntry[]> }>, classIds?: string[]) {
     const targets = classIds ? all.filter(cls => classIds.includes(cls.id)) : all;
     const context = await this.repository.syncContext(targets.map(cls => cls.id));
+    // Massar's parts first: a level Massar describes is planned in Massar's words.
+    const parts = [...levelListParts(await this.repository.massarLists(yearId)), ...context.subSubjects];
     const wanted = new Map<string, { entryId: string; sectionId: string; assignmentId: string; title: string; description: string | null; date: string; startTime: string | null; endTime: string | null; outOf: number }>();
     for (const cls of targets.filter(cls => cls.visible)) {
       const info = context.classes.find(row => row.id === cls.id), sections = context.sections.filter(section => section.classId === cls.id);
       for (const entry of Object.values(cls.months).flat()) {
-        const subjectId = resolveSubject(entry.subject.trim(), context.subSubjects, context.subjects);
+        const subjectId = resolveSubject(entry.subject.trim(), parts, context.subjects);
         if (!subjectId) continue; // Not in Subjects yet: no exam until it is added.
         for (const section of sections) {
           const candidates = context.assignments.filter(row => row.classId === cls.id && row.sectionId === section.id && row.subjectId === subjectId);

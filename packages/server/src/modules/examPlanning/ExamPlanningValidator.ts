@@ -1,4 +1,4 @@
-import { changedPlanningEntries, examControlProblem, resolvePlanningSubject, type ExamControl, type ExamControlInput, type ExamPlanningEntry } from '@sms/contracts';
+import { changedPlanningEntries, examControlProblem, levelListParts, resolvePlanningSubject, type ExamControl, type ExamControlInput, type ExamPlanningEntry } from '@sms/contracts';
 import { Err, I18n, Service } from '../../najm';
 import { SCHOOL_WIDE_ROLES } from '../../auth';
 import { SubjectRepository } from '../subjects/SubjectRepository';
@@ -58,7 +58,8 @@ export class ExamPlanningValidator {
     if (!changed.length) return;
     const allowed = new Set(plannable[classId] ?? []);
     // Every list counts: the school's and each level's.
-    const { subjects, subSubjects: parts } = await this.subjectRepository.allNames();
+    const { subjects, subSubjects } = await this.subjectRepository.allNames();
+    const parts = [...levelListParts(await this.repository.massarLists()), ...subSubjects];
     const subjectOf = (entry: ExamPlanningEntry) => resolvePlanningSubject(entry.subject.trim(), parts, subjects) ?? null;
     if (changed.some(entry => { const subjectId = subjectOf(entry); return !subjectId || !allowed.has(subjectId); })) {
       Err(403, this.et('notYourSubject'));

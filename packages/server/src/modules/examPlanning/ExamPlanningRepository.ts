@@ -16,8 +16,9 @@ import { foldSubjectName } from '@sms/contracts';
 import { teacherAssignments, teachers } from '../teachers/teacherSchema';
 import { staff } from '../staff/staffSchema';
 import { exams } from '../exams/examSchema';
+import { massarClasses, massarLevels, massarSubjects } from '../massar/massarSchema';
 import type { SaveExamPlanningDto } from './ExamPlanningDto';
-import type { ExamControl, ExamPlanningClass } from '@sms/contracts';
+import type { ExamControl, ExamPlanningClass, SubjectLevelList } from '@sms/contracts';
 
 @Repository()
 export class ExamPlanningRepository {
@@ -80,6 +81,39 @@ export class ExamPlanningRepository {
       .innerJoin(teachers, eq(teachers.id, teacherAssignments.teacherId))
       .innerJoin(staff, eq(staff.id, teachers.staffId))
       .where(and(eq(staff.userId, userId), inArray(teacherAssignments.classId, classIds)));
+  }
+
+  /**
+   * The year's Massar subjects as Planning's level lists: for each school
+   * class a Massar class is linked to, the subjects Massar holds for its level
+   * and their parts. A primary subject with several parts lists them; one
+   * Massar marks as a whole (a single part, or any collège subject, marked
+   * per test) lists none, so it is planned as the subject itself. A Massar
+   * subject not linked to a school subject has no exam to plan. Empty when
+   * the year has no Massar files.
+   */
+  async massarLists(yearId: string = this.year.id): Promise<SubjectLevelList[]> {
+    const subjectRows = await this.db.select({ levelId: massarSubjects.levelId, subjectId: massarSubjects.subjectId, components: massarSubjects.components, kind: massarLevels.kind })
+      .from(massarSubjects).innerJoin(massarLevels, eq(massarLevels.id, massarSubjects.levelId))
+      .where(and(eq(massarSubjects.academicYearId, yearId), isNotNull(massarSubjects.subjectId)))
+      .orderBy(massarSubjects.code);
+    if (!subjectRows.length) return [];
+    const classRows = await this.db.selectDistinct({ levelId: massarClasses.levelId, name: classes.name })
+      .from(massarClasses).innerJoin(classes, eq(classes.id, massarClasses.classId))
+      .where(eq(massarClasses.academicYearId, yearId));
+    // A file re-saved in Excel can leave a trailing space or line break on a part's name.
+    const bare = (name: string) => name.trim().replace(/\s+/g, ' ').normalize('NFC');
+    const lists = new Map<string, SubjectLevelList>();
+    for (const { levelId, name: level } of classRows) {
+      for (const row of subjectRows.filter(item => item.levelId === levelId)) {
+        const names = row.kind === 'components' && row.components.length > 1 ? row.components.map(part => bare(part.name)).filter(Boolean) : [];
+        const key = `${row.subjectId}|${level.trim().toLowerCase()}`;
+        const list = lists.get(key) ?? { subjectId: row.subjectId!, level, names: [], massar: true };
+        for (const name of names) if (!list.names.includes(name)) list.names.push(name);
+        lists.set(key, list);
+      }
+    }
+    return [...lists.values()];
   }
 
   /**

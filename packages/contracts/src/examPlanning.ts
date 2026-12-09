@@ -65,19 +65,31 @@ export function resolvePlanningSubject(name: string, subSubjects: ReadonlyArray<
 /** A level is a class name (CE2, 3APG), compared without case or outer spaces. */
 export const sameSubjectLevel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A level's own sub-subject list for a subject; a level without one uses the school's list. */
-export type SubjectLevelList = { subjectId: string; level: string; names: string[] };
+/**
+ * A level's own sub-subject list for a subject; a level without one uses the
+ * school's list. `massar` marks a list read from the year's Massar subjects:
+ * a level that has one is taught exactly Massar's subjects, with Massar's
+ * parts as their sub-subjects (none for a subject Massar marks as a whole).
+ */
+export type SubjectLevelList = { subjectId: string; level: string; names: string[]; massar?: boolean };
 
 /**
  * The subjects as one level (class name) is taught them: each subject's
- * sub-subjects are the level's own list when it has one, the school's otherwise.
+ * sub-subjects are the level's own list when it has one, the school's
+ * otherwise. A level Massar describes keeps only the subjects Massar lists.
  */
 export function subjectsForLevel<S extends { id: string; subSubjects: ReadonlyArray<{ name: string }> }>(subjects: readonly S[], levels: readonly SubjectLevelList[], level: string): Array<S & { subSubjects: Array<{ name: string }> }> {
-  return subjects.map(subject => {
-    const own = levels.find(list => list.subjectId === subject.id && sameSubjectLevel(list.level, level));
-    return { ...subject, subSubjects: own ? own.names.map(name => ({ name })) : subject.subSubjects.map(part => ({ name: part.name })) };
+  const own = levels.filter(list => sameSubjectLevel(list.level, level));
+  const massarOnly = own.some(list => list.massar);
+  return subjects.flatMap(subject => {
+    const list = own.find(item => item.subjectId === subject.id);
+    if (massarOnly && !list?.massar) return [];
+    return [{ ...subject, subSubjects: list ? list.names.map(name => ({ name })) : subject.subSubjects.map(part => ({ name: part.name })) }];
   });
 }
+
+/** Every name a level list gives, with its subject: what a Planning name is resolved against. */
+export const levelListParts = (lists: readonly SubjectLevelList[]) => lists.flatMap(list => list.names.map(name => ({ subjectId: list.subjectId, name })));
 
 const sameEntry = (a: ExamPlanningEntry, b: ExamPlanningEntry) => a.date === b.date && a.subject.trim() === b.subject.trim()
   && (a.startTime ?? null) === (b.startTime ?? null) && (a.endTime ?? null) === (b.endTime ?? null) && !!a.toPlace === !!b.toPlace

@@ -11,7 +11,7 @@ const admin = { id: 'admin-user', role: 'admin' };
 type Part = { id: string; subjectId: string; name: string };
 type Planned = { id: string; planningEntryId: string; sectionIds: string[]; teacherAssignmentId: string; title: string; description: string | null; date: string; status: string; graded: boolean; startTime: string | null; endTime: string | null };
 
-function syncing(options: { visible?: boolean; entries?: typeof entry[]; planned?: Planned[]; subSubjects?: Part[]; added?: unknown[]; cycle?: string; slot?: boolean; levels?: Array<{ subjectId: string; level: string; names: string[] }> } = {}) {
+function syncing(options: { visible?: boolean; entries?: typeof entry[]; planned?: Planned[]; subSubjects?: Part[]; added?: unknown[]; cycle?: string; slot?: boolean; levels?: Array<{ subjectId: string; level: string; names: string[] }>; massar?: Array<{ subjectId: string; level: string; names: string[]; massar: true }> } = {}) {
   const calls: string[] = [], inserted: unknown[] = [];
   const months = { '2026-11': options.entries ?? [entry] };
   const instance = Object.create(ExamPlanningService.prototype) as ExamPlanningService;
@@ -24,6 +24,7 @@ function syncing(options: { visible?: boolean; entries?: typeof entry[]; planned
     saveVisibility: async () => {},
     storedControls: async () => [],
     yearPlans: async () => [],
+    massarLists: async () => options.massar ?? [],
     syncContext: async () => ({
       classes: [{ id: 'cp', level: options.cycle ?? 'Primaire', cycle: options.cycle ?? 'Primaire' }],
       sections: [{ id: 'cp-a', classId: 'cp' }, { id: 'cp-b', classId: 'cp' }],
@@ -120,6 +121,19 @@ describe('Planning creates the Exams page exams', () => {
     const options = await instance.subjectOptions(admin);
     expect(options.levels).toEqual(levels);
     expect(options.missing).toEqual([]);
+  });
+
+  it("hands Planning Massar's lists in place of a level's own, and plans Massar's parts", async () => {
+    // CP's Massar Arabic has parts; the school's own CP list and its CE2 list are other words.
+    const massar = [{ subjectId: 'arabic', level: 'CP', names: ['الإستماع والتحدث', 'القراءة'], massar: true as const }];
+    const levels = [{ subjectId: 'arabic', level: 'cp', names: ['الخط'] }, { subjectId: 'arabic', level: 'CE2', names: ['اللغة العربية'] }];
+    const reading = { id: 'arabic', date: '2026-11-09', subject: 'الإستماع والتحدث', lessons: [] };
+    const { instance, inserted } = syncing({ subSubjects: [], levels, massar, entries: [reading], slot: true });
+    const options = await instance.subjectOptions(admin);
+    expect(options.levels).toEqual([...massar, levels[1]]);
+    expect(options.missing).toEqual([]);
+    await instance.saveMonth('cp', { month: '2026-11', entries: [reading] }, admin);
+    expect(inserted.map((row: any) => row.teacherAssignmentId)).toEqual(['arabic-a', 'slot-cp-b']);
   });
 });
 

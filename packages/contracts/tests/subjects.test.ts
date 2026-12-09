@@ -72,4 +72,16 @@ describe('a level (class name) taught its own sub-subjects', () => {
     expect(ce2.find(subject => subject.id === 'ar')?.subSubjects).toEqual([{ name: 'القراءة' }, { name: 'الإملاء' }]);
     expect(subjectsForLevel(subjects, levels, '3APG').find(subject => subject.id === 'ar')?.subSubjects).toEqual([]);
   });
+
+  it("teaches a level Massar describes only Massar's subjects, with Massar's parts", () => {
+    const levels = [
+      { subjectId: 'ar', level: 'CE2', names: ['التعبير الكتابي', 'القراءة'], massar: true },
+      { subjectId: 'islam', level: 'CM1', names: ['التزكية'] },
+    ];
+    expect(subjectsForLevel(subjects, levels, 'CE2')).toEqual([
+      { id: 'ar', name: 'العربية', subSubjects: [{ name: 'التعبير الكتابي' }, { name: 'القراءة' }] },
+    ]);
+    // A level without a Massar list keeps every subject.
+    expect(subjectsForLevel(subjects, levels, 'CM1').map(subject => subject.id)).toEqual(['islam', 'ar']);
+  });
 });
