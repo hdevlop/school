@@ -11,10 +11,26 @@ import type { ExamPaperBold } from './examPaperBold';
 /** What a question asks the pupil to do; each prints its own answer space. */
 export const EXAM_QUESTION_TYPE_VALUES = [
   'mcq', 'true_false', 'short_answer', 'fill_blank', 'reorder', 'writing', 'matching', 'table', 'transform',
+  // Words the pupil underlines or circles in sentences; words the pupil sorts into columns.
+  'mark', 'classify',
   // Mathematics: operations to set out and solve, a figure to draw or complete, a bar chart to read.
   'operations', 'figure', 'chart',
 ] as const;
 export type ExamQuestionType = (typeof EXAM_QUESTION_TYPE_VALUES)[number];
+
+/**
+ * How the pupil marks a « mark » question's words: underlines them
+ * (souligne · ضع خطا تحت) or circles them (entoure · ضع دائرة حول).
+ */
+export const EXAM_PAPER_MARK_VALUES = ['underline', 'circle'] as const;
+export type ExamPaperMark = (typeof EXAM_PAPER_MARK_VALUES)[number];
+
+/**
+ * How the questions are numbered: 1 to the last across the paper, or from 1
+ * again in each part (I-1, II-1), as official papers do.
+ */
+export const EXAM_PAPER_NUMBERING_VALUES = ['paper', 'part'] as const;
+export type ExamPaperNumbering = (typeof EXAM_PAPER_NUMBERING_VALUES)[number];
 
 /** The exam the paper's header names: provincial (CEP), local, or a class test. */
 export const EXAM_PAPER_KIND_VALUES = ['provincial', 'local', 'continuous'] as const;
@@ -124,8 +140,18 @@ export interface ExamPaperChoice {
 export interface ExamPaperQuestion {
   id: string;
   type: ExamQuestionType;
-  /** The question, the instruction, or a true/false statement. */
+  /**
+   * The question, the instruction, or a true/false statement. A « mark »
+   * question writes each word to mark between braces where it stands,
+   * « Le chat {mange} la souris » : the paper prints the word plain, the
+   * answer key marks it.
+   */
   prompt: string;
+  /**
+   * Words of the prompt printed underlined on the pupil's paper (« le mot
+   * souligné »), as runs into `prompt`. Optional: none on a paper saved before.
+   */
+  underline?: ExamPaperBold[];
   /** In steps of 0.5. */
   points: number;
   /** A multiple-choice question's answers. */
@@ -152,6 +178,8 @@ export interface ExamPaperQuestion {
   /** A transform question's first row is the worked example, printed filled in. */
   example: boolean;
   figure: ExamPaperFigure;
+  /** How a « mark » question's words are marked. Optional: absent means underline. */
+  mark?: ExamPaperMark;
 }
 
 export interface ExamPaperPart {
@@ -185,6 +213,10 @@ export interface ExamPaperHeader {
    * a standardized exam always prints them.
    */
   showPoints: boolean;
+  /** The subject's coefficient, as printed: « 2 ». Optional: none on a paper saved before, and none printed when empty. */
+  coefficient?: string;
+  /** Optional: absent means across the paper. */
+  numbering?: ExamPaperNumbering;
 }
 
 /** "1h30", "45 min" or "2h": an exam's duration as a paper prints it. */
@@ -320,6 +352,10 @@ export interface ExamPaperText {
   source?: string;
   /** Words printed in bold (a vowelization exercise's words to vowelize); none on a paper saved before. */
   bold?: ExamPaperBold[];
+  /** Words printed underlined; none on a paper saved before. */
+  underline?: ExamPaperBold[];
+  /** Every fifth printed line numbered in the margin, for questions that send the pupil to « ligne 5 ». */
+  lineNumbers?: boolean;
 }
 
 export interface ExamPaper {

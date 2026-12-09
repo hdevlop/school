@@ -71,10 +71,14 @@ function TextTab({ paper, onText }: Pick<Props, 'paper' | 'onText'>) {
             ) : <p className="text-xs tabular-nums text-muted-foreground">{t('examPaper.text.words', { count: words })}</p>}
           >
             {(id) => (
-              <BoldTextArea id={id} value={text.body} bold={text.bold} className="min-h-72 leading-relaxed"
-                onValue={(body) => onText({ body })} onBold={(bold) => onText({ bold })} />
+              <BoldTextArea id={id} value={text.body} bold={text.bold} underline={text.underline} className="min-h-72 leading-relaxed"
+                onValue={(body) => onText({ body })} onBold={(bold) => onText({ bold })} onUnderline={(underline) => onText({ underline })} />
             )}
           </Field>
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+            <Checkbox checked={text.lineNumbers === true} onCheckedChange={(checked) => onText({ lineNumbers: checked === true })} />
+            {t('examPaper.text.lineNumbers')}
+          </label>
         </>
       )}
     </div>

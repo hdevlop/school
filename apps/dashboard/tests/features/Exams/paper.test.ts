@@ -31,7 +31,9 @@ describe('the exam builder model', () => {
   it('finds what a question lacks, type by type', () => {
     expect(questionIssues(createQuestion('short_answer'))).toEqual(['prompt']);
     expect(questionIssues(createQuestion('short_answer', { prompt: 'x', points: 0 }))).toEqual(['points']);
-    const mcq = createQuestion('mcq', { prompt: 'x' });
+    // A new multiple-choice question starts with two answers; a third is added here.
+    expect(createQuestion('mcq').choices).toHaveLength(2);
+    const mcq = createQuestion('mcq', { prompt: 'x', choices: [{ id: 'a', text: '' }, { id: 'b', text: '' }, { id: 'c', text: '' }] });
     expect(questionIssues(mcq)).toEqual(['choices', 'correct']);
     const answered = { ...mcq, choices: mcq.choices.map((choice, index) => ({ ...choice, text: `c${index}` })), correctChoiceId: mcq.choices[1].id };
     expect(questionIssues(answered)).toEqual([]);
@@ -61,9 +63,9 @@ describe('the exam builder model', () => {
     const short = createQuestion('short_answer', { prompt: 'Why?', expected: 'Because' });
     const mcq = changeQuestionType(short, 'mcq');
     expect(mcq).toMatchObject({ prompt: 'Why?', expected: 'Because', type: 'mcq' });
-    expect(mcq.choices).toHaveLength(3);
+    expect(mcq.choices).toHaveLength(2);
     const back = changeQuestionType(mcq, 'short_answer');
-    expect(back.choices).toHaveLength(3);
+    expect(back.choices).toHaveLength(2);
     expect(changeQuestionType(createQuestion('true_false'), 'writing').lines).toBe(8);
   });
 
@@ -81,7 +83,7 @@ describe('the exam builder model', () => {
 
   it('duplicates a question right after it, with new ids and the same correct answer', () => {
     const question = createQuestion('mcq', { prompt: 'x' });
-    const marked = { ...question, correctChoiceId: question.choices[2].id };
+    const marked = { ...question, correctChoiceId: question.choices[1].id };
     const paper = addQuestion(paperOf([]), emptyPaper().parts[0].id, marked);
     const start = { ...paper, parts: [createPart('', 0, [marked])] };
     const { paper: next, id } = duplicateQuestion(start, marked.id);
@@ -89,7 +91,7 @@ describe('the exam builder model', () => {
     expect(copy.id).toBe(id!);
     expect(copy.id).not.toBe(marked.id);
     expect(copy.choices.map((choice) => choice.id)).not.toEqual(marked.choices.map((choice) => choice.id));
-    expect(copy.correctChoiceId).toBe(copy.choices[2].id);
+    expect(copy.correctChoiceId).toBe(copy.choices[1].id);
   });
 
   it('shuffles reorder sentences the same way every time, never in the right order, and keys the order', () => {
@@ -238,8 +240,9 @@ describe('class tests and the new exercise types', () => {
     const matching = createQuestion('matching', { prompt: 'صل بخط' });
     expect(questionIssues(matching)).toEqual(['pairs']);
     expect(questionIssues({ ...matching, pairs: [{ id: 'a', left: 'شاهد', right: 'رأى' }, { id: 'b', left: 'أسرابا', right: 'صفوفا' }] })).toEqual([]);
-    const transform = createQuestion('transform', { prompt: 'أحول', pairs: [{ id: 'a', left: 'الفتى', right: 'فتى' }, { id: 'b', left: 'المرعى', right: '' }] });
-    expect(transform.example).toBe(true);
+    // A worked example is the teacher's choice: a new transform has none.
+    expect(createQuestion('transform').example).toBe(false);
+    const transform = createQuestion('transform', { prompt: 'أحول', example: true, pairs: [{ id: 'a', left: 'الفتى', right: 'فتى' }, { id: 'b', left: 'المرعى', right: '' }] });
     expect(questionIssues(transform)).toEqual(['pairs']);
     expect(questionIssues({ ...transform, example: false })).toEqual([]);
     const table = createQuestion('table', { prompt: 'أتمم الجدول' });

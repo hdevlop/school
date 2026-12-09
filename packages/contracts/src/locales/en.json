@@ -9472,7 +9472,8 @@
       "fold": "Fold",
       "unfold": "Unfold",
       "foldAll": "Fold every part",
-      "unfoldAll": "Unfold every part"
+      "unfoldAll": "Unfold every part",
+      "duplicatePart": "Duplicate the part"
     },
     "tabs": {
       "infos": "Details",
@@ -9515,7 +9516,9 @@
       "direction": "Provincial directorate",
       "control": "Test",
       "controlPlaceholder": "Choose the test",
-      "showPoints": "Print the points and the mark"
+      "showPoints": "Print the points and the mark",
+      "coefficient": "Coefficient",
+      "coefficientPlaceholder": "e.g. 2 (left empty: not printed)"
     },
     "kinds": {
       "provincial": "Provincial standardized exam",
@@ -9528,9 +9531,12 @@
       "words": "{{count}} words",
       "advised": "advised: {{min}} to {{max}} words",
       "bold": "Bold",
-      "boldHint": "Select words, then Bold: they print in bold.",
+      "boldHint": "Select words, then Bold or Underline: they print that way.",
       "boldShortcut": "Bold (Ctrl+B)",
-      "boldRuns": "Bold passages: {{count}}"
+      "boldRuns": "Bold passages: {{count}}",
+      "underline": "Underline",
+      "underlineShortcut": "Underline (Ctrl+U)",
+      "lineNumbers": "Number the lines (every 5 lines, in the margin)"
     },
     "part": {
       "title": "Part title",
@@ -9550,7 +9556,10 @@
       "spread": "Spread",
       "spreadHint": "Share the {{planned}} planned points among the {{count}} questions, in half points",
       "cannotSpread": "Cannot spread {{planned}} p among {{count}} questions: each question needs at least ½ p.",
-      "otherTypes": "Other types"
+      "otherTypes": "Other types",
+      "numbering": "Question numbers",
+      "numberingPaper": "1 to the end",
+      "numberingPart": "From 1 in each part"
     },
     "types": {
       "mcq": "Multiple choice",
@@ -9564,7 +9573,9 @@
       "transform": "Transform",
       "operations": "Operations to set out",
       "figure": "Figure / construction",
-      "chart": "Bar chart"
+      "chart": "Bar chart",
+      "mark": "Underline / circle",
+      "classify": "Sort into columns"
     },
     "typePicker": {
       "hint": "Pick a kind of question: each card shows how it looks on the paper.",
@@ -9581,7 +9592,9 @@
         "transform": "Sentences the pupil rewrites as asked (tense, number, form).",
         "operations": "Operations to set out and work out.",
         "figure": "A figure to draw or complete on a grid.",
-        "chart": "A bar chart to read or complete."
+        "chart": "A bar chart to read or complete.",
+        "mark": "Sentences in which the pupil underlines or circles words (the verb, the subject…).",
+        "classify": "Words the pupil sorts into the columns of a table (noun, verb, adjective…)."
       }
     },
     "typeShort": {
@@ -9596,7 +9609,9 @@
       "transform": "Transform",
       "operations": "Operations",
       "figure": "Figure",
-      "chart": "Chart"
+      "chart": "Chart",
+      "mark": "Mark",
+      "classify": "Sort"
     },
     "question": {
       "type": "Type",
@@ -9681,7 +9696,23 @@
       "figureSquare": "Squares",
       "figureSquare5": "0.5 cm",
       "figureSquare10": "1 cm",
-      "figureSquareHint": "Printed at this real size, for lengths measured with a ruler. Print at 100% scale."
+      "figureSquareHint": "Printed at this real size, for lengths measured with a ruler. Print at 100% scale.",
+      "underlineShortcut": "Underline on the paper (Ctrl+U)",
+      "markWord": "Answer",
+      "markWordHint": "Make the selected word, or the one the cursor is in, a word to mark (again to undo)",
+      "markPromptPlaceholder": "The instruction, e.g. Underline the verb:\nThen the sentences, each answer between braces: The cat {eats} the mouse.",
+      "markMode": "The pupil",
+      "markUnderline": "underlines",
+      "markCircle": "circles",
+      "markHint": "The paper prints the words plain; the answer key marks them in green.",
+      "classifyColumns": "Columns and their words",
+      "classifyCategory": "Column {{number}} (e.g. Nouns)",
+      "classifyCategoryLabel": "Name of column {{number}}",
+      "classifyWords": "Its words, one per line",
+      "classifyWordsLabel": "Words of column {{number}}",
+      "addCategory": "column",
+      "removeCategory": "Remove the column",
+      "classifyHint": "The paper mixes every word in one list above the table; the answer key writes each in its column."
     },
     "issues": {
       "prompt": "the question has no text",
@@ -9694,7 +9725,9 @@
       "table": "the table is empty",
       "operations": "it needs at least one operation",
       "bars": "it needs at least 2 bars with a value",
-      "shapes": "a line of the shapes cannot be read"
+      "shapes": "a line of the shapes cannot be read",
+      "marks": "no word is marked between {braces}",
+      "classify": "it needs 2 named columns and 2 words"
     },
     "preview": {
       "title": "Paper preview",
@@ -9760,7 +9793,9 @@
       "help": "Show the shortcuts",
       "enterKey": "Enter",
       "escapeKey": "Esc",
-      "redo": "Redo"
+      "redo": "Redo",
+      "bold": "Bold (reading text)",
+      "underline": "Underline"
     },
     "toast": {
       "questionDeleted": "Question {{number}} deleted",
@@ -9789,7 +9824,9 @@
       "textKept": "the reading text already written was kept",
       "pointsSpread": "{{planned}} p spread among {{count}} questions",
       "pointsFitted": "Points brought to {{total}}",
-      "redone": "Action redone"
+      "redone": "Action redone",
+      "partDuplicated": "Part duplicated",
+      "partNotDuplicated": "The paper already holds as many parts or questions as it can."
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
     "spelling": {

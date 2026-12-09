@@ -51,6 +51,18 @@ export const PAPER_CSS = `
 .exam-paper .text{border:1pt solid #6b7280;border-radius:2mm;padding:2.5mm 3.5mm;margin-bottom:3mm;background:#fafafa}
 .exam-paper .text p{margin:0;text-align:justify;white-space:pre-wrap;line-height:1.65}
 .exam-paper .text p b{font-weight:700}
+.exam-paper u{text-decoration-thickness:0.9pt;text-underline-offset:2pt}
+/* Every fifth line numbered in the margin: blocks five lines (of 1.65 at the text's size) high, the number on the last. */
+.exam-paper .text.numbered{position:relative;padding-inline-start:9mm}
+.exam-paper .text .line-nos{position:absolute;top:2.5mm;bottom:2.5mm;inset-inline-start:0;width:8mm;overflow:hidden;text-align:center;font-size:0.75em;line-height:2.2em;color:#6b7280}
+.exam-paper .text .line-nos span{display:block;box-sizing:border-box;height:11em;padding-top:8.8em}
+/* A « mark » question's words on the answer key: underlined or circled, in green. */
+.exam-paper .marked{color:#15803d;font-weight:700}
+.exam-paper .marked.under{text-decoration:underline;text-decoration-color:#15803d;text-decoration-thickness:1.4pt;text-underline-offset:2.5pt}
+.exam-paper .marked.circle{border:1.2pt solid #15803d;border-radius:999px;padding:0 1.2mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* A « classify » question's words, each in its box, above the columns. */
+.exam-paper .bank{display:flex;flex-wrap:wrap;justify-content:center;gap:1.5mm 2.5mm;margin:1.5mm 0 0}
+.exam-paper .bank span{border:0.9pt solid #374151;border-radius:1mm;padding:0.4mm 2.5mm}
 
 .exam-paper .part{margin-top:3.5mm}
 .exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:11.5pt}

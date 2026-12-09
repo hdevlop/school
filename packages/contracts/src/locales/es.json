@@ -8765,7 +8765,8 @@
       "fold": "Plegar",
       "unfold": "Desplegar",
       "foldAll": "Plegar todas las partes",
-      "unfoldAll": "Desplegar todas las partes"
+      "unfoldAll": "Desplegar todas las partes",
+      "duplicatePart": "Duplicar la parte"
     },
     "tabs": {
       "infos": "Datos",
@@ -8808,7 +8809,9 @@
       "direction": "Dirección provincial",
       "control": "Control",
       "controlPlaceholder": "Elige el control",
-      "showPoints": "Imprimir los puntos y la nota"
+      "showPoints": "Imprimir los puntos y la nota",
+      "coefficient": "Coeficiente",
+      "coefficientPlaceholder": "p. ej. 2 (vacío: no se imprime)"
     },
     "kinds": {
       "provincial": "Examen normalizado provincial",
@@ -8821,9 +8824,12 @@
       "words": "{{count}} palabras",
       "advised": "recomendado: de {{min}} a {{max}} palabras",
       "bold": "Negrita",
-      "boldHint": "Seleccione palabras y pulse Negrita: se imprimen en negrita.",
+      "boldHint": "Seleccione palabras y pulse Negrita o Subrayado: se imprimen así.",
       "boldShortcut": "Negrita (Ctrl+B)",
-      "boldRuns": "Fragmentos en negrita: {{count}}"
+      "boldRuns": "Fragmentos en negrita: {{count}}",
+      "underline": "Subrayado",
+      "underlineShortcut": "Subrayado (Ctrl+U)",
+      "lineNumbers": "Numerar las líneas (cada 5 líneas, en el margen)"
     },
     "part": {
       "title": "Título de la parte",
@@ -8843,7 +8849,10 @@
       "spread": "Repartir",
       "spreadHint": "Repartir los {{planned}} p previstos entre las {{count}} preguntas, por medios puntos",
       "cannotSpread": "No se pueden repartir {{planned}} p entre {{count}} preguntas: cada una necesita al menos ½ p.",
-      "otherTypes": "Otros tipos"
+      "otherTypes": "Otros tipos",
+      "numbering": "Numeración de las preguntas",
+      "numberingPaper": "De 1 al final",
+      "numberingPart": "Desde 1 en cada parte"
     },
     "types": {
       "mcq": "Opción múltiple",
@@ -8857,7 +8866,9 @@
       "transform": "Transformar",
       "operations": "Operaciones",
       "figure": "Figura / construcción",
-      "chart": "Diagrama de barras"
+      "chart": "Diagrama de barras",
+      "mark": "Subrayar / rodear",
+      "classify": "Clasificar en columnas"
     },
     "typePicker": {
       "hint": "Elija el tipo de pregunta: cada tarjeta muestra cómo se ve en la hoja.",
@@ -8874,7 +8885,9 @@
         "transform": "Frases que el alumno transforma según la consigna (tiempo, número, forma).",
         "operations": "Operaciones para plantear y resolver.",
         "figure": "Una figura para trazar o completar en una cuadrícula.",
-        "chart": "Un diagrama de barras para leer o completar."
+        "chart": "Un diagrama de barras para leer o completar.",
+        "mark": "Frases en las que el alumno subraya o rodea palabras (el verbo, el sujeto…).",
+        "classify": "Palabras que el alumno clasifica en las columnas de una tabla (sustantivo, verbo, adjetivo…)."
       }
     },
     "typeShort": {
@@ -8889,7 +8902,9 @@
       "transform": "Transformar",
       "operations": "Operaciones",
       "figure": "Figura",
-      "chart": "Diagrama"
+      "chart": "Diagrama",
+      "mark": "Marcar",
+      "classify": "Clasificar"
     },
     "question": {
       "type": "Tipo",
@@ -8974,7 +8989,23 @@
       "figureSquare": "Cuadros",
       "figureSquare5": "0,5 cm",
       "figureSquare10": "1 cm",
-      "figureSquareHint": "Se imprimen a este tamaño real, para medir con regla. Imprime a escala 100 %."
+      "figureSquareHint": "Se imprimen a este tamaño real, para medir con regla. Imprime a escala 100 %.",
+      "underlineShortcut": "Subrayado en el examen (Ctrl+U)",
+      "markWord": "Respuesta",
+      "markWordHint": "Convertir la palabra seleccionada, o la del cursor, en una palabra que marcar (otra vez para deshacer)",
+      "markPromptPlaceholder": "La consigna, p. ej. Subraya el verbo:\nLuego las frases, cada respuesta entre llaves: El gato {come} el ratón.",
+      "markMode": "El alumno",
+      "markUnderline": "subraya",
+      "markCircle": "rodea",
+      "markHint": "El examen imprime las palabras sin marcar; la clave las marca en verde.",
+      "classifyColumns": "Columnas y sus palabras",
+      "classifyCategory": "Columna {{number}} (p. ej. Sustantivos)",
+      "classifyCategoryLabel": "Nombre de la columna {{number}}",
+      "classifyWords": "Sus palabras, una por línea",
+      "classifyWordsLabel": "Palabras de la columna {{number}}",
+      "addCategory": "columna",
+      "removeCategory": "Quitar la columna",
+      "classifyHint": "El examen mezcla todas las palabras en una lista encima de la tabla; la clave escribe cada una en su columna."
     },
     "issues": {
       "prompt": "la pregunta no tiene texto",
@@ -8987,7 +9018,9 @@
       "table": "la tabla está vacía",
       "operations": "necesita al menos una operación",
       "bars": "necesita al menos 2 barras con un valor",
-      "shapes": "una línea de las formas no se puede leer"
+      "shapes": "una línea de las formas no se puede leer",
+      "marks": "ninguna palabra está marcada entre {llaves}",
+      "classify": "necesita 2 columnas con nombre y 2 palabras"
     },
     "preview": {
       "title": "Vista previa del examen",
@@ -9053,7 +9086,9 @@
       "help": "Mostrar los atajos",
       "enterKey": "Intro",
       "escapeKey": "Esc",
-      "redo": "Rehacer"
+      "redo": "Rehacer",
+      "bold": "Negrita (texto)",
+      "underline": "Subrayado"
     },
     "toast": {
       "questionDeleted": "Pregunta {{number}} eliminada",
@@ -9082,7 +9117,9 @@
       "textKept": "se conservó el texto ya escrito",
       "pointsSpread": "{{planned}} p repartidos entre {{count}} preguntas",
       "pointsFitted": "Puntos ajustados a {{total}}",
-      "redone": "Acción rehecha"
+      "redone": "Acción rehecha",
+      "partDuplicated": "Parte duplicada",
+      "partNotDuplicated": "El examen ya tiene tantas partes o preguntas como admite."
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
     "spelling": {

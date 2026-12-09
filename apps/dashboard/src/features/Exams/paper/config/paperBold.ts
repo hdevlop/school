@@ -1,7 +1,8 @@
 import { tidyBold, type ExamPaperBold, type ExamPaperText } from '@sms/contracts';
 
 /**
- * The reading text's bold runs, as the builder edits them. A run covers whole
+ * The reading text's bold runs, as the builder edits them; its underlined
+ * runs, and a question's, follow the same rules. A run covers whole
  * words: a bold edge inside an Arabic word would print it in two faces and
  * break its letters' joining. Every change to the text moves the runs with
  * the words they cover.
@@ -63,15 +64,20 @@ export function rebaseBold(before: string, after: string, runs: readonly ExamPap
   return boldWords(after, moved.filter((run) => run.start < run.end));
 }
 
-/** The text with a change applied: a new `body` moves its runs, unless the change sets them too. */
+/** The text with a change applied: a new `body` moves its bold and underlined runs, unless the change sets them too. */
 export function patchText(text: ExamPaperText, patch: Partial<ExamPaperText>): ExamPaperText {
-  const next = { ...text, ...patch };
-  const bold = 'bold' in patch
-    ? boldWords(next.body, patch.bold)
-    : patch.body !== undefined && patch.body !== text.body ? rebaseBold(text.body, patch.body, text.bold) : text.bold;
-  if (bold?.length) return { ...next, bold };
-  const { bold: _none, ...plain } = next;
-  return plain;
+  let next: ExamPaperText = { ...text, ...patch };
+  for (const style of ['bold', 'underline'] as const) {
+    const runs = style in patch
+      ? boldWords(next.body, patch[style])
+      : patch.body !== undefined && patch.body !== text.body ? rebaseBold(text.body, patch.body, text[style]) : text[style];
+    if (runs?.length) next = { ...next, [style]: runs };
+    else {
+      const { [style]: _none, ...plain } = next;
+      next = plain;
+    }
+  }
+  return next;
 }
 
 /** The selection with its edge spaces left out, or the word the caret is in when nothing is selected. */

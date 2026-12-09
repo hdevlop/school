@@ -65,6 +65,48 @@ export function tidyBold(text: string, runs: readonly ExamPaperBold[] | undefine
   return merged;
 }
 
+/**
+ * The part of the whole text's runs that falls on one piece of it: `text`
+ * stands at offset `from` of the whole. The piece cut where a run starts or
+ * ends, each part saying whether a run covers it: one part when none does.
+ */
+export function runPieces(text: string, from: number, runs: readonly ExamPaperBold[] | undefined): Array<{ text: string; on: boolean }> {
+  const to = from + text.length;
+  const inside = (runs ?? [])
+    .map((run) => ({ start: Math.max(run.start, from) - from, end: Math.min(run.end, to) - from }))
+    .filter((run) => run.start < run.end)
+    .sort((a, b) => a.start - b.start);
+  if (!inside.length) return text ? [{ text, on: false }] : [];
+  const pieces: Array<{ text: string; on: boolean }> = [];
+  let at = 0;
+  for (const run of inside) {
+    const start = Math.max(run.start, at);
+    if (start > at) pieces.push({ text: text.slice(at, start), on: false });
+    if (run.end > start) pieces.push({ text: text.slice(start, run.end), on: true });
+    at = Math.max(at, run.end);
+  }
+  if (at < text.length) pieces.push({ text: text.slice(at), on: false });
+  return pieces;
+}
+
+/** The text cut where it turns bold or underlined, each piece saying which it is, for printing. */
+export function styledPieces(text: string, styles: { bold?: readonly ExamPaperBold[]; underline?: readonly ExamPaperBold[] }):
+  Array<{ text: string; bold: boolean; underline: boolean }> {
+  const bold = tidyBold(text, styles.bold);
+  const underline = tidyBold(text, styles.underline);
+  const cuts = [...new Set([0, text.length, ...[...bold, ...underline].flatMap((run) => [run.start, run.end])])].sort((a, b) => a - b);
+  const covers = (runs: ExamPaperBold[], at: number) => runs.some((run) => run.start <= at && at < run.end);
+  const pieces: Array<{ text: string; bold: boolean; underline: boolean }> = [];
+  for (let index = 0; index < cuts.length - 1; index++) {
+    const start = cuts[index];
+    const piece = { text: text.slice(start, cuts[index + 1]), bold: covers(bold, start), underline: covers(underline, start) };
+    const last = pieces[pieces.length - 1];
+    if (last && last.bold === piece.bold && last.underline === piece.underline) last.text += piece.text;
+    else if (piece.text) pieces.push(piece);
+  }
+  return pieces;
+}
+
 /** The text cut into its plain and bold pieces, in order, for printing. */
 export function boldPieces(text: string, runs: readonly ExamPaperBold[] | undefined): Array<{ text: string; bold: boolean }> {
   const tidy = tidyBold(text, runs);

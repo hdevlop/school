@@ -4,13 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { flushSync } from 'react-dom';
 import { cn, NErrorState, NForbiddenState, NLoadingState, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
+import { examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
-  addPart, addQuestion, addQuestions, createPart, createQuestion, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
+  addPart, addQuestion, addQuestions, createPart, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
   nextQuestionPoints, pointsLeft, scalePaperPoints, spreadPartPoints,
   issueTab, moveQuestionBy, normalizePaper, paperIssues, paperTakesText, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
   updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
@@ -253,6 +253,13 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
       }
     },
     addPart: () => change((current) => addPart(current)),
+    duplicatePart: (partId: string) => {
+      let copy: string | null = null;
+      change((current) => { const result = duplicatePart(current, partId); copy = result.id; return result.paper; }, { undoable: true });
+      if (copy) notify(t('examPaper.toast.partDuplicated'), undo);
+      else toast.error(t('examPaper.toast.partNotDuplicated'));
+    },
+    setNumbering: (numbering: ExamPaperNumbering) => change((current) => ({ ...current, header: { ...current.header, numbering } })),
     move: (next: ExamPaper, kind: 'question' | 'part') => {
       change(() => next, { undoable: true });
       notify(kind === 'part' ? t('examPaper.toast.partMoved') : t('examPaper.toast.questionMoved'), undo);

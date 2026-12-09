@@ -14,6 +14,8 @@ export interface PaperLabels {
   examNumber: string;
   mark: string;
   duration: string;
+  /** Before the subject's coefficient, beside the duration. */
+  coefficient: string;
   kinds: Record<ExamPaperKind, string>;
   certificate: string;
   instruction: string;
@@ -44,6 +46,7 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     examNumber: 'N° d’examen',
     mark: 'Note',
     duration: 'Durée',
+    coefficient: 'Coefficient',
     kinds: {
       provincial: 'Examen normalisé provincial',
       local: 'Examen normalisé local',
@@ -70,6 +73,7 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     examNumber: 'رقم الامتحان',
     mark: 'النقطة',
     duration: 'مدة الإنجاز',
+    coefficient: 'المعامل',
     kinds: {
       provincial: 'الامتحان الموحد الإقليمي',
       local: 'الامتحان الموحد المحلي',

@@ -16,10 +16,10 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, ChevronDown, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
 import {
   findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, type QuestionIssue,
 } from '../config/examPaperModel';
@@ -42,7 +42,11 @@ export type QuestionsTabActions = {
   /** The part's planned points shared evenly among its questions, undoably. */
   spreadPart: (partId: string) => void;
   deletePart: (partId: string) => void;
+  /** A copy of the part, its questions with it, right after it. */
+  duplicatePart: (partId: string) => void;
   addPart: () => void;
+  /** Questions numbered across the paper or from 1 in each part. */
+  setNumbering: (numbering: ExamPaperNumbering) => void;
   /** A question or part dropped somewhere else: one undoable change. */
   move: (next: ExamPaper, kind: 'question' | 'part') => void;
   toggleFold: (partId: string, folded?: boolean) => void;
@@ -178,6 +182,12 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
             blankZero placeholder={String(points)}
             className="h-7 w-14 px-1.5 text-center text-xs placeholder:text-muted-foreground/60" aria-label={t('examPaper.part.plannedLabel')} />
         </label>
+        <SimpleTooltip content={t('examPaper.actions.duplicatePart')}>
+          <button type="button" aria-label={t('examPaper.actions.duplicatePart')} onClick={() => actions.duplicatePart(part.id)}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground">
+            <Copy className="size-3.5" aria-hidden />
+          </button>
+        </SimpleTooltip>
         <SimpleTooltip content={t('examPaper.actions.deletePart')}>
           <button type="button" aria-label={t('examPaper.actions.deletePart')} onClick={() => actions.deletePart(part.id)}
             className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-destructive">
@@ -322,6 +332,23 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
         className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-muted-foreground/40 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary">
         <Plus className="size-4" aria-hidden />{t('examPaper.part.addPart')}
       </button>
+      {/* With one part both numberings print the same: the choice shows once there are two. */}
+      {paper.parts.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span id="paper-numbering">{t('examPaper.part.numbering')}</span>
+          <div className="inline-flex overflow-hidden rounded-md border" role="radiogroup" aria-labelledby="paper-numbering">
+            {EXAM_PAPER_NUMBERING_VALUES.map((numbering) => {
+              const on = (paper.header.numbering ?? 'paper') === numbering;
+              return (
+                <button key={numbering} type="button" role="radio" aria-checked={on} onClick={() => actions.setNumbering(numbering)}
+                  className={cn('px-2.5 py-1 font-medium', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted hover:text-foreground')}>
+                  {t(numbering === 'part' ? 'examPaper.part.numberingPart' : 'examPaper.part.numberingPaper')}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -8866,7 +8866,8 @@
       "fold": "Replier",
       "unfold": "Déplier",
       "foldAll": "Replier toutes les parties",
-      "unfoldAll": "Déplier toutes les parties"
+      "unfoldAll": "Déplier toutes les parties",
+      "duplicatePart": "Dupliquer la partie"
     },
     "tabs": {
       "infos": "Infos",
@@ -8909,7 +8910,9 @@
       "direction": "Direction provinciale",
       "control": "Contrôle",
       "controlPlaceholder": "Choisir le contrôle",
-      "showPoints": "Imprimer les points et la note"
+      "showPoints": "Imprimer les points et la note",
+      "coefficient": "Coefficient",
+      "coefficientPlaceholder": "ex. 2 (vide : non imprimé)"
     },
     "kinds": {
       "provincial": "Examen normalisé provincial",
@@ -8922,9 +8925,12 @@
       "words": "{{count}} mots",
       "advised": "conseillé : {{min}} à {{max}} mots",
       "bold": "Gras",
-      "boldHint": "Sélectionnez des mots puis Gras : ils s’impriment en gras.",
+      "boldHint": "Sélectionnez des mots puis Gras ou Souligné : ils s’impriment ainsi.",
       "boldShortcut": "Gras (Ctrl+B)",
-      "boldRuns": "Passages en gras : {{count}}"
+      "boldRuns": "Passages en gras : {{count}}",
+      "underline": "Souligné",
+      "underlineShortcut": "Souligné (Ctrl+U)",
+      "lineNumbers": "Numéroter les lignes (toutes les 5 lignes, dans la marge)"
     },
     "part": {
       "title": "Titre de la partie",
@@ -8944,7 +8950,10 @@
       "spread": "Répartir",
       "spreadHint": "Partager les {{planned}} p prévus entre les {{count}} questions, par demi-points",
       "cannotSpread": "Impossible de répartir {{planned}} p entre {{count}} questions : chaque question doit avoir au moins ½ p.",
-      "otherTypes": "Autres types"
+      "otherTypes": "Autres types",
+      "numbering": "Numérotation des questions",
+      "numberingPaper": "De 1 à la fin",
+      "numberingPart": "De 1 dans chaque partie"
     },
     "types": {
       "mcq": "QCM",
@@ -8958,7 +8967,9 @@
       "transform": "Transformer",
       "operations": "Opérations à poser",
       "figure": "Figure / construction",
-      "chart": "Diagramme en bâtons"
+      "chart": "Diagramme en bâtons",
+      "mark": "Souligner / entourer",
+      "classify": "Classer dans un tableau"
     },
     "typePicker": {
       "hint": "Choisissez le type de question : chaque carte montre son rendu sur la copie.",
@@ -8975,7 +8986,9 @@
         "transform": "Des phrases à transformer selon la consigne (temps, nombre, forme).",
         "operations": "Des opérations à poser et à calculer.",
         "figure": "Une figure à tracer ou à compléter sur un quadrillage.",
-        "chart": "Un diagramme en bâtons à lire ou à compléter."
+        "chart": "Un diagramme en bâtons à lire ou à compléter.",
+        "mark": "Des phrases où l’élève souligne ou entoure des mots (le verbe, le sujet…).",
+        "classify": "Des mots que l’élève range dans les colonnes d’un tableau (nom, verbe, adjectif…)."
       }
     },
     "typeShort": {
@@ -8990,7 +9003,9 @@
       "transform": "Transformer",
       "operations": "Opérations",
       "figure": "Figure",
-      "chart": "Diagramme"
+      "chart": "Diagramme",
+      "mark": "Souligner",
+      "classify": "Classer"
     },
     "question": {
       "type": "Type",
@@ -9075,7 +9090,23 @@
       "figureSquare": "Carreaux",
       "figureSquare5": "0,5 cm",
       "figureSquare10": "1 cm",
-      "figureSquareHint": "Imprimés à cette taille réelle, pour mesurer à la règle. Imprimez à l'échelle 100 %."
+      "figureSquareHint": "Imprimés à cette taille réelle, pour mesurer à la règle. Imprimez à l'échelle 100 %.",
+      "underlineShortcut": "Souligné sur la copie (Ctrl+U)",
+      "markWord": "Réponse",
+      "markWordHint": "Faire du mot sélectionné, ou de celui du curseur, un mot à marquer (encore pour annuler)",
+      "markPromptPlaceholder": "La consigne, ex. Souligne le verbe :\nPuis les phrases, chaque réponse entre accolades : Le chat {mange} la souris.",
+      "markMode": "L’élève",
+      "markUnderline": "souligne",
+      "markCircle": "entoure",
+      "markHint": "La copie imprime les mots sans marque ; le corrigé les marque en vert.",
+      "classifyColumns": "Colonnes et leurs mots",
+      "classifyCategory": "Colonne {{number}} (ex. Noms)",
+      "classifyCategoryLabel": "Nom de la colonne {{number}}",
+      "classifyWords": "Ses mots, un par ligne",
+      "classifyWordsLabel": "Mots de la colonne {{number}}",
+      "addCategory": "colonne",
+      "removeCategory": "Supprimer la colonne",
+      "classifyHint": "La copie mélange tous les mots dans une liste au-dessus du tableau ; le corrigé écrit chacun dans sa colonne."
     },
     "issues": {
       "prompt": "le texte de la question est vide",
@@ -9088,7 +9119,9 @@
       "table": "le tableau est vide",
       "operations": "il faut au moins une opération",
       "bars": "il faut au moins 2 barres avec une valeur",
-      "shapes": "une ligne des formes ne se lit pas"
+      "shapes": "une ligne des formes ne se lit pas",
+      "marks": "aucun mot n’est marqué entre {accolades}",
+      "classify": "il faut 2 colonnes nommées et 2 mots"
     },
     "preview": {
       "title": "Aperçu de la copie",
@@ -9154,7 +9187,9 @@
       "help": "Afficher les raccourcis",
       "enterKey": "Entrée",
       "escapeKey": "Échap",
-      "redo": "Rétablir"
+      "redo": "Rétablir",
+      "bold": "Gras (texte support)",
+      "underline": "Souligné"
     },
     "toast": {
       "questionDeleted": "Question {{number}} supprimée",
@@ -9183,7 +9218,9 @@
       "textKept": "le texte support déjà écrit est conservé",
       "pointsSpread": "{{planned}} p répartis entre {{count}} questions",
       "pointsFitted": "Points ramenés à {{total}}",
-      "redone": "Action rétablie"
+      "redone": "Action rétablie",
+      "partDuplicated": "Partie dupliquée",
+      "partNotDuplicated": "La copie contient déjà autant de parties ou de questions que possible."
     },
     "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
     "spelling": {

@@ -1,9 +1,9 @@
 'use client';
 
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { boldPieces, type ExamPaper, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
+import { runPieces, styledPieces, type ExamPaper, type ExamPaperBold, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, countBlanks, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, classifyBank, classifyColumns, countBlanks, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
@@ -12,13 +12,52 @@ import { isMathLine } from '../config/paperMath';
 import { Chart, Figure, MathText, Operations } from './PaperMath';
 
 /**
- * The reading text with its bold words. A plain `<b>` sets no direction of
- * its own, so a bold run beside a comma or a year reads in the text's order.
- * A text without bold prints as a single string, as before bold existed.
+ * The reading text with its bold and underlined words. A plain `<b>` or `<u>`
+ * sets no direction of its own, so a run beside a comma or a year reads in the
+ * text's order. A text without either prints as a single string, as before.
  */
 function ReadingText({ text }: { text: ExamPaper['text'] }) {
-  if (!text.bold?.length) return <>{text.body}</>;
-  return <>{boldPieces(text.body, text.bold).map((piece, index) => (piece.bold ? <b key={index}>{piece.text}</b> : <Fragment key={index}>{piece.text}</Fragment>))}</>;
+  if (!text.bold?.length && !text.underline?.length) return <>{text.body}</>;
+  return (
+    <>
+      {styledPieces(text.body, text).map((piece, index) => {
+        const underlined = piece.underline ? <u>{piece.text}</u> : piece.text;
+        return piece.bold ? <b key={index}>{underlined}</b> : <Fragment key={index}>{underlined}</Fragment>;
+      })}
+    </>
+  );
+}
+
+/**
+ * Every fifth line of the reading text numbered in its margin: numbers in
+ * blocks five lines high, so they fall on the lines whatever the text's
+ * wrapping, with no measuring. More than a page of text could hold; what the
+ * text does not reach is cut off.
+ */
+const LINE_NUMBERS = Array.from({ length: 40 }, (_, index) => (index + 1) * 5);
+
+/**
+ * A piece of a question's words with the words printed underlined in it:
+ * `from` is where the piece starts in the prompt. `joinStart` and `joinEnd`
+ * say a blank stands just before or after it, inside an Arabic word.
+ */
+function Underlined({ text, from, runs, joinStart = false, joinEnd = false }: {
+  text: string; from: number; runs?: readonly ExamPaperBold[]; joinStart?: boolean; joinEnd?: boolean;
+}) {
+  const pieces = runPieces(text, from, runs);
+  if (!pieces.some((piece) => piece.on)) return <MathText text={joinedToBlanks(text, joinStart, joinEnd)} />;
+  return pieces.map((piece, index) => {
+    const shown = <MathText text={joinedToBlanks(piece.text, joinStart && index === 0, joinEnd && index === pieces.length - 1)} />;
+    return piece.on ? <u key={index}>{shown}</u> : <Fragment key={index}>{shown}</Fragment>;
+  });
+}
+
+/** Where each piece starts in the prompt: the pieces of a line starting at `from`, with `between[i]` the length of what separates piece i from the next. */
+function pieceStarts(pieces: readonly string[], from: number, between: (index: number) => number) {
+  const starts: number[] = [];
+  let at = from;
+  pieces.forEach((piece, index) => { starts.push(at); at += piece.length + between(index); });
+  return starts;
 }
 
 type Props = {
@@ -69,6 +108,8 @@ function Box({ ticked }: { ticked: boolean }) {
  */
 function Prompt({ question, after, showKey = false }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean }) {
   const lines = question.prompt.split('\n');
+  const lineStarts = pieceStarts(lines, 0, () => 1);
+  const runs = question.underline;
   // The answer key writes each blank's answer in it: a line's first blank is numbered after the lines above.
   const answers = showKey && question.type === 'fill_blank' ? blankAnswers(question) : [];
   const firstBlank = lines.map((_, index) => lines.slice(0, index).reduce((sum, line) => sum + countBlanks(line), 0));
@@ -79,15 +120,18 @@ function Prompt({ question, after, showKey = false }: { question: ExamPaperQuest
       {lines.map((line, index) => {
         const pieces = question.type === 'fill_blank' ? splitBlanks(line) : [line];
         const rooms = question.type === 'fill_blank' ? blankRooms(line) : [];
-        const boxes = question.type === 'fill_blank' ? blankMarks(line).map((mark) => mark === BOX_BLANK) : [];
+        const marks = question.type === 'fill_blank' ? blankMarks(line) : [];
+        const boxes = marks.map((mark) => mark === BOX_BLANK);
+        const starts = pieceStarts(pieces, lineStarts[index], (at) => marks[at]?.length ?? 0);
         const math = isMathLine(line);
         // A calculation stands centred and bold on its own; in a fill-in question it stays in line with the other items.
         const mathClass = index === 0 ? 'pl math-line lead' : question.type === 'fill_blank' ? 'pl math-line flat' : 'pl math-line';
         return (
           <span key={index} className={math ? mathClass : 'pl'} dir={math ? 'ltr' : undefined}>
-            {pieces.map((piece, at) => (
+            {question.type === 'mark' && <MarkedLine line={line} from={lineStarts[index]} runs={runs} mark={question.mark} showKey={showKey} />}
+            {question.type !== 'mark' && pieces.map((piece, at) => (
               <Fragment key={at}>
-                <MathText text={joinedToBlanks(piece, at > 0, at < pieces.length - 1)} />
+                <Underlined text={piece} from={starts[at]} runs={runs} joinStart={at > 0} joinEnd={at < pieces.length - 1} />
                 {at < pieces.length - 1 && (answers[firstBlank[index] + at]?.trim()
                   ? <span className={boxes[at] ? 'blank box filled' : 'blank filled'} dir="auto" style={roomStyle(rooms[at])}>{answers[firstBlank[index] + at].trim()}</span>
                   : <span className={boxes[at] ? 'blank box' : 'blank'} style={roomStyle(rooms[at])} />)}
@@ -99,6 +143,50 @@ function Prompt({ question, after, showKey = false }: { question: ExamPaperQuest
           </span>
         );
       })}
+    </>
+  );
+}
+
+/**
+ * A line of a « mark » question: each word typed between braces prints plain
+ * for the pupil to mark, and on the answer key underlined or circled in green.
+ */
+function MarkedLine({ line, from, runs, mark = 'underline', showKey }: {
+  line: string; from: number; runs?: readonly ExamPaperBold[]; mark?: ExamPaperQuestion['mark']; showKey: boolean;
+}) {
+  const pieces = markPieces(line);
+  // A marked word stands one character (its opening brace) after where its piece starts, and two (both braces) before the next.
+  const starts = pieceStarts(pieces, from, (at) => (at % 2 === 1 ? 2 : 0)).map((start, at) => (at % 2 === 1 ? start + 1 : start));
+  return pieces.map((piece, at) => (at % 2 === 0
+    ? <Underlined key={at} text={piece} from={starts[at]} runs={runs} />
+    : <span key={at} className={showKey && piece.trim() ? `marked ${mark === 'circle' ? 'circle' : 'under'}` : undefined}><Underlined text={piece} from={starts[at]} runs={runs} /></span>));
+}
+
+/**
+ * Words to sort: every word in a bank, mixed, then the columns under their
+ * names, with a row to write in for each word the longest column takes. The
+ * answer key writes each word in its column.
+ */
+function Classify({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQuestion; showKey: boolean; range?: RowRange }) {
+  const columns = classifyColumns(question.table);
+  if (!columns.length) return null;
+  const bank = classifyBank(question);
+  const height = Math.max(1, ...columns.map((column) => column.words.length));
+  return (
+    <>
+      {range.from === 0 && bank.length > 0 && <div className="bank">{bank.map((word, index) => <span key={index} dir="auto">{word}</span>)}</div>}
+      <table className="fill-table classify">
+        <thead><tr>{columns.map((column, index) => <th key={index} dir="auto">{column.title}</th>)}</tr></thead>
+        <tbody>
+          {Array.from({ length: height }, (_, row) => row).filter((row) => inRange(row, range)).map((row) => (
+            <tr key={row} data-row>
+              {columns.map((column, index) => (
+                <td key={index} dir="auto">{showKey && column.words[row] ? <span className="key-cell">{column.words[row]}</span> : null}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </>
   );
 }
@@ -251,8 +339,11 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
         </>
       );
     case 'fill_blank':
-      // The answers are written in their blanks (Prompt).
+    case 'mark':
+      // The answers are written in their blanks, or marked on their words (Prompt).
       return null;
+    case 'classify':
+      return <Classify question={question} showKey={showKey} range={range} />;
     case 'matching':
       return <Matching question={question} context={context} />;
     case 'table':
@@ -314,7 +405,12 @@ function PaperHeader({ header, labels, language, logo, ministry }: HeaderProps) 
   // A class test names its level on its top line, beside the test: "المراقبة المستمرة 1 للأسدس الأول – المستوى الثالث".
   const chips = classTest
     ? []
-    : [header.level, header.session && `${labels.session} : ${header.session}`, header.duration && `${labels.duration} : ${header.duration}`];
+    : [
+      header.level,
+      header.session && `${labels.session} : ${header.session}`,
+      header.duration && `${labels.duration} : ${header.duration}`,
+      header.coefficient?.trim() && `${labels.coefficient} : ${header.coefficient.trim()}`,
+    ];
   // One line: a provincial exam names the certificate it is for after its kind.
   const line = classTest
     ? header.session.trim() || labels.kinds.continuous
@@ -400,8 +496,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
           {hasText && pick(BLOCK.text) && (
             <div data-block={BLOCK.text}>
               <p className="instruction">{labels.instruction}</p>
-              <div className="text">
+              <div className={text.lineNumbers ? 'text numbered' : 'text'}>
                 <p dir="auto"><ReadingText text={text} /></p>
+                {text.lineNumbers && <span className="line-nos" dir="ltr" aria-hidden>{LINE_NUMBERS.map((number) => <span key={number}>{number}</span>)}</span>}
               </div>
             </div>
           )}

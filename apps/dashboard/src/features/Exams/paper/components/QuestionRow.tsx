@@ -1,14 +1,15 @@
 'use client';
 
 import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type Ref, type RefObject } from 'react';
-import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Plus, Trash2, X } from 'lucide-react';
+import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, Plus, Trash2, Underline, X } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
-import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_QUESTION_TYPE_VALUES, runPieces, type ExamPaperBold, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
-  cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES,
-  toAnswerCell, toTextCell, unmarkBlanks, type QuestionIssue,
+  blankOffsets, cellAnswer, cellPieces, changeQuestionType, classifyColumns, classifyTable, markBlanks, newPaperId, PAIRED_TYPES,
+  toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, type ClassifyColumn, type QuestionIssue,
 } from '../config/examPaperModel';
+import { isBoldAt, toggleBold } from '../config/paperBold';
 import { figureSizeLimits, figureSquare, parseShapes } from '../config/paperMath';
 import { FigureCanvas } from './FigureCanvas';
 import { AreaField, Field, fieldDirection, NumberField, SelectField, TextField } from './paperFields';
@@ -169,21 +170,29 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
  * sentence to complete, a passage, a calculation), as the prompt keeps them.
  *
  * The textarea's own letters are transparent over a copy of the text that
- * shows the first line bold and each {blank} tinted. The bold is drawn with a
- * shadow, not a heavier weight, so both layers keep the same letter widths and
- * the cursor stays on the letters it sits between.
+ * shows the first line bold, each {blank} tinted and the underlined words
+ * underlined. The bold is drawn with a shadow, not a heavier weight, so both
+ * layers keep the same letter widths and the cursor stays on the letters it
+ * sits between.
  *
  * A fill-in question is written with each blank's answer between braces where
  * it stands, « Le chat {saute} sur le mur », so the text and its key are one
  * field: the paper prints a blank, the key prints the word. The toolbar's
  * braces type a blank where the cursor is, or turn the selected word into
  * one: an Arabic keyboard has no handy brace, and a blank may sit inside a
- * word (اقتنـ{ى}).
+ * word (اقتنـ{ى}). A « mark » question writes its words to mark the same way,
+ * « Le chat {mange} la souris », which its toolbar button marks and unmarks.
+ *
+ * Words printed underlined for the pupil (« le mot souligné ») toggle with
+ * the Underline button or Ctrl/Cmd+U. They are kept beside the prompt as it
+ * is stored; a fill-in question's are moved between its stored blanks and
+ * the braces shown here (blankOffsets).
  */
 function PromptField({ question, onChange, field }: Pick<Props, 'question' | 'onChange'> & { field: RefObject<HTMLTextAreaElement | null> }) {
   const { t } = usePartTranslation();
   const id = useId();
   const fill = question.type === 'fill_blank';
+  const marking = question.type === 'mark';
   const marked = fill ? markBlanks(question) : question.prompt;
   // What the teacher typed, kept while it says what the question says: a bare ___ is not rewritten to {} under the cursor.
   const [draft, setDraft] = useState(marked);
@@ -193,16 +202,62 @@ function PromptField({ question, onChange, field }: Pick<Props, 'question' | 'on
     setDraft(next);
     onChange(unmarkBlanks(next));
   };
+  const select = (start: number, end: number) => {
+    const input = field.current;
+    requestAnimationFrame(() => { input?.focus(); input?.setSelectionRange(start, end); });
+  };
   const insertBlank = () => {
     const input = field.current;
     const typed = withBlankAt(text, input?.selectionStart ?? text.length, input?.selectionEnd ?? text.length);
     setText(typed.value);
-    requestAnimationFrame(() => { input?.focus(); input?.setSelectionRange(typed.caret, typed.caret); });
+    select(typed.caret, typed.caret);
+  };
+  const toggleMark = () => {
+    const input = field.current;
+    const result = toggleMarkAt(text, input?.selectionStart ?? 0, input?.selectionEnd ?? 0);
+    if (!result) return;
+    setText(result.value);
+    select(result.start, result.end);
+  };
+
+  // The underlined runs where this field shows them, and back: the same offsets but in a fill-in question.
+  const offsets = fill ? blankOffsets(question.prompt, text) : null;
+  const shownRuns: ExamPaperBold[] = !question.underline?.length ? []
+    : !fill ? question.underline
+      : offsets ? question.underline.map((run) => ({ start: offsets.toShown(run.start, 'start'), end: offsets.toShown(run.end, 'end') })) : [];
+  const stored = (start: number, end: number) => (!fill ? { start, end }
+    : offsets ? { start: offsets.toStored(start, 'start'), end: offsets.toStored(end, 'end') } : null);
+  const [underlined, setUnderlined] = useState(false);
+  const readSelection = () => {
+    const input = field.current;
+    const at = input && stored(input.selectionStart, input.selectionEnd);
+    setUnderlined(Boolean(at) && isBoldAt(question.prompt, question.underline, at!.start, at!.end));
+  };
+  const toggleUnderline = () => {
+    const input = field.current;
+    const at = input && stored(input.selectionStart, input.selectionEnd);
+    if (!at) return;
+    const result = toggleBold(question.prompt, question.underline, at.start, at.end);
+    if (!result) return;
+    onChange({ underline: result.runs.length ? result.runs : undefined });
+    setUnderlined(isBoldAt(question.prompt, result.runs, result.range.start, result.range.end));
+    select(fill && offsets ? offsets.toShown(result.range.start, 'start') : result.range.start,
+      fill && offsets ? offsets.toShown(result.range.end, 'end') : result.range.end);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'u') return;
+    // Every browser opens the page's source on Ctrl+U.
+    event.preventDefault();
+    toggleUnderline();
   };
 
   const dir = fieldDirection(text);
   const layer = 'col-start-1 row-start-1 min-h-[4.75rem] w-full whitespace-pre-wrap break-words rounded-md border px-3 py-2 text-base leading-7 md:text-sm md:leading-7';
   const label = question.type === 'true_false' && question.pairs.length === 0 ? t('examPaper.question.statement') : t('examPaper.question.promptLabel');
+  const placeholder = fill ? 'examPaper.question.blankPromptPlaceholder' : marking ? 'examPaper.question.markPromptPlaceholder' : 'examPaper.question.promptPlaceholder';
+  const lines = text.split('\n');
+  const lineStarts: number[] = [];
+  lines.reduce((start, line) => { lineStarts.push(start); return start + line.length + 1; }, 0);
   return (
     <div className="grid gap-1">
       <div className="flex min-h-7 items-center gap-0.5">
@@ -212,26 +267,49 @@ function PromptField({ question, onChange, field }: Pick<Props, 'question' | 'on
             <Braces className="size-4" aria-hidden />{t('examPaper.question.blank')}
           </ToolButton>
         )}
+        {marking && (
+          <ToolButton label={t('examPaper.question.markWordHint')} onClick={toggleMark}>
+            <Highlighter className="size-4" aria-hidden />{t('examPaper.question.markWord')}
+          </ToolButton>
+        )}
+        <ToolButton label={t('examPaper.question.underlineShortcut')} onClick={toggleUnderline} pressed={underlined}>
+          <Underline className="size-4" aria-hidden />
+        </ToolButton>
       </div>
       <div className="grid rounded-md dark:bg-input/30">
         <div aria-hidden dir={dir} className={cn(layer, 'pointer-events-none select-none border-transparent text-foreground')}>
-          {text.split('\n').map((line, index) => (
-            <Fragment key={index}>
-              {index > 0 && '\n'}
-              <span className={index === 0 ? '[text-shadow:0.4px_0_0_currentColor,-0.4px_0_0_currentColor]' : undefined}>
-                {fill ? line.split(/(\{[^{}\n]*\})/u).map((piece, at) => (at % 2 === 0 ? piece : (
-                  <mark key={at} className={cn('rounded-sm', piece.slice(1, -1).trim()
-                    ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300'
-                    : 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300')}>{piece}</mark>
-                ))) : line}
-              </span>
-            </Fragment>
-          ))}
+          {lines.map((line, index) => {
+            // A blank or a marked word is one piece: its braces are never cut apart.
+            const pieces = fill || marking ? line.split(/(\{[^{}\n]*\})/u) : [line];
+            let at = lineStarts[index];
+            return (
+              <Fragment key={index}>
+                {index > 0 && '\n'}
+                <span className={index === 0 ? '[text-shadow:0.4px_0_0_currentColor,-0.4px_0_0_currentColor]' : undefined}>
+                  {pieces.map((piece, number) => {
+                    const from = at;
+                    at += piece.length;
+                    const shown = runPieces(piece, from, shownRuns).map((part, key) => (part.on
+                      ? <u key={key} className="decoration-[1.5px] underline-offset-[3px]">{part.text}</u>
+                      : <Fragment key={key}>{part.text}</Fragment>));
+                    if (number % 2 === 0) return <Fragment key={number}>{shown}</Fragment>;
+                    return (
+                      <mark key={number} className={cn('rounded-sm', piece.slice(1, -1).trim()
+                        ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300'
+                        : 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300')}>{shown}</mark>
+                    );
+                  })}
+                </span>
+              </Fragment>
+            );
+          })}
           {'​'}
         </div>
         <textarea id={id} ref={field} dir={dir} value={text}
-          placeholder={t(fill ? 'examPaper.question.blankPromptPlaceholder' : 'examPaper.question.promptPlaceholder')}
+          placeholder={t(placeholder)}
           onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+          onSelect={readSelection}
           style={{ caretColor: 'CanvasText' }}
           className={cn(layer, 'h-full resize-none overflow-hidden border-input bg-transparent text-transparent shadow-xs outline-none transition-[color,box-shadow]',
             'selection:bg-primary/25 selection:text-transparent placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50')} />
@@ -597,7 +675,8 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
                 <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
                   {question.type === 'transform' && question.example && index === 0 ? '★' : index + 1}
                 </span>
-                <TextField className={cn('min-w-0', question.type === 'operations' ? 'flex-2' : 'flex-1')} value={pair.left}
+                {/* A transform's given is a sentence more often than a word: it takes twice its answer's room. */}
+                <TextField className={cn('min-w-0', question.type === 'operations' || question.type === 'transform' ? 'flex-2' : 'flex-1')} value={pair.left}
                   dir={question.type === 'operations' ? 'ltr' : undefined}
                   placeholder={t(`examPaper.question.${words.left}`)}
                   onChange={(event) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? { ...item, left: event.target.value } : item)))} />
@@ -634,6 +713,26 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
 
       {question.type === 'table' && <TableEditor question={question} onChange={onChange} />}
 
+      {question.type === 'mark' && (
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.markMode')}</span>
+          <div className="inline-flex w-fit overflow-hidden rounded-md border" role="radiogroup" aria-label={t('examPaper.question.markMode')}>
+            {EXAM_PAPER_MARK_VALUES.map((mode) => {
+              const on = (question.mark ?? 'underline') === mode;
+              return (
+                <button key={mode} type="button" role="radio" aria-checked={on} onClick={() => onChange({ mark: mode })}
+                  className={cn('px-3 py-1.5 text-sm', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+                  {t(MARK_LABELS[mode])}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">{t('examPaper.question.markHint')}</p>
+        </div>
+      )}
+
+      {question.type === 'classify' && <ClassifyEditor question={question} onChange={onChange} />}
+
       {(question.type === 'short_answer' || question.type === 'writing') && (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
           <Field label={question.type === 'writing' ? t('examPaper.question.criteria') : t('examPaper.question.expected')}>
@@ -644,6 +743,77 @@ function QuestionEditor({ question, onChange, focusPrompt }: Pick<Props, 'questi
           </Field>
         </div>
       )}
+    </div>
+  );
+}
+
+const MARK_LABELS = { underline: 'examPaper.question.markUnderline', circle: 'examPaper.question.markCircle' } as const;
+
+/** Words typed one to a line, or separated by commas: « chat, manger, beau ». */
+const splitWords = (text: string) => text.split(/\n|[,،;؛]/u).map((word) => word.trim()).filter(Boolean);
+
+/**
+ * One column of a « classify » question: its name, and the words that go in
+ * it. The words typed stay as typed (a comma or a line still empty at the
+ * end) while they say the same words as the question.
+ */
+function ClassifyColumnField({ column, index, canRemove, onColumn, onRemove }: {
+  column: ClassifyColumn;
+  index: number;
+  canRemove: boolean;
+  onColumn: (column: ClassifyColumn) => void;
+  onRemove: () => void;
+}) {
+  const { t } = usePartTranslation();
+  const joined = column.words.join('\n');
+  const [draft, setDraft] = useState(joined);
+  const shown = splitWords(draft).join('\n') === joined ? draft : joined;
+  return (
+    <div className="grid content-start gap-1 rounded-md border p-1.5">
+      <div className="flex items-center gap-1">
+        <TextField className="h-8 flex-1 font-semibold" value={column.title} aria-label={t('examPaper.question.classifyCategoryLabel', { number: index + 1 })}
+          placeholder={t('examPaper.question.classifyCategory', { number: index + 1 })}
+          onChange={(event) => onColumn({ ...column, title: event.target.value })} />
+        {canRemove && (
+          <IconButton label={t('examPaper.question.removeCategory')} onClick={onRemove}><X className="size-3.5" aria-hidden /></IconButton>
+        )}
+      </div>
+      <AreaField rows={4} value={shown} aria-label={t('examPaper.question.classifyWordsLabel', { number: index + 1 })}
+        placeholder={t('examPaper.question.classifyWords')}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          onColumn({ ...column, words: splitWords(event.target.value).slice(0, EXAM_PAPER_LIMITS.tableRows) });
+        }} />
+    </div>
+  );
+}
+
+/**
+ * A « classify » question's columns side by side: each one's name and the
+ * words that go in it. The paper mixes every word into one bank above the
+ * columns, and the answer key writes each word in its own column. They are
+ * kept in the question's table: a column's name is its heading, its words go
+ * down it.
+ */
+function ClassifyEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
+  const { t } = usePartTranslation();
+  const columns = classifyColumns(question.table);
+  const setColumns = (change: (columns: ClassifyColumn[]) => ClassifyColumn[]) =>
+    onChange((current) => ({ ...current, table: classifyTable(change(classifyColumns(current.table))) }));
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.classifyColumns')}</span>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(columns.length, 3))}, minmax(0, 1fr))` }}>
+        {columns.map((column, index) => (
+          <ClassifyColumnField key={index} column={column} index={index} canRemove={columns.length > 2}
+            onColumn={(next) => setColumns((all) => all.map((item, at) => (at === index ? next : item)))}
+            onRemove={() => setColumns((all) => all.filter((_, at) => at !== index))} />
+        ))}
+      </div>
+      {columns.length < EXAM_PAPER_LIMITS.tableColumns && (
+        <AddLineButton onClick={() => setColumns((all) => [...all, { title: '', words: [] }])}>{t('examPaper.question.addCategory')}</AddLineButton>
+      )}
+      <p className="text-xs text-muted-foreground">{t('examPaper.question.classifyHint')}</p>
     </div>
   );
 }

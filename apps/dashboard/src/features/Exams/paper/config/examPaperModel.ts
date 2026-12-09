@@ -11,6 +11,7 @@ import {
   type ExamQuestionType,
 } from '@sms/contracts';
 import { chartValue, parseShapes } from './paperMath';
+import { rebaseBold } from './paperBold';
 
 /**
  * The exam builder's model: pure functions over the paper, so the editor, the
@@ -34,6 +35,8 @@ export const DEFAULT_LINES: Record<ExamQuestionType, number> = {
   matching: 0,
   table: 0,
   transform: 0,
+  mark: 0,
+  classify: 0,
   // The working lines under each operation, and the answer lines under a chart.
   operations: 6,
   figure: 0,
@@ -50,6 +53,10 @@ const emptyChoices = (count: number) => Array.from({ length: count }, () => ({ i
 export const emptyPairs = (count: number): ExamPaperPair[] => Array.from({ length: count }, () => ({ id: newPaperId(), left: '', right: '' }));
 /** A new table: three columns, three rows under its headers; its toolbar's grid sets another size. */
 const emptyTable = () => ({ columns: ['', '', ''], rows: [['', '', ''], ['', '', ''], ['', '', '']] });
+/** A new « classify » question: two columns to name, no word yet. */
+const emptyColumns = () => ({ columns: ['', ''], rows: [] as string[][] });
+/** What a new question of each type starts with in its table. */
+const tableOf = (type: ExamQuestionType) => (type === 'table' ? emptyTable() : type === 'classify' ? emptyColumns() : { columns: [], rows: [] });
 /** Squared paper the width of the page, two lines of squares less than a third of it high. */
 export const emptyFigure = (): ExamPaperFigure => ({ grid: true, columns: 32, rows: 10, axis: null, shapes: '' });
 const PAIRS_OF: Partial<Record<ExamQuestionType, number>> = { matching: 3, transform: 3, operations: 3, chart: 4 };
@@ -60,15 +67,17 @@ export function createQuestion(type: ExamQuestionType, init: Partial<ExamPaperQu
     type,
     prompt: '',
     points: 1,
-    choices: type === 'mcq' ? emptyChoices(3) : [],
+    // Two answers to start: a true/false choice or a pair of words is common, and a third is one click away.
+    choices: type === 'mcq' ? emptyChoices(2) : [],
     correctChoiceId: null,
     answer: null,
     expected: '',
     lines: DEFAULT_LINES[type],
     sentences: type === 'reorder' ? ['', '', ''] : [],
     pairs: emptyPairs(PAIRS_OF[type] ?? 0),
-    table: type === 'table' ? emptyTable() : { columns: [], rows: [] },
-    example: type === 'transform',
+    table: tableOf(type),
+    // A worked example is the teacher's choice: most transforms are set without one.
+    example: false,
     figure: emptyFigure(),
     ...init,
   };
@@ -80,11 +89,11 @@ export function changeQuestionType(question: ExamPaperQuestion, type: ExamQuesti
   return {
     ...question,
     type,
-    choices: type === 'mcq' && question.choices.length === 0 ? emptyChoices(3) : question.choices,
+    choices: type === 'mcq' && question.choices.length === 0 ? emptyChoices(2) : question.choices,
     sentences: type === 'reorder' && question.sentences.length === 0 ? ['', '', ''] : question.sentences,
     lines: LINED_TYPES.includes(type) && question.lines === 0 ? DEFAULT_LINES[type] : question.lines,
     pairs: PAIRED_TYPES.includes(type) && question.pairs.length === 0 ? emptyPairs(PAIRS_OF[type] ?? 3) : question.pairs,
-    table: type === 'table' && question.table.columns.length === 0 ? emptyTable() : question.table,
+    table: (type === 'table' || type === 'classify') && question.table.columns.length === 0 ? tableOf(type) : question.table,
   };
 }
 
@@ -210,11 +219,18 @@ export function scalePaperPoints(paper: ExamPaper, to: number): ExamPaper {
   };
 }
 
-/** Every question's number, 1, 2, 3… across the whole paper. */
+/**
+ * Every question's number: 1, 2, 3… across the whole paper, or from 1 again
+ * in each part when the header asks for it (I-1, II-1, as official papers).
+ */
 export function questionNumbers(paper: ExamPaper) {
   const numbers = new Map<string, number>();
+  const restart = paper.header.numbering === 'part';
   let next = 1;
-  for (const part of paper.parts) for (const question of part.questions) numbers.set(question.id, next++);
+  for (const part of paper.parts) {
+    if (restart) next = 1;
+    for (const question of part.questions) numbers.set(question.id, next++);
+  }
   return numbers;
 }
 
@@ -330,6 +346,107 @@ export function unmarkBlanks(text: string): Pick<ExamPaperQuestion, 'prompt' | '
     return isBoxAnswer(answer) ? BOX_BLANK : '_'.repeat(blankRoom(answer));
   });
   return { prompt, expected: answers.some(Boolean) ? answers.join('\n') : '' };
+}
+
+type Span = { start: number; end: number };
+const spansOf = (text: string, pattern: RegExp): Span[] =>
+  [...text.matchAll(pattern)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+
+/**
+ * A fill-in prompt's offsets as stored (its blanks, ____) and as the builder
+ * shows it (each blank's answer between braces): the words between blanks
+ * are the same in both, and a blank maps to the whole blank, its start to the
+ * other's start and its end to the other's end. Null while the two do not
+ * hold the same blanks (two blanks typed side by side read as one stored).
+ */
+export function blankOffsets(stored: string, shown: string) {
+  const from = spansOf(stored, BLANKS);
+  const to = spansOf(shown, MARKED_BLANKS);
+  if (from.length !== to.length) return null;
+  const map = (a: Span[], b: Span[]) => (at: number, edge: 'start' | 'end') => {
+    let shift = 0;
+    for (let index = 0; index < a.length; index++) {
+      if (at <= a[index].start) return at + shift;
+      if (at < a[index].end) return edge === 'start' ? b[index].start : b[index].end;
+      shift = b[index].end - a[index].end;
+    }
+    return at + shift;
+  };
+  return { toShown: map(from, to), toStored: map(to, from) };
+}
+
+// ---------------------------------------------------------------------------
+// « Mark » questions: words to underline or circle
+// ---------------------------------------------------------------------------
+
+/** A word to mark, between braces where it stands: « Le chat {mange} la souris ». */
+const MARK = /\{([^{}\n]*)\}/u;
+const MARKS = /\{([^{}\n]*)\}/gu;
+/** The words a « mark » question asks for, as typed between braces, in order. */
+export const markedWords = (prompt: string) => [...prompt.matchAll(MARKS)].map((match) => match[1]).filter((word) => word.trim());
+/** A line of a « mark » question in pieces: its text, then each marked word and the text after it, so the odd pieces are marked. */
+export const markPieces = (line: string) => line.split(MARK);
+
+const wordSegments = new Intl.Segmenter(undefined, { granularity: 'word' });
+
+/**
+ * The prompt with the selection marked, or unmarked when it is marked
+ * already: the selected words between braces, or the word the caret is in.
+ * Returns what is then selected, the word inside its braces; null when the
+ * caret is in no word.
+ */
+export function toggleMarkAt(value: string, start: number, end: number): { value: string; start: number; end: number } | null {
+  for (const match of value.matchAll(MARKS)) {
+    const open = match.index, close = match.index + match[0].length;
+    if (open <= start && end <= close) {
+      const word = match[1];
+      return { value: `${value.slice(0, open)}${word}${value.slice(close)}`, start: open, end: open + word.length };
+    }
+  }
+  let from = Math.min(start, end), to = Math.max(start, end);
+  if (from === to) {
+    const word = [...wordSegments.segment(value)].find((piece) => piece.isWordLike && piece.index <= from && from <= piece.index + piece.segment.length);
+    if (!word) return null;
+    from = word.index;
+    to = word.index + word.segment.length;
+  }
+  while (from < to && /\s/u.test(value[from])) from += 1;
+  while (to > from && /\s/u.test(value[to - 1])) to -= 1;
+  const word = value.slice(from, to);
+  if (!word || /[{}\n]/u.test(word)) return null;
+  return { value: `${value.slice(0, from)}{${word}}${value.slice(to)}`, start: from + 1, end: to + 1 };
+}
+
+// ---------------------------------------------------------------------------
+// « Classify » questions: words sorted into columns
+// ---------------------------------------------------------------------------
+
+export type ClassifyColumn = { title: string; words: string[] };
+
+/**
+ * A « classify » question's columns, read from its table: each column's name
+ * is its heading, and its words go down it, one to a cell.
+ */
+export function classifyColumns(table: ExamPaperQuestion['table']): ClassifyColumn[] {
+  return table.columns.map((title, column) => ({
+    title,
+    words: table.rows.map((row) => (row[column] ?? '').trim()).filter(Boolean),
+  }));
+}
+
+/** The table that holds the columns: as many rows as the longest column has words. */
+export function classifyTable(columns: readonly ClassifyColumn[]): ExamPaperQuestion['table'] {
+  const height = Math.min(EXAM_PAPER_LIMITS.tableRows, Math.max(0, ...columns.map((column) => column.words.length)));
+  return {
+    columns: columns.map((column) => column.title),
+    rows: Array.from({ length: height }, (_, row) => columns.map((column) => column.words[row] ?? '')),
+  };
+}
+
+/** Every word to sort, in one bank above the columns, mixed the same way at every print. */
+export function classifyBank(question: Pick<ExamPaperQuestion, 'id' | 'table'>): string[] {
+  const words = classifyColumns(question.table).flatMap((column) => column.words);
+  return shuffledOrder(`${question.id}:bank`, words.length).map((index) => words[index]);
 }
 
 /** A blank in a table cell, its answer between braces: « {المدير} », or a part of a word, « ال{مدير} ». */
@@ -480,7 +597,7 @@ export function orderKey(order: number[], language: ExamPaperLanguage) {
 // Warnings
 // ---------------------------------------------------------------------------
 
-export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes';
+export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify';
 
 /** What a question still lacks; none when it is complete. Points count only on a paper that shows them. */
 export function questionIssues(question: ExamPaperQuestion, options: { points?: boolean } = {}): QuestionIssue[] {
@@ -502,6 +619,11 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
   if (question.type === 'operations' && !question.pairs.some((pair) => pair.left.trim())) issues.push('operations');
   if (question.type === 'chart' && question.pairs.filter((pair) => pair.left.trim() && chartValue(pair.right) !== null).length < 2) issues.push('bars');
   if (question.type === 'figure' && parseShapes(question.figure.shapes).errors.length) issues.push('shapes');
+  if (question.type === 'mark' && question.prompt.trim() && !markedWords(question.prompt).length) issues.push('marks');
+  if (question.type === 'classify') {
+    const columns = classifyColumns(question.table);
+    if (columns.filter((column) => column.title.trim()).length < 2 || columns.reduce((total, column) => total + column.words.length, 0) < 2) issues.push('classify');
+  }
   return issues;
 }
 
@@ -677,9 +799,55 @@ export function updateQuestion(paper: ExamPaper, questionId: string, change: Par
   return mapPart(paper, place.part.id, (part) => ({
     ...part,
     questions: part.questions.map((question) => (question.id === questionId
-      ? (typeof change === 'function' ? change(question) : { ...question, ...change })
+      ? withUnderlineMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change })
       : question)),
   }));
+}
+
+/**
+ * The question once changed, its underlined words moved with the prompt's
+ * words: typing, a spelling correction or a fill-in's blanks change the
+ * prompt and leave its runs to follow, unless the change set them itself.
+ */
+function withUnderlineMoved(before: ExamPaperQuestion, after: ExamPaperQuestion): ExamPaperQuestion {
+  if (after.prompt === before.prompt || after.underline !== before.underline || !before.underline?.length) return after;
+  const underline = rebaseBold(before.prompt, after.prompt, before.underline);
+  if (underline.length) return { ...after, underline };
+  const { underline: _gone, ...plain } = after;
+  return plain;
+}
+
+/** A copy of a question with new ids for itself and its answers. */
+function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
+  const choiceIds = new Map(question.choices.map((choice) => [choice.id, newPaperId()]));
+  return {
+    ...question,
+    id: newPaperId(),
+    choices: question.choices.map((choice) => ({ ...choice, id: choiceIds.get(choice.id)! })),
+    correctChoiceId: question.correctChoiceId ? choiceIds.get(question.correctChoiceId) ?? null : null,
+    sentences: [...question.sentences],
+    pairs: question.pairs.map((pair) => ({ ...pair, id: newPaperId() })),
+    table: { columns: [...question.table.columns], rows: question.table.rows.map((row) => [...row]) },
+    figure: { ...question.figure },
+    ...(question.underline ? { underline: question.underline.map((run) => ({ ...run })) } : {}),
+  };
+}
+
+/**
+ * A copy of a part right after it, its questions copied with new ids: the
+ * same exercise set again for another text or another set of words. Null when
+ * the paper holds as many parts, or questions, as it may.
+ */
+export function duplicatePart(paper: ExamPaper, partId: string): { paper: ExamPaper; id: string | null } {
+  const index = paper.parts.findIndex((part) => part.id === partId);
+  const part = paper.parts[index];
+  if (!part || paper.parts.length >= EXAM_PAPER_LIMITS.parts || questionCount(paper) + part.questions.length > EXAM_PAPER_LIMITS.questions) {
+    return { paper, id: null };
+  }
+  const copy: ExamPaperPart = { ...part, id: newPaperId(), questions: part.questions.map(copyQuestion) };
+  const parts = [...paper.parts];
+  parts.splice(index + 1, 0, copy);
+  return { paper: withParts(paper, parts), id: copy.id };
 }
 
 export function removeQuestion(paper: ExamPaper, questionId: string) {
@@ -692,17 +860,7 @@ export function removeQuestion(paper: ExamPaper, questionId: string) {
 export function duplicateQuestion(paper: ExamPaper, questionId: string): { paper: ExamPaper; id: string | null } {
   const place = findQuestion(paper, questionId);
   if (!place) return { paper, id: null };
-  const choiceIds = new Map(place.question.choices.map((choice) => [choice.id, newPaperId()]));
-  const copy: ExamPaperQuestion = {
-    ...place.question,
-    id: newPaperId(),
-    choices: place.question.choices.map((choice) => ({ ...choice, id: choiceIds.get(choice.id)! })),
-    correctChoiceId: place.question.correctChoiceId ? choiceIds.get(place.question.correctChoiceId) ?? null : null,
-    sentences: [...place.question.sentences],
-    pairs: place.question.pairs.map((pair) => ({ ...pair, id: newPaperId() })),
-    table: { columns: [...place.question.table.columns], rows: place.question.table.rows.map((row) => [...row]) },
-    figure: { ...place.question.figure },
-  };
+  const copy = copyQuestion(place.question);
   return { paper: addQuestion(paper, place.part.id, copy, questionId), id: copy.id };
 }
 

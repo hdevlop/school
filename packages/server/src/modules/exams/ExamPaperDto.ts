@@ -5,6 +5,8 @@ import {
   EXAM_PAPER_KIND_VALUES,
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
+  EXAM_PAPER_MARK_VALUES,
+  EXAM_PAPER_NUMBERING_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
   tidyBold,
 } from '@sms/contracts';
@@ -16,8 +18,16 @@ const halfPoints = (max: number) => z.number().min(0).max(max).refine(
   (value) => Number.isInteger(value * 2),
   { message: 'validationMessages.examPaperHalfPoints' },
 );
-/** An offset into the reading text. */
-const offset = z.number().int().min(0).max(limits.textBody);
+/** Bold or underlined runs of a text up to `max` long: offsets into it. */
+const runs = (max: number) => {
+  const offset = z.number().int().min(0).max(max);
+  return z.array(z.object({ start: offset, end: offset }).strict()).max(EXAM_PAPER_BOLD_LIMIT).optional();
+};
+/** A text's runs as stored: on whole characters of it, in order and merged; none at all when empty. */
+const tidyRuns = <T extends object, K extends string>(value: T, key: K, text: string, sent: { start: number; end: number }[] | undefined) => {
+  const tidy = tidyBold(text, sent);
+  return tidy.length ? { ...value, [key]: tidy } : value;
+};
 const unique = <T extends { id: string }>(items: T[]) => new Set(items.map((item) => item.id)).size === items.length;
 
 const questionDto = z.object({
@@ -53,7 +63,11 @@ const questionDto = z.object({
     mirror: z.boolean().optional(),
     square: z.union([z.literal(EXAM_PAPER_FIGURE_SQUARE_VALUES[0]), z.literal(EXAM_PAPER_FIGURE_SQUARE_VALUES[1])]).optional(),
   }).strict().default({ grid: true, columns: 32, rows: 10, axis: null, shapes: '' }),
-}).strict();
+  // Added with underlined words and « mark » questions: a paper saved before has neither.
+  underline: runs(limits.prompt),
+  mark: z.enum(EXAM_PAPER_MARK_VALUES).optional(),
+}).strict()
+  .transform(({ underline, ...rest }) => tidyRuns(rest, 'underline', rest.prompt, underline));
 
 const partDto = z.object({
   id,
@@ -83,21 +97,22 @@ export const examPaperDto = z.object({
     totalPoints: halfPoints(limits.totalPoints),
     finalScale: halfPoints(limits.finalScale),
     showPoints: z.boolean().default(true),
+    coefficient: text(limits.headerField).optional(),
+    numbering: z.enum(EXAM_PAPER_NUMBERING_VALUES).optional(),
   }).strict(),
   text: z.object({
     none: z.boolean(),
     title: text(limits.textTitle),
     body: text(limits.textBody),
     source: text(limits.textSource).default(''),
-    bold: z.array(z.object({ start: offset, end: offset }).strict()).max(EXAM_PAPER_BOLD_LIMIT).optional(),
+    bold: runs(limits.textBody),
+    underline: runs(limits.textBody),
+    lineNumbers: z.boolean().optional(),
   }).strict()
     // Runs are stored on whole characters of the text they belong to, in order and merged,
     // whatever offsets arrive: a run never ends between an Arabic letter and its diacritics.
     // The text itself is stored as typed, never normalized.
-    .transform(({ bold, ...rest }) => {
-      const runs = tidyBold(rest.body, bold);
-      return runs.length ? { ...rest, bold: runs } : rest;
-    }),
+    .transform(({ bold, underline, ...rest }) => tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline)),
   parts: z.array(partDto)
     .max(limits.parts)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })

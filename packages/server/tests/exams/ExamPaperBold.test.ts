@@ -55,3 +55,46 @@ describe('the reading text bold runs on save', () => {
     expect(saveExamPaperDto.safeParse(paper({ bold: many })).success).toBe(false);
   });
 });
+
+/** A paper with one part holding `question`, and the header and text given. */
+const withQuestion = (question: Record<string, unknown>, extra: { header?: Record<string, unknown>; text?: Record<string, unknown> } = {}) => {
+  const base = paper(extra.text ?? {});
+  return {
+    paper: {
+      ...base.paper,
+      header: { ...base.paper.header, ...extra.header },
+      parts: [{
+        id: 'p1', title: '', planned: 0,
+        questions: [{
+          id: 'q1', type: 'mark', prompt: '', points: 1, choices: [], correctChoiceId: null, answer: null,
+          expected: '', lines: 0, sentences: [], ...question,
+        }],
+      }],
+    },
+  };
+};
+
+describe('underlined words, marked words and the paper layout on save', () => {
+  it('stores a question’s underlined runs on whole characters of its prompt, and none when empty', () => {
+    const prompt = 'أسطّر الفعل:\nيَلْعَبُ الطِّفْلُ';
+    const word = prompt.indexOf('يَلْعَبُ');
+    const saved = saveExamPaperDto.parse(withQuestion({ prompt, underline: [{ start: word + 1, end: word + 'يَلْعَبُ'.length - 1 }] }));
+    expect(saved.paper.parts[0].questions[0].underline).toEqual([{ start: word, end: word + 'يَلْعَبُ'.length }]);
+    expect('underline' in saveExamPaperDto.parse(withQuestion({ prompt, underline: [] })).paper.parts[0].questions[0]).toBe(false);
+  });
+
+  it('stores the reading text’s underlined runs beside its bold ones, and its line numbers', () => {
+    const at = (words: string) => ({ start: BODY.indexOf(words), end: BODY.indexOf(words) + words.length });
+    const saved = parse({ bold: [at('دعا')], underline: [at('أبا أنير')], lineNumbers: true });
+    expect(saved).toMatchObject({ bold: [at('دعا')], underline: [at('أبا أنير')], lineNumbers: true });
+  });
+
+  it('takes a mark question’s way of marking, the coefficient and the numbering, and refuses others', () => {
+    const saved = saveExamPaperDto.parse(withQuestion({ prompt: 'Le chat {mange}.', mark: 'circle' }, { header: { coefficient: '2', numbering: 'part' } }));
+    expect(saved.paper.parts[0].questions[0].mark).toBe('circle');
+    expect(saved.paper.header).toMatchObject({ coefficient: '2', numbering: 'part' });
+    expect(saveExamPaperDto.safeParse(withQuestion({ mark: 'highlight' })).success).toBe(false);
+    expect(saveExamPaperDto.safeParse(withQuestion({}, { header: { numbering: 'section' } })).success).toBe(false);
+    expect(saveExamPaperDto.safeParse(withQuestion({ type: 'classify', table: { columns: ['Noms', 'Verbes'], rows: [['chat', 'manger']] } })).success).toBe(true);
+  });
+});

@@ -178,6 +178,8 @@ const SHORTCUTS = [
   ['Alt ↑ / Alt ↓', 'move'],
   ['Ctrl Z', 'undo'],
   ['Ctrl Y', 'redo'],
+  ['Ctrl B', 'bold'],
+  ['Ctrl U', 'underline'],
   ['Ctrl P', 'print'],
   ['Esc', 'close'],
   ['?', 'help'],

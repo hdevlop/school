@@ -110,6 +110,33 @@ function TypeSketch({ type }: { type: ExamQuestionType }) {
           ))}
         </div>
       );
+    case 'mark':
+      // A word underlined in one sentence, circled in the next.
+      return (
+        <div className="grid gap-2.5 pt-1">
+          <span className="flex items-center gap-1"><Bar width="20%" /><span aria-hidden className="flex h-3 w-[18%] items-center border-b-[1.5px] border-primary"><Bar width="100%" /></span><Bar width="34%" /></span>
+          <span className="flex items-center gap-1"><Bar width="30%" /><span aria-hidden className="flex h-3.5 w-[20%] items-center rounded-full border-[1.5px] border-primary px-1"><Bar width="100%" /></span><Bar width="22%" /></span>
+          <span className="flex items-center gap-1"><Bar width="40%" /><Bar width="25%" /></span>
+        </div>
+      );
+    case 'classify':
+      // Words in a bank, sorted into two columns.
+      return (
+        <div className="grid gap-1.5">
+          <span className="flex justify-center gap-1">
+            {['16%', '22%', '14%', '20%'].map((width, index) => (
+              <span key={index} aria-hidden className="flex h-3 items-center rounded-[3px] border border-muted-foreground/50 px-1" style={{ width }}><Bar width="100%" /></span>
+            ))}
+          </span>
+          <div aria-hidden className="grid grid-cols-2 overflow-hidden rounded border border-muted-foreground/50">
+            {Array.from({ length: 6 }, (_, cell) => (
+              <span key={cell} className={cn('flex h-3 items-center border-muted-foreground/40 px-1', cell % 2 === 0 && 'border-e', cell < 4 && 'border-b', cell < 2 && 'bg-muted-foreground/15')}>
+                {cell < 2 ? <Bar width="50%" /> : <Blank width="70%" />}
+              </span>
+            ))}
+          </div>
+        </div>
+      );
     case 'operations':
       return (
         <div aria-hidden dir="ltr" className="grid gap-1 font-mono text-[11px] font-semibold leading-tight text-foreground/70">
