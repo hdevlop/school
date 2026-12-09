@@ -3,12 +3,19 @@ import { ExamRepository, type ExamListFilters } from './ExamRepository';
 import { ExamValidator } from './ExamValidator';
 import { pickProps } from '../../shared';
 import { getBusinessDateOnly } from '../../shared/businessDate';
-import { examStatusOn, type ExamStatus } from '@sms/contracts';
+import { examPaperStatusOn, examStatusOn, type ExamPaperStatus, type ExamStatus } from '@sms/contracts';
 
-/** Exams with the status their day gives them (`examStatusOn`), as the school's day is today. */
-function withDatedStatus<T extends { status: ExamStatus | string; date: string | Date | null }>(exams: T[]): T[] {
+/**
+ * Exams with the status their day gives them (`examStatusOn`), as the school's
+ * day is today, and a held exam's paper counted as published (`examPaperStatusOn`).
+ */
+function withDatedStatus<T extends { status: ExamStatus | string; date: string | Date | null; paperStatus?: ExamPaperStatus }>(exams: T[]): T[] {
   const today = getBusinessDateOnly();
-  return exams.map((exam) => ({ ...exam, status: examStatusOn(exam.status as ExamStatus, exam.date, today) }));
+  return exams.map((exam) => ({
+    ...exam,
+    status: examStatusOn(exam.status as ExamStatus, exam.date, today),
+    ...(exam.paperStatus ? { paperStatus: examPaperStatusOn(exam.paperStatus, exam.status as ExamStatus, exam.date, today) } : {}),
+  }));
 }
 import type { CreateExamDto, UpdateExamDto } from './ExamDto';
 import { AcademicSourceService } from '../academicSources/AcademicSourceService';

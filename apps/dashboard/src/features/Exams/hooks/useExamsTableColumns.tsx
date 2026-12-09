@@ -4,7 +4,7 @@ import { FilePenLine } from 'lucide-react';
 import { formatTimeRangeDuration, NBadge } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { foldSubjectName, type ExamPaperStatus } from '@sms/contracts';
-import { EXAM_STATUS_COLORS, EXAM_TYPE_COLORS } from '../examBadgeColors';
+import { EXAM_PAPER_STATUS_COLORS, EXAM_STATUS_COLORS, EXAM_TYPE_COLORS } from '../examBadgeColors';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 
 import { exportLabel } from '@/shared/tableExport';
@@ -14,8 +14,6 @@ type NamedRef = { id?: string; name?: string | null } | null;
 /** An exam as the list reads it. */
 export type ExamRow = Named & { id: string; date: string; planningEntryId?: string | null; class?: NamedRef; section?: NamedRef; teacher?: NamedRef; sectionIds?: string[] | null;
   startTime?: string | null; endTime?: string | null; duration?: number | null; paperStatus?: ExamPaperStatus };
-
-const PAPER_STATUS_COLORS = { none: 'neutral', draft: 'neutral', published: 'success', modified: 'warning' } as const;
 
 /** The exam's own name (a Planning sub-subject, a manual title), else its subject's. */
 export const examTitle = (exam: Named) => exam.title?.trim() || exam.subject?.name || '';
@@ -177,7 +175,7 @@ export const useExamsTableColumns = (paper?: { canRead: boolean; canWrite: boole
             <FilePenLine className="size-3.5 shrink-0" aria-hidden />
             {status === 'none'
               ? t('examPaper.prepare')
-              : <NBadge color={PAPER_STATUS_COLORS[status]} label={t(`examPaper.status.${status}`)} look="soft" />}
+              : <NBadge color={EXAM_PAPER_STATUS_COLORS[status]} label={t(`examPaper.status.${status}`)} look="soft" />}
           </Link>
         );
       },

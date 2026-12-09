@@ -10,6 +10,7 @@ import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperStatus } from '@sms/contracts';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import type { SaveStatus } from '../hooks/useExamPaperEditor';
+import { EXAM_PAPER_STATUS_COLORS } from '../../examBadgeColors';
 
 export type BuilderView = 'edit' | 'preview';
 
@@ -25,7 +26,6 @@ type Props = {
   onPublish: () => void;
 };
 
-const STATUS_COLOR = { none: 'neutral', draft: 'neutral', published: 'success', modified: 'neutral' } as const;
 
 /** "Saving…", "Saved just now", "Saved at 21:32", re-read every 20 seconds. */
 function SaveState({ status, at, retry }: Props['save']) {
@@ -116,7 +116,7 @@ export function BuilderHeader(props: Props) {
         {/* The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
         <SimpleTooltip content={t('examPaper.status.hint')}>
           <span className="inline-flex">
-            <NBadge color={STATUS_COLOR[props.status]} look="soft"
+            <NBadge color={EXAM_PAPER_STATUS_COLORS[props.status]} look="soft"
               label={t('examPaper.status.badge', { status: props.status === 'published' ? `${statusLabel} ✓` : statusLabel })} />
           </span>
         </SimpleTooltip>
