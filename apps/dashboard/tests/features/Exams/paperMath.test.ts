@@ -5,7 +5,9 @@ import {
 } from '@/features/Exams/paper/config/examPaperModel';
 import { applyTemplate } from '@/features/Exams/paper/config/examPaperTemplates';
 import { MATH_TITLE } from '@/features/Exams/paper/config/mathTemplates';
-import { chartScale, chartValue, isMathLine, mathPieces, parseShapes } from '@/features/Exams/paper/config/paperMath';
+import {
+  chartScale, chartValue, figureSizeLimits, figureSquare, isLine, isMathLine, lineAcross, mathPieces, mirrorShapes, nextLabel, nextLineName, parseShapes, writeShapes,
+} from '@/features/Exams/paper/config/paperMath';
 import { parsePastedPaper } from '@/features/Exams/paper/config/pasteQuestions';
 
 describe('the mathematics a paper prints', () => {
@@ -142,5 +144,59 @@ describe('a mathematics paper pasted from Word', () => {
     expect(questions).toHaveLength(1);
     expect(questions[0]).toMatchObject({ type: 'operations', points: 7.5 });
     expect(questions[0].pairs.map((pair) => pair.left)).toEqual(['345 – (24,56 + 7,298)', '483 x 7,09', '25 905 : 82,5']);
+  });
+});
+
+// What is drawn on the grid is written back as the text the figure keeps.
+describe('shapes drawn on the grid', () => {
+  it('writes the shapes back as they read, a shared point by its name', () => {
+    const text = 'A 3,1 B 9,1 C 9,5 D 3,5 A\nB E 12,3\nF 1.5,2';
+    const { shapes } = parseShapes(text);
+    expect(writeShapes(shapes)).toBe(text);
+    expect(parseShapes(writeShapes(shapes)).shapes).toEqual(shapes);
+    expect(writeShapes([])).toBe('');
+    expect(writeShapes(parseShapes('_ 2,2 _ 4,4').shapes)).toBe('2,2 4,4');
+  });
+
+  it('names a new point with the first free letter', () => {
+    expect(nextLabel([])).toBe('A');
+    expect(nextLabel(parseShapes('A 1,1 C 2,2').shapes)).toBe('B');
+    const alphabet = Array.from({ length: 26 }, (_, index) => `${String.fromCharCode(65 + index)} ${index},0`).join(' ');
+    expect(nextLabel(parseShapes(alphabet).shapes)).toBe('A1');
+  });
+
+  it('mirrors the shapes across the axis, each point primed', () => {
+    const { shapes } = parseShapes('E 2,1 F 6,1 G 5,4 E');
+    expect(mirrorShapes(shapes, 8)).toEqual([{ closed: true, points: [
+      { label: 'E′', x: 14, y: 1 }, { label: 'F′', x: 10, y: 1 }, { label: 'G′', x: 11, y: 4 },
+    ] }]);
+  });
+});
+
+describe('lines named on a figure', () => {
+  it('reads a name in brackets as a line, its points unnamed, and writes it back', () => {
+    const { shapes, errors } = parseShapes('_ 2,7 _ 14,2 (d)\nA 3,1 B 9,1 (d′)');
+    expect(errors).toEqual([]);
+    expect(shapes[0]).toEqual({ closed: false, name: 'd', points: [{ label: '', x: 2, y: 7 }, { label: '', x: 14, y: 2 }] });
+    expect(shapes[1].name).toBe('d′');
+    expect(isLine(shapes[0])).toBe(true);
+    expect(writeShapes(shapes)).toBe('2,7 14,2 (d)\nA 3,1 B 9,1 (d′)');
+    // Coordinates in brackets stay coordinates.
+    expect(parseShapes('A (3,1) B (9,1)').shapes[0].name).toBeUndefined();
+  });
+
+  it('draws a line across the frame and names the next one', () => {
+    expect(lineAcross({ x: 2, y: 2 }, { x: 4, y: 4 }, 10, 6)).toEqual([{ x: 0, y: 0 }, { x: 6, y: 6 }]);
+    expect(lineAcross({ x: 3, y: 1 }, { x: 3, y: 5 }, 10, 6)).toEqual([{ x: 3, y: 0 }, { x: 3, y: 6 }]);
+    expect(lineAcross({ x: 3, y: 1 }, { x: 3, y: 1 }, 10, 6)).toBeNull();
+    expect(nextLineName(parseShapes('_ 1,1 _ 2,2 (d)').shapes)).toBe('d′');
+    expect(mirrorShapes(parseShapes('_ 1,1 _ 2,2 (d)').shapes, 5)[0].name).toBe('d′');
+  });
+
+  it('prints 1 cm squares at their real size, half as many fitting the page', () => {
+    expect(figureSquare({})).toBe(5);
+    expect(figureSquare({ square: 10 })).toBe(10);
+    expect(figureSizeLimits(5, { figureColumns: 36, figureRows: 40 })).toEqual({ columns: 36, rows: 40 });
+    expect(figureSizeLimits(10, { figureColumns: 36, figureRows: 40 })).toEqual({ columns: 18, rows: 20 });
   });
 });

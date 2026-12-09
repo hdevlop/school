@@ -59,7 +59,7 @@ export const EXAM_PAPER_LIMITS = {
   tableColumns: 8,
   tableRows: 20,
   cell: 300,
-  /** A figure's squares (5 mm each) across and down, and its shapes as typed. */
+  /** A figure's squares across and down, counted in 5 mm squares (half as many in 1 cm squares), and its shapes as typed. */
   figureColumns: 36,
   figureRows: 40,
   shapes: 2000,
@@ -79,12 +79,17 @@ export interface ExamPaperTable {
   rows: string[][];
 }
 
+/** A figure's square on the printed paper, in millimetres. */
+export const EXAM_PAPER_FIGURE_SQUARE_VALUES = [5, 10] as const;
+export type ExamPaperFigureSquare = (typeof EXAM_PAPER_FIGURE_SQUARE_VALUES)[number];
+
 /**
- * Where a pupil draws: squared paper (5 mm squares) or a blank box, with an
+ * Where a pupil draws: squared paper (5 mm or 1 cm squares) or a blank box, with an
  * optional vertical axis of symmetry and the shapes the paper gives, one per
  * line as labelled points on the squares: "A 3,1 B 9,1 C 9,5 D 3,5 A" (the
  * first label repeated closes the shape; an angle "A 2,1 O 6,7 B 12,7" stays
- * open).
+ * open). A line named "(d)" at the end of its row is a straight line drawn
+ * across the frame: "_ 2,7 _ 14,2 (d)".
  */
 export interface ExamPaperFigure {
   grid: boolean;
@@ -93,6 +98,18 @@ export interface ExamPaperFigure {
   /** The column the vertical axis stands on, or null for none. */
   axis: number | null;
   shapes: string;
+  /**
+   * The answer key draws the shapes' mirror image across the axis, in green:
+   * the pupil's copy gives one half, the key the whole figure. Optional, for
+   * papers saved before it: absent means no.
+   */
+  mirror?: boolean;
+  /**
+   * A square's side on the printed paper, in millimetres: 5, as an exercise
+   * book's squares, or 10, one centimetre, for lengths measured with a ruler.
+   * Optional, for papers saved before it: absent means 5.
+   */
+  square?: ExamPaperFigureSquare;
 }
 
 export interface ExamPaperChoice {

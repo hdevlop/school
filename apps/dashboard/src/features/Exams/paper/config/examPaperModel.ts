@@ -248,6 +248,23 @@ export const blankMarks = (text: string) => text.match(BLANKS) ?? [];
 export const hasBlank = (text: string) => BLANK.test(text);
 /** The text around each blank: n blanks give n + 1 pieces. */
 export const splitBlanks = (text: string) => text.split(BLANKS);
+
+/** An Arabic letter, and the vowel marks after it, at the end or the start of a piece of text. */
+const ENDS_ARABIC = /[ؠ-يٮ-ۓۺ-ۼݐ-ݿ][ً-ٰٟ]*$/u;
+const STARTS_ARABIC = /^[ؠ-يٮ-ۓۺ-ۼݐ-ݿ]/u;
+const JOINER = '‍';
+
+/**
+ * The text beside a blank inside an Arabic word, its letters kept in the
+ * shapes they take in the word: « اقتن____ى » prints اقتنـ …… ـى, not اقتن …… ى.
+ * A zero-width joiner on each side of the blank does it, and prints nothing.
+ */
+export function joinedToBlanks(text: string, blankBefore: boolean, blankAfter: boolean) {
+  let joined = text;
+  if (blankAfter && ENDS_ARABIC.test(joined)) joined += JOINER;
+  if (blankBefore && STARTS_ARABIC.test(joined)) joined = JOINER + joined;
+  return joined;
+}
 /** How much room each blank of a text leaves, in characters: its length as typed. */
 export const blankRooms = (text: string) => (text.match(BLANKS) ?? []).map((blank) => blank.length);
 /** How many blanks a text leaves to fill. */

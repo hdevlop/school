@@ -2,14 +2,15 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Plus, Trash2, X } from 'lucide-react';
-import { Checkbox, cn, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
+import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
-import { EXAM_QUESTION_TYPE_VALUES, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
   cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES,
   toAnswerCell, toTextCell, unmarkBlanks, type QuestionIssue,
 } from '../config/examPaperModel';
-import { parseShapes } from '../config/paperMath';
+import { figureSizeLimits, figureSquare, parseShapes } from '../config/paperMath';
+import { FigureCanvas } from './FigureCanvas';
 import { AreaField, Field, fieldDirection, NumberField, SelectField, TextField } from './paperFields';
 
 export type QuestionChange = Partial<ExamPaperQuestion> | ((question: ExamPaperQuestion) => ExamPaperQuestion);
@@ -88,12 +89,26 @@ const PAIR_WORDS: Record<string, { title: string; left: string; right: string; b
   chart: { title: 'bars', left: 'barLabel', right: 'barValue', between: ':', hint: 'chartHint' },
 };
 
-/** Squared paper or a blank box, its size, its axis and the shapes it gives. */
+/**
+ * Squared paper or a blank box, its size, its axis and the shapes it gives:
+ * drawn on the grid, or typed. With an axis, the key can draw their mirror image.
+ */
 function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
   const { t } = usePartTranslation();
   const { figure } = question;
   const set = (change: Partial<ExamPaperQuestion['figure']>) => onChange((current) => ({ ...current, figure: { ...current.figure, ...change } }));
   const { errors } = parseShapes(figure.shapes);
+  // The shapes as text, for a correction by hand: shown on request, or while a line of it cannot be drawn.
+  const [asText, setAsText] = useState(false);
+  const textShown = asText || errors.length > 0;
+  const square = figureSquare(figure);
+  const most = figureSizeLimits(square, EXAM_PAPER_LIMITS);
+  // 1 cm squares print at their real size: a figure wider than the page would be shrunk, so it is cut to fit.
+  const setSquare = (next: 5 | 10) => {
+    const fit = figureSizeLimits(next, EXAM_PAPER_LIMITS);
+    const columns = Math.min(figure.columns, fit.columns);
+    set({ square: next, columns, rows: Math.min(figure.rows, fit.rows), axis: figure.axis === null ? null : Math.min(figure.axis, columns - 1) });
+  };
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-end gap-3">
@@ -101,11 +116,19 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
           <Checkbox checked={figure.grid} onCheckedChange={(checked) => set({ grid: checked === true })} />
           {t('examPaper.question.figureGrid')}
         </label>
+        <SimpleTooltip content={t('examPaper.question.figureSquareHint')}>
+          <div>
+            <Field label={t('examPaper.question.figureSquare')} className="w-24">
+              {(id) => <SelectField id={id} value={String(square) as '5' | '10'} onValue={(value) => setSquare(value === '10' ? 10 : 5)}
+                options={[{ value: '5', label: t('examPaper.question.figureSquare5') }, { value: '10', label: t('examPaper.question.figureSquare10') }]} />}
+            </Field>
+          </div>
+        </SimpleTooltip>
         <Field label={t('examPaper.question.figureColumns')} className="w-24">
-          {(id) => <NumberField id={id} value={figure.columns} min={1} max={36} onValue={(columns) => set({ columns: Math.max(1, Math.round(columns)) })} />}
+          {(id) => <NumberField id={id} value={figure.columns} min={1} max={most.columns} onValue={(columns) => set({ columns: Math.min(most.columns, Math.max(1, Math.round(columns))) })} />}
         </Field>
         <Field label={t('examPaper.question.figureRows')} className="w-24">
-          {(id) => <NumberField id={id} value={figure.rows} min={1} max={40} onValue={(rows) => set({ rows: Math.max(1, Math.round(rows)) })} />}
+          {(id) => <NumberField id={id} value={figure.rows} min={1} max={most.rows} onValue={(rows) => set({ rows: Math.min(most.rows, Math.max(1, Math.round(rows))) })} />}
         </Field>
         <label className="flex h-9 cursor-pointer items-center gap-2 text-sm">
           <Checkbox checked={figure.axis !== null}
@@ -117,12 +140,22 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
             {(id) => <NumberField id={id} value={figure.axis ?? 0} min={1} max={figure.columns - 1} onValue={(axis) => set({ axis: Math.round(axis) })} />}
           </Field>
         )}
+        {figure.axis !== null && (
+          <SimpleTooltip content={t('examPaper.question.figureMirrorHint')}>
+            <label className="flex h-9 cursor-pointer items-center gap-2 text-sm">
+              <Checkbox checked={figure.mirror === true} onCheckedChange={(checked) => set({ mirror: checked === true })} />
+              {t('examPaper.question.figureMirror')}
+            </label>
+          </SimpleTooltip>
+        )}
       </div>
-      <Field label={t('examPaper.question.figureShapes')}>
-        {(id) => <AreaField id={id} dir="ltr" className="font-mono text-xs" rows={3} value={figure.shapes} placeholder="A 3,1 B 9,1 C 9,5 D 3,5 A" onChange={(event) => set({ shapes: event.target.value })} />}
-      </Field>
+      <FigureCanvas figure={figure} onShapes={(shapes) => set({ shapes })} textShown={textShown} onText={() => setAsText(!textShown)} />
+      {textShown && (
+        <Field label={t('examPaper.question.figureShapes')}>
+          {(id) => <AreaField id={id} dir="ltr" className="font-mono text-xs" rows={3} value={figure.shapes} placeholder="A 3,1 B 9,1 C 9,5 A" onChange={(event) => set({ shapes: event.target.value })} />}
+        </Field>
+      )}
       {errors.length > 0 && <p className="text-xs font-medium text-destructive">{t('examPaper.question.figureShapesError', { lines: errors.join(', ') })}</p>}
-      <p className="text-xs text-muted-foreground">{t('examPaper.question.figureShapesHint')}</p>
       <Field label={t('examPaper.question.criteria')}>
         {(id) => <AreaField id={id} value={question.expected} rows={2} onChange={(event) => onChange({ expected: event.target.value })} />}
       </Field>
@@ -269,6 +302,9 @@ function TableSizePicker({ columns, rows, onSize }: { columns: number; rows: num
   );
 }
 
+/** The narrowest a table column gets, in pixels: below it the table scrolls sideways instead of hiding its words. */
+const COLUMN_MIN_WIDTH = 88;
+
 /** A small toolbar button that keeps the cell's focus and selection. */
 function ToolButton({ label, onClick, disabled, pressed, children }: {
   label: string;
@@ -382,12 +418,14 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
           <CircleCheck className="size-4" aria-hidden />{t('examPaper.question.answerPlaceholder')}
         </ToolButton>
       </div>
-      <div className="overflow-x-auto">
-        <table ref={grid} dir={fieldDirection([...columns, ...rows.flat()].join(' '))} className="w-full table-fixed border-collapse text-sm">
+      {/* The editor's own scrollbar, as the panel's: it floats over the table, shown while scrolling. */}
+      <NajmScroll axis="x" autoHide="scroll">
+        <table ref={grid} dir={fieldDirection([...columns, ...rows.flat()].join(' '))} className="w-[calc(100%-1px)] table-fixed border-collapse text-sm"
+          style={{ minWidth: columns.length * COLUMN_MIN_WIDTH + 24 }}>
           <thead>
             <tr>
               {columns.map((column, index) => (
-                <th key={index} className={cn('group/cell relative min-w-24 bg-muted font-semibold', edge, columnAnswers(index) && 'bg-green-100/70 dark:bg-green-900/40')}>
+                <th key={index} className={cn('group/cell relative bg-muted font-semibold', edge, columnAnswers(index) && 'bg-green-100/70 dark:bg-green-900/40')}>
                   <input dir={fieldDirection(column)} value={column} className={cn(input, 'font-semibold placeholder:text-muted-foreground/35')} placeholder={t('examPaper.question.columnPlaceholder', { number: index + 1 })}
                     onFocus={focusAt(-1, index)}
                     onChange={(event) => setTable((table) => ({ ...table, columns: table.columns.map((item, c) => (c === index ? event.target.value : item)) }))} />
@@ -434,7 +472,7 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
             ))}
           </tbody>
         </table>
-      </div>
+      </NajmScroll>
     </div>
   );
 }

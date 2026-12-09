@@ -3,7 +3,7 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { boldPieces, type ExamPaper, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, countBlanks, isBlankCell, isBoxAnswer, formatPoints, languageDirection, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, countBlanks, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, partLanguage, partPoints, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
@@ -81,11 +81,13 @@ function Prompt({ question, after, showKey = false }: { question: ExamPaperQuest
         const rooms = question.type === 'fill_blank' ? blankRooms(line) : [];
         const boxes = question.type === 'fill_blank' ? blankMarks(line).map((mark) => mark === BOX_BLANK) : [];
         const math = isMathLine(line);
+        // A calculation stands centred and bold on its own; in a fill-in question it stays in line with the other items.
+        const mathClass = index === 0 ? 'pl math-line lead' : question.type === 'fill_blank' ? 'pl math-line flat' : 'pl math-line';
         return (
-          <span key={index} className={math ? (index === 0 ? 'pl math-line lead' : 'pl math-line') : 'pl'} dir={math ? 'ltr' : undefined}>
+          <span key={index} className={math ? mathClass : 'pl'} dir={math ? 'ltr' : undefined}>
             {pieces.map((piece, at) => (
               <Fragment key={at}>
-                <MathText text={piece} />
+                <MathText text={joinedToBlanks(piece, at > 0, at < pieces.length - 1)} />
                 {at < pieces.length - 1 && (answers[firstBlank[index] + at]?.trim()
                   ? <span className={boxes[at] ? 'blank box filled' : 'blank filled'} dir="auto" style={roomStyle(rooms[at])}>{answers[firstBlank[index] + at].trim()}</span>
                   : <span className={boxes[at] ? 'blank box' : 'blank'} style={roomStyle(rooms[at])} />)}
@@ -165,7 +167,7 @@ function TableCell({ text, showKey }: { text: string; showKey: boolean }) {
     return showKey && answer ? <span className="key-cell">{answer}</span> : <span className="dots">{LONG_DOTS}</span>;
   }
   return pieces.map((piece, index) => {
-    if (index % 2 === 0) return piece && <MathText key={index} text={piece} />;
+    if (index % 2 === 0) return piece && <MathText key={index} text={joinedToBlanks(piece, index > 0, index < pieces.length - 1)} />;
     return showKey && piece.trim()
       ? <span key={index} className={isBoxAnswer(piece) ? 'blank box filled' : 'blank filled'} dir="auto">{piece.trim()}</span>
       : <span key={index} className={isBoxAnswer(piece) ? 'blank box' : 'blank'} style={roomStyle(blankRoom(piece))} />;
@@ -267,7 +269,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
     case 'figure':
       return (
         <>
-          <Figure question={question} />
+          <Figure question={question} showKey={showKey} />
           {showKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
         </>
       );

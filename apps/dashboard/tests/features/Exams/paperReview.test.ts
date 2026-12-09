@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellAnswer, isBoxAnswer, cellPieces, createPart, isBlankCell, spreadTableKey, tableBlanks, toAnswerCell, toTextCell, createQuestion, emptyPaper, joinPrompt, markBlanks, normalizePaper, nextQuestionPoints, paperIssues, paperTakesText,
-  pointsLeft, promptBody, promptHead, unmarkBlanks, withBlankAnswer,
+  joinedToBlanks, pointsLeft, promptBody, promptHead, unmarkBlanks, withBlankAnswer,
 } from '@/features/Exams/paper/config/examPaperModel';
 
 // One answer per blank: the key cannot have more or fewer answers than the paper has blanks.
@@ -71,6 +71,17 @@ describe('answers written in their blanks', () => {
     expect(isBoxAnswer('?!')).toBe(true);
     expect(isBoxAnswer('a')).toBe(false);
     expect(isBoxAnswer('')).toBe(false);
+  });
+
+  it('keeps an Arabic word joined across a blank inside it', () => {
+    const joiner = '‍';
+    expect(joinedToBlanks('- اقتن', false, true)).toBe(`- اقتن${joiner}`);
+    expect(joinedToBlanks('ى التلميذ', true, false)).toBe(`${joiner}ى التلميذ`);
+    expect(joinedToBlanks('اقتنَ', false, true)).toBe(`اقتنَ${joiner}`);
+    // A blank between words, or beside French, is left as it is.
+    expect(joinedToBlanks('اقتنى ', false, true)).toBe('اقتنى ');
+    expect(joinedToBlanks('Le chat', false, true)).toBe('Le chat');
+    expect(joinedToBlanks(' sur', true, false)).toBe(' sur');
   });
 
   it('keeps a blank typed bare, with no answer', () => {

@@ -81,6 +81,9 @@ export const PAPER_CSS = `
 /* A calculation that is the question itself sits beside its number, on the paper's side. */
 .exam-paper .math-line.lead{margin:0;text-align:left}
 .exam-paper .q[dir=rtl] .math-line.lead{text-align:right}
+/* In a fill-in question a calculation is one item among others: left to right, but on the paper's side and in the same weight. */
+.exam-paper .math-line.flat{margin:0;text-align:left;font-weight:400}
+.exam-paper .q[dir=rtl] .math-line.flat{text-align:right}
 .exam-paper .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:0.82em;line-height:1.1;margin:0 0.6mm}
 .exam-paper .frac > span:first-child{border-bottom:0.8pt solid currentColor;padding:0 0.6mm}
 .exam-paper sup{font-size:0.7em;line-height:0}
@@ -96,6 +99,10 @@ export const PAPER_CSS = `
 .exam-paper .figure .shape{fill:none;stroke:#111;stroke-width:0.09;stroke-linejoin:round;stroke-linecap:round}
 .exam-paper .figure .dot{fill:#111}
 .exam-paper .figure .label{font:700 0.72px Arial,sans-serif;fill:#111}
+.exam-paper .figure .shape.key{stroke:#15803d}
+.exam-paper .figure .label.key,.exam-paper .figure .dot.key{fill:#15803d}
+/* 1 cm squares: the same strokes on paper as on 5 mm squares. */
+.exam-paper .figure.cm .edge{stroke-width:0.03}.exam-paper .figure.cm .sq{stroke-width:0.0175}.exam-paper .figure.cm .axis{stroke-width:0.065}.exam-paper .figure.cm .shape{stroke-width:0.045}
 .exam-paper .chart .tick{stroke:#d1d5db;stroke-width:0.25}
 .exam-paper .chart .base{stroke:#111;stroke-width:0.4}
 .exam-paper .chart .bar{fill:#4b5563}

@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import type { ExamPaperQuestion } from '@sms/contracts';
-import { chartScale, chartValue, labelOffset, mathPieces, parseShapes } from '../config/paperMath';
+import { chartScale, chartValue, figureSquare, isLine, labelOffset, lineAcross, lineNamePlace, mathPieces, mirrorShapes, parseShapes, type FigureShape } from '../config/paperMath';
 
 /**
  * The mathematics a paper prints: plain markup and inline SVG, so the print
@@ -29,17 +29,18 @@ export function MathText({ text }: { text: string }) {
 
 /**
  * Operations to set out and solve, side by side as on the provincial papers:
- * each its own column, its number and operation on top, working lines below.
+ * each its own column, its operation on top, working lines below.
  */
 export function Operations({ question, showKey }: { question: ExamPaperQuestion; showKey: boolean }) {
   const operations = question.pairs.filter((pair) => pair.left.trim());
   if (!operations.length) return null;
   return (
     <div className="ops" style={{ gridTemplateColumns: `repeat(${Math.min(3, operations.length)}, minmax(0, 1fr))` }}>
-      {operations.map((pair, index) => (
+      {operations.map((pair) => (
         <div key={pair.id} className="op">
           <div className="op-head" dir="ltr">
-            <b>{index + 1}/</b> <MathText text={pair.left.trim()} />
+            {/* No number before it: "1/ 437 + 48" reads as a fraction, a pupil copies it into the operation. */}
+            <MathText text={pair.left.trim()} />
             {!/=\s*$/u.test(pair.left) && ' ='}
             {showKey && pair.right.trim() && <span className="key-inline"> <MathText text={pair.right} /></span>}
           </div>
@@ -50,52 +51,85 @@ export function Operations({ question, showKey }: { question: ExamPaperQuestion;
   );
 }
 
-/** One square of the squared paper: 5 mm, as the exam papers' grids. */
-const SQUARE_MM = 5;
+/**
+ * Shapes on a figure's squares: each one's sides, a lone point as a dot, the
+ * points' names set off the sides, and a line (d) drawn across the frame with
+ * its name near its end. The paper and the builder's drawing grid both draw
+ * them, each with its own classes. `scale` shrinks the names and their
+ * distance on large squares, so a name keeps its printed size.
+ */
+export function ShapeMarks({ shapes, columns, rows, scale = 1, line = 'shape', label = 'label', dot = 'dot' }: {
+  shapes: readonly FigureShape[];
+  columns: number;
+  rows: number;
+  scale?: number;
+  line?: string;
+  label?: string;
+  dot?: string;
+}) {
+  const named = (text: string, x: number, y: number) => (
+    <text x={x} y={y} className={label} style={scale === 1 ? undefined : { fontSize: 0.72 * scale }} textAnchor="middle" dominantBaseline="central">{text}</text>
+  );
+  return shapes.map((shape, index) => {
+    const path = shape.points.map((point) => `${point.x},${point.y}`).join(' ');
+    const across = isLine(shape) ? lineAcross(shape.points[0], shape.points[1], columns, rows) : null;
+    const nameAt = shape.name && !shape.closed && shape.points.length > 1
+      ? lineNamePlace(across ? across[1] : shape.points[shape.points.length - 1], across ? across[0] : shape.points[shape.points.length - 2], { columns, rows }, scale)
+      : null;
+    return (
+      <g key={index}>
+        {across
+          ? <line x1={across[0].x} y1={across[0].y} x2={across[1].x} y2={across[1].y} className={line} />
+          : shape.points.length > 1 && (shape.closed
+            ? <polygon points={path} className={line} />
+            : <polyline points={path} className={line} />)}
+        {shape.points.map((point, at) => {
+          const place = labelOffset(point, shape, 0.6 * scale);
+          return (
+            <g key={at}>
+              {(shape.points.length === 1 || (across && point.label)) && <circle cx={point.x} cy={point.y} r={0.12 * scale} className={dot} />}
+              {point.label && named(point.label, place.x, place.y)}
+            </g>
+          );
+        })}
+        {nameAt && shape.name && named(`(${shape.name})`, nameAt.x, nameAt.y)}
+      </g>
+    );
+  });
+}
 
 /**
- * Squared paper or a blank box to draw in, with the axis of symmetry and the
+ * Squared paper (5 mm or 1 cm squares, printed at their real size) or a blank box to draw in, with the axis of symmetry and the
  * shapes the question gives. Shapes are drawn left to right whatever the
- * paper's language, as a figure is.
+ * paper's language, as a figure is. With `mirror` on, the answer key adds
+ * their image across the axis, in green.
  */
-export function Figure({ question }: { question: ExamPaperQuestion }) {
-  const { grid, columns, rows, axis, shapes: typed } = question.figure;
+export function Figure({ question, showKey = false }: { question: ExamPaperQuestion; showKey?: boolean }) {
+  const { grid, columns, rows, axis, shapes: typed, mirror } = question.figure;
   const { shapes } = parseShapes(typed);
+  const square = figureSquare(question.figure);
+  // Names and lines keep their printed size on 1 cm squares.
+  const scale = 5 / square;
   const lines: ReactNode[] = [];
   if (grid) {
     for (let x = 1; x < columns; x++) lines.push(<line key={`x${x}`} x1={x} y1={0} x2={x} y2={rows} className="sq" />);
     for (let y = 1; y < rows; y++) lines.push(<line key={`y${y}`} x1={0} y1={y} x2={columns} y2={y} className="sq" />);
   }
   return (
-    <div className="figure" dir="ltr">
-      <svg width={`${columns * SQUARE_MM}mm`} height={`${rows * SQUARE_MM}mm`} viewBox={`0 0 ${columns} ${rows}`} role="img">
+    <div className={square === 10 ? 'figure cm' : 'figure'} dir="ltr">
+      <svg width={`${columns * square}mm`} height={`${rows * square}mm`} viewBox={`0 0 ${columns} ${rows}`} role="img">
         <rect x={0} y={0} width={columns} height={rows} className="edge" />
         {lines}
         {axis !== null && axis > 0 && axis < columns && (
           <>
             <line x1={axis} y1={0} x2={axis} y2={rows} className="axis" />
-            <text x={axis + 0.25} y={0.85} className="label">(D)</text>
+            <text x={axis + 0.25 * scale} y={0.85 * scale} className="label" style={scale === 1 ? undefined : { fontSize: 0.72 * scale }}>(D)</text>
           </>
         )}
-        {shapes.map((shape, index) => {
-          const path = shape.points.map((point) => `${point.x},${point.y}`).join(' ');
-          return (
-            <g key={index}>
-              {shape.points.length > 1 && (shape.closed
-                ? <polygon points={path} className="shape" />
-                : <polyline points={path} className="shape" />)}
-              {shape.points.map((point, at) => {
-                const place = labelOffset(point, shape);
-                return (
-                  <g key={at}>
-                    {shape.points.length === 1 && <circle cx={point.x} cy={point.y} r={0.12} className="dot" />}
-                    {point.label && <text x={place.x} y={place.y} className="label" textAnchor="middle" dominantBaseline="central">{point.label}</text>}
-                  </g>
-                );
-              })}
-            </g>
-          );
-        })}
+        <ShapeMarks shapes={shapes} columns={columns} rows={rows} scale={scale} />
+        {showKey && mirror && axis !== null && (
+          <ShapeMarks shapes={mirrorShapes(shapes, axis)} columns={columns} rows={rows} scale={scale} line="shape key" label="label key" dot="dot key" />
+        )}
       </svg>
     </div>
   );
