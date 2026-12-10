@@ -15,6 +15,16 @@
     border-color: var(--border);
   }
 
+  /* Text that sets no colour of its own (a plain link, a heading) follows the
+     theme: without this it keeps the browser's black, unreadable on a dark card.
+     Najm's theme wrapper carries the page's colours inline, so the text takes its
+     colour there, from the same tokens as the cards it sits on; body covers what
+     is rendered outside it. */
+  body,
+  [data-najm-theme] {
+    color: var(--foreground);
+  }
+
   /* Everything that acts on a click shows the hand: browsers give buttons,
      tabs and menu items the arrow. In the base layer, so a component's own
      cursor (not-allowed, grab, a utility class) still wins; disabled controls

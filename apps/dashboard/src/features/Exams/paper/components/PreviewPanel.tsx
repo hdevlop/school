@@ -39,7 +39,7 @@ type Props = {
   };
 };
 
-/** A white icon button on the bar's primary colour. */
+/** An icon button on the bar: white on its primary colour, light grey on its dark card. */
 function BarButton({ label, shortcut, disabled, onClick, children }: {
   label: string; shortcut?: string; disabled?: boolean; onClick?: () => void; children: ReactNode;
 }) {
@@ -75,8 +75,9 @@ export function PreviewPanel({
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label={t('examPaper.preview.title')}>
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-primary px-3 py-1.5 text-primary-foreground">
-        <h2 className="text-xs font-semibold uppercase tracking-wide">{t('examPaper.preview.title')}</h2>
+      {/* The brand colour in light mode; a quiet card with a red title in dark, where a red band glares. */}
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-primary px-3 py-1.5 text-primary-foreground dark:border-b dark:bg-card dark:text-foreground">
+        <h2 className="text-xs font-semibold uppercase tracking-wide dark:text-primary">{t('examPaper.preview.title')}</h2>
         <span className="me-auto rounded-full bg-primary-foreground/15 px-2 py-0.5 text-[11px] font-medium tabular-nums">{t('examPaper.preview.pages', { count: pageCount })}</span>
         {edit && (
           <div className="flex items-center gap-0.5 border-e border-primary-foreground/25 pe-2" role="group" aria-label={t('examPaper.menu.editing')}>
@@ -114,7 +115,7 @@ export function PreviewPanel({
           </BarButton>
         </div>
         <NButton type="button" size="sm" variant="outline" autoLoading={false}
-          className="h-7 border-transparent bg-white px-2.5 text-xs text-primary hover:bg-white/90 hover:text-primary"
+          className="h-7 border-transparent bg-white px-2.5 text-xs text-primary hover:bg-white/90 hover:text-primary dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground"
           onClick={onPrint}>
           <Printer className="size-3.5" aria-hidden />{t('examPaper.preview.print')}
         </NButton>
