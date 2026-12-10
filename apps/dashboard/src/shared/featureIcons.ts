@@ -3,6 +3,7 @@ import {
   Award,
   Banknote,
   BellRing,
+  Stethoscope,
   BookMarked,
   BookOpen,
   Bus,
@@ -110,6 +111,7 @@ export const FEATURE_ICONS = {
   drivers: Car,
 
   accessControl: ShieldCheck,
+  diagnostics: Stethoscope,
   roles: ShieldCheck,
   permissions: KeyRound,
   users: UserCog,

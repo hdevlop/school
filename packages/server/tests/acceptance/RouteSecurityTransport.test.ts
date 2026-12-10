@@ -81,6 +81,9 @@ const SIGN_IN_ROUTES = [
   'GET /api/chat/sessions',
   'GET /api/chat/sessions/:key',
   'GET /api/dashboard/operations/kpis',
+  // Any account tests its own device and sends the report (Preferences › Diagnose).
+  'GET /api/diagnostics/download',
+  'GET /api/diagnostics/server',
   'GET /api/navigation/sidebar',
   'GET /api/notifications',
   'GET /api/notifications/push-config',
@@ -95,6 +98,7 @@ const SIGN_IN_ROUTES = [
   'POST /api/auth/oauth/github/link',
   'POST /api/auth/oauth/google/link',
   'POST /api/chat',
+  'POST /api/diagnostics',
   'POST /api/notifications/push-subscriptions',
   'POST /api/users/lang/:language',
 ];

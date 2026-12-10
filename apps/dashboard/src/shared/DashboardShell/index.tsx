@@ -24,6 +24,8 @@ import { SchoolSessionLoader } from '@/components/SchoolSessionLoader';
 import { useSidebarOrder } from '@/features/Roles/hooks/useSidebarOrder';
 import { useSchoolSignOut } from '@/providers/SignOutTransition';
 import { FeatureActionsProvider } from '@/shared/FeatureActions';
+import { ConnectionBanner } from '@/shared/ConnectionBanner';
+import { DiagnosticsOutbox } from '@/features/Diagnostics/components/DiagnosticsOutbox';
 import { PageWarmup } from '@/shared/PageWarmup';
 
 // Every page opens inside this shell, so these download only when first shown:
@@ -179,6 +181,7 @@ function DashboardShellContent({ children }: { children: React.ReactNode }) {
       />
 
       <div className={cn('dashboard-content flex min-w-0 flex-1 flex-col h-full min-h-0', isHome ? 'gap-0 lg:gap-2 lg:px-2 lg:pt-2 lg:pb-2' : 'gap-2 p-2 lg:px-2')}>
+        <ConnectionBanner />
         <ViewingYearBanner />
         <PushPromptBanner />
         <div className="flex min-h-0 flex-1 flex-col">
@@ -188,6 +191,8 @@ function DashboardShellContent({ children }: { children: React.ReactNode }) {
 
       {/* Once this page has loaded, the account's most used pages are read ahead. */}
       <PageWarmup navItems={navItems} />
+      {/* The error log a diagnostic report includes, and a report waiting for the connection. */}
+      <DiagnosticsOutbox />
 
 
       {isDashboardLanding && accessToken && (

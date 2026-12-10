@@ -1,9 +1,19 @@
 'use client'
 import { useEntityCRUD } from 'najm-kit/query/crud';
-import { useYearScopedDetail } from '@/features/AcademicYears/hooks/useYearScopedQuery';
+import { useYearScopedDetail, type YearScopedRead } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { useViewingAcademicYear } from '@/features/AcademicYears/hooks/useViewingAcademicYear';
 import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
 import * as payrollApi from '@/services/payrollApi';
+
+/** One month's payslips, the view the page opens on. */
+export const payrollPeriodRead = (period: string | undefined) => ({
+  resource: 'payroll', parts: ['period', period], fetch: () => payrollApi.getPayrollByPeriodApi(period),
+}) satisfies YearScopedRead;
+
+/** Who the year's payroll pays, teachers included: the server's payroll eligibility. */
+export const payrollRosterRead = {
+  resource: 'payroll', parts: ['roster'], fetch: payrollApi.getPayrollRosterApi,
+} satisfies YearScopedRead;
 
 export const usePayroll = (options?) => {
   const { period, enabled = true } = options || {};
@@ -32,10 +42,7 @@ export const usePayroll = (options?) => {
     isError,
     error,
     refetch,
-  } = useYearScopedDetail({
-    resource: 'payroll', parts: ['period', period],
-    fetch: () => payrollApi.getPayrollByPeriodApi(period), enabled: !!period && enabled,
-  });
+  } = useYearScopedDetail({ ...payrollPeriodRead(period), enabled: !!period && enabled });
 
   // Who the period pays, teachers included: the server's payroll eligibility.
   const {
@@ -43,10 +50,7 @@ export const usePayroll = (options?) => {
     isLoading: isRosterLoading,
     isError: isRosterError,
     error: rosterError,
-  } = useYearScopedDetail({
-    resource: 'payroll', parts: ['roster'],
-    fetch: payrollApi.getPayrollRosterApi, enabled,
-  });
+  } = useYearScopedDetail({ ...payrollRosterRead, enabled });
 
   const { mutateAsync: updatePayslip, isLoading: isUpdating } = crud.useUpdate();
   const { mutateAsync: deletePayslip, isLoading: isDeleting } = crud.useDelete();

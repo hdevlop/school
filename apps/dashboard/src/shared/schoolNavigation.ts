@@ -152,6 +152,7 @@ export const createNavigationItems = (t: (key: string) => string, viewer: PageVi
         { id: '/roles', label: t('navigation.roles'), icon: FEATURE_ICONS.roles, href: '/roles', access: 'accessControl' },
         { id: '/permissions', label: tf('navigation.permissions', 'Permissions'), icon: FEATURE_ICONS.permissions, href: '/permissions', access: 'accessControl' },
         { id: '/users', label: t('navigation.users'), icon: FEATURE_ICONS.users, href: '/users', access: 'accessControl' },
+        { id: '/diagnostics', label: t('navigation.diagnostics'), icon: FEATURE_ICONS.diagnostics, href: '/diagnostics', access: 'diagnostics' },
       ],
     },
     {

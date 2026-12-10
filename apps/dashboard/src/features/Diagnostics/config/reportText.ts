@@ -1,0 +1,51 @@
+import type { DiagnosticReport } from '@sms/contracts';
+import { median } from './diagnosis';
+
+type T = (key: string, values?: Record<string, unknown>) => string;
+
+/** A number as the measurement lines show it, or "Failed" when the test did not answer. */
+export function formatMs(t: T, value: number | null) {
+  return value === null ? t('diagnostics.metrics.failed') : t('diagnostics.metrics.ms', { value: Math.round(value) });
+}
+
+export function formatSpeed(t: T, kbps: number | null) {
+  if (kbps === null) return t('diagnostics.metrics.failed');
+  return kbps >= 1000
+    ? t('diagnostics.metrics.mbps', { value: (kbps / 1000).toFixed(1) })
+    : t('diagnostics.metrics.kbps', { value: Math.round(kbps) });
+}
+
+export function typicalPing(report: DiagnosticReport) {
+  return median(report.tests.pingMs.filter((value): value is number => value !== null));
+}
+
+/** The measurements every result shows, in the order they were taken. */
+export function reportMetrics(t: T, report: DiagnosticReport) {
+  return [
+    { key: 'ping', label: t('diagnostics.metrics.ping'), value: formatMs(t, typicalPing(report)) },
+    { key: 'read', label: t('diagnostics.metrics.read'), value: formatMs(t, report.tests.readMs) },
+    { key: 'serverDb', label: t('diagnostics.metrics.serverDb'), value: formatMs(t, report.tests.serverDbMs) },
+    { key: 'download', label: t('diagnostics.metrics.download'), value: formatSpeed(t, report.tests.downloadKbps) },
+    { key: 'device', label: t('diagnostics.metrics.device'), value: formatMs(t, report.device.cpuBenchmarkMs) },
+  ];
+}
+
+/**
+ * The report as text a person can paste in a message: the conclusion and the
+ * measurements first, then the device. `withDetails` adds the full report.
+ */
+export function reportText(t: T, report: DiagnosticReport, { name, withDetails = false }: { name?: string | null; withDetails?: boolean } = {}) {
+  const lines = [
+    `${t('diagnostics.card.title')}${name ? ` · ${name}` : ''}`,
+    new Date(report.createdAt).toLocaleString(),
+    '',
+    ...report.findings.map((finding) => `• ${t(`diagnostics.findings.${finding}`)}`),
+    '',
+    ...reportMetrics(t, report).map((metric) => `${metric.label}: ${metric.value}`),
+    '',
+    `${t('diagnostics.details.page')}: ${report.context.page}`,
+    `${t('diagnostics.details.userAgent')}: ${report.device.userAgent}`,
+  ];
+  if (withDetails) lines.push('', JSON.stringify(report, null, 2));
+  return lines.join('\n');
+}

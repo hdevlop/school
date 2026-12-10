@@ -17,13 +17,49 @@ export const useRoutinePeriods = () => useQuery({
   select: (response) => payload(response, []),
 });
 
+type RoutineActor = { id?: string; role?: string } | null;
+
+// The cache key and request of each timetable read. The hooks and the page
+// warm-up both build their query here, so a warmed answer lands where the page reads.
+
+/** The classes and sections a reader may pick in a year. */
+export const routineClassSectionsQuery = (academicYear: string | undefined, actor: RoutineActor) => ({
+  queryKey: ['class-routines', 'sections', academicYear, actor?.id, actor?.role],
+  queryFn: () => withAcademicYear(academicYear, () => routineApi.getRoutineClassSectionsApi()),
+});
+
+// The year travels as X-Academic-Year: a query value that disagreed with
+// the header would be refused.
+/** The year's weeks, without their lessons. */
+export const routineListQuery = ({ academicYear, ...filters }: Record<string, any>) => ({
+  queryKey: ['class-routines', 'list', academicYear, filters],
+  queryFn: () => withAcademicYear(academicYear, () => routineApi.getClassRoutinesApi(filters)),
+});
+
+/** One week with its lessons. */
+export const routineQuery = (id: string | undefined, academicYear?: string) => ({
+  queryKey: ['class-routines', id],
+  queryFn: () => withAcademicYear(academicYear, () => routineApi.getClassRoutineApi(id)),
+});
+
+/** A teacher's own week. */
+export const teacherRoutineQuery = (teacherId: string | undefined, academicYear?: string) => ({
+  queryKey: ['class-routines', 'teacher', teacherId, academicYear],
+  queryFn: () => withAcademicYear(academicYear, () => routineApi.getTeacherRoutineApi(teacherId)),
+});
+
+/** The week a section opens on: its published one, else a draft, else the first. */
+export const openingRoutine = <T extends { status?: string }>(schedules: readonly T[]): T | undefined =>
+  schedules.find((item) => item.status === 'published')
+  || schedules.find((item) => item.status === 'draft')
+  || schedules[0];
+
 // The timetable endpoint supplies each reader's allowed class selection.
 export const useRoutineClassSections = (academicYear?: string) => {
   const { user } = useAuth();
-  const actor = user as { id?: string; role?: string } | null;
+  const actor = user as RoutineActor;
   return useQuery({
-    queryKey: ['class-routines', 'sections', academicYear, actor?.id, actor?.role],
-    queryFn: () => withAcademicYear(academicYear, () => routineApi.getRoutineClassSectionsApi()),
+    ...routineClassSectionsQuery(academicYear, actor),
     select: (response): RoutineClassSections => payload(response, { classes: [], sections: [] }),
     enabled: Boolean(academicYear && actor?.id),
   });
@@ -50,11 +86,8 @@ export const useRoutineDutyCandidates = (enabled = true) => useQuery({
   enabled,
 });
 
-// The year travels as X-Academic-Year: a query value that disagreed with
-// the header would be refused.
-export const useRoutineList = ({ academicYear, ...filters }: Record<string, any>, enabled = true) => useQuery({
-  queryKey: ['class-routines', 'list', academicYear, filters],
-  queryFn: () => withAcademicYear(academicYear, () => routineApi.getClassRoutinesApi(filters)),
+export const useRoutineList = (filters: Record<string, any>, enabled = true) => useQuery({
+  ...routineListQuery(filters),
   select: (response): RoutineScheduleSummary[] => payload(response, []),
   enabled,
 });
@@ -62,22 +95,19 @@ export const useRoutineList = ({ academicYear, ...filters }: Record<string, any>
 /** Load visible weeks in parallel and share the individual routine cache. */
 export const useRoutineDetails = (ids: readonly string[], academicYear?: string) => useQueries({
   queries: ids.map((id) => ({
-    queryKey: ['class-routines', id],
-    queryFn: () => withAcademicYear(academicYear, () => routineApi.getClassRoutineApi(id)),
+    ...routineQuery(id, academicYear),
     select: (response: any): RoutineSchedule => payload(response, null),
   })),
 });
 
 export const useRoutine = (id?: string, academicYear?: string) => useQuery({
-  queryKey: ['class-routines', id],
-  queryFn: () => withAcademicYear(academicYear, () => routineApi.getClassRoutineApi(id)),
+  ...routineQuery(id, academicYear),
   select: (response): RoutineSchedule | null => payload(response, null),
   enabled: Boolean(id),
 });
 
 export const useTeacherRoutine = (teacherId?: string, academicYear?: string) => useQuery({
-  queryKey: ['class-routines', 'teacher', teacherId, academicYear],
-  queryFn: () => withAcademicYear(academicYear, () => routineApi.getTeacherRoutineApi(teacherId)),
+  ...teacherRoutineQuery(teacherId, academicYear),
   select: (response) => payload(response, []),
   enabled: Boolean(teacherId),
 });

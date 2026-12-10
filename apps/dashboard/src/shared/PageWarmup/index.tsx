@@ -9,9 +9,13 @@ import type { NavItem } from 'najm-kit';
 import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { useAcademicYearOptions, useViewingYearCalendar } from '@/features/AcademicYears/hooks/useViewingAcademicYear';
 import { datedRosterDay, dateWithinYear } from '@/features/AcademicYears/utils/viewingYear';
+import { payrollPeriods, shownPayrollPeriod } from '@/features/Financial/Payroll/config/payrollPeriods';
+import { useBusinessDate } from '@/features/Settings/hooks/useSettings';
 import { useSchoolToday } from '@/hooks/useSchoolFormat';
+import { getConnectionQuality, prefersSavingData, withoutSampling } from '@/lib/connectionQuality';
 import { isSchoolWideRole } from '@/shared/pageAccess';
-import { navHrefs, warmupPages } from './warmupPages';
+import { markPageWarmed } from './warmedPages';
+import { navHrefs, warmupLimit, warmupPages } from './warmupPages';
 
 // After the page on screen has had nothing loading for this long, the warm-up
 // starts; between two warmed pages it waits for a shorter quiet spell, so a
@@ -30,11 +34,13 @@ const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve
  * Resolves once nothing the page on screen shows is loading or saving, and
  * has not been for `quietMs`, then waits for the browser to be idle. The
  * warm-up's own reads have no page watching them, so they do not count.
+ * While the connection is lost it keeps waiting.
  */
 async function whenQuiet(client: QueryClient, stopped: () => boolean, quietMs: number) {
   let quietSince: number | undefined;
   while (!stopped()) {
-    const busy = document.readyState !== 'complete' || client.isFetching({ type: 'active' }) > 0 || client.isMutating() > 0;
+    const busy = document.readyState !== 'complete' || client.isFetching({ type: 'active' }) > 0 || client.isMutating() > 0
+      || getConnectionQuality() === 'offline';
     const now = performance.now();
     if (busy) quietSince = undefined;
     else if (quietSince === undefined) quietSince = now;
@@ -50,7 +56,9 @@ async function whenQuiet(client: QueryClient, stopped: () => boolean, quietMs: n
 
 /**
  * Warms the pages this account uses most, so opening one shows its data at
- * once. After the page on screen has loaded, it fetches each page's code and
+ * once. It follows the connection (`lib/connectionQuality`): on a slow one it
+ * warms only the first pages and only their main lists, with data saver on
+ * it warms nothing, and while the connection is lost it waits. After the page on screen has loaded, it fetches each page's code and
  * server part (`router.prefetch`) and its opening reads into the query cache,
  * one page after another. Nothing waits for it and nothing is shown: a page
  * opened later finds its answers in the cache and refreshes them as usual.
@@ -66,24 +74,28 @@ export function PageWarmup({ navItems }: { navItems: readonly NavItem[] }) {
   const { isFetched: yearsFetched } = useAcademicYearOptions();
   const calendar = useViewingYearCalendar();
   const today = useSchoolToday();
+  const { businessDate } = useBusinessDate();
   const currentPath = useRef(pathname);
   currentPath.current = pathname;
 
   const role = (user as { role?: string } | null)?.role;
+  const userId = (user as { id?: string } | null)?.id;
   const canCreateStudents = role !== 'parent' && role !== 'student' && can('create:students');
   // As the Massar page decides it: a school-wide role that manages Massar also reads its setup.
   const canManageMassar = isSchoolWideRole(role) && can('manage:massar');
   // As the competencies page decides it: a family reads a child's sheet.
   const isFamily = role === 'parent' || role === 'student';
-  const pages = warmupPages(navHrefs(navItems)).join(' ');
+  const pages = warmupPages(navHrefs(navItems), role).join(' ');
   // The registers open on today, kept inside the viewed year; wait for the
   // year's calendar so the day matches the one they will ask for.
   const registerDate = dateWithinYear(today, calendar);
   const rosterDay = datedRosterDay(registerDate, academicYear, calendar);
+  // As the payroll page decides it: the business month, kept inside the year.
+  const payrollPeriod = calendar ? shownPayrollPeriod(undefined, businessDate, calendar, payrollPeriods(calendar)) : undefined;
   const ready = yearReady && yearsFetched && pages !== '';
 
   useEffect(() => {
-    const run = [accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily].join('|');
+    const run = [accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily, userId, role, payrollPeriod].join('|');
     if (!ready || started.has(run)) return;
     started.add(run);
     let stopped = false;
@@ -93,12 +105,16 @@ export function PageWarmup({ navItems }: { navItems: readonly NavItem[] }) {
       await whenQuiet(client, isStopped, FIRST_QUIET_MS);
       if (stopped) return;
       const { warmPageData } = await import('./pageReads');
-      const context = { client, scope: { accountScope, academicYear }, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily };
-      for (const href of pages.split(' ')) {
+      const context = { client, scope: { accountScope, academicYear }, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily, userId, role, payrollPeriod };
+      for (const [index, href] of pages.split(' ').entries()) {
         if (stopped) return;
+        // Asked before each page: the connection may have changed meanwhile.
+        if (index >= warmupLimit(getConnectionQuality(), prefersSavingData())) break;
         if (href === currentPath.current) continue;
         router.prefetch(href, { kind: PrefetchKind.FULL });
-        await warmPageData(href, context);
+        const light = getConnectionQuality() !== 'good';
+        await withoutSampling(() => warmPageData(href, { ...context, light }));
+        markPageWarmed(href);
         await whenQuiet(client, isStopped, NEXT_QUIET_MS);
       }
       finished = true;
@@ -107,7 +123,7 @@ export function PageWarmup({ navItems }: { navItems: readonly NavItem[] }) {
       stopped = true;
       if (!finished) started.delete(run);
     };
-  }, [ready, client, router, accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily]);
+  }, [ready, client, router, accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily, userId, role, payrollPeriod]);
 
   return null;
 }

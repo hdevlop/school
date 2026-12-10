@@ -53,6 +53,7 @@ export * from './roleAccess';
 export * from './seed';
 export * from './landing';
 export * from './visitRequests';
+export * from './diagnostics';
 export * from './teacherRequests';
 export * from './backup';
 export * from './massar';

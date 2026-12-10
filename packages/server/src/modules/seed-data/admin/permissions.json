@@ -1012,5 +1012,23 @@
     "resource": "sidebar",
     "action": "show",
     "description": "Show competencies in sidebar"
+  },
+  {
+    "name": "read:diagnostics",
+    "description": "Permission to read the device diagnostic reports people send from Preferences",
+    "resource": "diagnostics",
+    "action": "read"
+  },
+  {
+    "name": "delete:diagnostics",
+    "description": "Permission to delete device diagnostic reports",
+    "resource": "diagnostics",
+    "action": "delete"
+  },
+  {
+    "name": "sidebar:diagnostics",
+    "resource": "sidebar",
+    "action": "show",
+    "description": "Show diagnostics in sidebar"
   }
 ]

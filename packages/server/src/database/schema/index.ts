@@ -221,6 +221,7 @@ export {
 export { schoolLanding } from '../../modules/landing/LandingSchema';
 export { examPlanning, examControls } from '../../modules/examPlanning/ExamPlanningSchema';
 export { visitRequests, visitRequestStatusEnum } from '../../modules/visitRequests/VisitRequestSchema';
+export { diagnosticReports } from '../../modules/diagnostics/DiagnosticSchema';
 export { teacherRequests } from '../../modules/teacherRequests/TeacherRequestSchema';
 // Chatbot settings and sessions belong to najm-chatbot; RAG tables come
 // from najm-rag below.

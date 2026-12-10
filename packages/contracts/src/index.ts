@@ -32,5 +32,6 @@ export type { StudentFinancialImport, FinancialImportDateCorrection, FinancialIm
 export * from './massar';
 export * from './homework';
 export * from './competencies';
+export * from './diagnostics';
 export * from './subjectNames';
 export * from './personNames';

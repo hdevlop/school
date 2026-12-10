@@ -1,6 +1,8 @@
 import { auth } from '@/najm.auth';
 import { AuthError } from 'najm-auth/client';
 import { captureRequestHeaders, languageHeader } from '@/lib/requestHeaders';
+import { measureRequest } from '@/lib/connectionQuality';
+import { httpStatusOf } from './apiError';
 import { toFormData, hasFiles } from './formDataHelper';
 
 function buildURL(path: string, params?: Record<string, any>): string {
@@ -33,6 +35,11 @@ function headersFor(url: string): Record<string, string> | undefined {
   return Object.keys(headers).length ? headers : undefined;
 }
 
+/** An error that carries an HTTP status came back from the server: the connection worked. */
+const reachedServer = (error: unknown) => (httpStatusOf(error) ?? 0) > 0;
+/** Times a request for the connection warning and the page warm-up (`lib/connectionQuality`). */
+const measured = <T,>(method: string, url: string, send: () => Promise<T>) => measureRequest({ method, url }, send, reachedServer, httpStatusOf);
+
 let pendingAccessTokenRefresh: Promise<void> | null = null;
 
 async function ensureAccessToken(url: string) {
@@ -53,35 +60,35 @@ export const api = {
     const path = buildURL(url, opts?.params);
     const headers = headersFor(path);
     await ensureAccessToken(path);
-    const result = await auth.api.get(path, headers ? { headers } : undefined);
+    const result = await measured('GET', path, () => auth.api.get(path, headers ? { headers } : undefined));
     return wrap(result);
   },
 
   async post(url: string, data?: any): Promise<{ data: any }> {
     const headers = headersFor(url);
     await ensureAccessToken(url);
-    const result = await auth.api.post(url, { body: data, headers });
+    const result = await measured('POST', url, () => auth.api.post(url, { body: data, headers }));
     return wrap(result);
   },
 
   async put(url: string, data?: any): Promise<{ data: any }> {
     const headers = headersFor(url);
     await ensureAccessToken(url);
-    const result = await auth.api.put(url, { body: data, headers });
+    const result = await measured('PUT', url, () => auth.api.put(url, { body: data, headers }));
     return wrap(result);
   },
 
   async patch(url: string, data?: any): Promise<{ data: any }> {
     const headers = headersFor(url);
     await ensureAccessToken(url);
-    const result = await auth.api.patch(url, { body: data, headers });
+    const result = await measured('PATCH', url, () => auth.api.patch(url, { body: data, headers }));
     return wrap(result);
   },
 
   async delete(url: string, opts?: { data?: any }): Promise<{ data: any }> {
     const headers = headersFor(url);
     await ensureAccessToken(url);
-    const result = await auth.api.delete(url, { body: opts?.data, headers });
+    const result = await measured('DELETE', url, () => auth.api.delete(url, { body: opts?.data, headers }));
     return wrap(result);
   },
 };
@@ -122,6 +129,29 @@ async function fetchWithAuth(method: string, url: string, body?: any) {
     throw new AuthError(res.status, errBody.message || res.statusText, errBody);
   }
   return { data: await res.json() };
+}
+
+/**
+ * Raw bytes from the API, signed in as `api` is. Only the diagnostic download
+ * test uses it: it times the transfer itself, so nothing parses or caches it.
+ */
+export async function fetchBytes(url: string): Promise<ArrayBuffer> {
+  await ensureAccessToken(url);
+  const send = () => {
+    const token = auth.client.getAccessToken();
+    return fetch(`/api${url}`, {
+      headers: { ...headersFor(url), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      credentials: 'include',
+      cache: 'no-store',
+    });
+  };
+  let res = await send();
+  if (res.status === 401) {
+    await auth.client.refresh();
+    res = await send();
+  }
+  if (!res.ok) throw new AuthError(res.status, res.statusText, {});
+  return res.arrayBuffer();
 }
 
 async function formRequest(method: 'post' | 'put', endpoint: string, data: any) {

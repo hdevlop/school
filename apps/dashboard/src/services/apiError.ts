@@ -4,7 +4,7 @@
  * different `AuthError` class than `najm-auth/client` exports, and
  * `instanceof` never matches; the error's name and status survive bundling.
  */
-function httpStatusOf(error: unknown): number | undefined {
+export function httpStatusOf(error: unknown): number | undefined {
   if (!(error instanceof Error) || error.name !== 'AuthError') return undefined;
   const { status } = error as Error & { status?: unknown };
   return typeof status === 'number' ? status : undefined;

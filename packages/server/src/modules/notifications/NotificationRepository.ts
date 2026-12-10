@@ -20,6 +20,10 @@ export class PersonalNotificationRepository {
     return this.createForPermission('create:teachers', { sourceKey: `teacher-request:${input.id}`, topic: 'teacherRequest.created', title: input.title, body: input.body, href: '/teachers' });
   }
 
+  createForDiagnosticReport(input: { id: string; title: string; body: string }) {
+    return this.createForPermission('read:diagnostics', { sourceKey: `diagnostic-report:${input.id}`, topic: 'diagnosticReport.created', title: input.title, body: input.body, href: `/diagnostics?report=${input.id}` });
+  }
+
   /** One notification for every active account whose role holds this permission. */
   private async createForPermission(permission: string, notification: { sourceKey: string; topic: string; title: string; body: string; href: string }) {
     const grants = await this.db.select({ userId: usersTable.id, permission: permissionsTable.name })

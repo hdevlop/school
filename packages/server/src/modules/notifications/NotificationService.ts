@@ -80,4 +80,8 @@ export class PersonalNotificationService {
   async createTeacherRequestNotification(input: { id: string; title: string; body: string }) {
     return this.repository.createForTeacherRequest(input);
   }
+
+  async createDiagnosticReportNotification(input: { id: string; title: string; body: string }) {
+    return this.repository.createForDiagnosticReport(input);
+  }
 }

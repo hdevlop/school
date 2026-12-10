@@ -41,6 +41,7 @@ export const SIDEBAR_ENTRIES = [
   ['roles', '/roles', 'navigation.roles'],
   ['permissions', '/permissions', 'navigation.permissions'],
   ['users', '/users', 'navigation.users'],
+  ['diagnostics', '/diagnostics', 'navigation.diagnostics'],
   ['theme', 'settings:theme', 'navigation.theme'],
   ['branding', 'settings:branding', 'navigation.branding'],
   ['settings', 'settings:preferences', 'navigation.settings'],

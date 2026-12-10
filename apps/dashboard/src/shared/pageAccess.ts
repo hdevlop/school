@@ -74,6 +74,8 @@ export const PAGE_ACCESS = {
   ragStudio: inRoles(ADMIN),
   settings: can('read:settings'),
   visitRequests: can('read:visit-requests'),
+  // Reports hold every sender's device details: the server reads them school-wide only.
+  diagnostics: schoolWide('read:diagnostics'),
   publicPage: can('read:settings'),
 } satisfies Record<string, PageRule>;
 

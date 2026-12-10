@@ -17,12 +17,13 @@ import { FEATURE_ICONS } from '@/shared/featureIcons';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { MobileFeatureActions } from '@/shared/FeatureActions';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
-import { getPendingChecksApi, updateCheckStatusApi, voidPaymentApi } from '@/services/paymentApi';
+import { updateCheckStatusApi, voidPaymentApi } from '@/services/paymentApi';
 import { hasFailedToLoad, isAuthorizationError } from '@/services/apiError';
 import CheckCard from './components/CheckCard';
 import CheckReasonForm, { CHECK_REASON_FORM_ID } from './components/CheckReasonForm';
 import RolloverDialogContent from './components/RolloverDialogContent';
 import { CHECK_STATUS_FILTER_VALUES, nextCheckStep } from './config/checkStatus';
+import { pendingChecksQuery } from './hooks/pendingChecksQuery';
 import { usePendingChecksTableColumns } from './hooks/usePendingChecksTableColumns';
 
 const list = (value: any) => {
@@ -43,7 +44,7 @@ export default function FinancialOperationsPage() {
   const [isBulkBusy, setIsBulkBusy] = useState(false);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 
-  const { data, error, isLoading, refetch } = useQuery({ queryKey: ['payments', 'pending-checks'], queryFn: getPendingChecksApi });
+  const { data, error, isLoading, refetch } = useQuery(pendingChecksQuery);
   const rows = useMemo(() => list(data), [data]);
   const failed = hasFailedToLoad(error, rows);
 

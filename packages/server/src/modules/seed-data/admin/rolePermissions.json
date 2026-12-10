@@ -170,7 +170,10 @@
       "manage:massar",
       "update:massar-marks",
       "sidebar:massar",
-      "sidebar:competencies"
+      "sidebar:competencies",
+      "read:diagnostics",
+      "delete:diagnostics",
+      "sidebar:diagnostics"
     ]
   },
   {

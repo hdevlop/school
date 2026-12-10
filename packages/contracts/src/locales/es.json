@@ -1703,7 +1703,8 @@
     "insurance": "Seguro",
     "homework": "Deberes",
     "competencies": "Competencias",
-    "homeworkFollowUp": "Tareas no hechas"
+    "homeworkFollowUp": "Tareas no hechas",
+    "diagnostics": "Diagnósticos"
   },
   "backup": {
     "success": {
@@ -9214,6 +9215,140 @@
       },
       "showTypography": "Mostrar tipografía ({{count}})",
       "hideTypography": "Ocultar tipografía"
+    }
+  },
+  "connection": {
+    "slow": "Su conexión es lenta. Las páginas pueden tardar más en cargar.",
+    "offline": "Sin conexión a Internet. Lo que guarde ahora puede no enviarse: compruebe el Wi-Fi o los datos móviles."
+  },
+  "diagnostics": {
+    "success": {
+      "sent": "Informe enviado a la administración",
+      "checked": "Servidor comprobado",
+      "loaded": "Informes cargados",
+      "deleted": "Informe eliminado"
+    },
+    "errors": {
+      "notFound": "Este informe ya no existe"
+    },
+    "notification": {
+      "title": "Informe de diagnóstico de {{name}}",
+      "body": "{{findings}}"
+    },
+    "findings": {
+      "good": "Ningún problema detectado",
+      "network_slow": "Conexión a Internet lenta",
+      "server_slow": "Servidor lento en responder",
+      "device_slow": "Dispositivo lento",
+      "offline": "No se puede acceder al servidor"
+    },
+    "result": {
+      "good": "Todo parece correcto en este dispositivo.",
+      "network_slow": "Su conexión a Internet es lenta.",
+      "server_slow": "El servidor de la escuela responde lentamente.",
+      "device_slow": "Este dispositivo es lento para ejecutar la aplicación.",
+      "offline": "Este dispositivo no puede acceder al servidor."
+    },
+    "advice": {
+      "good": "Si la aplicación aún le parece lenta, envíe el informe de todos modos: nos ayuda.",
+      "network_slow": "Acérquese al Wi-Fi o pruebe los datos móviles.",
+      "server_slow": "No tiene que hacer nada: envíe el informe para avisar a la administración.",
+      "device_slow": "Cierre las demás aplicaciones o use un dispositivo más reciente si puede.",
+      "offline": "Compruebe que el Wi-Fi o los datos móviles estén activados y vuelva a ejecutar la prueba."
+    },
+    "card": {
+      "title": "Diagnosticar la aplicación",
+      "description": "Si la aplicación va lenta, ejecute una prueba en este dispositivo y envíe el resultado a la administración.",
+      "run": "Ejecutar la prueba",
+      "runAgain": "Repetir",
+      "send": "Enviar a la administración",
+      "share": "Compartir",
+      "copied": "Informe copiado",
+      "sent": "Informe enviado. Gracias.",
+      "queued": "Sin conexión: el informe se enviará automáticamente cuando vuelva.",
+      "sendFailed": "No se pudo enviar el informe.",
+      "duration": "Unos 15 segundos."
+    },
+    "steps": {
+      "network": "Probando la conexión…",
+      "server": "Probando el servidor…",
+      "download": "Probando la velocidad de descarga…",
+      "device": "Probando este dispositivo…"
+    },
+    "metrics": {
+      "ping": "Ping del servidor",
+      "read": "Lectura de datos",
+      "serverDb": "Base de datos",
+      "download": "Velocidad de descarga",
+      "device": "Velocidad del dispositivo",
+      "failed": "Error",
+      "ms": "{{value}} ms",
+      "mbps": "{{value}} Mbit/s",
+      "kbps": "{{value}} kbit/s"
+    },
+    "page": {
+      "subtitle": "Informes: {{count}}",
+      "checkThisDevice": "Probar este dispositivo",
+      "emptyTitle": "Aún no hay informes",
+      "emptyDescription": "Aquí aparecen los informes enviados desde Preferencias › Diagnosticar la aplicación.",
+      "copy": "Copiar informe",
+      "deleteTitle": "¿Eliminar este informe?",
+      "deleteDescription": "El informe se elimina para todos."
+    },
+    "columns": {
+      "date": "Fecha",
+      "person": "Persona",
+      "role": "Rol",
+      "findings": "Resultado",
+      "ping": "Ping",
+      "download": "Descarga",
+      "page": "Página",
+      "deletedAccount": "Cuenta eliminada"
+    },
+    "details": {
+      "summary": "Resumen",
+      "device": "Dispositivo",
+      "network": "Red",
+      "tests": "Pruebas",
+      "pageLoad": "Carga de la página",
+      "requests": "Solicitudes recientes",
+      "errors": "Errores",
+      "app": "Aplicación",
+      "context": "Contexto",
+      "userAgent": "Navegador",
+      "platform": "Sistema",
+      "installed": "Aplicación instalada",
+      "screen": "Pantalla",
+      "memory": "Memoria",
+      "cpuCores": "Núcleos del procesador",
+      "storage": "Almacenamiento usado",
+      "online": "En línea",
+      "type": "Tipo de conexión",
+      "effectiveType": "Clase de velocidad",
+      "downlink": "Velocidad estimada",
+      "rtt": "Latencia estimada",
+      "saveData": "Ahorro de datos",
+      "quality": "Estado de conexión en la app",
+      "pings": "Pings",
+      "ttfb": "Primer byte",
+      "domContentLoaded": "Página lista",
+      "load": "Carga completa",
+      "version": "Versión",
+      "serviceWorker": "Servicio de notificaciones",
+      "push": "Notificaciones push",
+      "warmedPages": "Páginas precargadas",
+      "page": "Página",
+      "viewingYear": "Año escolar",
+      "language": "Idioma",
+      "timeZone": "Zona horaria",
+      "session": "Aplicación abierta desde hace",
+      "none": "Ninguno",
+      "unknown": "No disponible",
+      "yes": "Sí",
+      "no": "No",
+      "seconds": "{{value}} s",
+      "gb": "{{value}} GB",
+      "mbOf": "{{used}} MB de {{quota}} MB"
     }
   }
 }

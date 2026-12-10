@@ -24,6 +24,7 @@ import { RoutineDataActions } from './RoutineDataActions';
 import TeacherRoutinePage from './TeacherRoutinePage';
 import DutyRosterLink from '@/features/DutyRosters/components/DutyRosterLink';
 import {
+  openingRoutine,
   useRoutine,
   useRoutineDetails,
   useRoutineAssignments,
@@ -142,9 +143,7 @@ function ClassRoutinePageForYear({ accountId }: { accountId: string }) {
   }, [classSections]);
 
   useEffect(() => {
-    const preferred = schedules.find((item) => item.status === 'published')
-      || schedules.find((item) => item.status === 'draft')
-      || schedules[0];
+    const preferred = openingRoutine(schedules);
     setScheduleId((current) => schedules.some((item) => item.id === current) ? current : (preferred?.id || ''));
   }, [schedules]);
 

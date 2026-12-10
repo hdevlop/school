@@ -5762,7 +5762,8 @@
     "insurance": "Insurance",
     "homework": "Homework",
     "competencies": "Competencies",
-    "homeworkFollowUp": "Missed homework"
+    "homeworkFollowUp": "Missed homework",
+    "diagnostics": "Diagnostics"
   },
   "backup": {
     "success": {
@@ -9921,6 +9922,140 @@
       },
       "showTypography": "Show typography ({{count}})",
       "hideTypography": "Hide typography"
+    }
+  },
+  "connection": {
+    "slow": "Your connection is slow. Pages may take longer to load.",
+    "offline": "No internet connection. What you save now may not go through: check your Wi-Fi or mobile data."
+  },
+  "diagnostics": {
+    "success": {
+      "sent": "Report sent to the administration",
+      "checked": "Server checked",
+      "loaded": "Reports loaded",
+      "deleted": "Report deleted"
+    },
+    "errors": {
+      "notFound": "This report no longer exists"
+    },
+    "notification": {
+      "title": "Diagnostic report from {{name}}",
+      "body": "{{findings}}"
+    },
+    "findings": {
+      "good": "No problem found",
+      "network_slow": "Slow internet connection",
+      "server_slow": "Server answering slowly",
+      "device_slow": "Slow device",
+      "offline": "Cannot reach the server"
+    },
+    "result": {
+      "good": "Everything looks fine on this device.",
+      "network_slow": "Your internet connection is slow.",
+      "server_slow": "The school's server is answering slowly.",
+      "device_slow": "This device is slow to run the app.",
+      "offline": "This device cannot reach the server."
+    },
+    "advice": {
+      "good": "If the app still feels slow, send the report anyway: it helps.",
+      "network_slow": "Move closer to the Wi-Fi, or try mobile data.",
+      "server_slow": "Nothing to do on your side: send the report so the administration knows.",
+      "device_slow": "Close other apps, or use a more recent device if you can.",
+      "offline": "Check that Wi-Fi or mobile data is on, then run the check again."
+    },
+    "card": {
+      "title": "Diagnose the app",
+      "description": "If the app is slow, run a check on this device and send the result to the administration.",
+      "run": "Run the check",
+      "runAgain": "Run again",
+      "send": "Send to the administration",
+      "share": "Share",
+      "copied": "Report copied",
+      "sent": "Report sent. Thank you.",
+      "queued": "No connection: the report will be sent automatically when it comes back.",
+      "sendFailed": "The report could not be sent.",
+      "duration": "About 15 seconds."
+    },
+    "steps": {
+      "network": "Testing the connection…",
+      "server": "Testing the server…",
+      "download": "Testing the download speed…",
+      "device": "Testing this device…"
+    },
+    "metrics": {
+      "ping": "Server ping",
+      "read": "Data read",
+      "serverDb": "Database",
+      "download": "Download speed",
+      "device": "Device speed",
+      "failed": "Failed",
+      "ms": "{{value}} ms",
+      "mbps": "{{value}} Mbit/s",
+      "kbps": "{{value}} kbit/s"
+    },
+    "page": {
+      "subtitle": "Reports: {{count}}",
+      "checkThisDevice": "Check this device",
+      "emptyTitle": "No reports yet",
+      "emptyDescription": "Reports people send from Preferences › Diagnose the app appear here.",
+      "copy": "Copy report",
+      "deleteTitle": "Delete this report?",
+      "deleteDescription": "The report is removed for everyone."
+    },
+    "columns": {
+      "date": "Date",
+      "person": "Person",
+      "role": "Role",
+      "findings": "Result",
+      "ping": "Ping",
+      "download": "Download",
+      "page": "Page",
+      "deletedAccount": "Deleted account"
+    },
+    "details": {
+      "summary": "Summary",
+      "device": "Device",
+      "network": "Network",
+      "tests": "Tests",
+      "pageLoad": "Page load",
+      "requests": "Recent requests",
+      "errors": "Errors",
+      "app": "App",
+      "context": "Context",
+      "userAgent": "Browser",
+      "platform": "System",
+      "installed": "Installed app",
+      "screen": "Screen",
+      "memory": "Memory",
+      "cpuCores": "Processor cores",
+      "storage": "Storage used",
+      "online": "Online",
+      "type": "Connection type",
+      "effectiveType": "Network speed class",
+      "downlink": "Estimated speed",
+      "rtt": "Estimated latency",
+      "saveData": "Data saver",
+      "quality": "App connection state",
+      "pings": "Pings",
+      "ttfb": "First byte",
+      "domContentLoaded": "Page ready",
+      "load": "Fully loaded",
+      "version": "Version",
+      "serviceWorker": "Notification worker",
+      "push": "Push notifications",
+      "warmedPages": "Preloaded pages",
+      "page": "Page",
+      "viewingYear": "School year",
+      "language": "Language",
+      "timeZone": "Time zone",
+      "session": "App open for",
+      "none": "None",
+      "unknown": "Not reported",
+      "yes": "Yes",
+      "no": "No",
+      "seconds": "{{value}} s",
+      "gb": "{{value}} GB",
+      "mbOf": "{{used}} MB of {{quota}} MB"
     }
   }
 }
