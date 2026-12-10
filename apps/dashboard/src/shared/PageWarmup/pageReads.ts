@@ -11,13 +11,18 @@ import { assessmentListRead } from '@/features/Assessments/hooks/useAssessments'
 import { staffAttendanceRead, studentAttendanceListRead } from '@/features/Attendance/hooks/useAttendance';
 import { behaviorRewardListRead } from '@/features/BehaviorRewards/hooks/useBehaviorRewards';
 import { classListRead } from '@/features/Classes/hooks/useClasses';
+import { competencyMonths, defaultMonth, rosterDay } from '@/features/Competencies/config/competencyLevels';
+import {
+  competencyAssignmentsRead, competencyCatalogRead, competencyEvaluationsRead, competencySheetRead, openingCompetencyAssignment,
+} from '@/features/Competencies/hooks/useCompetencies';
 import { disciplineListRead } from '@/features/Discipline/hooks/useDiscipline';
 import { eventListRead } from '@/features/Events/hooks/useEvents';
 import { examListRead } from '@/features/Exams/hooks/useExams';
 import { expenseListRead } from '@/features/Financial/Expenses/hooks/useExpenses';
 import { feeListRead, feeSummaryRead } from '@/features/Financial/Fees/hooks/useFees';
 import { resolveFeeRosterSelection } from '@/features/Financial/Fees/utils/feeRosterSelection';
-import type { MassarRound, MassarSheetRow } from '@sms/contracts';
+import type { CompetencyAssignment, MassarRound, MassarSheetRow } from '@sms/contracts';
+import { localDateInput } from 'najm-kit/format';
 import { massarRead } from '@/features/Massar/hooks/useMassar';
 import { classOrder } from '@/features/Massar/config/massarModel';
 import { parentListRead } from '@/features/Parents/hooks/useParents';
@@ -40,6 +45,8 @@ export type WarmupContext = {
   canCreateStudents: boolean;
   /** The Massar page reads the year's setup only for someone who manages Massar. */
   canManageMassar: boolean;
+  /** A parent or student: the competencies page opens on a child's sheet, not a class. */
+  isFamily: boolean;
 };
 
 // An answer this recent is not asked for again: the page on screen, or an
@@ -92,6 +99,30 @@ const massarPage: Warm = (context) => {
   return [rounds, opening, ...year(massarRead('/availability'))(context), ...(context.canManageMassar ? year(massarRead('/setup'))(context) : [])];
 };
 
+// The competencies page opens on this month (kept inside the year) and, for
+// staff, on its first class and subject; a family opens on its first child's
+// sheet. The same choices are made here, from the page's own helpers.
+const competenciesPage: Warm = (context) => {
+  const today = localDateInput(new Date());
+  const month = defaultMonth(competencyMonths(context.scope.academicYear), today);
+  if (context.isFamily) {
+    const children = year(studentListRead)(context)[0];
+    const sheet = children.then((answer) => {
+      const first = ((answer as { data?: Array<{ id: string }> } | undefined)?.data ?? [])[0];
+      return first ? year(competencySheetRead(first.id, month))(context)[0] : undefined;
+    });
+    return [children, sheet];
+  }
+  const assignments = year(competencyAssignmentsRead)(context)[0];
+  const opening = assignments.then((answer) => {
+    const assignment = openingCompetencyAssignment((answer as { data?: CompetencyAssignment[] } | undefined)?.data ?? []);
+    if (!assignment) return undefined;
+    const id = assignment.teacherAssignmentId;
+    return Promise.all([...year(competencyCatalogRead(id))(context), ...year(competencyEvaluationsRead(id, month))(context)]);
+  });
+  return [assignments, opening, ...year(studentsOnDateRead(rosterDay(month, today)))(context)];
+};
+
 const PAGE_READS: Record<string, Warm> = {
   '/massar': massarPage,
   '/attendance/students': (context) => [
@@ -111,6 +142,7 @@ const PAGE_READS: Record<string, Warm> = {
     // Notes reads Massar's parts behind its own permission, which opening the page already took.
     ...year(massarRead('/sources', '/massar-grades'))(context),
   ],
+  '/competencies': competenciesPage,
   '/attendance/staff': (context) => [
     ...entityList(`staff-attendance-roster:${context.registerDate}`, () => getStaffAttendanceRosterApi(context.registerDate))(context),
     ...entityList('staff-roles-active', getActiveStaffRolesApi)(context),

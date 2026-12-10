@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
-import type { CompetencyAssignment, CompetencyDomain, CompetencyEvaluations, CompetencyLevel, CompetencyYearLevels } from '@sms/contracts';
+import { compareClassNames, type CompetencyAssignment, type CompetencyDomain, type CompetencyEvaluations, type CompetencyLevel, type CompetencyYearLevels } from '@sms/contracts';
 import { useAcademicYearScope, useYearScopedDetail, useYearScopedList, type YearScopedRead } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear, yearScopedKey } from '@/features/AcademicYears/utils/yearScope';
 import * as competencyApi from '@/services/competencyApi';
@@ -12,9 +12,26 @@ import * as competencyApi from '@/services/competencyApi';
 const RESOURCE = 'competencies';
 
 /** The classes and subjects the page offers: a teacher's own, else those with a list. */
+export const competencyAssignmentsRead = {
+  resource: RESOURCE,
+  parts: ['assignments'],
+  fetch: competencyApi.getCompetencyAssignmentsApi,
+} satisfies YearScopedRead;
+
 export function useCompetencyAssignments(enabled = true) {
-  const list = useYearScopedList({ resource: RESOURCE, parts: ['assignments'], fetch: competencyApi.getCompetencyAssignmentsApi, enabled });
+  const list = useYearScopedList({ ...competencyAssignmentsRead, enabled });
   return { ...list, data: list.data as CompetencyAssignment[] };
+}
+
+/**
+ * The class and subject the staff page opens on before anything is picked:
+ * the first class in school order, its first section, that section's first
+ * subject. The page warm-up reads the same one.
+ */
+export function openingCompetencyAssignment(assignments: readonly CompetencyAssignment[]): CompetencyAssignment | undefined {
+  const classId = [...assignments].sort((left, right) => compareClassNames(left.className, right.className))[0]?.classId;
+  const sectionId = assignments.find((item) => item.classId === classId)?.sectionId;
+  return assignments.find((item) => item.sectionId === sectionId);
 }
 
 /** A class and subject's list of competencies; the page and the all-classes print share its cache. */
@@ -38,21 +55,31 @@ export function useCompetencyCatalog(teacherAssignmentId: string | undefined) {
 
 const evaluationParts = (teacherAssignmentId: string | undefined, month: string) => ['evaluations', teacherAssignmentId, month] as const;
 
+/** A class and subject's levels in one month. */
+export const competencyEvaluationsRead = (teacherAssignmentId: string | undefined, month: string) => ({
+  resource: RESOURCE,
+  parts: evaluationParts(teacherAssignmentId, month),
+  fetch: () => competencyApi.getCompetencyEvaluationsApi(teacherAssignmentId!, month),
+}) satisfies YearScopedRead;
+
 export function useCompetencyEvaluations(teacherAssignmentId: string | undefined, month: string) {
   const detail = useYearScopedDetail({
-    resource: RESOURCE,
-    parts: evaluationParts(teacherAssignmentId, month),
-    fetch: () => competencyApi.getCompetencyEvaluationsApi(teacherAssignmentId!, month),
+    ...competencyEvaluationsRead(teacherAssignmentId, month),
     enabled: !!teacherAssignmentId && !!month,
   });
   return { ...detail, data: detail.data as CompetencyEvaluations | null };
 }
 
+/** A pupil's sheet in one month, as the family page reads it. */
+export const competencySheetRead = (studentId: string | undefined, month: string, subjectId?: string) => ({
+  resource: RESOURCE,
+  parts: ['sheet', studentId, month, subjectId ?? ''],
+  fetch: () => competencyApi.getStudentCompetencySheetApi(studentId!, month, subjectId || undefined),
+}) satisfies YearScopedRead;
+
 export function useStudentCompetencySheet(studentId: string | undefined, month: string, subjectId?: string) {
   const detail = useYearScopedDetail({
-    resource: RESOURCE,
-    parts: ['sheet', studentId, month, subjectId ?? ''],
-    fetch: () => competencyApi.getStudentCompetencySheetApi(studentId!, month, subjectId || undefined),
+    ...competencySheetRead(studentId, month, subjectId),
     enabled: !!studentId && !!month,
   });
   return { ...detail, data: detail.data as competencyApi.CompetencySheet | null };

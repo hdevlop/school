@@ -73,6 +73,8 @@ export function PageWarmup({ navItems }: { navItems: readonly NavItem[] }) {
   const canCreateStudents = role !== 'parent' && role !== 'student' && can('create:students');
   // As the Massar page decides it: a school-wide role that manages Massar also reads its setup.
   const canManageMassar = isSchoolWideRole(role) && can('manage:massar');
+  // As the competencies page decides it: a family reads a child's sheet.
+  const isFamily = role === 'parent' || role === 'student';
   const pages = warmupPages(navHrefs(navItems)).join(' ');
   // The registers open on today, kept inside the viewed year; wait for the
   // year's calendar so the day matches the one they will ask for.
@@ -81,7 +83,7 @@ export function PageWarmup({ navItems }: { navItems: readonly NavItem[] }) {
   const ready = yearReady && yearsFetched && pages !== '';
 
   useEffect(() => {
-    const run = [accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar].join('|');
+    const run = [accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily].join('|');
     if (!ready || started.has(run)) return;
     started.add(run);
     let stopped = false;
@@ -91,7 +93,7 @@ export function PageWarmup({ navItems }: { navItems: readonly NavItem[] }) {
       await whenQuiet(client, isStopped, FIRST_QUIET_MS);
       if (stopped) return;
       const { warmPageData } = await import('./pageReads');
-      const context = { client, scope: { accountScope, academicYear }, registerDate, rosterDay, canCreateStudents, canManageMassar };
+      const context = { client, scope: { accountScope, academicYear }, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily };
       for (const href of pages.split(' ')) {
         if (stopped) return;
         if (href === currentPath.current) continue;
@@ -105,7 +107,7 @@ export function PageWarmup({ navItems }: { navItems: readonly NavItem[] }) {
       stopped = true;
       if (!finished) started.delete(run);
     };
-  }, [ready, client, router, accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar]);
+  }, [ready, client, router, accountScope, academicYear, pages, registerDate, rosterDay, canCreateStudents, canManageMassar, isFamily]);
 
   return null;
 }

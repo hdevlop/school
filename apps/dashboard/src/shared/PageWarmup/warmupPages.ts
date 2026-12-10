@@ -2,7 +2,7 @@ import type { NavItem } from 'najm-kit';
 
 /**
  * The pages a school opens most in a day, most used first: Massar, the
- * registers, the student list, fees and marks. Each has its opening reads in `pageReads.ts`.
+ * registers, the student list, fees, marks and competencies. Each has its opening reads in `pageReads.ts`.
  * The warm-up keeps those the account's own sidebar lists, so a role is
  * warmed only for pages it can open: a teacher gets the register, students
  * and marks, a parent their children and the school's news, an accountant fees.
@@ -14,6 +14,7 @@ export const WARMUP_PRIORITY = [
   '/students',
   '/fees',
   '/grades',
+  '/competencies',
   '/attendance/staff',
   '/assessments',
   '/announcements',

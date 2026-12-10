@@ -12,6 +12,9 @@ describe('page warm-up', () => {
     const teacher = ['read:dashboard', 'read:students', 'read:classes', 'read:sections', 'read:attendance', 'read:grades',
       'read:assessments', 'read:exams', 'read:announcements', 'read:alerts', 'read:discipline', 'read:behavior-rewards', 'read:events'];
     expect(warmed('teacher', teacher)).toEqual(['/attendance/students', '/students', '/grades', '/assessments', '/announcements', '/alerts']);
+    // Competencies comes right after marks.
+    expect(warmed('teacher', [...teacher, 'read:competencies']))
+      .toEqual(['/attendance/students', '/students', '/grades', '/competencies', '/assessments', '/announcements']);
 
     // A parent's sidebar has no register or marks list: those live in the child's profile.
     const parent = ['read:students', 'read:classes', 'read:sections', 'read:attendance', 'read:grades', 'read:assessments',
