@@ -9319,8 +9319,8 @@
     }
   },
   "connection": {
-    "slow": "Votre connexion est lente. Les pages peuvent mettre plus de temps à s'afficher.",
-    "offline": "Pas de connexion Internet. Ce que vous enregistrez maintenant risque de ne pas passer : vérifiez le Wi-Fi ou les données mobiles."
+    "slow": "Connexion lente",
+    "offline": "Pas de connexion Internet"
   },
   "diagnostics": {
     "success": {

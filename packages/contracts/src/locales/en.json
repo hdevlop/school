@@ -9925,8 +9925,8 @@
     }
   },
   "connection": {
-    "slow": "Your connection is slow. Pages may take longer to load.",
-    "offline": "No internet connection. What you save now may not go through: check your Wi-Fi or mobile data."
+    "slow": "Slow connection",
+    "offline": "No internet connection"
   },
   "diagnostics": {
     "success": {

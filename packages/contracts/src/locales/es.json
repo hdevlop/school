@@ -9218,8 +9218,8 @@
     }
   },
   "connection": {
-    "slow": "Su conexión es lenta. Las páginas pueden tardar más en cargar.",
-    "offline": "Sin conexión a Internet. Lo que guarde ahora puede no enviarse: compruebe el Wi-Fi o los datos móviles."
+    "slow": "Conexión lenta",
+    "offline": "Sin conexión a Internet"
   },
   "diagnostics": {
     "success": {
