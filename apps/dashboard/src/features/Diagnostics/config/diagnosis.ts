@@ -1,4 +1,4 @@
-import type { DiagnosticFinding } from '@sms/contracts';
+import type { DiagnosticFinding, DiagnosticRequestEntry } from '@sms/contracts';
 
 /**
  * Where a measurement starts to explain a slow app. The ping crosses the
@@ -17,6 +17,8 @@ export const DIAGNOSIS_THRESHOLDS = {
   dbSlowMs: 300,
   /** A recent phone does the benchmark in well under 100 ms. */
   cpuSlowMs: 350,
+  /** A page's own request that answered after this, while the ping is quick, waited on the server. */
+  slowRequestMs: 8000,
 } as const;
 
 export const median = (values: readonly number[]): number | null => {
@@ -33,7 +35,25 @@ export type DiagnosisInput = {
   serverDbMs: number | null;
   downloadKbps: number | null;
   cpuBenchmarkMs: number;
+  /** The slowest request the app answered before the check, from its log. */
+  slowestRequestMs?: number | null;
 };
+
+/** The check's own requests: they measure, they are not what the user waited for. */
+const MEASURING = /^\/(health|diagnostics)(\/|\?|$)/;
+
+/**
+ * The slowest request in the log that the server answered, outside the check's
+ * own: a quick ping beside a page read that took 20 s points at that read.
+ */
+export function slowestRequest(requests: readonly DiagnosticRequestEntry[]): DiagnosticRequestEntry | null {
+  let slowest: DiagnosticRequestEntry | null = null;
+  for (const entry of requests) {
+    if (entry.ms === null || typeof entry.status !== 'number' || entry.status >= 400 || MEASURING.test(entry.path)) continue;
+    if (!slowest || entry.ms > (slowest.ms ?? 0)) slowest = entry;
+  }
+  return slowest;
+}
 
 /** Every cause that applies, most serious first; "good" when none does. */
 export function diagnose(input: DiagnosisInput): DiagnosticFinding[] {
@@ -43,7 +63,8 @@ export function diagnose(input: DiagnosisInput): DiagnosticFinding[] {
   const findings: DiagnosticFinding[] = [];
   const limits = DIAGNOSIS_THRESHOLDS;
   if (ping > limits.pingSlowMs || (input.downloadKbps !== null && input.downloadKbps < limits.downloadSlowKbps)) findings.push('network_slow');
-  if ((input.serverDbMs ?? 0) > limits.dbSlowMs || (input.readMs !== null && input.readMs - ping > limits.serverExtraMs)) findings.push('server_slow');
+  const pageWaited = !findings.includes('network_slow') && (input.slowestRequestMs ?? 0) > limits.slowRequestMs;
+  if ((input.serverDbMs ?? 0) > limits.dbSlowMs || (input.readMs !== null && input.readMs - ping > limits.serverExtraMs) || pageWaited) findings.push('server_slow');
   if (input.cpuBenchmarkMs > limits.cpuSlowMs) findings.push('device_slow');
   return findings.length ? findings : ['good'];
 }

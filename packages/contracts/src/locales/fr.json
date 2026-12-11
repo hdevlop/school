@@ -9382,6 +9382,7 @@
       "serverDb": "Base de données",
       "download": "Débit descendant",
       "device": "Vitesse de l'appareil",
+      "slowest": "Requête récente la plus lente",
       "failed": "Échec",
       "ms": "{{value}} ms",
       "mbps": "{{value}} Mbit/s",

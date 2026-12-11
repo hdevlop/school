@@ -9281,6 +9281,7 @@
       "serverDb": "Base de datos",
       "download": "Velocidad de descarga",
       "device": "Velocidad del dispositivo",
+      "slowest": "Solicitud reciente más lenta",
       "failed": "Error",
       "ms": "{{value}} ms",
       "mbps": "{{value}} Mbit/s",

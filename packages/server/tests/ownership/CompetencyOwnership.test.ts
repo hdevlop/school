@@ -89,13 +89,14 @@ const movedPupilCondition = (role: string) =>
 describe('a pupil who changes section', () => {
   it('brings their levels to the teacher of the same class and subject in a section they sat in', () => {
     const { sql, params } = movedPupilCondition('teacher');
-    expect(sql).toContain('taught.class_id = given_assignment.class_id');
-    expect(sql).toContain('taught.subject_id = given_assignment.subject_id');
+    expect(sql).toContain('given_assignment.class_id = taught.class_id');
+    expect(sql).toContain('given_assignment.subject_id = taught.subject_id');
     expect(sql).toContain('moved_placement.section_id = taught.section_id');
     // Named in full, so a read from the one table cannot bind them to the subquery's own columns.
-    expect(sql).toContain('moved_enrollment.student_id = "competency_evaluations"."student_id"');
-    expect(sql).toContain('moved_enrollment.academic_year_id = "competency_evaluations"."academic_year_id"');
-    expect(sql).toContain('given_competency.id = "competency_evaluations"."competency_id"');
+    expect(sql).toContain('("competency_evaluations"."competency_id", "competency_evaluations"."student_id", "competency_evaluations"."academic_year_id") in (');
+    expect(sql).toContain('select given_competency.id, moved_enrollment.student_id, moved_enrollment.academic_year_id');
+    // One set built once: a per-row exists ran over every level of the school (24 s at JHL).
+    expect(sql).not.toContain('exists');
     expect(params).toContain('user-1');
   });
 

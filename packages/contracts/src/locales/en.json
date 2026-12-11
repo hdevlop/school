@@ -9988,6 +9988,7 @@
       "serverDb": "Database",
       "download": "Download speed",
       "device": "Device speed",
+      "slowest": "Slowest recent request",
       "failed": "Failed",
       "ms": "{{value}} ms",
       "mbps": "{{value}} Mbit/s",

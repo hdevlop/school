@@ -79,19 +79,22 @@ export const CompetencyEvaluationOwner = own(competencyEvaluations)
  * one table writes its columns bare.
  */
 export const CompetencyEvaluationOfMovedPupil = own(competencyEvaluations)
-  .for('teacher', when((userId: string) => sql`exists (select 1 from competencies given_competency
-    join competency_domains given_domain on given_domain.id = given_competency.domain_id
-    join teacher_assignments given_assignment on given_assignment.id = given_domain.teacher_assignment_id
-    join teacher_assignments taught on taught.class_id = given_assignment.class_id
-      and taught.subject_id = given_assignment.subject_id
-    join teachers taught_teacher on taught_teacher.id = taught.teacher_id
-    join staff taught_staff on taught_staff.id = taught_teacher.staff_id
-    join student_enrollments moved_enrollment on moved_enrollment.student_id = "competency_evaluations"."student_id"
-      and moved_enrollment.academic_year_id = "competency_evaluations"."academic_year_id"
-    join student_enrollment_placements moved_placement on moved_placement.enrollment_id = moved_enrollment.id
-      and moved_placement.section_id = taught.section_id
-    where given_competency.id = "competency_evaluations"."competency_id"
-      and taught_staff.user_id = ${userId})`));
+  // One uncorrelated set of (competency, pupil, year) that Postgres builds once.
+  // najm ORs a rule in as `id in (select id from competency_evaluations where ...)`;
+  // written as a per-row exists, that ran a seven-table check on every level of
+  // the school on each read: 24 s at JHL.
+  .for('teacher', when((userId: string) => sql`("competency_evaluations"."competency_id", "competency_evaluations"."student_id", "competency_evaluations"."academic_year_id") in (
+    select given_competency.id, moved_enrollment.student_id, moved_enrollment.academic_year_id
+    from staff taught_staff
+    join teachers taught_teacher on taught_teacher.staff_id = taught_staff.id
+    join teacher_assignments taught on taught.teacher_id = taught_teacher.id
+    join teacher_assignments given_assignment on given_assignment.class_id = taught.class_id
+      and given_assignment.subject_id = taught.subject_id
+    join competency_domains given_domain on given_domain.teacher_assignment_id = given_assignment.id
+    join competencies given_competency on given_competency.domain_id = given_domain.id
+    join student_enrollment_placements moved_placement on moved_placement.section_id = taught.section_id
+    join student_enrollments moved_enrollment on moved_enrollment.id = moved_placement.enrollment_id
+    where taught_staff.user_id = ${userId})`));
 
 /** The section a remark's assignment teaches. Named in full: a read from one table writes its columns bare. */
 const remarkSection = sql`(select assignment.section_id from teacher_assignments assignment

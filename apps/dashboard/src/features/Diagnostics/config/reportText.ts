@@ -1,5 +1,5 @@
 import type { DiagnosticReport } from '@sms/contracts';
-import { median } from './diagnosis';
+import { median, slowestRequest } from './diagnosis';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 
@@ -27,7 +27,14 @@ export function reportMetrics(t: T, report: DiagnosticReport) {
     { key: 'serverDb', label: t('diagnostics.metrics.serverDb'), value: formatMs(t, report.tests.serverDbMs) },
     { key: 'download', label: t('diagnostics.metrics.download'), value: formatSpeed(t, report.tests.downloadKbps) },
     { key: 'device', label: t('diagnostics.metrics.device'), value: formatMs(t, report.device.cpuBenchmarkMs) },
+    ...slowestMetric(t, report),
   ];
+}
+
+/** The slowest page request before the check, with its address: it names what the user waited for. */
+function slowestMetric(t: T, report: DiagnosticReport) {
+  const slowest = slowestRequest(report.requests);
+  return slowest ? [{ key: 'slowest', label: t('diagnostics.metrics.slowest'), value: `${formatMs(t, slowest.ms)} · ${slowest.path}` }] : [];
 }
 
 /**

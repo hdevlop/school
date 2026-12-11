@@ -1,11 +1,32 @@
 import { describe, expect, it } from 'bun:test';
-import { diagnose, DIAGNOSIS_THRESHOLDS, type DiagnosisInput } from '@/features/Diagnostics/config/diagnosis';
+import { diagnose, DIAGNOSIS_THRESHOLDS, slowestRequest, type DiagnosisInput } from '@/features/Diagnostics/config/diagnosis';
 import { formatSpeed } from '@/features/Diagnostics/config/reportText';
 import { requestPathForLog } from '@/lib/connectionQuality';
 
 const healthy: DiagnosisInput = { online: true, pingMs: [40, 45, 50, 42, 48], readMs: 120, serverDbMs: 1.5, downloadKbps: 20_000, cpuBenchmarkMs: 60 };
 
 describe('diagnosis', () => {
+  // JHL, 2026-12-11: pings at 113 ms, but two competency reads had taken 24 s.
+  it('blames the server for a page request that waited long while the ping is quick', () => {
+    expect(diagnose({ ...healthy, slowestRequestMs: 23_802 })).toEqual(['server_slow']);
+    expect(diagnose({ ...healthy, slowestRequestMs: DIAGNOSIS_THRESHOLDS.slowRequestMs })).toEqual(['good']);
+    // On a slow network the long request is the network's.
+    expect(diagnose({ ...healthy, downloadKbps: 200, slowestRequestMs: 23_802 })).toEqual(['network_slow']);
+  });
+
+  it('picks the slowest answered page request, never a measuring one or a failure', () => {
+    const entry = (path: string, ms: number | null, status: number | 'failed' | 'stalled' = 200) => ({ at: 1, method: 'GET', path, ms, status });
+    expect(slowestRequest([
+      entry('/students', 1300),
+      entry('/competencies/evaluations?teacherAssignmentId=', 23_802),
+      entry('/health/ping', 40_000),
+      entry('/diagnostics/server', 40_000),
+      entry('/grades', 50_000, 500),
+      entry('/fees', null, 'stalled'),
+    ])?.path).toBe('/competencies/evaluations?teacherAssignmentId=');
+    expect(slowestRequest([])).toBeNull();
+  });
+
   it('finds nothing on a healthy device', () => {
     expect(diagnose(healthy)).toEqual(['good']);
   });

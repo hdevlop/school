@@ -3,7 +3,7 @@ import { getConnectionQuality, recentRequests, withoutSampling } from '@/lib/con
 import { recentErrors } from '@/lib/errorLog';
 import { warmedPages } from '@/shared/PageWarmup/warmedPages';
 import { downloadTestApi, getDiagnosticServerCheckApi, ordinaryReadApi, pingServerApi } from '@/services/diagnosticsApi';
-import { diagnose } from '../config/diagnosis';
+import { diagnose, slowestRequest } from '../config/diagnosis';
 
 export type DiagnosticStep = 'network' | 'server' | 'download' | 'device';
 
@@ -136,11 +136,13 @@ export async function runDiagnostics({ onStep, viewingYear, language }: {
     const connection = networkInformation();
     const memory = (navigator as { deviceMemory?: number }).deviceMemory;
     const online = navigator.onLine !== false;
+    const requests = recentRequests().map((entry) => ({ ...entry }));
+    const slowestRequestMs = slowestRequest(requests)?.ms ?? null;
 
     return {
       version: 1,
       createdAt: new Date().toISOString(),
-      findings: diagnose({ online, pingMs, readMs, serverDbMs, downloadKbps, cpuBenchmarkMs }),
+      findings: diagnose({ online, pingMs, readMs, serverDbMs, downloadKbps, cpuBenchmarkMs, slowestRequestMs }),
       context: {
         page: window.location.pathname.slice(0, DIAGNOSTIC_LIMITS.text),
         viewingYear,
@@ -169,7 +171,7 @@ export async function runDiagnostics({ onStep, viewingYear, language }: {
       },
       tests: { pingMs, readMs, serverDbMs, downloadKbps, downloadBytes },
       pageLoad: pageLoad(),
-      requests: recentRequests().map((entry) => ({ ...entry })),
+      requests,
       errors: [...recentErrors()],
       app: {
         version: process.env.NEXT_PUBLIC_APP_VERSION?.slice(0, 100) || null,
