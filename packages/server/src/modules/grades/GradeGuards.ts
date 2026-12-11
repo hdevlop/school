@@ -28,6 +28,37 @@ const sourceAssignment = sql`coalesce(
   (select source.teacher_assignment_id from exams source where source.id = ${grades.examId}))`;
 
 /**
+ * Every grade the dated check below could grant, as sets built once: the
+ * reader's own assessments and exams, and the pupils ever placed in (or, with
+ * no enrollment, projected into) a section they teach. najm reads a rule as
+ * `id in (select id from grades where ...)` over the whole table; alone, the
+ * dated exists ran on every grade of the school (2.7 s on 34k grades).
+ */
+const mayBeTaughtByReader = (userId: string) => sql`(
+  ${grades.assessmentId} in (select source.id from assessments source
+    join teacher_assignments assignment on assignment.id = source.teacher_assignment_id
+    join teachers teacher on teacher.id = assignment.teacher_id
+    join staff member on member.id = teacher.staff_id
+    where member.user_id = ${userId})
+  or ${grades.examId} in (select source.id from exams source
+    join teacher_assignments assignment on assignment.id = source.teacher_assignment_id
+    join teachers teacher on teacher.id = assignment.teacher_id
+    join staff member on member.id = teacher.staff_id
+    where member.user_id = ${userId})
+  or ${grades.studentId} in (select enrollment.student_id from student_enrollments enrollment
+    join student_enrollment_placements placement on placement.enrollment_id = enrollment.id
+    join teacher_assignments assignment on assignment.section_id = placement.section_id
+    join teachers teacher on teacher.id = assignment.teacher_id
+    join staff member on member.id = teacher.staff_id
+    where member.user_id = ${userId})
+  or ${grades.studentId} in (select student.id from students student
+    join teacher_assignments assignment on assignment.section_id = student.section_id
+    join teachers teacher on teacher.id = assignment.teacher_id
+    join staff member on member.id = teacher.staff_id
+    where member.user_id = ${userId})
+)`;
+
+/**
  * A teacher reads the grades of their own assessments and exams, and every
  * grade of a student who sat in a section they teach on the grade's source
  * date. The current students.section_id would drop a transferred student's
@@ -35,7 +66,7 @@ const sourceAssignment = sql`coalesce(
  * theirs. A student with no dated enrollment at all has only that projection,
  * as grade creation accepts.
  */
-const taughtByReader = (userId: string) => sql`exists (
+const taughtByReader = (userId: string) => sql`${mayBeTaughtByReader(userId)} and exists (
   select 1 from teacher_assignments assignment
   join teachers teacher on teacher.id = assignment.teacher_id
   join staff member on member.id = teacher.staff_id
