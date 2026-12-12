@@ -13,7 +13,8 @@ type Named = { title?: string | null; subject?: { name?: string | null } | null 
 type NamedRef = { id?: string; name?: string | null } | null;
 /** An exam as the list reads it. */
 export type ExamRow = Named & { id: string; date: string; planningEntryId?: string | null; class?: NamedRef; section?: NamedRef; teacher?: NamedRef; sectionIds?: string[] | null;
-  startTime?: string | null; endTime?: string | null; duration?: number | null; paperStatus?: ExamPaperStatus };
+  startTime?: string | null; endTime?: string | null; duration?: number | null; paperStatus?: ExamPaperStatus;
+  type?: string | null; status?: string | null };
 
 /** The exam's own name (a Planning sub-subject, a manual title), else its subject's. */
 export const examTitle = (exam: Named) => exam.title?.trim() || exam.subject?.name || '';
@@ -42,9 +43,11 @@ export function groupPlannedExams<T extends { id: string; date: string; planning
   return rows;
 }
 
-const sectionNames = (row: { section?: { name?: string | null } | null; members?: Array<{ section?: { name?: string | null } | null }> }) =>
+/** The sections a row covers (a Planning row's members), sorted: A, B, C. */
+export const examSectionNames = (row: { section?: { name?: string | null } | null; members?: Array<{ section?: { name?: string | null } | null }> }) =>
   [...new Set((row.members ?? [row]).map(member => member.section?.name).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b));
-const teacherNames = (row: { teacher?: { name?: string | null } | null; members?: Array<{ teacher?: { name?: string | null } | null }> }) =>
+/** The teachers of the sections a row covers. */
+export const examTeacherNames = (row: { teacher?: { name?: string | null } | null; members?: Array<{ teacher?: { name?: string | null } | null }> }) =>
   [...new Set((row.members ?? [row]).map(member => member.teacher?.name).filter(Boolean) as string[])];
 
 /** Both, for search and export: "Lecture · Français". */
@@ -78,8 +81,8 @@ export const useExamsTableColumns = (paper?: { canRead: boolean; canWrite: boole
         <div className="min-w-0 text-start">
           <div className="truncate text-sm font-medium"><bdi dir="auto">{examTitle(row.original)}</bdi></div>
           {/* The subject, then a teacher only when one is assigned: an empty slot is not an error. */}
-          {(examSubjectLine(row.original) || teacherNames(row.original).length > 0) && <div className="truncate text-xs text-muted-foreground">
-            {[examSubjectLine(row.original), ...teacherNames(row.original)].filter(Boolean).map((part, index) => <span key={index}>{index > 0 && ' · '}<bdi dir="auto">{part}</bdi></span>)}
+          {(examSubjectLine(row.original) || examTeacherNames(row.original).length > 0) && <div className="truncate text-xs text-muted-foreground">
+            {[examSubjectLine(row.original), ...examTeacherNames(row.original)].filter(Boolean).map((part, index) => <span key={index}>{index > 0 && ' · '}<bdi dir="auto">{part}</bdi></span>)}
           </div>}
         </div>
       ),
@@ -93,7 +96,7 @@ export const useExamsTableColumns = (paper?: { canRead: boolean; canWrite: boole
         const className = row.original.class?.name;
         if (!className) return <span className="text-muted-foreground">—</span>;
         // "CE1 A, B": every section the row covers.
-        const sections = row.original.members ? sectionNames(row.original) : [];
+        const sections = row.original.members ? examSectionNames(row.original) : [];
         const sectionName = row.original.section?.name;
         const additionalSections = Math.max((row.original.sectionIds?.length || 0) - (sectionName ? 1 : 0), 0);
         const sectionLabel = sections.length ? sections.join(', ') : sectionName ? `${sectionName}${additionalSections ? ` +${additionalSections}` : ''}` : '';

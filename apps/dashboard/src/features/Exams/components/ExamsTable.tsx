@@ -3,23 +3,29 @@
 import { PermissionButton } from '@/components/PermissionButton';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
-import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, toast } from 'najm-kit';
+import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, toast, useMediaQuery, type NTableProps } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BookOpenCheck, CopyPlus, Plus } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import ExamForm from './ExamForm';
 import ExamCard from './ExamCard';
+import { ExamCardPaperContext, ExamMobileCard, ExamMobileCardSkeleton } from './ExamMobileCard';
+import { ExamMobileControls, ExamSearchButton, type ExamPhoneFilter } from './ExamMobileControls';
+import styles from './ExamsMobile.module.css';
+import { HeaderActionsMenu } from '@/components/HeaderActionsMenu';
+import { normalizeSearch } from '@/components/HeaderSearchButton';
 import { ExamCardSkeleton } from '@/shared/CardSkeletons';
 import { useExams } from '../hooks/useExams';
 import { useTranslation } from 'najm-i18n/react';
 import { useSchoolToday } from '@/hooks/useSchoolFormat';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
-import { examTitle, groupPlannedExams, useExamsTableColumns, type ExamRow } from '../hooks/useExamsTableColumns';
+import { examName, examTeacherNames, examTitle, groupPlannedExams, useExamsTableColumns, type ExamRow } from '../hooks/useExamsTableColumns';
 import { compareClassNames } from '@sms/contracts';
 import { useExamsTableFilters } from '../hooks/useExamsTableFilters';
+import { useExamCycleTeacherFilters } from '../hooks/useExamCycleTeacherFilters';
 import { useClassSectionTableScope } from '@/features/Classes/hooks/useClassSectionTableScope';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { hasFailedToLoad, isCountUnknown, isAuthorizationError } from '@/services/apiError';
@@ -42,11 +48,17 @@ function ExamsTable() {
   const planExamButton = plansInPlanning ? (
     <NButton size="sm" asChild autoLoading={false}><Link href="/exam-planning"><BookOpenCheck className="size-4" aria-hidden />{t('examPlanning.myLessons')}</Link></NButton>
   ) : null;
-  // The exam builder opens from each exam's paper column.
-  const columns = useExamsTableColumns({ canRead: !isFamily && viewer.can('read:exam-papers'), canWrite: viewer.can('update:exam-papers') });
+  // The exam builder opens from each exam's paper column, or a phone card's paper chip.
+  const paperAccess = useMemo(() => ({ canRead: !isFamily && viewer.can('read:exam-papers'), canWrite: viewer.can('update:exam-papers') }), [isFamily, viewer]);
+  const columns = useExamsTableColumns(paperAccess);
+  // A phone lists compact cards under one filter button, as Homework does; the search is in the top bar.
+  const isPhone = useMediaQuery('(max-width: 767px)');
+  const [desktopMode, setDesktopMode] = useState<NonNullable<NTableProps['mode']>>('table');
+  const [search, setSearch] = useState('');
+  const [phoneType, setPhoneType] = useState('');
+  const [phoneStatus, setPhoneStatus] = useState('');
   const scope = useClassSectionTableScope();
   const typeFilters = useExamsTableFilters();
-  const rawFilters = useMemo(() => [...scope.filters, ...typeFilters], [scope.filters, typeFilters]);
 
   const {
     exams,
@@ -63,14 +75,26 @@ function ExamsTable() {
   // a day, by time, class (CP, CE1…), then name. One Planning exam is one row,
   // whatever its number of sections.
   const today = useSchoolToday();
-  const filteredExams = useMemo(() => groupPlannedExams(((exams || []) as ExamRow[]).filter(scope.matches)).sort((a, b) => {
+  const examRows = useMemo(() => groupPlannedExams((exams || []) as ExamRow[]), [exams]);
+  // Cycle and teacher, offered from the exams listed, beside the class and section.
+  const people = useExamCycleTeacherFilters(examRows);
+  const { matches: inScope } = scope, { matches: inPeople } = people;
+  const rawFilters = useMemo(() => [...people.cycleFilters, ...scope.filters, ...people.teacherFilters, ...typeFilters],
+    [people.cycleFilters, people.teacherFilters, scope.filters, typeFilters]);
+  // On a phone the type, status and search are filtered here: the table's own filters are not shown.
+  const query = isPhone ? normalizeSearch(search.trim()) : '';
+  const type = isPhone ? phoneType : '', status = isPhone ? phoneStatus : '';
+  const filteredExams = useMemo(() => examRows.filter((row) => inScope(row) && inPeople(row)
+    && (!type || row.type === type) && (!status || row.status === status)
+    && (!query || [examName(row), row.class?.name, ...examTeacherNames(row)].some((value) => value && normalizeSearch(value).includes(query))),
+  ).sort((a, b) => {
     const aPast = a.date < today, bPast = b.date < today;
     if (aPast !== bPast) return aPast ? 1 : -1;
     if (a.date !== b.date) return aPast ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
     // Within a day: by start time (untimed last), then class, then name.
     const time = (row: ExamRow) => row.startTime?.slice(0, 5) ?? '99:99';
     return time(a).localeCompare(time(b)) || compareClassNames(a.class?.name ?? '', b.class?.name ?? '') || examTitle(a).localeCompare(examTitle(b));
-  }), [exams, scope.matches, today]);
+  }), [examRows, inScope, inPeople, today, type, status, query]);
 
   const handleAddClick = () => {
     // Where its paper can be written, a new exam is made in the exam builder: its first tab is this form.
@@ -163,28 +187,57 @@ function ExamsTable() {
     });
   };
 
-  const total = groupPlannedExams((exams || []) as ExamRow[]).length;
+  const total = examRows.length;
+  const hasSelection = scope.hasSelection || people.hasSelection || Boolean(type || status || query);
+  const countUnknown = isCountUnknown(error, exams, isExamsLoading);
+  const typeFilter = typeFilters.find((filter) => filter.name === 'type');
+  const statusFilter = typeFilters.find((filter) => filter.name === 'status');
+  const phoneFilters: ExamPhoneFilter[] = [
+    ...(rawFilters.filter((filter) => 'onChange' in filter) as ExamPhoneFilter[]),
+    { name: 'type', placeholder: typeFilter?.placeholder ?? '', options: typeFilter?.options, value: phoneType, onChange: setPhoneType },
+    { name: 'status', placeholder: statusFilter?.placeholder ?? '', options: statusFilter?.options, value: phoneStatus, onChange: setPhoneStatus },
+  ];
+  const createLabel = t('exams.dialogs.createButton');
+  const phoneAction = isFamily ? undefined : plansInPlanning ? (
+    <NButton size="icon" asChild autoLoading={false} className="size-10 shrink-0 p-0">
+      <Link href="/exam-planning" aria-label={t('examPlanning.myLessons')} title={t('examPlanning.myLessons')}><BookOpenCheck className="size-5" aria-hidden /></Link>
+    </NButton>
+  ) : (
+    <PermissionButton permission="create:exams" onClick={handleAddClick} aria-label={createLabel} title={createLabel} className="size-10 shrink-0 p-0">
+      <Plus className="size-5" aria-hidden />
+    </PermissionButton>
+  );
 
   return (
     <div className='flex flex-col gap-2 w-full h-full min-h-0'>
       <NPageHeader
         icon={FEATURE_ICONS.exams}
         title={t('navigation.exams')}
-        subtitle={isCountUnknown(error, exams, isExamsLoading) ? undefined : t('exams.subtitle.count', { count: total })}
+        subtitle={countUnknown ? undefined : t('exams.subtitle.count', { count: total })}
+        compactActions={isPhone ? (
+          <div className="flex shrink-0 items-center">
+            <ExamSearchButton search={search} onSearch={setSearch} />
+            <HeaderActionsMenu contentClassName="md:hidden" hasOwnActions={false}><PageHeaderGlobalActions /></HeaderActionsMenu>
+          </div>
+        ) : undefined}
       >
         <NPageHeaderActions>
           <PageHeaderGlobalActions />
         </NPageHeaderActions>
       </NPageHeader>
 
+      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : filteredExams.length} action={phoneAction} />}
+
+      <ExamCardPaperContext.Provider value={paperAccess}>
       <NTable
         exportTitle={t('navigation.exams')}
         permissionResource="exams"
         responsiveSkeleton
-        className='min-h-0 flex-1'
+        className={`min-h-0 flex-1 ${styles.table}`}
         data={filteredExams}
         columns={columns}
-        filters={rawFilters}
+        filters={isPhone ? undefined : rawFilters}
+        showCheckbox={isPhone ? false : undefined}
         onCreate={isFamily ? undefined : handleAddClick}
         onView={handleView}
         onEdit={isFamily ? undefined : handleEdit}
@@ -197,17 +250,18 @@ function ExamsTable() {
             ? <NForbiddenState surface="panel" />
             : <NErrorState surface="panel" />
         )}
-        renderCard={ExamCard}
-        renderCardSkeleton={ExamCardSkeleton}
+        renderCard={isPhone ? ExamMobileCard : ExamCard}
+        renderCardSkeleton={isPhone ? ExamMobileCardSkeleton : ExamCardSkeleton}
+        isFilteredEmpty={hasSelection && total > 0 && filteredExams.length === 0}
         addButtonText={t('exams.dialogs.createButton')}
         renderToolbar={planExamButton ? () => planExamButton : undefined}
         renderEmpty={() => (
           <NEmptyState
             surface="panel"
             icon={FEATURE_ICONS.exams}
-            title={scope.hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.exams.title')}
-            description={scope.hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.exams.description')}
-            action={scope.hasSelection || isFamily ? undefined : planExamButton ?? (
+            title={hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.exams.title')}
+            description={hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.exams.description')}
+            action={hasSelection || isFamily ? undefined : planExamButton ?? (
               <PermissionButton permission="create:exams" size="sm" onClick={handleAddClick}>
                 <Plus className="h-4 w-4" />
                 {t('exams.dialogs.createButton')}
@@ -223,9 +277,11 @@ function ExamsTable() {
             description={t('emptyStates.filtered.description')}
           />
         )}
-        defaultMode='table'
+        mode={isPhone ? 'cards' : desktopMode}
+        onModeChange={setDesktopMode}
         dynamicHeight={true}
       />
+      </ExamCardPaperContext.Provider>
     </div>
   );
 }
