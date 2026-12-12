@@ -10,7 +10,7 @@ export * from './enums';
 export * from './landing';
 export * from './classNames';
 export * from './feeTypeNames';
-export type { FeeSummary, FeePaymentDateFilters } from './feeSummary';
+export type { FeeSummary, FeePaymentDateFilters, FeePaymentReport } from './feeSummary';
 export { REGISTRATION_WAIVER_PAID_MONTHS } from './registrationWaiver';
 export { OVERDUE_GRACE_DAYS, overdueCutoff, isPastOverdueGrace } from './overdue';
 export * from './payroll';

@@ -10,7 +10,7 @@ import { TUITION_MONTHS_PER_INSTALLMENT } from './registrationWaiver';
 import { Year } from '../../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../../academicYears/AcademicYearValidator';
 import type { ListFeesQueryDto } from './FeeDto';
-import type { FeeSummary, FeePaymentDateFilters } from '@sms/contracts';
+import type { FeeSummary, FeePaymentDateFilters, FeePaymentReport } from '@sms/contracts';
 import {
   getAvgPaymentAmount,
   getCompletedPaymentCount,
@@ -169,6 +169,46 @@ export class FeeRepository {
         overdue: overdue.overdue,
       }).from(collected).crossJoin(overdue);
     return summary;
+  }
+
+  /** The payment report (see `FeePaymentReport`): the period's allocations to the year's fees, four ways. */
+  async getPaymentReport(filters: FeePaymentDateFilters = {}): Promise<FeePaymentReport> {
+    const today = formatDateOnly(getBusinessDate());
+    // The same money as getSummary's `collected`.
+    const collected = sql`(${payments.status} = 'completed' and coalesce(${payments.settledDate}, ${payments.paymentDate}) <= ${today})`;
+    const inPeriod = and(
+      this.inSelectedYear(),
+      filters.dateFrom ? gte(payments.paymentDate, filters.dateFrom) : undefined,
+      filters.dateTo ? lte(payments.paymentDate, filters.dateTo) : undefined,
+    );
+    const amount = sql<string>`sum(${paymentAllocations.amount}::numeric)::text`;
+    const paymentCount = sql<number>`count(distinct ${payments.id})::int`;
+    const allocations = <T extends Record<string, unknown>>(columns: T) => this.db.select(columns as any).from(paymentAllocations)
+      .innerJoin(fees, eq(paymentAllocations.feeId, fees.id))
+      .innerJoin(payments, eq(paymentAllocations.paymentId, payments.id));
+    // A completed payment that settles later is still awaited.
+    const awaitedStatus = sql<string>`case when ${payments.status} = 'completed' then 'pending' else ${payments.status}::text end`;
+
+    const [byMethod, byDay, byFeeType, notCollected] = await Promise.all([
+      allocations({ method: payments.paymentMethod, payments: paymentCount, amount })
+        .where(and(inPeriod, collected))
+        .groupBy(payments.paymentMethod)
+        .orderBy(sql`sum(${paymentAllocations.amount}::numeric) desc`),
+      allocations({ date: payments.paymentDate, method: payments.paymentMethod, amount })
+        .where(and(inPeriod, collected))
+        .groupBy(payments.paymentDate, payments.paymentMethod)
+        .orderBy(payments.paymentDate, payments.paymentMethod),
+      allocations({ name: feeTypes.name, labels: feeTypes.labels, amount })
+        .innerJoin(feeTypes, eq(fees.feeTypeId, feeTypes.id))
+        .where(and(inPeriod, collected))
+        .groupBy(feeTypes.id, feeTypes.name, feeTypes.labels)
+        .orderBy(sql`sum(${paymentAllocations.amount}::numeric) desc`, feeTypes.name),
+      allocations({ status: awaitedStatus, payments: paymentCount, amount })
+        .where(and(inPeriod, sql`not ${collected}`))
+        .groupBy(awaitedStatus)
+        .orderBy(awaitedStatus),
+    ]);
+    return { byMethod, byDay, byFeeType, notCollected } as FeePaymentReport;
   }
 
   // Every year's fees, one row per student with the student's current class.
