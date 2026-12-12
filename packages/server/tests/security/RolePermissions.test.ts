@@ -203,6 +203,13 @@ describe('seeded permissions', () => {
     }
   });
 
+  // The secretary records the papers an absent teacher or staff member sends (0165):
+  // they see staff attendance and justify a mark, but do not mark or change times.
+  it('let the secretary justify a staff absence without marking', () => {
+    for (const kept of ['read:staff-attendance', 'note:staff-attendance']) expect(grants.secretary, kept).toContain(kept);
+    expect(grants.secretary).not.toContain('update:staff-attendance');
+  });
+
   // The secretary keeps the school's planning: the timetable and the gate-duty
   // rosters (gardes), which share the class-routines permissions.
   it('let the secretary build and change the planning', () => {

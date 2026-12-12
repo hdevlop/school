@@ -355,6 +355,8 @@
       "read:sections",
       "read:subjects",
       "read:attendance",
+      "read:staff-attendance",
+      "note:staff-attendance",
       "read:discipline",
       "read:behavior-rewards",
       "read:exams",
