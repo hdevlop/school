@@ -3404,7 +3404,8 @@
       "presentation": "Presentación",
       "project": "Proyecto",
       "quiz": "Cuestionario",
-      "test": "Examen"
+      "test": "Examen",
+      "mock": "Prueba de repaso"
     },
     "success": {
       "allDeleted": "Todos los registros de Evaluación fueron eliminados correctamente",
@@ -3733,7 +3734,9 @@
       "filterByStatus": "Filtrar por estado",
       "filterByType": "Filtrar por tipo",
       "searchByTitle": "Buscar por título...",
-      "searchByExam": "Buscar por examen o asignatura…"
+      "searchByExam": "Buscar por examen o asignatura…",
+      "filterByCycle": "Filtrar por ciclo",
+      "filterByTeacher": "Filtrar por profesor"
     },
     "form": {
       "noSections": "No se encontraron secciones",
@@ -3848,7 +3851,19 @@
     "copyTitle": "{{title}} (copia)",
     "duplicated": "Examen duplicado: cambie su nombre o su clase en Datos",
     "duplicateFailed": "No se pudo duplicar el examen",
-    "lockedByPlanning": "Fijado en la Planificación: cámbielo allí."
+    "lockedByPlanning": "Fijado en la Planificación: cámbielo allí.",
+    "mobile": {
+      "search": "Buscar exámenes",
+      "searchPlaceholder": "Examen, asignatura, clase o docente…",
+      "resultsOne": "{{count}} resultado",
+      "results": "{{count}} resultados",
+      "allCycles": "Todos los ciclos",
+      "allClasses": "Todas las clases",
+      "allSections": "Todas las secciones",
+      "allTeachers": "Todos los docentes",
+      "allTypes": "Todos los tipos",
+      "allStatuses": "Todos los estados"
+    }
   },
   "expenses": {
     "subtitle": {
@@ -5600,7 +5615,8 @@
         "aboveClass": "{{diff}} por encima de la media de la clase ({{average}})",
         "belowClass": "{{diff}} por debajo de la media de la clase ({{average}})",
         "levelWithClass": "Igual a la media de la clase ({{average}})",
-        "vsClass": "{{diff}} respecto a la clase"
+        "vsClass": "{{diff}} respecto a la clase",
+        "notCounted": "No cuenta"
       },
       "feeDetails": {
         "fee": "Cuota",
@@ -8847,7 +8863,7 @@
       "showPoints": "Imprimir los puntos y la nota",
       "coefficient": "Coeficiente",
       "coefficientPlaceholder": "p. ej. 2 (vacío: no se imprime)",
-      "sessionPlaceholder": "p. ej. Prueba 1"
+      "paperLine": "Encabezado de la hoja"
     },
     "kinds": {
       "provincial": "Examen normalizado provincial",
@@ -9097,7 +9113,8 @@
       "zoomOut": "Reducir",
       "print": "Imprimir",
       "empty": "Añade preguntas a la izquierda: aparecen aquí.",
-      "pages": "Páginas: {{count}}"
+      "pages": "Páginas: {{count}}",
+      "fit": "Ajustar al ancho"
     },
     "publish": {
       "issuesTitle": "Por revisar antes de publicar: {{count}}",

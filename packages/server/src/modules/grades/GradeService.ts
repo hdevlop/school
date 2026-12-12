@@ -9,6 +9,7 @@ import { targetSectionIds } from '../academicSources/academicSourceContext';
 import { ExamRepository } from '../exams/ExamRepository';
 import { StudentEnrollmentRepository } from '../studentEnrollments/StudentEnrollmentRepository';
 import { MassarGradeLink } from '../massar/MassarGradeLink';
+import { isCountedAssessmentType } from '@sms/contracts';
 
 function createProgressLogger(label: string, total: number, stepPercent = 10) {
   const stepCount = Math.max(1, Math.ceil(total * stepPercent / 100));
@@ -128,12 +129,15 @@ export class GradeService {
     const subjectsById = new Map<string, any>();
     let totalMarksObtained = 0;
     let totalPossibleMarks = 0;
+    let countedGrades = 0;
 
     for (const grade of grades as any[]) {
       const subjectId = grade.subject?.id || 'unassigned';
       const marksObtained = this.toNumber(grade.marksObtained);
       const source = grade.assessment?.id ? grade.assessment : grade.exam?.id ? grade.exam : null;
       const sourceTotalMarks = this.toNumber(source?.totalMarks);
+      // A mock test's mark is listed, never counted in an average.
+      const counted = isCountedAssessmentType(grade.assessment?.id ? grade.assessment.type : null);
       const percentage = sourceTotalMarks > 0
         ? this.round((marksObtained / sourceTotalMarks) * 100)
         : 0;
@@ -142,6 +146,7 @@ export class GradeService {
         subjectsById.set(subjectId, {
           subject: grade.subject || null,
           grades: [],
+          countedGrades: 0,
           totalMarksObtained: 0,
           totalPossibleMarks: 0,
           averagePercentage: 0,
@@ -159,7 +164,11 @@ export class GradeService {
         percentage,
         status: grade.status,
         feedback: grade.feedback,
+        counted,
       });
+      if (!counted) continue;
+      countedGrades += 1;
+      subjectReport.countedGrades += 1;
       subjectReport.totalMarksObtained += marksObtained;
       subjectReport.totalPossibleMarks += sourceTotalMarks;
       totalMarksObtained += marksObtained;
@@ -190,6 +199,7 @@ export class GradeService {
       rank: ranks?.overall ?? null,
       subjects: subjects.map(subject => ({ ...subject, rank: ranks?.bySubject.get(subject.subject?.id) ?? null })),
       totalGrades: grades.length,
+      countedGrades,
       totalMarksObtained: this.round(totalMarksObtained),
       totalPossibleMarks: this.round(totalPossibleMarks),
       averagePercentage,

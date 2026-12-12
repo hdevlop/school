@@ -92,17 +92,20 @@ export function EditorPanel(props: Props) {
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label={t('examPaper.editor')}>
-      <div className="flex shrink-0 items-end gap-1 border-b px-2" role="tablist" aria-label={t('examPaper.editor')}>
-        {TABS.map((key) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => onTab(key)}
-            className={cn(
-              '-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
-              tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}>
-            {t(`examPaper.tabs.${key}`)}<TabStatus count={counts[key]} />
-          </button>
-        ))}
-        <div className="ms-auto flex items-center gap-2 pb-1.5">
+      {/* On a phone the paper's summary and tools take their own line above the tabs, which keep the border. */}
+      <div className="flex shrink-0 flex-wrap items-end gap-x-1 border-b px-2">
+        <div className="-mb-px flex min-w-0 items-end gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label={t('examPaper.editor')}>
+          {TABS.map((key) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => onTab(key)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors sm:px-3',
+                tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}>
+              {t(`examPaper.tabs.${key}`)}<TabStatus count={counts[key]} />
+            </button>
+          ))}
+        </div>
+        <div className="order-first flex w-full items-center justify-between gap-2 pt-1.5 sm:order-none sm:ms-auto sm:w-auto sm:justify-end sm:pb-1.5 sm:pt-0">
           {props.summary}
           {tab === 'questions' && (
           <div className="flex items-center gap-0.5">

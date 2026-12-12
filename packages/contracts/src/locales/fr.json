@@ -4257,7 +4257,8 @@
       "presentation": "Présentation",
       "project": "Projet",
       "quiz": "Quiz",
-      "test": "Test"
+      "test": "Test",
+      "mock": "Arrêt bilan"
     },
     "success": {
       "allDeleted": "Tous les enregistrements Évaluation ont été supprimés avec succès",
@@ -4634,7 +4635,9 @@
       "filterByStatus": "Filtrer par statut",
       "filterByType": "Filtrer par type",
       "searchByTitle": "Rechercher par titre...",
-      "searchByExam": "Rechercher un examen ou une matière…"
+      "searchByExam": "Rechercher un examen ou une matière…",
+      "filterByCycle": "Filtrer par cycle",
+      "filterByTeacher": "Filtrer par enseignant"
     },
     "form": {
       "noSections": "Aucune section trouvée",
@@ -4749,7 +4752,19 @@
     "copyTitle": "{{title}} (copie)",
     "duplicated": "Examen dupliqué : changez son nom ou sa classe dans Infos",
     "duplicateFailed": "L'examen n'a pas pu être dupliqué",
-    "lockedByPlanning": "Fixé dans le Planning : modifiez-le là-bas."
+    "lockedByPlanning": "Fixé dans le Planning : modifiez-le là-bas.",
+    "mobile": {
+      "search": "Rechercher un examen",
+      "searchPlaceholder": "Examen, matière, classe ou enseignant…",
+      "resultsOne": "{{count}} résultat",
+      "results": "{{count}} résultats",
+      "allCycles": "Tous les cycles",
+      "allClasses": "Toutes les classes",
+      "allSections": "Toutes les sections",
+      "allTeachers": "Tous les enseignants",
+      "allTypes": "Tous les types",
+      "allStatuses": "Tous les statuts"
+    }
   },
   "feeTypes": {
     "subtitle": {
@@ -5749,7 +5764,8 @@
         "aboveClass": "{{diff}} au-dessus de la moyenne de classe ({{average}})",
         "belowClass": "{{diff}} en dessous de la moyenne de classe ({{average}})",
         "levelWithClass": "Égale à la moyenne de classe ({{average}})",
-        "vsClass": "{{diff}} par rapport à la classe"
+        "vsClass": "{{diff}} par rapport à la classe",
+        "notCounted": "Non comptée"
       },
       "feeDetails": {
         "fee": "Frais",
@@ -8948,7 +8964,7 @@
       "showPoints": "Imprimer les points et la note",
       "coefficient": "Coefficient",
       "coefficientPlaceholder": "ex. 2 (vide : non imprimé)",
-      "sessionPlaceholder": "ex. Devoir 1"
+      "paperLine": "Intitulé sur la copie"
     },
     "kinds": {
       "provincial": "Examen normalisé provincial",
@@ -9198,7 +9214,8 @@
       "zoomOut": "Réduire",
       "print": "Imprimer",
       "empty": "Ajoutez des questions à gauche : elles apparaissent ici.",
-      "pages": "Pages : {{count}}"
+      "pages": "Pages : {{count}}",
+      "fit": "Ajuster à la largeur"
     },
     "publish": {
       "issuesTitle": "À vérifier avant de publier : {{count}}",

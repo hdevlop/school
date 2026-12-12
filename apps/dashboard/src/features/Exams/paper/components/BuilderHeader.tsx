@@ -102,7 +102,7 @@ export function BuilderHeader(props: Props) {
   const iconLabel = 'hidden min-[1300px]:inline';
 
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border bg-card px-2 py-1.5 lg:px-3">
+    <header className="flex shrink-0 items-center gap-x-2 rounded-xl border bg-card px-2 py-1.5 sm:gap-x-3 lg:px-3 min-[861px]:flex-wrap min-[861px]:gap-y-1.5">
       {sidebar?.openMobile && (
         <NButton type="button" variant="ghost" size="icon" autoLoading={false} className="shrink-0 md:hidden" onClick={sidebar.openMobile}
           aria-label={t('examPaper.openMenu')}>
@@ -113,25 +113,26 @@ export function BuilderHeader(props: Props) {
         <PageIcon className="size-4 text-primary" aria-hidden />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <nav aria-label={t('examPaper.breadcrumb')} className="flex shrink-0 items-center gap-1 text-sm font-semibold">
+      <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-1 sm:flex-wrap">
+        <nav aria-label={t('examPaper.breadcrumb')} className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold sm:shrink-0">
           <Link href={owner.list} className="hover:text-primary hover:underline">{t(owner.navigation)}</Link>
         </nav>
-        {/* The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
+        {/* Hidden on a phone, where the row has no room. The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
         <SimpleTooltip content={t('examPaper.status.hint')}>
-          <span className="inline-flex">
+          <span className="hidden sm:inline-flex">
             <NBadge color={EXAM_PAPER_STATUS_COLORS[props.status]} look="soft"
               label={t('examPaper.status.badge', { status: props.status === 'published' ? `${statusLabel} ✓` : statusLabel })} />
           </span>
         </SimpleTooltip>
-        <span className="flex items-center text-xs"><SaveState {...props.save} /></span>
+        {/* On a phone the row keeps only a failed save, which needs the user; the preview bar has Save. */}
+        <span className={cn('flex shrink-0 items-center text-xs', props.save.status !== 'failed' && 'max-sm:hidden')}><SaveState {...props.save} /></span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5 max-[860px]:w-full max-[860px]:justify-end">
+      <div className="flex shrink-0 items-center gap-1.5">
         <div className="flex overflow-hidden rounded-lg border min-[1180px]:hidden" role="group" aria-label={t('examPaper.view.label')}>
           {(['edit', 'preview'] as const).map((view) => (
             <button key={view} type="button" aria-pressed={props.view === view} onClick={() => props.onView(view)}
-              className={cn('flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium', props.view === view ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+              className={cn('flex items-center gap-1 px-2 py-1.5 text-xs font-medium sm:px-2.5', props.view === view ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
               {view === 'edit' ? <PenLine className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}
               {t(`examPaper.view.${view}`)}
             </button>

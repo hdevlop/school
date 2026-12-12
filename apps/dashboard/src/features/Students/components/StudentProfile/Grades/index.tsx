@@ -42,9 +42,12 @@ export default function GradesTab({ studentId, student }: { studentId?: string; 
     [report],
   );
   const scale = markScale(rows);
-  // The subject with the lowest average, once there are several to compare.
-  const weakest = (report?.subjects || []).length > 1
-    ? [...report.subjects].sort((a: any, b: any) => a.averagePercentage - b.averagePercentage)[0] : null;
+  // Marks that count in an average: a mock test's are listed, never counted. An older report has no count.
+  const counted = report?.countedGrades ?? report?.totalGrades ?? 0;
+  // The subject with the lowest average, once there are several to compare; a subject with only mock tests has none.
+  const averaged = (report?.subjects || []).filter((subject: any) => (subject.countedGrades ?? 1) > 0);
+  const weakest = averaged.length > 1
+    ? [...averaged].sort((a: any, b: any) => a.averagePercentage - b.averagePercentage)[0] : null;
   const rank = report?.rank as { position: number; total: number; className: string; classAverage?: number | null } | null | undefined;
 
   const columns = useMemo(() => [
@@ -69,7 +72,7 @@ export default function GradesTab({ studentId, student }: { studentId?: string; 
         return (
           <div className="min-w-37.5">
             <div className="font-semibold text-foreground"><bdi>{row.original.subject?.name || t('common.notAssigned')}</bdi></div>
-            {source ? <div className="text-xs text-muted-foreground"><bdi>{source}</bdi></div> : null}
+            {source ? <div className="text-xs text-muted-foreground"><bdi>{source}</bdi>{row.original.counted === false ? <> · {t('students.profile.gradeDetails.notCounted')}</> : null}</div> : null}
           </div>
         );
       },
@@ -137,7 +140,7 @@ export default function GradesTab({ studentId, student }: { studentId?: string; 
   return (
     <div className="flex min-h-full flex-col gap-3">
       {isStacked ? (
-        isLoading ? <GradeSummarySkeleton /> : report?.totalGrades ? (
+        isLoading ? <GradeSummarySkeleton /> : counted ? (
           <>
             <GradeSummaryCard average={report.averagePercentage} rank={rank} scale={scale} />
             {weakest ? <WeakestSubjectBanner subject={weakest} scale={scale} /> : null}
@@ -148,8 +151,8 @@ export default function GradesTab({ studentId, student }: { studentId?: string; 
         <NStatCard
           icon={TrendingUp}
           label={t('students.profile.gradeDetails.overallAverage')}
-          value={report?.totalGrades ? onScale(report.averagePercentage, scale) : '-'}
-          subtext={report?.totalGrades ? fmtPct(report.averagePercentage) : undefined}
+          value={counted ? onScale(report.averagePercentage, scale) : '-'}
+          subtext={counted ? fmtPct(report.averagePercentage) : undefined}
           classNames={{ ...STAT_CLASS_NAMES, icon: 'bg-amber-50 text-amber-600 group-hover:bg-amber-100' }}
         />
         <NStatCard

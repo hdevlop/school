@@ -50,7 +50,7 @@ describe('assessmentSchema', () => {
   it('defaults an unset type, status and marks', () => {
     const parsed = assessmentSchema.parse(validInput);
 
-    expect(parsed.type).toBe('quiz');
+    expect(parsed.type).toBe('mock');
     expect(parsed.status).toBe('scheduled');
     // `duration` has no default; the other two do, and the form relies on them
     // when a section is created from a shortcut rather than the full dialog.

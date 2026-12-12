@@ -53,3 +53,20 @@ describe("a student's report: rank and class average", () => {
     expect(french.rank).toEqual({ position: 1, total: 1, classAverage: null });
   });
 });
+
+describe("a mock test in a student's report", () => {
+  it('lists the mark but leaves it out of every average', async () => {
+    const repository = {
+      getAll: async () => [grade('g1', math, 16), { ...grade('g2', math, 4), assessment: { id: 'a-g2', type: 'mock', totalMarks: 20 } }],
+      sectionTotals: async () => [],
+    };
+    const service = new GradeService(repository as any, { ensureStudentExists: async () => {} } as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+    const result: any = await service.getStudentReport('me');
+    expect(result.totalGrades).toBe(2);
+    expect(result.countedGrades).toBe(1);
+    expect(result.averagePercentage).toBe(80);
+    const subject = result.subjects[0];
+    expect(subject.averagePercentage).toBe(80);
+    expect(subject.grades.map((row: any) => row.counted)).toEqual([true, false]);
+  });
+});

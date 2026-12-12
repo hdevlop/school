@@ -22,6 +22,7 @@ export const useAssessmentsTableFilters = () => {
         { value: 'participation', label: t('assessments.type.participation') },
         { value: 'test', label: t('assessments.type.test') },
         { value: 'presentation', label: t('assessments.type.presentation') },
+        { value: 'mock', label: t('assessments.type.mock') },
       ],
     },
     {

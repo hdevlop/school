@@ -37,7 +37,7 @@ function controlOptions(language: ExamPaperLanguage, control: ExamPaperControl |
  * typed goes to the paper at once while a header changed elsewhere (a
  * template) is read back.
  */
-export function usePaperHeaderFields({ header, language, control, controls, onHeader, typedSession = false }: {
+export function usePaperHeaderFields({ header, language, control, controls, onHeader, typedSession = null }: {
   header: ExamPaperHeader;
   language: ExamPaperLanguage;
   /** The Contrôle Planning places the exam in: the paper prints it and its teacher cannot change it. */
@@ -45,8 +45,11 @@ export function usePaperHeaderFields({ header, language, control, controls, onHe
   /** Planning's Contrôles of the exam's class in its subject: offered when `control` is null. */
   controls: readonly ExamPaperControl[];
   onHeader: (patch: Partial<ExamPaperHeader>) => void;
-  /** An assessment's paper sits in no Planning Contrôle: its line (« Devoir 1 ») is typed. */
-  typedSession?: boolean;
+  /**
+   * An assessment's paper sits in no Planning Contrôle: its line (« Devoir 1 ») is typed, and
+   * this is what prints when none is (its type's name), shown as the field's placeholder.
+   */
+  typedSession?: string | null;
 }): { titleAside: ReactNode; statusAside: ReactNode } {
   const { t } = useTranslation();
   const form = useForm<PaperHeaderValues>({ defaultValues: valuesOf(header) });
@@ -76,8 +79,8 @@ export function usePaperHeaderFields({ header, language, control, controls, onHe
   const classTest = header.kind === 'continuous';
   const titleAside = (
     <FormProvider {...form}>
-      {classTest && typedSession ? (
-        <FormInput name="session" type="text" formLabel={t('examPaper.header.control')} placeholder={t('examPaper.header.sessionPlaceholder')} icon={ClipboardCheck} />
+      {classTest && typedSession != null ? (
+        <FormInput name="session" type="text" formLabel={t('examPaper.header.paperLine')} placeholder={typedSession} icon={ClipboardCheck} />
       ) : classTest ? (
         <LockedField locked={Boolean(control)}>
           <FormInput name="session" type="select" formLabel={t('examPaper.header.control')} placeholder={t('examPaper.header.controlPlaceholder')} icon={ClipboardCheck}

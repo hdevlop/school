@@ -17,7 +17,7 @@ import {
 } from '../config/examPaperModel';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import type { PastedPaper } from '../config/pasteQuestions';
-import { PAPER_LABELS } from '../config/paperLabels';
+import { PAPER_LABELS, assessmentKind } from '../config/paperLabels';
 import { MINISTRY_EMBLEM, paperPrintHtml } from '../config/paperDocument';
 import { useExamPaper, useExamPaperMutations, useExamSave } from '../hooks/useExamPaper';
 import { useExams } from '../../hooks/useExams';
@@ -159,13 +159,18 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const paper = useMemo(() => {
     const described = withExamFacts(written, facts);
     const school = (described.language === 'ar' ? branding.nameAr : null) || branding.name;
-    return school ? { ...described, header: { ...described.header, school } } : described;
-  }, [written, facts, branding.name, branding.nameAr]);
+    // An assessment's paper with no line typed heads with its type (« Arrêt bilan »), never « Contrôle continu ».
+    const session = described.header.session.trim() || (owner === 'assessments' ? assessmentKind(state.exam.type, described.language) : '');
+    return { ...described, header: { ...described.header, session, ...(school ? { school } : {}) } };
+  }, [written, facts, branding.name, branding.nameAr, owner, state.exam.type]);
   // An exam's type follows its paper's; an assessment keeps the type chosen in its form.
   useExamTypeFollowsPaper(paper.header.kind, state.exam.type, targetIds, owner === 'exams' && can('update:exams'), onExamChanged);
   const onHeader = useCallback((patch: Partial<ExamPaperHeader>) => change((current) => ({ ...current, header: { ...current.header, ...patch } })), [change]);
-  const { titleAside, statusAside } = usePaperHeaderFields({ header: paper.header, language: paper.language, control: state.exam.control, controls: state.exam.controls, onHeader,
-    typedSession: owner === 'assessments' });
+  // The heading field holds what was typed: the type's name printed in its place stays its placeholder.
+  const formHeader = useMemo(() => (owner === 'assessments' ? { ...paper.header, session: written.header.session } : paper.header),
+    [owner, paper.header, written.header.session]);
+  const { titleAside, statusAside } = usePaperHeaderFields({ header: formHeader, language: paper.language, control: state.exam.control, controls: state.exam.controls, onHeader,
+    typedSession: owner === 'assessments' ? assessmentKind(state.exam.type, paper.language) : null });
   // Without the right to change the exam (or assessment), the paper's own fields stand alone.
   const examForm = can(PAPER_OWNERS[owner].update)
     ? <ExamFormSection owner={owner} examId={examId} targetIds={targetIds} titleAside={titleAside} statusAside={statusAside} onChanged={onExamChanged} />

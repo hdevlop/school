@@ -136,7 +136,8 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
         dropTarget && 'outline-2 outline-dashed outline-offset-2 outline-primary',
       )}
       aria-label={part.title || t('examPaper.part.untitled', { number: index + 1 })}>
-      <header className="flex min-h-11 flex-wrap items-center gap-1.5 bg-muted/70 px-1.5 py-1">
+      {/* One row on a phone too: there the words beside the points hide, their tooltips and the box's grey sum remain. */}
+      <header className="flex min-h-11 items-center gap-1 bg-muted/70 px-1 py-1 sm:flex-wrap sm:gap-1.5 sm:px-1.5">
         <SimpleTooltip content={t('examPaper.actions.drag')}>
           <button type="button" ref={sortable.setActivatorNodeRef} {...sortable.attributes} {...sortable.listeners}
             aria-label={t('examPaper.actions.dragPart')}
@@ -154,36 +155,36 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
         {/* Reads as the part's heading until hovered or focused. */}
         <Input dir={fieldDirection(part.title)} value={part.title} onChange={(event) => actions.changePart(part.id, { title: event.target.value })}
           placeholder={t('examPaper.part.titlePlaceholder')} aria-label={t('examPaper.part.title')}
-          className="h-8 min-w-32 flex-1 border-transparent bg-transparent px-1.5 text-sm font-semibold shadow-none placeholder:font-normal hover:border-input focus-visible:bg-background dark:bg-transparent" />
+          className="h-8 min-w-0 flex-1 basis-24 border-transparent bg-transparent px-1.5 text-sm font-semibold shadow-none placeholder:font-normal hover:border-input focus-visible:bg-background dark:bg-transparent" />
         {difference !== 0 ? (
           <>
             <SimpleTooltip content={difference < 0
               ? t('examPaper.part.missing', { count: Math.abs(difference), points, planned })
               : t('examPaper.part.extra', { count: difference, points, planned })}>
               <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-                <AlertTriangle className="size-3" aria-hidden />{t('examPaper.part.mismatch', { points, planned })}
+                <AlertTriangle className="size-3" aria-hidden /><span className="hidden sm:inline">{t('examPaper.part.mismatch', { points, planned })}</span>
               </span>
             </SimpleTooltip>
             {part.questions.length > 0 && (
               <SimpleTooltip content={t('examPaper.part.spreadHint', { planned, count: part.questions.length })}>
-                <button type="button" onClick={() => actions.spreadPart(part.id)}
+                <button type="button" aria-label={t('examPaper.part.spread')} onClick={() => actions.spreadPart(part.id)}
                   className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-input bg-background px-2 text-xs font-medium hover:border-primary hover:text-primary">
-                  <Scale className="size-3.5" aria-hidden />{t('examPaper.part.spread')}
+                  <Scale className="size-3.5" aria-hidden /><span className="hidden sm:inline">{t('examPaper.part.spread')}</span>
                 </button>
               </SimpleTooltip>
             )}
           </>
         ) : (
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:inline">
             {t('examPaper.part.summary', { points, count: part.questions.length })}
           </span>
         )}
         <label className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title={t('examPaper.part.plannedHint')}>
-          {t('examPaper.part.planned')}
+          <span className="hidden sm:inline">{t('examPaper.part.planned')}</span>
           {/* Nothing planned shows empty, the questions' sum in grey, rather than a « 0 » that reads as a mistake. */}
           <NumberField value={part.planned} step={0.5} max={1000} onValue={(value) => actions.changePart(part.id, { planned: value })}
             blankZero placeholder={String(points)}
-            className="h-7 w-14 px-1.5 text-center text-xs placeholder:text-muted-foreground/60" aria-label={t('examPaper.part.plannedLabel')} />
+            className="h-7 w-12 px-1 text-center text-xs placeholder:text-muted-foreground/60 sm:w-14 sm:px-1.5" aria-label={t('examPaper.part.plannedLabel')} />
         </label>
         <SimpleTooltip content={t('examPaper.actions.duplicatePart')}>
           <button type="button" aria-label={t('examPaper.actions.duplicatePart')} onClick={() => actions.duplicatePart(part.id)}

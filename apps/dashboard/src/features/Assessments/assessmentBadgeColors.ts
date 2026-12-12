@@ -7,6 +7,7 @@ export const ASSESSMENT_TYPE_COLORS: Record<string, BadgeColor> = {
   participation: 'warning',
   test: 'info',
   presentation: 'primary',
+  mock: 'neutral',
 };
 
 export const ASSESSMENT_STATUS_COLORS: Record<string, BadgeColor> = {

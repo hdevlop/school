@@ -1,4 +1,4 @@
-import type { ExamPaperKind, ExamPaperLanguage } from '@sms/contracts';
+import type { AssessmentType, ExamPaperKind, ExamPaperLanguage } from '@sms/contracts';
 
 /**
  * The fixed words printed on the pupil's paper, in the paper's own language
@@ -17,6 +17,8 @@ export interface PaperLabels {
   /** Before the subject's coefficient, beside the duration. */
   coefficient: string;
   kinds: Record<ExamPaperKind, string>;
+  /** An assessment's paper heads with its type when no line was typed: « Arrêt bilan », « وقفة تقويمية ». */
+  assessmentKinds: Record<AssessmentType, string>;
   certificate: string;
   instruction: string;
   true: string;
@@ -56,6 +58,15 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
       local: 'Examen normalisé local',
       continuous: 'Contrôle continu',
     },
+    assessmentKinds: {
+      quiz: 'Interrogation',
+      assignment: 'Devoir',
+      project: 'Projet',
+      participation: 'Participation',
+      test: 'Contrôle',
+      presentation: 'Exposé',
+      mock: 'Arrêt bilan',
+    },
     certificate: '– Certificat d’études primaires',
     instruction: 'Lisez attentivement le texte avant de répondre aux questions.',
     true: 'Vrai',
@@ -85,6 +96,15 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
       local: 'الامتحان الموحد المحلي',
       continuous: 'فرض المراقبة المستمرة',
     },
+    assessmentKinds: {
+      quiz: 'اختبار قصير',
+      assignment: 'واجب',
+      project: 'مشروع',
+      participation: 'مشاركة',
+      test: 'فرض',
+      presentation: 'عرض',
+      mock: 'وقفة تقويمية',
+    },
     certificate: 'لنيل شهادة الدروس الابتدائية',
     instruction: 'اقرأ النص بتمعن قبل الإجابة عن الأسئلة.',
     true: 'صحيح',
@@ -107,3 +127,7 @@ export const PART_NUMERALS: Record<ExamPaperLanguage, readonly string[]> = {
   fr: ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'],
   ar: ['أولا', 'ثانيا', 'ثالثا', 'رابعا', 'خامسا', 'سادسا', 'سابعا', 'ثامنا', 'تاسعا', 'عاشرا', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'],
 };
+
+/** An assessment type's name on the paper, in the paper's language; an unknown type reads as a class test. */
+export const assessmentKind = (type: string | null | undefined, language: ExamPaperLanguage) =>
+  (PAPER_LABELS[language].assessmentKinds as Record<string, string>)[type ?? ''] ?? PAPER_LABELS[language].kinds.continuous;

@@ -21,10 +21,12 @@ const STICKY_HEADING = '[&_[cmdk-group-heading]]:sticky [&_[cmdk-group-heading]]
  * accents and diacritics exactly, so this one is built from the same Kit
  * parts. Choosing a name under a subject sets the subject when none is chosen.
  */
-export function ExamTitleField({ groups, disabled, onSubject }: {
+export function ExamTitleField({ groups, disabled, onSubject, label: ownLabel }: {
   groups: readonly ExamTitleGroup[];
   disabled: boolean;
   onSubject: (subjectId: string) => void;
+  /** The field's label: an exam's name by default. */
+  label?: string;
 }) {
   const { t } = useTranslation();
   const { control } = useFormContext();
@@ -33,7 +35,7 @@ export function ExamTitleField({ groups, disabled, onSubject }: {
   const [search, setSearch] = useState('');
   const triggerRef = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => searchExamTitles(groups, search), [groups, search]);
-  const label = t('exams.form.title');
+  const label = ownLabel ?? t('exams.form.title');
 
   return (
     <FormField control={control} name="title" render={({ field, fieldState }) => {

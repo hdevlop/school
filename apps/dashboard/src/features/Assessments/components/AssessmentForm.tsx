@@ -23,6 +23,8 @@ import { teachingDateWithinYear } from '@/features/AcademicYears/utils/viewingYe
 import { eligibleAssessmentTeachers } from '../config/assessmentTeachers'
 import { TestPartsField } from '@/features/Exams/components/TestPartsField'
 import { FormAutoSave } from '@/features/Exams/components/FormAutoSave'
+import { PlanningTitleField } from '@/features/Exams/components/ExamForm'
+import { usePlanningSubjects } from '@/features/Exams/planning/PlanningSubjects'
 import type { AssessmentPlanning } from '@sms/contracts';
 
 const AssessmentTeacherSelect = () => {
@@ -134,8 +136,24 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
 
   const { classes, isClassesLoading } = useClasses();
   const { subjects, isSubjectsLoading } = useSubjects();
+  // In the builder an assessment is named as an exam is: its subject or one of the parts its class's
+  // level is taught (Dictée, Expression orale). Without that catalog (not readable here), by hand.
+  const planningSubjects = usePlanningSubjects(embedded);
+  const catalog = embedded && !planningSubjects.error ? planningSubjects.data : null;
 
   const typeOptions = buildAssessmentTypeOptions(t);
+  const titleField = catalog ? (
+    <PlanningTitleField catalog={catalog} classes={classes ?? []} locked={false} label={t('assessments.form.title')} />
+  ) : (
+    <FormInput
+      name='title'
+      type='text'
+      formLabel={t('assessments.form.title')}
+      placeholder={t('assessments.form.titlePlaceholder')}
+      icon={ClipboardList}
+      required={true}
+    />
+  );
   const statusOptions = buildAssessmentStatusOptions(t);
 
   const initialClassId = assessment?.classId || assessment?.class?.id || '';
@@ -152,7 +170,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
     ...(assessment?.id && { id: assessment.id }),
     title: assessment?.title || '',
     description: mergeDescriptionAndInstructions(assessment?.description, assessment?.instructions),
-    type: assessment?.type || 'quiz',
+    type: assessment?.type || 'mock',
     classId: initialClassId,
     sectionId: initialSectionIds[0] || '',
     sectionIds: initialSectionIds,
@@ -168,7 +186,8 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
 
   const classOptions = classes?.map((cls) => ({
     value: cls.id,
-    label: `${cls.name}${cls.academicYear ? ` (${cls.academicYear})` : ''}`,
+    // The form lists the selected year's classes only: the name alone, as everywhere else.
+    label: cls.name,
   })) || [];
 
   const subjectOptions = subjects?.map((s) => ({
@@ -214,18 +233,10 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
               title={t('assessments.form.assessmentDetails')}
             />
 
+            {/* With the paper's heading beside the type it defaults to, the title takes its own row. */}
+            {titleAside ? titleField : null}
             <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-              <FormInput
-                name='title'
-                type='text'
-                formLabel={t('assessments.form.title')}
-                placeholder={t('assessments.form.titlePlaceholder')}
-                icon={ClipboardList}
-                required={true}
-              />
-
-              {titleAside}
-
+              {titleAside ? null : titleField}
               <FormInput
                 name='type'
                 type='select'
@@ -235,6 +246,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
                 items={typeOptions}
                 required={true}
               />
+              {titleAside}
             </div>
 
             <div className='grid grid-cols-1'>

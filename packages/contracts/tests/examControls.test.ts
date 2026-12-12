@@ -3,7 +3,7 @@ import {
   classControlNumber, controlFirstDays, examControlChoices, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
   type ExamControl,
 } from '../src/examControls';
-import { controlLabel, subjectPaperLanguage, withExamFacts, type ExamPaper } from '../src/examPaper';
+import { controlLabel, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperFacts } from '../src/examPaper';
 
 const plans = [
   { classId: 'cp', months: { '2026-11': [{ date: '2026-11-09' }, { date: '2026-11-10' }], '2026-12': [{ date: '2026-12-14' }] } },
@@ -212,5 +212,12 @@ describe('a Planning exam\'s paper', () => {
 
   it('keeps the paper\'s own type when the exam is not Planning\'s', () => {
     expect(withExamFacts(paper, { ...facts, control: null, planned: false }).header.kind).toBe('provincial');
+  });
+
+  it('prints no component when the exam is named after its whole subject, in either of its names', () => {
+    const planned: ExamPaperFacts = { ...facts, control: { term: 1, number: 2 }, planned: true };
+    expect(withExamFacts(paper, { ...planned, title: 'francais ' }).header.component).toBe('');
+    expect(withExamFacts(paper, { ...planned, title: 'الفرنسية', subject: { name: 'Français', nameAr: 'الفرنسية' } }).header.component).toBe('');
+    expect(withExamFacts(paper, { ...planned, title: 'Dictée' }).header.component).toBe('Dictée');
   });
 });

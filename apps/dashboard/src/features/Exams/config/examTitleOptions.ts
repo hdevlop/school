@@ -1,7 +1,8 @@
 /**
- * The exam's name, offered as Planning names its exams: each subject, then
- * the parts its level is taught in (Anglais › Grammar, Reading; العربية ›
- * القراءة, التراكيب). Searched as a teacher types it: without accents or
+ * The exam's name, offered as Planning names its exams: under each subject,
+ * the parts its level is taught in, as Massar lists them (Anglais › Grammar,
+ * Reading; العربية › القراءة, التراكيب), or the subject itself when it has
+ * none (Éducation islamique). Searched as a teacher types it: without accents or
  * Arabic diacritics, whatever form of alef, ة or ى, anywhere in the name.
  */
 
@@ -15,7 +16,8 @@ export function examTitleGroups(subjects: readonly ExamTitleSubject[], current: 
     key: subject.id,
     heading: subject.name,
     subjectId: subject.id,
-    names: [...new Set([subject.name, ...subject.subSubjects.map((part) => part.name)])],
+    // A subject taught in parts is tested in one of them, never whole.
+    names: subject.subSubjects.length ? [...new Set(subject.subSubjects.map((part) => part.name))] : [subject.name],
   }));
   const offered = groups.some((group) => group.names.includes(current));
   return current && !offered ? [{ key: 'current', heading: null, subjectId: null, names: [current] }, ...groups] : groups;

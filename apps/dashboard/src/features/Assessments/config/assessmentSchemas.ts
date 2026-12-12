@@ -51,7 +51,7 @@ export const createAssessmentSchema = (t: T) => {
     teacherAssignmentId: optionalId,
     title: z.string().min(3, t('validationMessages.titleMustBeAtLeast3Characters')).max(200, t('validationMessages.titleTooLong')),
     description: z.string().max(1000, t('validationMessages.descriptionTooLong')).optional().nullable(),
-    type: z.enum(ASSESSMENT_TYPE_VALUES).default('quiz'),
+    type: z.enum(ASSESSMENT_TYPE_VALUES).default('mock'),
     date: dateField,
     duration: numberField(validNumber().int(t('validationMessages.mustBeAnInteger'))
       .min(1, t('validationMessages.durationMustBeAtLeast1Minute'))

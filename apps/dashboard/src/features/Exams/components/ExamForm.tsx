@@ -135,8 +135,9 @@ type PlanningCatalog = NonNullable<ReturnType<typeof usePlanningSubjects>['data'
  * orale), among the subjects this account may plan in that class. Before the
  * subject is chosen, every name is offered, and choosing one sets the subject.
  * A name the exam already has that the lists lack stays offered as it is.
+ * An assessment is named the same way (`AssessmentForm`).
  */
-const TitleField = ({ catalog, classes, locked }: { catalog: PlanningCatalog; classes: ReadonlyArray<{ id: string; name: string }>; locked: boolean }) => {
+export const PlanningTitleField = ({ catalog, classes, locked, label }: { catalog: PlanningCatalog; classes: ReadonlyArray<{ id: string; name: string }>; locked: boolean; label?: string }) => {
   const { setValue, getValues } = useFormContext();
   const [classId, subjectId, title] = useWatch({ name: ['classId', 'subjectId', 'title'] }) as [string, string, string];
   const level = classes.find((cls) => cls.id === classId)?.name;
@@ -169,7 +170,7 @@ const TitleField = ({ catalog, classes, locked }: { catalog: PlanningCatalog; cl
   const onSubject = (id: string) => {
     if (!getValues('subjectId')) setValue('subjectId', id, { shouldValidate: true });
   };
-  return <ExamTitleField groups={groups} disabled={locked} onSubject={onSubject} />;
+  return <ExamTitleField groups={groups} disabled={locked} onSubject={onSubject} label={label} />;
 };
 
 /**
@@ -365,7 +366,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
             {hidden && <p className='text-sm text-muted-foreground'>{t('exams.fromPlanningHint')}</p>}
 
             <div className={embedded && !titleAside && !byControl ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
-              {!hidden && <LockedField locked={locked}>{catalog ? <TitleField catalog={catalog} classes={classes ?? []} locked={locked} /> : <FormInput
+              {!hidden && <LockedField locked={locked}>{catalog ? <PlanningTitleField catalog={catalog} classes={classes ?? []} locked={locked} /> : <FormInput
                 name='title'
                 type='text'
                 formLabel={t('exams.form.title')}

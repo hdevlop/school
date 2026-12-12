@@ -13,6 +13,7 @@ import { useExams } from '../../hooks/useExams';
 import AssessmentForm from '@/features/Assessments/components/AssessmentForm';
 import { useAssessments } from '@/features/Assessments/hooks/useAssessments';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
+import { assessmentKind } from '../config/paperLabels';
 import { emptyPaper, type EditorTab } from '../config/examPaperModel';
 import { MINISTRY_EMBLEM } from '../config/paperDocument';
 import { PaperPreview } from './PaperPreview';
@@ -50,9 +51,10 @@ export default function NewExamEditor({ owner = 'exams' }: { owner?: PaperOwner 
   };
 
   const blank = useMemo(() => ({
-    ...emptyPaper({ header: { school: school.name, kind: 'continuous', showPoints } }),
+    // A new assessment heads with the form's default type (« Arrêt bilan »), not « Contrôle continu ».
+    ...emptyPaper({ header: { school: school.name, kind: 'continuous', showPoints, ...(owner === 'assessments' ? { session: assessmentKind('mock', 'fr') } : {}) } }),
     parts: [],
-  }), [school.name, showPoints]);
+  }), [school.name, showPoints, owner]);
   const createButton = (
     <NButton type="submit" form={formId} size="sm" loading={isCreating}>
       <Plus className="size-4" aria-hidden />{t(`${copy}.create`)}

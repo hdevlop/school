@@ -3418,7 +3418,8 @@
       "presentation": "عرض",
       "project": "مشروع",
       "quiz": "اختبار قصير",
-      "test": "اختبار"
+      "test": "اختبار",
+      "mock": "وقفة تقويمية"
     },
     "success": {
       "allDeleted": "تم حذف جميع سجلات التقييم بنجاح",
@@ -3747,7 +3748,9 @@
       "filterByStatus": "تصفية حسب الحالة",
       "filterByType": "تصفية حسب النوع",
       "searchByTitle": "ابحث بالعنوان...",
-      "searchByExam": "ابحث بالامتحان أو المادة…"
+      "searchByExam": "ابحث بالامتحان أو المادة…",
+      "filterByCycle": "تصفية حسب السلك",
+      "filterByTeacher": "تصفية حسب الأستاذ"
     },
     "form": {
       "noSections": "لم يتم العثور على شعب",
@@ -3862,7 +3865,19 @@
     "copyTitle": "{{title}} (نسخة)",
     "duplicated": "نُسخ الامتحان: غيّر اسمه أو قسمه في معلومات",
     "duplicateFailed": "تعذّر نسخ الامتحان",
-    "lockedByPlanning": "محدَّد في التخطيط: غيّره هناك."
+    "lockedByPlanning": "محدَّد في التخطيط: غيّره هناك.",
+    "mobile": {
+      "search": "البحث عن امتحان",
+      "searchPlaceholder": "الامتحان أو المادة أو القسم أو الأستاذ…",
+      "resultsOne": "نتيجة واحدة",
+      "results": "{{count}} نتيجة",
+      "allCycles": "كل الأسلاك",
+      "allClasses": "كل المستويات",
+      "allSections": "كل الأقسام",
+      "allTeachers": "كل الأساتذة",
+      "allTypes": "كل الأنواع",
+      "allStatuses": "كل الحالات"
+    }
   },
   "expenses": {
     "subtitle": {
@@ -5614,7 +5629,8 @@
         "aboveClass": "{{diff}} فوق معدل القسم ({{average}})",
         "belowClass": "{{diff}} تحت معدل القسم ({{average}})",
         "levelWithClass": "مساوٍ لمعدل القسم ({{average}})",
-        "vsClass": "{{diff}} مقارنة بالقسم"
+        "vsClass": "{{diff}} مقارنة بالقسم",
+        "notCounted": "غير محتسبة"
       },
       "feeDetails": {
         "fee": "الرسم",
@@ -8861,7 +8877,7 @@
       "showPoints": "طباعة النقط والنقطة النهائية",
       "coefficient": "المعامل",
       "coefficientPlaceholder": "مثلا 2 (فارغ: لا يُطبع)",
-      "sessionPlaceholder": "مثال: الفرض 1"
+      "paperLine": "العنوان على الورقة"
     },
     "kinds": {
       "provincial": "الامتحان الموحد الإقليمي",
@@ -9111,7 +9127,8 @@
       "zoomOut": "تصغير",
       "print": "طباعة",
       "empty": "أضف الأسئلة في المحرر: ستظهر هنا.",
-      "pages": "عدد الصفحات: {{count}}"
+      "pages": "عدد الصفحات: {{count}}",
+      "fit": "ملاءمة العرض"
     },
     "publish": {
       "issuesTitle": "للمراجعة قبل النشر: {{count}}",

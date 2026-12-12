@@ -90,8 +90,17 @@ export const ASSESSMENT_TYPE_VALUES = [
   'participation',
   'test',
   'presentation',
+  'mock',
 ] as const;
 export type AssessmentType = (typeof ASSESSMENT_TYPE_VALUES)[number];
+/**
+ * Assessments whose marks are shown but never counted: a mock test (arrêt
+ * bilan, وقفة تقويمية) prepares the exam in the week before it, and stays out
+ * of a student's averages and class rank.
+ */
+export const UNCOUNTED_ASSESSMENT_TYPES: readonly AssessmentType[] = ['mock'];
+export const isCountedAssessmentType = (type: string | null | undefined) =>
+  !(UNCOUNTED_ASSESSMENT_TYPES as readonly string[]).includes(type ?? '');
 
 export const ASSESSMENT_STATUS_VALUES = ['scheduled', 'active', 'completed', 'cancelled'] as const;
 export type AssessmentStatus = (typeof ASSESSMENT_STATUS_VALUES)[number];

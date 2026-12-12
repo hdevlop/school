@@ -1,4 +1,5 @@
 import type { ExamPaperBold } from './examPaperBold';
+import { foldSubjectName } from './subjectNames';
 
 /**
  * An exam's paper (la copie · ورقة الامتحان): the reading text, parts and
@@ -355,6 +356,12 @@ export function controlLabel(control: ExamPaperControl, language: ExamPaperLangu
  * scale. A class test prints the Contrôle Planning places it in
  * ("المراقبة المستمرة 1 للأسدس الأول"), else the one its teacher chose.
  */
+/** Whether the exam is named after its whole subject, in either of the subject's names. */
+const namesSubject = (facts: ExamPaperFacts) => {
+  const title = foldSubjectName(facts.title);
+  return Boolean(title && facts.subject && [facts.subject.name, facts.subject.nameAr].some((name) => name && foldSubjectName(name) === title));
+};
+
 export function withExamFacts(paper: ExamPaper, facts: ExamPaperFacts): ExamPaper {
   const kind = facts.planned ? 'continuous' : paper.header.kind;
   const classTest = kind === 'continuous';
@@ -363,8 +370,9 @@ export function withExamFacts(paper: ExamPaper, facts: ExamPaperFacts): ExamPape
     ...paper.header,
     kind,
     subject,
-    // A class test's component (Expression orale, الإملاء) is its exam's name.
-    component: classTest ? facts.title.trim() || paper.header.component : paper.header.component,
+    // A class test's component (Expression orale, الإملاء) is its exam's name; one named after its
+    // whole subject (« Français ») has none, or the subject would print twice.
+    component: classTest ? (namesSubject(facts) ? '' : facts.title.trim() || paper.header.component) : paper.header.component,
     level: facts.className ? levelLabel(facts.className, paper.language, classTest) : paper.header.level,
     session: classTest
       ? (facts.control ? controlLabel(facts.control, paper.language) : paper.header.session)

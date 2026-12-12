@@ -15,9 +15,13 @@ const SUBJECTS = [
 const names = (search: string) => searchExamTitles(examTitleGroups(SUBJECTS, ''), search).flatMap((group) => group.names);
 
 describe('examTitleGroups', () => {
-  it('lists each subject under its own name, its parts after it', () => {
+  it('lists under each subject its parts, never the subject itself', () => {
     const [arabic] = examTitleGroups(SUBJECTS, '');
-    expect(arabic).toEqual({ key: 'ar', heading: 'اللغة العربية', subjectId: 'ar', names: ['اللغة العربية', 'القراءة', 'التعبير الشفهي', 'التعبير الكتابي', 'التراكيب', 'الشكل'] });
+    expect(arabic).toEqual({ key: 'ar', heading: 'اللغة العربية', subjectId: 'ar', names: ['القراءة', 'التعبير الشفهي', 'التعبير الكتابي', 'التراكيب', 'الشكل'] });
+  });
+
+  it('offers a subject with no parts whole', () => {
+    expect(examTitleGroups(SUBJECTS, '').find((group) => group.key === 'isl')?.names).toEqual(['Éducation islamique']);
   });
 
   it('keeps an exam\'s own name the lists lack first, under no subject', () => {
@@ -47,7 +51,7 @@ describe('searchExamTitles', () => {
   });
 
   it('finds a subject\'s every name by the subject, and needs every word typed', () => {
-    expect(names('anglais')).toEqual(['Anglais', 'Grammar', 'Vocabulary', 'Reading']);
+    expect(names('anglais')).toEqual(['Grammar', 'Vocabulary', 'Reading']);
     expect(names('anglais read')).toEqual(['Reading']);
     expect(names('lecture dictée')).toEqual([]);
   });

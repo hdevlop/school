@@ -78,6 +78,8 @@ export default function LeftSidebar({
     ? report.subjects.flatMap((subject) => (Array.isArray(subject.grades) ? subject.grades : []))
     : [];
   const examGradeRows = gradeRows.filter((grade) => {
+    // A mock test's mark is never counted.
+    if (grade?.counted === false) return false;
     const assessment = grade?.assessment ?? {};
     const type = String(assessment.type ?? '').toLowerCase();
     const title = String(assessment.title ?? '').toLowerCase();

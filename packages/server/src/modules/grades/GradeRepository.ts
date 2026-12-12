@@ -1,6 +1,7 @@
 import { Repository } from '../../najm';
 import { Owned, type OwnedWhere } from '../../auth';
-import { and, desc, eq, sql, asc, count, inArray, type SQL, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, sql, asc, count, inArray, type SQL, isNotNull, isNull, or, notInArray } from 'drizzle-orm';
+import { UNCOUNTED_ASSESSMENT_TYPES } from '@sms/contracts';
 import { alias } from 'drizzle-orm/pg-core';
 import { grades, students, assessments, exams, teacherAssignments, subjects, teachers, staff, classes, sections, users } from '../../database/schema';
 import { inReportingInterval, type ReportingYear } from '../academicYears/academicRecordYear';
@@ -151,8 +152,9 @@ export class GradeRepository {
   }
 
   /**
-   * Every student's marks and possible marks in one section this year, per
-   * subject, to place one student among them. Read past ownership on purpose: only the rank and
+   * Every student's counted marks and possible marks in one section this year,
+   * per subject, to place one student among them. A mock test's marks are not
+   * counted (`UNCOUNTED_ASSESSMENT_TYPES`). Read past ownership on purpose: only the rank and
    * the class's mean leave the service, so a parent sees their child's place, never another child's marks.
    */
   async sectionTotals(sectionId: string) {
@@ -165,7 +167,11 @@ export class GradeRepository {
       .leftJoin(assessments, eq(grades.assessmentId, assessments.id))
       .leftJoin(exams, eq(grades.examId, exams.id))
       .innerJoin(teacherAssignments, sql`${teacherAssignments.id} = coalesce(${assessments.teacherAssignmentId}, ${exams.teacherAssignmentId})`)
-      .where(and(gradeInReportingYear(this.year), eq(teacherAssignments.sectionId, sectionId)))
+      .where(and(
+        gradeInReportingYear(this.year),
+        eq(teacherAssignments.sectionId, sectionId),
+        or(isNull(assessments.type), notInArray(assessments.type, [...UNCOUNTED_ASSESSMENT_TYPES])),
+      ))
       .groupBy(grades.studentId, teacherAssignments.subjectId);
   }
 

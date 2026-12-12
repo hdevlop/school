@@ -2888,7 +2888,8 @@
         "aboveClass": "{{diff}} above the class average ({{average}})",
         "belowClass": "{{diff}} below the class average ({{average}})",
         "levelWithClass": "Level with the class average ({{average}})",
-        "vsClass": "{{diff}} vs the class"
+        "vsClass": "{{diff}} vs the class",
+        "notCounted": "Not counted"
       },
       "feeDetails": {
         "fee": "Fee",
@@ -4686,7 +4687,9 @@
       "searchByTitle": "Search by title...",
       "filterByType": "Filter by type",
       "filterByStatus": "Filter by status",
-      "searchByExam": "Search by exam or subject…"
+      "searchByExam": "Search by exam or subject…",
+      "filterByCycle": "Filter by cycle",
+      "filterByTeacher": "Filter by teacher"
     },
     "type": {
       "midterm": "Midterm",
@@ -4749,7 +4752,19 @@
     "copyTitle": "{{title}} (copy)",
     "duplicated": "Exam duplicated: change its name or class in Details",
     "duplicateFailed": "The exam could not be duplicated",
-    "lockedByPlanning": "Set in Planning: change it there."
+    "lockedByPlanning": "Set in Planning: change it there.",
+    "mobile": {
+      "search": "Search exams",
+      "searchPlaceholder": "Exam, subject, class or teacher…",
+      "resultsOne": "{{count}} result",
+      "results": "{{count}} results",
+      "allCycles": "All cycles",
+      "allClasses": "All classes",
+      "allSections": "All sections",
+      "allTeachers": "All teachers",
+      "allTypes": "All types",
+      "allStatuses": "All statuses"
+    }
   },
   "assessments": {
     "subtitle": {
@@ -4826,7 +4841,8 @@
       "project": "Project",
       "participation": "Participation",
       "test": "Test",
-      "presentation": "Presentation"
+      "presentation": "Presentation",
+      "mock": "Mock test"
     },
     "status": {
       "scheduled": "Scheduled",
@@ -9554,7 +9570,7 @@
       "showPoints": "Print the points and the mark",
       "coefficient": "Coefficient",
       "coefficientPlaceholder": "e.g. 2 (left empty: not printed)",
-      "sessionPlaceholder": "e.g. Quiz 1"
+      "paperLine": "Heading on the paper"
     },
     "kinds": {
       "provincial": "Provincial standardized exam",
@@ -9804,7 +9820,8 @@
       "zoomOut": "Zoom out",
       "print": "Print",
       "empty": "Add questions on the left: they appear here.",
-      "pages": "Pages: {{count}}"
+      "pages": "Pages: {{count}}",
+      "fit": "Fit to width"
     },
     "publish": {
       "issuesTitle": "To check before publishing: {{count}}",
