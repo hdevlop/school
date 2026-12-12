@@ -208,7 +208,7 @@ export class FeeRepository {
         .groupBy(awaitedStatus)
         .orderBy(awaitedStatus),
     ]);
-    return { byMethod, byDay, byFeeType, notCollected } as FeePaymentReport;
+    return { byMethod, byDay, byFeeType, notCollected } as unknown as FeePaymentReport;
   }
 
   // Every year's fees, one row per student with the student's current class.
