@@ -5,13 +5,14 @@ import type { ExamPaper, ExamPaperState, SpellcheckText } from '@sms/contracts';
 import { useAcademicYearScope, useYearScopedDetail } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear, yearScopedKey } from '@/features/AcademicYears/utils/yearScope';
 import * as examApi from '@/services/examApi';
+import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 
-/** The paper the builder opens: the exam, the sections it is written for, its draft and published version. */
-export function useExamPaper(examId: string) {
+/** The paper the builder opens: the exam (or assessment), the sections it is written for, its draft and published version. */
+export function useExamPaper(examId: string, owner: PaperOwner = 'exams') {
   const read = useYearScopedDetail({
-    resource: 'exams',
+    resource: owner,
     parts: ['paper', examId],
-    fetch: () => examApi.getExamPaperApi(examId),
+    fetch: () => PAPER_OWNERS[owner].getPaper(examId),
     enabled: Boolean(examId),
   });
   return { ...read, data: read.data as ExamPaperState | null };
@@ -22,14 +23,14 @@ export function useExamPaper(examId: string) {
  * the paper is written for, as the exams list saves a Planning row. Quiet: it
  * runs as the teacher types, so success shows in the builder, not as a toast.
  */
-export function useExamSave() {
+export function useExamSave(owner: PaperOwner = 'exams') {
   const queryClient = useQueryClient();
   const scope = useAcademicYearScope();
   return useMutation({
     mutationFn: ({ ids, data }: { ids: readonly string[]; data: Record<string, unknown> }) => withAcademicYear(scope.academicYear, async () => {
-      for (const id of ids) await examApi.updateExamApi({ ...data, id });
+      for (const id of ids) await PAPER_OWNERS[owner].updateRecord({ ...data, id });
     }),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: yearScopedKey('exams', scope), exact: true }); },
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: yearScopedKey(owner, scope), exact: true }); },
   });
 }
 
@@ -37,19 +38,20 @@ export function useExamSave() {
  * Saving and publishing. Both answer with the paper's new state; the exams
  * list is refreshed for its paper status, never the open builder's draft.
  */
-export function useExamPaperMutations(examId: string) {
+export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams') {
   const queryClient = useQueryClient();
   const scope = useAcademicYearScope();
-  const refreshList = () => queryClient.invalidateQueries({ queryKey: yearScopedKey('exams', scope), exact: true });
+  const refreshList = () => queryClient.invalidateQueries({ queryKey: yearScopedKey(owner, scope), exact: true });
+  const { savePaper, publishPaper } = PAPER_OWNERS[owner];
 
   const save = useMutation({
-    scope: { id: `exam-paper:${examId}` },
-    mutationFn: (paper: ExamPaper) => withAcademicYear(scope.academicYear, () => examApi.saveExamPaperApi({ id: examId, paper })),
+    scope: { id: `${owner}-paper:${examId}` },
+    mutationFn: (paper: ExamPaper) => withAcademicYear(scope.academicYear, () => savePaper({ id: examId, paper })),
     onSuccess: () => { void refreshList(); },
   });
   const publish = useMutation({
-    scope: { id: `exam-paper:${examId}` },
-    mutationFn: () => withAcademicYear(scope.academicYear, () => examApi.publishExamPaperApi(examId)),
+    scope: { id: `${owner}-paper:${examId}` },
+    mutationFn: () => withAcademicYear(scope.academicYear, () => publishPaper(examId)),
     onSuccess: () => { void refreshList(); },
   });
 

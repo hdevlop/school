@@ -1,10 +1,10 @@
-import { date, index, integer, jsonb, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
+import { date, index, integer, jsonb, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 import { createRef, idField, numericField, timestamps } from '../../database/shared';
 import { getEnumValues } from '../../shared/enums';
 import { teacherAssignmentRef } from '../teachers/teacherSchema';
 import { academicYears } from '../academicYears/AcademicYearSchema';
-import type { AssessmentPlanning, TestPart } from '@sms/contracts';
+import type { AssessmentPlanning, ExamPaper, TestPart } from '@sms/contracts';
 
 export const assessmentTypeEnum = pgEnum('assessmentType', getEnumValues('assessmentType'));
 export const assessmentStatusEnum = pgEnum('assessmentStatus', getEnumValues('assessmentStatus'));
@@ -27,6 +27,12 @@ export const assessments = pgTable('assessments', {
   planning: jsonb('planning').$type<AssessmentPlanning>(),
   // Its questions or exercises, counted in the class report after the Contrôle.
   parts: jsonb('parts').$type<TestPart[]>(),
+  // The paper the exam builder writes for it, as for an exam: the draft every
+  // save replaces, and the version last published, which the staff print.
+  paper: jsonb('paper').$type<ExamPaper>(),
+  publishedPaper: jsonb('published_paper').$type<ExamPaper>(),
+  paperUpdatedAt: timestamp('paper_updated_at', { mode: 'string' }),
+  paperPublishedAt: timestamp('paper_published_at', { mode: 'string' }),
   ...timestamps,
 }, (table) => [index('assessments_year_date_idx').on(table.academicYearId, table.date)]);
 

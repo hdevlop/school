@@ -4787,7 +4787,8 @@
       "passingMarksPlaceholder": "Enter passing marks",
       "status": "Status",
       "statusPlaceholder": "Select status",
-      "teacherAssignmentHint": "Choose a class, sections and subject. Only teachers assigned to every selected section are listed."
+      "teacherAssignmentHint": "Choose a class, sections and subject. Only teachers assigned to every selected section are listed.",
+      "notSaved": "The assessment's information is not saved"
     },
     "dialogs": {
       "createTitle": "Create Assessment",
@@ -4840,7 +4841,10 @@
       "deleted": "Assessment deleted successfully",
       "bulkDeleted": "Assessments deleted successfully",
       "allDeleted": "All assessments deleted successfully",
-      "seeded": "Assessments seeded successfully"
+      "seeded": "Assessments seeded successfully",
+      "paperRetrieved": "Assessment paper retrieved",
+      "paperSaved": "Assessment paper saved",
+      "paperPublished": "Assessment paper published"
     },
     "errors": {
       "notFound": "Assessment not found",
@@ -4851,7 +4855,8 @@
       "teacherRequired": "A teacher is required",
       "passingMarksExceedsTotal": "Passing marks cannot exceed total marks",
       "outsideSelectedYear": "The assessment's sections must belong to the selected school year",
-      "yearCannotChange": "An assessment cannot move to another school year"
+      "yearCannotChange": "An assessment cannot move to another school year",
+      "paperEmpty": "This assessment has no paper to publish yet"
     }
   },
   "announcements": {
@@ -9535,13 +9540,21 @@
       "previewHint": "The paper shows here once the exam is created.",
       "controlRequired": "Choose the test: it gives the exam its day."
     },
+    "newAssessment": {
+      "title": "New assessment",
+      "hint": "Fill in the assessment, then create it: its paper is then written in Reading text and Questions.",
+      "create": "Create the assessment",
+      "createFirst": "Create the assessment first to write its paper.",
+      "previewHint": "The paper shows here once the assessment is created."
+    },
     "header": {
       "direction": "Provincial directorate",
       "control": "Test",
       "controlPlaceholder": "Choose the test",
       "showPoints": "Print the points and the mark",
       "coefficient": "Coefficient",
-      "coefficientPlaceholder": "e.g. 2 (left empty: not printed)"
+      "coefficientPlaceholder": "e.g. 2 (left empty: not printed)",
+      "sessionPlaceholder": "e.g. Quiz 1"
     },
     "kinds": {
       "provincial": "Provincial standardized exam",
@@ -9883,6 +9896,7 @@
       "partNotDuplicated": "The paper already holds as many parts or questions as it can."
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
+    "assessmentSaveFailed": "The assessment was not saved. Check the fields and try again.",
     "spelling": {
       "open": "Check spelling",
       "title": "Spelling and grammar",

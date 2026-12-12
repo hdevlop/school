@@ -79,3 +79,19 @@ export const seedDemoAssessmentsApi = async (data) => {
   const res = await api.post('/assessments/seed', data);
   return res.data;
 };
+
+/** The assessment's paper, written in the exam builder: its draft and its published version. */
+export const getAssessmentPaperApi = async (id: string) => {
+  const res = await api.get(`/assessments/${id}/paper`);
+  return res.data;
+};
+
+export const saveAssessmentPaperApi = async ({ id, paper }: { id: string; paper: unknown }) => {
+  const res = await api.put(`/assessments/${id}/paper`, { paper });
+  return res.data;
+};
+
+export const publishAssessmentPaperApi = async (id: string) => {
+  const res = await api.post(`/assessments/${id}/paper/publish`);
+  return res.data;
+};

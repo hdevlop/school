@@ -10,6 +10,13 @@ import { sourceAssignmentColumns, sourceTeachingColumns } from '../academicSourc
 import { studentPlacedOnSourceDate } from '../academicSources/placedOnSourceDate';
 import { Year } from '../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../academicYears/AcademicYearValidator';
+import type { ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
+
+/** The paper's state, as `examPaperStatus` in @sms/contracts derives it (as an exam's). */
+const assessmentPaperStatusSql = sql<ExamPaperStatus>`CASE
+  WHEN ${assessments.publishedPaper} IS NULL THEN CASE WHEN ${assessments.paper} IS NULL THEN 'none' ELSE 'draft' END
+  WHEN ${assessments.paperUpdatedAt} > ${assessments.paperPublishedAt} THEN 'modified'
+  ELSE 'published' END`;
 
 export const assessmentSelect = {
   id: assessments.id,
@@ -27,6 +34,7 @@ export const assessmentSelect = {
   status: assessments.status,
   sectionIds: assessments.sectionIds,
   parts: assessments.parts,
+  paperStatus: assessmentPaperStatusSql,
   createdAt: assessments.createdAt,
   updatedAt: assessments.updatedAt,
 };
@@ -302,6 +310,53 @@ export class AssessmentRepository {
       .limit(1);
 
     return result;
+  }
+
+  // ========================================
+  // PAPER (the exam builder)
+  // ========================================
+
+  /**
+   * The assessment's paper, if the reader may open the assessment in the
+   * selected year. Year and ownership are one WHERE, as in `getById`.
+   */
+  async getPaper(id: string) {
+    const [row] = await this.db
+      .select({
+        paper: assessments.paper,
+        publishedPaper: assessments.publishedPaper,
+        paperUpdatedAt: assessments.paperUpdatedAt,
+        paperPublishedAt: assessments.paperPublishedAt,
+      })
+      .from(assessments)
+      .leftJoin(teacherAssignments, eq(assessments.teacherAssignmentId, teacherAssignments.id))
+      .leftJoin(sections, eq(teacherAssignments.sectionId, sections.id))
+      .leftJoin(classes, eq(sections.classId, classes.id))
+      .where(and(this.ownedWhere(), eq(assessments.id, id), inReportingYear(assessments.academicYearId, assessments.date, this.year)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** The subject's Arabic name, which the paper prints when it is in Arabic. */
+  async getSubjectNameAr(subjectId: string) {
+    const [row] = await this.db.select({ nameAr: subjects.nameAr }).from(subjects).where(eq(subjects.id, subjectId)).limit(1);
+    return row?.nameAr ?? null;
+  }
+
+  /** Saves the draft; the version last published stays. Called once the assessment was read through its ownership. */
+  async savePaper(id: string, paper: ExamPaper, at: string) {
+    await this.db
+      .update(assessments)
+      .set({ paper, paperUpdatedAt: at })
+      .where(and(eq(assessments.id, id), inReportingYear(assessments.academicYearId, assessments.date, this.year)));
+  }
+
+  /** Makes the draft the version the staff print, and its parts the assessment's. */
+  async publishPaper(id: string, paper: ExamPaper, parts: TestPart[] | undefined, at: string) {
+    await this.db
+      .update(assessments)
+      .set({ paper, publishedPaper: paper, paperUpdatedAt: at, paperPublishedAt: at, ...(parts ? { parts } : {}) })
+      .where(and(eq(assessments.id, id), inReportingYear(assessments.academicYearId, assessments.date, this.year)));
   }
 
   async checkAssessmentInUse(assessmentId) {

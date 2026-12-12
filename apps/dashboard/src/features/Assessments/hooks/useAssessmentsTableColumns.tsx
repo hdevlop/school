@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
+import Link from 'next/link';
+import { FilePenLine } from 'lucide-react';
 import { NBadge } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
+import type { ExamPaperStatus } from '@sms/contracts';
 import { ASSESSMENT_STATUS_COLORS, ASSESSMENT_TYPE_COLORS } from '../assessmentBadgeColors';
+import { EXAM_PAPER_STATUS_COLORS } from '@/features/Exams/examBadgeColors';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 
 import { exportLabel } from '@/shared/tableExport';
@@ -16,9 +20,15 @@ const formatDuration = (mins) => {
   return `${m}m`;
 };
 
-export const useAssessmentsTableColumns = () => {
+/**
+ * `paper`: the exam builder's column, for whoever may open papers (the exam
+ * papers' permissions): the paper's status, or "Prepare" for one never
+ * written by whoever may write it.
+ */
+export const useAssessmentsTableColumns = (paper?: { canRead: boolean; canWrite: boolean }) => {
   const { t } = useTranslation();
   const { displayDateOnly } = useSchoolFormat();
+  const canReadPaper = paper?.canRead ?? false, canWritePaper = paper?.canWrite ?? false;
 
   return useMemo(() => [
     {
@@ -121,5 +131,26 @@ export const useAssessmentsTableColumns = () => {
       },
       size: 120,
     },
-  ], [t, displayDateOnly]);
+    ...(canReadPaper ? [{
+      id: 'paper',
+      accessorFn: (row) => (row.paperStatus ?? 'none') as ExamPaperStatus,
+      meta: { exportValue: exportLabel(code => t(`examPaper.status.${code}`)) },
+      header: t('examPaper.column'),
+      enableSorting: true,
+      cell: ({ row }) => {
+        const status: ExamPaperStatus = row.original.paperStatus ?? 'none';
+        if (status === 'none' && !canWritePaper) return <span className="text-muted-foreground">—</span>;
+        return (
+          <Link href={`/assessments/${row.original.id}/paper`} onClick={(event) => event.stopPropagation()}
+            className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-primary hover:underline">
+            <FilePenLine className="size-3.5 shrink-0" aria-hidden />
+            {status === 'none'
+              ? t('examPaper.prepare')
+              : <NBadge color={EXAM_PAPER_STATUS_COLORS[status]} label={t(`examPaper.status.${status}`)} look="soft" />}
+          </Link>
+        );
+      },
+      size: 150,
+    }] : []),
+  ], [t, displayDateOnly, canReadPaper, canWritePaper]);
 };

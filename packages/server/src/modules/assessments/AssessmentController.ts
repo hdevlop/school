@@ -2,7 +2,10 @@ import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, Validate } fr
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { AssessmentService } from './AssessmentService';
 import { Assessment, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './AssessmentGuards';
-import { isAdmin, CanSchoolWide } from '../../auth';
+import { isAdmin, Can, CanSchoolWide } from '../../auth';
+import { AssessmentPaperService } from './AssessmentPaperService';
+import { saveExamPaperDto, type SaveExamPaperDto } from '../exams/ExamPaperDto';
+import type { ExamPaper } from '@sms/contracts';
 import {
   assessmentIdParam,
   classIdParam,
@@ -23,7 +26,10 @@ import {
 @Policy(Assessment)
 @Controller('/assessments')
 export class AssessmentController {
-  constructor(private assessmentService: AssessmentService) { }
+  constructor(
+    private assessmentService: AssessmentService,
+    private assessmentPaperService: AssessmentPaperService,
+  ) { }
 
   @Get()
   @CanList()
@@ -108,6 +114,35 @@ export class AssessmentController {
   @ResMsg('assessments.success.retrieved')
   async getById(@Params('id') id: string) {
     return this.assessmentService.getById(id);
+  }
+
+  // The assessment's paper, written in the exam builder with the exam papers'
+  // permissions. REST only: staff write and print it; pupils and families never read it.
+  // The builder's spelling check is the exams' (POST /exams/paper/spellcheck).
+  @Get('/:id/paper')
+  @Can('read:exam-papers')
+  @Validate({ params: assessmentIdParam })
+  @ResMsg('assessments.success.paperRetrieved')
+  async getPaper(@Params('id') id: string) {
+    return this.assessmentPaperService.get(id);
+  }
+
+  @Put('/:id/paper')
+  @Can('update:exam-papers')
+  @Validate({ params: assessmentIdParam, body: saveExamPaperDto })
+  @ResMsg('assessments.success.paperSaved')
+  async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto) {
+    // The DTO requires every field; the server's non-strict nulls only widen them to optional.
+    return this.assessmentPaperService.save(id, body.paper as ExamPaper);
+  }
+
+  // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.
+  @Post('/:id/paper/publish')
+  @Can('update:exam-papers')
+  @Validate({ params: assessmentIdParam })
+  @ResMsg('assessments.success.paperPublished')
+  async publishPaper(@Params('id') id: string) {
+    return this.assessmentPaperService.publish(id);
   }
 
   @Post()

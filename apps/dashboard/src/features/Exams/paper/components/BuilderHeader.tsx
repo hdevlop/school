@@ -11,10 +11,13 @@ import type { ExamPaperStatus } from '@sms/contracts';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import type { SaveStatus } from '../hooks/useExamPaperEditor';
 import { EXAM_PAPER_STATUS_COLORS } from '../../examBadgeColors';
+import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 
 export type BuilderView = 'edit' | 'preview';
 
 type Props = {
+  /** What the paper is written for: the list the breadcrumb returns to. */
+  owner?: PaperOwner;
   status: ExamPaperStatus;
   save: { status: SaveStatus; at: Date | null; retry: () => void };
   view: BuilderView;
@@ -93,7 +96,8 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
 export function BuilderHeader(props: Props) {
   const { t } = useTranslation();
   const sidebar = useNSidebar();
-  const PageIcon = FEATURE_ICONS.exams;
+  const owner = PAPER_OWNERS[props.owner ?? 'exams'];
+  const PageIcon = FEATURE_ICONS[owner.icon];
   const statusLabel = props.status === 'none' ? t('examPaper.status.draft') : t(`examPaper.status.${props.status}`);
   const iconLabel = 'hidden min-[1300px]:inline';
 
@@ -111,7 +115,7 @@ export function BuilderHeader(props: Props) {
 
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <nav aria-label={t('examPaper.breadcrumb')} className="flex shrink-0 items-center gap-1 text-sm font-semibold">
-          <Link href="/exams" className="hover:text-primary hover:underline">{t('navigation.exams')}</Link>
+          <Link href={owner.list} className="hover:text-primary hover:underline">{t(owner.navigation)}</Link>
         </nav>
         {/* The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
         <SimpleTooltip content={t('examPaper.status.hint')}>

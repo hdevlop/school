@@ -8,6 +8,7 @@ import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import { Plus } from 'lucide-react';
 import React, { useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import AssessmentForm from './AssessmentForm';
 import AssessmentCard from './AssessmentCard';
 import { AssessmentCardSkeleton } from '@/shared/CardSkeletons';
@@ -23,8 +24,12 @@ import { hasFailedToLoad, isCountUnknown, isAuthorizationError } from '@/service
 function AssessmentsTable() {
   const { t } = useTranslation();
   // Parents and students read these records; they change none of them.
-  const { isFamily } = useViewerRole();
-  const columns = useAssessmentsTableColumns();
+  const viewer = useViewerRole();
+  const { isFamily } = viewer;
+  const router = useRouter();
+  // The exam builder opens from each assessment's paper column, with the exam papers' permissions.
+  const canReadPaper = !isFamily && viewer.can('read:exam-papers');
+  const columns = useAssessmentsTableColumns({ canRead: canReadPaper, canWrite: viewer.can('update:exam-papers') });
   const scope = useClassSectionTableScope();
   const typeFilters = useAssessmentsTableFilters();
   const rawFilters = useMemo(() => [...scope.filters, ...typeFilters], [scope.filters, typeFilters]);
@@ -45,6 +50,11 @@ function AssessmentsTable() {
   const { openDialog, confirmDelete } = useDialog();
 
   const handleAddClick = () => {
+    // Where its paper can be written, a new assessment is made in the exam builder: its first tab is this form.
+    if (canReadPaper) {
+      router.push('/assessments/new');
+      return;
+    }
     openDialog({
       title: t('assessments.dialogs.createTitle'),
       children: <AssessmentForm />,

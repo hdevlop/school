@@ -4230,7 +4230,8 @@
       "totalMarksPlaceholder": "Entrez la note totale",
       "type": "Type",
       "typePlaceholder": "Sélectionnez le type",
-      "teacherAssignmentHint": "Choisissez une classe, des sections et une matière. Seuls les enseignants affectés à toutes les sections choisies sont proposés."
+      "teacherAssignmentHint": "Choisissez une classe, des sections et une matière. Seuls les enseignants affectés à toutes les sections choisies sont proposés.",
+      "notSaved": "Les informations de l'évaluation ne sont pas enregistrées"
     },
     "status": {
       "active": "Actif",
@@ -4265,7 +4266,10 @@
       "deleted": "Évaluation supprimée avec succès",
       "retrieved": "Évaluation récupérée avec succès",
       "seeded": "Évaluation initialisé avec succès",
-      "updated": "Évaluation mise à jour avec succès"
+      "updated": "Évaluation mise à jour avec succès",
+      "paperRetrieved": "Copie de l’évaluation récupérée",
+      "paperSaved": "Copie de l’évaluation enregistrée",
+      "paperPublished": "Copie de l’évaluation publiée"
     },
     "errors": {
       "notFound": "Évaluation introuvable",
@@ -4276,7 +4280,8 @@
       "teacherRequired": "Un enseignant est requis",
       "passingMarksExceedsTotal": "La note de passage ne peut pas dépasser la note totale",
       "outsideSelectedYear": "Les sections de l'évaluation doivent appartenir à l'année scolaire sélectionnée",
-      "yearCannotChange": "Une évaluation ne peut pas changer d'année scolaire"
+      "yearCannotChange": "Une évaluation ne peut pas changer d'année scolaire",
+      "paperEmpty": "Cette évaluation n’a pas encore de copie à publier"
     }
   },
   "discipline": {
@@ -8929,13 +8934,21 @@
       "previewHint": "La copie apparaît ici une fois l’examen créé.",
       "controlRequired": "Choisissez le contrôle : il donne sa date à l’examen."
     },
+    "newAssessment": {
+      "title": "Nouvelle évaluation",
+      "hint": "Remplissez l’évaluation puis créez-la : sa copie s’écrit ensuite dans Texte support et Questions.",
+      "create": "Créer l’évaluation",
+      "createFirst": "Créez d’abord l’évaluation pour écrire sa copie.",
+      "previewHint": "La copie apparaît ici une fois l’évaluation créée."
+    },
     "header": {
       "direction": "Direction provinciale",
       "control": "Contrôle",
       "controlPlaceholder": "Choisir le contrôle",
       "showPoints": "Imprimer les points et la note",
       "coefficient": "Coefficient",
-      "coefficientPlaceholder": "ex. 2 (vide : non imprimé)"
+      "coefficientPlaceholder": "ex. 2 (vide : non imprimé)",
+      "sessionPlaceholder": "ex. Devoir 1"
     },
     "kinds": {
       "provincial": "Examen normalisé provincial",
@@ -9277,6 +9290,7 @@
       "partNotDuplicated": "La copie contient déjà autant de parties ou de questions que possible."
     },
     "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
+    "assessmentSaveFailed": "L’évaluation n’a pas été enregistrée. Vérifiez les champs puis réessayez.",
     "spelling": {
       "open": "Vérifier l’orthographe",
       "title": "Orthographe et grammaire",

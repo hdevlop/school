@@ -22,6 +22,7 @@ import { useAcademicYearOptions, useViewingAcademicYear } from '@/features/Acade
 import { teachingDateWithinYear } from '@/features/AcademicYears/utils/viewingYear'
 import { eligibleAssessmentTeachers } from '../config/assessmentTeachers'
 import { TestPartsField } from '@/features/Exams/components/TestPartsField'
+import { FormAutoSave } from '@/features/Exams/components/FormAutoSave'
 import type { AssessmentPlanning } from '@sms/contracts';
 
 const AssessmentTeacherSelect = () => {
@@ -107,7 +108,23 @@ const SectionsMultiselect = ({ initialClassId }) => {
 const mergeDescriptionAndInstructions = (description?: string, instructions?: string) =>
   [description, instructions].filter(Boolean).join('\n\n');
 
-const AssessmentForm = ({ assessment = null, defaultPlanning }: { assessment?: any; defaultPlanning?: AssessmentPlanning }) => {
+/**
+ * The assessment's form. In a dialog it hands its values back to the dialog.
+ * In the exam builder (`embedded`) it is the first tab, for creating the
+ * assessment and for changing it: no questions of the test, which the
+ * paper's parts give on publishing, and the paper's own fields beside its
+ * name and its status.
+ */
+const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null }: {
+  assessment?: any;
+  defaultPlanning?: AssessmentPlanning;
+  onSubmit?: ((data: any) => unknown) | null;
+  embedded?: boolean;
+  /** Saves itself once typing rests, instead of a button. */
+  autoSave?: boolean;
+  titleAside?: React.ReactNode;
+  statusAside?: React.ReactNode;
+}) => {
   const { t } = useTranslation();
   const assessmentSchema = useMemo(() => createAssessmentSchema(t), [t]);
   const { pop } = useDialog();
@@ -161,8 +178,10 @@ const AssessmentForm = ({ assessment = null, defaultPlanning }: { assessment?: a
 
   const handleSubmit = async (formData) => {
     const sectionIds = [...new Set((formData.sectionIds || []).filter(Boolean))];
-    pop({
-      ...formData,
+    // In the builder the test's questions are the paper's to set on publishing: the form never sends its own copy back.
+    const { parts: _parts, ...values } = formData;
+    await (onSubmit ?? pop)({
+      ...(embedded ? values : formData),
       ...(!assessment?.id && defaultPlanning ? { planning: defaultPlanning } : {}),
       instructions: '',
       sectionIds,
@@ -204,6 +223,8 @@ const AssessmentForm = ({ assessment = null, defaultPlanning }: { assessment?: a
                 icon={ClipboardList}
                 required={true}
               />
+
+              {titleAside}
 
               <FormInput
                 name='type'
@@ -312,9 +333,12 @@ const AssessmentForm = ({ assessment = null, defaultPlanning }: { assessment?: a
                 items={statusOptions}
                 required={true}
               />
+
+              {statusAside}
             </div>
 
-            <TestPartsField />
+            {!embedded && <TestPartsField />}
+            {autoSave && <FormAutoSave onSave={handleSubmit} schema={assessmentSchema} notSavedKey='assessments.form.notSaved' />}
 
           </div>
         </NForm>

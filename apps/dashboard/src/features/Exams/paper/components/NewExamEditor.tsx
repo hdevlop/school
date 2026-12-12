@@ -10,6 +10,9 @@ import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import ExamForm from '../../components/ExamForm';
 import { useExams } from '../../hooks/useExams';
+import AssessmentForm from '@/features/Assessments/components/AssessmentForm';
+import { useAssessments } from '@/features/Assessments/hooks/useAssessments';
+import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 import { emptyPaper, type EditorTab } from '../config/examPaperModel';
 import { MINISTRY_EMBLEM } from '../config/paperDocument';
 import { PaperPreview } from './PaperPreview';
@@ -20,23 +23,30 @@ const TABS: readonly EditorTab[] = ['infos', 'text', 'questions'];
 /**
  * Évaluations › Examens › Créer: the exam builder before its exam exists. Its
  * first tab is the exam's form; creating the exam opens the builder on it, where
- * the paper is written (Texte support, Questions) and a template chosen.
+ * the paper is written (Texte support, Questions) and a template chosen. An
+ * assessment is created the same way, its own form in the first tab.
  */
-export default function NewExamEditor() {
+export default function NewExamEditor({ owner = 'exams' }: { owner?: PaperOwner }) {
   const { t } = useTranslation();
   const router = useRouter();
-  const { createExam, isCreating } = useExams({ enabled: false });
+  const { createExam, isCreating: isCreatingExam } = useExams({ enabled: false });
+  const { createAssessment, isCreating: isCreatingAssessment } = useAssessments({ enabled: false });
+  const isCreating = owner === 'exams' ? isCreatingExam : isCreatingAssessment;
   const { school } = useSchoolPrintBranding('fr');
-  const PageIcon = FEATURE_ICONS.exams;
+  const config = PAPER_OWNERS[owner];
+  const PageIcon = FEATURE_ICONS[config.icon];
+  // The words of the page name what is created: an exam, or an assessment.
+  const copy = owner === 'exams' ? 'examPaper.new' : 'examPaper.newAssessment';
+  const formId = owner === 'exams' ? 'exam-form' : 'assessment-form';
 
   const { statusAside, showPoints } = useNewPaperFields();
 
   // Whether to print points, chosen here, is the first paper's; its Contrôle follows the exam's day.
   const create = async (data) => {
-    const response = await createExam(data);
+    const response = owner === 'exams' ? await createExam(data) : await createAssessment(data);
     const id = response?.data?.id;
     if (!id) return;
-    router.replace(`/exams/${id}/paper${showPoints ? '?points=1' : ''}`);
+    router.replace(`${config.paperPath(id)}${showPoints ? '?points=1' : ''}`);
   };
 
   const blank = useMemo(() => ({
@@ -44,8 +54,8 @@ export default function NewExamEditor() {
     parts: [],
   }), [school.name, showPoints]);
   const createButton = (
-    <NButton type="submit" form="exam-form" size="sm" loading={isCreating}>
-      <Plus className="size-4" aria-hidden />{t('examPaper.new.create')}
+    <NButton type="submit" form={formId} size="sm" loading={isCreating}>
+      <Plus className="size-4" aria-hidden />{t(`${copy}.create`)}
     </NButton>
   );
 
@@ -58,12 +68,12 @@ export default function NewExamEditor() {
         <div className="grid min-w-0 flex-1 gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <nav aria-label={t('examPaper.breadcrumb')} className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-              <Link href="/exams" className="hover:text-foreground hover:underline">{t('navigation.exams')}</Link>
+              <Link href={config.list} className="hover:text-foreground hover:underline">{t(config.navigation)}</Link>
               <ChevronRight className="size-3 rtl:rotate-180" aria-hidden />
             </nav>
-            <h1 className="truncate px-1 py-0.5 text-base font-bold leading-tight">{t('examPaper.new.title')}</h1>
+            <h1 className="truncate px-1 py-0.5 text-base font-bold leading-tight">{t(`${copy}.title`)}</h1>
           </div>
-          <p className="px-1 text-xs text-muted-foreground">{t('examPaper.new.hint')}</p>
+          <p className="px-1 text-xs text-muted-foreground">{t(`${copy}.hint`)}</p>
         </div>
         {createButton}
       </header>
@@ -82,11 +92,13 @@ export default function NewExamEditor() {
                 </button>
               );
               // The paper is written once its exam exists.
-              return key === 'infos' ? tab : <SimpleTooltip key={key} content={t('examPaper.new.createFirst')}><span>{tab}</span></SimpleTooltip>;
+              return key === 'infos' ? tab : <SimpleTooltip key={key} content={t(`${copy}.createFirst`)}><span>{tab}</span></SimpleTooltip>;
             })}
           </div>
           <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4">
-            <ExamForm onSubmit={create} embedded statusAside={statusAside} />
+            {owner === 'exams'
+              ? <ExamForm onSubmit={create} embedded statusAside={statusAside} />
+              : <AssessmentForm onSubmit={create} embedded statusAside={statusAside} />}
             <div className="justify-self-end">{createButton}</div>
           </div>
         </section>
@@ -100,7 +112,7 @@ export default function NewExamEditor() {
               <PaperPreview paper={blank} numbers={new Map()} activeQuestionId={null} showKey={false}
                 // Shown, not printed: the page's own paths, the same on the server and in the browser.
                 logo={school.logo || null} ministry={MINISTRY_EMBLEM}
-                emptyText={t('examPaper.new.previewHint')} style={{ zoom: 0.72 }} />
+                emptyText={t(`${copy}.previewHint`)} style={{ zoom: 0.72 }} />
             </div>
           </div>
         </section>

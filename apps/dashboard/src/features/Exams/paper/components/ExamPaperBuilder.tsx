@@ -23,6 +23,9 @@ import { useExamPaper, useExamPaperMutations, useExamSave } from '../hooks/useEx
 import { useExams } from '../../hooks/useExams';
 import { examTypeForPaperKind } from '../../config/examOptions';
 import ExamForm from '../../components/ExamForm';
+import AssessmentForm from '@/features/Assessments/components/AssessmentForm';
+import { useAssessments } from '@/features/Assessments/hooks/useAssessments';
+import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 import { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { TemplatesDialog } from './TemplatesDialog';
 import { usePaperHeaderFields } from './PaperHeaderForm';
@@ -41,10 +44,10 @@ const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperL
 /** What the exam's creation chose for its first paper: whether it prints points. */
 export type PaperStart = { showPoints: boolean | null };
 
-function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: string | null }, start: PaperStart | null): ExamPaper {
+function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: string | null }, start: PaperStart | null, owner: PaperOwner): ExamPaper {
   const language = subjectLanguage(state.exam.subject);
-  // A test (Planning's, or a new exam) is a class test: the school's own layout, no points printed.
-  const kind: ExamPaperKind = state.exam.type === 'test' ? 'continuous' : 'provincial';
+  // A test (Planning's, or a new exam) and an assessment are class tests: the school's own layout, no points printed.
+  const kind: ExamPaperKind = owner === 'assessments' || state.exam.type === 'test' ? 'continuous' : 'provincial';
   const classTest = kind === 'continuous';
   const paper = emptyPaper({
     language,
@@ -64,7 +67,8 @@ function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: s
  * the exam is changed here, for every section's exam the paper is written
  * for, as the exams list saves a Planning row.
  */
-function ExamFormSection({ examId, targetIds, titleAside, statusAside, onChanged }: {
+function ExamFormSection({ owner, examId, targetIds, titleAside, statusAside, onChanged }: {
+  owner: PaperOwner;
   examId: string;
   targetIds: readonly string[];
   /** The paper's own header fields, placed in the exam's form. */
@@ -73,19 +77,23 @@ function ExamFormSection({ examId, targetIds, titleAside, statusAside, onChanged
   onChanged: () => Promise<unknown>;
 }) {
   const { t } = useTranslation();
-  const { exam } = useExams({ examId, enabled: false });
-  const { mutateAsync } = useExamSave();
+  const { exam } = useExams({ examId: owner === 'exams' ? examId : undefined, enabled: false });
+  const { assessment } = useAssessments({ assessmentId: owner === 'assessments' ? examId : undefined, enabled: false });
+  const { mutateAsync } = useExamSave(owner);
   const save = useCallback(async (data) => {
     try {
       await mutateAsync({ ids: targetIds, data });
       await onChanged();
     } catch {
-      toast.error(t('examPaper.examSaveFailed'));
+      toast.error(t(PAPER_OWNERS[owner].saveFailed));
     }
-  }, [mutateAsync, onChanged, t, targetIds]);
-  if (!exam) return <NLoadingState surface="panel" className="min-h-40" />;
-  // Keyed by the exam alone: a save read back must not rebuild the form under the teacher's cursor.
-  return <ExamForm key={exam.id} exam={exam} onSubmit={save} embedded autoSave titleAside={titleAside} statusAside={statusAside} />;
+  }, [mutateAsync, onChanged, owner, t, targetIds]);
+  const record = owner === 'exams' ? exam : assessment;
+  if (!record) return <NLoadingState surface="panel" className="min-h-40" />;
+  // Keyed by the record alone: a save read back must not rebuild the form under the teacher's cursor.
+  return owner === 'exams'
+    ? <ExamForm key={record.id} exam={record} onSubmit={save} embedded autoSave titleAside={titleAside} statusAside={statusAside} />
+    : <AssessmentForm key={record.id} assessment={record} onSubmit={save} embedded autoSave titleAside={titleAside} statusAside={statusAside} />;
 }
 
 /**
@@ -121,24 +129,25 @@ function useUndoToast() {
 const isTyping = (target: EventTarget | null) => target instanceof HTMLElement
   && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperState; examId: string; start: PaperStart | null; onExamChanged: () => Promise<unknown> }) {
+function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperOwner; state: ExamPaperState; examId: string; start: PaperStart | null; onExamChanged: () => Promise<unknown> }) {
   const { t } = useTranslation();
   const { can } = useViewerRole();
   const canEdit = can('update:exam-papers');
   // Publishing is an edit: whoever writes the paper publishes it.
   const canPublish = canEdit;
   const notify = useUndoToast();
-  const { savePaper, publishPaper, isPublishing, spellcheckPaper } = useExamPaperMutations(examId);
+  const { savePaper, publishPaper, isPublishing, spellcheckPaper } = useExamPaperMutations(examId, owner);
   const canSpellcheck = canEdit && state.spellcheck;
   const [status, setStatus] = useState<ExamPaperStatus>(state.status);
   const startLanguage = state.draft?.language ?? subjectLanguage(state.exam.subject);
   const { school } = useSchoolPrintBranding(startLanguage);
-  const [initial] = useState(() => (state.draft ? normalizePaper(state.draft) : startingPaper(state, school, start)));
+  const [initial] = useState(() => (state.draft ? normalizePaper(state.draft) : startingPaper(state, school, start, owner)));
   const editor = useExamPaperEditor({
     initial,
     save: canEdit ? savePaper : null,
     onSaved: (saved) => setStatus(saved.status),
-    keep: { examId, version: state.updatedAt },
+    // An assessment's undo steps are kept apart from an exam's, whatever their ids.
+    keep: { examId: owner === 'exams' ? examId : `${owner}:${examId}`, version: state.updatedAt },
   });
   const { paper: written, change, undo, redo } = editor;
   const targetIds = useMemo(() => [...new Set([examId, ...state.targets.map((target) => target.id)])], [examId, state.targets]);
@@ -152,12 +161,14 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
     const school = (described.language === 'ar' ? branding.nameAr : null) || branding.name;
     return school ? { ...described, header: { ...described.header, school } } : described;
   }, [written, facts, branding.name, branding.nameAr]);
-  useExamTypeFollowsPaper(paper.header.kind, state.exam.type, targetIds, can('update:exams'), onExamChanged);
+  // An exam's type follows its paper's; an assessment keeps the type chosen in its form.
+  useExamTypeFollowsPaper(paper.header.kind, state.exam.type, targetIds, owner === 'exams' && can('update:exams'), onExamChanged);
   const onHeader = useCallback((patch: Partial<ExamPaperHeader>) => change((current) => ({ ...current, header: { ...current.header, ...patch } })), [change]);
-  const { titleAside, statusAside } = usePaperHeaderFields({ header: paper.header, language: paper.language, control: state.exam.control, controls: state.exam.controls, onHeader });
-  // Without the right to change the exam, the paper's own fields stand alone.
-  const examForm = can('update:exams')
-    ? <ExamFormSection examId={examId} targetIds={targetIds} titleAside={titleAside} statusAside={statusAside} onChanged={onExamChanged} />
+  const { titleAside, statusAside } = usePaperHeaderFields({ header: paper.header, language: paper.language, control: state.exam.control, controls: state.exam.controls, onHeader,
+    typedSession: owner === 'assessments' });
+  // Without the right to change the exam (or assessment), the paper's own fields stand alone.
+  const examForm = can(PAPER_OWNERS[owner].update)
+    ? <ExamFormSection owner={owner} examId={examId} targetIds={targetIds} titleAside={titleAside} statusAside={statusAside} onChanged={onExamChanged} />
     : <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{titleAside}{statusAside}</div>;
 
   const [tab, setTab] = useState<EditorTab>(state.draft && questionCount(state.draft) ? 'questions' : 'infos');
@@ -437,6 +448,7 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
       <BuilderHeader
+        owner={owner}
         status={status}
         save={{ status: editor.status, at: editor.savedAt, retry: () => void editor.flush() }}
         view={view}
@@ -491,13 +503,13 @@ function Builder({ state, examId, start, onExamChanged }: { state: ExamPaperStat
   );
 }
 
-/** Évaluations › Examens › the exam's paper. */
+/** Évaluations › Examens (or Évaluations) › its paper. */
 /** `start`: what the exam's creation chose for its first paper, read once when it has none yet. */
-export default function ExamPaperBuilder({ examId, start = null }: { examId: string; start?: PaperStart | null }) {
-  const { data, isLoading, error, refetch } = useExamPaper(examId);
+export default function ExamPaperBuilder({ examId, start = null, owner = 'exams' }: { examId: string; start?: PaperStart | null; owner?: PaperOwner }) {
+  const { data, isLoading, error, refetch } = useExamPaper(examId, owner);
   // A first paper takes the school's name from the settings: they are read first.
   const { isSettingsLoading } = useSchoolPrintBranding('fr');
   if (isLoading || (data && !data.draft && isSettingsLoading)) return <NLoadingState surface="panel" />;
   if (error || !data) return isAuthorizationError(error) ? <NForbiddenState surface="panel" /> : <NErrorState surface="panel" />;
-  return <Builder key={examId} state={data} examId={examId} start={start} onExamChanged={refetch} />;
+  return <Builder key={`${owner}:${examId}`} owner={owner} state={data} examId={examId} start={start} onExamChanged={refetch} />;
 }

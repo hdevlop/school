@@ -3377,7 +3377,8 @@
       "totalMarksPlaceholder": "Ingrese la nota total",
       "type": "Tipo",
       "typePlaceholder": "Seleccione el tipo",
-      "teacherAssignmentHint": "Elige una clase, secciones y asignatura. Solo se muestran los docentes asignados a todas las secciones seleccionadas."
+      "teacherAssignmentHint": "Elige una clase, secciones y asignatura. Solo se muestran los docentes asignados a todas las secciones seleccionadas.",
+      "notSaved": "La información de la evaluación no se ha guardado"
     },
     "status": {
       "active": "Activo",
@@ -3412,7 +3413,10 @@
       "deleted": "Evaluación eliminado correctamente",
       "retrieved": "Evaluación obtenido correctamente",
       "seeded": "Evaluación inicializado correctamente",
-      "updated": "Evaluación actualizado correctamente"
+      "updated": "Evaluación actualizado correctamente",
+      "paperRetrieved": "Examen escrito de la evaluación recuperado",
+      "paperSaved": "Examen escrito de la evaluación guardado",
+      "paperPublished": "Examen escrito de la evaluación publicado"
     },
     "errors": {
       "notFound": "Evaluación no encontrada",
@@ -3423,7 +3427,8 @@
       "teacherRequired": "Se requiere un profesor",
       "passingMarksExceedsTotal": "La nota mínima no puede superar la nota total",
       "outsideSelectedYear": "Las secciones de la evaluación deben pertenecer al año escolar seleccionado",
-      "yearCannotChange": "Una evaluación no puede pasar a otro año escolar"
+      "yearCannotChange": "Una evaluación no puede pasar a otro año escolar",
+      "paperEmpty": "Esta evaluación aún no tiene un examen escrito que publicar"
     }
   },
   "discipline": {
@@ -8828,13 +8833,21 @@
       "previewHint": "La hoja aparece aquí una vez creado el examen.",
       "controlRequired": "Elige el control: da al examen su día."
     },
+    "newAssessment": {
+      "title": "Nueva evaluación",
+      "hint": "Complete la evaluación y créela: su hoja se escribe luego en Texto y Preguntas.",
+      "create": "Crear la evaluación",
+      "createFirst": "Cree primero la evaluación para escribir su hoja.",
+      "previewHint": "La hoja aparece aquí una vez creada la evaluación."
+    },
     "header": {
       "direction": "Dirección provincial",
       "control": "Control",
       "controlPlaceholder": "Elige el control",
       "showPoints": "Imprimir los puntos y la nota",
       "coefficient": "Coeficiente",
-      "coefficientPlaceholder": "p. ej. 2 (vacío: no se imprime)"
+      "coefficientPlaceholder": "p. ej. 2 (vacío: no se imprime)",
+      "sessionPlaceholder": "p. ej. Prueba 1"
     },
     "kinds": {
       "provincial": "Examen normalizado provincial",
@@ -9176,6 +9189,7 @@
       "partNotDuplicated": "El examen ya tiene tantas partes o preguntas como admite."
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
+    "assessmentSaveFailed": "La evaluación no se guardó. Revise los campos e inténtelo de nuevo.",
     "spelling": {
       "open": "Revisar ortografía",
       "title": "Ortografía y gramática",
