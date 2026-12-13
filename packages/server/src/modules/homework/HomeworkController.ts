@@ -16,14 +16,15 @@ import {
 const uploadedFiles = (body: Record<string, unknown>) => Object.values(body).flatMap((value) =>
   value instanceof File ? [value] : Array.isArray(value) ? value.filter((file): file is File => file instanceof File) : []);
 
-// The reader was already checked against the homework, so the browser may
-// keep the file for the session; a shared cache may not.
+// Homework photos can show pupils' faces and names. Like every personal file
+// School serves, neither a shared cache nor the browser of a shared school
+// computer may keep one (tests/security/StorageCaching.test.ts).
 function fileResponse(bytes: Uint8Array, mimeType: string) {
   return new Response(new Blob([new Uint8Array(bytes)], { type: mimeType }), {
     headers: {
       'Content-Type': mimeType,
       'Content-Disposition': 'inline',
-      'Cache-Control': 'private, max-age=3600',
+      'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },
   });

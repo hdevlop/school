@@ -69,6 +69,11 @@ export const schoolServerOptions = () => ({
     allowedCategories: [FileCategory.IMAGE, FileCategory.PDF, FileCategory.DOCUMENT, FileCategory.SPREADSHEET, FileCategory.TEXT],
     validator: SchoolStorageValidator,
     enableCascadeDelete: true,
+    // Every file here is served behind sign-in: photos, documents, receipts.
+    // A shared cache must not hand one to the next user, and the browser of a
+    // shared school computer must not keep it. najm-storage defaults to this
+    // since 4.2; School states it so that a later default cannot loosen it.
+    cacheControl: 'private, no-store',
     // School uploads files through REST and its own services, so MCP file tools
     // stay disabled. Signed-in users may serve files; admins manage them, and
     // a namespace in PERMISSION_MANAGED_NAMESPACES is managed by its permission.
