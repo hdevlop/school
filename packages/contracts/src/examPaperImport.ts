@@ -1,4 +1,5 @@
-import type { ExamPaperLanguage, ExamPaperMark, ExamPaperReview, ExamQuestionType } from './examPaper';
+import type { ExamPaperLanguage, ExamPaperMark, ExamPaperMatch, ExamPaperReview, ExamQuestionType } from './examPaper';
+import type { ExamPaperBold } from './examPaperBold';
 
 /**
  * A paper read by an AI model from what the teacher gives it: a PDF, photos
@@ -55,6 +56,9 @@ export interface ImportedQuestion {
   table: { columns: string[]; rows: string[][] };
   example: boolean;
   mark: ExamPaperMark;
+  match: ExamPaperMatch;
+  /** Words of the prompt printed underlined: the labels of items set out like the first line. */
+  underline: ExamPaperBold[];
   /** The order the paper printed its items in (ExamPaperQuestion.order), or [] to let the paper mix them. */
   order: number[];
   /** Why the teacher should check the question, or null when it was read as printed. */

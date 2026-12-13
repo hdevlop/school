@@ -30,6 +30,14 @@ export const EXAM_PAPER_MARK_VALUES = ['underline', 'circle'] as const;
 export type ExamPaperMark = (typeof EXAM_PAPER_MARK_VALUES)[number];
 
 /**
+ * How the pupil answers a matching question: joins each word to its meaning
+ * with a line between two dots (relie · صل بخط), or colours both the same
+ * colour, the two columns printed in a table (colorie · ألون بنفس اللون).
+ */
+export const EXAM_PAPER_MATCH_VALUES = ['line', 'color'] as const;
+export type ExamPaperMatch = (typeof EXAM_PAPER_MATCH_VALUES)[number];
+
+/**
  * How the questions are numbered: 1 to the last across the paper, or from 1
  * again in each part (I-1, II-1), as official papers do.
  */
@@ -234,6 +242,8 @@ export interface ExamPaperQuestion {
   figure: ExamPaperFigure;
   /** How a « mark » question's words are marked. Optional: absent means underline. */
   mark?: ExamPaperMark;
+  /** How a matching question is answered. Optional: absent means joined by a line. */
+  match?: ExamPaperMatch;
   /** A « label » question's picture. Optional: none on a paper saved before. */
   image?: ExamPaperImage;
   /** The numbered points on the picture. Optional: none on a paper saved before. */

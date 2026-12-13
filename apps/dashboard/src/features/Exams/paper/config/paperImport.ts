@@ -34,6 +34,8 @@ export function importedQuestion(question: ImportedQuestion): ExamPaperQuestion 
     table: question.table,
     example: question.example,
     ...(question.type === 'mark' ? { mark: question.mark } : {}),
+    ...(question.type === 'matching' && question.match === 'color' ? { match: question.match } : {}),
+    ...(question.underline.length ? { underline: question.underline } : {}),
     ...(question.order.length ? { order: question.order } : {}),
     ...(question.review !== null ? { review: question.review } : {}),
   });

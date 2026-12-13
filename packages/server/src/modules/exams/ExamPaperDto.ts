@@ -7,6 +7,7 @@ import {
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
   EXAM_PAPER_MARK_VALUES,
+  EXAM_PAPER_MATCH_VALUES,
   EXAM_PAPER_REVIEW_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
@@ -68,6 +69,8 @@ const questionDto = z.object({
   // Added with underlined words and « mark » questions: a paper saved before has neither.
   underline: runs(limits.prompt),
   mark: z.enum(EXAM_PAPER_MARK_VALUES).optional(),
+  // Added with matching questions answered by colouring: a paper saved before has none.
+  match: z.enum(EXAM_PAPER_MATCH_VALUES).optional(),
   // Added with « label » questions: a picture, kept in the paper as a data: URL, and its numbered points.
   image: z.object({
     src: z.string().max(limits.image, { message: 'validationMessages.examPaperImageTooLarge' })

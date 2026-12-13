@@ -738,13 +738,16 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
   return issues;
 }
 
-export type EditorTab = 'infos' | 'text' | 'questions';
+/** The editor's tabs: the reading text is a card among the questions, not a tab of its own. */
+export type EditorTab = 'infos' | 'questions';
+/** The reading text card's key among the folded parts' ids (a part's id is never this short word). */
+export const TEXT_FOLD = 'text';
 
 /** The tab each warning sends the teacher to. */
-export const issueTab = (issue: PaperIssue): EditorTab => (issue.kind === 'text' ? 'text' : 'questions');
+export const issueTab = (_issue: PaperIssue): EditorTab => 'questions';
 
 export function tabIssueCounts(issues: PaperIssue[]): Record<EditorTab, number> {
-  const counts: Record<EditorTab, number> = { infos: 0, text: 0, questions: 0 };
+  const counts: Record<EditorTab, number> = { infos: 0, questions: 0 };
   for (const issue of issues) counts[issueTab(issue)]++;
   return counts;
 }

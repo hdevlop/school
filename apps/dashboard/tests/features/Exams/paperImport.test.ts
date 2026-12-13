@@ -5,7 +5,7 @@ import { checkImportFiles, importedQuestion, readingProgress, withChosenFiles, w
 
 const read = (change: Partial<ImportedQuestion> = {}): ImportedQuestion => ({
   type: 'short_answer', prompt: 'Pourquoi ?', points: 2, choices: [], expected: '', lines: 0, sentences: [], pairs: [],
-  table: { columns: [], rows: [] }, example: false, mark: 'underline', order: [], review: null, ...change,
+  table: { columns: [], rows: [] }, example: false, mark: 'underline', match: 'line', underline: [], order: [], review: null, ...change,
 });
 
 describe('an imported question', () => {
@@ -17,6 +17,10 @@ describe('an imported question', () => {
     // Two marked, or none: the teacher chooses.
     expect(importedQuestion(read({ type: 'mcq', choices: [{ text: 'a', correct: true }, { text: 'b', correct: true }] })).correctChoiceId).toBeNull();
     expect(importedQuestion(read({ type: 'mcq', choices: [{ text: 'a', correct: false }, { text: 'b', correct: false }] })).correctChoiceId).toBeNull();
+    // A matching question to colour prints as a table; underlined labels come with the prompt.
+    expect(importedQuestion(read({ type: 'matching', match: 'color' })).match).toBe('color');
+    expect(importedQuestion(read({ type: 'matching' })).match).toBeUndefined();
+    expect(importedQuestion(read({ type: 'fill_blank', prompt: 'a : b ...\nc : d ...', underline: [{ start: 10, end: 13 }] })).underline).toEqual([{ start: 10, end: 13 }]);
   });
 
   it('gives a lined answer printed without lines its usual room, and keeps what was read', () => {

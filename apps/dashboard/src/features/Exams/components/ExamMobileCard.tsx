@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
 import Link from 'next/link';
 import { Award, Building, Clock, FilePenLine, GraduationCap } from 'lucide-react';
 import { cn, formatTimeRangeDuration, NSkeleton } from 'najm-kit';
@@ -103,6 +103,22 @@ export function ExamMobileCard({ data: exam }: { data: Row }) {
       </div>
     </article>
   );
+}
+
+/**
+ * A list's loading card, sized by the screen in CSS: the phone's compact card below `md`,
+ * the wider screen's card above. The page renders before it knows the screen's width, so a
+ * skeleton chosen in JavaScript shows the wide card first on a phone, then the compact one.
+ */
+export function withPhoneSkeleton(Wide: ComponentType) {
+  return function ResponsiveCardSkeleton() {
+    return (
+      <>
+        <div className="md:hidden"><ExamMobileCardSkeleton /></div>
+        <div className="max-md:hidden"><Wide /></div>
+      </>
+    );
+  };
 }
 
 export function ExamMobileCardSkeleton() {

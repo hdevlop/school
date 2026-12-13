@@ -54,7 +54,8 @@ describe('the exam builder model', () => {
     expect(issues[1]).toMatchObject({ kind: 'total', points: 3, expected: 20 });
     expect(issues[2]).toMatchObject({ kind: 'part', points: 2, planned: 3 });
     expect(issues[3]).toMatchObject({ kind: 'question', number: 2, issues: ['prompt'] });
-    expect(tabIssueCounts(issues)).toEqual({ infos: 0, text: 1, questions: 3 });
+    // The reading text is a card in the Questions tab: an empty one counts there.
+    expect(tabIssueCounts(issues)).toEqual({ infos: 0, questions: 4 });
     // A paper with no question says so, and has no total to compare.
     expect(paperIssues({ ...emptyPaper(), text: { none: true, title: '', body: '' } }).map((issue) => issue.kind)).toEqual(['empty']);
   });

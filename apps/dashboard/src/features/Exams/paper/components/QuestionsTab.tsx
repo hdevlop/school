@@ -21,12 +21,13 @@ import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, type QuestionIssue,
+  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
 import { paperImageCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
 import { QuestionRow, type QuestionChange } from './QuestionRow';
 import { QuestionTypesDialog } from './QuestionTypesDialog';
+import { ReadingTextCard } from './ReadingTextCard';
 import { PartLanguage, usePartTranslation, type PartLanguageCode } from './partLanguage';
 
 const PART = 'part:';
@@ -61,6 +62,8 @@ type Props = {
   focusQuestionId: string | null;
   folded: ReadonlySet<string>;
   actions: QuestionsTabActions;
+  /** The reading text changed; `none` adds or removes it. */
+  onText: (patch: Partial<ExamPaper['text']>) => void;
 };
 
 type Drag = { kind: 'question' | 'part'; id: string; start: ExamPaper; paper: ExamPaper };
@@ -102,6 +105,8 @@ type PartCardProps = {
   /** Whether the paper may take one more picture. */
   canAddImage: boolean;
   actions: QuestionsTabActions;
+  /** Offered among the question cards while the paper has no reading text. */
+  onAddText?: () => void;
 };
 
 /** The language a part's editor speaks: its own when it is not the interface's (an Arabic part in a French interface). */
@@ -117,7 +122,7 @@ function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: 
   return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} /></PartLanguage>;
 }
 
-function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, actions }: PartCardProps) {
+function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, actions, onAddText }: PartCardProps) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partPoints(part);
@@ -227,7 +232,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
           </button>
           {choosing && (
             <QuestionTypesDialog open partName={part.title.trim() || t('examPaper.part.untitled', { number: index + 1 })}
-              types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} />
+              types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} onText={onAddText} />
           )}
         </div>
       )}
@@ -236,7 +241,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
 }
 
 /** The Questions tab: the parts and their questions, reordered by dragging. */
-export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions }: Props) {
+export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions, onText }: Props) {
   const { t } = useTranslation();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const dragRef = useRef<Drag | null>(null);
@@ -298,6 +303,11 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      {/* The reading text prints before the questions: its card comes first. */}
+      {!paper.text.none && (
+        <ReadingTextCard paper={paper} folded={drag?.kind === 'part' || folded.has(TEXT_FOLD)} onToggle={() => actions.toggleFold(TEXT_FOLD)}
+          onText={onText} onRemove={() => onText({ none: true })} />
+      )}
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
         onDragCancel={() => { setDrag(null); setDropPart(null); }}>
         <SortableContext items={shown.parts.map((part) => partKey(part.id))} strategy={verticalListSortingStrategy}>
@@ -317,6 +327,7 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
               dropTarget={dropPart === part.id}
               canAddImage={canAddImage}
               actions={actions}
+              onAddText={paper.text.none ? () => onText({ none: false }) : undefined}
             />
           ))}
         </SortableContext>

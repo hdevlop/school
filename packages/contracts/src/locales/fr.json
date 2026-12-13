@@ -8872,7 +8872,6 @@
     "name": "Nom de l’examen",
     "rename": "Cliquer pour renommer",
     "breadcrumb": "Fil d’Ariane",
-    "openMenu": "Ouvrir le menu",
     "editor": "Éditeur de l’examen",
     "undo": "Annuler",
     "pointsShort": "{{count}} p",
@@ -8927,7 +8926,6 @@
     },
     "tabs": {
       "infos": "Infos",
-      "text": "Texte support",
       "questions": "Questions",
       "complete": "Complet",
       "toFix": "À corriger : {{count}}"
@@ -8984,7 +8982,7 @@
       "continuous": "Contrôle continu"
     },
     "text": {
-      "none": "Cet examen n’a pas de texte support",
+      "title": "Texte support",
       "body": "Texte",
       "words": "{{count}} mots",
       "advised": "conseillé : {{min}} à {{max}} mots",
@@ -8994,7 +8992,10 @@
       "boldRuns": "Passages en gras : {{count}}",
       "underline": "Souligné",
       "underlineShortcut": "Souligné (Ctrl+U)",
-      "lineNumbers": "Numéroter les lignes (toutes les 5 lignes, dans la marge)"
+      "lineNumbers": "Numéroter les lignes (toutes les 5 lignes, dans la marge)",
+      "empty": "Texte vide",
+      "remove": "Retirer le texte support",
+      "cardHint": "Un texte à lire, imprimé avant les questions."
     },
     "part": {
       "title": "Titre de la partie",
@@ -9169,6 +9170,9 @@
       "markUnderline": "souligne",
       "markCircle": "entoure",
       "markHint": "La copie imprime les mots sans marque ; le corrigé les marque en vert.",
+      "matchLine": "relie par un trait",
+      "matchColor": "colorie de la même couleur (tableau)",
+      "matchHint": "Relier : deux colonnes avec des points. Colorier : les deux colonnes dans un tableau, chaque mot et son sens de la même couleur.",
       "classifyColumns": "Colonnes et leurs mots",
       "classifyCategory": "Colonne {{number}} (ex. Noms)",
       "classifyHint": "Tapez le nom des colonnes en en-tête et chaque mot sous sa colonne. La copie mélange tous les mots dans une liste au-dessus du tableau ; le corrigé écrit chacun dans sa colonne.",
@@ -9330,7 +9334,8 @@
       "importCut": "l’épreuve est pleine : tout n’a pas été ajouté",
       "importCheck": "vérifiez chaque question",
       "importPoints": "{{points}} pts répartis entre les {{count}} questions sans barème imprimé",
-      "importReview": "{{count}} marquées « À vérifier »"
+      "importReview": "{{count}} marquées « À vérifier »",
+      "textRemoved": "Texte support retiré"
     },
     "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
     "assessmentSaveFailed": "L’évaluation n’a pas été enregistrée. Vérifiez les champs puis réessayez.",

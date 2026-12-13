@@ -84,8 +84,9 @@ export const PAPER_CSS = `
 .exam-paper .box.ok{border-color:#15803d;color:#15803d;font-weight:700}
 .exam-paper .lines{margin-top:0.5mm;padding-inline-start:7.6mm}
 .exam-paper .line{height:7.5mm;border-bottom:0.9pt dotted #555;color:#15803d;font-weight:700;display:flex;align-items:flex-end;padding-bottom:0.5mm}
-.exam-paper .blank{display:inline-block;min-width:max(24mm,calc(var(--room,0) * 0.6em));border-bottom:0.9pt dotted #000;height:1em}
-.exam-paper .blank.filled{min-width:max(14mm,calc(var(--room,0) * 0.6em));height:auto;padding:0 1.5mm;text-align:center;color:#15803d;font-weight:700}
+/* A gap as long as the paper's dots, never wider than its line: a line of 100 dots is a full line, not one past the frame. */
+.exam-paper .blank{display:inline-block;min-width:min(100%,max(24mm,calc(var(--room,0) * 0.6em)));max-width:100%;border-bottom:0.9pt dotted #000;height:1em}
+.exam-paper .blank.filled{min-width:min(100%,max(14mm,calc(var(--room,0) * 0.6em)));height:auto;padding:0 1.5mm;text-align:center;color:#15803d;font-weight:700}
 .exam-paper .key{color:#15803d;font-weight:700;margin-top:0.8mm;padding-inline-start:7.6mm;white-space:pre-wrap}
 .exam-paper .key-inline{color:#15803d;font-weight:700}
 .exam-paper .pl{display:block}
@@ -133,6 +134,7 @@ export const PAPER_CSS = `
 .exam-paper .match-dot+.match-dot{grid-column:4}
 .exam-paper .match-left{text-align:end}
 .exam-paper .match-right{text-align:start}
+.exam-paper .match-table td{text-align:center;font-weight:700}
 .exam-paper .fill-table{border-collapse:collapse;width:100%;margin:2mm 0 0;font-size:11pt;table-layout:fixed}
 .exam-paper .fill-table th,.exam-paper .fill-table td{border:0.9pt solid #374151;padding:1.6mm 2mm;text-align:center;height:9mm}
 .exam-paper .fill-table th{font-weight:700;background:#f3f4f6}

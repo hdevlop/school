@@ -8771,7 +8771,6 @@
     "name": "Nombre del examen",
     "rename": "Haz clic para renombrar",
     "breadcrumb": "Ruta de navegación",
-    "openMenu": "Abrir el menú",
     "editor": "Editor del examen",
     "undo": "Deshacer",
     "pointsShort": "{{count}} p",
@@ -8826,7 +8825,6 @@
     },
     "tabs": {
       "infos": "Datos",
-      "text": "Texto de lectura",
       "questions": "Preguntas",
       "complete": "Completo",
       "toFix": "Por corregir: {{count}}"
@@ -8883,7 +8881,7 @@
       "continuous": "Control continuo"
     },
     "text": {
-      "none": "Este examen no tiene texto de lectura",
+      "title": "Texto de lectura",
       "body": "Texto",
       "words": "{{count}} palabras",
       "advised": "recomendado: de {{min}} a {{max}} palabras",
@@ -8893,7 +8891,10 @@
       "boldRuns": "Fragmentos en negrita: {{count}}",
       "underline": "Subrayado",
       "underlineShortcut": "Subrayado (Ctrl+U)",
-      "lineNumbers": "Numerar las líneas (cada 5 líneas, en el margen)"
+      "lineNumbers": "Numerar las líneas (cada 5 líneas, en el margen)",
+      "empty": "Texto vacío",
+      "remove": "Quitar el texto de lectura",
+      "cardHint": "Un texto para leer, impreso antes de las preguntas."
     },
     "part": {
       "title": "Título de la parte",
@@ -9068,6 +9069,9 @@
       "markUnderline": "subraya",
       "markCircle": "rodea",
       "markHint": "El examen imprime las palabras sin marcar; la clave las marca en verde.",
+      "matchLine": "une con una línea",
+      "matchColor": "colorea del mismo color (tabla)",
+      "matchHint": "Unir: dos columnas con puntos. Colorear: las dos columnas en una tabla, cada palabra y su significado del mismo color.",
       "classifyColumns": "Columnas y sus palabras",
       "classifyCategory": "Columna {{number}} (p. ej. Sustantivos)",
       "classifyHint": "Escribe el nombre de las columnas en el encabezado y cada palabra bajo su columna. El examen mezcla todas las palabras en una lista encima de la tabla; la clave escribe cada una en su columna.",
@@ -9229,7 +9233,8 @@
       "importCut": "el examen está lleno: no se añadió todo",
       "importCheck": "revisa cada pregunta",
       "importPoints": "{{points}} p repartidos entre las {{count}} preguntas sin puntos impresos",
-      "importReview": "{{count}} marcadas «Por revisar»"
+      "importReview": "{{count}} marcadas «Por revisar»",
+      "textRemoved": "Texto de lectura quitado"
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
     "assessmentSaveFailed": "La evaluación no se guardó. Revise los campos e inténtelo de nuevo.",

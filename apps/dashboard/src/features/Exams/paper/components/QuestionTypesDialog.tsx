@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDownUp, ArrowRight, Check, ListPlus, X } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, BookOpenText, Check, ListPlus, X } from 'lucide-react';
 import { cn, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, NajmScroll } from 'najm-kit';
 import type { ExamQuestionType } from '@sms/contracts';
 import { usePartTranslation } from './partLanguage';
@@ -222,6 +222,23 @@ function TypeCard({ type, text, onClick }: { type: ExamQuestionType; text: Text;
   );
 }
 
+/** The reading text, among the question cards: a title over a few lines of text. */
+function TextCard({ text, onClick }: { text: Text; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="group grid content-start gap-2 rounded-xl border border-primary/40 bg-primary/5 p-2.5 text-start transition-colors hover:border-primary hover:bg-primary/10 focus-visible:border-primary focus-visible:outline-none">
+      <span className="flex h-[4.5rem] flex-col justify-center gap-1.5 rounded-lg bg-background/70 px-3 py-2">
+        <Bar width="40%" className="mx-auto h-1.5 bg-foreground/60" />
+        <Bar width="100%" />
+        <Bar width="92%" />
+        <Bar width="70%" />
+      </span>
+      <span className="flex items-center gap-1.5 px-0.5 text-sm font-semibold"><BookOpenText className="size-4 text-primary" aria-hidden />{text('examPaper.text.title')}</span>
+      <span className="px-0.5 text-xs leading-snug text-muted-foreground">{text('examPaper.text.cardHint')}</span>
+    </button>
+  );
+}
+
 /**
  * Adding a question: each type as a card showing how it looks on the paper,
  * so a teacher picks by sight rather than by name. A mathematics paper lists
@@ -230,7 +247,7 @@ function TypeCard({ type, text, onClick }: { type: ExamQuestionType; text: Text;
  * rest of the part does: an Arabic part's picker reads right to left, its
  * first card at the top right.
  */
-export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onType }: {
+export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onType, onText }: {
   open: boolean;
   /** The part the question goes into, as the teacher named it. */
   partName: string;
@@ -238,6 +255,8 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
   otherTypes: readonly ExamQuestionType[];
   onClose: () => void;
   onType: (type: ExamQuestionType) => void;
+  /** Given while the paper has no reading text: its card comes first, and adds it above the questions. */
+  onText?: () => void;
 }) {
   // The dialog is a portal: it takes the part's direction from here, not from the page.
   const { t: text, words } = usePartTranslation();
@@ -256,6 +275,7 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
         <NajmScroll axis="y" autoHide="scroll" className="-mx-1 min-h-0 flex-1">
           <div className="grid gap-3 px-1 pb-1">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {onText && <TextCard text={text} onClick={() => { onClose(); onText(); }} />}
               {types.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
             </div>
             {otherTypes.length > 0 && (

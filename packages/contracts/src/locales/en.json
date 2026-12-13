@@ -9478,7 +9478,6 @@
     "name": "Exam name",
     "rename": "Click to rename",
     "breadcrumb": "Breadcrumb",
-    "openMenu": "Open menu",
     "editor": "Exam editor",
     "undo": "Undo",
     "pointsShort": "{{count}} pt",
@@ -9533,7 +9532,6 @@
     },
     "tabs": {
       "infos": "Details",
-      "text": "Reading text",
       "questions": "Questions",
       "complete": "Complete",
       "toFix": "To fix: {{count}}"
@@ -9590,7 +9588,7 @@
       "continuous": "Class test"
     },
     "text": {
-      "none": "This exam has no reading text",
+      "title": "Reading text",
       "body": "Text",
       "words": "{{count}} words",
       "advised": "advised: {{min}} to {{max}} words",
@@ -9600,7 +9598,10 @@
       "boldRuns": "Bold passages: {{count}}",
       "underline": "Underline",
       "underlineShortcut": "Underline (Ctrl+U)",
-      "lineNumbers": "Number the lines (every 5 lines, in the margin)"
+      "lineNumbers": "Number the lines (every 5 lines, in the margin)",
+      "empty": "Text empty",
+      "remove": "Remove the reading text",
+      "cardHint": "A text to read, printed before the questions."
     },
     "part": {
       "title": "Part title",
@@ -9775,6 +9776,9 @@
       "markUnderline": "underlines",
       "markCircle": "circles",
       "markHint": "The paper prints the words plain; the answer key marks them in green.",
+      "matchLine": "joins with a line",
+      "matchColor": "colours the same (table)",
+      "matchHint": "Joined: two columns with dots. Coloured: the two columns in a table, each word and its meaning coloured the same.",
       "classifyColumns": "Columns and their words",
       "classifyCategory": "Column {{number}} (e.g. Nouns)",
       "classifyHint": "Type the column names in the header and each word under its column. The paper mixes every word in one list above the table; the answer key writes each in its column.",
@@ -9936,7 +9940,8 @@
       "importCut": "the paper was full: not everything was added",
       "importCheck": "check each question",
       "importPoints": "{{points}} p shared among the {{count}} questions without printed points",
-      "importReview": "{{count}} marked “To check”"
+      "importReview": "{{count}} marked “To check”",
+      "textRemoved": "Reading text removed"
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
     "assessmentSaveFailed": "The assessment was not saved. Check the fields and try again.",

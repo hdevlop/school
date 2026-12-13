@@ -2,12 +2,10 @@
 
 import type { ReactNode } from 'react';
 import { Check, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
-import { Checkbox, cn, NajmScroll, SimpleTooltip } from 'najm-kit';
+import { cn, NajmScroll, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
-import { ADVISED_WORDS, wordCount, type EditorTab, type QuestionIssue } from '../config/examPaperModel';
-import { BoldTextArea } from './BoldTextArea';
-import { Field } from './paperFields';
+import type { EditorTab, QuestionIssue } from '../config/examPaperModel';
 import { QuestionsTab, type QuestionsTabActions } from './QuestionsTab';
 
 type Props = {
@@ -30,7 +28,7 @@ type Props = {
   summary: ReactNode;
 };
 
-const TABS: readonly EditorTab[] = ['infos', 'text', 'questions'];
+const TABS: readonly EditorTab[] = ['infos', 'questions'];
 
 function TabStatus({ count }: { count: number }) {
   const { t } = useTranslation();
@@ -47,44 +45,7 @@ function TabStatus({ count }: { count: number }) {
   );
 }
 
-function TextTab({ paper, onText }: Pick<Props, 'paper' | 'onText'>) {
-  const { t } = useTranslation();
-  const { text, language } = paper;
-  const words = wordCount(text.body);
-  const advised = words >= ADVISED_WORDS.min && words <= ADVISED_WORDS.max;
-
-  return (
-    <div className="grid gap-4">
-      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-        <Checkbox checked={text.none} onCheckedChange={(checked) => onText({ none: checked === true })} />
-        {t('examPaper.text.none')}
-      </label>
-      {!text.none && (
-        <>
-          <Field
-            label={t('examPaper.text.body')}
-            hint={language === 'fr' ? (
-              <p className={cn('text-xs font-medium tabular-nums', advised ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-300')}>
-                {t('examPaper.text.words', { count: words })} · {t('examPaper.text.advised', { min: ADVISED_WORDS.min, max: ADVISED_WORDS.max })}
-              </p>
-            ) : <p className="text-xs tabular-nums text-muted-foreground">{t('examPaper.text.words', { count: words })}</p>}
-          >
-            {(id) => (
-              <BoldTextArea id={id} value={text.body} bold={text.bold} underline={text.underline} className="min-h-72 leading-relaxed"
-                onValue={(body) => onText({ body })} onBold={(bold) => onText({ bold })} onUnderline={(underline) => onText({ underline })} />
-            )}
-          </Field>
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-            <Checkbox checked={text.lineNumbers === true} onCheckedChange={(checked) => onText({ lineNumbers: checked === true })} />
-            {t('examPaper.text.lineNumbers')}
-          </label>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** The left panel: the paper's settings, its reading text, and its questions. */
+/** The left panel: the paper's settings, then its reading text and questions. */
 export function EditorPanel(props: Props) {
   const { t } = useTranslation();
   const { tab, onTab, counts, allFolded, onFoldAll } = props;
@@ -122,10 +83,9 @@ export function EditorPanel(props: Props) {
       <NajmScroll axis="y" autoHide="scroll" className="min-h-0 flex-1" role="tabpanel">
         <div className={cn('p-3', tab === 'questions' && 'max-sm:px-0 max-sm:py-2')}>
         {tab === 'infos' && props.examForm}
-        {tab === 'text' && <TextTab paper={props.paper} onText={props.onText} />}
         {tab === 'questions' && (
           <QuestionsTab paper={props.paper} numbers={props.numbers} issues={props.issues} openQuestionId={props.openQuestionId}
-            focusQuestionId={props.focusQuestionId} folded={props.folded} actions={props.actions} />
+            focusQuestionId={props.focusQuestionId} folded={props.folded} actions={props.actions} onText={props.onText} />
         )}
         </div>
       </NajmScroll>

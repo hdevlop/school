@@ -101,16 +101,18 @@ Each question has every field below; a field its type does not use is "", [], 0 
 Write { and } only around the words of a mark question; write the paper's own braces or quotation marks as « ».
 Never answer the paper: correct is true only on an answer the paper marks, answer and a row's answer stay "" unless printed. Only reorder, matching, classify and mark carry their answer, since the editor prints them from it; the teacher checks it.
 
+A question is everything from its number to the next number, the lines under a drawing included: never split it into two, except a numbered question with lettered sub-questions (أ، ب / a), b)) is one question per sub-question, in order: the first has the numbered question's words as its instruction and its own words, letter included, as its first line, the others their own words, letter included, as instruction; the numbered question's points are shared between them unless each prints its own.
+
 Types, and the fields each uses besides those:
 - fill_blank: sentences or a text with gaps, each gap written "....."; a box to write a punctuation mark or sign in (مربع, case) written "□". Short questions each with its own wording and a dotted answer ("ما هو جمع : حديقة : .....") are lines of one fill_blank, each kept word for word.
 - short_answer: a question answered on lines; answerLines = the answer lines printed (2 when not clear). writing: a written production; answerLines = the lines asked (8 when not clear). - mark: words to underline or circle (Souligne, Entoure, ضع خطا تحت, ضع دائرة حول): the sentences in lines, each word the pupil must mark between braces (choose them from the instruction), "Karim {marche} vite."; mark = underline or circle.
-- mcq: answers to choose (a), b), ☐ boxes, "o" bullets) in choices; a sentence the answers complete goes in lines.
+- mcq: answers to choose (a), b), ☐ boxes, "o" bullets) in choices; a sentence the answers complete goes in lines. Options listed with dashes under an instruction to write (اكتب, Écris) beside a dotted line are not an mcq: short_answer, the options in lines without the dots, answerLines 1.
 - true_false: statements to answer vrai/faux, صحيح/خطأ: one row per statement, answer "true" or "false" only when printed, else "".
 - transform: rows "given ---- answer" (أكمل حسب المثال, Transforme), or sentences or words to rewrite each with a dotted line (أحول, حول, Réécris): one row per item, its text without the dots, answer "" unless printed. example true when the first row is filled in as a model. A table whose header row holds the words to change and whose row below holds a model answer ("كما في المثال") is a transform: one row per word in reading order, the model first.
 - operations: operations to set out and compute (ضع وأنجز, Pose et effectue): one row per operation, answer "".
 - problem: a word problem: its statement in lines, one row per question, answer "".
-- reorder: sentences or words to put in order: sentences as printed, in the printed order; correctOrder: the printed numbers (1 for the first printed) in the right order.
-- matching: two columns to link (صل, ألون ... بنفس اللون, Relie): left and right as printed, top to bottom; links: for each left item, the number (1 for the first) of the right item it goes with.
+- reorder: sentences or words the pupil numbers in order, one under the other: sentences as printed, in the printed order; correctOrder: the printed numbers (1 for the first printed) in the right order. Words printed together on one line (in parentheses, between dashes) with lines to write the sentence on are a short_answer instead: that line as printed in lines, answerLines = the lines printed.
+- matching: two columns to link (صل, أربط, ألون ... بنفس اللون, Relie): left = the column read first, which on an Arabic paper is the one on the right, and right = the other column, each as printed, top to bottom; links: for each left item, the number (1 for the first) of the right item it goes with.
 - table: a table to fill in: columns = its headers, cells = its rows, empty cells "".
 - classify: words to sort into columns (Classe, صنف, أصنف): words = the words to sort as printed, in the printed order; columns = the column names in reading order; cells = every word placed in its column, row by row ("" where a column has no more words).
 - figure, chart, label: a drawing on squared paper, a bar chart, a picture to name parts of. Use them only when the paper clearly has one; write the instruction and lines, and set check to "drawing" ("picture" for a picture): the teacher adds it.`;
@@ -196,8 +198,12 @@ function readBody(type: ExamQuestionType, q: Record<string, unknown>): Body {
   const lines = texts(q.lines, limits.tableRows * 2, limits.prompt).filter(Boolean);
   switch (type) {
     case 'short_answer':
-    case 'writing':
-      return { ...EMPTY, printed: lines, lines: clamp(Math.round(number(q.answerLines, 0)), 0, limits.lines) };
+    case 'writing': {
+      // A line of dots alone is an answer line the model copied: it is counted, not printed as words.
+      const dotted = lines.filter(onlyDots).length;
+      const asked = Math.round(number(q.answerLines, 0));
+      return { ...EMPTY, printed: lines.filter((line) => !onlyDots(line)), lines: clamp(dotted || asked, 0, limits.lines) };
+    }
     case 'mcq':
       return {
         ...EMPTY,
@@ -267,9 +273,53 @@ function readBody(type: ExamQuestionType, q: Record<string, unknown>): Body {
   }
 }
 
+/** An instruction to write (اكتب, Écris, Write): its options are to copy out, not to tick. */
+const WRITE = /^\s*(?:\d+\s*[-.)]\s*)?(?:أ?كتب|اكتب|[ÉE]cri[st]|Write)(?=[\s:،,]|$)/iu;
+/** An instruction to colour (ألون, لون, colorie, colour): a matching question answered so prints as a table. */
+const COLOURING = /(?:^|[\s،,(])(?:أ|ن)?لون|colori|colou?r|colorea/iu;
+
+/**
+ * Items with no instruction above them, each its own small question
+ * (« ما هو جمع : حديقة : ..... » then « ما هو مفرد : أوتار : ..... »): the
+ * first prints as the bold underlined instruction, so the label of each one
+ * after it (« ما هو مفرد : ») is underlined the same, as the paper has them.
+ */
+function itemLabels(prompt: string): { start: number; end: number }[] {
+  const [first, ...rest] = prompt.split('\n');
+  if (!GAP.test(first) || !LABEL.test(first)) return [];
+  const runs: { start: number; end: number }[] = [];
+  let at = first.length + 1;
+  for (const line of rest) {
+    const label = LABEL.exec(line);
+    // Only a label followed by more words: a line that is all label is the item itself.
+    if (label && line.slice(label[0].length).trim()) runs.push({ start: at, end: at + label[0].trimEnd().length });
+    at += line.length + 1;
+  }
+  return runs;
+}
+/** A line's label: its words up to its first colon, the colon included. */
+const LABEL = /^[^:\n.…]{2,40}?\s*:/u;
+
+/** A line with nothing but dots: room to write, no words. */
+const onlyDots = (line: string) => /^[\s._…-]*$/u.test(line) && GAP.test(line);
+/** A run of dots, or of the ellipsis character, is the space a pupil writes in. */
+const GAP = /\.{3,}|…/u;
+/** Every line printed under the instruction holds its own space to write in. */
+const answeredInLine = (q: Record<string, unknown>) => {
+  const lines = texts(q.lines, limits.tableRows * 2, limits.prompt).filter((line) => line && !onlyDots(line));
+  return lines.length > 0 && lines.every((line) => GAP.test(line));
+};
+
 function readQuestion(raw: unknown): ImportedQuestion {
-  const q = record(raw);
-  const type = (EXAM_QUESTION_TYPE_VALUES as readonly string[]).includes(q.type as string) ? q.type as ExamQuestionType : 'short_answer';
+  const given = record(raw);
+  // Options under « write » are copied out, not ticked: they print as lines, with a line to write on.
+  const q = given.type === 'mcq' && WRITE.test(words(given.instruction, limits.prompt))
+    ? { ...given, lines: [...list(given.lines, limits.tableRows), ...list(given.choices, limits.choices).map((choice) => record(choice).text)], answerLines: 1 }
+    : given;
+  const named = (EXAM_QUESTION_TYPE_VALUES as readonly string[]).includes(q.type as string) ? q.type as ExamQuestionType : 'short_answer';
+  // Short questions each followed by its own dots ("138 : ……") are answered on those dots: answer lines would print the space twice.
+  const writes = q !== given;
+  const type = writes ? 'short_answer' : named === 'short_answer' && answeredInLine(q) ? 'fill_blank' : named;
   const { printed: own, doubt, ...body } = readBody(type, q);
   // Sentences or rows given to a type that prints none stay on the paper, as lines under the instruction.
   const seen = new Set(own.map(plain));
@@ -286,6 +336,9 @@ function readQuestion(raw: unknown): ImportedQuestion {
   return {
     type,
     prompt,
+    // Coloured, not joined by a line: the two columns print in a table, as the paper has them.
+    match: type === 'matching' && COLOURING.test(words(q.instruction, limits.prompt)) ? 'color' : 'line',
+    underline: type === 'fill_blank' ? itemLabels(prompt) : [],
     // In half points, as the paper counts them; 0 when none is printed.
     points: clamp(Math.round(number(q.points, 0) * 2) / 2, 0, limits.points),
     ...body,

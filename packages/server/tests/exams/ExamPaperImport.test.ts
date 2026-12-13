@@ -121,6 +121,41 @@ describe('the model’s answer', () => {
     expect(one({ type: 'transform', instruction: 'أحول :', lines: ['_ يجري الماء .', 'مثال'], rows: [{ text: 'يجري الماء .', answer: '' }] }).prompt).toBe('أحول :\nمثال');
   });
 
+  it('reads short questions each answered on its own dots as a fill-in, so the space does not print twice', () => {
+    const dotted = one({ instruction: 'Que représente le chiffre 8 ?', lines: ['138 : ………….', '684 : .......'] });
+    expect(dotted).toMatchObject({ type: 'fill_blank', lines: 0, prompt: 'Que représente le chiffre 8 ?\n138 : ………….\n684 : .......' });
+    // A question with its answer lines below it stays a short answer.
+    expect(one({ lines: ['138 : ………….', 'Explique ta réponse.'] })).toMatchObject({ type: 'short_answer', lines: 2 });
+    expect(one({})).toMatchObject({ type: 'short_answer', lines: 2 });
+    // A line of dots alone is the answer line, counted rather than printed.
+    expect(one({ instruction: 'بماذا يتصف فصل الشتاء ؟', lines: ['.........................'], answerLines: 2 })).toMatchObject({ type: 'short_answer', lines: 1, prompt: 'بماذا يتصف فصل الشتاء ؟' });
+  });
+
+  it('prints a matching question to colour as a table, and one to join with a line as dots', () => {
+    const pairs = { left: ['تمارس', 'ينذر'], right: ['تزاول', 'يحذر'], links: [1, 2] };
+    expect(one({ type: 'matching', instruction: 'ألون الكلمة و معناها بنفس اللون :', ...pairs }).match).toBe('color');
+    expect(one({ type: 'matching', instruction: 'Colorie le mot et son sens de la même couleur.', ...pairs }).match).toBe('color');
+    expect(one({ type: 'matching', instruction: 'أصل بخط بين الكلمة ومعناها', ...pairs }).match).toBe('line');
+    expect(one({ instruction: 'ألون الصورة' }).match).toBe('line');
+  });
+
+  it('underlines each item’s label like the first when the items have no instruction above them', () => {
+    const read = one({ type: 'fill_blank', instruction: 'ما هو جمع : حديقة : .....', lines: ['ما هو مفرد : أوتار : .....'] });
+    expect(read.prompt).toBe('ما هو جمع : حديقة : .....\nما هو مفرد : أوتار : .....');
+    expect(read.underline.map((run) => read.prompt.slice(run.start, run.end))).toEqual(['ما هو مفرد :']);
+    // Under a real instruction, the lines stay plain.
+    expect(one({ type: 'fill_blank', instruction: 'أكمل :', lines: ['ما هو مفرد : أوتار : .....'] }).underline).toEqual([]);
+  });
+
+  it('reads options under « write » as lines to copy from, not boxes to tick', () => {
+    const choices = [{ text: 'حديقة جدي', correct: false }, { text: 'حزن الطبيعة', correct: false }];
+    expect(one({ type: 'mcq', instruction: 'اكتب العنوان المناسب لهذا النص :', choices })).toMatchObject({
+      type: 'short_answer', lines: 1, choices: [], prompt: 'اكتب العنوان المناسب لهذا النص :\nحديقة جدي\nحزن الطبيعة',
+    });
+    expect(one({ type: 'mcq', instruction: 'Écris le bon titre.', choices }).type).toBe('short_answer');
+    expect(one({ type: 'mcq', instruction: 'أختار العنوان المناسب', choices }).type).toBe('mcq');
+  });
+
   it('reads anything unexpected safely: an unknown type as a short answer, points in half points, lines within the paper’s', () => {
     expect(one({ type: 'essay', points: 1.3, answerLines: 99, instruction: 12 })).toMatchObject({ type: 'short_answer', points: 1.5, lines: EXAM_PAPER_LIMITS.lines, mark: 'underline', prompt: '' });
     expect(one({ points: -3, answerLines: -1 })).toMatchObject({ points: 0, lines: 0 });

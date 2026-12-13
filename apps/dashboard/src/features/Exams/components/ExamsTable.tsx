@@ -12,7 +12,7 @@ import { BookOpenCheck, CopyPlus, Plus } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import ExamForm from './ExamForm';
 import ExamCard from './ExamCard';
-import { ExamCardPaperContext, ExamMobileCard, ExamMobileCardSkeleton } from './ExamMobileCard';
+import { ExamCardPaperContext, ExamMobileCard, withPhoneSkeleton } from './ExamMobileCard';
 import { ExamMobileControls, ExamSearchButton, type ExamPhoneFilter } from './ExamMobileControls';
 import styles from './ExamsMobile.module.css';
 import { HeaderActionsMenu } from '@/components/HeaderActionsMenu';
@@ -34,6 +34,8 @@ import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScop
 import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
 import * as examApi from '@/services/examApi';
 import { examCopyInput, type CopiedExam } from '../config/examCopy';
+
+const ExamSkeleton = withPhoneSkeleton(ExamCardSkeleton);
 
 function ExamsTable() {
   const { t } = useTranslation();
@@ -251,7 +253,7 @@ function ExamsTable() {
             : <NErrorState surface="panel" />
         )}
         renderCard={isPhone ? ExamMobileCard : ExamCard}
-        renderCardSkeleton={isPhone ? ExamMobileCardSkeleton : ExamCardSkeleton}
+        renderCardSkeleton={ExamSkeleton}
         isFilteredEmpty={hasSelection && total > 0 && filteredExams.length === 0}
         addButtonText={t('exams.dialogs.createButton')}
         renderToolbar={planExamButton ? () => planExamButton : undefined}

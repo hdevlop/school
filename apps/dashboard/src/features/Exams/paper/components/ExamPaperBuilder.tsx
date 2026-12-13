@@ -13,7 +13,7 @@ import {
   addPart, addQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
   nextQuestionPoints, pointsLeft, scalePaperPoints, spreadPartPoints,
   issueTab, moveQuestionBy, normalizePaper, paperIssues, paperTakesText, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
-  updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
+  TEXT_FOLD, updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
 } from '../config/examPaperModel';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import { withImportedPaper } from '../config/paperImport';
@@ -346,10 +346,20 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     }
   };
 
+  const unfold = (id: string) => setFolded((current) => (current.has(id) ? new Set([...current].filter((key) => key !== id)) : current));
+
+  // Adding or removing the reading text is one change to undo; typing in it is not.
+  const changeText = (patch: Partial<ExamPaper['text']>) => {
+    change((current) => ({ ...current, text: patchText(current.text, patch) }), patch.none === undefined ? undefined : { undoable: true });
+    if (patch.none === false) unfold(TEXT_FOLD);
+    if (patch.none === true) notify(t('examPaper.toast.textRemoved'), undo);
+  };
+
   const fix = (issue: PaperIssue) => {
     setDialog(null);
     setView('edit');
     setTab(issueTab(issue));
+    if (issue.kind === 'text') unfold(TEXT_FOLD);
     if (issue.kind === 'question') openQuestion(issue.questionId, { focus: true });
     if (issue.kind === 'part') setFolded((current) => new Set([...current].filter((id) => id !== issue.partId)));
   };
@@ -369,8 +379,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const showSpelling = (place: SpellPlace) => {
     setDialog(null);
     setView('edit');
-    if (place.kind === 'text') { setTab('text'); return; }
     setTab('questions');
+    if (place.kind === 'text') { unfold(TEXT_FOLD); return; }
     if (place.kind === 'question') openQuestion(place.questionId, { focus: true });
     else setFolded((current) => new Set([...current].filter((id) => id !== place.partId)));
   };
@@ -434,7 +444,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const logo = branding.logo ? new URL(branding.logo, origin).href : null;
   // The Ministry's emblem, as on the school's other printed documents.
   const ministry = new URL(MINISTRY_EMBLEM, origin).href;
-  const allFolded = paper.parts.length > 0 && paper.parts.every((part) => folded.has(part.id));
+  const allFolded = paper.parts.length > 0 && paper.parts.every((part) => folded.has(part.id)) && (paper.text.none || folded.has(TEXT_FOLD));
   const preview = (
     <PreviewPanel paper={paper} numbers={numbers} activeQuestionId={openQuestionId} showKey={showKey} onShowKeyChange={setShowKey}
       onSelectQuestion={selectFromPaper} onPrint={() => void print()} paperRef={paperRef} logo={logo} ministry={ministry} visible={!canEdit || wide || view === 'preview'}
@@ -476,11 +486,11 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
               focusQuestionId={focusQuestionId}
               folded={folded}
               allFolded={allFolded}
-              onFoldAll={(fold) => setFolded(fold ? new Set(paper.parts.map((part) => part.id)) : new Set())}
+              onFoldAll={(fold) => setFolded(fold ? new Set([TEXT_FOLD, ...paper.parts.map((part) => part.id)]) : new Set())}
               examForm={examForm}
               summary={<PaperSummary duration={paper.header.duration} count={count} points={points} total={paper.header.totalPoints} showPoints={showsPoints(paper)}
                 onFit={canEdit ? fitPoints : undefined} />}
-              onText={(patch) => change((current) => ({ ...current, text: patchText(current.text, patch) }))}
+              onText={changeText}
               actions={actions}
             />
           </div>

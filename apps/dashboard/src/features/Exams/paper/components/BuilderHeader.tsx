@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Check, Clock, Eye, LayoutTemplate, ListOrdered, Menu, PenLine, Scale, Send, Sparkles,
+  AlertTriangle, ArrowLeft, Check, Clock, Eye, LayoutTemplate, ListOrdered, PenLine, Scale, Send, Sparkles,
 } from 'lucide-react';
-import { cn, NBadge, NButton, SimpleTooltip, useNSidebar } from 'najm-kit';
+import { cn, NBadge, NButton, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperStatus } from '@sms/contracts';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
@@ -102,7 +102,6 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
 /** The builder's header: the exam's name, the paper's status and save state, and its actions. */
 export function BuilderHeader(props: Props) {
   const { t } = useTranslation();
-  const sidebar = useNSidebar();
   const owner = PAPER_OWNERS[props.owner ?? 'exams'];
   const PageIcon = FEATURE_ICONS[owner.icon];
   const statusLabel = props.status === 'none' ? t('examPaper.status.draft') : t(`examPaper.status.${props.status}`);
@@ -110,12 +109,12 @@ export function BuilderHeader(props: Props) {
 
   return (
     <header className="flex shrink-0 items-center gap-x-2 rounded-xl border bg-card px-2 py-1.5 sm:gap-x-3 lg:px-3 min-[861px]:flex-wrap min-[861px]:gap-y-1.5">
-      {sidebar?.openMobile && (
-        <NButton type="button" variant="ghost" size="icon" autoLoading={false} className="shrink-0 md:hidden" onClick={sidebar.openMobile}
-          aria-label={t('examPaper.openMenu')}>
-          <Menu className="size-5" aria-hidden />
-        </NButton>
-      )}
+      {/* On a phone, back to the list the paper was opened from, as every list page's own back arrow. */}
+      <NButton variant="ghost" size="icon" asChild autoLoading={false} className="shrink-0 md:hidden">
+        <Link href={owner.list} aria-label={t(owner.navigation)} title={t(owner.navigation)}>
+          <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden />
+        </Link>
+      </NButton>
       <div className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 sm:flex">
         <PageIcon className="size-4 text-primary" aria-hidden />
       </div>

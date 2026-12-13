@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 import AssessmentForm from './AssessmentForm';
 import AssessmentCard from './AssessmentCard';
 import { AssessmentCardPaperContext, AssessmentMobileCard } from './AssessmentMobileCard';
-import { ExamMobileCardSkeleton } from '@/features/Exams/components/ExamMobileCard';
+import { withPhoneSkeleton } from '@/features/Exams/components/ExamMobileCard';
 import { ExamMobileControls, type ExamPhoneFilter } from '@/features/Exams/components/ExamMobileControls';
 import styles from '@/features/Exams/components/ExamsMobile.module.css';
 import { HeaderActionsMenu } from '@/components/HeaderActionsMenu';
@@ -26,6 +26,8 @@ import { useAssessmentsTableFilters } from '../hooks/useAssessmentsTableFilters'
 import { useClassSectionTableScope } from '@/features/Classes/hooks/useClassSectionTableScope';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { hasFailedToLoad, isCountUnknown, isAuthorizationError } from '@/services/apiError';
+
+const AssessmentSkeleton = withPhoneSkeleton(AssessmentCardSkeleton);
 
 function AssessmentsTable() {
   const { t } = useTranslation();
@@ -184,7 +186,7 @@ function AssessmentsTable() {
             : <NErrorState surface="panel" />
         )}
         renderCard={isPhone ? AssessmentMobileCard : AssessmentCard}
-        renderCardSkeleton={isPhone ? ExamMobileCardSkeleton : AssessmentCardSkeleton}
+        renderCardSkeleton={AssessmentSkeleton}
         isFilteredEmpty={hasSelection && total > 0 && filteredAssessments.length === 0}
         addButtonText={t('assessments.dialogs.createButton')}
         renderEmpty={() => (

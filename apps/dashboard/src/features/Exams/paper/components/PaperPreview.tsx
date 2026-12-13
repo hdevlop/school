@@ -207,6 +207,27 @@ const roomStyle = (room = 0) => ({ '--room': room }) as CSSProperties;
 function Matching({ question, context }: { question: ExamPaperQuestion; context: Context }) {
   const pairs = question.pairs.filter((pair) => pair.left.trim() || pair.right.trim());
   const order = printOrder(question, `${question.id}:match`, pairs.length);
+  // Coloured the same, not joined: the two columns in a table, as « ألون الكلمة ومعناها بنفس اللون » prints them.
+  if (question.match === 'color') {
+    return (
+      <table className="fill-table match-table">
+        <tbody>
+          {pairs.map((pair, row) => {
+            const right = pairs[order[row]];
+            return (
+              <tr key={pair.id} data-row>
+                <td dir="auto"><bdi>{pair.left}</bdi></td>
+                <td dir="auto">
+                  <bdi>{right.right}</bdi>
+                  {context.showKey && right.left.trim() && <span className="key-inline"> ← <bdi>{right.left}</bdi></span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    );
+  }
   return (
     <div className="match">
       {pairs.map((pair, row) => {

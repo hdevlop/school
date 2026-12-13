@@ -19,7 +19,7 @@ import { MINISTRY_EMBLEM } from '../config/paperDocument';
 import { PaperPreview } from './PaperPreview';
 import { useNewPaperFields } from './PaperHeaderForm';
 
-const TABS: readonly EditorTab[] = ['infos', 'text', 'questions'];
+const TABS: readonly EditorTab[] = ['infos', 'questions'];
 
 /**
  * Évaluations › Examens › Créer: the exam builder before its exam exists. Its

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTM
 import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, Plus, Sparkles, Trash2, Underline, X } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_QUESTION_TYPE_VALUES, runPieces, type ExamPaperBold, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_QUESTION_TYPE_VALUES, runPieces, type ExamPaperBold, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
   blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES,
   toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, type QuestionIssue,
@@ -775,6 +775,24 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
         </div>
       )}
 
+      {question.type === 'matching' && (
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.markMode')}</span>
+          <div className="inline-flex w-fit overflow-hidden rounded-md border" role="radiogroup" aria-label={t('examPaper.question.markMode')}>
+            {EXAM_PAPER_MATCH_VALUES.map((mode) => {
+              const on = (question.match ?? 'line') === mode;
+              return (
+                <button key={mode} type="button" role="radio" aria-checked={on} onClick={() => onChange({ match: mode })}
+                  className={cn('px-3 py-1.5 text-sm', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+                  {t(MATCH_LABELS[mode])}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">{t('examPaper.question.matchHint')}</p>
+        </div>
+      )}
+
       {question.type === 'classify' && <TableEditor question={question} onChange={onChange} />}
 
       {question.type === 'label' && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} />}
@@ -794,6 +812,7 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
 }
 
 const MARK_LABELS = { underline: 'examPaper.question.markUnderline', circle: 'examPaper.question.markCircle' } as const;
+const MATCH_LABELS = { line: 'examPaper.question.matchLine', color: 'examPaper.question.matchColor' } as const;
 
 /**
  * The question's points in its header, changed without opening it: a click
