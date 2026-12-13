@@ -13,6 +13,24 @@ export const BACKUP_FILES_PREFIX = 'files/';
 export const MAX_BACKUP_BYTES = 512 * 1024 * 1024;
 
 /**
+ * A restore replaces every account, so it asks for the administrator's
+ * password again, like the reset. The request body is the ZIP itself, so the
+ * password travels in this header, percent-encoded: a header carries only
+ * Latin-1, and a password may hold Arabic letters. Never logged.
+ */
+export const BACKUP_PASSWORD_HEADER = 'X-Backup-Password';
+export const encodeBackupPassword = (password: string) => encodeURIComponent(password);
+/** The password sent, or '' when the header is missing or not valid percent-encoding. */
+export function decodeBackupPassword(header: string | null | undefined): string {
+  if (!header) return '';
+  try {
+    return decodeURIComponent(header);
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Left out of a backup and emptied by a restore: sign-in sessions and one-time
  * setup links belong to the moment, not the school. Restoring them would revive
  * sessions that were ended since.

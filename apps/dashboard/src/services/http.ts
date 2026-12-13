@@ -196,15 +196,21 @@ export async function fileRequest(method: 'GET' | 'POST', url: string, body?: Bl
 
 /**
  * Posts a file and reports the bytes sent, which fetch cannot do. Answers and
- * refuses like `fileRequest`, and resolves to the parsed JSON reply.
+ * refuses like `fileRequest`, and resolves to the parsed JSON reply. `headers`
+ * are sent with it (the restore's password).
  */
-export async function fileUpload(url: string, body: Blob, onProgress: (sent: { loaded: number; total: number }) => void) {
+export async function fileUpload(
+  url: string,
+  body: Blob,
+  onProgress: (sent: { loaded: number; total: number }) => void,
+  headers: Record<string, string> = {},
+) {
   const scoped = headersFor(url);
   await ensureAccessToken(url);
   const send = () => new Promise<{ status: number; statusText: string; text: string }>((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open('POST', `/api${url}`);
-    for (const [name, value] of Object.entries(scoped ?? {})) request.setRequestHeader(name, value);
+    for (const [name, value] of Object.entries({ ...scoped, ...headers })) request.setRequestHeader(name, value);
     request.setRequestHeader('Content-Type', body.type || 'application/octet-stream');
     const token = auth.client.getAccessToken();
     if (token) request.setRequestHeader('Authorization', `Bearer ${token}`);

@@ -105,6 +105,16 @@ export class BackupService {
   }
 
   /**
+   * The restore the administrator asks for: it replaces every account and
+   * role, so their password is checked first, as the reset does, and a stolen
+   * session cannot load an archive of its own.
+   */
+  async restoreConfirmed(userId: string, password: string, data: Uint8Array): Promise<BackupRestoreResult> {
+    await this.backupValidator.ensurePassword(userId, password);
+    return this.restore(data);
+  }
+
+  /**
    * Replaces the whole school with the backup: files are unpacked beside the
    * current ones first, then, in one transaction that also swaps the files in,
    * the database is rebuilt as it was when the backup was made, refilled, and

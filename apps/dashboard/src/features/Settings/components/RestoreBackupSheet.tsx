@@ -12,13 +12,15 @@ import { restoreBackupApi, type BackupTransferProgress } from '@/services/backup
 import { useBackupDownload } from '../hooks/useBackupDownload';
 import { BACKUP_CONTENT_TABLES, readBackupManifest } from '../utils/backupFiles';
 import { BackupDownloadStatus, BackupRestoreStatus } from './BackupDownloadStatus';
+import { BackupPasswordInput } from './BackupPasswordInput';
 import { BackupStep, BackupSteps } from './BackupSteps';
 import { BackupWarningDialog } from './BackupWarningDialog';
 
 /**
  * Replaces the whole school with a backup. The file is checked and described
- * first; a backup of the current data is recommended but optional. A word must
- * be typed before the restore is sent. Everyone is signed out afterwards.
+ * first; a backup of the current data is recommended but optional. The
+ * administrator's password, which the server checks again, and a typed word
+ * come before the restore is sent. Everyone is signed out afterwards.
  */
 export function RestoreBackupSheet({ open, onOpenChange, canDownload }: {
   open: boolean;
@@ -35,6 +37,7 @@ export function RestoreBackupSheet({ open, onOpenChange, canDownload }: {
   const savingCurrent = backup.downloading;
   const [currentSaved, setCurrentSaved] = useState(false);
   const [confirmWithoutBackup, setConfirmWithoutBackup] = useState(false);
+  const [password, setPassword] = useState('');
   const [typed, setTyped] = useState('');
   const [restoring, setRestoring] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<BackupTransferProgress | null>(null);
@@ -44,10 +47,10 @@ export function RestoreBackupSheet({ open, onOpenChange, canDownload }: {
   const word = t('settings.backup.restore.confirmWord');
   const confirmed = typed.trim().toLocaleUpperCase() === word.toLocaleUpperCase();
   const [confirmBefore, confirmAfter] = t('settings.backup.restore.confirm', { word: '|' }).split('|');
-  const ready = Boolean(file && manifest) && confirmed && !busy && !savingCurrent;
+  const ready = Boolean(file && manifest) && Boolean(password) && confirmed && !busy && !savingCurrent;
 
   const reset = () => {
-    setFile(null); setManifest(null); setError(null); setCurrentSaved(false); setTyped('');
+    setFile(null); setManifest(null); setError(null); setCurrentSaved(false); setPassword(''); setTyped('');
     setConfirmWithoutBackup(false);
   };
   const close = () => {
@@ -78,10 +81,11 @@ export function RestoreBackupSheet({ open, onOpenChange, canDownload }: {
     setUploadProgress({ loaded: 0, total: file.size });
     setError(null);
     try {
-      await restoreBackupApi(file, setUploadProgress);
+      await restoreBackupApi(file, password, setUploadProgress);
     } catch (failure) {
-      // The server names the reason: another version, a damaged file, ...
+      // The server names the reason: a wrong password, another version, a damaged file, ...
       setError((failure as Error)?.message || t('settings.backup.restore.failed'));
+      setPassword('');
       setRestoring(false);
       return;
     }
@@ -144,12 +148,17 @@ export function RestoreBackupSheet({ open, onOpenChange, canDownload }: {
             </BackupStep>
           )}
 
-          <BackupStep number={canDownload ? 2 : 1} done={confirmed} htmlFor="backup-confirm" hint={t('settings.backup.restore.confirmHint')}
+          <BackupStep number={canDownload ? 2 : 1} done={Boolean(password)} title={t('settings.backup.reset.password')} hint={t('settings.backup.restore.passwordHint')} htmlFor="restore-password">
+            <BackupPasswordInput id="restore-password" value={password} disabled={restoring} invalid={Boolean(error)}
+              onChange={(value) => { setPassword(value); setError(null); }} />
+          </BackupStep>
+
+          <BackupStep number={canDownload ? 3 : 2} done={confirmed} htmlFor="backup-confirm" hint={t('settings.backup.restore.confirmHint')}
             title={<>{confirmBefore}<code className="rounded bg-destructive/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-destructive"><bdi>{word}</bdi></code>{confirmAfter}</>}>
             <Input className={canDownload ? 'w-0 min-w-full' : 'w-44 max-w-full'} id="backup-confirm" value={typed} disabled={restoring} autoComplete="off" spellCheck={false} placeholder={word} onChange={(event) => setTyped(event.target.value)} />
           </BackupStep>
 
-          <BackupStep number={canDownload ? 3 : 2} done={false} last>
+          <BackupStep number={canDownload ? 4 : 3} done={false} last>
             <div className="w-0 min-w-full">
               <NButton className="w-full" type="button" variant="destructive" loading={restoring} disabled={!ready} onClick={requestRestore}>{t('settings.backup.restore.submit')}</NButton>
             </div>

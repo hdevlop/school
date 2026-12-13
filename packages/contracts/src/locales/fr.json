@@ -1306,6 +1306,7 @@
         "confirm": "Tapez {{word}} pour confirmer",
         "confirmWord": "RESTAURER",
         "confirmHint": "Cela confirme que vous souhaitez remplacer les données actuelles par cette sauvegarde.",
+        "passwordHint": "Il est vérifié à nouveau avant tout remplacement.",
         "submit": "Remplacer toutes les données",
         "restoring": "Restauration en cours. Cela peut prendre quelques minutes ; gardez cette page ouverte.",
         "uploading": "Envoi de la sauvegarde : {{percent}} %",

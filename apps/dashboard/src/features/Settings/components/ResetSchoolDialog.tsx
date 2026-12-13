@@ -1,18 +1,17 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
-import { AlertCircle, Check, Download, Eye, EyeOff, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import { AlertCircle, Check, Download, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, NButton } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { toast } from 'sonner';
 import { auth } from '@/najm.auth';
 import { resetSchoolApi } from '@/services/backupApi';
 import { useBackupDownload } from '../hooks/useBackupDownload';
+import { BackupPasswordInput } from './BackupPasswordInput';
 import { BackupDownloadStatus } from './BackupDownloadStatus';
 import { BackupStep, BackupSteps } from './BackupSteps';
 import { BackupWarningDialog } from './BackupWarningDialog';
-
-const canMaskText = () => typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
 
 /**
  * Deletes the whole school. A backup is recommended but optional. The
@@ -29,7 +28,6 @@ export function ResetSchoolDialog({ open, onOpenChange }: {
   const [currentSaved, setCurrentSaved] = useState(false);
   const [confirmWithoutBackup, setConfirmWithoutBackup] = useState(false);
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [typed, setTyped] = useState('');
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +42,7 @@ export function ResetSchoolDialog({ open, onOpenChange }: {
 
   const close = () => {
     if (busy) return;
-    setCurrentSaved(false); setPassword(''); setShowPassword(false); setTyped(''); setError(null);
+    setCurrentSaved(false); setPassword(''); setTyped(''); setError(null);
     setConfirmWithoutBackup(false);
     onOpenChange(false);
   };
@@ -110,23 +108,8 @@ export function ResetSchoolDialog({ open, onOpenChange }: {
           </BackupStep>
 
           <BackupStep number={2} done={Boolean(password)} title={t('settings.backup.reset.password')} hint={t('settings.backup.reset.passwordHint')} htmlFor="reset-password">
-            <div className="relative w-0 min-w-full">
-              {/*
-                Typed on purpose every time. A real password input makes the browser treat the page as a
-                sign-in: it fills this in, and the signed-in email into the nearest text box behind the
-                dialog, such as a table's search. So this is a text input with masked characters; only a
-                browser that cannot mask text gets a password input.
-              */}
-              <Input id="reset-password" name="reset-confirmation" type={canMaskText() || showPassword ? 'text' : 'password'} value={password} disabled={resetting}
-                autoComplete={canMaskText() ? 'off' : 'new-password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
-                style={{ WebkitTextSecurity: showPassword ? 'none' : 'disc' } as CSSProperties}
-                className="pe-10" aria-invalid={Boolean(error) || undefined} onChange={(event) => { setPassword(event.target.value); setError(null); }} />
-              <button type="button" disabled={resetting} onClick={() => setShowPassword((shown) => !shown)}
-                aria-label={t(showPassword ? 'settings.backup.reset.hidePassword' : 'settings.backup.reset.showPassword')}
-                className="absolute inset-y-0 inset-e-0 flex w-10 items-center justify-center rounded-e-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-                {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-              </button>
-            </div>
+            <BackupPasswordInput id="reset-password" value={password} disabled={resetting} invalid={Boolean(error)}
+              onChange={(value) => { setPassword(value); setError(null); }} />
           </BackupStep>
 
           <BackupStep number={3} done={confirmed} htmlFor="reset-confirm" hint={t('settings.backup.reset.confirmHint')}

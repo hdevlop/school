@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it, mock } from 'bun:test';
-import type { BackupManifest } from '@sms/contracts/backup';
+import { decodeBackupPassword, encodeBackupPassword, type BackupManifest } from '@sms/contracts/backup';
 import { BackupArchiveReader } from '../../src/modules/backup/backupArchive';
 import type { BackupMigration } from '../../src/modules/backup/backupMigrations';
 import { strToU8, zipSync } from 'fflate';
@@ -9,6 +9,7 @@ import * as i18n from 'najm-i18n';
 mock.module('najm-i18n', () => ({ ...i18n, t: (key: string) => key }));
 const { BackupService } = await import('../../src/modules/backup/BackupService');
 const { BackupValidator } = await import('../../src/modules/backup/BackupValidator');
+const { BackupController } = await import('../../src/modules/backup/BackupController');
 
 const migration = (folderMillis: number): BackupMigration => ({ sql: [`-- ${folderMillis}`], folderMillis, hash: `hash-${folderMillis}`, bps: true });
 const migrations = [migration(100), migration(200), migration(300)];
@@ -100,5 +101,43 @@ describe('backup restore', () => {
     const h = restoreHarness(300, { at: 300, error });
     await expect(h.service.replaceDatabase(h.archive, manifest, migrations, 'staged')).rejects.toBe(error);
     expect(h.effects).not.toContain('files');
+  });
+});
+
+describe('the restore an administrator asks for', () => {
+
+  // A validator whose stored password is "correct horse"; restore() is replaced to see whether it runs.
+  function confirmed() {
+    const validator = new BackupValidator();
+    Object.assign(validator, {
+      users: { getAuthRecordById: async (id: string) => (id === 'admin-1' ? { password: 'hash' } : null) },
+      passwords: { comparePassword: async (given: string) => given === 'correct horse' },
+    });
+    const service = new BackupService({} as never, validator, {} as never);
+    const restored: Uint8Array[] = [];
+    service.restore = async (data: Uint8Array) => { restored.push(data); return { signedOut: 0 } as never; };
+    return { service, restored };
+  }
+
+  it('checks the password before reading the archive, as the reset does', async () => {
+    const { service, restored } = confirmed();
+    for (const password of ['', 'wrong']) {
+      const refusal = await service.restoreConfirmed('admin-1', password, new Uint8Array([1])).catch(error => error);
+      expect(refusal, password).toMatchObject({ status: 400, message: 'backup.errors.wrongPassword' });
+    }
+    expect(restored).toEqual([]);
+    await service.restoreConfirmed('admin-1', 'correct horse', new Uint8Array([1, 2]));
+    expect(restored).toEqual([new Uint8Array([1, 2])]);
+  });
+
+  it('reads the password from its header, Arabic letters included', async () => {
+    const calls: unknown[][] = [];
+    const controller = new BackupController({ restoreConfirmed: async (...args: unknown[]) => { calls.push(args); } } as never);
+    const arabic = 'كلمة سر é';
+    await controller.restore(new Uint8Array([7]).buffer, encodeBackupPassword(arabic), 'admin-1');
+    expect(calls).toEqual([['admin-1', arabic, new Uint8Array([7])]]);
+    // No header, or one that is not valid percent-encoding, is an empty password: refused as wrong.
+    expect(decodeBackupPassword(undefined)).toBe('');
+    expect(decodeBackupPassword('%E0%A4%A')).toBe('');
   });
 });

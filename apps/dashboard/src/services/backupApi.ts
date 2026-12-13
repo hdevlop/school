@@ -1,3 +1,4 @@
+import { BACKUP_PASSWORD_HEADER, encodeBackupPassword } from '@sms/contracts/backup';
 import { api, fileRequest, fileUpload } from './http';
 
 /** Bytes received so far; `total` is null when the response does not state its size. */
@@ -26,10 +27,13 @@ export async function downloadBackupApi(onProgress?: (progress: BackupTransferPr
   return { file: new Blob(chunks, { type: 'application/zip' }), name };
 }
 
-/** Replaces all of the school's data with the backup; everyone is signed out afterwards. */
-export async function restoreBackupApi(file: Blob, onProgress: (progress: BackupTransferProgress) => void) {
+/**
+ * Replaces all of the school's data with the backup; everyone is signed out
+ * afterwards. The server checks the administrator's password first.
+ */
+export async function restoreBackupApi(file: Blob, password: string, onProgress: (progress: BackupTransferProgress) => void) {
   const body = file.type === 'application/zip' ? file : new Blob([file], { type: 'application/zip' });
-  return fileUpload('/backup/restore', body, onProgress);
+  return fileUpload('/backup/restore', body, onProgress, { [BACKUP_PASSWORD_HEADER]: encodeBackupPassword(password) });
 }
 
 /** Deletes all of the school's data and restores the defaults; everyone is signed out afterwards. */

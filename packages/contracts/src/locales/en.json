@@ -1516,6 +1516,7 @@
         "confirm": "Type {{word}} to confirm",
         "confirmWord": "RESTORE",
         "confirmHint": "This confirms you want to replace the current data with this backup.",
+        "passwordHint": "It is checked again before anything is replaced.",
         "submit": "Replace all data",
         "restoring": "Restoring. This can take a few minutes; keep this page open.",
         "uploading": "Uploading the backup: {{percent}}%",

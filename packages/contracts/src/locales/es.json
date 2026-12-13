@@ -5051,6 +5051,7 @@
         "confirm": "Escribe {{word}} para confirmar",
         "confirmWord": "RESTAURAR",
         "confirmHint": "Esto confirma que quieres reemplazar los datos actuales con esta copia de seguridad.",
+        "passwordHint": "Se comprueba de nuevo antes de reemplazar nada.",
         "submit": "Reemplazar todos los datos",
         "restoring": "Restaurando. Puede tardar unos minutos; mantén esta página abierta.",
         "uploading": "Subiendo la copia de seguridad: {{percent}} %",
