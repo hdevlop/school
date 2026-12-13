@@ -4750,6 +4750,7 @@
       "spellcheckFailed": "Le serveur de vérification de l’orthographe n’a pas répondu. Réessayez dans un instant.",
       "importOff": "La lecture des épreuves par l’IA n’est pas configurée sur ce serveur",
       "importFailed": "L’IA n’a pas pu lire cette épreuve. Réessayez dans un instant.",
+      "importNoPrivateProvider": "Aucun service d’IA sans conservation des données ne peut lire cette épreuve pour le moment ; elle ne lui a donc pas été envoyée. Réessayez plus tard.",
       "importEmpty": "Aucune question ni texte support n’a été trouvé dans ce fichier"
     },
     "fromPlanning": "Planning",
@@ -9289,7 +9290,7 @@
       "page": "Page {{number}}",
       "remove": "Retirer {{name}}",
       "placeholder": "Collez ici le texte du sujet : en-tête, questions, points…",
-      "privacy": "Lu par un modèle d’IA et non conservé. Vérifiez chaque question avant d’enregistrer, et remettez dans l’ordre les phrases d’une question « remettre en ordre ».",
+      "privacy": "Lu par un modèle d’IA sur un service qui ne conserve aucune donnée ; le fichier lui-même n’est pas conservé. La lecture reste sur le serveur de l’établissement trois jours au plus, pour ne pas relire le même fichier. Utilisez des sujets sans nom d’élève, vérifiez chaque question avant d’enregistrer, et remettez dans l’ordre les phrases d’une question « remettre en ordre ».",
       "reading": "Cela peut prendre jusqu’à une minute. Gardez cette fenêtre ouverte.",
       "steps": {
         "prepare": "Préparation du sujet",

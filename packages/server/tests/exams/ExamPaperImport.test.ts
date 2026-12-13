@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES } from '@sms/contracts';
 import { EXAM_PAPER_IMPORT_INSTRUCTIONS, EXAM_PAPER_IMPORT_SCHEMA, examPaperImportBody, readImportedPaper } from '../../src/modules/exams/examPaperImport';
 import { examPaperImportDto } from '../../src/modules/exams/ExamPaperImportDto';
-import { importKey } from '../../src/modules/exams/ExamPaperImportService';
+import { importKey, READING_KEPT_MS, refusedForDataPolicy } from '../../src/modules/exams/ExamPaperImportService';
 import { RecentReadings, readingKey } from '../../src/modules/exams/examPaperReadings';
 
 const pdf = { mediaType: 'application/pdf' as const, data: 'JVBERi0xLjQK' };
@@ -29,11 +29,12 @@ describe('the request sent to the model', () => {
     expect((body.messages[1] as { content: any[] }).content.at(-1)).toEqual({ type: 'text', text: '1) Vrai ou faux : Le texte parle de l’eau. (1p)' });
   });
 
-  it('asks for the strict schema, from providers that keep no prompt', () => {
+  it('asks for the strict schema, from zero-retention providers only', () => {
     const body = examPaperImportBody('anthropic/claude-haiku-5.5', { language: 'fr', text: 'x' });
     expect(body.model).toBe('anthropic/claude-haiku-5.5');
     expect(body.response_format).toMatchObject({ type: 'json_schema', json_schema: { strict: true, schema: EXAM_PAPER_IMPORT_SCHEMA } });
-    expect(body.provider).toEqual({ order: ['anthropic'], data_collection: 'deny', require_parameters: true });
+    // What the import dialog promises (examPaper.paste.privacy): no endpoint that keeps data.
+    expect(body.provider).toEqual({ order: ['google-vertex'], data_collection: 'deny', zdr: true, require_parameters: true });
     // One form, every field required, its type naming every question type.
     const question = EXAM_PAPER_IMPORT_SCHEMA.properties.parts.items.properties.questions.items;
     expect(question.properties.type.enum).toEqual([...EXAM_QUESTION_TYPE_VALUES]);
@@ -75,6 +76,46 @@ describe('papers read lately', () => {
     expect(kept.get('c')).toBeUndefined();
     kept.set('c', 'C2');
     expect(kept.get('c')).toBe('C2');
+  });
+
+  it('removes a reading nobody asks for again once it expires, read or not', () => {
+    let now = 0;
+    const kept = new RecentReadings<string>(10, 100, () => now);
+    kept.set('unread', 'U');
+    kept.set('read', 'R');
+    now = 60;
+    expect(kept.get('read')).toBe('R'); // answering it again does not renew it
+    now = 101;
+    kept.sweep();
+    expect(kept.size).toBe(0);
+    // set() sweeps too, so a busy server needs no timer to stay within the age.
+    kept.set('a', 'A');
+    now = 202;
+    kept.set('b', 'B');
+    expect(kept.size).toBe(1);
+  });
+
+  it('sweeps on its timer, without a read or a new reading', async () => {
+    let now = 0;
+    const kept = new RecentReadings<string>(10, 100, () => now, 5);
+    kept.set('paper', 'P');
+    now = 101;
+    await Bun.sleep(30);
+    expect(kept.size).toBe(0);
+  });
+
+  it('keeps readings within the three days the dialog states', () => {
+    expect(READING_KEPT_MS).toBe(3 * 24 * 60 * 60 * 1000);
+  });
+});
+
+describe('a provider refusal', () => {
+  it('tells a data-policy refusal apart from any other failure', () => {
+    const policy = { error: { code: 404, message: 'No endpoints found matching your data policy (Zero data retention). Configure: https://openrouter.ai/settings/privacy' } };
+    expect(refusedForDataPolicy(404, policy)).toBe(true);
+    expect(refusedForDataPolicy(404, { error: { message: 'No endpoints found for m/x.' } })).toBe(false);
+    expect(refusedForDataPolicy(502, policy)).toBe(false);
+    expect(refusedForDataPolicy(404, null)).toBe(false);
   });
 });
 

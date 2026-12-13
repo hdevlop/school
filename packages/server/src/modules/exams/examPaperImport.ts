@@ -168,10 +168,14 @@ export function examPaperImportBody(model: string, request: ExamPaperImportReque
     response_format: { type: 'json_schema', json_schema: { name: 'exam_paper', strict: true, schema: EXAM_PAPER_IMPORT_SCHEMA } },
     reasoning: { effort: 'medium' },
     max_tokens: 16_000,
-    // Only providers that keep no prompt, and that honour the schema. Anthropic
-    // first, so reads land where the instructions are cached (each provider keeps
-    // its own cache); another serves when it fails.
-    provider: { order: ['anthropic'], data_collection: 'deny', require_parameters: true },
+    // Only zero-retention endpoints (`zdr`), that collect nothing and honour the
+    // schema. When none can serve, OpenRouter refuses (404, "No endpoints found
+    // matching your data policy") instead of sending the paper elsewhere.
+    // Anthropic's own endpoint is not zero-retention on OpenRouter; for Claude
+    // Haiku 5.5 Google Vertex and Amazon Bedrock are (checked 2026-12-13 at
+    // openrouter.ai/api/v1/endpoints/zdr). Vertex first, so reads land where the
+    // instructions are cached (each provider keeps its own cache).
+    provider: { order: ['google-vertex'], data_collection: 'deny', zdr: true, require_parameters: true },
   };
 }
 

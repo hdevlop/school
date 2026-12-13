@@ -24,11 +24,21 @@ export function importKey(
 const TIMEOUT_MS = 120_000;
 
 /**
- * Readings kept to answer the same file again for nothing: a few days, enough
- * for colleagues importing one model paper in the same exam season. A reading
- * is a few kilobytes, so two hundred stay small.
+ * Readings kept to answer the same file again for nothing: three days, enough
+ * for colleagues importing one model paper in the same exam season, and what
+ * the import dialog tells teachers (examPaper.paste.privacy). A reading is a
+ * few kilobytes, so two hundred stay small. The sweep runs every ten minutes
+ * and a reading expires that much early, so none outlives the three days.
  */
-const readings = new RecentReadings<ExamPaperImport>(200, 3 * 24 * 60 * 60 * 1000);
+const SWEEP_EVERY_MS = 10 * 60 * 1000;
+export const READING_KEPT_MS = 3 * 24 * 60 * 60 * 1000;
+const readings = new RecentReadings<ExamPaperImport>(200, READING_KEPT_MS - SWEEP_EVERY_MS, Date.now, SWEEP_EVERY_MS);
+
+/** OpenRouter's refusal when no endpoint meets the request's data policy (zero retention). */
+export function refusedForDataPolicy(status: number, answered: unknown): boolean {
+  const message = (answered as { error?: { message?: unknown } } | null)?.error?.message;
+  return status === 404 && typeof message === 'string' && /data policy/iu.test(message);
+}
 
 /**
  * The exam builder's import: a paper read from a PDF, photos or a Word file's
@@ -78,6 +88,9 @@ export class ExamPaperImportService {
       return Err(502, this.et('importFailed'));
     }
     const answered = await response.json().catch(() => null) as { choices?: { message?: { content?: unknown } }[] } | null;
+    // No zero-retention endpoint can read it now: OpenRouter refuses rather than
+    // send the paper elsewhere, and the teacher is told why.
+    if (refusedForDataPolicy(response.status, answered)) return Err(503, this.et('importNoPrivateProvider'));
     const content = answered?.choices?.[0]?.message?.content;
     if (!response.ok || typeof content !== 'string') return Err(502, this.et('importFailed'));
 

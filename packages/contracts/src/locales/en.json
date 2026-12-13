@@ -4746,6 +4746,7 @@
       "spellcheckFailed": "The spelling check server did not answer. Try again in a moment.",
       "importOff": "Reading papers with AI is not set up on this server",
       "importFailed": "The AI could not read this paper. Try again in a moment.",
+      "importNoPrivateProvider": "No AI service that keeps nothing can read this paper right now, so it was not sent to one. Try again later.",
       "importEmpty": "No question or reading text was found in this file"
     },
     "fromPlanning": "Planning",
@@ -9895,7 +9896,7 @@
       "page": "Page {{number}}",
       "remove": "Remove {{name}}",
       "placeholder": "Paste the text of the paper here: header, questions, points…",
-      "privacy": "Read by an AI model and not kept. Check every question before saving, and put the sentences of a “put in order” question back in order.",
+      "privacy": "Read by an AI model on a service that keeps no data; the file itself is not kept. The reading stays on the school’s server for up to three days, so the same file is not read twice. Use papers without pupils’ names, check every question before saving, and put the sentences of a “put in order” question back in order.",
       "reading": "This can take up to a minute. Keep this window open.",
       "steps": {
         "prepare": "Preparing the paper",

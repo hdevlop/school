@@ -3844,6 +3844,7 @@
       "spellcheckFailed": "El servidor de revisión ortográfica no respondió. Inténtalo de nuevo en un momento.",
       "importOff": "La lectura de exámenes con IA no está configurada en este servidor",
       "importFailed": "La IA no pudo leer este examen. Inténtalo de nuevo en un momento.",
+      "importNoPrivateProvider": "Ahora mismo ningún servicio de IA sin retención de datos puede leer este examen, así que no se le envió. Inténtalo más tarde.",
       "importEmpty": "No se encontró ninguna pregunta ni texto de lectura en este archivo"
     },
     "fromPlanning": "Planificación",
@@ -9188,7 +9189,7 @@
       "page": "Página {{number}}",
       "remove": "Quitar {{name}}",
       "placeholder": "Pega aquí el texto del examen: encabezado, preguntas, puntos…",
-      "privacy": "Lo lee un modelo de IA y no se guarda. Revisa cada pregunta antes de guardar y vuelve a ordenar las frases de una pregunta «ordenar».",
+      "privacy": "Lo lee un modelo de IA en un servicio que no guarda datos; el archivo en sí no se guarda. La lectura queda en el servidor del centro hasta tres días, para no leer dos veces el mismo archivo. Usa exámenes sin nombres de alumnos, revisa cada pregunta antes de guardar y vuelve a ordenar las frases de una pregunta «ordenar».",
       "reading": "Puede tardar hasta un minuto. Mantén esta ventana abierta.",
       "steps": {
         "prepare": "Preparando el examen",
