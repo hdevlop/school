@@ -33,7 +33,8 @@ const { server } = await import('../../src/index');
 // themselves. Public school visit enquiries: POST /api/visit-requests. Public
 // teacher sign-ups, which create no account: POST /api/teacher-requests.
 // Fingerprint terminals (ADMS push, /api/iclock), which have no session and
-// are answered only for a serial listed in ATTENDANCE_DEVICE_SERIALS.
+// are answered only for a serial listed in ATTENDANCE_DEVICE_SERIALS, and only
+// from ATTENDANCE_DEVICE_NETWORKS when that is set.
 const PUBLIC_ROUTES = [
   'POST /api/visit-requests',
   'POST /api/teacher-requests',

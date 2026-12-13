@@ -127,6 +127,11 @@ export class AttendanceDeviceService {
 
   // ---------- the device ----------
 
+  /** Refuses a terminal calling from outside ATTENDANCE_DEVICE_NETWORKS, before its serial is looked at. */
+  admit(forwardedFor: string | undefined) {
+    this.validator.ensureDeviceNetwork(forwardedFor);
+  }
+
   async handshake(serialNumber: string | undefined) {
     const serial = this.validator.ensureAllowedDevice(serialNumber);
     await this.devices.touchDevice(serial);

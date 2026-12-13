@@ -1,5 +1,7 @@
 import { envChoice, envInt, envString, isProduction } from 'najm-core/env';
+import { isNextBuildPhase } from 'najm-next/env';
 import { MAX_TRUSTED_PROXY_HOPS } from 'najm-rate';
+import { parseNetwork, type DeviceNetwork } from './shared/networks';
 
 /**
  * Every environment variable School's server reads, and the only module that
@@ -51,6 +53,7 @@ const SOURCE = {
   EMAIL_DEBUG: () => process.env.EMAIL_DEBUG,
   EMAIL_RETRY_ATTEMPTS: () => process.env.EMAIL_RETRY_ATTEMPTS,
   EMAIL_RETRY_DELAY: () => process.env.EMAIL_RETRY_DELAY,
+  EMAIL_ALLOW_UNDELIVERED: () => process.env.EMAIL_ALLOW_UNDELIVERED,
 
   RAG_EMBEDDING_PROVIDER: () => process.env.RAG_EMBEDDING_PROVIDER,
   RAG_EMBEDDING_MODEL: () => process.env.RAG_EMBEDDING_MODEL,
@@ -84,6 +87,7 @@ const SOURCE = {
 
   ATTENDANCE_DEVICE_SERIALS: () => process.env.ATTENDANCE_DEVICE_SERIALS,
   ATTENDANCE_DEVICE_TIMEZONE: () => process.env.ATTENDANCE_DEVICE_TIMEZONE,
+  ATTENDANCE_DEVICE_NETWORKS: () => process.env.ATTENDANCE_DEVICE_NETWORKS,
 
   SEED_MODE: () => process.env.SEED_MODE,
   SCHOOL_SEED_LANDING: () => process.env.SCHOOL_SEED_LANDING,
@@ -129,6 +133,9 @@ export const EMBEDDING_PROVIDERS = ['ollama', 'openai-compatible'] as const;
 export type EmbeddingProvider = (typeof EMBEDDING_PROVIDERS)[number];
 
 export const CHAT_FLOWS = ['legacy', 'jev-router-20b'] as const;
+
+/** Providers that deliver nothing: a running production server refuses them (`env.email.deliveringProvider`). */
+const UNDELIVERED_PROVIDERS = new Set(['console', 'memory']);
 
 /** The variables najm-email's `emailConfigFromEnv` reads, passed through unparsed. */
 const EMAIL_TRANSPORT = [
@@ -208,6 +215,27 @@ export const env = {
     },
     /** EMAIL_PROVIDER, lower-cased, default console. Never throws: najm-email owns validation. */
     get provider() { return text('EMAIL_PROVIDER')?.toLowerCase() ?? 'console'; },
+    /**
+     * EMAIL_ALLOW_UNDELIVERED, on/off (default off): lets a production server
+     * run with console or memory. Only a verification fixture sets it
+     * (scripts/check-config-production.mjs); never an installation.
+     */
+    get allowUndelivered() { return flag('EMAIL_ALLOW_UNDELIVERED'); },
+    /**
+     * The provider a running production server may use, checked by
+     * assertServerEnv(). console and memory deliver no mail, and console
+     * writes each message to the log, the invitation and password-reset links
+     * included at debug level, so a production server refuses them.
+     * `next build` evaluates the server with console on purpose (Dockerfile,
+     * the deploy workflow) and is not refused.
+     */
+    get deliveringProvider() {
+      const provider = this.provider;
+      if (UNDELIVERED_PROVIDERS.has(provider) && isProduction() && !isNextBuildPhase() && !this.allowUndelivered) {
+        throw new Error(`EMAIL_PROVIDER must be resend, sendgrid or smtp in production, got '${provider}': it delivers no mail${provider === 'console' ? ' and writes each message to the log' : ''}.`);
+      }
+      return provider;
+    },
   },
 
   rag: {
@@ -335,6 +363,23 @@ export const env = {
         throw new Error(`ATTENDANCE_DEVICE_TIMEZONE must be whole hours from -12 to 14, got '${value}'`);
       }
       return hours;
+    },
+    /**
+     * ATTENDANCE_DEVICE_NETWORKS: comma-separated addresses or CIDR ranges
+     * (203.0.113.7, 203.0.113.0/24, 2001:db8::/48) the terminals may call
+     * /iclock from: the school's public address as the server sees it, after
+     * SCHOOL_TRUSTED_PROXY_HOPS. Unset answers a listed serial from anywhere;
+     * a serial travels in every request, so set this wherever the school's
+     * address is fixed.
+     */
+    get deviceNetworks(): DeviceNetwork[] {
+      const value = text('ATTENDANCE_DEVICE_NETWORKS');
+      if (!value) return [];
+      return value.split(',').map((item) => item.trim()).filter(Boolean).map((item) => {
+        const network = parseNetwork(item);
+        if (!network) throw new Error(`ATTENDANCE_DEVICE_NETWORKS holds a malformed address or range: '${item}'`);
+        return network;
+      });
     },
   },
 

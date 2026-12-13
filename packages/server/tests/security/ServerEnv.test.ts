@@ -42,6 +42,39 @@ describe('server environment', () => {
     expect(checkServerEnv().join('\n')).toContain('EXAM_IMPORT_MODEL');
   });
 
+  it('refuses console and memory email on a running production server, not in a build', () => {
+    const { NODE_ENV, NEXT_PHASE } = process.env;
+    const set = (name: 'NODE_ENV' | 'NEXT_PHASE', value: string | undefined) => {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    };
+    try {
+      set('NEXT_PHASE', undefined);
+      set('NODE_ENV', 'production');
+      for (const provider of [undefined, 'console', 'Memory']) {
+        if (provider) process.env.EMAIL_PROVIDER = provider; else delete process.env.EMAIL_PROVIDER;
+        expect(checkServerEnv().join('\n'), String(provider)).toContain('EMAIL_PROVIDER must be resend, sendgrid or smtp in production');
+      }
+      process.env.EMAIL_PROVIDER = 'resend';
+      expect(checkServerEnv()).toEqual([]);
+
+      // The Docker image and the deploy workflow build with console on purpose.
+      process.env.EMAIL_PROVIDER = 'console';
+      set('NEXT_PHASE', 'phase-production-build');
+      expect(checkServerEnv()).toEqual([]);
+      set('NEXT_PHASE', undefined);
+      // The production configuration check runs a server with memory, and says so.
+      process.env.EMAIL_ALLOW_UNDELIVERED = 'on';
+      expect(checkServerEnv()).toEqual([]);
+      delete process.env.EMAIL_ALLOW_UNDELIVERED;
+      // Development and tests keep console as the default.
+      set('NODE_ENV', 'development');
+      expect(checkServerEnv()).toEqual([]);
+    } finally {
+      set('NODE_ENV', NODE_ENV);
+      set('NEXT_PHASE', NEXT_PHASE);
+    }
+  });
+
   it('reads a change made after import', () => {
     expect(env.notifications.pushEnabled).toBe(false);
     process.env.NOTIFICATIONS_PUSH_ENABLED = 'true';

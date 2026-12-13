@@ -74,7 +74,12 @@ export async function POST() {
 `),
 ]);
 
-const baseEnv = { ...process.env, DB_URL: fixtureUrl, NODE_ENV: "production", EMAIL_PROVIDER: "memory", NAJM_NEXT_DIST_DIR: ".next" };
+// memory on purpose, to read back what was sent; a production server refuses
+// it unless EMAIL_ALLOW_UNDELIVERED is on (packages/server/src/env.ts).
+const baseEnv = {
+  ...process.env, DB_URL: fixtureUrl, NODE_ENV: "production", EMAIL_PROVIDER: "memory",
+  EMAIL_ALLOW_UNDELIVERED: "on", NAJM_NEXT_DIST_DIR: ".next",
+};
 delete baseEnv.NEXT_PHASE;
 const buildSender = "build-config-check@example.invalid";
 console.log("Building the production Next configuration fixture...");

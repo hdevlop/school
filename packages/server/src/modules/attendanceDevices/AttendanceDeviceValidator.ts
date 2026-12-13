@@ -1,5 +1,7 @@
+import { resolveClientAddress, UNRESOLVED_CLIENT_ADDRESS } from 'najm-rate';
 import { Err, I18n, Service } from '../../najm';
 import { env } from '../../env';
+import { inNetworks } from '../../shared/networks';
 import { StaffRepository } from '../staff/StaffRepository';
 
 @Service()
@@ -17,6 +19,18 @@ export class AttendanceDeviceValidator {
     const serial = serialNumber?.trim() ?? '';
     if (!serial || !env.attendance.deviceSerials.includes(serial)) Err(403, this.t('deviceNotAllowed'));
     return serial;
+  }
+
+  /**
+   * With ATTENDANCE_DEVICE_NETWORKS set, a terminal is answered only from
+   * those networks, by the client address SCHOOL_TRUSTED_PROXY_HOPS resolves
+   * (the address rate limits use). One that cannot be resolved is refused.
+   */
+  ensureDeviceNetwork(forwardedFor: string | undefined) {
+    const networks = env.attendance.deviceNetworks;
+    if (!networks.length) return;
+    const address = resolveClientAddress({ 'x-forwarded-for': forwardedFor }, env.app.trustedProxyHops);
+    if (address === UNRESOLVED_CLIENT_ADDRESS || !inNetworks(address, networks)) Err(403, this.t('deviceNotAllowed'));
   }
 
   ensureDeviceFound<T>(row: T | null): T {
