@@ -30,7 +30,8 @@ export const schoolServerOptions = () => ({
   base: '/api',
   // `next build` evaluates server modules and must not contact production services.
   buildPhase: isNextBuildPhase(),
-  cors: { origin: [env.app.corsOrigin, 'http://localhost:4100', 'app://-'], credentials: true },
+  // Credentialed requests from the installation's own dashboard only.
+  cors: { origin: [env.app.corsOrigin], credentials: true },
   database: { default: db },
   // ioredis is imported here, not left to najm-cache's dynamic require, so the
   // Next server bundle includes it.
