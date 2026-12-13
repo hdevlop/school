@@ -9227,6 +9227,76 @@
       "boxLines": "Hauteur du cadre (lignes)",
       "classifyWord": "Mot"
     },
+    "shape": {
+      "add": "Ajouter une forme (dessinée par la copie)",
+      "kind": "Forme",
+      "size": "Taille (mm)",
+      "remove": "Retirer la forme",
+      "hint": "Dessinée par la copie en traits nets, sans échelle : les mesures saisies y sont imprimées.",
+      "measurePlaceholder": "ex. 14 dm",
+      "corners": "Lettres des sommets",
+      "cornersFour": "D’en haut à gauche, dans le sens des aiguilles d’une montre : ABCD",
+      "cornersTriangle": "Le sommet du haut, puis en bas à gauche, puis en bas à droite",
+      "cornersCircle": "Le centre d’abord, puis les points du cercle",
+      "cornersRhombus": "Du haut, dans le sens des aiguilles d’une montre",
+      "piece": "Pièce {{number}}",
+      "to": "Contre",
+      "side": "Côté",
+      "align": "Alignée",
+      "across": "Largeur",
+      "down": "Hauteur",
+      "printed": "Imprimé",
+      "addPiece": "Ajouter une pièce",
+      "removePiece": "Retirer la pièce",
+      "kinds": {
+        "square": "Carré",
+        "rectangle": "Rectangle",
+        "triangle": "Triangle",
+        "right_triangle": "Triangle rectangle",
+        "circle": "Cercle",
+        "parallelogram": "Parallélogramme",
+        "trapezoid": "Trapèze",
+        "rhombus": "Losange",
+        "joined": "Figure composée",
+        "cube": "Cube",
+        "cuboid": "Pavé droit",
+        "cylinder": "Cylindre",
+        "pyramid": "Pyramide",
+        "cone": "Cône"
+      },
+      "measures": {
+        "side": "Côté",
+        "length": "Longueur",
+        "width": "Largeur",
+        "height": "Hauteur",
+        "base": "Base",
+        "top": "Petite base",
+        "left": "Côté gauche",
+        "right": "Côté droit",
+        "hypotenuse": "Hypoténuse",
+        "radius": "Rayon",
+        "diameter": "Diamètre",
+        "long_diagonal": "Grande diagonale",
+        "short_diagonal": "Petite diagonale",
+        "edge": "Arête"
+      },
+      "pieceKinds": {
+        "rectangle": "Rectangle ou carré",
+        "triangle": "Triangle",
+        "half_circle": "Demi-cercle"
+      },
+      "sides": {
+        "top": "Au-dessus",
+        "bottom": "En dessous",
+        "left": "À gauche",
+        "right": "À droite"
+      },
+      "aligns": {
+        "start": "Bord gauche / haut",
+        "center": "Centrée",
+        "end": "Bord droit / bas"
+      }
+    },
     "issues": {
       "prompt": "le texte de la question est vide",
       "points": "elle n’a pas de points",
@@ -9416,7 +9486,8 @@
         "unclear": "Mots peu lisibles : comparez avec la copie",
         "table": "Tableau reconstitué : vérifiez-le",
         "type": "Type de question deviné : vérifiez-le",
-        "cropped": "Image découpée dans le sujet : vérifiez-la"
+        "cropped": "Image découpée dans le sujet : vérifiez-la",
+        "shape": "Forme redessinée d’après la copie : comparez-la avec la copie"
       }
     }
   },

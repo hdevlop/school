@@ -10,6 +10,11 @@ import {
   EXAM_PAPER_CHART_VALUES,
   EXAM_PAPER_MATCH_VALUES,
   EXAM_PAPER_REVIEW_VALUES,
+  EXAM_PAPER_SHAPE_ALIGN_VALUES,
+  EXAM_PAPER_SHAPE_MEASURE_VALUES,
+  EXAM_PAPER_SHAPE_PIECE_VALUES,
+  EXAM_PAPER_SHAPE_SIDE_VALUES,
+  EXAM_PAPER_SHAPE_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
   tidyBold,
@@ -80,6 +85,23 @@ const questionDto = z.object({
     src: z.string().max(limits.image, { message: 'validationMessages.examPaperImageTooLarge' })
       .regex(EXAM_PAPER_IMAGE_PATTERN, { message: 'validationMessages.examPaperImage' }),
     width: z.number().int().min(limits.imageWidthMin).max(limits.imageWidthMax),
+  }).strict().optional(),
+  // Added with the shape bank: a shape the paper draws under the instruction.
+  shape: z.object({
+    kind: z.enum(EXAM_PAPER_SHAPE_VALUES),
+    measures: z.partialRecord(z.enum(EXAM_PAPER_SHAPE_MEASURE_VALUES), text(limits.shapeMeasure)),
+    corners: text(limits.shapeCorners),
+    pieces: z.array(z.object({
+      kind: z.enum(EXAM_PAPER_SHAPE_PIECE_VALUES),
+      across: z.number().positive().max(limits.shapePieceMax),
+      down: z.number().positive().max(limits.shapePieceMax),
+      acrossLabel: text(limits.shapeMeasure),
+      downLabel: text(limits.shapeMeasure),
+      side: z.enum(EXAM_PAPER_SHAPE_SIDE_VALUES),
+      align: z.enum(EXAM_PAPER_SHAPE_ALIGN_VALUES),
+      to: z.number().int().min(0).max(limits.shapePieces - 1).optional(),
+    }).strict()).max(limits.shapePieces),
+    size: z.number().int().min(limits.shapeSizeMin).max(limits.shapeSizeMax),
   }).strict().optional(),
   labels: z.array(z.object({
     id,

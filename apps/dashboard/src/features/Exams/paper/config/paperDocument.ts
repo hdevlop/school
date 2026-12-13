@@ -125,6 +125,7 @@ export const PAPER_CSS = `
 .exam-paper .q-pic{display:flex;justify-content:center;margin:2mm 0 1mm;white-space:normal}
 .exam-paper .q-pic > span{display:block;max-width:100%}
 .exam-paper .q-pic img{display:block;width:100%;height:auto}
+.exam-paper .q-pic > .shape-figure{display:block;max-width:100%;height:auto;overflow:visible}
 .exam-paper .chart .value{font:3px Arial,sans-serif;fill:#374151}
 .exam-paper .chart .name{font:700 3.2px Arial,sans-serif;fill:#111}
 .exam-paper .dots{color:#4b5563;letter-spacing:0.5pt}

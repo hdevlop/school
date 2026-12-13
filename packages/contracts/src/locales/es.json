@@ -9126,6 +9126,76 @@
       "boxLines": "Altura del recuadro (líneas)",
       "classifyWord": "Palabra"
     },
+    "shape": {
+      "add": "Añadir una figura (dibujada por el examen)",
+      "kind": "Figura",
+      "size": "Tamaño (mm)",
+      "remove": "Quitar la figura",
+      "hint": "El examen la dibuja con trazos limpios, sin escala: las medidas que escriba se imprimen en ella.",
+      "measurePlaceholder": "p. ej. 14 dm",
+      "corners": "Letras de los vértices",
+      "cornersFour": "Desde arriba a la izquierda, en el sentido de las agujas del reloj: ABCD",
+      "cornersTriangle": "El vértice de arriba, luego abajo a la izquierda y abajo a la derecha",
+      "cornersCircle": "Primero el centro, luego los puntos de la circunferencia",
+      "cornersRhombus": "Desde arriba, en el sentido de las agujas del reloj",
+      "piece": "Pieza {{number}}",
+      "to": "Junto a",
+      "side": "Lado",
+      "align": "Alineada",
+      "across": "Ancho",
+      "down": "Alto",
+      "printed": "Impreso",
+      "addPiece": "Añadir una pieza",
+      "removePiece": "Quitar la pieza",
+      "kinds": {
+        "square": "Cuadrado",
+        "rectangle": "Rectángulo",
+        "triangle": "Triángulo",
+        "right_triangle": "Triángulo rectángulo",
+        "circle": "Círculo",
+        "parallelogram": "Paralelogramo",
+        "trapezoid": "Trapecio",
+        "rhombus": "Rombo",
+        "joined": "Figura compuesta",
+        "cube": "Cubo",
+        "cuboid": "Ortoedro",
+        "cylinder": "Cilindro",
+        "pyramid": "Pirámide",
+        "cone": "Cono"
+      },
+      "measures": {
+        "side": "Lado",
+        "length": "Largo",
+        "width": "Ancho",
+        "height": "Altura",
+        "base": "Base",
+        "top": "Base menor",
+        "left": "Lado izquierdo",
+        "right": "Lado derecho",
+        "hypotenuse": "Hipotenusa",
+        "radius": "Radio",
+        "diameter": "Diámetro",
+        "long_diagonal": "Diagonal mayor",
+        "short_diagonal": "Diagonal menor",
+        "edge": "Arista"
+      },
+      "pieceKinds": {
+        "rectangle": "Rectángulo o cuadrado",
+        "triangle": "Triángulo",
+        "half_circle": "Semicírculo"
+      },
+      "sides": {
+        "top": "Encima",
+        "bottom": "Debajo",
+        "left": "A la izquierda",
+        "right": "A la derecha"
+      },
+      "aligns": {
+        "start": "Extremo izquierdo / superior",
+        "center": "Centrada",
+        "end": "Extremo derecho / inferior"
+      }
+    },
     "issues": {
       "prompt": "la pregunta no tiene texto",
       "points": "no tiene puntos",
@@ -9315,7 +9385,8 @@
         "unclear": "Palabras poco legibles: compáralas con el examen",
         "table": "Tabla reconstruida: revísala",
         "type": "Tipo de pregunta adivinado: revísalo",
-        "cropped": "Imagen recortada del examen: compruébela"
+        "cropped": "Imagen recortada del examen: compruébela",
+        "shape": "Figura redibujada a partir del examen: compárela con el examen"
       }
     }
   },

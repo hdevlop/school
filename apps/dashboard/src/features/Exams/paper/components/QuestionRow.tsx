@@ -11,8 +11,10 @@ import {
 } from '../config/examPaperModel';
 import { isBoldAt, toggleBold } from '../config/paperBold';
 import { figureSizeLimits, figureSquare, parseShapes } from '../config/paperMath';
+import { emptyShape } from '../config/paperShapes';
 import { FigureCanvas } from './FigureCanvas';
 import { PictureEditor } from './PictureEditor';
+import { ShapeEditor } from './ShapeEditor';
 import { AreaField, Field, fieldDirection, NumberField, SelectField, TextField } from './paperFields';
 
 export type QuestionChange = Partial<ExamPaperQuestion> | ((question: ExamPaperQuestion) => ExamPaperQuestion);
@@ -821,6 +823,11 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
       {question.type !== 'label' && !showsPicture && canAddImage && (
         <AddLineButton onClick={() => setAddingPicture(true)}>{t('examPaper.question.pictureUnder')}</AddLineButton>
       )}
+
+      {/* A shape from the bank under the instruction, drawn by the paper: clean lines in place of a picture. */}
+      {question.type !== 'label' && (question.shape
+        ? <ShapeEditor question={question} onChange={onChange} />
+        : <AddLineButton onClick={() => onChange({ shape: emptyShape() })}>{t('examPaper.shape.add')}</AddLineButton>)}
 
       {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">

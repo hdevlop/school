@@ -9833,6 +9833,76 @@
       "boxLines": "Box height (lines)",
       "classifyWord": "Word"
     },
+    "shape": {
+      "add": "Add a shape (drawn by the paper)",
+      "kind": "Shape",
+      "size": "Size (mm)",
+      "remove": "Remove the shape",
+      "hint": "Drawn by the paper in clean lines, not to scale: the measures you type are printed on it.",
+      "measurePlaceholder": "e.g. 14 dm",
+      "corners": "Corner letters",
+      "cornersFour": "From the top left, clockwise: ABCD",
+      "cornersTriangle": "The top corner, then bottom left, then bottom right",
+      "cornersCircle": "The centre first, then the points on the circle",
+      "cornersRhombus": "From the top, clockwise",
+      "piece": "Piece {{number}}",
+      "to": "Stands against",
+      "side": "Side",
+      "align": "Lined up",
+      "across": "Width",
+      "down": "Height",
+      "printed": "Printed",
+      "addPiece": "Add a piece",
+      "removePiece": "Remove the piece",
+      "kinds": {
+        "square": "Square",
+        "rectangle": "Rectangle",
+        "triangle": "Triangle",
+        "right_triangle": "Right triangle",
+        "circle": "Circle",
+        "parallelogram": "Parallelogram",
+        "trapezoid": "Trapezoid",
+        "rhombus": "Rhombus",
+        "joined": "Joined shapes",
+        "cube": "Cube",
+        "cuboid": "Cuboid (box)",
+        "cylinder": "Cylinder",
+        "pyramid": "Pyramid",
+        "cone": "Cone"
+      },
+      "measures": {
+        "side": "Side",
+        "length": "Length",
+        "width": "Width",
+        "height": "Height",
+        "base": "Base",
+        "top": "Small base",
+        "left": "Left side",
+        "right": "Right side",
+        "hypotenuse": "Hypotenuse",
+        "radius": "Radius",
+        "diameter": "Diameter",
+        "long_diagonal": "Long diagonal",
+        "short_diagonal": "Short diagonal",
+        "edge": "Edge"
+      },
+      "pieceKinds": {
+        "rectangle": "Rectangle or square",
+        "triangle": "Triangle",
+        "half_circle": "Half circle"
+      },
+      "sides": {
+        "top": "On top",
+        "bottom": "Below",
+        "left": "On the left",
+        "right": "On the right"
+      },
+      "aligns": {
+        "start": "Left / top end",
+        "center": "Centred",
+        "end": "Right / bottom end"
+      }
+    },
     "issues": {
       "prompt": "the question has no text",
       "points": "it has no points",
@@ -10022,7 +10092,8 @@
         "unclear": "Some words unclear: compare with the paper",
         "table": "Table rebuilt: check it",
         "type": "Question type guessed: check it",
-        "cropped": "Picture cut from the paper: check it"
+        "cropped": "Picture cut from the paper: check it",
+        "shape": "Shape drawn from the paper: compare it with the paper"
       }
     }
   },

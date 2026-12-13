@@ -38,6 +38,8 @@ export function importedQuestion(question: CutQuestion): ExamPaperQuestion {
     ...(question.type === 'chart' && question.chart === 'draw' ? { chart: question.chart } : {}),
     ...(question.figure ? { figure: question.figure } : {}),
     ...(question.image ? { image: question.image } : {}),
+    // A figure the model recognised in the shape bank: the paper draws it, in place of a picture cut out.
+    ...(question.shape ? { shape: question.shape } : {}),
     ...(question.underline.length ? { underline: question.underline } : {}),
     ...(question.order.length ? { order: question.order } : {}),
     ...(question.review !== null ? { review: question.review } : {}),

@@ -2,7 +2,18 @@ import {
   EXAM_PAPER_LIMITS as limits,
   EXAM_PAPER_MARK_VALUES,
   EXAM_PAPER_REVIEW_VALUES,
+  EXAM_PAPER_SHAPE_ALIGN_VALUES,
+  EXAM_PAPER_SHAPE_MEASURE_VALUES,
+  EXAM_PAPER_SHAPE_MEASURES,
+  EXAM_PAPER_SHAPE_PIECE_VALUES,
+  EXAM_PAPER_SHAPE_SIDE_VALUES,
+  EXAM_PAPER_SHAPE_SIZE,
+  EXAM_PAPER_SHAPE_VALUES,
   type ExamPaperReview,
+  type ExamPaperShape,
+  type ExamPaperShapeKind,
+  type ExamPaperShapeMeasure,
+  type ExamPaperShapePiece,
   EXAM_QUESTION_TYPE_VALUES,
   type ExamPaperImport,
   type ExamPaperFigure,
@@ -25,8 +36,8 @@ const str = { type: 'string' } as const;
 const strings = { type: 'array', items: str } as const;
 const integers = { type: 'array', items: { type: 'integer' } } as const;
 const num = { type: 'number' } as const;
-/** The reasons to check the model may give: a picture cut from the page is the editor's to mark, once it has cut it. */
-const MODEL_REASONS = EXAM_PAPER_REVIEW_VALUES.filter((reason) => reason !== 'cropped');
+/** The reasons to check the model may give: a picture cut from the page and a shape drawn in place of a figure are the editor's to mark. */
+const MODEL_REASONS = EXAM_PAPER_REVIEW_VALUES.filter((reason) => reason !== 'cropped' && reason !== 'shape');
 const object = (properties: Record<string, unknown>) =>
   ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties }) as const;
 
@@ -47,7 +58,7 @@ const QUESTION = object({
   type: { type: 'string', enum: [...EXAM_QUESTION_TYPE_VALUES] },
   instruction: str,
   points: { type: 'number' },
-  // "cropped" is the builder's, once it cut a picture out: the model never gives it.
+  // "cropped" and "shape" are the builder's, once it cut a picture out or drew a shape: the model never gives them.
   check: { type: 'string', enum: ['', ...MODEL_REASONS] },
   lines: strings,
   answerLines: { type: 'integer' },
@@ -71,6 +82,14 @@ const QUESTION = object({
     additionalProperties: false,
     required: ['page', 'left', 'top', 'right', 'bottom'],
     properties: { page: { type: 'integer' }, left: num, top: num, right: num, bottom: num },
+  },
+  // Measures and pieces as lines of text: as objects, the grammar Anthropic's
+  // strict output compiles grows past its limit (measured 2026-12-13).
+  shape: {
+    type: ['object', 'null'],
+    additionalProperties: false,
+    required: ['kind', 'measures', 'corners', 'pieces'],
+    properties: { kind: { type: 'string', enum: [...EXAM_PAPER_SHAPE_VALUES] }, measures: strings, corners: str, pieces: strings },
   },
 });
 
@@ -116,7 +135,8 @@ Each question has every field below; a field its type does not use is "", [], 0,
 - points: the points printed ("(2ن)", "(2 pts)", "/2", "= 2ن"); 0 when the paper prints none.
 - check: "" when the question is read as printed; else the one reason the teacher should check it: "picture" (a picture you could not copy), "drawing" (a drawing, figure or chart you could not copy), "unclear" (words you could not read for sure), "table" (a table you had to rebuild), "type" (you were unsure of the type), "answer" (you gave the answer).
 - lines: what the paper prints under the instruction, one item per printed line, in order (a sentence, a line of a text to complete, a heading such as "المقدمة :" or "Introduction :"). Never join lines, never put the instruction in them; [] when nothing is printed under it.
-- picture: where the question's own picture is printed, one the pupil needs (a figure with its measures, a solid, a drawing or photo to look at), for the editor to cut it out of the page: page (1 for the first page or photo) and left, top, right, bottom, its edges in per cent of the page's width and height, its measures and letters included, the question's words left out; a question that points to a drawing (cette figure, ci-contre, الشكل, الشكل التالي) always has one; null when it has none, and on a Word file. A figure given as shapes, a chart given as rows and a table have none.
+- picture: where the question's own picture is printed, one the pupil needs (a figure with its measures, a solid, a drawing or photo to look at), for the editor to cut it out of the page: page (1 for the first page or photo) and left, top, right, bottom, its edges in per cent of the page's width and height, its measures and letters included, the question's words left out; a question that points to a drawing (cette figure, ci-contre, الشكل, الشكل التالي) always has one unless it has a shape; null when it has none, and on a Word file. A figure given as shapes, a shape, a chart given as rows and a table have none.
+- shape: the question's own figure when it is one of the editor's shapes, which the editor draws again in clean lines in place of a picture: kind square, rectangle, triangle, right_triangle, circle, parallelogram, trapezoid, rhombus, cube, cuboid (a box, pavé droit, متوازي المستطيلات, موشور قائم), cylinder, pyramid (square base), cone; or joined, a figure made of rectangles, squares, triangles or half circles side by side. measures: one item per measure printed on the figure, "name: text as printed" ("length: 12 m"), named: square side; rectangle length (across) and width (down); triangle base (bottom side), left, right, height; right_triangle base, height, hypotenuse; circle radius or diameter; parallelogram base, side, height; trapezoid base (long side), top, height, side; rhombus side, long_diagonal, short_diagonal; cube edge; cuboid length (across), width (depth), height; cylinder radius or diameter, height; pyramid base, height; cone radius, height. corners: its letters in order (a four-sided shape's from the top left going clockwise; a triangle's top, bottom left, bottom right; a circle's centre first), "" when it has none. pieces, for joined only (else []): one item per piece in order, "kind across down side align | measure across | measure down": kind rectangle (also for a square), triangle or half_circle; across and down its width and height as numbers in the figure's unit, also when not printed (a square's sides are equal, a piece is as long as the side it shares); side and align for every piece after the first: side top, bottom, left or right of the piece before it, align start (lined up with that piece's left or top end), center, or end (its right or bottom end), then "of" and that piece's number when it stands against another piece than the one before it; after each |, the measure printed along its width, then along its height, or nothing: "rectangle 12 5 | 12 m | 5 m", "triangle 12 4 top center | | 4 m", "half_circle 5 5 left center of 1 | |". null when the figure is none of these, or the question has none.
 
 Write { and } only around the words of a mark question; write the paper's own braces or quotation marks as « ».
 Never answer the paper: correct is true only on an answer the paper marks, answer and a row's answer stay "" unless printed. Only reorder, matching, classify and mark carry their answer, since the editor prints them from it; the teacher checks it.
@@ -251,6 +271,65 @@ function figureOf(q: Record<string, unknown>): ExamPaperFigure {
     axis: null,
     shapes,
   };
+}
+
+const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => (values as readonly unknown[]).includes(value);
+
+/** A number as a paper prints it: "3,5" or "3.5". */
+const decimal = (text: string | undefined) => Number((text ?? '').replace(',', '.'));
+
+/**
+ * A joined shape's piece from its line, "rectangle 12 5 top end | 12 m | 5 m":
+ * a size it can be drawn at (a square's missing side taken from the other),
+ * and where it stands against the piece before it, or against the one "of 1"
+ * names (`index` is its own place, counted from 0: only an earlier piece).
+ */
+export function pieceOf(line: string, index = 0): ExamPaperShapePiece | null {
+  const [whole = '', acrossLabel = '', downLabel = ''] = line.split('|').map((part) => part.trim());
+  const of = /\bof\s+(\d+)\b/u.exec(whole);
+  const head = whole.replace(/\bof\s+\d+\b/u, ' ');
+  const [kind, ...rest] = head.split(/\s+/u);
+  const to = of ? Number(of[1]) - 1 : -1;
+  const numbers = rest.filter((word) => /^\d+(?:[.,]\d+)?$/u.test(word)).map(decimal);
+  const size = (value: number | undefined) => clamp(Number.isFinite(value) ? value as number : 0, 0, limits.shapePieceMax);
+  const across = size(numbers[0]) || size(numbers[1]);
+  const down = size(numbers[1]) || across;
+  if (!across) return null;
+  const side = rest.find((word) => isOneOf(EXAM_PAPER_SHAPE_SIDE_VALUES, word));
+  const align = rest.find((word) => isOneOf(EXAM_PAPER_SHAPE_ALIGN_VALUES, word));
+  return {
+    kind: isOneOf(EXAM_PAPER_SHAPE_PIECE_VALUES, kind) ? kind : 'rectangle',
+    across,
+    down,
+    acrossLabel: acrossLabel.slice(0, limits.shapeMeasure),
+    downLabel: downLabel.slice(0, limits.shapeMeasure),
+    side: isOneOf(EXAM_PAPER_SHAPE_SIDE_VALUES, side) ? side : 'top',
+    align: isOneOf(EXAM_PAPER_SHAPE_ALIGN_VALUES, align) ? align : 'center',
+    ...(to >= 0 && to < index - 1 ? { to } : {}),
+  };
+}
+
+/**
+ * The bank shape the model recognised, with the measures its kind prints
+ * (the first of each name), its letters alone, and at least one piece when
+ * it is joined; null when it gave none the editor draws.
+ */
+function shapeOf(value: unknown): ExamPaperShape | null {
+  const shape = record(value);
+  if (!isOneOf(EXAM_PAPER_SHAPE_VALUES, shape.kind)) return null;
+  const kind: ExamPaperShapeKind = shape.kind;
+  const named: readonly ExamPaperShapeMeasure[] = EXAM_PAPER_SHAPE_MEASURES[kind];
+  const measures: ExamPaperShape['measures'] = {};
+  for (const line of texts(shape.measures, EXAM_PAPER_SHAPE_MEASURE_VALUES.length * 2, limits.shapeMeasure * 2)) {
+    const [, name, typed] = /^([a-z_]+)\s*[:=]\s*(.+)$/u.exec(line) ?? [];
+    if (isOneOf(named, name) && typed && !measures[name]) measures[name] = typed.trim().slice(0, limits.shapeMeasure);
+  }
+  const pieces = kind === 'joined'
+    ? texts(shape.pieces, limits.shapePieces, limits.shapeMeasure * 4).map((line, index) => pieceOf(line, index)).filter((piece): piece is ExamPaperShapePiece => piece !== null)
+    : [];
+  if (kind === 'joined' && !pieces.length) return null;
+  const corners = words(shape.corners, limits.shapeCorners * 4).replace(/[^\p{L}'’]/gu, '').slice(0, limits.shapeCorners);
+  return { kind, measures, corners, pieces, size: EXAM_PAPER_SHAPE_SIZE };
 }
 
 /** Where the model placed a question's picture, or null when it gave none or no box a picture fits in. */
@@ -425,6 +504,8 @@ function readQuestion(raw: unknown): ImportedQuestion {
   // Braces mark words to underline or circle, and a blank's answer: anywhere else they are the paper's own, printed « ».
   const prompt = (type === 'mark' ? joined : joined.replace(/\{/gu, '«').replace(/\}/gu, '»')).slice(0, limits.prompt).trim();
   const reason = (MODEL_REASONS as readonly string[]).includes(q.check as string) ? q.check as ExamPaperReview : null;
+  // A figure the editor draws again from its bank: no picture to cut, and the teacher compares it with the paper.
+  const shape = shapeOf(q.shape);
   return {
     type,
     prompt,
@@ -435,9 +516,10 @@ function readQuestion(raw: unknown): ImportedQuestion {
     points: clamp(Math.round(number(q.points, 0) * 2) / 2, 0, limits.points),
     ...body,
     chart: type === 'chart' && q.draws === true ? 'draw' : 'read',
-    picture: pictureOf(q.picture),
-    // Why to check it: the model's reason, else an answer it gave or could not read whole; null when read as printed.
-    review: reason ?? (doubt ? 'unclear' : ANSWERED.includes(type) ? 'answer' : null),
+    picture: shape ? null : pictureOf(q.picture),
+    shape,
+    // Why to check it: the model's reason, else an answer it gave or could not read whole, else a shape it drew; null when read as printed.
+    review: reason ?? (doubt ? 'unclear' : ANSWERED.includes(type) ? 'answer' : shape ? 'shape' : null),
   };
 }
 

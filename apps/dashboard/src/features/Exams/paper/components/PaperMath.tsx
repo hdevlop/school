@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
-import type { ExamPaperQuestion } from '@sms/contracts';
+import type { ExamPaperQuestion, ExamPaperShape } from '@sms/contracts';
 import { chartScale, chartValue, figureSquare, isLine, labelOffset, lineAcross, lineNamePlace, mathPieces, mirrorShapes, parseShapes, type FigureShape } from '../config/paperMath';
+import { drawShape, SHAPE_STYLE } from '../config/paperShapes';
 
 /**
  * The mathematics a paper prints: plain markup and inline SVG, so the print
@@ -189,5 +190,30 @@ export function Chart({ question, showKey = false }: { question: ExamPaperQuesti
       </table>
       {chart}
     </>
+  );
+}
+
+/**
+ * A shape from the bank, drawn by the paper at its printed size: the faces
+ * lightly shaded, hidden edges dashed, measures and letters set off its
+ * sides. It carries its own colours and type, so it draws the same in the
+ * editor, on the paper and in the print frame.
+ */
+export function ShapeFigure({ shape }: { shape: ExamPaperShape }) {
+  const drawing = drawShape(shape);
+  if (!drawing.width) return null;
+  const font = 'Arial, sans-serif';
+  return (
+    <svg className="shape-figure" width={`${drawing.width}mm`} height={`${drawing.height}mm`} viewBox={`0 0 ${drawing.width} ${drawing.height}`} role="img">
+      {drawing.faces.map((d, index) => <path key={`f${index}`} d={d} fill="#eef0f3" stroke="none" />)}
+      {drawing.hidden.map((d, index) => <path key={`h${index}`} d={d} fill="none" stroke="#111" strokeWidth={0.28} strokeDasharray="1.2 0.9" />)}
+      {drawing.lines.map((d, index) => <path key={`l${index}`} d={d} fill="none" stroke="#111" strokeWidth={0.35} strokeLinejoin="round" strokeLinecap="round" />)}
+      {drawing.marks.map((d, index) => <path key={`m${index}`} d={d} fill="none" stroke="#111" strokeWidth={0.25} />)}
+      {drawing.dots.map((dot, index) => <circle key={`d${index}`} cx={dot.x} cy={dot.y} r={0.45} fill="#111" />)}
+      {drawing.texts.map((text, index) => (
+        <text key={`t${index}`} x={text.x} y={text.y} textAnchor="middle" dominantBaseline="central" fill="#111" fontFamily={font}
+          fontSize={text.corner ? SHAPE_STYLE.cornerFont : SHAPE_STYLE.measureFont} fontWeight={text.corner ? 700 : 400}>{text.text}</text>
+      ))}
+    </svg>
   );
 }

@@ -1,4 +1,4 @@
-import type { ExamPaperChart, ExamPaperFigure, ExamPaperLanguage, ExamPaperMark, ExamPaperMatch, ExamPaperReview, ExamQuestionType } from './examPaper';
+import type { ExamPaperChart, ExamPaperFigure, ExamPaperLanguage, ExamPaperMark, ExamPaperMatch, ExamPaperReview, ExamPaperShape, ExamQuestionType } from './examPaper';
 import type { ExamPaperBold } from './examPaperBold';
 
 /**
@@ -83,6 +83,8 @@ export interface ImportedQuestion {
   figure: ExamPaperFigure | null;
   /** Where the question's own picture is on the page, or null when it has none (and on a Word file). */
   picture: ImportedPicture | null;
+  /** The bank shape the paper draws in place of the question's figure, or null; a question with one has no picture to cut. */
+  shape: ExamPaperShape | null;
   /** Why the teacher should check the question, or null when it was read as printed. */
   review: ExamPaperReview | null;
 }

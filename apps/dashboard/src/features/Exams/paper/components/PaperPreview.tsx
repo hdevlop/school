@@ -10,7 +10,7 @@ import { PAPER_CSS } from '../config/paperDocument';
 import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
-import { Chart, Figure, MathText, Operations } from './PaperMath';
+import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
 
 /**
  * The reading text with its bold and underlined words. A plain `<b>` or `<u>`
@@ -658,6 +658,10 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <span style={{ width: `${question.image.width}%` }}><img src={question.image.src} alt="" /></span>
                               </span>
+                            )}
+                            {/* A shape from the bank, drawn by the paper at its printed size. */}
+                            {question.shape && question.type !== 'label' && (
+                              <span className="q-pic"><ShapeFigure shape={question.shape} /></span>
                             )}
                           </span>
                         </div>

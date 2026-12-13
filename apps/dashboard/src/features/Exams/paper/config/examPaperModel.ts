@@ -915,6 +915,7 @@ function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
     figure: { ...question.figure },
     ...(question.underline ? { underline: question.underline.map((run) => ({ ...run })) } : {}),
     ...(question.image ? { image: { ...question.image } } : {}),
+    ...(question.shape ? { shape: { ...question.shape, measures: { ...question.shape.measures }, pieces: question.shape.pieces.map((piece) => ({ ...piece })) } } : {}),
     ...(question.labels ? { labels: question.labels.map((label) => ({ ...label, id: newPaperId() })) } : {}),
   };
 }

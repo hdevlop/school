@@ -6,7 +6,7 @@ import { printedWidth, type CutQuestion } from '@/features/Exams/paper/config/pa
 
 const read = (change: Partial<ImportedQuestion> = {}): ImportedQuestion => ({
   type: 'short_answer', prompt: 'Pourquoi ?', points: 2, choices: [], expected: '', lines: 0, sentences: [], pairs: [],
-  table: { columns: [], rows: [] }, example: false, mark: 'underline', match: 'line', chart: 'read', figure: null, picture: null, underline: [], order: [], review: null, ...change,
+  table: { columns: [], rows: [] }, example: false, mark: 'underline', match: 'line', chart: 'read', figure: null, picture: null, shape: null, underline: [], order: [], review: null, ...change,
 });
 
 describe('an imported question', () => {

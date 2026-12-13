@@ -72,10 +72,11 @@ export type ExamPaperStatus = (typeof EXAM_PAPER_STATUS_VALUES)[number];
  * Why the AI import asks the teacher to check a question, one short reason
  * the editor shows in the paper's language: an answer the AI proposed, a
  * picture or drawing it could not copy, words it could not read, a table it
- * rebuilt, a type it guessed, or a picture the builder cut out of the page
- * where the AI placed it.
+ * rebuilt, a type it guessed, a picture the builder cut out of the page
+ * where the AI placed it, or a shape it drew from the bank in place of the
+ * paper's drawing.
  */
-export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped'] as const;
+export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped', 'shape'] as const;
 export type ExamPaperReview = (typeof EXAM_PAPER_REVIEW_VALUES)[number];
 
 export const EXAM_PAPER_LIMITS = {
@@ -120,6 +121,14 @@ export const EXAM_PAPER_LIMITS = {
   imageWidthMax: 100,
   /** The numbered points on a picture. */
   labels: 20,
+  /** A shape's measure as printed ("14 dm"), its corner letters, the pieces a joined shape has. */
+  shapeMeasure: 40,
+  shapeCorners: 8,
+  shapePieces: 6,
+  /** A shape's longest side on the paper, in millimetres; and a piece's size, in the paper's unit. */
+  shapeSizeMin: 25,
+  shapeSizeMax: 100,
+  shapePieceMax: 100_000,
   /** A question's printed order (`order`): as many as a classify question's words. */
   order: 160,
   /** The AI import's note on a question to check. */
@@ -198,6 +207,106 @@ export interface ExamPaperFigure {
   square?: ExamPaperFigureSquare;
 }
 
+/**
+ * The shape bank: shapes the paper draws itself, in clean lines with their
+ * measures, in place of a drawing cut out of a scanned page. Flat shapes,
+ * a shape joined from pieces (« cette figure »: a rectangle with a square on
+ * top), and solids.
+ */
+export const EXAM_PAPER_SHAPE_VALUES = [
+  'square', 'rectangle', 'triangle', 'right_triangle', 'circle', 'parallelogram', 'trapezoid', 'rhombus',
+  'joined',
+  'cube', 'cuboid', 'cylinder', 'pyramid', 'cone',
+] as const;
+export type ExamPaperShapeKind = (typeof EXAM_PAPER_SHAPE_VALUES)[number];
+
+/** Every measure a shape can print along a side, a height or a radius. */
+export const EXAM_PAPER_SHAPE_MEASURE_VALUES = [
+  'side', 'length', 'width', 'height', 'base', 'top', 'left', 'right', 'hypotenuse',
+  'radius', 'diameter', 'long_diagonal', 'short_diagonal', 'edge',
+] as const;
+export type ExamPaperShapeMeasure = (typeof EXAM_PAPER_SHAPE_MEASURE_VALUES)[number];
+
+/**
+ * The measures each shape prints, in the order the editor lists them. A
+ * rectangle's length is across, its width down; a triangle's base is its
+ * bottom side, left and right its other two; a trapezoid's base is its long
+ * side, at the bottom, and top its short one; a cuboid's width is its depth.
+ */
+export const EXAM_PAPER_SHAPE_MEASURES = {
+  square: ['side'],
+  rectangle: ['length', 'width'],
+  triangle: ['base', 'left', 'right', 'height'],
+  right_triangle: ['base', 'height', 'hypotenuse'],
+  circle: ['radius', 'diameter'],
+  parallelogram: ['base', 'side', 'height'],
+  trapezoid: ['base', 'top', 'height', 'side'],
+  rhombus: ['side', 'long_diagonal', 'short_diagonal'],
+  joined: [],
+  cube: ['edge'],
+  cuboid: ['length', 'width', 'height'],
+  cylinder: ['radius', 'diameter', 'height'],
+  pyramid: ['base', 'height'],
+  cone: ['radius', 'height'],
+} as const satisfies Record<ExamPaperShapeKind, readonly ExamPaperShapeMeasure[]>;
+
+/** A new shape's longest side on the paper, in millimetres: about a third of the writing width. */
+export const EXAM_PAPER_SHAPE_SIZE = 50;
+
+/** A joined shape's pieces: a rectangle (a square when its sides are equal), a triangle, a half circle. */
+export const EXAM_PAPER_SHAPE_PIECE_VALUES = ['rectangle', 'triangle', 'half_circle'] as const;
+export type ExamPaperShapePieceKind = (typeof EXAM_PAPER_SHAPE_PIECE_VALUES)[number];
+/** The side of the piece before it a piece stands against. */
+export const EXAM_PAPER_SHAPE_SIDE_VALUES = ['top', 'bottom', 'left', 'right'] as const;
+export type ExamPaperShapeSide = (typeof EXAM_PAPER_SHAPE_SIDE_VALUES)[number];
+/** How a piece lines up along that side: with its left (or top) end, centred, or with its right (or bottom) end. */
+export const EXAM_PAPER_SHAPE_ALIGN_VALUES = ['start', 'center', 'end'] as const;
+export type ExamPaperShapeAlign = (typeof EXAM_PAPER_SHAPE_ALIGN_VALUES)[number];
+
+/**
+ * A piece of a joined shape: its size across and down in the paper's unit,
+ * which gives the drawing its proportions, and the measures printed along
+ * them ("" for none). A triangle's or half circle's base lies against the
+ * piece before it; across and down are still its width and height.
+ */
+export interface ExamPaperShapePiece {
+  kind: ExamPaperShapePieceKind;
+  across: number;
+  down: number;
+  acrossLabel: string;
+  downLabel: string;
+  /** Where it stands against the piece before it, or the one `to` names; the first piece's is not used. */
+  side: ExamPaperShapeSide;
+  align: ExamPaperShapeAlign;
+  /**
+   * The piece it stands against, counted from 0, when it is not the one
+   * before it: a rectangle with a half circle at each end. Optional: absent
+   * means the piece before.
+   */
+  to?: number;
+}
+
+/**
+ * A shape from the bank, drawn by the paper: its measures as printed, which
+ * also give its proportions when their units agree, its corner letters, and
+ * how large it prints. Not drawn to scale, as on most papers.
+ */
+export interface ExamPaperShape {
+  kind: ExamPaperShapeKind;
+  /** The measures printed, by name ("14 dm"); one absent or "" prints none. */
+  measures: Partial<Record<ExamPaperShapeMeasure, string>>;
+  /**
+   * Its corner letters, in order: a four-sided shape's from the top left
+   * going clockwise, a triangle's from the top then bottom left and bottom
+   * right, a circle's centre then the points on it; "" for none.
+   */
+  corners: string;
+  /** A joined shape's pieces, in order; [] for any other. */
+  pieces: ExamPaperShapePiece[];
+  /** Its longest side on the paper, in millimetres. */
+  size: number;
+}
+
 export interface ExamPaperChoice {
   id: string;
   text: string;
@@ -261,6 +370,12 @@ export interface ExamPaperQuestion {
    * by the AI import). Optional: none on a paper saved before.
    */
   image?: ExamPaperImage;
+  /**
+   * A shape from the bank printed under the instruction, drawn by the paper
+   * (the AI import draws one in place of a figure it recognises). Optional:
+   * none on a paper saved before.
+   */
+  shape?: ExamPaperShape;
   /** The numbered points on the picture. Optional: none on a paper saved before. */
   labels?: ExamPaperLabel[];
   /**
