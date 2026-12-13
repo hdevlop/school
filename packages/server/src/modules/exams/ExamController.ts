@@ -7,6 +7,9 @@ import { ExamPaperService } from './ExamPaperService';
 import { saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
 import { ExamSpellcheckService } from './ExamSpellcheckService';
 import { examSpellcheckDto, type ExamSpellcheckDto } from './ExamSpellcheckDto';
+import { ExamPaperImportService } from './ExamPaperImportService';
+import { examPaperImportDto, type ExamPaperImportDto } from './ExamPaperImportDto';
+import { RateLimit } from 'najm-rate';
 import type { ExamPaper } from '@sms/contracts';
 import {
   createExamDto,
@@ -31,6 +34,7 @@ export class ExamController {
     private examService: ExamService,
     private examPaperService: ExamPaperService,
     private examSpellcheckService: ExamSpellcheckService,
+    private examPaperImportService: ExamPaperImportService,
   ) { }
 
   @Get()
@@ -120,6 +124,19 @@ export class ExamController {
   @ResMsg('exams.success.spellchecked')
   async spellcheck(@Body() body: ExamSpellcheckDto) {
     return this.examSpellcheckService.check(body.texts);
+  }
+
+  // The builder's import: a paper read from a PDF, photos or a Word file's text
+  // by an AI model (EXAM_IMPORT_MODEL). Whoever writes a paper imports one; it
+  // reads the files sent and nothing of the school's, and stores nothing.
+  // Each read is paid for: thirty an hour per user is far more than a teacher needs.
+  @Post('/paper/import')
+  @Can('update:exam-papers')
+  @RateLimit({ limit: 30, window: '1h', key: 'user' })
+  @Validate({ body: examPaperImportDto })
+  @ResMsg('exams.success.paperImported')
+  async importPaper(@Body() body: ExamPaperImportDto) {
+    return this.examPaperImportService.read(body);
   }
 
   // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.

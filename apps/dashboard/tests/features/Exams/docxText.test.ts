@@ -27,6 +27,14 @@ describe('a Word file read as pasted questions', () => {
       .toBe('Complète le tableau :\nSingulier\tPluriel\nun chat\t');
   });
 
+  it('reads an Arabic table laid out left to right from its right cell, and one laid out right to left as stored', () => {
+    // The paper shows « خرج » on the right with its model answer under it: it is read first.
+    expect(documentText(documentXml(table([['حضر', 'سمع', 'عمل', 'خرج'], ['', '', '', 'استخرج']]))))
+      .toBe('خرج\tعمل\tسمع\tحضر\nاستخرج\t\t\t');
+    const rightToLeft = table([['أنا', 'أنت']]).replace('<w:tblPr/>', '<w:tblPr><w:bidiVisual/></w:tblPr>');
+    expect(documentText(documentXml(rightToLeft))).toBe('أنا\tأنت');
+  });
+
   it('writes back the numbers Word keeps apart from the words', async () => {
     const file = zipSync({
       'word/document.xml': strToU8(documentXml(

@@ -7,6 +7,7 @@ import {
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
   EXAM_PAPER_MARK_VALUES,
+  EXAM_PAPER_REVIEW_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
   tidyBold,
@@ -82,6 +83,9 @@ const questionDto = z.object({
     .max(limits.labels)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
     .optional(),
+  // Added with the AI import: the order the paper read printed its items in, and why to check it.
+  order: z.array(z.number().int().min(0).max(limits.order - 1)).max(limits.order).optional(),
+  review: z.enum(EXAM_PAPER_REVIEW_VALUES).optional(),
 }).strict()
   .transform(({ underline, ...rest }) => tidyRuns(rest, 'underline', rest.prompt, underline));
 

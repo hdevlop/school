@@ -32,6 +32,16 @@ describe('server environment', () => {
     expect(env.chat.jevMode).toBe('off');
   });
 
+  it('reads the exam import’s model, off, or refuses one that is not a model id', () => {
+    expect(env.examImport.model).toBe('anthropic/claude-haiku-5.5');
+    process.env.EXAM_IMPORT_MODEL = 'google/gemini-3.1-flash-lite';
+    expect(env.examImport.model).toBe('google/gemini-3.1-flash-lite');
+    process.env.EXAM_IMPORT_MODEL = 'Off';
+    expect(env.examImport.model).toBeUndefined();
+    process.env.EXAM_IMPORT_MODEL = 'https://evil.example/model';
+    expect(checkServerEnv().join('\n')).toContain('EXAM_IMPORT_MODEL');
+  });
+
   it('reads a change made after import', () => {
     expect(env.notifications.pushEnabled).toBe(false);
     process.env.NOTIFICATIONS_PUSH_ENABLED = 'true';

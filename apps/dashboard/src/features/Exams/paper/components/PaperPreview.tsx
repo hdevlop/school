@@ -4,7 +4,7 @@ import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useRef, 
 import { runPieces, styledPieces, type ExamPaper, type ExamPaperBold, type ExamPaperHeader, type ExamPaperQuestion } from '@sms/contracts';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, classifyBank, classifyColumns, countBlanks, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, ORDER_LETTERS, partLanguage, partPoints,
-  problemLettered, problemRows, questionCount, questionLanguage, showsPoints, shuffledOrder, splitBlanks,
+  problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
@@ -206,7 +206,7 @@ const roomStyle = (room = 0) => ({ '--room': room }) as CSSProperties;
 /** Two columns to connect with a line: the left in order, the right shuffled. */
 function Matching({ question, context }: { question: ExamPaperQuestion; context: Context }) {
   const pairs = question.pairs.filter((pair) => pair.left.trim() || pair.right.trim());
-  const order = shuffledOrder(`${question.id}:match`, pairs.length);
+  const order = printOrder(question, `${question.id}:match`, pairs.length);
   return (
     <div className="match">
       {pairs.map((pair, row) => {
@@ -467,7 +467,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       );
     case 'reorder': {
       const sentences = question.sentences.filter((sentence) => sentence.trim());
-      const order = shuffledOrder(question.id, sentences.length);
+      const order = printOrder(question, question.id, sentences.length);
       // The pupil numbers the sentences in a dotted box, as the school's and the CE6 papers ask.
       return (
         <ul className="sentences numbered">

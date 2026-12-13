@@ -4283,6 +4283,10 @@
       "outsideSelectedYear": "Les sections de l'évaluation doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Une évaluation ne peut pas changer d'année scolaire",
       "paperEmpty": "Cette évaluation n’a pas encore de copie à publier"
+    },
+    "mobile": {
+      "search": "Rechercher des évaluations",
+      "searchPlaceholder": "Évaluation, matière, classe ou enseignant…"
     }
   },
   "discipline": {
@@ -4720,7 +4724,8 @@
       "paperRetrieved": "Copie de l’examen récupérée",
       "paperSaved": "Copie de l’examen enregistrée",
       "paperPublished": "Copie de l’examen publiée",
-      "spellchecked": "Copie vérifiée"
+      "spellchecked": "Copie vérifiée",
+      "paperImported": "Épreuve lue"
     },
     "errors": {
       "notFound": "Examen introuvable",
@@ -4735,7 +4740,10 @@
       "yearCannotChange": "Un examen ne peut pas changer d'année scolaire",
       "paperEmpty": "Cet examen n’a pas encore de copie à publier",
       "spellcheckOff": "La vérification de l’orthographe n’est pas configurée sur ce serveur",
-      "spellcheckFailed": "Le serveur de vérification de l’orthographe n’a pas répondu. Réessayez dans un instant."
+      "spellcheckFailed": "Le serveur de vérification de l’orthographe n’a pas répondu. Réessayez dans un instant.",
+      "importOff": "La lecture des épreuves par l’IA n’est pas configurée sur ce serveur",
+      "importFailed": "L’IA n’a pas pu lire cette épreuve. Réessayez dans un instant.",
+      "importEmpty": "Aucune question ni texte support n’a été trouvé dans ce fichier"
     },
     "fromPlanning": "Planning",
     "fromPlanningHint": "Prévu dans le Planning : modifiez-y le titre, les leçons, la date, la matière ou l’heure.",
@@ -7622,7 +7630,11 @@
     "spellcheckTooLong": "Trop de texte à vérifier en une fois",
     "passwordIsTooLong": "Le mot de passe est trop long",
     "passwordMustContainAtLeastOneLetter": "Le mot de passe doit contenir au moins une lettre",
-    "passwordMustContainAtLeastOneNumber": "Le mot de passe doit contenir au moins un chiffre"
+    "passwordMustContainAtLeastOneNumber": "Le mot de passe doit contenir au moins un chiffre",
+    "examImportTooLarge": "Ce fichier est trop volumineux : 8 Mo au plus",
+    "examImportFile": "Ce fichier n’a pas pu être lu",
+    "examImportOnePdf": "Envoyez un PDF, ou des photos des pages, pas les deux",
+    "examImportNothing": "Choisissez d’abord un fichier ou collez le texte de l’épreuve"
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",
@@ -9159,12 +9171,7 @@
       "markHint": "La copie imprime les mots sans marque ; le corrigé les marque en vert.",
       "classifyColumns": "Colonnes et leurs mots",
       "classifyCategory": "Colonne {{number}} (ex. Noms)",
-      "classifyCategoryLabel": "Nom de la colonne {{number}}",
-      "classifyWords": "Ses mots, un par ligne",
-      "classifyWordsLabel": "Mots de la colonne {{number}}",
-      "addCategory": "colonne",
-      "removeCategory": "Supprimer la colonne",
-      "classifyHint": "La copie mélange tous les mots dans une liste au-dessus du tableau ; le corrigé écrit chacun dans sa colonne.",
+      "classifyHint": "Tapez le nom des colonnes en en-tête et chaque mot sous sa colonne. La copie mélange tous les mots dans une liste au-dessus du tableau ; le corrigé écrit chacun dans sa colonne.",
       "picture": "Image",
       "pictureAdd": "Ajouter une image",
       "pictureDrop": "Cliquez pour la choisir, déposez-la ici ou collez-la (Ctrl+V)",
@@ -9187,7 +9194,8 @@
       "problemAnswer": "Réponse (corrigé)",
       "problemHint": "Chaque question s’imprime au-dessus de son cadre, Opérations à côté de Réponse. Avec une seule question, elle peut rester vide : l’énoncé la pose.",
       "solution": "Solution (corrigé)",
-      "boxLines": "Hauteur du cadre (lignes)"
+      "boxLines": "Hauteur du cadre (lignes)",
+      "classifyWord": "Mot"
     },
     "issues": {
       "prompt": "le texte de la question est vide",
@@ -9204,7 +9212,8 @@
       "marks": "aucun mot n’est marqué entre {accolades}",
       "classify": "il faut 2 colonnes nommées et 2 mots",
       "image": "il n’a pas d’image",
-      "labels": "un point n’a pas de nom"
+      "labels": "un point n’a pas de nom",
+      "review": "à vérifier (lue par l’IA)"
     },
     "preview": {
       "title": "Aperçu de la copie",
@@ -9235,30 +9244,43 @@
       }
     },
     "paste": {
-      "open": "Coller ou importer des questions (Word)",
-      "title": "Coller ou importer des questions",
-      "description": "Collez les questions copiées depuis Word, ou ouvrez le fichier Word : elles sont lues selon ces règles.",
-      "rules": {
-        "number": "Chaque question commence par un numéro : 1)  1.  1-  1_. Ce qui précède la question 1 (l’en-tête) est ignoré.",
-        "points": "Les points en fin de question, entre parenthèses : (2p) (2 pts) (2ن). Sinon 1 point.",
-        "choices": "Les réponses sur leur propre ligne : a) b) c) ou أ) ب) ج). Un * après la bonne ; 2 réponses ou plus en font un QCM.",
-        "trueFalse": "Commençant par « Vrai ou faux : » ou « صحيح أم خطأ: » : Vrai / Faux.",
-        "blank": "Avec ___ ou .... : Compléter. Sinon : réponse courte.",
-        "continue": "Une ligne sans numéro continue la question précédente.",
-        "matching": "« صل بخط », « ألون » ou « Relie » sur des lignes à deux colonnes : Relier.",
-        "table": "Un tableau copié depuis Word : Tableau à compléter. Des lignes « mot ---- mot » : Transformer.",
-        "text": "Les longs paragraphes sont le texte support : ils vont dans l’onglet Texte support."
+      "open": "Importer un sujet avec l’IA",
+      "title": "Importer un sujet avec l’IA",
+      "description": "Déposez le sujet : ses parties, questions, points et texte de lecture sont reconnus et ajoutés à l’épreuve, à vérifier avant d’enregistrer.",
+      "modes": {
+        "files": "Déposer des fichiers",
+        "text": "Coller le texte"
       },
-      "placeholder": "1) Qui organise la fête de l’arbre ? (2p)\na) les parents\nb) l’école *\nc) la mairie\n2) Vrai ou faux : Les élèves arrivent en retard. (1p)\n3) Complète : Les enfants ______ des arbres. (1,5 pts)",
-      "into": "Ajouter dans",
-      "newPart": "Une nouvelle partie",
-      "found": "Questions reconnues : {{count}}",
+      "drop": "Déposez les fichiers ici, ou cliquez pour choisir",
+      "kinds": "PDF, Word (.docx) ou photos des pages (PNG, JPEG, WebP)",
+      "limits": "Un PDF ou un fichier Word, ou jusqu’à 6 photos dans l’ordre des pages · 8 Mo au plus",
+      "addPages": "Ajouter des pages",
+      "replace": "Choisir un autre fichier",
+      "chosen": "Fichiers choisis",
+      "page": "Page {{number}}",
+      "remove": "Retirer {{name}}",
+      "placeholder": "Collez ici le texte du sujet : en-tête, questions, points…",
+      "privacy": "Lu par un modèle d’IA et non conservé. Vérifiez chaque question avant d’enregistrer, et remettez dans l’ordre les phrases d’une question « remettre en ordre ».",
+      "reading": "Cela peut prendre jusqu’à une minute. Gardez cette fenêtre ouverte.",
+      "steps": {
+        "prepare": "Préparation du sujet",
+        "read": "L’IA lit le sujet",
+        "add": "Ajout des questions à l’épreuve"
+      },
+      "elapsed": "{{seconds}} s",
       "cancel": "Annuler",
-      "import": "Importer",
-      "textFound": "texte support : {{count}} mots",
-      "openWord": "Ouvrir un fichier Word",
-      "wordHint": ".docx : son texte s’affiche ci-dessus, à vérifier avant d’importer.",
-      "wordFailed": "Ce fichier n’a pas pu être lu : enregistrez-le en .docx dans Word puis réessayez."
+      "import": "Importer avec l’IA",
+      "problems": {
+        "kind": "Uniquement des fichiers PDF, PNG, JPEG ou WebP, ou un fichier Word (.docx).",
+        "onePdf": "Envoyez un PDF ou un fichier Word, ou des photos des pages, pas les deux.",
+        "tooMany": "Jusqu’à 6 photos à la fois.",
+        "tooLarge": "Ce fichier est trop volumineux : 8 Mo au plus.",
+        "unreadable": "Ce fichier n’a pas pu être ouvert.",
+        "nothing": "Aucune question ni texte de lecture n’a été trouvé.",
+        "tooOften": "Trop de sujets lus durant la dernière heure. Réessayez plus tard.",
+        "off": "La lecture des épreuves par l’IA n’est pas configurée sur ce serveur.",
+        "failed": "L’IA n’a pas pu lire cette épreuve. Réessayez dans un instant."
+      }
     },
     "shortcuts": {
       "title": "Raccourcis clavier",
@@ -9304,7 +9326,11 @@
       "pointsFitted": "Points ramenés à {{total}}",
       "redone": "Action rétablie",
       "partDuplicated": "Partie dupliquée",
-      "partNotDuplicated": "La copie contient déjà autant de parties ou de questions que possible."
+      "partNotDuplicated": "La copie contient déjà autant de parties ou de questions que possible.",
+      "importCut": "l’épreuve est pleine : tout n’a pas été ajouté",
+      "importCheck": "vérifiez chaque question",
+      "importPoints": "{{points}} pts répartis entre les {{count}} questions sans barème imprimé",
+      "importReview": "{{count}} marquées « À vérifier »"
     },
     "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
     "assessmentSaveFailed": "L’évaluation n’a pas été enregistrée. Vérifiez les champs puis réessayez.",
@@ -9347,6 +9373,19 @@
       },
       "showTypography": "Afficher la typographie ({{count}})",
       "hideTypography": "Masquer la typographie"
+    },
+    "review": {
+      "ai": "Intelligence artificielle",
+      "badge": "À vérifier",
+      "done": "Vérifiée",
+      "reasons": {
+        "answer": "Corrigé proposé : vérifiez-le",
+        "picture": "Image non copiée : ajoutez-la",
+        "drawing": "Dessin non copié : ajoutez-le",
+        "unclear": "Mots peu lisibles : comparez avec la copie",
+        "table": "Tableau reconstitué : vérifiez-le",
+        "type": "Type de question deviné : vérifiez-le"
+      }
     }
   },
   "connection": {

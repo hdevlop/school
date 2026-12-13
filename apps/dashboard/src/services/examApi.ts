@@ -1,4 +1,4 @@
-import type { SpellcheckMatch, SpellcheckText } from '@sms/contracts';
+import type { ExamPaperImport, ExamPaperImportRequest, SpellcheckMatch, SpellcheckText } from '@sms/contracts';
 import { api } from './http';
 
 export const getExamsApi = async () => {
@@ -81,6 +81,12 @@ export const saveExamPaperApi = async ({ id, paper }: { id: string; paper: unkno
 export const spellcheckExamPaperApi = async (texts: SpellcheckText[]) => {
   const res = await api.post('/exams/paper/spellcheck', { texts });
   return res.data as { data: SpellcheckMatch[] };
+};
+
+/** The builder's AI import: a PDF, photos or a Word file's text in, the paper read out; nothing is saved. */
+export const importExamPaperApi = async (body: ExamPaperImportRequest) => {
+  const res = await api.post('/exams/paper/import', body);
+  return res.data as { data: ExamPaperImport };
 };
 
 export const publishExamPaperApi = async (id: string) => {

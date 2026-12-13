@@ -3430,6 +3430,10 @@
       "outsideSelectedYear": "Las secciones de la evaluación deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Una evaluación no puede pasar a otro año escolar",
       "paperEmpty": "Esta evaluación aún no tiene un examen escrito que publicar"
+    },
+    "mobile": {
+      "search": "Buscar evaluaciones",
+      "searchPlaceholder": "Evaluación, asignatura, clase o docente…"
     }
   },
   "discipline": {
@@ -3819,7 +3823,8 @@
       "paperRetrieved": "Examen escrito recuperado",
       "paperSaved": "Examen escrito guardado",
       "paperPublished": "Examen escrito publicado",
-      "spellchecked": "Examen revisado"
+      "spellchecked": "Examen revisado",
+      "paperImported": "Examen leído"
     },
     "errors": {
       "notFound": "Examen no encontrado",
@@ -3834,7 +3839,10 @@
       "yearCannotChange": "Un examen no puede pasar a otro año escolar",
       "paperEmpty": "Este examen aún no tiene un examen escrito que publicar",
       "spellcheckOff": "La revisión ortográfica no está configurada en este servidor",
-      "spellcheckFailed": "El servidor de revisión ortográfica no respondió. Inténtalo de nuevo en un momento."
+      "spellcheckFailed": "El servidor de revisión ortográfica no respondió. Inténtalo de nuevo en un momento.",
+      "importOff": "La lectura de exámenes con IA no está configurada en este servidor",
+      "importFailed": "La IA no pudo leer este examen. Inténtalo de nuevo en un momento.",
+      "importEmpty": "No se encontró ninguna pregunta ni texto de lectura en este archivo"
     },
     "fromPlanning": "Planificación",
     "fromPlanningHint": "Previsto en la Planificación: cambie allí el título, las lecciones, la fecha, la asignatura o la hora.",
@@ -7521,7 +7529,11 @@
     "spellcheckTooLong": "Demasiado texto para revisar de una vez",
     "passwordIsTooLong": "La contraseña es demasiado larga",
     "passwordMustContainAtLeastOneLetter": "La contraseña debe contener al menos una letra",
-    "passwordMustContainAtLeastOneNumber": "La contraseña debe contener al menos un número"
+    "passwordMustContainAtLeastOneNumber": "La contraseña debe contener al menos un número",
+    "examImportTooLarge": "Este archivo es demasiado grande: 8 MB como máximo",
+    "examImportFile": "No se pudo leer este archivo",
+    "examImportOnePdf": "Envía un PDF, o fotos de las páginas, no ambos",
+    "examImportNothing": "Elige primero un archivo o pega el texto del examen"
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",
@@ -9058,12 +9070,7 @@
       "markHint": "El examen imprime las palabras sin marcar; la clave las marca en verde.",
       "classifyColumns": "Columnas y sus palabras",
       "classifyCategory": "Columna {{number}} (p. ej. Sustantivos)",
-      "classifyCategoryLabel": "Nombre de la columna {{number}}",
-      "classifyWords": "Sus palabras, una por línea",
-      "classifyWordsLabel": "Palabras de la columna {{number}}",
-      "addCategory": "columna",
-      "removeCategory": "Quitar la columna",
-      "classifyHint": "El examen mezcla todas las palabras en una lista encima de la tabla; la clave escribe cada una en su columna.",
+      "classifyHint": "Escribe el nombre de las columnas en el encabezado y cada palabra bajo su columna. El examen mezcla todas las palabras en una lista encima de la tabla; la clave escribe cada una en su columna.",
       "picture": "Imagen",
       "pictureAdd": "Añadir una imagen",
       "pictureDrop": "Haga clic para elegirla, suéltela aquí o péguela (Ctrl+V)",
@@ -9086,7 +9093,8 @@
       "problemAnswer": "Respuesta (solucionario)",
       "problemHint": "Cada pregunta se imprime encima de su recuadro, Operaciones junto a Respuesta. Con una sola pregunta, puede quedar vacía: la plantea el enunciado.",
       "solution": "Resolución (solucionario)",
-      "boxLines": "Altura del recuadro (líneas)"
+      "boxLines": "Altura del recuadro (líneas)",
+      "classifyWord": "Palabra"
     },
     "issues": {
       "prompt": "la pregunta no tiene texto",
@@ -9103,7 +9111,8 @@
       "marks": "ninguna palabra está marcada entre {llaves}",
       "classify": "necesita 2 columnas con nombre y 2 palabras",
       "image": "no tiene imagen",
-      "labels": "un punto no tiene nombre"
+      "labels": "un punto no tiene nombre",
+      "review": "por revisar (leída por la IA)"
     },
     "preview": {
       "title": "Vista previa del examen",
@@ -9134,30 +9143,43 @@
       }
     },
     "paste": {
-      "open": "Pegar o importar preguntas (Word)",
-      "title": "Pegar o importar preguntas",
-      "description": "Pegue las preguntas copiadas de Word o abra el archivo Word: se leen según estas reglas.",
-      "rules": {
-        "number": "Cada pregunta empieza con un número: 1)  1.  1-  1_. Lo anterior a la pregunta 1 (el encabezado) se ignora.",
-        "points": "Los puntos al final, entre paréntesis: (2p) (2 pts) (2ن). Si no, 1 punto.",
-        "choices": "Las respuestas en su propia línea: a) b) c) o أ) ب) ج). Un * tras la correcta; 2 respuestas o más forman una opción múltiple.",
-        "trueFalse": "Si empieza por «Vrai ou faux :» o «صحيح أم خطأ:»: Verdadero / Falso.",
-        "blank": "Con ___ o ....: Completar. Si no: respuesta corta.",
-        "continue": "Una línea sin número continúa la pregunta anterior.",
-        "matching": "«صل بخط», «ألون» o «Relie» sobre líneas de dos columnas: Relacionar.",
-        "table": "Una tabla copiada de Word: Tabla para completar. Filas «palabra ---- palabra»: Transformar.",
-        "text": "Los párrafos largos son el texto de lectura: van a la pestaña Texto de lectura."
+      "open": "Importar un examen con IA",
+      "title": "Importar un examen con IA",
+      "description": "Sube el examen: sus partes, preguntas, puntos y texto de lectura se reconocen y se añaden a la hoja, para revisarlos antes de guardar.",
+      "modes": {
+        "files": "Subir archivos",
+        "text": "Pegar texto"
       },
-      "placeholder": "1) ¿Quién organiza el día del árbol? (2p)\na) los padres\nb) la escuela *\nc) el ayuntamiento\n2) Vrai ou faux : Los alumnos llegan tarde. (1p)\n3) Completa: Los niños ______ árboles. (1,5 pts)",
-      "into": "Añadir en",
-      "newPart": "Una parte nueva",
-      "found": "Preguntas reconocidas: {{count}}",
+      "drop": "Suelta los archivos aquí, o haz clic para elegir",
+      "kinds": "PDF, Word (.docx) o fotos de las páginas (PNG, JPEG, WebP)",
+      "limits": "Un PDF o archivo Word, o hasta 6 fotos en orden de página · 8 MB como máximo",
+      "addPages": "Añadir más páginas",
+      "replace": "Elegir otro archivo",
+      "chosen": "Archivos elegidos",
+      "page": "Página {{number}}",
+      "remove": "Quitar {{name}}",
+      "placeholder": "Pega aquí el texto del examen: encabezado, preguntas, puntos…",
+      "privacy": "Lo lee un modelo de IA y no se guarda. Revisa cada pregunta antes de guardar y vuelve a ordenar las frases de una pregunta «ordenar».",
+      "reading": "Puede tardar hasta un minuto. Mantén esta ventana abierta.",
+      "steps": {
+        "prepare": "Preparando el examen",
+        "read": "La IA está leyendo el examen",
+        "add": "Añadiendo las preguntas a la hoja"
+      },
+      "elapsed": "{{seconds}} s",
       "cancel": "Cancelar",
-      "import": "Importar",
-      "textFound": "texto de lectura: {{count}} palabras",
-      "openWord": "Abrir un archivo Word",
-      "wordHint": ".docx: su texto aparece arriba, para revisarlo antes de importar.",
-      "wordFailed": "No se pudo leer este archivo: guárdelo como .docx en Word e inténtelo de nuevo."
+      "import": "Importar con IA",
+      "problems": {
+        "kind": "Solo archivos PDF, PNG, JPEG o WebP, o un archivo Word (.docx).",
+        "onePdf": "Envía un PDF o archivo Word, o fotos de las páginas, no ambos.",
+        "tooMany": "Hasta 6 fotos a la vez.",
+        "tooLarge": "Este archivo es demasiado grande: 8 MB como máximo.",
+        "unreadable": "No se pudo abrir este archivo.",
+        "nothing": "No se encontró ninguna pregunta ni texto de lectura.",
+        "tooOften": "Demasiados exámenes leídos en la última hora. Inténtalo más tarde.",
+        "off": "La lectura de exámenes con IA no está configurada en este servidor.",
+        "failed": "La IA no pudo leer este examen. Inténtalo de nuevo en un momento."
+      }
     },
     "shortcuts": {
       "title": "Atajos de teclado",
@@ -9203,7 +9225,11 @@
       "pointsFitted": "Puntos ajustados a {{total}}",
       "redone": "Acción rehecha",
       "partDuplicated": "Parte duplicada",
-      "partNotDuplicated": "El examen ya tiene tantas partes o preguntas como admite."
+      "partNotDuplicated": "El examen ya tiene tantas partes o preguntas como admite.",
+      "importCut": "el examen está lleno: no se añadió todo",
+      "importCheck": "revisa cada pregunta",
+      "importPoints": "{{points}} p repartidos entre las {{count}} preguntas sin puntos impresos",
+      "importReview": "{{count}} marcadas «Por revisar»"
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
     "assessmentSaveFailed": "La evaluación no se guardó. Revise los campos e inténtelo de nuevo.",
@@ -9246,6 +9272,19 @@
       },
       "showTypography": "Mostrar tipografía ({{count}})",
       "hideTypography": "Ocultar tipografía"
+    },
+    "review": {
+      "ai": "Inteligencia artificial",
+      "badge": "Por revisar",
+      "done": "Revisada",
+      "reasons": {
+        "answer": "Respuesta propuesta: revísala",
+        "picture": "Imagen no copiada: añádela",
+        "drawing": "Dibujo no copiado: añádelo",
+        "unclear": "Palabras poco legibles: compáralas con el examen",
+        "table": "Tabla reconstruida: revísala",
+        "type": "Tipo de pregunta adivinado: revísalo"
+      }
     }
   },
   "connection": {

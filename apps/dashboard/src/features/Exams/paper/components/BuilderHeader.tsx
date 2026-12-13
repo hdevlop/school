@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Check, Clock, Eye, LayoutTemplate, Menu, PenLine, Scale, Send,
+  AlertTriangle, Check, Clock, Eye, LayoutTemplate, ListOrdered, Menu, PenLine, Scale, Send, Sparkles,
 } from 'lucide-react';
 import { cn, NBadge, NButton, SimpleTooltip, useNSidebar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -26,6 +26,8 @@ type Props = {
   canPublish: boolean;
   /** Opens the templates a paper starts from. */
   onTemplates: () => void;
+  /** Opens the AI import; absent when the server reads no papers. */
+  onImport?: () => void;
   onPublish: () => void;
 };
 
@@ -73,12 +75,17 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
 }) {
   const { t } = useTranslation();
   const wrongTotal = showPoints && count > 0 && points !== total;
+  const full = showPoints ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count });
   return (
+    // A phone shares the row with the tabs: the duration is in Details, the count and points shrink to numbers.
     <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-      {duration && <span className="flex items-center gap-1"><Clock className="size-3" aria-hidden />{duration}</span>}
-      <span className={cn('flex items-center gap-1 tabular-nums', wrongTotal && 'font-semibold text-amber-700 dark:text-amber-300')}>
+      {duration && <span className="flex items-center gap-1 max-sm:hidden"><Clock className="size-3" aria-hidden />{duration}</span>}
+      <span title={full} className={cn('flex items-center gap-1 tabular-nums', wrongTotal && 'font-semibold text-amber-700 dark:text-amber-300')}>
         {wrongTotal && <AlertTriangle className="size-3" aria-hidden />}
-        {showPoints ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count })}
+        <span className="max-sm:hidden">{full}</span>
+        <span className="flex items-center gap-1 sm:hidden" aria-label={full}>
+          {!wrongTotal && <ListOrdered className="size-3" aria-hidden />}{showPoints ? `${points}/${total}` : count}
+        </span>
       </span>
       {wrongTotal && onFit && points > 0 && (
         <SimpleTooltip content={t('examPaper.meta.fitHint', { points, total })}>
@@ -139,9 +146,19 @@ export function BuilderHeader(props: Props) {
           ))}
         </div>
 
+        {props.canEdit && props.onImport && (
+          <SimpleTooltip content={t('examPaper.paste.open')}>
+            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onImport} aria-label={t('examPaper.paste.open')}>
+              <Sparkles className="size-4 text-primary" aria-hidden /><span className={iconLabel}>{t('examPaper.paste.import')}</span>
+            </NButton>
+          </SimpleTooltip>
+        )}
+
+        {/* A phone has room for one of the two: the AI import takes the templates' place. */}
         {props.canEdit && (
           <SimpleTooltip content={t('examPaper.templates.open')}>
-            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onTemplates} aria-label={t('examPaper.templates.open')}>
+            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onTemplates} aria-label={t('examPaper.templates.open')}
+              className={props.onImport ? 'max-sm:hidden' : undefined}>
               <LayoutTemplate className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.templates.open')}</span>
             </NButton>
           </SimpleTooltip>

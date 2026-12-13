@@ -1,5 +1,6 @@
 import {
   EXAM_PAPER_LIMITS,
+  EXAM_PAPER_REVIEW_VALUES,
   examPaperShowsPoints,
   type ExamPaper,
   type ExamPaperHeader,
@@ -8,6 +9,7 @@ import {
   type ExamPaperPair,
   type ExamPaperPart,
   type ExamPaperQuestion,
+  type ExamPaperReview,
   type ExamQuestionType,
 } from '@sms/contracts';
 import { chartValue, parseShapes } from './paperMath';
@@ -58,8 +60,8 @@ const emptyChoices = (count: number) => Array.from({ length: count }, () => ({ i
 export const emptyPairs = (count: number): ExamPaperPair[] => Array.from({ length: count }, () => ({ id: newPaperId(), left: '', right: '' }));
 /** A new table: three columns, three rows under its headers; its toolbar's grid sets another size. */
 const emptyTable = () => ({ columns: ['', '', ''], rows: [['', '', ''], ['', '', ''], ['', '', '']] });
-/** A new « classify » question: two columns to name, no word yet. */
-const emptyColumns = () => ({ columns: ['', ''], rows: [] as string[][] });
+/** A new « classify » question: two columns to name, and three rows of the grid to type its words in. */
+const emptyColumns = () => ({ columns: ['', ''], rows: [['', ''], ['', ''], ['', '']] });
 /** What a new question of each type starts with in its table. */
 const tableOf = (type: ExamQuestionType) => (type === 'table' ? emptyTable() : type === 'classify' ? emptyColumns() : { columns: [], rows: [] });
 /** Squared paper the width of the page, two lines of squares less than a third of it high. */
@@ -148,10 +150,15 @@ export function normalizePaper(paper: ExamPaper): ExamPaper {
         table: question.table ?? { columns: [], rows: [] },
         example: question.example ?? false,
         figure: question.figure ?? emptyFigure(),
+        ...(question.review !== undefined ? { review: reviewReason(question.review) } : {}),
       })),
     })),
   };
 }
+
+/** A reason to check, or "unclear" for a note the first AI import wrote in its own words. */
+const reviewReason = (review: string): ExamPaperReview =>
+  (EXAM_PAPER_REVIEW_VALUES as readonly string[]).includes(review) ? review as ExamPaperReview : 'unclear';
 
 /**
  * A table whose answer key was written apart, before answers went in their
@@ -450,9 +457,9 @@ export function classifyTable(columns: readonly ClassifyColumn[]): ExamPaperQues
 }
 
 /** Every word to sort, in one bank above the columns, mixed the same way at every print. */
-export function classifyBank(question: Pick<ExamPaperQuestion, 'id' | 'table'>): string[] {
+export function classifyBank(question: Pick<ExamPaperQuestion, 'id' | 'table' | 'order'>): string[] {
   const words = classifyColumns(question.table).flatMap((column) => column.words);
-  return shuffledOrder(`${question.id}:bank`, words.length).map((index) => words[index]);
+  return printOrder(question, `${question.id}:bank`, words.length).map((index) => words[index]);
 }
 
 /** A blank in a table cell, its answer between braces: « {المدير} », or a part of a word, « ال{مدير} ». */
@@ -587,6 +594,18 @@ export function shuffledOrder(questionId: string, count: number): number[] {
   return order;
 }
 
+/**
+ * The order a question's items print in: the order an imported paper printed
+ * them in (`question.order`) while it still holds one place per item, else
+ * mixed by `shuffledOrder` under `seed`.
+ */
+export function printOrder(question: Pick<ExamPaperQuestion, 'order'>, seed: string, count: number): number[] {
+  const order = question.order;
+  if (order && order.length === count && new Set(order).size === count && order.every((at) => Number.isInteger(at) && at >= 0 && at < count)) return order;
+  return shuffledOrder(seed, count);
+}
+
+
 /** The letters printed before the shuffled sentences: a, b, c… or أ، ب، ج… */
 export const ORDER_LETTERS: Record<ExamPaperLanguage, readonly string[]> = {
   fr: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'],
@@ -634,7 +653,7 @@ export function addLabel(question: ExamPaperQuestion, x: number, y: number): { q
 // Warnings
 // ---------------------------------------------------------------------------
 
-export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify' | 'image' | 'labels';
+export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify' | 'image' | 'labels' | 'review';
 
 /** What a question still lacks; none when it is complete. Points count only on a paper that shows them. */
 export function questionIssues(question: ExamPaperQuestion, options: { points?: boolean } = {}): QuestionIssue[] {
@@ -666,6 +685,8 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
     // A point without its name leaves the answer key a line short.
     else if (question.labels?.some((label) => !label.text.trim())) issues.push('labels');
   }
+  // Read by the AI import and not yet marked checked.
+  if (question.review !== undefined) issues.push('review');
   return issues;
 }
 

@@ -73,6 +73,7 @@ const SOURCE = {
   OPENROUTER_API_KEY: () => process.env.OPENROUTER_API_KEY,
 
   LANGUAGETOOL_URL: () => process.env.LANGUAGETOOL_URL,
+  EXAM_IMPORT_MODEL: () => process.env.EXAM_IMPORT_MODEL,
 
   NOTIFICATIONS_DISPATCH_ENABLED: () => process.env.NOTIFICATIONS_DISPATCH_ENABLED,
   NOTIFICATIONS_PUSH_ENABLED: () => process.env.NOTIFICATIONS_PUSH_ENABLED,
@@ -270,6 +271,24 @@ export const env = {
         throw new Error(`LANGUAGETOOL_URL must be an http(s) address such as http://localhost:8010. Got '${value}'.`);
       }
       return value.replace(/\/+$/u, '');
+    },
+  },
+
+  examImport: {
+    /**
+     * EXAM_IMPORT_MODEL: the OpenRouter model that reads an exam paper from a
+     * PDF, photos or a Word file's text for the exam builder, default
+     * anthropic/claude-haiku-5.5. `off` turns the import off and hides it, for a
+     * school that does not send its papers to a model. It also needs an
+     * OpenRouter key: the AI settings', else OPENROUTER_API_KEY.
+     */
+    get model(): string | undefined {
+      const value = text('EXAM_IMPORT_MODEL') ?? 'anthropic/claude-haiku-5.5';
+      if (OFF.has(value.toLowerCase())) return undefined;
+      if (!/^[a-z0-9][\w.-]*\/[\w.:-]+$/iu.test(value)) {
+        throw new Error(`EXAM_IMPORT_MODEL must be an OpenRouter model id such as anthropic/claude-haiku-5.5, or off. Got '${value}'.`);
+      }
+      return value;
     },
   },
 

@@ -3,6 +3,7 @@ import { getBusinessDateOnly } from '../../shared/businessDate';
 import { Err, I18n, Service } from '../../najm';
 import { env } from '../../env';
 import { paperTestParts } from '../exams/ExamPaperService';
+import { ExamPaperImportService } from '../exams/ExamPaperImportService';
 import { AssessmentRepository } from './AssessmentRepository';
 import { AssessmentValidator } from './AssessmentValidator';
 
@@ -20,6 +21,7 @@ export class AssessmentPaperService {
   constructor(
     private assessmentRepository: AssessmentRepository,
     private assessmentValidator: AssessmentValidator,
+    private examPaperImportService: ExamPaperImportService,
   ) {}
 
   private async context(id: string) {
@@ -82,6 +84,7 @@ export class AssessmentPaperService {
       updatedAt: stored.paperUpdatedAt ?? null,
       publishedAt: stored.paperPublishedAt ?? null,
       spellcheck: Boolean(env.spellcheck.url),
+      paperImport: await this.examPaperImportService.available(),
     };
   }
 

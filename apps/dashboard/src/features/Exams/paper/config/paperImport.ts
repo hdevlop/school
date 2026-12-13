@@ -1,0 +1,207 @@
+import {
+  EXAM_PAPER_IMPORT_LIMITS,
+  EXAM_PAPER_LIMITS,
+  type ExamPaper,
+  type ExamPaperImport,
+  type ExamPaperImportFile,
+  type ExamPaperImportMedia,
+  type ExamPaperQuestion,
+  type ImportedQuestion,
+} from '@sms/contracts';
+import { createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints } from './examPaperModel';
+import { paperImageData } from './paperImage';
+
+/**
+ * A paper read by the AI import, added to the builder's paper: each question
+ * given its ids and the fields its type starts with, its parts after the
+ * paper's own (or in their place while the paper has no question yet).
+ */
+
+/** An imported question as the builder keeps it. */
+export function importedQuestion(question: ImportedQuestion): ExamPaperQuestion {
+  const choices = question.choices.map((choice) => ({ id: newPaperId(), text: choice.text, correct: choice.correct }));
+  return createQuestion(question.type, {
+    prompt: question.prompt,
+    points: question.points,
+    choices: choices.map(({ id, text }) => ({ id, text })),
+    // One answer marked on the paper; several, or none, are the teacher's to choose.
+    correctChoiceId: choices.filter((choice) => choice.correct).length === 1 ? choices.find((choice) => choice.correct)!.id : null,
+    expected: question.expected,
+    // A lined answer the paper printed no lines for gets the type's usual room.
+    lines: question.lines || (LINED_TYPES.includes(question.type) ? DEFAULT_LINES[question.type] : 0),
+    sentences: question.sentences,
+    pairs: question.pairs.map((pair) => ({ id: newPaperId(), left: pair.left, right: pair.right })),
+    table: question.table,
+    example: question.example,
+    ...(question.type === 'mark' ? { mark: question.mark } : {}),
+    ...(question.order.length ? { order: question.order } : {}),
+    ...(question.review !== null ? { review: question.review } : {}),
+  });
+}
+
+export interface ImportOutcome {
+  paper: ExamPaper;
+  questions: number;
+  /** Whether the reading text filled the empty text tab, or one already written stayed. */
+  text: 'added' | 'kept' | null;
+  /** Whether the paper could not take everything read: too many parts or questions. */
+  cut: boolean;
+  /** The first part added, to open. */
+  firstPartId: string | null;
+  /** The points shared among the questions the paper printed none for, and how many they were. */
+  spread: { points: number; count: number } | null;
+  /** The questions marked for the teacher to check. */
+  review: number;
+}
+
+/**
+ * Points for the questions the paper printed none for (0 as read): what the
+ * exam's total leaves after the paper's own and the printed ones, shared in
+ * half points (`spreadPoints`); 1 each when nothing is left to share.
+ */
+function withPoints(questions: ExamPaperQuestion[], left: number): { questions: ExamPaperQuestion[]; spread: ImportOutcome['spread'] } {
+  const unpriced = questions.filter((question) => !(question.points > 0));
+  if (!unpriced.length) return { questions, spread: null };
+  const share = left > 0 ? spreadPoints(left, unpriced.length) : null;
+  let next = 0;
+  return {
+    questions: questions.map((question) => (question.points > 0 ? question : { ...question, points: share ? share[next++] : 1 })),
+    spread: share ? { points: left, count: unpriced.length } : null,
+  };
+}
+
+/**
+ * The paper with what was read added. While it has no question, the parts
+ * read replace its empty ones (a template's titled parts stay first);
+ * otherwise they follow its own. A reading text fills an empty text tab only.
+ */
+export function withImportedPaper(paper: ExamPaper, read: ExamPaperImport): ImportOutcome {
+  const kept = questionCount(paper) === 0 ? paper.parts.filter((part) => part.title.trim()) : paper.parts;
+  let partRoom = EXAM_PAPER_LIMITS.parts - kept.length;
+  let questionRoom = EXAM_PAPER_LIMITS.questions - questionCount(paper);
+  let cut = false;
+  const added = [];
+  for (const part of read.parts) {
+    const questions = part.questions.slice(0, Math.max(0, questionRoom));
+    if (partRoom <= 0 || !questions.length) { cut = true; break; }
+    if (questions.length < part.questions.length) cut = true;
+    added.push(createPart(part.title, 0, questions.map(importedQuestion)));
+    partRoom -= 1;
+    questionRoom -= questions.length;
+  }
+  const imported = added.flatMap((part) => part.questions);
+  const printed = imported.reduce((sum, question) => sum + (question.points > 0 ? question.points : 0), 0);
+  const priced = withPoints(imported, roundHalf(paper.header.totalPoints - paperPoints({ ...paper, parts: kept }) - printed));
+  let at = 0;
+  const sharedParts = added.map((part) => ({ ...part, questions: part.questions.map(() => priced.questions[at++]) }));
+  const takesText = Boolean(read.text) && !paper.text.body.trim();
+  const parts = [...kept, ...sharedParts];
+  return {
+    paper: {
+      ...paper,
+      parts: parts.length ? parts : paper.parts,
+      text: read.text && takesText ? { ...paper.text, none: false, title: read.text.title || paper.text.title, body: read.text.body } : paper.text,
+    },
+    questions: added.reduce((sum, part) => sum + part.questions.length, 0),
+    text: read.text ? (takesText ? 'added' : 'kept') : null,
+    cut,
+    firstPartId: added[0]?.id ?? null,
+    spread: priced.spread,
+    review: imported.filter((question) => question.review !== undefined).length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The files sent
+// ---------------------------------------------------------------------------
+
+export type ImportFileProblem = 'kind' | 'onePdf' | 'tooMany' | 'tooLarge' | 'unreadable';
+
+export class ImportFileError extends Error {
+  constructor(readonly problem: ImportFileProblem) { super(problem); }
+}
+
+const PICTURES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+export const IMPORT_FILE_ACCEPT = '.pdf,application/pdf,image/png,image/jpeg,image/webp';
+
+function base64(bytes: Uint8Array) {
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += 0x8000) binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  return btoa(binary);
+}
+
+/** Which files may go together: one PDF alone, or photos of the pages; refused with the reason otherwise. */
+export function checkImportFiles(files: readonly { type: string; size: number }[]): ImportFileProblem | null {
+  if (!files.length) return null;
+  if (files.some((file) => file.type !== 'application/pdf' && !PICTURES.includes(file.type))) return 'kind';
+  const pdfs = files.filter((file) => file.type === 'application/pdf');
+  if (pdfs.length && files.length > 1) return 'onePdf';
+  if (files.length > EXAM_PAPER_IMPORT_LIMITS.files) return 'tooMany';
+  // Base64 takes 4 characters for 3 bytes; photos are made smaller before they go.
+  if (pdfs.some((file) => Math.ceil(file.size / 3) * 4 > EXAM_PAPER_IMPORT_LIMITS.file)) return 'tooLarge';
+  return null;
+}
+
+/**
+ * The files as the import sends them: a PDF as it is, photos made small
+ * enough for the model to read (as a paper's pictures are, larger).
+ */
+export async function importFiles(files: readonly File[]): Promise<ExamPaperImportFile[]> {
+  const problem = checkImportFiles(files);
+  if (problem) throw new ImportFileError(problem);
+  const read: ExamPaperImportFile[] = [];
+  for (const file of files) {
+    try {
+      if (file.type === 'application/pdf') {
+        read.push({ mediaType: 'application/pdf', data: base64(new Uint8Array(await file.arrayBuffer())) });
+        continue;
+      }
+      const url = await paperImageData(file, EXAM_PAPER_IMPORT_LIMITS.photo);
+      const [, mediaType, data] = /^data:([^;]+);base64,(.*)$/u.exec(url) ?? [];
+      read.push({ mediaType: mediaType as ExamPaperImportMedia, data });
+    } catch {
+      throw new ImportFileError('unreadable');
+    }
+  }
+  if (read.reduce((sum, file) => sum + file.data.length, 0) > EXAM_PAPER_IMPORT_LIMITS.total) throw new ImportFileError('tooLarge');
+  return read;
+}
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const isDocx = (file: { name: string; type: string }) => file.type === DOCX || /\.docx$/iu.test(file.name);
+const isPdf = (file: { type: string }) => file.type === 'application/pdf';
+/** A PDF or a Word file is the whole paper; photos are its pages. */
+export const isWholePaper = (file: { name: string; type: string }) => isDocx(file) || isPdf(file);
+/** What the import's file input offers: a PDF, photos of the pages or a Word file. */
+export const IMPORT_ACCEPT = `${IMPORT_FILE_ACCEPT},.docx,${DOCX}`;
+
+/** The files once the chosen ones are added: one PDF or Word file alone, or photos of the pages. */
+export function withChosenFiles<F extends { name: string; type: string; size: number }>(current: readonly F[], chosen: readonly F[]): { files: F[]; problem: ImportFileProblem | null } {
+  const kept = [...current];
+  if (!chosen.length) return { files: kept, problem: null };
+  if (chosen.some((file) => !isDocx(file) && checkImportFiles([file]) === 'kind')) return { files: kept, problem: 'kind' };
+  const whole = chosen.filter(isWholePaper);
+  if (whole.length && chosen.length > 1) return { files: kept, problem: 'onePdf' };
+  if (whole.length) {
+    const file = whole[0];
+    const problem = isPdf(file) ? checkImportFiles([file]) : file.size > EXAM_PAPER_IMPORT_LIMITS.file ? 'tooLarge' : null;
+    return problem ? { files: kept, problem } : { files: [file], problem: null };
+  }
+  // New photos follow the pages already there; a PDF or Word file chosen before gives way.
+  const pages = [...kept.filter((file) => !isWholePaper(file)), ...chosen];
+  const problem = checkImportFiles(pages);
+  return problem ? { files: kept, problem } : { files: pages, problem: null };
+}
+
+/** The import's steps as the teacher sees them: the files made ready, the model reading, the paper filled. */
+export const IMPORT_STEPS = ['prepare', 'read', 'add'] as const;
+export type ImportStep = (typeof IMPORT_STEPS)[number];
+
+/**
+ * The bar while the model reads, on an estimate since it reports no progress:
+ * fast at first, then slower, never full before the answer comes
+ * (about 55% after 10 s, 75% after 20 s, 90% after a minute).
+ */
+export function readingProgress(seconds: number) {
+  return Math.min(92, 10 + 82 * (1 - Math.exp(-Math.max(0, seconds) / 12)));
+}

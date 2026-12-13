@@ -11,22 +11,22 @@ import { examSubjectLine, examTitle, examTeacherNames, examSectionNames, type Ex
 /** Who may open the exam builder from a card: the list's paper column, on a phone. */
 export const ExamCardPaperContext = createContext<{ canRead: boolean; canWrite: boolean }>({ canRead: false, canWrite: false });
 
-/** The exam's state, as a coloured chip: a phone row has no room for a full badge. */
-const STATUS_TONES: Record<string, string> = {
+/** The exam's state, as a coloured chip: a phone row has no room for a full badge. Assessments' cards share them. */
+export const STATUS_TONES: Record<string, string> = {
   scheduled: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
   active: 'bg-blue-500/12 text-blue-700 dark:text-blue-300',
   completed: 'bg-green-600/12 text-green-700 dark:text-green-300',
   cancelled: 'bg-red-500/12 text-red-700 dark:text-red-300',
   rescheduled: 'bg-purple-500/12 text-purple-700 dark:text-purple-300',
 };
-const PAPER_TONES: Record<string, string> = {
+export const PAPER_TONES: Record<string, string> = {
   none: 'bg-primary/10 text-primary',
   draft: 'bg-muted',
   modified: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
   published: 'bg-green-600/12 text-green-700 dark:text-green-300',
 };
 
-const chip = 'flex min-h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-[0.6875rem] font-semibold leading-none';
+export const chip = 'flex min-h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-[0.6875rem] font-semibold leading-none';
 
 type Row = ExamRow & {
   type?: string | null; status?: string | null; totalMarks?: number | string | null; members?: ExamRow[];

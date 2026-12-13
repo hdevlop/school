@@ -1,11 +1,10 @@
 import { strFromU8, unzipSync } from 'fflate';
 
 /**
- * A Word file (.docx) as the text « Coller des questions » reads: one line per
- * paragraph, a table's row as its cells separated by tabs (as Word copies a
- * table), and Word's own numbering written back in front of its paragraphs
- * (« 1) », « a) », « أ) »), since a question is found by its number and the
- * file stores that number apart from the words.
+ * A Word file (.docx) as text: one line per paragraph, a table's row as its
+ * cells separated by tabs (as Word copies a table) in reading order, and
+ * Word's own numbering written back in front of its paragraphs (« 1) »,
+ * « a) », « أ) »), since the file stores that number apart from the words.
  */
 
 const ARABIC_ABJAD = ['أ', 'ب', 'ج', 'د', 'ه', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل', 'م', 'ن'];
@@ -52,7 +51,22 @@ function label(format: string, count: number): string {
   }
 }
 
-const TOKENS = /<(\/?)(w:p|w:tbl|w:tr|w:tc|w:t|w:tab|w:br|w:cr|w:ilvl|w:numId)\b([^>]*?)(\/?)>|([^<]+)|<[^>]*>/gu;
+const ARABIC_LETTER = /[\u0600-\u06FF]/gu;
+const LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/gu;
+
+/**
+ * A table's rows with their cells in reading order. Word keeps a row's cells
+ * from left to right unless the table is laid out right to left (bidiVisual);
+ * a table of Arabic words laid out left to right is read from its right cell.
+ */
+function tableRows(rows: string[][], rightToLeft: boolean): string[][] {
+  if (rightToLeft) return rows;
+  const text = rows.flat().join(' ');
+  const arabic = text.match(ARABIC_LETTER)?.length ?? 0;
+  return arabic > (text.match(LATIN_LETTER)?.length ?? 0) ? rows.map((cells) => [...cells].reverse()) : rows;
+}
+
+const TOKENS = /<(\/?)(w:p|w:tbl|w:tr|w:tc|w:t|w:tab|w:br|w:cr|w:ilvl|w:numId|w:bidiVisual)\b([^>]*?)(\/?)>|([^<]+)|<[^>]*>/gu;
 
 /** document.xml's words as lines; `numbering` from readNumbering restores the lists' numbers. */
 export function documentText(xml: string, numbering: Numbering = new Map()): string {
@@ -66,6 +80,8 @@ export function documentText(xml: string, numbering: Numbering = new Map()): str
   let depth = 0;
   let row: string[] = [];
   let cell: string[] = [];
+  let rows: string[][] = [];
+  let rightToLeft = false;
 
   for (const [, closing, name, attributes, selfClosing, text] of body.matchAll(TOKENS)) {
     if (text !== undefined) { if (inText) paragraph += decode(text); continue; }
@@ -96,8 +112,12 @@ export function documentText(xml: string, numbering: Numbering = new Map()): str
         paragraph = '';
         break;
       }
-      case 'w:tbl': if (ends) depth--; else if (!empty) depth++; break;
-      case 'w:tr': if (depth !== 1) break; if (ends) lines.push(row.join('\t')); else row = []; break;
+      case 'w:tbl':
+        if (!ends && !empty && ++depth === 1) { rows = []; rightToLeft = false; }
+        if (ends && --depth === 0) lines.push(...tableRows(rows, rightToLeft).map((cells) => cells.join('\t')));
+        break;
+      case 'w:bidiVisual': if (depth === 1 && !ends) rightToLeft = !/^(0|false|off)$/iu.test(valueOf(attributes)); break;
+      case 'w:tr': if (depth !== 1) break; if (ends) rows.push(row); else row = []; break;
       case 'w:tc':
         if (depth !== 1) break;
         if (ends) row.push(cell.filter(Boolean).join(' ').replace(/\s+/gu, ' ').trim());

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ClipboardPaste, FileCheck2, Keyboard, Minus, Plus, Printer, Redo2, Save, Settings, SpellCheck2, Undo2 } from 'lucide-react';
+import { FileCheck2, Keyboard, Minus, Plus, Printer, Redo2, Save, Settings, SpellCheck2, Undo2 } from 'lucide-react';
 import {
   Checkbox, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton, SimpleTooltip,
   useMediaQuery,
@@ -39,7 +39,7 @@ type Props = {
    * the server can) and paste from Word. Absent when reading only.
    */
   edit?: {
-    canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onSave: () => void; onPaste: () => void;
+    canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onSave: () => void;
     onSpellcheck?: () => void;
   };
 };
@@ -184,12 +184,6 @@ export function PreviewPanel({
             </DropdownMenuTrigger>
           </SimpleTooltip>
           <DropdownMenuContent align="end" className="w-64">
-            {edit && (
-              <>
-                <DropdownMenuItem onSelect={edit.onPaste}><ClipboardPaste className="size-4" aria-hidden />{t('examPaper.paste.open')}</DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
             <DropdownMenuItem onSelect={onPrintKey}><FileCheck2 className="size-4" aria-hidden />{t('examPaper.menu.printKey')}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onShortcuts}><Keyboard className="size-4" aria-hidden />{t('examPaper.menu.shortcuts')}{shortcut('?')}</DropdownMenuItem>

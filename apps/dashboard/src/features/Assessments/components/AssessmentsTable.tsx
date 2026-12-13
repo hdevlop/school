@@ -3,14 +3,20 @@
 import { PermissionButton } from '@/components/PermissionButton';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
-import { NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState } from 'najm-kit';
+import { NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, useMediaQuery, type NTableProps } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import { Plus } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AssessmentForm from './AssessmentForm';
 import AssessmentCard from './AssessmentCard';
+import { AssessmentCardPaperContext, AssessmentMobileCard } from './AssessmentMobileCard';
+import { ExamMobileCardSkeleton } from '@/features/Exams/components/ExamMobileCard';
+import { ExamMobileControls, type ExamPhoneFilter } from '@/features/Exams/components/ExamMobileControls';
+import styles from '@/features/Exams/components/ExamsMobile.module.css';
+import { HeaderActionsMenu } from '@/components/HeaderActionsMenu';
+import { HeaderSearchButton, normalizeSearch } from '@/components/HeaderSearchButton';
 import { AssessmentCardSkeleton } from '@/shared/CardSkeletons';
 import { useAssessments } from '../hooks/useAssessments';
 import { useTranslation } from 'najm-i18n/react';
@@ -29,7 +35,14 @@ function AssessmentsTable() {
   const router = useRouter();
   // The exam builder opens from each assessment's paper column, with the exam papers' permissions.
   const canReadPaper = !isFamily && viewer.can('read:exam-papers');
-  const columns = useAssessmentsTableColumns({ canRead: canReadPaper, canWrite: viewer.can('update:exam-papers') });
+  const paperAccess = useMemo(() => ({ canRead: canReadPaper, canWrite: viewer.can('update:exam-papers') }), [canReadPaper, viewer]);
+  const columns = useAssessmentsTableColumns(paperAccess);
+  // A phone lists compact cards under one filter button, as the Exams list does; the search is in the top bar.
+  const isPhone = useMediaQuery('(max-width: 767px)');
+  const [desktopMode, setDesktopMode] = useState<NonNullable<NTableProps['mode']>>('table');
+  const [search, setSearch] = useState('');
+  const [phoneType, setPhoneType] = useState('');
+  const [phoneStatus, setPhoneStatus] = useState('');
   const scope = useClassSectionTableScope();
   const typeFilters = useAssessmentsTableFilters();
   const rawFilters = useMemo(() => [...scope.filters, ...typeFilters], [scope.filters, typeFilters]);
@@ -45,7 +58,13 @@ function AssessmentsTable() {
     isCreating,
     isDeleting,
   } = useAssessments();
-  const filteredAssessments = useMemo(() => (assessments || []).filter(scope.matches), [assessments, scope.matches]);
+  // On a phone the type, status and search are filtered here: the table's own filters are not shown.
+  const query = isPhone ? normalizeSearch(search.trim()) : '';
+  const type = isPhone ? phoneType : '', status = isPhone ? phoneStatus : '';
+  const filteredAssessments = useMemo(() => (assessments || []).filter((row) => scope.matches(row)
+    && (!type || row.type === type) && (!status || row.status === status)
+    && (!query || [row.title, row.subject?.name, row.class?.name, row.teacher?.name].some((value) => value && normalizeSearch(value).includes(query)))),
+  [assessments, scope, type, status, query]);
 
   const { openDialog, confirmDelete } = useDialog();
 
@@ -107,27 +126,52 @@ function AssessmentsTable() {
   };
 
   const total = assessments?.length ?? 0;
+  const countUnknown = isCountUnknown(error, assessments, isAssessmentsLoading);
+  const hasSelection = scope.hasSelection || Boolean(type || status || query);
+  const typeFilter = typeFilters.find((filter) => filter.name === 'type');
+  const statusFilter = typeFilters.find((filter) => filter.name === 'status');
+  const phoneFilters: ExamPhoneFilter[] = [
+    ...(scope.filters.filter((filter) => 'onChange' in filter) as ExamPhoneFilter[]),
+    { name: 'type', placeholder: typeFilter?.placeholder ?? '', options: typeFilter?.options, value: phoneType, onChange: setPhoneType },
+    { name: 'status', placeholder: statusFilter?.placeholder ?? '', options: statusFilter?.options, value: phoneStatus, onChange: setPhoneStatus },
+  ];
+  const createLabel = t('assessments.dialogs.createButton');
+  const phoneAction = isFamily ? undefined : (
+    <PermissionButton permission="create:assessments" onClick={handleAddClick} aria-label={createLabel} title={createLabel} className="size-10 shrink-0 p-0">
+      <Plus className="size-5" aria-hidden />
+    </PermissionButton>
+  );
 
   return (
     <div className='flex flex-col gap-2 w-full h-full min-h-0'>
       <NPageHeader
         icon={FEATURE_ICONS.assessments}
         title={t('navigation.assessments')}
-        subtitle={isCountUnknown(error, assessments, isAssessmentsLoading) ? undefined : t('assessments.subtitle.count', { count: total })}
+        subtitle={countUnknown ? undefined : t('assessments.subtitle.count', { count: total })}
+        compactActions={isPhone ? (
+          <div className="flex shrink-0 items-center">
+            <HeaderSearchButton search={search} onSearch={setSearch} label={t('assessments.mobile.search')} placeholder={t('assessments.mobile.searchPlaceholder')} />
+            <HeaderActionsMenu contentClassName="md:hidden" hasOwnActions={false}><PageHeaderGlobalActions /></HeaderActionsMenu>
+          </div>
+        ) : undefined}
       >
         <NPageHeaderActions>
           <PageHeaderGlobalActions />
         </NPageHeaderActions>
       </NPageHeader>
 
+      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : filteredAssessments.length} action={phoneAction} />}
+
+      <AssessmentCardPaperContext.Provider value={paperAccess}>
       <NTable
         exportTitle={t('navigation.assessments')}
         permissionResource="assessments"
         responsiveSkeleton
-        className='min-h-0 flex-1'
+        className={`min-h-0 flex-1 ${styles.table}`}
         data={filteredAssessments}
         columns={columns}
-        filters={rawFilters}
+        filters={isPhone ? undefined : rawFilters}
+        showCheckbox={isPhone ? false : undefined}
         onCreate={isFamily ? undefined : handleAddClick}
         onView={handleView}
         onEdit={isFamily ? undefined : handleEdit}
@@ -139,16 +183,17 @@ function AssessmentsTable() {
             ? <NForbiddenState surface="panel" />
             : <NErrorState surface="panel" />
         )}
-        renderCard={AssessmentCard}
-        renderCardSkeleton={AssessmentCardSkeleton}
+        renderCard={isPhone ? AssessmentMobileCard : AssessmentCard}
+        renderCardSkeleton={isPhone ? ExamMobileCardSkeleton : AssessmentCardSkeleton}
+        isFilteredEmpty={hasSelection && total > 0 && filteredAssessments.length === 0}
         addButtonText={t('assessments.dialogs.createButton')}
         renderEmpty={() => (
           <NEmptyState
             surface="panel"
             icon={FEATURE_ICONS.assessments}
-            title={scope.hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.assessments.title')}
-            description={scope.hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.assessments.description')}
-            action={scope.hasSelection || isFamily ? undefined : (
+            title={hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.assessments.title')}
+            description={hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.assessments.description')}
+            action={hasSelection || isFamily ? undefined : (
               <PermissionButton permission="create:assessments" size="sm" onClick={handleAddClick}>
                 <Plus className="h-4 w-4" />
                 {t('assessments.dialogs.createButton')}
@@ -164,9 +209,11 @@ function AssessmentsTable() {
             description={t('emptyStates.filtered.description')}
           />
         )}
-        defaultMode='table'
+        mode={isPhone ? 'cards' : desktopMode}
+        onModeChange={setDesktopMode}
         dynamicHeight={true}
       />
+      </AssessmentCardPaperContext.Provider>
     </div>
   );
 }

@@ -34,6 +34,8 @@ describe('exam papers', () => {
     expect(permissionOf('getPaper')).toBe('read:exam-papers');
     expect(permissionOf('savePaper')).toBe('update:exam-papers');
     expect(permissionOf('publishPaper')).toBe('update:exam-papers');
+    // Whoever writes a paper may have one read by the AI import; it stores nothing.
+    expect(permissionOf('importPaper')).toBe('update:exam-papers');
   });
 
   it('are declared, and written by teachers and the principal, never by a pupil or a family', () => {

@@ -52,6 +52,15 @@ export type ExamPaperLanguage = (typeof EXAM_PAPER_LANGUAGE_VALUES)[number];
 export const EXAM_PAPER_STATUS_VALUES = ['none', 'draft', 'published', 'modified'] as const;
 export type ExamPaperStatus = (typeof EXAM_PAPER_STATUS_VALUES)[number];
 
+/**
+ * Why the AI import asks the teacher to check a question, one short reason
+ * the editor shows in the paper's language: an answer the AI proposed, a
+ * picture or drawing it could not copy, words it could not read, a table it
+ * rebuilt, a type it guessed.
+ */
+export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type'] as const;
+export type ExamPaperReview = (typeof EXAM_PAPER_REVIEW_VALUES)[number];
+
 export const EXAM_PAPER_LIMITS = {
   title: 200,
   headerField: 160,
@@ -94,6 +103,9 @@ export const EXAM_PAPER_LIMITS = {
   imageWidthMax: 100,
   /** The numbered points on a picture. */
   labels: 20,
+  /** A question's printed order (`order`): as many as a classify question's words. */
+  order: 160,
+  /** The AI import's note on a question to check. */
   id: 24,
 } as const;
 
@@ -226,6 +238,19 @@ export interface ExamPaperQuestion {
   image?: ExamPaperImage;
   /** The numbered points on the picture. Optional: none on a paper saved before. */
   labels?: ExamPaperLabel[];
+  /**
+   * The order an imported paper printed a reorder question's sentences, a
+   * matching question's second column or a classify question's word list in:
+   * `order[k]` is the item printed k-th, so the paper prints as the original
+   * did. Optional: absent, or no longer one per item once the teacher adds or
+   * removes one, the paper mixes them itself (`shuffledOrder`).
+   */
+  order?: number[];
+  /**
+   * Set by the AI import on a question the teacher should check, with the
+   * reason. Cleared once checked; never printed.
+   */
+  review?: ExamPaperReview;
 }
 
 export interface ExamPaperPart {
@@ -466,6 +491,8 @@ export interface ExamPaperState {
   publishedAt: string | null;
   /** Whether this server checks spelling and grammar (LANGUAGETOOL_URL is set). */
   spellcheck: boolean;
+  /** Whether this server reads a paper from a PDF, photos or a Word file's text with an AI model. */
+  paperImport: boolean;
 }
 
 /** Whether the paper was written, published, and changed since. */

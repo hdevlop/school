@@ -4,6 +4,7 @@ import { Err, I18n, Service } from '../../najm';
 import { env } from '../../env';
 import { ExamRepository } from './ExamRepository';
 import { ExamValidator } from './ExamValidator';
+import { ExamPaperImportService } from './ExamPaperImportService';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
 
@@ -36,6 +37,7 @@ export class ExamPaperService {
   constructor(
     private examRepository: ExamRepository,
     private examValidator: ExamValidator,
+    private examPaperImportService: ExamPaperImportService,
   ) {}
 
   private async context(id: string) {
@@ -109,6 +111,7 @@ export class ExamPaperService {
       updatedAt: source?.paperUpdatedAt ?? null,
       publishedAt: source?.paperPublishedAt ?? null,
       spellcheck: Boolean(env.spellcheck.url),
+      paperImport: await this.examPaperImportService.available(),
     };
   }
 

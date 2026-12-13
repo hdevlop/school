@@ -131,7 +131,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
   return (
     <section {...words} ref={sortable.setNodeRef} style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
       className={cn(
-        'min-w-0 overflow-hidden rounded-xl border bg-card',
+        'min-w-0 overflow-hidden rounded-xl border bg-card max-sm:rounded-none max-sm:border-x-0',
         sortable.isDragging && 'border-2 border-dashed border-primary/70 opacity-60',
         dropTarget && 'outline-2 outline-dashed outline-offset-2 outline-primary',
       )}
@@ -200,7 +200,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
         </SimpleTooltip>
       </header>
       {!folded && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2 max-sm:gap-0 max-sm:p-0 max-sm:pb-2">
           <SortableContext items={part.questions.map((question) => question.id)} strategy={verticalListSortingStrategy}>
             {part.questions.map((question) => (
               <SortableQuestion
@@ -222,7 +222,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
           {!part.questions.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('examPaper.part.empty')}</p>}
           {/* One button: the types open as cards showing each on the paper, not a row repeated under every part. */}
           <button type="button" aria-haspopup="dialog" onClick={() => setChoosing(true)}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-muted-foreground/40 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary">
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-muted-foreground/40 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary max-sm:mx-2 max-sm:mt-2">
             <Plus className="size-3.5" aria-hidden />{t('examPaper.part.addQuestion')}
           </button>
           {choosing && (
@@ -336,12 +336,12 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
         </DragOverlay>
       </DndContext>
       <button type="button" onClick={actions.addPart}
-        className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-muted-foreground/40 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary">
+        className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-muted-foreground/40 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary max-sm:mx-2">
         <Plus className="size-4" aria-hidden />{t('examPaper.part.addPart')}
       </button>
       {/* With one part both numberings print the same: the choice shows once there are two. */}
       {paper.parts.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground max-sm:px-2">
           <span id="paper-numbering">{t('examPaper.part.numbering')}</span>
           <div className="inline-flex overflow-hidden rounded-md border" role="radiogroup" aria-labelledby="paper-numbering">
             {EXAM_PAPER_NUMBERING_VALUES.map((numbering) => {

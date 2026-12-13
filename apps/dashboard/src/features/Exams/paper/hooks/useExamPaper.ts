@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ExamPaper, ExamPaperState, SpellcheckText } from '@sms/contracts';
+import type { ExamPaper, ExamPaperImportRequest, ExamPaperState, SpellcheckText } from '@sms/contracts';
 import { useAcademicYearScope, useYearScopedDetail } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear, yearScopedKey } from '@/features/AcademicYears/utils/yearScope';
 import * as examApi from '@/services/examApi';
@@ -59,11 +59,17 @@ export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams
     mutationFn: (texts: SpellcheckText[]) => withAcademicYear(scope.academicYear, () => examApi.spellcheckExamPaperApi(texts)),
   });
 
+  const importPaper = useMutation({
+    mutationFn: (body: ExamPaperImportRequest) => withAcademicYear(scope.academicYear, () => examApi.importExamPaperApi(body)),
+  });
+
   return {
     savePaper: async (paper: ExamPaper) => ((await save.mutateAsync(paper)) as { data: ExamPaperState }).data,
     /** The paper's texts checked for spelling and grammar; nothing is saved. */
     spellcheckPaper: async (texts: SpellcheckText[]) => (await spellcheck.mutateAsync(texts)).data,
     isSpellchecking: spellcheck.isPending,
+    /** A paper read by the AI import from a PDF, photos or text; nothing is saved. */
+    readPaper: async (body: ExamPaperImportRequest) => (await importPaper.mutateAsync(body)).data,
     publishPaper: async () => ((await publish.mutateAsync()) as { data: ExamPaperState }).data,
     isPublishing: publish.isPending,
   };

@@ -1,13 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type Ref, type RefObject } from 'react';
-import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, Plus, Trash2, Underline, X } from 'lucide-react';
+import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, Plus, Sparkles, Trash2, Underline, X } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_QUESTION_TYPE_VALUES, runPieces, type ExamPaperBold, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
-  blankOffsets, cellAnswer, cellPieces, changeQuestionType, classifyColumns, classifyTable, markBlanks, newPaperId, PAIRED_TYPES,
-  toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, type ClassifyColumn, type QuestionIssue,
+  blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES,
+  toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, type QuestionIssue,
 } from '../config/examPaperModel';
 import { isBoldAt, toggleBold } from '../config/paperBold';
 import { figureSizeLimits, figureSquare, parseShapes } from '../config/paperMath';
@@ -418,9 +418,15 @@ function ToolButton({ label, onClick, disabled, pressed, children }: {
  * or the whole column from its header: what is typed in it is then its
  * answer, tinted green, which the paper dots and the answer key writes.
  * Tab goes from cell to cell, and from the last one opens a new row.
+ *
+ * A « classify » question is typed in the same grid: each column's name in
+ * its header and the words that go in it down its cells. Every word is an
+ * answer there (the paper mixes them in a list above empty columns, the key
+ * writes each in its column), so it has no answer or blank button.
  */
 function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
   const { t } = usePartTranslation();
+  const sorting = question.type === 'classify';
   const { columns, rows } = question.table;
   const setTable = (change: (table: ExamPaperQuestion['table']) => ExamPaperQuestion['table']) =>
     onChange((current) => ({ ...current, table: change(current.table) }));
@@ -473,7 +479,7 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
   return (
     <div className="grid gap-1">
       <div className="flex items-center gap-0.5">
-        <span className="me-auto text-xs font-medium text-muted-foreground">{t('examPaper.question.table')}</span>
+        <span className="me-auto text-xs font-medium text-muted-foreground">{t(sorting ? 'examPaper.question.classifyColumns' : 'examPaper.question.table')}</span>
         <TableSizePicker columns={columns.length} rows={rows.length} onSize={(width, height) => setTable((table) => ({
           columns: Array.from({ length: width }, (_, c) => table.columns[c] ?? ''),
           rows: Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => table.rows[r]?.[c] ?? '')),
@@ -496,13 +502,17 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
           }))}>
           <Eraser className="size-4" aria-hidden />
         </ToolButton>
-        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-        <ToolButton label={t('examPaper.question.insertBlank')} onClick={insertBlank} disabled={!at || inHeader || answerOn}>
-          <Braces className="size-4" aria-hidden />
-        </ToolButton>
-        <ToolButton label={answerLabel} onClick={toggleAnswer} disabled={!at || (inHeader && rows.length === 0)} pressed={answerOn}>
-          <CircleCheck className="size-4" aria-hidden />{t('examPaper.question.answerPlaceholder')}
-        </ToolButton>
+        {!sorting && (
+          <>
+            <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+            <ToolButton label={t('examPaper.question.insertBlank')} onClick={insertBlank} disabled={!at || inHeader || answerOn}>
+              <Braces className="size-4" aria-hidden />
+            </ToolButton>
+            <ToolButton label={answerLabel} onClick={toggleAnswer} disabled={!at || (inHeader && rows.length === 0)} pressed={answerOn}>
+              <CircleCheck className="size-4" aria-hidden />{t('examPaper.question.answerPlaceholder')}
+            </ToolButton>
+          </>
+        )}
       </div>
       {/* The editor's own scrollbar, as the panel's: it floats over the table, shown while scrolling. */}
       <NajmScroll axis="x" autoHide="scroll">
@@ -511,11 +521,13 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
           <thead>
             <tr>
               {columns.map((column, index) => (
-                <th key={index} className={cn('group/cell relative bg-muted font-semibold', edge, columnAnswers(index) && 'bg-green-100/70 dark:bg-green-900/40')}>
-                  <input dir={fieldDirection(column)} value={column} className={cn(input, 'font-semibold placeholder:text-muted-foreground/35')} placeholder={t('examPaper.question.columnPlaceholder', { number: index + 1 })}
+                <th key={index} className={cn('group/cell relative bg-muted font-semibold', edge, !sorting && columnAnswers(index) && 'bg-green-100/70 dark:bg-green-900/40')}>
+                  <input dir={fieldDirection(column)} value={column} className={cn(input, 'font-semibold placeholder:text-muted-foreground/35')}
+                    placeholder={t(sorting ? 'examPaper.question.classifyCategory' : 'examPaper.question.columnPlaceholder', { number: index + 1 })}
                     onFocus={focusAt(-1, index)}
                     onChange={(event) => setTable((table) => ({ ...table, columns: table.columns.map((item, c) => (c === index ? event.target.value : item)) }))} />
-                  {columns.length > 1 && (
+                  {/* Words are sorted into two columns at least. */}
+                  {columns.length > (sorting ? 2 : 1) && (
                     <IconButton skipTab label={t('examPaper.question.removeColumn')} className="absolute inset-y-0 end-0.5 my-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/cell:opacity-100"
                       onClick={() => setTable((table) => ({
                         columns: table.columns.filter((_, c) => c !== index),
@@ -532,14 +544,14 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
               <tr key={rowIndex} className="group/row">
                 {columns.map((_, cell) => {
                   const text = row[cell] ?? '';
-                  const answer = cellAnswer(text);
+                  const answer = sorting ? null : cellAnswer(text);
                   const isAnswer = answer !== null;
                   return (
                     <td key={cell} className={cn(edge,
                       isAnswer && (answer.trim() ? 'bg-green-50 dark:bg-green-950/40' : 'bg-amber-50 dark:bg-amber-950/40'),
-                      !isAnswer && blankCellTint(text) && 'bg-amber-50/60 dark:bg-amber-950/30')}>
+                      !isAnswer && !sorting && blankCellTint(text) && 'bg-amber-50/60 dark:bg-amber-950/30')}>
                       <input dir={fieldDirection(answer ?? text)} value={answer ?? text}
-                        placeholder={isAnswer ? t('examPaper.question.answerPlaceholder') : '……'}
+                        placeholder={isAnswer ? t('examPaper.question.answerPlaceholder') : sorting ? t('examPaper.question.classifyWord') : '……'}
                         aria-label={isAnswer ? t('examPaper.question.answerPlaceholder') : undefined}
                         className={cn(input, isAnswer && 'font-semibold text-green-700 dark:text-green-300')}
                         onFocus={focusAt(rowIndex, cell)}
@@ -559,6 +571,29 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
           </tbody>
         </table>
       </NajmScroll>
+      {sorting && <p className="text-xs text-muted-foreground">{t('examPaper.question.classifyHint')}</p>}
+    </div>
+  );
+}
+
+/**
+ * A question the AI import read, for the teacher to check: the model's note,
+ * or what it did (proposed the answer key), and a button to mark it checked.
+ */
+function ReviewNotice({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
+  const { t } = usePartTranslation();
+  if (question.review === undefined) return null;
+  const reason = t(`examPaper.review.reasons.${question.review}`);
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 py-1 pe-1 ps-2.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+      <Sparkles className="size-3.5 shrink-0 text-amber-600" aria-hidden />
+      <span className="min-w-0 flex-1 truncate font-medium" title={`${t('examPaper.review.ai')}: ${reason}`}>
+        <span className="font-bold">{t('examPaper.review.ai')}:</span> {reason}
+      </span>
+      <button type="button" onClick={() => onChange(({ review: _review, ...rest }) => rest)}
+        className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/40">
+        <Check className="size-3.5" aria-hidden />{t('examPaper.review.done')}
+      </button>
     </div>
   );
 }
@@ -580,7 +615,8 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
     onChange((current) => ({ ...current, pairs: change(current.pairs) }));
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-t px-3 pb-3 pt-3" onClick={(event) => event.stopPropagation()}>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-t px-3 pb-3 pt-3 max-sm:px-2" onClick={(event) => event.stopPropagation()}>
+      <ReviewNotice question={question} onChange={onChange} />
       <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
         <Field label={t('examPaper.question.type')}>
           {(id) => <SelectField id={id} value={question.type} options={typeOptions}
@@ -739,7 +775,7 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
         </div>
       )}
 
-      {question.type === 'classify' && <ClassifyEditor question={question} onChange={onChange} />}
+      {question.type === 'classify' && <TableEditor question={question} onChange={onChange} />}
 
       {question.type === 'label' && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} />}
 
@@ -758,75 +794,6 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
 }
 
 const MARK_LABELS = { underline: 'examPaper.question.markUnderline', circle: 'examPaper.question.markCircle' } as const;
-
-/** Words typed one to a line, or separated by commas: « chat, manger, beau ». */
-const splitWords = (text: string) => text.split(/\n|[,،;؛]/u).map((word) => word.trim()).filter(Boolean);
-
-/**
- * One column of a « classify » question: its name, and the words that go in
- * it. The words typed stay as typed (a comma or a line still empty at the
- * end) while they say the same words as the question.
- */
-function ClassifyColumnField({ column, index, canRemove, onColumn, onRemove }: {
-  column: ClassifyColumn;
-  index: number;
-  canRemove: boolean;
-  onColumn: (column: ClassifyColumn) => void;
-  onRemove: () => void;
-}) {
-  const { t } = usePartTranslation();
-  const joined = column.words.join('\n');
-  const [draft, setDraft] = useState(joined);
-  const shown = splitWords(draft).join('\n') === joined ? draft : joined;
-  return (
-    <div className="grid content-start gap-1 rounded-md border p-1.5">
-      <div className="flex items-center gap-1">
-        <TextField className="h-8 flex-1 font-semibold" value={column.title} aria-label={t('examPaper.question.classifyCategoryLabel', { number: index + 1 })}
-          placeholder={t('examPaper.question.classifyCategory', { number: index + 1 })}
-          onChange={(event) => onColumn({ ...column, title: event.target.value })} />
-        {canRemove && (
-          <IconButton label={t('examPaper.question.removeCategory')} onClick={onRemove}><X className="size-3.5" aria-hidden /></IconButton>
-        )}
-      </div>
-      <AreaField rows={4} value={shown} aria-label={t('examPaper.question.classifyWordsLabel', { number: index + 1 })}
-        placeholder={t('examPaper.question.classifyWords')}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          onColumn({ ...column, words: splitWords(event.target.value).slice(0, EXAM_PAPER_LIMITS.tableRows) });
-        }} />
-    </div>
-  );
-}
-
-/**
- * A « classify » question's columns side by side: each one's name and the
- * words that go in it. The paper mixes every word into one bank above the
- * columns, and the answer key writes each word in its own column. They are
- * kept in the question's table: a column's name is its heading, its words go
- * down it.
- */
-function ClassifyEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
-  const { t } = usePartTranslation();
-  const columns = classifyColumns(question.table);
-  const setColumns = (change: (columns: ClassifyColumn[]) => ClassifyColumn[]) =>
-    onChange((current) => ({ ...current, table: classifyTable(change(classifyColumns(current.table))) }));
-  return (
-    <div className="grid gap-1.5">
-      <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.classifyColumns')}</span>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(columns.length, 3))}, minmax(0, 1fr))` }}>
-        {columns.map((column, index) => (
-          <ClassifyColumnField key={index} column={column} index={index} canRemove={columns.length > 2}
-            onColumn={(next) => setColumns((all) => all.map((item, at) => (at === index ? next : item)))}
-            onRemove={() => setColumns((all) => all.filter((_, at) => at !== index))} />
-        ))}
-      </div>
-      {columns.length < EXAM_PAPER_LIMITS.tableColumns && (
-        <AddLineButton onClick={() => setColumns((all) => [...all, { title: '', words: [] }])}>{t('examPaper.question.addCategory')}</AddLineButton>
-      )}
-      <p className="text-xs text-muted-foreground">{t('examPaper.question.classifyHint')}</p>
-    </div>
-  );
-}
 
 /**
  * The question's points in its header, changed without opening it: a click
@@ -867,8 +834,9 @@ export function QuestionRow({ question, number, open, issues, focusPrompt, onTog
 
   return (
     <div className={cn(
-      'min-w-0 rounded-lg border bg-card transition-shadow',
-      open && 'border-primary shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_14%,transparent)]',
+      // On a phone the rows are one list: a line under each, and the open one framed above too, over the line before it.
+      'min-w-0 rounded-lg border bg-card transition-shadow max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0',
+      open && 'border-primary shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_14%,transparent)] max-sm:-mt-px max-sm:border-t max-sm:shadow-none',
       overlay && 'rotate-[1.5deg] shadow-xl',
     )}>
       <div role="button" tabIndex={0} aria-expanded={open}
@@ -891,6 +859,13 @@ export function QuestionRow({ question, number, open, issues, focusPrompt, onTog
         <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
           {t(`examPaper.typeShort.${question.type}`)}
         </span>
+        {question.review !== undefined && (
+          <SimpleTooltip content={t(`examPaper.review.reasons.${question.review}`)}>
+            <span className="flex shrink-0 items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+              <Sparkles className="size-3" aria-hidden />{t('examPaper.review.badge')}
+            </span>
+          </SimpleTooltip>
+        )}
         <span dir="auto" className={cn('min-w-0 flex-1 truncate text-sm', !preview && 'italic text-muted-foreground')}>
           {preview || t('examPaper.question.noPrompt')}
         </span>

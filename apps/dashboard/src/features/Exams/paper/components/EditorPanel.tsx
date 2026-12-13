@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Check, ChevronsDownUp, ChevronsUpDown, ClipboardPaste } from 'lucide-react';
+import { Check, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
@@ -22,7 +22,6 @@ type Props = {
   folded: ReadonlySet<string>;
   allFolded: boolean;
   onFoldAll: (folded: boolean) => void;
-  onPaste: () => void;
   /** The exam's own form with the paper's header fields in it: the Infos tab. */
   examForm: ReactNode;
   onText: (patch: Partial<ExamPaper['text']>) => void;
@@ -88,24 +87,25 @@ function TextTab({ paper, onText }: Pick<Props, 'paper' | 'onText'>) {
 /** The left panel: the paper's settings, its reading text, and its questions. */
 export function EditorPanel(props: Props) {
   const { t } = useTranslation();
-  const { tab, onTab, counts, allFolded, onFoldAll, onPaste } = props;
+  const { tab, onTab, counts, allFolded, onFoldAll } = props;
 
   return (
+    // On a phone the panel's own frame is the only one: the questions inside keep no side frame, so every pixel goes to the question.
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label={t('examPaper.editor')}>
-      {/* On a phone the paper's summary and tools take their own line above the tabs, which keep the border. */}
-      <div className="flex shrink-0 flex-wrap items-end gap-x-1 border-b px-2">
-        <div className="-mb-px flex min-w-0 items-end gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label={t('examPaper.editor')}>
+      {/* One row: the tabs scroll if they must, the paper's summary and tools stay at the end. */}
+      <div className="flex shrink-0 items-end gap-x-1 border-b px-2 max-sm:px-1">
+        <div className="-mb-px flex min-w-0 flex-1 items-end gap-1 overflow-x-auto [scrollbar-width:none] max-sm:gap-0" role="tablist" aria-label={t('examPaper.editor')}>
           {TABS.map((key) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => onTab(key)}
               className={cn(
-                'flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors sm:px-3',
+                'flex shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-1.5 py-2.5 text-sm font-medium transition-colors sm:gap-1.5 sm:px-3',
                 tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
               )}>
               {t(`examPaper.tabs.${key}`)}<TabStatus count={counts[key]} />
             </button>
           ))}
         </div>
-        <div className="order-first flex w-full items-center justify-between gap-2 pt-1.5 sm:order-none sm:ms-auto sm:w-auto sm:justify-end sm:pb-1.5 sm:pt-0">
+        <div className="flex shrink-0 items-center justify-end gap-1 self-center sm:gap-2">
           {props.summary}
           {tab === 'questions' && (
           <div className="flex items-center gap-0.5">
@@ -115,18 +115,12 @@ export function EditorPanel(props: Props) {
                 {allFolded ? <ChevronsUpDown className="size-4" aria-hidden /> : <ChevronsDownUp className="size-4" aria-hidden />}
               </button>
             </SimpleTooltip>
-            <SimpleTooltip content={t('examPaper.paste.open')}>
-              <button type="button" aria-label={t('examPaper.paste.open')} onClick={onPaste}
-                className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
-                <ClipboardPaste className="size-4" aria-hidden />
-              </button>
-            </SimpleTooltip>
           </div>
           )}
         </div>
       </div>
       <NajmScroll axis="y" autoHide="scroll" className="min-h-0 flex-1" role="tabpanel">
-        <div className="p-3">
+        <div className={cn('p-3', tab === 'questions' && 'max-sm:px-0 max-sm:py-2')}>
         {tab === 'infos' && props.examForm}
         {tab === 'text' && <TextTab paper={props.paper} onText={props.onText} />}
         {tab === 'questions' && (

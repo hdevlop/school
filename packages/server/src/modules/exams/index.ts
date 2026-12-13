@@ -4,6 +4,7 @@ export type { CreateExamDto, UpdateExamDto } from './ExamDto';
 export * from './ExamService';
 export * from './ExamPaperService';
 export * from './ExamSpellcheckService';
+export * from './ExamPaperImportService';
 export { examPaperDto, saveExamPaperDto } from './ExamPaperDto';
 export { ExamRepository } from './ExamRepository';
 export * from './ExamValidator';

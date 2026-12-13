@@ -158,7 +158,8 @@ describe('a « classify » question', () => {
 
   it('starts with two columns, and needs two named columns and two words', () => {
     const question = createQuestion('classify', { prompt: 'Classe les mots.' });
-    expect(question.table).toEqual({ columns: ['', ''], rows: [] });
+    // Two columns to name, and three rows of the grid to type the words in.
+    expect(question.table).toEqual({ columns: ['', ''], rows: [['', ''], ['', ''], ['', '']] });
     expect(questionIssues(question)).toEqual(['classify']);
     expect(questionIssues({ ...question, table: classifyTable(columns) })).toEqual([]);
     expect(questionIssues({ ...question, table: classifyTable([{ title: 'Noms', words: ['chat', 'chien'] }, { title: '', words: [] }]) })).toEqual(['classify']);
@@ -173,6 +174,6 @@ describe('a « classify » question', () => {
   });
 
   it('gets a table of its own when it comes from a type without one', () => {
-    expect(changeQuestionType(createQuestion('short_answer'), 'classify').table).toEqual({ columns: ['', ''], rows: [] });
+    expect(changeQuestionType(createQuestion('short_answer'), 'classify').table).toEqual({ columns: ['', ''], rows: [['', ''], ['', ''], ['', '']] });
   });
 });

@@ -4720,7 +4720,8 @@
       "paperRetrieved": "Exam paper retrieved",
       "paperSaved": "Exam paper saved",
       "paperPublished": "Exam paper published",
-      "spellchecked": "Paper checked"
+      "spellchecked": "Paper checked",
+      "paperImported": "Paper read"
     },
     "errors": {
       "notFound": "Exam not found",
@@ -4735,7 +4736,10 @@
       "yearCannotChange": "An exam cannot move to another school year",
       "paperEmpty": "This exam has no paper to publish yet",
       "spellcheckOff": "The spelling check is not set up on this server",
-      "spellcheckFailed": "The spelling check server did not answer. Try again in a moment."
+      "spellcheckFailed": "The spelling check server did not answer. Try again in a moment.",
+      "importOff": "Reading papers with AI is not set up on this server",
+      "importFailed": "The AI could not read this paper. Try again in a moment.",
+      "importEmpty": "No question or reading text was found in this file"
     },
     "fromPlanning": "Planning",
     "fromPlanningHint": "Planned in Planning: change the title, lessons, date, subject or time there.",
@@ -4873,6 +4877,10 @@
       "outsideSelectedYear": "The assessment's sections must belong to the selected school year",
       "yearCannotChange": "An assessment cannot move to another school year",
       "paperEmpty": "This assessment has no paper to publish yet"
+    },
+    "mobile": {
+      "search": "Search assessments",
+      "searchPlaceholder": "Assessment, subject, class or teacher…"
     }
   },
   "announcements": {
@@ -8228,7 +8236,11 @@
     "spellcheckTooLong": "Too much text to check at once",
     "passwordIsTooLong": "Password is too long",
     "passwordMustContainAtLeastOneLetter": "Password must contain at least one letter",
-    "passwordMustContainAtLeastOneNumber": "Password must contain at least one number"
+    "passwordMustContainAtLeastOneNumber": "Password must contain at least one number",
+    "examImportTooLarge": "This file is too large to read: 8 MB at most",
+    "examImportFile": "This file could not be read",
+    "examImportOnePdf": "Send one PDF, or photos of the pages, not both",
+    "examImportNothing": "Choose a file or paste the paper’s text first"
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",
@@ -9765,12 +9777,7 @@
       "markHint": "The paper prints the words plain; the answer key marks them in green.",
       "classifyColumns": "Columns and their words",
       "classifyCategory": "Column {{number}} (e.g. Nouns)",
-      "classifyCategoryLabel": "Name of column {{number}}",
-      "classifyWords": "Its words, one per line",
-      "classifyWordsLabel": "Words of column {{number}}",
-      "addCategory": "column",
-      "removeCategory": "Remove the column",
-      "classifyHint": "The paper mixes every word in one list above the table; the answer key writes each in its column.",
+      "classifyHint": "Type the column names in the header and each word under its column. The paper mixes every word in one list above the table; the answer key writes each in its column.",
       "picture": "Picture",
       "pictureAdd": "Add a picture",
       "pictureDrop": "Click to choose one, drop it here or paste it (Ctrl+V)",
@@ -9793,7 +9800,8 @@
       "problemAnswer": "Answer (answer key)",
       "problemHint": "Each question prints above its own box, Operations beside Answer. With one question, it may stay empty: the statement asks it.",
       "solution": "Working (answer key)",
-      "boxLines": "Box height (lines)"
+      "boxLines": "Box height (lines)",
+      "classifyWord": "Word"
     },
     "issues": {
       "prompt": "the question has no text",
@@ -9810,7 +9818,8 @@
       "marks": "no word is marked between {braces}",
       "classify": "it needs 2 named columns and 2 words",
       "image": "it has no picture",
-      "labels": "a point has no name"
+      "labels": "a point has no name",
+      "review": "to check (read by the AI)"
     },
     "preview": {
       "title": "Paper preview",
@@ -9841,30 +9850,43 @@
       }
     },
     "paste": {
-      "open": "Paste or import questions (Word)",
-      "title": "Paste or import questions",
-      "description": "Paste the questions copied from Word, or open the Word file: they are read by these rules.",
-      "rules": {
-        "number": "Each question starts with a number: 1)  1.  1-  1_. What comes before question 1 (the header) is left out.",
-        "points": "Points end the question, in brackets: (2p) (2 pts) (2ن). 1 point otherwise.",
-        "choices": "Answers on their own lines: a) b) c) or أ) ب) ج). A * after the right one; 2 answers or more make a multiple-choice question.",
-        "trueFalse": "Starting with “Vrai ou faux :” or “صحيح أم خطأ:” makes a true/false statement.",
-        "blank": "With ___ or ....: fill in the blanks. Anything else: short answer.",
-        "continue": "A line without a number continues the question before it.",
-        "matching": "“صل بخط”, “ألون” or “Relie” over two-column lines: matching.",
-        "table": "A table copied from Word: a table to fill in. “word ---- word” rows: transform.",
-        "text": "Long paragraphs are the reading text: they go to the Reading text tab."
+      "open": "Import a paper with AI",
+      "title": "Import a paper with AI",
+      "description": "Upload the exam paper: its parts, questions, points and reading text are recognised and added to the paper, to check before saving.",
+      "modes": {
+        "files": "Upload files",
+        "text": "Paste text"
       },
-      "placeholder": "1) Who organizes the tree day? (2p)\na) the parents\nb) the school *\nc) the town hall\n2) Vrai ou faux : The pupils arrive late. (1p)\n3) Fill in: The children ______ trees. (1.5 pts)",
-      "into": "Add to",
-      "newPart": "A new part",
-      "found": "Questions found: {{count}}",
+      "drop": "Drop the files here, or click to choose",
+      "kinds": "PDF, Word (.docx) or photos of the pages (PNG, JPEG, WebP)",
+      "limits": "One PDF or Word file, or up to 6 photos in page order · 8 MB at most",
+      "addPages": "Add more pages",
+      "replace": "Choose another file",
+      "chosen": "Chosen files",
+      "page": "Page {{number}}",
+      "remove": "Remove {{name}}",
+      "placeholder": "Paste the text of the paper here: header, questions, points…",
+      "privacy": "Read by an AI model and not kept. Check every question before saving, and put the sentences of a “put in order” question back in order.",
+      "reading": "This can take up to a minute. Keep this window open.",
+      "steps": {
+        "prepare": "Preparing the paper",
+        "read": "The AI is reading the paper",
+        "add": "Adding the questions to the paper"
+      },
+      "elapsed": "{{seconds}} s",
       "cancel": "Cancel",
-      "import": "Import",
-      "textFound": "reading text: {{count}} words",
-      "openWord": "Open a Word file",
-      "wordHint": ".docx: its text appears above, to check before importing.",
-      "wordFailed": "This file could not be read: save it as .docx in Word and try again."
+      "import": "Import with AI",
+      "problems": {
+        "kind": "Only PDF, PNG, JPEG or WebP files, or a Word file (.docx).",
+        "onePdf": "Send one PDF or Word file, or photos of the pages, not both.",
+        "tooMany": "Up to 6 photos at a time.",
+        "tooLarge": "This file is too large: 8 MB at most.",
+        "unreadable": "This file could not be opened.",
+        "nothing": "No question or reading text was found.",
+        "tooOften": "Too many papers read in the last hour. Try again later.",
+        "off": "Reading papers with AI is not set up on this server.",
+        "failed": "The AI could not read this paper. Try again in a moment."
+      }
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -9910,7 +9932,11 @@
       "pointsFitted": "Points brought to {{total}}",
       "redone": "Action redone",
       "partDuplicated": "Part duplicated",
-      "partNotDuplicated": "The paper already holds as many parts or questions as it can."
+      "partNotDuplicated": "The paper already holds as many parts or questions as it can.",
+      "importCut": "the paper was full: not everything was added",
+      "importCheck": "check each question",
+      "importPoints": "{{points}} p shared among the {{count}} questions without printed points",
+      "importReview": "{{count}} marked “To check”"
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
     "assessmentSaveFailed": "The assessment was not saved. Check the fields and try again.",
@@ -9953,6 +9979,19 @@
       },
       "showTypography": "Show typography ({{count}})",
       "hideTypography": "Hide typography"
+    },
+    "review": {
+      "ai": "AI",
+      "badge": "To check",
+      "done": "Checked",
+      "reasons": {
+        "answer": "Answer proposed: check it",
+        "picture": "Picture not copied: add it",
+        "drawing": "Drawing not copied: add it",
+        "unclear": "Some words unclear: compare with the paper",
+        "table": "Table rebuilt: check it",
+        "type": "Question type guessed: check it"
+      }
     }
   },
   "connection": {
