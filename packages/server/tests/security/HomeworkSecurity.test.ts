@@ -66,11 +66,12 @@ describe('homework routes', () => {
 });
 
 describe('homework files are private', () => {
-  it('are refused by the generic storage route, whatever the case', () => {
-    const guard = new PrivateStorageGuard();
-    for (const namespace of ['homework', 'Homework', 'HOMEWORK']) expect(guard.canActivate(namespace), namespace).toBe(false);
-    expect(guard.canActivate('massar')).toBe(false);
-    for (const namespace of ['students', 'staff', 'homeworks']) expect(guard.canActivate(namespace), namespace).toBe(true);
+  it('are refused by the generic storage route, whatever the case', async () => {
+    const guard = new PrivateStorageGuard({} as never);
+    const at = (namespace: string) => ({ req: { param: () => undefined, path: `/api/${namespace}/files/serve/page.png` } });
+    for (const namespace of ['homework', 'Homework', 'HOMEWORK']) expect(await guard.canActivate(namespace, at(namespace)), namespace).toBe(false);
+    expect(await guard.canActivate('massar', at('massar'))).toBe(false);
+    for (const namespace of ['staff', 'homeworks']) expect(await guard.canActivate(namespace, at(namespace)), namespace).toBe(true);
   });
 
   it('hold only images and PDFs', () => {

@@ -12,9 +12,10 @@ it('gives every Massar route an explicit permission guard, with school-wide mana
     if (['setup','preview','commit','cancelPreview','blockedClasses','mappings','recheckStudents','createRound','changeDueDate','closeRound','reopenRound','reopen','export','downloadRound'].includes(String(route.methodName))) expect(guards.some(guard => guard.guardClass.name === 'RoleGuard')).toBe(true);
   }
 });
-it('keeps source workbooks out of the generic file server, including Windows case variants', () => {
-  const guard = new PrivateStorageGuard();
-  expect(guard.canActivate('massar')).toBe(false); expect(guard.canActivate('MaSsAr')).toBe(false); expect(guard.canActivate('students')).toBe(true);
+it('keeps source workbooks out of the generic file server, including Windows case variants', async () => {
+  const guard = new PrivateStorageGuard({} as never);
+  const at = (namespace: string) => ({ req: { param: () => undefined, path: `/api/${namespace}/files/serve/source.xlsx` } });
+  expect(await guard.canActivate('massar', at('massar'))).toBe(false); expect(await guard.canActivate('MaSsAr', at('MaSsAr'))).toBe(false); expect(await guard.canActivate('staff', at('staff'))).toBe(true);
 });
 it('seeds the same Massar permissions for existing school roles as the migration', () => {
   expect(permissionsData.map(permission => permission.name)).toEqual(expect.arrayContaining(['read:massar','manage:massar','update:massar-marks']));
