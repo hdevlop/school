@@ -38,11 +38,13 @@ export function RestoreBackupSheet({ open, onOpenChange, canDownload }: {
   const [typed, setTyped] = useState('');
   const [restoring, setRestoring] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<BackupTransferProgress | null>(null);
-  const busy = reading || savingCurrent || restoring;
+  // The safety download belongs to the tab, not this sheet: the sheet may close
+  // while it runs, but nothing is restored until it has finished.
+  const busy = reading || restoring;
   const word = t('settings.backup.restore.confirmWord');
   const confirmed = typed.trim().toLocaleUpperCase() === word.toLocaleUpperCase();
   const [confirmBefore, confirmAfter] = t('settings.backup.restore.confirm', { word: '|' }).split('|');
-  const ready = Boolean(file && manifest) && confirmed && !busy;
+  const ready = Boolean(file && manifest) && confirmed && !busy && !savingCurrent;
 
   const reset = () => {
     setFile(null); setManifest(null); setError(null); setCurrentSaved(false); setTyped('');
@@ -138,7 +140,7 @@ export function RestoreBackupSheet({ open, onOpenChange, canDownload }: {
                   {currentSaved ? t('settings.backup.restore.safetyDone') : t('settings.backup.download.action')}
                 </NButton>
               </div>
-              {savingCurrent && <div className="col-span-2"><BackupDownloadStatus progress={backup.progress} /></div>}
+              {savingCurrent && <div className="col-span-2"><BackupDownloadStatus /></div>}
             </BackupStep>
           )}
 

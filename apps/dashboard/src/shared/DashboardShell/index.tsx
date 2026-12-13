@@ -25,6 +25,7 @@ import { useSidebarOrder } from '@/features/Roles/hooks/useSidebarOrder';
 import { useSchoolSignOut } from '@/providers/SignOutTransition';
 import { FeatureActionsProvider } from '@/shared/FeatureActions';
 import { ConnectionBanner } from '@/shared/ConnectionBanner';
+import { BackupDownloadNotice } from '@/features/Settings/components/BackupDownloadNotice';
 import { DiagnosticsOutbox } from '@/features/Diagnostics/components/DiagnosticsOutbox';
 import { PageWarmup } from '@/shared/PageWarmup';
 
@@ -182,6 +183,8 @@ function DashboardShellContent({ children }: { children: React.ReactNode }) {
 
       <div className={cn('dashboard-content flex min-w-0 flex-1 flex-col h-full min-h-0', isHome ? 'gap-0 lg:gap-2 lg:px-2 lg:pt-2 lg:pb-2' : 'gap-2 p-2 lg:px-2')}>
         <ConnectionBanner />
+        {/* A backup download outlives the settings that started it; this keeps it in sight. */}
+        <BackupDownloadNotice />
         <ViewingYearBanner />
         <PushPromptBanner />
         <div className="flex min-h-0 flex-1 flex-col">

@@ -1490,6 +1490,9 @@
         "done": "Backup downloaded.",
         "failed": "The backup could not be made. Try again.",
         "preparing": "Preparing the backup. This can take a few minutes; keep this page open.",
+        "preparingCanLeave": "Preparing the backup. This can take a few minutes; you can close the settings and keep working, but keep this tab open.",
+        "preparingShort": "Preparing the file. Keep this tab open.",
+        "background": "Backup in progress",
         "downloading": "Downloading: {{percent}}%",
         "downloadingSize": "Downloading: {{size}} MB"
       },

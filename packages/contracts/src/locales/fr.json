@@ -1280,6 +1280,9 @@
         "done": "Sauvegarde téléchargée.",
         "failed": "La sauvegarde n'a pas pu être créée. Réessayez.",
         "preparing": "Préparation de la sauvegarde. Cela peut prendre quelques minutes ; gardez cette page ouverte.",
+        "preparingCanLeave": "Préparation de la sauvegarde. Cela peut prendre quelques minutes ; vous pouvez fermer les paramètres et continuer à travailler, mais gardez cet onglet ouvert.",
+        "preparingShort": "Préparation du fichier. Gardez cet onglet ouvert.",
+        "background": "Sauvegarde en cours",
         "downloading": "Téléchargement : {{percent}} %",
         "downloadingSize": "Téléchargement : {{size}} Mo"
       },

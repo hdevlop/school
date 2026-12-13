@@ -5024,6 +5024,9 @@
         "done": "Copia de seguridad descargada.",
         "failed": "No se pudo crear la copia de seguridad. Inténtalo de nuevo.",
         "preparing": "Preparando la copia de seguridad. Puede tardar unos minutos; mantén esta página abierta.",
+        "preparingCanLeave": "Preparando la copia de seguridad. Puede tardar unos minutos; puedes cerrar la configuración y seguir trabajando, pero mantén esta pestaña abierta.",
+        "preparingShort": "Preparando el archivo. Mantén esta pestaña abierta.",
+        "background": "Copia de seguridad en curso",
         "downloading": "Descargando: {{percent}} %",
         "downloadingSize": "Descargando: {{size}} MB"
       },

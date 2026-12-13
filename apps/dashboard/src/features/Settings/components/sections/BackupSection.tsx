@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { Download, RotateCcw, Upload } from 'lucide-react';
 import { NButton } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { toast } from 'sonner';
 
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useBackupDownload } from '../../hooks/useBackupDownload';
@@ -23,17 +22,13 @@ const BackupSection: React.FC = () => {
   const canDownload = can('backup:system');
   const canRestore = can('restore:system');
 
-  const download = async () => {
-    if (await backup.download()) toast.success(t('settings.backup.download.done'));
-  };
-
   return (
     <>
     <SettingsGroup title={t('settings.backup.title')} description={t('settings.backup.description')} className="sm:grid-cols-1">
       <p className="text-xs leading-relaxed text-muted-foreground">{t('settings.backup.homeworkNote')}</p>
       <div className="flex flex-wrap gap-2">
         {canDownload && (
-          <NButton type="button" loading={backup.downloading} onClick={download} leftIcon={<Download className="h-4 w-4" aria-hidden />}>
+          <NButton type="button" loading={backup.downloading} onClick={() => void backup.download()}leftIcon={<Download className="h-4 w-4" aria-hidden />}>
             {t('settings.backup.download.action')}
           </NButton>
         )}
@@ -44,7 +39,8 @@ const BackupSection: React.FC = () => {
           </NButton>
         )}
       </div>
-      {backup.downloading && <BackupDownloadStatus progress={backup.progress} />}
+      {/* It runs on when the settings close; reopening them shows it again. */}
+      {backup.downloading && <BackupDownloadStatus canLeave />}
       {canRestore && <RestoreBackupSheet open={restoreOpen} onOpenChange={setRestoreOpen} canDownload={canDownload} />}
     </SettingsGroup>
     {role === 'admin' && (

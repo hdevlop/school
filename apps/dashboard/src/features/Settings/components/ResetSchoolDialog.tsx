@@ -33,12 +33,14 @@ export function ResetSchoolDialog({ open, onOpenChange }: {
   const [typed, setTyped] = useState('');
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const busy = savingCurrent || resetting;
+  // The safety download belongs to the tab, not this dialog: the dialog may
+  // close while it runs, but nothing is deleted until it has finished.
+  const busy = resetting;
   const word = t('settings.backup.reset.confirmWord');
   const confirmed = typed.trim().toLocaleUpperCase() === word.toLocaleUpperCase();
   // The word sits at a different place in each language's sentence.
   const [confirmBefore, confirmAfter] = t('settings.backup.reset.confirm', { word: '|' }).split('|');
-  const ready = Boolean(password) && confirmed && !busy;
+  const ready = Boolean(password) && confirmed && !busy && !savingCurrent;
 
   const close = () => {
     if (busy) return;
@@ -104,7 +106,7 @@ export function ResetSchoolDialog({ open, onOpenChange }: {
                 {currentSaved ? t('settings.backup.restore.safetyDone') : t('settings.backup.download.action')}
               </NButton>
             </div>
-            {savingCurrent && <div className="col-span-2"><BackupDownloadStatus progress={backup.progress} /></div>}
+            {savingCurrent && <div className="col-span-2"><BackupDownloadStatus /></div>}
           </BackupStep>
 
           <BackupStep number={2} done={Boolean(password)} title={t('settings.backup.reset.password')} hint={t('settings.backup.reset.passwordHint')} htmlFor="reset-password">
