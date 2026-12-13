@@ -1,4 +1,4 @@
-import type { ExamPaperLanguage, ExamPaperMark, ExamPaperMatch, ExamPaperReview, ExamQuestionType } from './examPaper';
+import type { ExamPaperChart, ExamPaperFigure, ExamPaperLanguage, ExamPaperMark, ExamPaperMatch, ExamPaperReview, ExamQuestionType } from './examPaper';
 import type { ExamPaperBold } from './examPaperBold';
 
 /**
@@ -42,6 +42,19 @@ export interface ExamPaperImportRequest {
 }
 
 /**
+ * Where a question's picture is printed on the paper, for the builder to cut
+ * it out of the page: the page (1 for the first page or photo) and its edges
+ * in per cent of the page's width and height.
+ */
+export interface ImportedPicture {
+  page: number;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
  * A question as read, before the builder gives it ids. Its choices say which
  * is correct, as the paper marks it; a statement's answer, when printed, is
  * its pair's right side "true" or "false". Points are 0 when the paper
@@ -64,6 +77,12 @@ export interface ImportedQuestion {
   underline: ExamPaperBold[];
   /** The order the paper printed its items in (ExamPaperQuestion.order), or [] to let the paper mix them. */
   order: number[];
+  /** A chart's bars read on the paper, or drawn by the pupil from their values. */
+  chart: ExamPaperChart;
+  /** A figure's frame and the shapes the paper gives the pupil, sized to hold them; null for the editor's empty one. */
+  figure: ExamPaperFigure | null;
+  /** Where the question's own picture is on the page, or null when it has none (and on a Word file). */
+  picture: ImportedPicture | null;
   /** Why the teacher should check the question, or null when it was read as printed. */
   review: ExamPaperReview | null;
 }

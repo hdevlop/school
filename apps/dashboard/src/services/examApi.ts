@@ -83,9 +83,15 @@ export const spellcheckExamPaperApi = async (texts: SpellcheckText[]) => {
   return res.data as { data: SpellcheckMatch[] };
 };
 
+/**
+ * How long the builder waits for a paper to be read: the server waits up to
+ * 120 seconds for the model, and a paper of several pages takes 30 to 50.
+ */
+const IMPORT_TIMEOUT_MS = 150_000;
+
 /** The builder's AI import: a PDF, photos or a Word file's text in, the paper read out; nothing is saved. */
 export const importExamPaperApi = async (body: ExamPaperImportRequest) => {
-  const res = await api.post('/exams/paper/import', body);
+  const res = await api.post('/exams/paper/import', body, { timeout: IMPORT_TIMEOUT_MS });
   return res.data as { data: ExamPaperImport };
 };
 

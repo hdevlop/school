@@ -194,6 +194,59 @@ describe('the model’s answer', () => {
     expect(one({ type: 'mcq', instruction: 'أختار العنوان المناسب', choices }).type).toBe('mcq');
   });
 
+  it('reads a figure’s given shapes on squared paper or in a plain box, big enough to hold them', () => {
+    expect(one({ type: 'figure', squared: false, shapes: ['E 2,9 F 10,9', '', 'A 20,9 O 28,9'] }).figure)
+      .toEqual({ grid: false, columns: 32, rows: 11, axis: null, shapes: 'E 2,9 F 10,9\nA 20,9 O 28,9' });
+    // A shape past the editor's frame widens it, never past the paper's limits.
+    expect(one({ type: 'figure', squared: true, shapes: ['A 34,15 B 60,30'] }).figure)
+      .toMatchObject({ grid: true, columns: EXAM_PAPER_LIMITS.figureColumns, rows: 32 });
+    expect(one({ type: 'figure' }).figure).toMatchObject({ grid: true, columns: 32, rows: 10, shapes: '' });
+    expect(one({ type: 'fill_blank', shapes: ['A 2,2'], lines: ['a .....'] }).figure).toBeNull();
+  });
+
+  it('reads a chart’s bars with their values, to read or to draw, and drops a line listing the bars again', () => {
+    const drawn = one({
+      type: 'chart', draws: true, instruction: 'أمثل بالأعمدة :', lines: ['يناير | فبراير', 'ملاحظة'],
+      rows: [{ text: 'يناير', answer: '30' }, { text: 'فبراير', answer: '20' }, { text: '', answer: '5' }],
+    });
+    expect(drawn).toMatchObject({ chart: 'draw', prompt: 'أمثل بالأعمدة :\nملاحظة', pairs: [{ left: 'يناير', right: '30' }, { left: 'فبراير', right: '20' }] });
+    expect(one({ type: 'chart', rows: [{ text: '2019', answer: '' }] }).chart).toBe('read');
+    // Only a chart is drawn.
+    expect(one({ draws: true }).chart).toBe('read');
+  });
+
+  it('keeps where a question’s own picture is printed, and no box too small or on no page', () => {
+    const box = { page: 2, left: 4, top: 67, right: 32, bottom: 85 };
+    expect(one({ type: 'problem', picture: box, rows: [{ text: 'a', answer: '' }] }).picture).toEqual(box);
+    expect(one({ picture: { ...box, right: 140 } }).picture).toEqual({ ...box, right: 100 });
+    expect(one({ picture: { ...box, page: 0 } }).picture).toBeNull();
+    expect(one({ picture: { ...box, page: 1.5 } }).picture).toBeNull();
+    expect(one({ picture: { ...box, right: 5 } }).picture).toBeNull();
+    expect(one({ picture: null }).picture).toBeNull();
+  });
+
+  it('drops a bullet before an operation or a problem’s question, never a minus sign', () => {
+    expect(one({ type: 'problem', rows: [{ text: '* مبلغ التخفيض', answer: '' }, { text: '- le prix', answer: '' }] }).pairs.map((pair) => pair.left)).toEqual(['مبلغ التخفيض', 'le prix']);
+    expect(one({ type: 'operations', rows: [{ text: '-3 + 5', answer: '' }] }).pairs[0].left).toBe('-3 + 5');
+    // The editor letters a problem's questions itself: the paper's own letters go.
+    expect(one({ type: 'problem', rows: [{ text: 'أ-أحسب المساحة الجانبية', answer: '' }, { text: 'b) Calcule le prix.', answer: '' }] }).pairs.map((pair) => pair.left))
+      .toEqual(['أحسب المساحة الجانبية', 'Calcule le prix.']);
+    expect(one({ type: 'problem', rows: [{ text: 'Achète 3 cahiers', answer: '' }] }).pairs[0].left).toBe('Achète 3 cahiers');
+  });
+
+  it('gives labels waiting for their answer the dots the model left out', () => {
+    expect(one({ instruction: 'J’écris tous les diviseurs de 30 et 15', lines: ['30 :', '15 :', 'Les diviseurs communs :'], answerLines: 3 }))
+      .toMatchObject({ type: 'fill_blank', lines: 0, prompt: 'J’écris tous les diviseurs de 30 et 15\n30 : .....\n15 : .....\nLes diviseurs communs : .....' });
+    // One label alone is a question answered below it.
+    expect(one({ lines: ['Réponse :'], answerLines: 2 })).toMatchObject({ type: 'short_answer', lines: 2 });
+  });
+
+  it('leaves a picture cut from the page for the editor to mark', () => {
+    const question = EXAM_PAPER_IMPORT_SCHEMA.properties.parts.items.properties.questions.items;
+    expect(question.properties.check.enum).not.toContain('cropped');
+    expect(one({ check: 'cropped' }).review).toBeNull();
+  });
+
   it('reads anything unexpected safely: an unknown type as a short answer, points in half points, lines within the paper’s', () => {
     expect(one({ type: 'essay', points: 1.3, answerLines: 99, instruction: 12 })).toMatchObject({ type: 'short_answer', points: 1.5, lines: EXAM_PAPER_LIMITS.lines, mark: 'underline', prompt: '' });
     expect(one({ points: -3, answerLines: -1 })).toMatchObject({ points: 0, lines: 0 });

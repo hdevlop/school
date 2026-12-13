@@ -137,19 +137,25 @@ export function Figure({ question, showKey = false }: { question: ExamPaperQuest
 
 const CHART = { width: 120, height: 62, left: 11, bottom: 8, top: 4, right: 3 } as const;
 
-/** A bar chart to read: the bars as typed, on a round scale, left to right. */
-export function Chart({ question }: { question: ExamPaperQuestion }) {
+/**
+ * A bar chart: the bars as typed, on a round scale, left to right. To read,
+ * it prints them; to draw (`question.chart` « draw »), it prints the values in
+ * a table above an empty chart, its scale and the bars' names given, and the
+ * answer key draws the bars in green.
+ */
+export function Chart({ question, showKey = false }: { question: ExamPaperQuestion; showKey?: boolean }) {
   const bars = question.pairs
-    .map((pair) => ({ id: pair.id, label: pair.left.trim(), value: chartValue(pair.right) }))
-    .filter((bar): bar is { id: string; label: string; value: number } => Boolean(bar.label) && bar.value !== null);
+    .map((pair) => ({ id: pair.id, label: pair.left.trim(), typed: pair.right.trim(), value: chartValue(pair.right) }))
+    .filter((bar): bar is { id: string; label: string; typed: string; value: number } => Boolean(bar.label) && bar.value !== null);
   if (!bars.length) return null;
+  const draw = question.chart === 'draw';
   const { top, step } = chartScale(Math.max(...bars.map((bar) => bar.value)));
   const plotWidth = CHART.width - CHART.left - CHART.right;
   const plotHeight = CHART.height - CHART.top - CHART.bottom;
   const y = (value: number) => CHART.top + plotHeight * (1 - value / top);
   const slot = plotWidth / bars.length;
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step);
-  return (
+  const chart = (
     <div className="chart" dir="ltr">
       <svg width={`${CHART.width}mm`} height={`${CHART.height}mm`} viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img">
         {ticks.map((tick) => (
@@ -163,12 +169,25 @@ export function Chart({ question }: { question: ExamPaperQuestion }) {
           const x = CHART.left + slot * index + (slot - width) / 2;
           return (
             <g key={bar.id}>
-              <rect x={x} y={y(bar.value)} width={width} height={Math.max(0, y(0) - y(bar.value))} className="bar" />
+              {(!draw || showKey) && <rect x={x} y={y(bar.value)} width={width} height={Math.max(0, y(0) - y(bar.value))} className={draw ? 'bar key' : 'bar'} />}
               <text x={x + width / 2} y={CHART.height - CHART.bottom / 2} className="name" textAnchor="middle" dominantBaseline="central">{bar.label}</text>
             </g>
           );
         })}
       </svg>
     </div>
+  );
+  if (!draw) return chart;
+  return (
+    <>
+      {/* The values the pupil draws from, in the paper's direction. */}
+      <table className="fill-table chart-data">
+        <tbody>
+          <tr>{bars.map((bar) => <th key={bar.id} dir="auto">{bar.label}</th>)}</tr>
+          <tr>{bars.map((bar) => <td key={bar.id} dir="ltr">{bar.typed}</td>)}</tr>
+        </tbody>
+      </table>
+      {chart}
+    </>
   );
 }

@@ -1,11 +1,12 @@
 'use client';
 
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
-import { ImagePlus, Loader2, RefreshCw, Trash2, X } from 'lucide-react';
+import { ImagePlus, Loader2, RefreshCw, Scissors, Trash2, X } from 'lucide-react';
 import { cn, SimpleTooltip } from 'najm-kit';
-import { EXAM_PAPER_LIMITS, type ExamPaperQuestion } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, type ExamPaperImage, type ExamPaperQuestion } from '@sms/contracts';
 import { addLabel, DEFAULT_IMAGE_WIDTH, labelPlace } from '../config/examPaperModel';
 import { isPictureFile, paperImageData } from '../config/paperImage';
+import { CutFromPaperDialog, useImportPages } from './CutFromPaperDialog';
 import { usePartTranslation } from './partLanguage';
 import { Field, NumberField, TextField } from './paperFields';
 import type { QuestionChange } from './QuestionRow';
@@ -15,6 +16,8 @@ type Props = {
   onChange: (change: QuestionChange) => void;
   /** Whether the paper may take one more picture: false once it holds as many as it may. */
   canAddImage: boolean;
+  /** A « label » picture takes numbered points; any other question's picture is only printed under its instruction. */
+  points?: boolean;
 };
 
 /** The picture's place under the pointer, in per cent of its width and height. */
@@ -34,7 +37,7 @@ function placeIn(frame: HTMLElement, event: { clientX: number; clientY: number }
  * typed below it: the answer key writes it, the pupil's paper leaves its line
  * empty.
  */
-export function PictureEditor({ question, onChange, canAddImage }: Props) {
+export function PictureEditor({ question, onChange, canAddImage, points = true }: Props) {
   const { t } = usePartTranslation();
   const image = question.image;
   const labels = question.labels ?? [];
@@ -48,6 +51,24 @@ export function PictureEditor({ question, onChange, canAddImage }: Props) {
   const dragging = useRef<string | null>(null);
   const moved = useRef(false);
   const may = canAddImage || Boolean(image);
+  // The pages of the paper just imported, to cut the picture from; a picture the teacher cut needs no more checking.
+  const pages = useImportPages();
+  const [cutting, setCutting] = useState(false);
+  const cutFromPaper = (picture: ExamPaperImage) => onChange(({ review, ...current }) => ({
+    ...current,
+    ...(review === undefined || review === 'picture' || review === 'cropped' ? {} : { review }),
+    image: picture,
+  }));
+  const cutDialog = pages && (
+    <CutFromPaperDialog open={cutting} from={image?.src} onClose={() => setCutting(false)} onCut={cutFromPaper} />
+  );
+  const cutButton = pages && may && (
+    <button type="button" disabled={busy} onClick={() => setCutting(true)}
+      className="flex h-9 items-center justify-center gap-1.5 rounded-md border px-2.5 text-sm hover:bg-muted disabled:opacity-60">
+      <Scissors className="size-4" aria-hidden />
+      {image ? t('examPaper.question.cutAgain') : t('examPaper.question.cutFromPaper')}
+    </button>
+  );
 
   const take = async (file: Blob | null | undefined) => {
     if (!file || !may) return;
@@ -84,6 +105,7 @@ export function PictureEditor({ question, onChange, canAddImage }: Props) {
     onChange((current) => ({ ...current, labels: change(current.labels ?? []) }));
   const focusName = (id: string) => requestAnimationFrame(() => names.current.get(id)?.focus());
   const addAt = (event: MouseEvent<HTMLDivElement>) => {
+    if (!points) return;
     if (moved.current) { moved.current = false; return; }
     if (!frame.current) return;
     const place = placeIn(frame.current, event);
@@ -136,7 +158,9 @@ export function PictureEditor({ question, onChange, canAddImage }: Props) {
           <span className="font-medium">{busy ? t('examPaper.question.pictureLoading') : t('examPaper.question.pictureAdd')}</span>
           <span className="text-xs">{may ? t('examPaper.question.pictureDrop') : t('examPaper.question.pictureFull', { count: EXAM_PAPER_LIMITS.images })}</span>
         </button>
+        {cutButton}
         {fileInput}
+        {cutDialog}
         {error && <p className="text-xs font-medium text-destructive">{error}</p>}
       </div>
     );
@@ -155,6 +179,7 @@ export function PictureEditor({ question, onChange, canAddImage }: Props) {
           {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
           {t('examPaper.question.pictureReplace')}
         </button>
+        {cutButton}
         <SimpleTooltip content={t('examPaper.question.pictureRemove')}>
           <button type="button" aria-label={t('examPaper.question.pictureRemove')}
             onClick={() => onChange((current) => { const { image: _removed, ...rest } = current; return rest; })}
@@ -163,16 +188,17 @@ export function PictureEditor({ question, onChange, canAddImage }: Props) {
           </button>
         </SimpleTooltip>
         {fileInput}
+        {cutDialog}
       </div>
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
 
       {/* The picture at the editor's width, its points where the paper prints them: places are in per cent, left to right. */}
       <div className={cn('flex justify-center rounded-lg border bg-muted/30 p-2', dragOver && 'border-primary')} {...dropProps}>
         <div ref={frame} dir="ltr" role="presentation" onClick={addAt}
-          className={cn('relative max-w-full', labels.length < EXAM_PAPER_LIMITS.labels ? 'cursor-crosshair' : 'cursor-default')}>
+          className={cn('relative max-w-full', points && labels.length < EXAM_PAPER_LIMITS.labels ? 'cursor-crosshair' : 'cursor-default')}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={image.src} alt="" draggable={false} className="block max-h-112 w-auto max-w-full select-none" />
-          {labels.map((label, index) => (
+          {points && labels.map((label, index) => (
             <SimpleTooltip key={label.id} content={t('examPaper.question.pointMove', { number: index + 1 })}>
               <button type="button" aria-label={t('examPaper.question.pointMove', { number: index + 1 })}
                 onClick={(event) => { event.stopPropagation(); focusName(label.id); }}
@@ -188,6 +214,7 @@ export function PictureEditor({ question, onChange, canAddImage }: Props) {
         </div>
       </div>
 
+      {points ? (
       <div className="grid gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.picturePoints')}</span>
         {labels.length > 0 && (
@@ -213,6 +240,9 @@ export function PictureEditor({ question, onChange, canAddImage }: Props) {
         )}
         <p className="text-xs text-muted-foreground">{t('examPaper.question.pictureHint')}</p>
       </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">{t('examPaper.question.pictureUnderHint')}</p>
+      )}
     </div>
   );
 }

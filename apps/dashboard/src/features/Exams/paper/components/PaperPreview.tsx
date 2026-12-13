@@ -481,7 +481,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
     case 'chart':
       return (
         <>
-          {range.from === 0 && <Chart question={question} />}
+          {range.from === 0 && <Chart question={question} showKey={showKey} />}
           <Lines count={question.lines} first={showKey ? question.expected : undefined} range={range} />
           {showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
@@ -651,6 +651,14 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                           <span className="num">{numbers.get(question.id)}</span>
                           <span className="prompt" dir="auto">
                             <Prompt question={question} showKey={showKey} after={pointed ? <span className="pts">({points(question.points, questionLang)})</span> : undefined} />
+                            {/* Any question's picture but a « label » one's, which prints with its points: under the instruction, part of its head. */}
+                            {question.image && question.type !== 'label' && (
+                              <span className="q-pic">
+                                {/* A plain image: the print frame copies the paper's markup, which next/image would not survive. */}
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <span style={{ width: `${question.image.width}%` }}><img src={question.image.src} alt="" /></span>
+                              </span>
+                            )}
                           </span>
                         </div>
                       )}

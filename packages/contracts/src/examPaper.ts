@@ -38,6 +38,14 @@ export const EXAM_PAPER_MATCH_VALUES = ['line', 'color'] as const;
 export type ExamPaperMatch = (typeof EXAM_PAPER_MATCH_VALUES)[number];
 
 /**
+ * What a bar chart asks: to read the bars the paper prints, or to draw them
+ * from the values (أمثل ... بالأعمدة, Représente par un diagramme): the paper
+ * then prints the values in a table and an empty chart, the answer key the bars.
+ */
+export const EXAM_PAPER_CHART_VALUES = ['read', 'draw'] as const;
+export type ExamPaperChart = (typeof EXAM_PAPER_CHART_VALUES)[number];
+
+/**
  * How the questions are numbered: 1 to the last across the paper, or from 1
  * again in each part (I-1, II-1), as official papers do.
  */
@@ -64,9 +72,10 @@ export type ExamPaperStatus = (typeof EXAM_PAPER_STATUS_VALUES)[number];
  * Why the AI import asks the teacher to check a question, one short reason
  * the editor shows in the paper's language: an answer the AI proposed, a
  * picture or drawing it could not copy, words it could not read, a table it
- * rebuilt, a type it guessed.
+ * rebuilt, a type it guessed, or a picture the builder cut out of the page
+ * where the AI placed it.
  */
-export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type'] as const;
+export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped'] as const;
 export type ExamPaperReview = (typeof EXAM_PAPER_REVIEW_VALUES)[number];
 
 export const EXAM_PAPER_LIMITS = {
@@ -244,7 +253,13 @@ export interface ExamPaperQuestion {
   mark?: ExamPaperMark;
   /** How a matching question is answered. Optional: absent means joined by a line. */
   match?: ExamPaperMatch;
-  /** A « label » question's picture. Optional: none on a paper saved before. */
+  /** Whether a chart's bars are read or drawn by the pupil. Optional: absent means read. */
+  chart?: ExamPaperChart;
+  /**
+   * A « label » question's picture; on any other question, a picture printed
+   * under its instruction (a figure with its measures, cut out of the paper
+   * by the AI import). Optional: none on a paper saved before.
+   */
   image?: ExamPaperImage;
   /** The numbered points on the picture. Optional: none on a paper saved before. */
   labels?: ExamPaperLabel[];

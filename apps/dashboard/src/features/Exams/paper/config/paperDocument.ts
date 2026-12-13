@@ -119,6 +119,12 @@ export const PAPER_CSS = `
 .exam-paper .chart .tick{stroke:#d1d5db;stroke-width:0.25}
 .exam-paper .chart .base{stroke:#111;stroke-width:0.4}
 .exam-paper .chart .bar{fill:#4b5563}
+.exam-paper .chart .bar.key{fill:#15803d;fill-opacity:.35;stroke:#15803d;stroke-width:0.3}
+.exam-paper .chart-data{width:auto;margin:2mm auto 0;table-layout:auto}
+.exam-paper .chart-data th,.exam-paper .chart-data td{height:7mm;padding:1mm 4mm}
+.exam-paper .q-pic{display:flex;justify-content:center;margin:2mm 0 1mm;white-space:normal}
+.exam-paper .q-pic > span{display:block;max-width:100%}
+.exam-paper .q-pic img{display:block;width:100%;height:auto}
 .exam-paper .chart .value{font:3px Arial,sans-serif;fill:#374151}
 .exam-paper .chart .name{font:700 3.2px Arial,sans-serif;fill:#111}
 .exam-paper .dots{color:#4b5563;letter-spacing:0.5pt}

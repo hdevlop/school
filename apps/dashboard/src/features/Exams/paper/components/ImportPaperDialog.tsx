@@ -8,6 +8,7 @@ import type { ExamPaperImport, ExamPaperImportRequest, ExamPaperLanguage } from 
 import { httpStatusOf } from '@/services/apiError';
 import { docxText } from '../config/docxText';
 import { IMPORT_ACCEPT, IMPORT_STEPS, ImportFileError, importFiles, isDocx, isWholePaper, readingProgress, withChosenFiles, type ImportStep } from '../config/paperImport';
+import { keepImportPages, withCutPictures } from '../config/paperImportPictures';
 import { fieldDirection } from './paperFields';
 
 type Props = {
@@ -148,10 +149,16 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
       setTimes((current) => ({ ...current, readAt: Date.now() }));
       const result = await read(sent === lastImport.current ? { ...body, fresh: true } : body);
       lastImport.current = sent;
-      // A moment on the full bar, so the end is seen before the paper changes.
       setStep('add');
+      // The figures the model found, cut out of the pages given; a Word file's text has none.
+      // The pages stay in this tab while the teacher checks the paper, to cut a picture again.
+      // A picture that cannot be cut never costs the paper read.
+      const pages = mode === 'files' && !word ? files : null;
+      keepImportPages(pages);
+      const withPictures = pages ? await withCutPictures(result, pages).catch(() => result) : result;
+      // A moment on the full bar, so the end is seen before the paper changes.
       await new Promise((resolve) => setTimeout(resolve, 600));
-      onRead(result);
+      onRead(withPictures);
       setStep(null);
       close();
     } catch (error) {

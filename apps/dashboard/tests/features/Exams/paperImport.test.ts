@@ -2,10 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperImport, type ExamPaperQuestion, type ImportedQuestion } from '@sms/contracts';
 import { addQuestions, classifyBank, createPart, createQuestion, emptyPaper, normalizePaper, printOrder, questionCount, questionIssues, shuffledOrder } from '@/features/Exams/paper/config/examPaperModel';
 import { checkImportFiles, importedQuestion, readingProgress, withChosenFiles, withImportedPaper } from '@/features/Exams/paper/config/paperImport';
+import { printedWidth, type CutQuestion } from '@/features/Exams/paper/config/paperImportPictures';
 
 const read = (change: Partial<ImportedQuestion> = {}): ImportedQuestion => ({
   type: 'short_answer', prompt: 'Pourquoi ?', points: 2, choices: [], expected: '', lines: 0, sentences: [], pairs: [],
-  table: { columns: [], rows: [] }, example: false, mark: 'underline', match: 'line', underline: [], order: [], review: null, ...change,
+  table: { columns: [], rows: [] }, example: false, mark: 'underline', match: 'line', chart: 'read', figure: null, picture: null, underline: [], order: [], review: null, ...change,
 });
 
 describe('an imported question', () => {
@@ -37,6 +38,40 @@ describe('an imported question', () => {
   it('keeps how a « mark » question is marked, and gives no other type a mark', () => {
     expect(importedQuestion(read({ type: 'mark', prompt: 'Karim {marche}.', mark: 'circle' })).mark).toBe('circle');
     expect(importedQuestion(read({ mark: 'circle' })).mark).toBeUndefined();
+  });
+});
+
+describe('an imported maths question', () => {
+  const picture = { src: 'data:image/png;base64,iVBORw0KGgo=', width: 43 };
+
+  it('keeps a chart the pupil draws, a figure’s shapes and a picture cut from the page', () => {
+    expect(importedQuestion(read({ type: 'chart', chart: 'draw', pairs: [{ left: 'يناير', right: '30' }] })).chart).toBe('draw');
+    expect(importedQuestion(read({ type: 'chart' })).chart).toBeUndefined();
+    expect(importedQuestion(read({ chart: 'draw' })).chart).toBeUndefined();
+    const figure = { grid: false, columns: 32, rows: 11, axis: null, shapes: 'E 2,9 F 10,9' };
+    expect(importedQuestion(read({ type: 'figure', figure })).figure).toEqual(figure);
+    expect(importedQuestion(read()).figure).toEqual(createQuestion('short_answer').figure);
+    const cut: CutQuestion = { ...read({ type: 'problem', review: 'cropped' }), image: picture };
+    expect(importedQuestion(cut)).toMatchObject({ image: picture, review: 'cropped' });
+  });
+
+  it('prints a picture cut out as wide as it was on the page, within the paper’s limits', () => {
+    // A third of the page, its margins included, is about 43% of the writing width.
+    expect(printedWidth({ left: 62, right: 94 })).toBe(43);
+    expect(printedWidth({ left: 0, right: 100 })).toBe(EXAM_PAPER_LIMITS.imageWidthMax);
+    expect(printedWidth({ left: 50, right: 52 })).toBe(EXAM_PAPER_LIMITS.imageWidthMin);
+  });
+
+  it('adds the pictures cut out while the paper has room, and asks for the others to be added', () => {
+    const start = emptyPaper();
+    const pictured = Array.from({ length: EXAM_PAPER_LIMITS.images - 1 }, () => ({ ...createQuestion('label'), image: picture }));
+    const almostFull = addQuestions(start, start.parts[0].id, pictured);
+    const two: CutQuestion[] = [{ ...read({ review: 'cropped' }), image: picture }, { ...read({ review: 'cropped' }), image: picture }];
+    const outcome = withImportedPaper(almostFull, { text: null, parts: [{ title: 'Géométrie', questions: two }] });
+    const [first, second] = outcome.paper.parts.at(-1)!.questions;
+    expect(first).toMatchObject({ image: picture, review: 'cropped' });
+    expect(second.image).toBeUndefined();
+    expect(second.review).toBe('picture');
   });
 });
 

@@ -7,6 +7,7 @@ import {
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
   EXAM_PAPER_MARK_VALUES,
+  EXAM_PAPER_CHART_VALUES,
   EXAM_PAPER_MATCH_VALUES,
   EXAM_PAPER_REVIEW_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
@@ -71,7 +72,10 @@ const questionDto = z.object({
   mark: z.enum(EXAM_PAPER_MARK_VALUES).optional(),
   // Added with matching questions answered by colouring: a paper saved before has none.
   match: z.enum(EXAM_PAPER_MATCH_VALUES).optional(),
-  // Added with « label » questions: a picture, kept in the paper as a data: URL, and its numbered points.
+  // Added with charts the pupil draws: a paper saved before has only charts to read.
+  chart: z.enum(EXAM_PAPER_CHART_VALUES).optional(),
+  // Added with « label » questions: a picture, kept in the paper as a data: URL, and its numbered points;
+  // since the AI import, a picture on any question (a figure cut out of the paper).
   image: z.object({
     src: z.string().max(limits.image, { message: 'validationMessages.examPaperImageTooLarge' })
       .regex(EXAM_PAPER_IMAGE_PATTERN, { message: 'validationMessages.examPaperImage' }),

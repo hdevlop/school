@@ -17,6 +17,7 @@ import {
 } from '../config/examPaperModel';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import { withImportedPaper } from '../config/paperImport';
+import { forgetImportPages } from '../config/paperImportPictures';
 import { PAPER_LABELS, assessmentKind } from '../config/paperLabels';
 import { MINISTRY_EMBLEM, paperPrintHtml } from '../config/paperDocument';
 import { useExamPaper, useExamPaperMutations, useExamSave } from '../hooks/useExamPaper';
@@ -397,6 +398,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   const keys = useRef({ save, print, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck });
   useEffect(() => { keys.current = { save, print, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck }; });
+  // The pages of a paper imported here are this paper's: another exam's builder does not cut from them.
+  useEffect(() => forgetImportPages, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const k = keys.current;

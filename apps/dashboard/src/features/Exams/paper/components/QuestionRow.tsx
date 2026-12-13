@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTM
 import { BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, Plus, Sparkles, Trash2, Underline, X } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_QUESTION_TYPE_VALUES, runPieces, type ExamPaperBold, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_CHART_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_QUESTION_TYPE_VALUES, runPieces, type ExamPaperBold, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
   blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, newPaperId, PAIRED_TYPES,
   toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, type QuestionIssue,
@@ -607,6 +607,9 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
     prompt.current?.scrollIntoView({ block: 'nearest' });
   }, [focusPrompt]);
   const typeOptions = EXAM_QUESTION_TYPE_VALUES.map((type) => ({ value: type, label: t(`examPaper.types.${type}`) }));
+  // Any question may print a picture under its instruction: shown once it has one, the import asks for one, or the teacher adds one.
+  const [addingPicture, setAddingPicture] = useState(false);
+  const showsPicture = question.type !== 'label' && (Boolean(question.image) || question.review === 'picture' || addingPicture);
   const setChoices = (change: (choices: ExamPaperQuestion['choices']) => ExamPaperQuestion['choices']) =>
     onChange((current) => ({ ...current, choices: change(current.choices) }));
   const setSentences = (change: (sentences: string[]) => string[]) =>
@@ -737,7 +740,7 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
             {question.pairs.length < 20 && (
               <AddLineButton onClick={() => setPairs((pairs) => [...pairs, { id: newPaperId(), left: '', right: '' }])}>{t('examPaper.question.addRow')}</AddLineButton>
             )}
-            <p className="text-xs text-muted-foreground">{t(`examPaper.question.${words.hint}`)}</p>
+            <p className="text-xs text-muted-foreground">{t(`examPaper.question.${question.type === 'chart' && question.chart === 'draw' ? 'chartDrawHint' : words.hint}`)}</p>
           </div>
         );
       })()}
@@ -793,9 +796,31 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
         </div>
       )}
 
+      {question.type === 'chart' && (
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.chartMode')}</span>
+          <div className="inline-flex w-fit overflow-hidden rounded-md border" role="radiogroup" aria-label={t('examPaper.question.chartMode')}>
+            {EXAM_PAPER_CHART_VALUES.map((mode) => {
+              const on = (question.chart ?? 'read') === mode;
+              return (
+                <button key={mode} type="button" role="radio" aria-checked={on} onClick={() => onChange({ chart: mode })}
+                  className={cn('px-3 py-1.5 text-sm', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+                  {t(CHART_LABELS[mode])}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {question.type === 'classify' && <TableEditor question={question} onChange={onChange} />}
 
       {question.type === 'label' && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} />}
+
+      {showsPicture && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} points={false} />}
+      {question.type !== 'label' && !showsPicture && canAddImage && (
+        <AddLineButton onClick={() => setAddingPicture(true)}>{t('examPaper.question.pictureUnder')}</AddLineButton>
+      )}
 
       {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
@@ -813,6 +838,7 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true }:
 
 const MARK_LABELS = { underline: 'examPaper.question.markUnderline', circle: 'examPaper.question.markCircle' } as const;
 const MATCH_LABELS = { line: 'examPaper.question.matchLine', color: 'examPaper.question.matchColor' } as const;
+const CHART_LABELS = { read: 'examPaper.question.chartRead', draw: 'examPaper.question.chartDraw' } as const;
 
 /**
  * The question's points in its header, changed without opening it: a click

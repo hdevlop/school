@@ -64,10 +64,11 @@ export const api = {
     return wrap(result);
   },
 
-  async post(url: string, data?: any): Promise<{ data: any }> {
+  /** `timeout`, in milliseconds, for a request that takes long by nature; the others give up after the client's 30 seconds. */
+  async post(url: string, data?: any, options?: { timeout?: number }): Promise<{ data: any }> {
     const headers = headersFor(url);
     await ensureAccessToken(url);
-    const result = await measured('POST', url, () => auth.api.post(url, { body: data, headers }));
+    const result = await measured('POST', url, () => auth.api.post(url, { body: data, headers, ...(options?.timeout ? { timeout: options.timeout } : {}) }));
     return wrap(result);
   },
 
