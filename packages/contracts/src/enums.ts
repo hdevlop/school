@@ -474,25 +474,6 @@ export type RefuelStatus = (typeof REFUEL_STATUS_VALUES)[number];
 export const FUEL_TYPE_VALUES = ['gasoline', 'diesel', 'electric', 'hybrid', 'lpg', 'cng'] as const;
 export type FuelType = (typeof FUEL_TYPE_VALUES)[number];
 
-export const MAINTENANCE_TYPE_VALUES = [
-  'scheduled',
-  'repair',
-  'inspection',
-  'oilChange',
-  'filterChange',
-  'other',
-] as const;
-export type MaintenanceType = (typeof MAINTENANCE_TYPE_VALUES)[number];
-
-export const MAINTENANCE_STATUS_VALUES = [
-  'scheduled',
-  'inProgress',
-  'completed',
-  'cancelled',
-  'overdue',
-] as const;
-export type MaintenanceStatus = (typeof MAINTENANCE_STATUS_VALUES)[number];
-
 export const MARITAL_STATUS_VALUES = ['single', 'married', 'divorced', 'widowed', 'separated'] as const;
 export type MaritalStatus = (typeof MARITAL_STATUS_VALUES)[number];
 

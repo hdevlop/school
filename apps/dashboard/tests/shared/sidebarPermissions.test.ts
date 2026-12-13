@@ -95,4 +95,10 @@ describe('saved sidebar order', () => {
     expect(massarPages).toEqual(expect.arrayContaining(['/massar', '/massar-settings']));
     for (const id of massarPages) expect(sidebarKeyForItem(id), id).toBe('massar');
   });
+
+  it('puts the bus upkeep pages under the Vehicles sidebar choice', () => {
+    const fleetPages = ['/maintenance', '/fuel', '/transport-reminders'];
+    expect(everyId('admin')).toEqual(expect.arrayContaining(fleetPages));
+    for (const id of fleetPages) expect(sidebarKeyForItem(id), id).toBe('vehicles');
+  });
 });

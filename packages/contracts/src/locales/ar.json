@@ -1720,7 +1720,9 @@
     "homework": "الواجبات المنزلية",
     "competencies": "الكفايات",
     "homeworkFollowUp": "الواجبات غير المنجزة",
-    "diagnostics": "التشخيص"
+    "diagnostics": "التشخيص",
+    "fuel": "الوقود",
+    "fleetReminders": "تنبيهات الحافلات"
   },
   "backup": {
     "success": {
@@ -6141,7 +6143,10 @@
     "card": {
       "currentMileage": "المسافة المقطوعة الحالية",
       "driver": "السائق",
-      "licensePlate": "لوحة التسجيل"
+      "licensePlate": "لوحة التسجيل",
+      "noDriver": "بدون سائق",
+      "seats": "{{count}} مقعد",
+      "openHistory": "الصيانة والوقود"
     },
     "dialogs": {
       "createButton": "إنشاء",
@@ -6185,7 +6190,14 @@
       "year": "السنة",
       "yearPlaceholder": "أدخل السنة",
       "endDate": "تاريخ الانتهاء",
-      "drivingSince": "يقود {{driver}} هذه المركبة منذ {{date}}."
+      "drivingSince": "يقود {{driver}} هذه المركبة منذ {{date}}.",
+      "upkeep": "الصيانة والوثائق",
+      "oilChangeIntervalKm": "تغيير الزيت كل (كم)",
+      "oilChangeIntervalMonths": "تغيير الزيت كل (أشهر)",
+      "technicalInspectionExpiresOn": "الفحص التقني صالح إلى غاية",
+      "insuranceExpiresOn": "التأمين صالح إلى غاية",
+      "taxExpiresOn": "الضريبة على السيارات صالحة إلى غاية",
+      "image": "صورة الحافلة"
     },
     "status": {
       "active": "نشط",
@@ -6797,6 +6809,18 @@
     "homeworkFollowUp": {
       "title": "لا توجد واجبات غير منجزة",
       "description": "تظهر هنا الواجبات المسجلة «غير منجز» أو «ناقص» في التتبع."
+    },
+    "maintenance": {
+      "title": "لا توجد زيارات للمرآب بعد",
+      "description": "سجّل تغيير الزيت أو إصلاحًا أو فحصًا تقنيًا لمتابعة كل حافلة."
+    },
+    "fuel": {
+      "title": "لا توجد عمليات تزوّد بعد",
+      "description": "سجّل كل تزوّد بالوقود مع عدد اللترات والثمن لمتابعة الاستهلاك."
+    },
+    "fleetReminders": {
+      "title": "لا توجد حافلات للمتابعة",
+      "description": "أضف مركبة لترى هنا مواعيد تغيير الزيت والوثائق."
     }
   },
   "academicSources": {
@@ -9538,6 +9562,189 @@
       "seconds": "{{value}} ث",
       "gb": "{{value}} جيجابايت",
       "mbOf": "{{used}} ميغابايت من {{quota}}"
+    }
+  },
+  "fleet": {
+    "operations": {
+      "oilChange": "تغيير الزيت",
+      "oilFilter": "مصفاة الزيت",
+      "fuelFilter": "مصفاة الوقود",
+      "airFilter": "مصفاة الهواء",
+      "cabinFilter": "مصفاة المقصورة",
+      "belt": "الحزام",
+      "tires": "العجلات",
+      "brakes": "الفرامل",
+      "battery": "البطارية",
+      "technicalInspection": "الفحص التقني",
+      "repair": "إصلاح"
+    },
+    "errors": {
+      "invalidMileage": "أدخل عدد كيلومترات صحيحًا",
+      "invalidCost": "أدخل مبلغًا صحيحًا",
+      "invalidLiters": "أدخل عدد اللترات، أكثر من 0",
+      "invalidInterval": "أدخل مدة ضمن الحدود المسموح بها",
+      "operationRequired": "اختر عملية واحدة على الأقل",
+      "futureDate": "لا يمكن أن يكون التاريخ في المستقبل",
+      "expenseNotAllowed": "لا يُسمح لك بإضافة تكاليف النقل إلى المصاريف",
+      "expenseLocked": "المصروف المرتبط مؤدّى ولم يعد قابلًا للتعديل",
+      "priceRequiredForExpense": "أدخل المبلغ المؤدّى لإضافته إلى المصاريف",
+      "receiptMissing": "اختر صورة أو ملف PDF للوصل",
+      "receiptTooLarge": "الوصل كبير جدًا (15 ميغابايت كحد أقصى)",
+      "receiptUnsupported": "استعمل صورة (JPEG أو PNG أو WebP أو HEIC) أو ملف PDF",
+      "receiptNotFound": "تعذر العثور على هذا الوصل",
+      "customOperationTooLong": "لا يتجاوز اسم العملية 60 حرفًا",
+      "tooManyCustomOperations": "تذكر الزيارة 10 من عملياتك على الأكثر"
+    },
+    "success": {
+      "receiptAttached": "تم إرفاق الوصل",
+      "receiptRemoved": "تمت إزالة الوصل"
+    },
+    "expense": {
+      "maintenanceTitle": "الحافلة {{vehicle}}: {{operations}}",
+      "fuelTitle": "وقود {{vehicle}}: {{liters}} لتر",
+      "mileageNote": "العداد: {{mileage}} كم",
+      "voucherNote": "وصل رقم {{voucher}}"
+    },
+    "validation": {
+      "vehicleRequired": "اختر حافلة"
+    },
+    "receipt": {
+      "label": "الفاتورة أو الوصل",
+      "attached": "الوصل مرفق",
+      "view": "عرض الوصل",
+      "remove": "إزالة الوصل",
+      "willBeRemoved": "ستتم إزالة الوصل عند الحفظ",
+      "takePhoto": "التقاط صورة",
+      "chooseFile": "اختيار ملف",
+      "uploadFailed": "تم حفظ السجل، لكن تعذر رفع الوصل.",
+      "openFailed": "تعذر فتح الوصل"
+    },
+    "form": {
+      "visit": "زيارة المرآب",
+      "fillUp": "تزوّد بالوقود",
+      "vehicle": "الحافلة",
+      "vehiclePlaceholder": "اختر حافلة",
+      "searchVehicle": "ابحث عن حافلة...",
+      "noVehicle": "لم يتم العثور على أي حافلة.",
+      "driver": "السائق",
+      "driverPlaceholder": "اختر سائقًا",
+      "searchDriver": "ابحث عن سائق...",
+      "noDriver": "لم يتم العثور على أي سائق.",
+      "date": "التاريخ",
+      "mileage": "العداد (كم)",
+      "mileagePlaceholder": "مثال: 152000",
+      "lastMileage": "آخر قراءة: {{mileage}} كم",
+      "operations": "العمليات",
+      "cost": "المبلغ المؤدّى",
+      "garage": "المرآب",
+      "garagePlaceholder": "المرآب أو الميكانيكي",
+      "notes": "ملاحظات",
+      "liters": "اللترات",
+      "totalCost": "المبلغ المؤدّى",
+      "perLiter": "{{price}} للتر",
+      "voucherNumber": "رقم الوصل",
+      "station": "المحطة",
+      "stationPlaceholder": "محطة الوقود",
+      "expensePaid": "مصروفه مؤدّى: لم يعد بالإمكان تغيير المبلغ والتاريخ.",
+      "packs": "اختصارات",
+      "newOperation": "عمليتك الخاصة",
+      "newOperationPlaceholder": "عملية أخرى، مثال: تغيير القابض",
+      "newOperationHint": "تُضاف مرة واحدة وتُقترح لكل الحافلات.",
+      "addOperation": "إضافة",
+      "expenseAuto": "يُضاف المبلغ المؤدّى إلى المصاريف (في الانتظار) عند الحفظ.",
+      "expenseLinked": "ضمن المصاريف: {{status}}"
+    },
+    "dialogs": {
+      "newVisit": "زيارة جديدة للمرآب",
+      "editVisit": "تعديل زيارة المرآب",
+      "viewVisit": "زيارة المرآب",
+      "newFillUp": "تزوّد جديد بالوقود",
+      "editFillUp": "تعديل التزوّد بالوقود",
+      "viewFillUp": "التزوّد بالوقود",
+      "deleteWithExpense": "سيُحذف أيضًا مصروفه المعلّق. لا يمكن التراجع عن هذا."
+    },
+    "actions": {
+      "addVisit": "إضافة زيارة",
+      "addFillUp": "إضافة تزوّد",
+      "openVehicle": "فتح الحافلة",
+      "followUp": "متابعة الصيانة",
+      "recordOilChange": "تسجيل تغيير الزيت",
+      "updatePapers": "تحديث الوثائق"
+    },
+    "table": {
+      "date": "التاريخ",
+      "vehicle": "الحافلة",
+      "driver": "السائق",
+      "operations": "العمليات",
+      "mileage": "العداد (كم)",
+      "cost": "المبلغ",
+      "garage": "المرآب",
+      "liters": "اللترات",
+      "consumption": "لتر/100 كم",
+      "voucher": "الوصل",
+      "inExpenses": "ضمن المصاريف",
+      "highConsumption": "استهلاك مرتفع",
+      "consumptionHint": "يُحسب الاستهلاك بين قراءتين متتاليتين. تشير ⚠ إلى تزوّد يفوق الاستهلاك المعتاد للحافلة بنسبة {{percent}}٪."
+    },
+    "filters": {
+      "vehicle": "كل الحافلات",
+      "month": "كل الأشهر",
+      "operation": "كل العمليات"
+    },
+    "subtitle": {
+      "visits": "الزيارات: {{count}}",
+      "fillUps": "عمليات التزوّد: {{count}}"
+    },
+    "kpis": {
+      "maintenance": "الصيانة هذه السنة",
+      "fuel": "الوقود هذه السنة",
+      "costPerKm": "التكلفة لكل كم",
+      "reminders": "تنبيهات للمعالجة",
+      "averageConsumption": "متوسط الاستهلاك"
+    },
+    "chart": {
+      "title": "التكاليف حسب الشهر",
+      "maintenance": "الصيانة",
+      "fuel": "الوقود",
+      "total": "المجموع",
+      "empty": "لا توجد تكاليف مسجلة هذه السنة."
+    },
+    "reminders": {
+      "subtitle": "تغيير الزيت ووثائق كل حافلة، الأكثر استعجالًا أولًا.",
+      "kinds": {
+        "oilChange": "تغيير الزيت",
+        "technicalInspection": "الفحص التقني",
+        "insurance": "التأمين",
+        "tax": "الضريبة على السيارات"
+      },
+      "statuses": {
+        "overdue": "متأخر",
+        "dueSoon": "قريبًا",
+        "ok": "محيّن",
+        "unknown": "غير محدد"
+      },
+      "dueAt": "عند {{km}} كم",
+      "dueOn": "الأجل {{date}}",
+      "kmLeft": "تبقّى {{km}} كم",
+      "kmLate": "تجاوز بـ {{km}} كم",
+      "daysLeft": "بعد {{count}} يوم",
+      "daysLate": "تأخر {{count}} يوم",
+      "lastDone": "آخر مرة {{date}}",
+      "noOilChange": "لم يُسجَّل أي تغيير للزيت بعد",
+      "noDate": "لا يوجد تاريخ انتهاء في بطاقة الحافلة"
+    },
+    "banner": {
+      "title": "حافلات تحتاج إلى متابعة:",
+      "overdue": "{{count}} متأخر",
+      "dueSoon": "{{count}} قريبًا"
+    },
+    "vehicle": {
+      "notFound": "تعذر العثور على هذه الحافلة",
+      "subtitle": "الصيانة والوقود والمواعيد"
+    },
+    "packs": {
+      "oilChange": "تغيير الزيت",
+      "fullService": "صيانة كاملة"
     }
   }
 }

@@ -58,15 +58,20 @@ export const SIDEBAR_ORDER_IDS = [
   // `/massar/...` ids stay accepted for orders saved before they replaced them.
   'financial', 'attendance', 'student-conduct', 'evaluations', 'academic', 'massar', '/massar', '/massar-settings', '/massar/rounds', '/massar/setup',
   'transport', 'access-control', 'appearance', 'communications', '/exam-planning', '/homework-follow-up',
+  '/maintenance', '/fuel', '/transport-reminders',
   ...SIDEBAR_ENTRIES.map((entry) => entry[1]),
 ] as const;
 export type SidebarOrderId = typeof SIDEBAR_ORDER_IDS[number];
+
+/** The bus upkeep pages follow the Vehicles entry: they are its records. */
+const FLEET_PAGE_IDS: ReadonlySet<string> = new Set(['/maintenance', '/fuel', '/transport-reminders']);
 
 /** Every Massar page follows the one Massar sidebar preference. */
 const MASSAR_PAGE_IDS: ReadonlySet<string> = new Set(['/massar', '/massar-settings', '/massar/rounds', '/massar/setup']);
 
 export function sidebarKeyForItem(itemId: string): SidebarKey | undefined {
   if (MASSAR_PAGE_IDS.has(itemId)) return 'massar';
+  if (FLEET_PAGE_IDS.has(itemId)) return 'vehicles';
   // Missed homework follows the Homework entry: it reads the same records.
   const pageId = itemId === '/exam-planning' || itemId === '/assessment-planning' ? '/exams'
     : itemId === '/homework-follow-up' ? '/homework' : itemId;

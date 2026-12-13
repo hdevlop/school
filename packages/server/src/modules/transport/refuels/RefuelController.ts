@@ -1,14 +1,17 @@
-import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, Validate } from '../../../najm';
+import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, User, Validate } from '../../../najm';
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { RefuelService } from './RefuelService';
 import { canAccessRefuel, canAccessAllRefuels, canUpdateRefuel, canCreateRefuel, canDeleteRefuel } from './RefuelGuards';
 import { isAdmin } from '../../../auth';
+import type { FleetActor } from '../fleet/FleetExpenseLink';
+import { firstUploadedFile, receiptResponse } from '../fleet/TransportReceiptService';
 import {
   createRefuelDto,
   createRefuelsBulkDto,
   dateParam,
   driverIdParam,
   refuelIdParam,
+  refuelReceiptUploadDto,
   updateRefuelDto,
   vehicleIdParam,
   voucherNumberParam,
@@ -98,13 +101,38 @@ export class RefuelController {
     return this.refuelService.getById(id);
   }
 
+  // The ticket itself, read in the selected year under read:refuel.
+  @Get('/:id/receipt')
+  @canAccessRefuel()
+  @Validate({ params: refuelIdParam })
+  async readReceipt(@Params('id') id: string) {
+    const file = await this.refuelService.readReceipt(id);
+    return receiptResponse(file.bytes, file.mimeType);
+  }
+
   @Post()
   @canCreateRefuel()
   @Validate(createRefuelDto)
-  @McpTool({ description: 'Create a new refuel record', confirm: { level: 'warning', message: 'confirm.vehicleRefuels.create' } })
+  @McpTool({ description: 'Record a bus fill-up (gasoil · تعبئة الوقود): the bus, day, litres, price, odometer and voucher. addToExpenses also records the price as a pending transport expense.', confirm: { level: 'warning', message: 'confirm.vehicleRefuels.create' } })
   @ResMsg('refuels.success.created')
-  async create(@Body() body: CreateRefuelDto) {
-    return this.refuelService.create(body);
+  async create(@Body() body: CreateRefuelDto, @User() actor: FleetActor) {
+    return this.refuelService.create(body, actor);
+  }
+
+  @Post('/:id/receipt')
+  @canUpdateRefuel()
+  @Validate({ params: refuelIdParam, body: refuelReceiptUploadDto })
+  @ResMsg('fleet.success.receiptAttached')
+  async attachReceipt(@Params('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.refuelService.attachReceipt(id, firstUploadedFile(body));
+  }
+
+  @Delete('/:id/receipt')
+  @canUpdateRefuel()
+  @Validate({ params: refuelIdParam })
+  @ResMsg('fleet.success.receiptRemoved')
+  async removeReceipt(@Params('id') id: string) {
+    return this.refuelService.removeReceipt(id);
   }
 
   @Post('/seed')
@@ -120,8 +148,8 @@ export class RefuelController {
   @Validate({ params: refuelIdParam, body: updateRefuelDto })
   @McpTool({ description: 'Update a refuel record', confirm: { level: 'warning', message: 'confirm.vehicleRefuels.update' } })
   @ResMsg('refuels.success.updated')
-  async update(@Params('id') id: string, @Body() body: UpdateRefuelDto) {
-    return this.refuelService.update(id, body);
+  async update(@Params('id') id: string, @Body() body: UpdateRefuelDto, @User() actor: FleetActor) {
+    return this.refuelService.update(id, body, actor);
   }
 
   @Delete('/:id')
@@ -129,8 +157,8 @@ export class RefuelController {
   @Validate({ params: refuelIdParam })
   @McpTool('Delete a refuel record')
   @ResMsg('refuels.success.deleted')
-  async deleteById(@Params('id') id: string) {
-    return this.refuelService.delete(id);
+  async deleteById(@Params('id') id: string, @User() actor: FleetActor) {
+    return this.refuelService.delete(id, actor);
   }
 
   @Delete()

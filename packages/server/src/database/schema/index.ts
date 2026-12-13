@@ -194,8 +194,6 @@ export {
 } from '../../modules/transport/refuels/refuelSchema';
 export {
   maintenance,
-  maintenanceTypeEnum,
-  maintenanceStatusEnum,
 } from '../../modules/transport/maintenance/maintenanceSchema';
 
 export { grades, gradeStatusEnum } from '../../modules/grades/gradeSchema';

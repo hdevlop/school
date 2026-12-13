@@ -4,6 +4,7 @@ import { CalendarDays } from 'lucide-react';
 import { NajmScroll, NButton, NErrorState, NForbiddenState, NPageHeaderActions } from 'najm-kit';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
 import { useTranslation } from 'najm-i18n/react';
+import FleetRemindersBanner from '@/features/Fleet/components/FleetRemindersBanner';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
@@ -54,6 +55,8 @@ export default function SecretaryDashboard() {
           )}
         </NPageHeaderActions>
       </NPageHeader>
+
+      <FleetRemindersBanner />
       <NajmScroll axis="y" className="min-h-0 flex-1">
         {loadError ? (
           isAuthorizationError(loadError)

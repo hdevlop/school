@@ -171,4 +171,26 @@ export const AssessmentCardSkeleton = () => <RecordCardSkeleton rows={4} badge /
 export const HomeworkCardSkeleton = () => <RecordCardSkeleton rows={4} />;
 export const AnnouncementCardSkeleton = () => <RecordCardSkeleton rows={4} badge />;
 export const ExpenseCardSkeleton = () => <RecordCardSkeleton rows={3} badge />;
-export const VehicleCardSkeleton = () => <RecordCardSkeleton rows={3} />;
+/** VehicleCard: the photo, the name and plate, the driver strip and the footer line. */
+export const VehicleCardSkeleton = () => (
+  <div data-bordered="true" className={SURFACE}>
+    <NSkeleton className="aspect-video w-full rounded-none rounded-t-[inherit]" />
+    <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <Bar className="h-4 w-2/5" />
+          <NSkeleton className="h-5 w-20 shrink-0" />
+        </div>
+        <Bar className="h-3.5 w-1/2" />
+      </div>
+      <div className="flex items-center gap-3 rounded-lg p-2">
+        <NSkeleton className="size-10 shrink-0 rounded-full" />
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Bar className="h-3 w-1/4" />
+          <Bar className="h-3.5 w-2/5" />
+        </div>
+      </div>
+      <Bar className="h-3 w-1/3" />
+    </div>
+  </div>
+);

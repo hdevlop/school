@@ -68,6 +68,10 @@ export const PAGE_ACCESS = {
   cycles: can('read:cycles'),
   subjects: can('read:subjects'),
   vehicles: schoolWide('read:vehicles'),
+  // The lists read every bus's records past ownership, like the vehicles list.
+  maintenance: schoolWide('read:maintenance'),
+  fuel: schoolWide('read:refuel'),
+  fleetReminders: schoolWide('read:maintenance'),
   accessControl: inRoles(ADMIN),
   appearance: inRoles(ADMIN),
   // Every RAG studio route is @isAdmin() in najm-rag.

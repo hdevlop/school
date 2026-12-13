@@ -2313,7 +2313,7 @@
     "operations": "Opérations",
     "operators": "Opérateurs",
     "refuel": "Ravitaillement",
-    "maintenance": "Maintenance",
+    "maintenance": "Entretien",
     "alerts": "Alertes",
     "trackers": "Traceurs",
     "users": "Utilisateurs",
@@ -2375,7 +2375,9 @@
     "homework": "Devoirs",
     "competencies": "Compétences",
     "homeworkFollowUp": "Devoirs non faits",
-    "diagnostics": "Diagnostics"
+    "diagnostics": "Diagnostics",
+    "fuel": "Gasoil",
+    "fleetReminders": "Rappels bus"
   },
   "backup": {
     "success": {
@@ -6228,7 +6230,10 @@
     "card": {
       "currentMileage": "Kilométrage actuel",
       "driver": "Conducteur",
-      "licensePlate": "Plaque d'immatriculation"
+      "licensePlate": "Plaque d'immatriculation",
+      "noDriver": "Aucun conducteur",
+      "seats": "{{count}} places",
+      "openHistory": "Entretien et gasoil"
     },
     "dialogs": {
       "createButton": "Créer",
@@ -6272,7 +6277,14 @@
       "year": "Année",
       "yearPlaceholder": "Entrez l'année",
       "endDate": "Date de fin",
-      "drivingSince": "{{driver}} conduit ce véhicule depuis le {{date}}."
+      "drivingSince": "{{driver}} conduit ce véhicule depuis le {{date}}.",
+      "upkeep": "Entretien et papiers",
+      "oilChangeIntervalKm": "Vidange tous les (km)",
+      "oilChangeIntervalMonths": "Vidange tous les (mois)",
+      "technicalInspectionExpiresOn": "Visite technique valable jusqu'au",
+      "insuranceExpiresOn": "Assurance valable jusqu'au",
+      "taxExpiresOn": "Vignette valable jusqu'au",
+      "image": "Photo du bus"
     },
     "status": {
       "active": "Actif",
@@ -6884,6 +6896,18 @@
     "homeworkFollowUp": {
       "title": "Aucun devoir manqué",
       "description": "Les devoirs marqués « Non fait » ou « Incomplet » dans le suivi apparaîtront ici."
+    },
+    "maintenance": {
+      "title": "Aucun passage au garage",
+      "description": "Enregistrez une vidange, une réparation ou une visite technique pour suivre chaque bus."
+    },
+    "fuel": {
+      "title": "Aucun plein enregistré",
+      "description": "Enregistrez chaque plein avec ses litres et son prix pour suivre la consommation."
+    },
+    "fleetReminders": {
+      "title": "Aucun bus à suivre",
+      "description": "Ajoutez un véhicule pour voir ici ses vidanges et ses papiers."
     }
   },
   "academicSources": {
@@ -9625,6 +9649,189 @@
       "seconds": "{{value}} s",
       "gb": "{{value}} Go",
       "mbOf": "{{used}} Mo sur {{quota}} Mo"
+    }
+  },
+  "fleet": {
+    "operations": {
+      "oilChange": "Vidange",
+      "oilFilter": "Filtre à huile",
+      "fuelFilter": "Filtre à gasoil",
+      "airFilter": "Filtre à air",
+      "cabinFilter": "Filtre habitacle",
+      "belt": "Courroie",
+      "tires": "Pneus",
+      "brakes": "Freins",
+      "battery": "Batterie",
+      "technicalInspection": "Visite technique",
+      "repair": "Réparation"
+    },
+    "errors": {
+      "invalidMileage": "Saisissez un kilométrage valide",
+      "invalidCost": "Saisissez un montant valide",
+      "invalidLiters": "Saisissez les litres, plus de 0",
+      "invalidInterval": "Saisissez un intervalle dans les limites permises",
+      "operationRequired": "Cochez au moins une opération",
+      "futureDate": "La date ne peut pas être dans le futur",
+      "expenseNotAllowed": "Vous n'êtes pas autorisé à ajouter les frais de transport aux dépenses",
+      "expenseLocked": "La dépense liée est déjà payée et ne peut plus changer",
+      "priceRequiredForExpense": "Saisissez le montant payé pour l'ajouter aux dépenses",
+      "receiptMissing": "Choisissez une photo ou un PDF du reçu",
+      "receiptTooLarge": "Le reçu est trop lourd (15 Mo au plus)",
+      "receiptUnsupported": "Utilisez une photo (JPEG, PNG, WebP, HEIC) ou un PDF",
+      "receiptNotFound": "Ce reçu est introuvable",
+      "customOperationTooLong": "Le nom de l’opération ne dépasse pas 60 caractères",
+      "tooManyCustomOperations": "Un passage nomme au plus 10 de vos opérations"
+    },
+    "success": {
+      "receiptAttached": "Reçu joint",
+      "receiptRemoved": "Reçu retiré"
+    },
+    "expense": {
+      "maintenanceTitle": "Bus {{vehicle}} : {{operations}}",
+      "fuelTitle": "Gasoil {{vehicle}} : {{liters}} L",
+      "mileageNote": "Kilométrage : {{mileage}} km",
+      "voucherNote": "Bon n° {{voucher}}"
+    },
+    "validation": {
+      "vehicleRequired": "Choisissez un bus"
+    },
+    "receipt": {
+      "label": "Facture ou reçu",
+      "attached": "Reçu joint",
+      "view": "Voir le reçu",
+      "remove": "Retirer le reçu",
+      "willBeRemoved": "Le reçu sera retiré à l'enregistrement",
+      "takePhoto": "Prendre une photo",
+      "chooseFile": "Choisir un fichier",
+      "uploadFailed": "L'enregistrement est fait, mais le reçu n'a pas pu être envoyé.",
+      "openFailed": "Le reçu n'a pas pu être ouvert"
+    },
+    "form": {
+      "visit": "Passage au garage",
+      "fillUp": "Plein",
+      "vehicle": "Bus",
+      "vehiclePlaceholder": "Choisir un bus",
+      "searchVehicle": "Rechercher un bus...",
+      "noVehicle": "Aucun bus trouvé.",
+      "driver": "Chauffeur",
+      "driverPlaceholder": "Choisir un chauffeur",
+      "searchDriver": "Rechercher un chauffeur...",
+      "noDriver": "Aucun chauffeur trouvé.",
+      "date": "Date",
+      "mileage": "Kilométrage (km)",
+      "mileagePlaceholder": "ex. 152000",
+      "lastMileage": "Dernier relevé : {{mileage}} km",
+      "operations": "Opérations",
+      "cost": "Montant payé",
+      "garage": "Garage",
+      "garagePlaceholder": "Garage ou mécanicien",
+      "notes": "Remarques",
+      "liters": "Litres",
+      "totalCost": "Montant payé",
+      "perLiter": "{{price}} le litre",
+      "voucherNumber": "N° de bon",
+      "station": "Station",
+      "stationPlaceholder": "Station-service",
+      "expensePaid": "Sa dépense est déjà payée : le montant et la date ne peuvent plus changer.",
+      "packs": "Raccourcis",
+      "newOperation": "Votre opération",
+      "newOperationPlaceholder": "Autre opération, ex. changement de retila",
+      "newOperationHint": "Ajoutée une fois, elle est proposée pour tous les bus.",
+      "addOperation": "Ajouter",
+      "expenseAuto": "Le montant payé est ajouté aux dépenses (en attente) à l’enregistrement.",
+      "expenseLinked": "Dans les dépenses : {{status}}"
+    },
+    "dialogs": {
+      "newVisit": "Nouveau passage au garage",
+      "editVisit": "Modifier le passage au garage",
+      "viewVisit": "Passage au garage",
+      "newFillUp": "Nouveau plein",
+      "editFillUp": "Modifier le plein",
+      "viewFillUp": "Plein",
+      "deleteWithExpense": "Sa dépense en attente sera aussi supprimée. Cette action est irréversible."
+    },
+    "actions": {
+      "addVisit": "Ajouter un passage",
+      "addFillUp": "Ajouter un plein",
+      "openVehicle": "Ouvrir le bus",
+      "followUp": "Suivi entretien",
+      "recordOilChange": "Enregistrer la vidange",
+      "updatePapers": "Mettre à jour les papiers"
+    },
+    "table": {
+      "date": "Date",
+      "vehicle": "Bus",
+      "driver": "Chauffeur",
+      "operations": "Opérations",
+      "mileage": "Kilométrage (km)",
+      "cost": "Montant",
+      "garage": "Garage",
+      "liters": "Litres",
+      "consumption": "L/100 km",
+      "voucher": "Bon",
+      "inExpenses": "Dans les dépenses",
+      "highConsumption": "Consommation élevée",
+      "consumptionHint": "Le L/100 km se calcule entre deux relevés successifs. ⚠ signale un plein {{percent}} % au-dessus de la consommation habituelle du bus."
+    },
+    "filters": {
+      "vehicle": "Tous les bus",
+      "month": "Tous les mois",
+      "operation": "Toutes les opérations"
+    },
+    "subtitle": {
+      "visits": "Passages : {{count}}",
+      "fillUps": "Pleins : {{count}}"
+    },
+    "kpis": {
+      "maintenance": "Entretien cette année",
+      "fuel": "Gasoil cette année",
+      "costPerKm": "Coût par km",
+      "reminders": "Rappels à traiter",
+      "averageConsumption": "Consommation moyenne"
+    },
+    "chart": {
+      "title": "Coûts par mois",
+      "maintenance": "Entretien",
+      "fuel": "Gasoil",
+      "total": "Total",
+      "empty": "Aucun coût enregistré cette année."
+    },
+    "reminders": {
+      "subtitle": "Vidanges et papiers de chaque bus, les plus urgents d'abord.",
+      "kinds": {
+        "oilChange": "Vidange",
+        "technicalInspection": "Visite technique",
+        "insurance": "Assurance",
+        "tax": "Vignette"
+      },
+      "statuses": {
+        "overdue": "En retard",
+        "dueSoon": "Bientôt",
+        "ok": "À jour",
+        "unknown": "Non renseigné"
+      },
+      "dueAt": "prévue à {{km}} km",
+      "dueOn": "échéance le {{date}}",
+      "kmLeft": "encore {{km}} km",
+      "kmLate": "{{km}} km de dépassement",
+      "daysLeft": "dans {{count}} jours",
+      "daysLate": "{{count}} jours de retard",
+      "lastDone": "dernière le {{date}}",
+      "noOilChange": "Aucune vidange enregistrée",
+      "noDate": "Aucune date d'échéance sur le bus"
+    },
+    "banner": {
+      "title": "Bus à surveiller :",
+      "overdue": "{{count}} en retard",
+      "dueSoon": "{{count}} bientôt"
+    },
+    "vehicle": {
+      "notFound": "Ce bus est introuvable",
+      "subtitle": "Entretien, gasoil et échéances"
+    },
+    "packs": {
+      "oilChange": "Vidange",
+      "fullService": "Vidange complète"
     }
   }
 }

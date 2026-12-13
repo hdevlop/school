@@ -1,4 +1,4 @@
-import { api } from './http';
+import { api, formApi } from './http';
 
 export const getVehiclesApi = async () => {
   const res = await api.get('/vehicles');
@@ -25,13 +25,14 @@ export const getAssignedVehiclesApi = async () => {
   return res.data;
 };
 
+// A new photo goes as a file, so these send multipart when one is attached.
 export const createVehicleApi = async (data: any) => {
-  const res = await api.post('/vehicles', data);
+  const res = await formApi.post('/vehicles', data);
   return res.data;
 };
 
 export const updateVehicleApi = async (data) => {
-  const res = await api.put(`/vehicles/${data.id}`, data);
+  const res = await formApi.put(`/vehicles/${data.id}`, data);
   return res.data;
 };
 

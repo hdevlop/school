@@ -142,6 +142,9 @@ export const createNavigationItems = (t: (key: string) => string, viewer: PageVi
       icon: FEATURE_ICONS.transport,
       children: [
         { id: '/vehicles', label: t('navigation.vehicles'), icon: FEATURE_ICONS.vehicles, href: '/vehicles', access: 'vehicles' },
+        { id: '/maintenance', label: t('navigation.maintenance'), icon: FEATURE_ICONS.maintenance, href: '/maintenance', access: 'maintenance' },
+        { id: '/fuel', label: t('navigation.fuel'), icon: FEATURE_ICONS.fuel, href: '/fuel', access: 'fuel' },
+        { id: '/transport-reminders', label: t('navigation.fleetReminders'), icon: FEATURE_ICONS.fleetReminders, href: '/transport-reminders', access: 'fleetReminders' },
       ],
     },
     {

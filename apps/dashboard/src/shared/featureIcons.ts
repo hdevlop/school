@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   AlertTriangle,
   Award,
   Banknote,
@@ -18,6 +19,7 @@ import {
   CreditCard,
   FileText,
   FileBarChart,
+  Fuel,
   GraduationCap,
   HandCoins,
   House,
@@ -40,6 +42,7 @@ import {
   UserCog,
   UserRound,
   UsersRound,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -109,6 +112,9 @@ export const FEATURE_ICONS = {
   transport: Bus,
   vehicles: Bus,
   drivers: Car,
+  maintenance: Wrench,
+  fuel: Fuel,
+  fleetReminders: AlarmClock,
 
   accessControl: ShieldCheck,
   diagnostics: Stethoscope,

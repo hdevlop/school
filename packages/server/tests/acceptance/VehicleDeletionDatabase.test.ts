@@ -45,7 +45,7 @@ describe('vehicle reference retention on marked PostgreSQL', () => {
             assignmentDate: '2025-09-01', status: kind === 'activeRoute' ? 'active' : 'completed',
             ...(kind === 'pastRoute' ? { unassignmentDate: '2025-10-01' } : {}) });
         } else if (kind === 'maintenance') {
-          await tx.insert(maintenance).values({ id: 'history-vehicle-ref-maintenance', vehicleId, type: 'repair', title: 'Entretien navette' });
+          await tx.insert(maintenance).values({ id: 'history-vehicle-ref-maintenance', vehicleId, serviceDate: '2025-10-01', operations: ['repair'], cost: '450' });
         } else {
           const staffId = 'history-vehicle-ref-staff', driverId = 'history-vehicle-ref-driver';
           await tx.insert(staff).values({ id: staffId, employeeCode: staffId, name: 'Youssef Benali', role: 'driver', hireDate: '2024-09-01' });
@@ -57,7 +57,7 @@ describe('vehicle reference retention on marked PostgreSQL', () => {
               await tx.insert(vehicleAssignments).values({ id: 'history-vehicle-ref-assignment', vehicleId, driverId,
                 assignmentDate: '2025-09-01', unassignmentDate: '2025-10-01', status: 'completed' });
             } else {
-              await tx.insert(refuels).values({ id: 'history-vehicle-ref-refuel', vehicleId, drivers: driverId,
+              await tx.insert(refuels).values({ id: 'history-vehicle-ref-refuel', vehicleId, driverId,
                 datetime: '2025-10-01 12:00:00', liters: '10' });
             }
           }

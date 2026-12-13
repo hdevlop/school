@@ -6,9 +6,11 @@ import { PhotoAccessRepository } from '../modules/students/PhotoAccessRepository
  * Namespaces the generic file route never serves. Massar originals and
  * previews are internal inputs. Homework photos can show pupils' faces and
  * names, so they are read only through their homework, which checks who is
- * asking (GET /homework/:id/attachments/:attachmentId).
+ * asking (GET /homework/:id/attachments/:attachmentId). Bus invoices and
+ * fuel tickets are read through their visit or fill-up
+ * (GET /maintenance/:id/receipt, GET /refuels/:id/receipt).
  */
-export const PRIVATE_STORAGE_NAMESPACES: readonly string[] = ['massar', 'homework'];
+export const PRIVATE_STORAGE_NAMESPACES: readonly string[] = ['massar', 'homework', 'transport'];
 
 /**
  * Namespaces of personal photos, `<owner id>_avatar.<ext>`, served only to

@@ -6,7 +6,8 @@ import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
 import { NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
-import { CalendarX, Eye, Pencil, Plus, Trash2, UserRound } from 'lucide-react';
+import { CalendarX, Eye, Pencil, Plus, Trash2, UserRound, Wrench } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import React from 'react';
 import VehicleForm from './VehicleForm';
 import AssignDriverForm from '@/features/Drivers/components/AssignDriverForm';
@@ -27,7 +28,8 @@ import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
 function VehiclesTable() {
 
   const { t } = useTranslation();
-  const { isSchoolWide } = useViewerRole();
+  const router = useRouter();
+  const { isSchoolWide, can } = useViewerRole();
   const { academicYear } = useAcademicYearScope();
   const columns = useVehiclesTableColumns();
   const rawFilters = useVehiclesTableFilters();
@@ -119,6 +121,14 @@ function VehiclesTable() {
     });
   };
 
+  // A card or row opens the bus's maintenance and fuel history; someone who
+  // may read neither sees the bus's details instead.
+  const opensHistory = can('read:maintenance') || can('read:refuel');
+  const handleRowClick = (vehicle) => {
+    if (opensHistory) router.push(`/vehicles/${vehicle.id}`);
+    else handleView(vehicle);
+  };
+
   const handleCellClick = (vehicle, columnId) => {
     if (columnId === 'driver_name') handleAssignDriver(vehicle);
   };
@@ -145,6 +155,8 @@ function VehiclesTable() {
   // reaches the driver in card view, where there is no driver cell to click.
   const rowMenu = (vehicle) => [
     { label: t('common.view'), icon: Eye, onSelect: () => handleView(vehicle) },
+    // The bus's garage visits, fill-ups and due dates.
+    ...(opensHistory ? [{ label: t('fleet.actions.followUp'), icon: Wrench, onSelect: () => router.push(`/vehicles/${vehicle.id}`) }] : []),
     { label: t('common.edit'), permission: 'update:vehicles', icon: Pencil, onSelect: () => handleEdit(vehicle) },
     { label: t('drivers.form.assignDriver'), permission: 'update:vehicles', disabled: !isSchoolWide, icon: UserRound, onSelect: () => handleAssignDriver(vehicle) },
     ...(vehicle.activeAssignment ? [{ label: t('vehicles.actions.endDriverAssignment'), permission: 'update:vehicles', disabled: !isSchoolWide, icon: CalendarX, onSelect: () => handleEndAssignment(vehicle) }] : []),
@@ -171,6 +183,7 @@ function VehiclesTable() {
         data={vehicles}
         columns={columns}
         onCellClick={handleCellClick}
+        onRowClick={handleRowClick}
         filters={rawFilters}
         onCreate={handleAddClick}
         onView={handleView}

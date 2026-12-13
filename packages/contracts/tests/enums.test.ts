@@ -116,8 +116,11 @@ const PERSISTED_ENUMS: Partial<Record<EnumKey, readonly string[]>> = {
   gender: ['M', 'F'],
   gradeStatus: ['pending', 'graded', 'missed'],
   language: ['en', 'fr', 'ar', 'es'],
-  maintenanceStatus: ['scheduled', 'inProgress', 'completed', 'cancelled', 'overdue'],
-  maintenanceType: ['scheduled', 'repair', 'inspection', 'oilChange', 'filterChange', 'other'],
+  // Stored as a JSON list in maintenance.operations: a removed value orphans the visits naming it.
+  maintenanceOperation: [
+    'oilChange', 'oilFilter', 'fuelFilter', 'airFilter', 'cabinFilter', 'belt',
+    'tires', 'brakes', 'battery', 'technicalInspection', 'repair',
+  ],
   maritalStatus: ['single', 'married', 'divorced', 'widowed', 'separated'],
   participantType: ['student', 'teacher', 'parent', 'staff'],
   paymentMethod: [
@@ -157,10 +160,11 @@ describe('shared enum contract', () => {
 
   it('covers every enum that backs a database column', () => {
     // A new `pgEnum(...)` without an entry above would ship unpinned, so the
-    // count is asserted rather than left to whoever adds the next one: fifty-one
+    // count is asserted rather than left to whoever adds the next one: the
     // pgEnums plus the yearly enrollment status CHECK constraint, plus the
-    // class-goal prize ideas stored as text.
-    expect(Object.keys(PERSISTED_ENUMS)).toHaveLength(62);
+    // class-goal prize ideas stored as text and the maintenance operations
+    // stored as JSON.
+    expect(Object.keys(PERSISTED_ENUMS)).toHaveLength(61);
   });
 
   it('gives every enum at least one member', () => {

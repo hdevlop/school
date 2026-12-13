@@ -51,7 +51,7 @@ it('generates two independent year datasets with matching relationships and hist
       ...data.assessments.map((item: any) => item.date), ...data.exams.map((item: any) => item.date),
       ...data.events.map((item: any) => item.startDate),
       ...data.refuels.map((item: any) => item.datetime.slice(0, 10)),
-      ...data.maintenance.map((item: any) => item.scheduledDate),
+      ...data.maintenance.map((item: any) => item.serviceDate),
       ...data.disciplineIncidents.map((item: any) => item.incidentAt.slice(0, 10)),
       ...data.behaviorRewards.map((item: any) => item.behaviorAt.slice(0, 10)),
     ];

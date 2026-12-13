@@ -100,8 +100,7 @@ export const vehicleDocumentTypeEnum = createZodEnum('vehicleDocumentType');
 export const busStatusEnum = createZodEnum('busStatus');
 export const refuelStatusEnum = createZodEnum('refuelStatus');
 export const fuelTypeEnum = createZodEnum('fuelType');
-export const maintenanceTypeEnum = createZodEnum('maintenanceType');
-export const maintenanceStatusEnum = createZodEnum('maintenanceStatus');
+export const maintenanceOperationEnum = createZodEnum('maintenanceOperation');
 
 export const maritalStatusEnum = createZodEnum('maritalStatus');
 export const llmProviderEnum = createZodEnum('llmProvider');

@@ -1,6 +1,6 @@
 import { DB } from '../../../database/db';
 import { vehicles, studentRoutes, vehicleAssignments, busAssistantAssignments, refuels, maintenance } from '../../../database/schema';
-import { count, eq, desc, sql } from 'drizzle-orm';
+import { and, count, eq, desc, sql } from 'drizzle-orm';
 import { Repository } from '../../../najm';
 import { getVehicleBaseFields, getVehicleComputedFields } from './VehicleUtils';
 import { getBusinessDateOnly } from '../../../shared/businessDate';
@@ -40,11 +40,13 @@ export class VehicleRepository {
           id: string;
           name: string;
           image: string | null;
+          gender: string | null;
         } | null>`(
           SELECT json_build_object(
             'id', assigned_driver.id,
             'name', assigned_staff.name,
-            'image', assigned_user.image
+            'image', assigned_user.image,
+            'gender', assigned_staff.gender
           )
           FROM vehicle_assignments AS assignment
           INNER JOIN drivers AS assigned_driver ON assignment.driver_id = assigned_driver.id
@@ -122,6 +124,17 @@ export class VehicleRepository {
       .where(eq(vehicles.id, id))
       .returning();
     return updatedVehicle;
+  }
+
+  /**
+   * A garage visit or a fill-up read the odometer: the bus's reading only
+   * goes up, so a visit entered late never winds it back.
+   */
+  async raiseMileage(id: string, mileage: number) {
+    await this.db.update(vehicles)
+      .set({ currentMileage: String(mileage) })
+      .where(and(eq(vehicles.id, id),
+        sql`(${vehicles.currentMileage} is null or ${vehicles.currentMileage} < ${String(mileage)}::numeric)`));
   }
 
   // ========================================

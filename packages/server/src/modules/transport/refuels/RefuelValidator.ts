@@ -1,7 +1,10 @@
 import { Err, I18n, Service } from '../../../najm';
 import { RefuelRepository } from './RefuelRepository';
+import { VehicleRepository } from '../vehicles/VehicleRepository';
+import { DriverRepository } from '../drivers/DriverRepository';
 import { Year } from '../../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../../academicYears/AcademicYearValidator';
+import { getBusinessDateOnly } from '../../../shared/businessDate';
 
 
 
@@ -9,8 +12,39 @@ import type { ResolvedAcademicYear } from '../../academicYears/AcademicYearValid
 export class RefuelValidator {
   @Year() private readonly year!: ResolvedAcademicYear;
   @I18n('refuels.errors') private t!: (key: string) => string;
+  @I18n('vehicles.errors') private vt!: (key: string) => string;
+  @I18n('drivers.errors') private dt!: (key: string) => string;
+  @I18n('fleet.errors') private ft!: (key: string) => string;
 
-  constructor(private refuelRepository: RefuelRepository) { }
+  constructor(
+    private refuelRepository: RefuelRepository,
+    private vehicleRepository: VehicleRepository,
+    private driverRepository: DriverRepository,
+  ) { }
+
+  async checkVehicleExists(vehicleId: string) {
+    const vehicle = await this.vehicleRepository.getById(vehicleId);
+    if (!vehicle) Err(404, this.vt('notFound'));
+    return vehicle!;
+  }
+
+  async checkDriverExists(driverId: string) {
+    const driver = await this.driverRepository.getById(driverId);
+    if (!driver) Err(404, this.dt('notFound'));
+    return driver;
+  }
+
+  /** The stored row, receipt and expense included, in the selected year. */
+  async checkRowExists(id: string) {
+    const row = await this.refuelRepository.getRowById(id);
+    if (!row) Err(404, this.t('notFound'));
+    return row!;
+  }
+
+  /** An expense needs an amount. */
+  ensurePriced(totalCost: unknown) {
+    if (!(Number(totalCost) > 0)) Err(400, this.ft('priceRequiredForExpense'));
+  }
 
   async validate(data, excludeId: string | null = null) {
     if (excludeId) {
@@ -24,6 +58,7 @@ export class RefuelValidator {
     if (data.datetime) {
       this.validateDate(data.datetime);
       const day = await this.refuelRepository.schoolDayOf(data.datetime);
+      if (day > getBusinessDateOnly()) Err(400, this.ft('futureDate'));
       if (day < this.year.reportingStartsOn || day > this.year.reportingEndsOn) {
         Err(409, this.t('outsideYear'));
       }

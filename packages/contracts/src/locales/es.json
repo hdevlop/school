@@ -1706,7 +1706,9 @@
     "homework": "Deberes",
     "competencies": "Competencias",
     "homeworkFollowUp": "Tareas no hechas",
-    "diagnostics": "Diagnósticos"
+    "diagnostics": "Diagnósticos",
+    "fuel": "Combustible",
+    "fleetReminders": "Avisos bus"
   },
   "backup": {
     "success": {
@@ -6127,7 +6129,10 @@
     "card": {
       "currentMileage": "Kilometraje actual",
       "driver": "Conductor",
-      "licensePlate": "Matrícula"
+      "licensePlate": "Matrícula",
+      "noDriver": "Sin conductor",
+      "seats": "{{count}} plazas",
+      "openHistory": "Mantenimiento y combustible"
     },
     "dialogs": {
       "createButton": "Crear",
@@ -6171,7 +6176,14 @@
       "year": "Año",
       "yearPlaceholder": "Ingrese el año",
       "endDate": "Fecha de fin",
-      "drivingSince": "{{driver}} conduce este vehículo desde el {{date}}."
+      "drivingSince": "{{driver}} conduce este vehículo desde el {{date}}.",
+      "upkeep": "Mantenimiento y papeles",
+      "oilChangeIntervalKm": "Cambio de aceite cada (km)",
+      "oilChangeIntervalMonths": "Cambio de aceite cada (meses)",
+      "technicalInspectionExpiresOn": "Inspección técnica válida hasta",
+      "insuranceExpiresOn": "Seguro válido hasta",
+      "taxExpiresOn": "Impuesto de circulación válido hasta",
+      "image": "Foto del autobús"
     },
     "status": {
       "active": "Activo",
@@ -6783,6 +6795,18 @@
     "homeworkFollowUp": {
       "title": "Ninguna tarea no hecha",
       "description": "Las tareas marcadas «No hecha» o «Incompleta» en el seguimiento aparecerán aquí."
+    },
+    "maintenance": {
+      "title": "Aún no hay visitas al taller",
+      "description": "Registra un cambio de aceite, una reparación o una inspección técnica para seguir cada autobús."
+    },
+    "fuel": {
+      "title": "Aún no hay repostajes",
+      "description": "Registra cada repostaje con sus litros y su precio para seguir el consumo."
+    },
+    "fleetReminders": {
+      "title": "No hay autobuses que seguir",
+      "description": "Añade un vehículo para ver aquí sus cambios de aceite y sus papeles."
     }
   },
   "academicSources": {
@@ -9524,6 +9548,189 @@
       "seconds": "{{value}} s",
       "gb": "{{value}} GB",
       "mbOf": "{{used}} MB de {{quota}} MB"
+    }
+  },
+  "fleet": {
+    "operations": {
+      "oilChange": "Cambio de aceite",
+      "oilFilter": "Filtro de aceite",
+      "fuelFilter": "Filtro de gasóleo",
+      "airFilter": "Filtro de aire",
+      "cabinFilter": "Filtro de habitáculo",
+      "belt": "Correa",
+      "tires": "Neumáticos",
+      "brakes": "Frenos",
+      "battery": "Batería",
+      "technicalInspection": "Inspección técnica",
+      "repair": "Reparación"
+    },
+    "errors": {
+      "invalidMileage": "Introduce un kilometraje válido",
+      "invalidCost": "Introduce un importe válido",
+      "invalidLiters": "Introduce los litros, más de 0",
+      "invalidInterval": "Introduce un intervalo dentro de los límites permitidos",
+      "operationRequired": "Marca al menos una operación",
+      "futureDate": "La fecha no puede estar en el futuro",
+      "expenseNotAllowed": "No tienes permiso para añadir costes de transporte a los gastos",
+      "expenseLocked": "El gasto vinculado ya está pagado y no puede cambiar",
+      "priceRequiredForExpense": "Introduce el importe pagado para añadirlo a los gastos",
+      "receiptMissing": "Elige una foto o un PDF del recibo",
+      "receiptTooLarge": "El recibo es demasiado grande (15 MB como máximo)",
+      "receiptUnsupported": "Usa una foto (JPEG, PNG, WebP, HEIC) o un PDF",
+      "receiptNotFound": "No se encontró este recibo",
+      "customOperationTooLong": "El nombre de la operación tiene 60 caracteres como máximo",
+      "tooManyCustomOperations": "Una visita nombra 10 de tus operaciones como máximo"
+    },
+    "success": {
+      "receiptAttached": "Recibo adjuntado",
+      "receiptRemoved": "Recibo quitado"
+    },
+    "expense": {
+      "maintenanceTitle": "Autobús {{vehicle}}: {{operations}}",
+      "fuelTitle": "Combustible {{vehicle}}: {{liters}} L",
+      "mileageNote": "Kilometraje: {{mileage}} km",
+      "voucherNote": "Vale n.º {{voucher}}"
+    },
+    "validation": {
+      "vehicleRequired": "Elige un autobús"
+    },
+    "receipt": {
+      "label": "Factura o recibo",
+      "attached": "Recibo adjuntado",
+      "view": "Ver recibo",
+      "remove": "Quitar recibo",
+      "willBeRemoved": "El recibo se quitará al guardar",
+      "takePhoto": "Hacer una foto",
+      "chooseFile": "Elegir un archivo",
+      "uploadFailed": "El registro se guardó, pero no se pudo subir el recibo.",
+      "openFailed": "No se pudo abrir el recibo"
+    },
+    "form": {
+      "visit": "Visita al taller",
+      "fillUp": "Repostaje",
+      "vehicle": "Autobús",
+      "vehiclePlaceholder": "Elige un autobús",
+      "searchVehicle": "Buscar un autobús...",
+      "noVehicle": "No se encontró ningún autobús.",
+      "driver": "Conductor",
+      "driverPlaceholder": "Elige un conductor",
+      "searchDriver": "Buscar un conductor...",
+      "noDriver": "No se encontró ningún conductor.",
+      "date": "Fecha",
+      "mileage": "Kilometraje (km)",
+      "mileagePlaceholder": "p. ej. 152000",
+      "lastMileage": "Última lectura: {{mileage}} km",
+      "operations": "Operaciones",
+      "cost": "Importe pagado",
+      "garage": "Taller",
+      "garagePlaceholder": "Taller o mecánico",
+      "notes": "Notas",
+      "liters": "Litros",
+      "totalCost": "Importe pagado",
+      "perLiter": "{{price}} por litro",
+      "voucherNumber": "N.º de vale",
+      "station": "Gasolinera",
+      "stationPlaceholder": "Estación de servicio",
+      "expensePaid": "Su gasto ya está pagado: el importe y la fecha ya no pueden cambiar.",
+      "packs": "Atajos",
+      "newOperation": "Tu operación",
+      "newOperationPlaceholder": "Otra operación, p. ej. cambio de embrague",
+      "newOperationHint": "Añadida una vez, se ofrece para todos los autobuses.",
+      "addOperation": "Añadir",
+      "expenseAuto": "El importe pagado se añade a los gastos como pendiente al guardar.",
+      "expenseLinked": "En los gastos: {{status}}"
+    },
+    "dialogs": {
+      "newVisit": "Nueva visita al taller",
+      "editVisit": "Editar visita al taller",
+      "viewVisit": "Visita al taller",
+      "newFillUp": "Nuevo repostaje",
+      "editFillUp": "Editar repostaje",
+      "viewFillUp": "Repostaje",
+      "deleteWithExpense": "También se eliminará su gasto pendiente. No se puede deshacer."
+    },
+    "actions": {
+      "addVisit": "Añadir una visita",
+      "addFillUp": "Añadir un repostaje",
+      "openVehicle": "Abrir el autobús",
+      "followUp": "Seguimiento de mantenimiento",
+      "recordOilChange": "Registrar el cambio de aceite",
+      "updatePapers": "Actualizar los papeles"
+    },
+    "table": {
+      "date": "Fecha",
+      "vehicle": "Autobús",
+      "driver": "Conductor",
+      "operations": "Operaciones",
+      "mileage": "Kilometraje (km)",
+      "cost": "Importe",
+      "garage": "Taller",
+      "liters": "Litros",
+      "consumption": "L/100 km",
+      "voucher": "Vale",
+      "inExpenses": "En los gastos",
+      "highConsumption": "Consumo alto",
+      "consumptionHint": "Los L/100 km se calculan entre dos lecturas seguidas. ⚠ marca un repostaje un {{percent}} % por encima del consumo habitual del autobús."
+    },
+    "filters": {
+      "vehicle": "Todos los autobuses",
+      "month": "Todos los meses",
+      "operation": "Todas las operaciones"
+    },
+    "subtitle": {
+      "visits": "Visitas: {{count}}",
+      "fillUps": "Repostajes: {{count}}"
+    },
+    "kpis": {
+      "maintenance": "Mantenimiento este año",
+      "fuel": "Combustible este año",
+      "costPerKm": "Coste por km",
+      "reminders": "Avisos por atender",
+      "averageConsumption": "Consumo medio"
+    },
+    "chart": {
+      "title": "Costes por mes",
+      "maintenance": "Mantenimiento",
+      "fuel": "Combustible",
+      "total": "Total",
+      "empty": "No hay costes registrados este año."
+    },
+    "reminders": {
+      "subtitle": "Cambios de aceite y papeles de cada autobús, los más urgentes primero.",
+      "kinds": {
+        "oilChange": "Cambio de aceite",
+        "technicalInspection": "Inspección técnica",
+        "insurance": "Seguro",
+        "tax": "Impuesto de circulación"
+      },
+      "statuses": {
+        "overdue": "Atrasado",
+        "dueSoon": "Pronto",
+        "ok": "Al día",
+        "unknown": "Sin datos"
+      },
+      "dueAt": "a los {{km}} km",
+      "dueOn": "vence el {{date}}",
+      "kmLeft": "quedan {{km}} km",
+      "kmLate": "{{km}} km de más",
+      "daysLeft": "en {{count}} días",
+      "daysLate": "{{count}} días de retraso",
+      "lastDone": "último el {{date}}",
+      "noOilChange": "Aún no hay cambios de aceite registrados",
+      "noDate": "No hay fecha de vencimiento en el autobús"
+    },
+    "banner": {
+      "title": "Autobuses que revisar:",
+      "overdue": "{{count}} atrasados",
+      "dueSoon": "{{count}} pronto"
+    },
+    "vehicle": {
+      "notFound": "No se encontró este autobús",
+      "subtitle": "Mantenimiento, combustible y vencimientos"
+    },
+    "packs": {
+      "oilChange": "Cambio de aceite",
+      "fullService": "Revisión completa"
     }
   }
 }

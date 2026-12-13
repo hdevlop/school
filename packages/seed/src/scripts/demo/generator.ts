@@ -12,6 +12,7 @@ import {
    vehiclesData,
 } from '@sms/contracts/fixtures';
 import { schoolSubjectsForClass } from '@sms/contracts/subjects';
+import type { MaintenanceOperation } from '@sms/contracts';
 import settingsData from '../school/data/settings.json';
 import { schoolSeedData, seedAcademicId, seedAcademicYear } from '../shared/school-seed-data';
 import { getDemoReferenceDate } from '../shared/academic-year';
@@ -841,37 +842,49 @@ export function refuelsPack(vehicles: any[], drivers: any[], count = featureCoun
          const costPerLiter = 13.5 + (i % 4) * 0.35;
          return {
             vehicleId: vehicle?.id,
-            drivers: vehicle?.driverId || drivers[i % drivers.length]?.id || null,
+            driverId: vehicle?.driverId || drivers[i % drivers.length]?.id || null,
             datetime: isoDate(offsetDate(-80 + i * 3)),
-            liters: liters.toFixed(2),
-            costPerLiter: costPerLiter.toFixed(2),
-            totalCost: (liters * costPerLiter).toFixed(2),
-            fuelLevelAfter: String(60 + (i % 5) * 8),
+            liters: Number(liters.toFixed(2)),
+            costPerLiter: Number(costPerLiter.toFixed(2)),
+            totalCost: Number((liters * costPerLiter).toFixed(2)),
             voucherNumber: demoRecordId(`FUEL-${String(i + 1).padStart(4, '0')}`),
-            mileageAtRefuel: String(Number(vehicle?.currentMileage || 10000) + i * 120),
-            attendant: ['Afriquia', 'Shell', 'TotalEnergies'][i % 3],
-            notes: 'Generated refuel history.',
+            mileageAtRefuel: Number(vehicle?.currentMileage || 10000) + i * 120,
+            station: ['Afriquia', 'Shell', 'TotalEnergies'][i % 3],
+            notes: null,
          };
       }).filter((refuel: any) => refuel.vehicleId),
    };
 }
 
+// Garage visits as a school's transport log records them: the oil change
+// with its filters, the visite technique, tyres and the odd repair.
+// The sheet's own words where its list has none ("changement de retila").
+const MAINTENANCE_VISITS: readonly { operations: readonly MaintenanceOperation[]; customOperations?: readonly string[]; cost: number }[] = [
+   { operations: ['oilChange', 'oilFilter'], cost: 700 },
+   { operations: ['technicalInspection'], cost: 700 },
+   { operations: ['oilChange', 'fuelFilter', 'oilFilter', 'cabinFilter'], cost: 1570 },
+   { operations: ['oilChange', 'oilFilter'], customOperations: ['Changement de retila'], cost: 1060 },
+   { operations: ['tires'], cost: 3200 },
+   { operations: ['brakes'], cost: 900 },
+   { operations: ['battery'], cost: 1100 },
+   { operations: ['repair'], cost: 1450 },
+];
+
 export function maintenancePack(vehicles: any[], count = featureCounts.maintenance) {
-   const types = ['scheduled', 'repair', 'inspection', 'oilChange', 'filterChange', 'other'];
    return {
       maintenance: Array.from({ length: Math.max(0, count) }, (_, i) => {
          const vehicle = vehicles[i % vehicles.length];
+         const visit = MAINTENANCE_VISITS[i % MAINTENANCE_VISITS.length];
          return {
             vehicleId: vehicle?.id,
-            type: types[i % types.length],
-            title: ['Oil change', 'Brake inspection', 'Tire rotation', 'Annual inspection'][i % 4],
-            dueHours: String(100 + i * 25),
-            cost: String(500 + i * 125),
-            scheduledDate: dateOnly(offsetDate(5 + i * 2)),
-            priority: ['low', 'normal', 'high', 'critical'][i % 4],
-            partsUsed: i % 2 === 0 ? 'Filters, oil, inspection kit' : null,
-            assignedTo: ['Garage Atlas', 'Internal workshop', 'Transport team'][i % 3],
-            notes: 'Generated maintenance schedule.',
+            driverId: vehicle?.driverId || null,
+            serviceDate: dateOnly(offsetDate(-(8 + (count - i) * 5))),
+            mileage: Number(vehicle?.currentMileage || 10000) - (count - i) * 150,
+            operations: [...visit.operations],
+            customOperations: [...(visit.customOperations ?? [])],
+            cost: visit.cost,
+            garage: ['Garage Atlas', 'Garage Al Amal', 'Centre de visite technique'][visit.operations[0] === 'technicalInspection' ? 2 : i % 2],
+            notes: null,
          };
       }).filter((item: any) => item.vehicleId),
    };

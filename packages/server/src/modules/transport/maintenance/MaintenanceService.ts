@@ -1,21 +1,53 @@
-import { Service } from '../../../najm';
-import { MaintenanceRepository } from './MaintenanceRepository';
+import { vehicleReminders, compareReminders, type MaintenanceOperation } from '@sms/contracts';
+import { I18n, Service, Transaction } from '../../../najm';
+import { MaintenanceRepository, type MaintenanceRow } from './MaintenanceRepository';
 import { MaintenanceValidator } from './MaintenanceValidator';
+import { VehicleRepository } from '../vehicles/VehicleRepository';
+import { FleetExpenseLink, type FleetActor } from '../fleet/FleetExpenseLink';
+import { TransportReceiptService } from '../fleet/TransportReceiptService';
+import { getBusinessDateOnly } from '../../../shared/businessDate';
 import type { CreateMaintenanceDto, UpdateMaintenanceDto } from './MaintenanceDto';
 
+const numberOrNull = (value: unknown) => {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+/**
+ * The garage visits of the school's buses. A visit may create a pending
+ * transport expense, carries its invoice, and raises the bus's odometer; the
+ * reminders read the last oil change of every bus from here.
+ */
 @Service()
 export class MaintenanceService {
+  @I18n('fleet') private ft!: (key: string, params?: Record<string, unknown>) => string;
+
   constructor(
     private maintenanceRepository: MaintenanceRepository,
     private maintenanceValidator: MaintenanceValidator,
+    private vehicleRepository: VehicleRepository,
+    private expenseLink: FleetExpenseLink,
+    private receipts: TransportReceiptService,
   ) { }
 
   async getAll() {
     return await this.maintenanceRepository.getAll();
   }
 
+  async getCount() {
+    return await this.maintenanceRepository.getCount();
+  }
+
   async getById(id: string) {
-    return await this.maintenanceValidator.checkMaintenanceExists(id);
+    const row = await this.maintenanceRepository.getById(id);
+    if (!row) await this.maintenanceValidator.checkMaintenanceExists(id);
+    return row!;
+  }
+
+  /** The school's own operations, offered as choices in the visit form. */
+  async getCustomOperationChoices() {
+    return await this.maintenanceRepository.customOperationChoices();
   }
 
   async getByVehicleId(vehicleId: string) {
@@ -23,232 +55,105 @@ export class MaintenanceService {
     return await this.maintenanceRepository.getByVehicleId(vehicleId);
   }
 
-  async getByStatus(status: string) {
-    this.maintenanceValidator.validateMaintenanceStatus(status);
-    return await this.maintenanceRepository.getByStatus(status);
-  }
-
-  async getByType(type: string) {
-    this.maintenanceValidator.validateMaintenanceType(type);
-    return await this.maintenanceRepository.getByType(type);
-  }
-
-  async getByPriority(priority: string) {
-    this.maintenanceValidator.validateMaintenancePriority(priority);
-    return await this.maintenanceRepository.getByPriority(priority);
-  }
-
-  async getByAssignedTo(assignedTo: string) {
-    this.maintenanceValidator.ensureAssignedTo(assignedTo);
-    return await this.maintenanceRepository.getByAssignedTo(assignedTo);
-  }
-
-  async getScheduledMaintenances() {
-    return await this.maintenanceRepository.getScheduledMaintenances();
-  }
-
-  async getOverdueMaintenances() {
-    return await this.maintenanceRepository.getOverdueMaintenances();
-  }
-
-  async getUpcomingMaintenances(withinHours: number = 50) {
-    return await this.maintenanceRepository.getUpcomingMaintenances(withinHours);
-  }
-
-  async getCount() {
-    return await this.maintenanceRepository.getCount();
-  }
-
-  async getStatusCounts() {
-    return await this.maintenanceRepository.getStatusCounts();
-  }
-
-  async getPriorityCounts() {
-    return await this.maintenanceRepository.getPriorityCounts();
-  }
-
-  async getTypeCounts() {
-    return await this.maintenanceRepository.getTypeCounts();
-  }
-
-  async getMaintenanceCostAnalytics() {
-    return await this.maintenanceRepository.getMaintenanceCostAnalytics();
-  }
-
-  async getMaintenanceAnalytics() {
-    const [statusCounts, priorityCounts, typeCounts, costAnalytics, totalCount] = await Promise.all([
-      this.getStatusCounts(),
-      this.getPriorityCounts(), 
-      this.getTypeCounts(),
-      this.getMaintenanceCostAnalytics(),
-      this.getCount()
-    ]);
-
+  /** What the expense says: "Maintenance N°6 — Oil change, Oil filter". */
+  private expenseInput(vehicleName: string, row: Pick<MaintenanceRow, 'operations' | 'customOperations' | 'cost' | 'serviceDate' | 'garage' | 'mileage'>) {
+    const operations = [
+      ...(row.operations ?? []).map((operation: MaintenanceOperation) => this.ft(`operations.${operation}`)),
+      ...(row.customOperations ?? []),
+    ];
     return {
-      total: totalCount.count,
-      statusDistribution: statusCounts,
-      priorityDistribution: priorityCounts,
-      typeDistribution: typeCounts,
-      costAnalytics
+      title: this.ft('expense.maintenanceTitle', { vehicle: vehicleName, operations: operations.join(', ') }),
+      amount: Number(row.cost),
+      expenseDate: row.serviceDate,
+      vendor: row.garage ?? null,
+      notes: row.mileage != null ? this.ft('expense.mileageNote', { mileage: Number(row.mileage) }) : null,
     };
   }
 
-  async create(data: CreateMaintenanceDto) {
-    const {
-      vehicleId,
-      type,
-      title,
-      dueHours,
-      cost,
-      scheduledDate,
-      priority,
-      partsUsed,
-      assignedTo,
-      notes
-    } = data;
-
-    // Validate vehicle exists
-    await this.maintenanceValidator.checkVehicleExists(vehicleId);
-
-    // Validate maintenance data
-    await this.maintenanceValidator.validateCreateMaintenance(data);
-    this.maintenanceValidator.validateMaintenanceType(type);
-    
-    if (dueHours) {
-      this.maintenanceValidator.validateDueHours(dueHours);
-      await this.maintenanceValidator.validateDueHoursAgainstVehicle(vehicleId, dueHours);
-    }
-
-    if (cost) {
-      this.maintenanceValidator.validateCost(cost);
-    }
-
-    if (priority) {
-      this.maintenanceValidator.validateMaintenancePriority(priority);
-    }
-
-    if (scheduledDate) {
-      this.maintenanceValidator.validateScheduledDate(scheduledDate);
-    }
-
-    // Check for duplicates
-    await this.maintenanceValidator.checkNoDuplicateMaintenance(vehicleId, type, dueHours);
-
-    const maintenanceData = {
-      vehicleId,
-      type,
-      title,
-      status: 'scheduled',
-      ...(dueHours && { dueHours: String(dueHours) }),
-      ...(cost && { cost: String(cost) }),
-      ...(scheduledDate && { scheduledDate }),
-      ...(priority && { priority }),
-      ...(partsUsed && { partsUsed }),
-      ...(assignedTo && { assignedTo }),
-      ...(notes && { notes })
-    };
-
-    const newMaintenance = await this.maintenanceRepository.create(maintenanceData);
-    return await this.getById(newMaintenance.id);
+  private async raiseMileage(vehicleId: string, mileage: number | null) {
+    if (mileage != null) await this.vehicleRepository.raiseMileage(vehicleId, mileage);
   }
 
-  async update(id: string, data: UpdateMaintenanceDto) {
-    const maintenance = await this.maintenanceValidator.checkMaintenanceCanBeModified(id);
-    const updateData: Record<string, unknown> = {};
+  @Transaction()
+  async create(data: CreateMaintenanceDto, actor?: FleetActor) {
+    const vehicle = await this.maintenanceValidator.checkVehicleExists(data.vehicleId);
+    if (data.driverId) await this.maintenanceValidator.checkDriverExists(data.driverId);
+    this.maintenanceValidator.ensureServiceDate(data.serviceDate);
+    const operations = data.operations ?? [];
+    const customOperations = data.customOperations ?? [];
+    this.maintenanceValidator.ensureSomethingDone(operations, customOperations);
 
-    if (data.type !== undefined) {
-      this.maintenanceValidator.validateMaintenanceType(data.type);
-      updateData.type = data.type;
+    const mileage = numberOrNull(data.mileage);
+    const row = {
+      vehicleId: data.vehicleId,
+      driverId: data.driverId || null,
+      serviceDate: data.serviceDate,
+      mileage: mileage == null ? null : String(mileage),
+      operations,
+      customOperations,
+      cost: String(data.cost),
+      garage: data.garage?.trim() || null,
+      notes: data.notes?.trim() || null,
+      expenseId: null as string | null,
+    };
+    // A visit goes to the expenses unless the request says otherwise.
+    const addToExpenses = data.addToExpenses ?? this.expenseLink.addsByDefault(actor, row.cost);
+    if (addToExpenses) row.expenseId = await this.expenseLink.create(this.expenseInput(vehicle.name, row), actor);
+
+    const created = await this.maintenanceRepository.create(row);
+    await this.raiseMileage(data.vehicleId, mileage);
+    return await this.getById(created.id);
+  }
+
+  @Transaction()
+  async update(id: string, data: UpdateMaintenanceDto, actor?: FleetActor) {
+    const existing = await this.maintenanceValidator.checkMaintenanceExists(id);
+    const vehicleId = data.vehicleId ?? existing.vehicleId;
+    const vehicle = await this.maintenanceValidator.checkVehicleExists(vehicleId);
+    if (data.driverId) await this.maintenanceValidator.checkDriverExists(data.driverId);
+    if (data.serviceDate !== undefined) this.maintenanceValidator.ensureServiceDate(data.serviceDate);
+
+    const patch: Partial<MaintenanceRow> = {};
+    if (data.vehicleId !== undefined) patch.vehicleId = data.vehicleId;
+    if (data.driverId !== undefined) patch.driverId = data.driverId || null;
+    if (data.serviceDate !== undefined) patch.serviceDate = data.serviceDate;
+    if (data.mileage !== undefined) patch.mileage = numberOrNull(data.mileage) == null ? null : String(numberOrNull(data.mileage));
+    if (data.operations !== undefined) patch.operations = data.operations;
+    if (data.customOperations !== undefined) patch.customOperations = data.customOperations;
+    if (data.cost !== undefined) patch.cost = String(data.cost);
+    if (data.garage !== undefined) patch.garage = data.garage?.trim() || null;
+    if (data.notes !== undefined) patch.notes = data.notes?.trim() || null;
+
+    const merged = { ...existing, ...patch };
+    this.maintenanceValidator.ensureSomethingDone(merged.operations ?? [], merged.customOperations ?? []);
+
+    const wantsExpense = data.addToExpenses ?? !!existing.expenseId;
+    const input = this.expenseInput(vehicle.name, merged);
+    if (wantsExpense && !existing.expenseId) {
+      patch.expenseId = await this.expenseLink.create(input, actor);
+    } else if (!wantsExpense && existing.expenseId) {
+      await this.expenseLink.release(existing.expenseId, actor, true);
+      patch.expenseId = null;
+    } else if (existing.expenseId && (
+      Number(merged.cost) !== Number(existing.cost)
+      || merged.serviceDate !== existing.serviceDate
+      || (merged.garage ?? null) !== (existing.garage ?? null)
+    )) {
+      await this.expenseLink.sync(existing.expenseId, input, actor);
     }
 
-    if (data.title !== undefined) updateData.title = data.title;
-
-    if (data.status !== undefined) {
-      this.maintenanceValidator.validateMaintenanceStatus(data.status);
-      updateData.status = data.status;
-
-      if (data.status === 'completed') {
-        updateData.completedAt = new Date().toISOString();
-      } else {
-        updateData.completedAt = null;
-      }
-    }
-
-    if (data.dueHours !== undefined) {
-      this.maintenanceValidator.validateDueHours(data.dueHours);
-      await this.maintenanceValidator.validateDueHoursAgainstVehicle(maintenance.vehicleId, data.dueHours);
-      updateData.dueHours = String(data.dueHours);
-    }
-
-    if (data.cost !== undefined) {
-      this.maintenanceValidator.validateCost(data.cost);
-      updateData.cost = String(data.cost);
-    }
-
-    if (data.scheduledDate !== undefined) {
-      if (data.scheduledDate) {
-        this.maintenanceValidator.validateScheduledDate(data.scheduledDate);
-      }
-      updateData.scheduledDate = data.scheduledDate;
-    }
-
-    if (data.priority !== undefined) {
-      if (data.priority) {
-        this.maintenanceValidator.validateMaintenancePriority(data.priority);
-      }
-      updateData.priority = data.priority;
-    }
-
-    if (data.partsUsed !== undefined) updateData.partsUsed = data.partsUsed;
-
-    if (data.assignedTo !== undefined) updateData.assignedTo = data.assignedTo;
-
-    if (data.notes !== undefined) updateData.notes = data.notes;
-
-    if (updateData.type || updateData.dueHours) {
-      const duplicateType = String(updateData.type ?? maintenance.type);
-      const duplicateDueHours = String(updateData.dueHours ?? maintenance.dueHours);
-      await this.maintenanceValidator.checkNoDuplicateMaintenance(
-        maintenance.vehicleId,
-        duplicateType,
-        duplicateDueHours,
-        id
-      );
-    }
-
-    if (Object.keys(updateData).length > 0) {
-      const updated = await this.maintenanceRepository.update(id, updateData);
-      // Completion is recorded today and may move a planned job into another
-      // reporting year. Return the mutation result when it leaves this view.
-      if (data.status === 'completed') return updated;
-    }
-
+    if (Object.keys(patch).length) await this.maintenanceRepository.update(id, patch);
+    await this.raiseMileage(vehicleId, numberOrNull(merged.mileage));
     return await this.getById(id);
   }
 
-  async updateStatus(id: string, status: string) {
-     await this.maintenanceValidator.checkMaintenanceExists(id);
-    this.maintenanceValidator.validateMaintenanceStatus(status);
-
-    const updateData: Record<string, unknown> = { status };
-    
-    if (status === 'completed') {
-      updateData.completedAt = new Date().toISOString();
-    } else {
-      updateData.completedAt = null;
-    }
-
-    return await this.maintenanceRepository.update(id, updateData);
-  }
-
-  async markAsCompleted(id: string) {
-    await this.maintenanceValidator.checkMaintenanceCanBeCompleted(id);
-    return await this.maintenanceRepository.markAsCompleted(id);
-  }
-
-  async delete(id: string) {
-    await this.maintenanceValidator.checkMaintenanceCanBeDeleted(id);
-    return await this.maintenanceRepository.delete(id);
+  @Transaction()
+  async delete(id: string, actor?: FleetActor) {
+    const existing = await this.maintenanceValidator.checkMaintenanceExists(id);
+    if (existing.expenseId) await this.expenseLink.release(existing.expenseId, actor, false);
+    const deleted = await this.maintenanceRepository.delete(id);
+    await this.receipts.releaseIfUnreferenced(existing.receiptFile);
+    return deleted;
   }
 
   async deleteAll() {
@@ -259,125 +164,74 @@ export class MaintenanceService {
     return await this.maintenanceRepository.clearForSeedReset();
   }
 
-  async markOverdueMaintenances() {
-    return await this.maintenanceRepository.markAsOverdue();
+  // ========== RECEIPT ==========
+
+  async attachReceipt(id: string, upload: File | null) {
+    const existing = await this.maintenanceValidator.checkMaintenanceExists(id);
+    const fileName = await this.receipts.store(upload);
+    await this.maintenanceRepository.update(id, { receiptFile: fileName });
+    if (existing.receiptFile && existing.receiptFile !== fileName) await this.receipts.releaseIfUnreferenced(existing.receiptFile);
+    return await this.getById(id);
   }
 
-  async checkMaintenanceAlerts() {
-    const overdue = await this.getOverdueMaintenances();
-    const upcoming = await this.getUpcomingMaintenances();
-
-    return {
-      overdue: overdue.length,
-      upcoming: upcoming.length,
-      overdueList: overdue,
-      upcomingList: upcoming
-    };
+  async removeReceipt(id: string) {
+    const existing = await this.maintenanceValidator.checkMaintenanceExists(id);
+    await this.maintenanceRepository.update(id, { receiptFile: null });
+    await this.receipts.releaseIfUnreferenced(existing.receiptFile);
+    return await this.getById(id);
   }
 
-  async checkOverdueMaintenanceAlert(vehicleId: string, currentHours: string | number) {
-    const maintenanceRecords = await this.maintenanceRepository.getByVehicleIdAcrossYears(vehicleId);
-    const numericHours = parseFloat(currentHours.toString());
-    let mostOverdue = null;
-
-    for (const maintenanceRecord of maintenanceRecords) {
-      if (maintenanceRecord.status !== 'scheduled' || !maintenanceRecord.dueHours) {
-        continue;
-      }
-
-      const dueHours = parseFloat(maintenanceRecord.dueHours.toString());
-      
-      if (numericHours >= dueHours) {
-        const hoursOverdue = numericHours - dueHours;
-        
-        if (!mostOverdue || hoursOverdue > mostOverdue.hoursOverdue) {
-          mostOverdue = {
-            maintenance: maintenanceRecord,
-            hoursOverdue,
-            dueHours
-          };
-        }
-
-        await this.maintenanceRepository.markOverdueByIdForOperationalAlert(maintenanceRecord.id);
-      }
-    }
-
-    if (mostOverdue) {
-      const priority = mostOverdue.hoursOverdue > 100 ? 'critical' :
-                      mostOverdue.hoursOverdue > 50 ? 'high' : 'medium';
-
-      return {
-        type: 'maintenance',
-        title: `Maintenance Overdue: ${mostOverdue.maintenance.title}`,
-        message: `Vehicle maintenance is overdue by ${mostOverdue.hoursOverdue.toFixed(1)} hours. Current: ${numericHours}h, Due: ${mostOverdue.dueHours}h`,
-        priority,
-        vehicleId
-      };
-    }
-
-    return null;
+  async readReceipt(id: string) {
+    const existing = await this.maintenanceValidator.checkMaintenanceExists(id);
+    return await this.receipts.read(existing.receiptFile);
   }
 
-  async checkDueSoonMaintenanceAlert(vehicleId: string, currentHours: string | number) {
-    const maintenanceRecords = await this.maintenanceRepository.getByVehicleIdAcrossYears(vehicleId);
-    const numericHours = parseFloat(currentHours.toString());
-    let mostUrgent = null;
+  // ========== REMINDERS ==========
 
-    for (const maintenanceRecord of maintenanceRecords) {
-      if (maintenanceRecord.status !== 'scheduled' || !maintenanceRecord.dueHours) {
-        continue;
-      }
-
-      const dueHours = parseFloat(maintenanceRecord.dueHours.toString());
-      
-      // Check if maintenance is due soon (within 20 hours)
-      if ((dueHours - numericHours) <= 20 && (dueHours - numericHours) > 0) {
-        const hoursUntilDue = dueHours - numericHours;
-        
-        if (!mostUrgent || hoursUntilDue < mostUrgent.hoursUntilDue) {
-          mostUrgent = {
-            maintenance: maintenanceRecord,
-            hoursUntilDue,
-            dueHours
-          };
-        }
-      }
-    }
-
-    if (mostUrgent) {
-      return {
-        type: 'maintenance',
-        title: `Maintenance Due Soon: ${mostUrgent.maintenance.title}`,
-        message: `Vehicle maintenance due in ${mostUrgent.hoursUntilDue.toFixed(1)} hours. Current: ${numericHours}h, Due: ${mostUrgent.dueHours}h`,
-        priority: 'medium',
-        vehicleId
-      };
-    }
-
-    return null;
-  }
-
-  async checkVehicleMaintenanceAlerts(vehicleId: string, currentHours: string | number) {
-    const overdueAlert = await this.checkOverdueMaintenanceAlert(vehicleId, currentHours);
-    if (overdueAlert) {
-      return overdueAlert;
-    }
-
-    const dueSoonAlert = await this.checkDueSoonMaintenanceAlert(vehicleId, currentHours);
-    return dueSoonAlert;
+  /**
+   * Each bus still in service with its oil change and papers, most urgent
+   * first. Live state: it reads every year's last oil change.
+   */
+  async getReminders() {
+    const today = getBusinessDateOnly();
+    const [vehicles, lastOilChanges] = [await this.vehicleRepository.getAll(), await this.maintenanceRepository.lastOilChanges()];
+    const lastByVehicle = new Map(lastOilChanges.map((row) => [row.vehicleId, row]));
+    return vehicles
+      .filter((vehicle) => vehicle.status !== 'retired')
+      .map((vehicle) => {
+        const last = lastByVehicle.get(vehicle.id);
+        const reminders = vehicleReminders({
+          currentMileage: numberOrNull(vehicle.currentMileage),
+          oilChangeIntervalKm: vehicle.oilChangeIntervalKm ?? null,
+          oilChangeIntervalMonths: vehicle.oilChangeIntervalMonths ?? null,
+          insuranceExpiresOn: vehicle.insuranceExpiresOn ?? null,
+          technicalInspectionExpiresOn: vehicle.technicalInspectionExpiresOn ?? null,
+          taxExpiresOn: vehicle.taxExpiresOn ?? null,
+        }, last ? { serviceDate: last.serviceDate, mileage: numberOrNull(last.mileage) } : null, today);
+        return {
+          vehicle: {
+            id: vehicle.id,
+            name: vehicle.name,
+            licensePlate: vehicle.licensePlate,
+            status: vehicle.status,
+            currentMileage: numberOrNull(vehicle.currentMileage),
+            driverName: vehicle.driver?.name ?? null,
+          },
+          reminders,
+        };
+      })
+      .sort((a, b) => compareReminders([...a.reminders].sort(compareReminders)[0], [...b.reminders].sort(compareReminders)[0]));
   }
 
   async seedDemoMaintenances(maintenanceData: CreateMaintenanceDto[]) {
-    const createdMaintenances = [];
-    for (const maintenanceRecord of maintenanceData) {
+    const created = [];
+    for (const record of maintenanceData) {
       try {
-        const createdMaintenance = await this.create(maintenanceRecord);
-        createdMaintenances.push(createdMaintenance);
+        created.push(await this.create({ ...record, addToExpenses: false }));
       } catch {
         continue;
       }
     }
-
-    return createdMaintenances;
+    return created;
   }
 }

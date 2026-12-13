@@ -44,6 +44,7 @@ export * from './transport/vehicleAssignments';
 export * from './transport/studentRoutes';
 export * from './transport/refuels';
 export * from './transport/maintenance';
+export * from './transport/fleet';
 
 export * from './search';
 export * from './profiles';

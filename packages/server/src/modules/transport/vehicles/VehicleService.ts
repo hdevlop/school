@@ -1,4 +1,6 @@
 import { Service, Transaction } from '../../../najm';
+import { StorageService } from 'najm-storage';
+import { nanoid } from 'nanoid';
 import { VehicleRepository } from './VehicleRepository';
 import { VehicleValidator } from './VehicleValidator';
 import { VehicleAssignmentService } from '../vehicleAssignments/VehicleAssignmentService';
@@ -10,6 +12,7 @@ export class VehicleService {
     private vehicleRepository: VehicleRepository,
     private vehicleValidator: VehicleValidator,
     private vehicleAssignmentService: VehicleAssignmentService,
+    private storage: StorageService,
   ) { }
 
   async getAll() {
@@ -30,8 +33,10 @@ export class VehicleService {
 
     await this.vehicleValidator.validate(data);
 
+    const id = data.id || nanoid(5);
     const vehicleDetails = {
-      ...(data.id && { id: data.id }),
+      id,
+      image: await this.processImage(id, data.image),
       type: data.type,
       name: data.name,
       brand: data.brand,
@@ -45,6 +50,11 @@ export class VehicleService {
       fuelType: data.fuelType || 'diesel',
       initialMileage: data.initialMileage ?? 0,
       currentMileage: data.currentMileage ?? data.initialMileage ?? 0,
+      ...(data.oilChangeIntervalKm !== undefined && { oilChangeIntervalKm: data.oilChangeIntervalKm }),
+      ...(data.oilChangeIntervalMonths !== undefined && { oilChangeIntervalMonths: data.oilChangeIntervalMonths }),
+      insuranceExpiresOn: data.insuranceExpiresOn ?? null,
+      technicalInspectionExpiresOn: data.technicalInspectionExpiresOn ?? null,
+      taxExpiresOn: data.taxExpiresOn ?? null,
       notes: data.notes
     }
 
@@ -65,7 +75,13 @@ export class VehicleService {
 
   async update(id: string, data: UpdateVehicleDto) {
     await this.vehicleValidator.validate(data, id);
-    return await this.vehicleRepository.update(id, data);
+    const { image, ...rest } = data;
+    const changes: Record<string, unknown> = { ...rest };
+    // A path sent back is the one already stored: only a file or null changes it.
+    if (image instanceof Blob || image === null) changes.image = await this.processImage(id, image);
+    const updated = await this.vehicleRepository.update(id, changes);
+    if (image === null) await this.removeImage(id);
+    return updated;
   }
 
   @Transaction()
@@ -73,7 +89,25 @@ export class VehicleService {
     await this.vehicleRepository.lockForDeletion(id);
     await this.vehicleValidator.checkVehicleExists(id);
     await this.vehicleValidator.ensureCanDelete(id);
-    return await this.vehicleRepository.delete(id);
+    const deleted = await this.vehicleRepository.delete(id);
+    await this.removeImage(id);
+    return deleted;
+  }
+
+  /**
+   * An uploaded photo is saved under the bus's id. A text path from the
+   * client is never stored, so a photo can only be one this server saved.
+   * The stored path changes with each upload, so a replaced photo is not
+   * served from the browser's cache.
+   */
+  private async processImage(id: string, input: CreateVehicleDto['image']) {
+    if (!(input instanceof Blob)) return null;
+    const image = await this.storage.processFile('vehicles', input, { filePath: `${id}_photo.png` });
+    return image ? `${image}?v=${nanoid(8)}` : null;
+  }
+
+  private async removeImage(id: string) {
+    await this.storage.delete('vehicles', `${id}_photo.png`).catch(() => {});
   }
 
 

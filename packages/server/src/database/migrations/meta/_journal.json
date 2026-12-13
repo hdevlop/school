@@ -1170,6 +1170,20 @@
       "when": 1796841424289,
       "tag": "0166_reopen_portal_access",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1796927824289,
+      "tag": "0167_bus_maintenance_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1797014224289,
+      "tag": "0168_vehicle_image",
+      "breakpoints": true
     }
   ]
 }

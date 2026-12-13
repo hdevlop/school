@@ -1,19 +1,16 @@
-import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, Query, Validate } from '../../../najm';
+import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, User, Validate } from '../../../najm';
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { MaintenanceService } from './MaintenanceService';
 import { isAdmin, Can } from '../../../auth';
+import type { FleetActor } from '../fleet/FleetExpenseLink';
+import { firstUploadedFile, receiptResponse } from '../fleet/TransportReceiptService';
 import {
   createMaintenanceDto,
   maintenanceIdParam,
-  statusParam,
-  typeParam,
-  upcomingMaintenanceQueryDto,
+  receiptUploadDto,
   updateMaintenanceDto,
-  updateMaintenanceStatusDto,
   vehicleIdParam,
   type CreateMaintenanceDto,
-  type UpcomingMaintenanceQueryDto,
-  type UpdateMaintenanceStatusDto,
   type UpdateMaintenanceDto,
 } from './MaintenanceDto';
 
@@ -26,7 +23,7 @@ export class MaintenanceController {
 
   @Get()
   @Can('read:maintenance')
-  @McpTool({ description: 'List all maintenance records', readOnly: true })
+  @McpTool({ description: "List the selected year's bus garage visits (entretien · صيانة الحافلات): day, odometer, operations done (vidange, filters, tyres, visite technique…), price and garage, newest first.", readOnly: true })
   @ResMsg('maintenance.success.retrieved')
   async listMaintenances() {
     return this.maintenanceService.getAll();
@@ -34,124 +31,101 @@ export class MaintenanceController {
 
   @Get('/count')
   @Can('read:maintenance')
-  @McpTool({ description: 'Get maintenance record count', readOnly: true })
+  @McpTool({ description: "Count the selected year's bus garage visits", readOnly: true })
   @ResMsg('maintenance.success.retrieved')
   async getMaintenancesCount() {
     return this.maintenanceService.getCount();
   }
 
-  @Get('/status-counts')
+  // Live state of every bus, whatever year is selected: its last oil change
+  // may be in an earlier year, and a paper expires on a calendar day.
+  @Get('/reminders')
   @Can('read:maintenance')
-  @McpTool({ description: 'Get maintenance counts by status', readOnly: true })
+  @McpTool({ description: 'Bus reminders (rappels · تذكيرات): for each bus, the next oil change (vidange) by km and date, and the expiry of its visite technique, insurance and vignette, with overdue and due-soon status, most urgent first.', readOnly: true })
   @ResMsg('maintenance.success.retrieved')
-  async getStatusCounts() {
-    return this.maintenanceService.getStatusCounts();
+  async getReminders() {
+    return this.maintenanceService.getReminders();
   }
 
-  @Get('/overdue')
+  // Names the school typed for its own operations, from every year, so one
+  // typed once is a choice for every bus.
+  @Get('/custom-operations')
   @Can('read:maintenance')
-  @McpTool({ description: 'List overdue maintenance records', readOnly: true })
+  @McpTool({ description: "The school's own garage operations (beyond the listed ones such as vidange or filters), most used first, with how many visits name each", readOnly: true })
   @ResMsg('maintenance.success.retrieved')
-  async getOverdueMaintenances() {
-    return this.maintenanceService.getOverdueMaintenances();
-  }
-
-  @Get('/upcoming')
-  @Can('read:maintenance')
-  @Validate({ query: upcomingMaintenanceQueryDto })
-  @McpTool({ description: 'List upcoming maintenance records', readOnly: true })
-  @ResMsg('maintenance.success.retrieved')
-  async getUpcomingMaintenances(@Query() query: UpcomingMaintenanceQueryDto) {
-    return this.maintenanceService.getUpcomingMaintenances(query.withinHours ?? 50);
-  }
-
-  @Get('/alerts')
-  @Can('read:maintenance')
-  @McpTool({ description: 'Get maintenance alerts', readOnly: true })
-  @ResMsg('maintenance.success.retrieved')
-  async getMaintenanceAlerts() {
-    return this.maintenanceService.checkMaintenanceAlerts();
+  async getCustomOperationChoices() {
+    return this.maintenanceService.getCustomOperationChoices();
   }
 
   @Get('/vehicle/:vehicleId')
   @Can('read:maintenance')
   @Validate({ params: vehicleIdParam })
-  @McpTool({ description: 'Get maintenance records by vehicle', readOnly: true })
+  @McpTool({ description: "One bus's garage visits in the selected year", readOnly: true })
   @ResMsg('maintenance.success.retrieved')
   async getMaintenancesByVehicle(@Params('vehicleId') vehicleId: string) {
     return this.maintenanceService.getByVehicleId(vehicleId);
   }
 
-  @Get('/status/:status')
-  @Can('read:maintenance')
-  @Validate({ params: statusParam })
-  @McpTool({ description: 'Get maintenance records by status', readOnly: true })
-  @ResMsg('maintenance.success.retrieved')
-  async getMaintenancesByStatus(@Params('status') status: string) {
-    return this.maintenanceService.getByStatus(status);
-  }
-
-  @Get('/type/:type')
-  @Can('read:maintenance')
-  @Validate({ params: typeParam })
-  @McpTool({ description: 'Get maintenance records by type', readOnly: true })
-  @ResMsg('maintenance.success.retrieved')
-  async getMaintenancesByType(@Params('type') type: string) {
-    return this.maintenanceService.getByType(type);
-  }
-
   @Get('/:id')
   @Can('read:maintenance')
   @Validate({ params: maintenanceIdParam })
-  @McpTool({ description: 'Get a maintenance record by ID', readOnly: true })
+  @McpTool({ description: 'Get one garage visit by ID', readOnly: true })
   @ResMsg('maintenance.success.retrieved')
   async getMaintenanceById(@Params('id') id: string) {
     return this.maintenanceService.getById(id);
   }
 
+  // The invoice itself. It is never a generic storage URL: the visit is read
+  // in the selected year first, under read:maintenance.
+  @Get('/:id/receipt')
+  @Can('read:maintenance')
+  @Validate({ params: maintenanceIdParam })
+  async readReceipt(@Params('id') id: string) {
+    const file = await this.maintenanceService.readReceipt(id);
+    return receiptResponse(file.bytes, file.mimeType);
+  }
+
   @Post()
   @Can('create:maintenance')
   @Validate(createMaintenanceDto)
-  @McpTool({ description: 'Create a new maintenance record', confirm: { level: 'warning', message: 'confirm.vehicleMaintenance.create' } })
+  @McpTool({ description: 'Record a bus garage visit: the bus, day, odometer, operations done and price. addToExpenses also records the price as a pending transport expense.', confirm: { level: 'warning', message: 'confirm.vehicleMaintenance.create' } })
   @ResMsg('maintenance.success.created')
-  async create(@Body() maintenanceData: CreateMaintenanceDto) {
-    return this.maintenanceService.create(maintenanceData);
+  async create(@Body() body: CreateMaintenanceDto, @User() actor: FleetActor) {
+    return this.maintenanceService.create(body, actor);
+  }
+
+  @Post('/:id/receipt')
+  @Can('update:maintenance')
+  @Validate({ params: maintenanceIdParam, body: receiptUploadDto })
+  @ResMsg('fleet.success.receiptAttached')
+  async attachReceipt(@Params('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.maintenanceService.attachReceipt(id, firstUploadedFile(body));
   }
 
   @Put('/:id')
   @Can('update:maintenance')
   @Validate({ params: maintenanceIdParam, body: updateMaintenanceDto })
-  @McpTool({ description: 'Update a maintenance record', confirm: { level: 'warning', message: 'confirm.vehicleMaintenance.update' } })
+  @McpTool({ description: 'Update a bus garage visit', confirm: { level: 'warning', message: 'confirm.vehicleMaintenance.update' } })
   @ResMsg('maintenance.success.updated')
-  async updateById(@Params('id') id: string, @Body() updateData: UpdateMaintenanceDto) {
-    return this.maintenanceService.update(id, updateData);
+  async updateById(@Params('id') id: string, @Body() updateData: UpdateMaintenanceDto, @User() actor: FleetActor) {
+    return this.maintenanceService.update(id, updateData, actor);
   }
 
-  @Put('/:id/status')
-  @Can('update:maintenance')
-  @Validate({ params: maintenanceIdParam, body: updateMaintenanceStatusDto })
-  @McpTool({ description: 'Update maintenance record status', confirm: { level: 'warning', message: 'confirm.vehicleMaintenance.updateStatus' } })
-  @ResMsg('maintenance.success.statusUpdated')
-  async updateStatus(@Params('id') id: string, @Body() body: UpdateMaintenanceStatusDto) {
-    return this.maintenanceService.updateStatus(id, body.status);
-  }
-
-  @Put('/:id/complete')
+  @Delete('/:id/receipt')
   @Can('update:maintenance')
   @Validate({ params: maintenanceIdParam })
-  @McpTool({ description: 'Mark a maintenance record as completed', confirm: { level: 'warning', message: 'confirm.vehicleMaintenance.complete' } })
-  @ResMsg('maintenance.success.completed')
-  async complete(@Params('id') id: string) {
-    return this.maintenanceService.markAsCompleted(id);
+  @ResMsg('fleet.success.receiptRemoved')
+  async removeReceipt(@Params('id') id: string) {
+    return this.maintenanceService.removeReceipt(id);
   }
 
   @Delete('/:id')
   @Can('delete:maintenance')
   @Validate({ params: maintenanceIdParam })
-  @McpTool('Delete a maintenance record')
+  @McpTool('Delete a bus garage visit')
   @ResMsg('maintenance.success.deleted')
-  async deleteById(@Params('id') id: string) {
-    return this.maintenanceService.delete(id);
+  async deleteById(@Params('id') id: string, @User() actor: FleetActor) {
+    return this.maintenanceService.delete(id, actor);
   }
 
   @Delete()
@@ -160,14 +134,5 @@ export class MaintenanceController {
   @ResMsg('maintenance.success.allDeleted')
   async deleteAll() {
     return this.maintenanceService.deleteAll();
-  }
-
-  @Post('/mark-overdue')
-  @Can('update:maintenance')
-  @McpTool({ description: 'Mark overdue maintenance records', confirm: { level: 'warning', message: 'confirm.vehicleMaintenance.markOverdue' } })
-  @ResMsg('maintenance.success.overdueMarked')
-  async markOverdue() {
-    const result = await this.maintenanceService.markOverdueMaintenances();
-    return { updatedCount: result.length, maintenance: result };
   }
 }

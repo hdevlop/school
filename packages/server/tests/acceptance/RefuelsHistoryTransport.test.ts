@@ -50,10 +50,10 @@ beforeAll(async () => {
   await db.insert(drivers).values({ id: driverId, staffId, licenseNumber: `H-REFUEL-${suffix}`,
     licenseType: 'B', licenseExpiry: '2030-01-01' });
   await db.insert(refuels).values([
-    { id: oldId, vehicleId, drivers: driverId, datetime: '2025-11-10T10:00:00.000Z',
+    { id: oldId, vehicleId, driverId, datetime: '2025-11-10T10:00:00.000Z',
       liters: '10.00', costPerLiter: '10.00', totalCost: '100.00', voucherNumber: voucher,
       mileageAtRefuel: '1000' },
-    { id: newId, vehicleId, drivers: driverId, datetime: '2026-11-10T10:00:00.000Z',
+    { id: newId, vehicleId, driverId, datetime: '2026-11-10T10:00:00.000Z',
       liters: '20.00', costPerLiter: '10.00', totalCost: '200.00', mileageAtRefuel: '2000' },
   ]);
   await server.listen(port);
@@ -114,7 +114,7 @@ describe('refuel history on the local fixture', () => {
       expect((await request(`/refuels/${hidden}`, year, 'DELETE')).status).toBe(404);
     }
     expect((await request('/refuels', 'invalid')).status).toBe(400);
-    const baseRow = { vehicleId, drivers: driverId, liters: '5.00', costPerLiter: '10.00' };
+    const baseRow = { vehicleId, driverId, liters: '5.00', costPerLiter: '10.00' };
     expect((await request('/refuels', '2025-2026', 'POST', {
       ...baseRow, datetime: '2026-11-11T10:00:00.000Z',
     })).status).toBe(409);

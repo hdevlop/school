@@ -10,7 +10,11 @@ const IMAGE_CATEGORIES = [FileCategory.IMAGE];
 const NAMESPACE_CATEGORIES: Record<string, FileCategory[]> = {
   massar: MASSAR_CATEGORIES,
   homework: HOMEWORK_CATEGORIES,
+  // What TransportReceiptService writes: processed WebP invoices and PDFs.
+  transport: HOMEWORK_CATEGORIES,
   'desk-card-backgrounds': IMAGE_CATEGORIES,
+  // Bus photos.
+  vehicles: IMAGE_CATEGORIES,
 };
 
 /** Enforce category policy before every StorageService write, including REST. */

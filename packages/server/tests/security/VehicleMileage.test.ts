@@ -12,7 +12,7 @@ function harness(existing: { initialMileage: string; currentMileage: string } | 
     update: async (_id: string, data: any) => { writes.push(data); return data; },
   };
   const validator = withEnglishMessages(new VehicleValidator(repository as any));
-  return { writes, service: new VehicleService(repository as any, validator, {} as any) };
+  return { writes, service: new VehicleService(repository as any, validator, {} as any, {} as any) };
 }
 
 describe('vehicle odometer boundaries', () => {

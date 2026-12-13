@@ -1,15 +1,18 @@
 'use client'
 
-import { NForm } from 'najm-kit'
+import { AvatarFormInput, NForm } from 'najm-kit'
 import { FormInput } from 'najm-kit';
 
 import { NFormSectionHeader as FormHeader } from 'najm-kit';
 import React, { useMemo } from 'react'
-import { Car, Hash, Calendar, DollarSign, Gauge, Tag, Truck, Users, Activity, User, FileText } from 'lucide-react'
+import { useWatch } from 'react-hook-form'
+import { vehicleDrawing } from './VehiclePhoto'
+import { Car, Hash, Calendar, DollarSign, Gauge, Tag, Truck, Users, Activity, User, FileText, Wrench, ShieldCheck, ClipboardCheck, Receipt } from 'lucide-react'
 import { useDialog } from '@/shared/useDialog'
 import { createVehicleSchema } from '../config/vehicleSchemas'
 import { buildVehicleStatusOptions, buildVehicleTypeOptions } from '../config/vehicleOptions'
 import { useTranslation } from 'najm-i18n/react'
+import { DEFAULT_OIL_CHANGE_INTERVAL_KM, DEFAULT_OIL_CHANGE_INTERVAL_MONTHS } from '@sms/contracts'
 
 const VehicleForm = ({ vehicle = null, drivers = [] }) => {
 
@@ -19,6 +22,7 @@ const VehicleForm = ({ vehicle = null, drivers = [] }) => {
 
    const defaultValues = {
       ...(vehicle?.id && { id: vehicle.id }),
+      image: vehicle?.image || null,
       name: vehicle?.name || '',
       brand: vehicle?.brand || '',
       model: vehicle?.model || '',
@@ -32,6 +36,11 @@ const VehicleForm = ({ vehicle = null, drivers = [] }) => {
       initialMileage: vehicle?.initialMileage || 0,
       status: vehicle?.status || 'active',
       notes: vehicle?.notes || '',
+      oilChangeIntervalKm: vehicle?.oilChangeIntervalKm ?? DEFAULT_OIL_CHANGE_INTERVAL_KM,
+      oilChangeIntervalMonths: vehicle?.oilChangeIntervalMonths ?? DEFAULT_OIL_CHANGE_INTERVAL_MONTHS,
+      insuranceExpiresOn: vehicle?.insuranceExpiresOn || '',
+      technicalInspectionExpiresOn: vehicle?.technicalInspectionExpiresOn || '',
+      taxExpiresOn: vehicle?.taxExpiresOn || '',
    }
 
    const handleSubmit = async (formData) => {
@@ -48,6 +57,8 @@ const VehicleForm = ({ vehicle = null, drivers = [] }) => {
 const VehicleFormContent = ({ drivers }) => {
 
    const { t } = useTranslation();
+   // Until a photo is picked, the box shows the drawing of the chosen type.
+   const type = useWatch({ name: 'type' });
 
    const vehicleTypeOptions = buildVehicleTypeOptions(t)
 
@@ -67,77 +78,89 @@ const VehicleFormContent = ({ drivers }) => {
             title={t('vehicles.form.vehicleInformation')}
          />
 
-         <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-            <FormInput
-               name='name'
-               type='text'
-               formLabel={t('vehicles.form.name')}
-               placeholder={t('vehicles.form.namePlaceholder')}
-               icon={Car}
-               required={true}
+         <div className='grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4'>
+
+            <AvatarFormInput
+               name='image'
+               defaultImage={vehicleDrawing(type)}
+               formLabel={t('vehicles.form.image')}
+               radius='xl'
+               allowClear
+               previewStyle={{ width: 200, height: 150 }}
             />
 
-            <FormInput
-               name='brand'
-               type='text'
-               formLabel={t('vehicles.form.brand')}
-               placeholder={t('vehicles.form.brandPlaceholder')}
-               icon={Tag}
-               required={true}
-            />
+            <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+               <FormInput
+                  name='name'
+                  type='text'
+                  formLabel={t('vehicles.form.name')}
+                  placeholder={t('vehicles.form.namePlaceholder')}
+                  icon={Car}
+                  required={true}
+               />
 
-            <FormInput
-               name='model'
-               type='text'
-               formLabel={t('vehicles.form.model')}
-               placeholder={t('vehicles.form.modelPlaceholder')}
-               icon={Car}
-               required={true}
-            />
+               <FormInput
+                  name='brand'
+                  type='text'
+                  formLabel={t('vehicles.form.brand')}
+                  placeholder={t('vehicles.form.brandPlaceholder')}
+                  icon={Tag}
+                  required={true}
+               />
 
-            <FormInput
-               name='year'
-               type='number'
-               formLabel={t('vehicles.form.year')}
-               placeholder={t('vehicles.form.yearPlaceholder')}
-               icon={Calendar}
-               required={true}
-            />
+               <FormInput
+                  name='model'
+                  type='text'
+                  formLabel={t('vehicles.form.model')}
+                  placeholder={t('vehicles.form.modelPlaceholder')}
+                  icon={Car}
+                  required={true}
+               />
 
-            <FormInput
-               name='type'
-               type='select'
-               formLabel={t('vehicles.form.type')}
-               items={vehicleTypeOptions}
-               icon={Truck}
-               required={true}
-            />
+               <FormInput
+                  name='year'
+                  type='number'
+                  formLabel={t('vehicles.form.year')}
+                  placeholder={t('vehicles.form.yearPlaceholder')}
+                  icon={Calendar}
+                  required={true}
+               />
 
-            <FormInput
-               name='capacity'
-               type='number'
-               formLabel={t('vehicles.form.capacity')}
-               placeholder={t('vehicles.form.capacityPlaceholder')}
-               icon={Users}
-               required={true}
-            />
+               <FormInput
+                  name='type'
+                  type='select'
+                  formLabel={t('vehicles.form.type')}
+                  items={vehicleTypeOptions}
+                  icon={Truck}
+                  required={true}
+               />
 
-            <FormInput
-               name='licensePlate'
-               type='text'
-               formLabel={t('vehicles.form.licensePlate')}
-               placeholder={t('vehicles.form.licensePlatePlaceholder')}
-               icon={Hash}
-               required={true}
-            />
+               <FormInput
+                  name='capacity'
+                  type='number'
+                  formLabel={t('vehicles.form.capacity')}
+                  placeholder={t('vehicles.form.capacityPlaceholder')}
+                  icon={Users}
+                  required={true}
+               />
 
-            <FormInput
-               name='status'
-               type='select'
-               formLabel={t('vehicles.form.status')}
-               items={statusOptions}
-               icon={Activity}
-            />
+               <FormInput
+                  name='licensePlate'
+                  type='text'
+                  formLabel={t('vehicles.form.licensePlate')}
+                  placeholder={t('vehicles.form.licensePlatePlaceholder')}
+                  icon={Hash}
+                  required={true}
+               />
+
+               <FormInput
+                  name='status'
+                  type='select'
+                  formLabel={t('vehicles.form.status')}
+                  items={statusOptions}
+                  icon={Activity}
+               />
+            </div>
          </div>
 
          {/* Additional Details Section */}
@@ -179,6 +202,45 @@ const VehicleFormContent = ({ drivers }) => {
                searchPlaceholder={t('vehicles.form.searchDriver') || 'Search driver...'}
                emptyMessage={t('vehicles.form.noDriverFound') || 'No driver found.'}
                items={driverOptions}
+            />
+         </div>
+
+         {/* Upkeep: when the oil is due and when each paper runs out */}
+         <FormHeader
+            icon={Wrench}
+            title={t('vehicles.form.upkeep')}
+         />
+
+         <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+            <FormInput
+               name='oilChangeIntervalKm'
+               type='number'
+               formLabel={t('vehicles.form.oilChangeIntervalKm')}
+               icon={Gauge}
+            />
+            <FormInput
+               name='oilChangeIntervalMonths'
+               type='number'
+               formLabel={t('vehicles.form.oilChangeIntervalMonths')}
+               icon={Calendar}
+            />
+            <FormInput
+               name='technicalInspectionExpiresOn'
+               type='date'
+               formLabel={t('vehicles.form.technicalInspectionExpiresOn')}
+               icon={ClipboardCheck}
+            />
+            <FormInput
+               name='insuranceExpiresOn'
+               type='date'
+               formLabel={t('vehicles.form.insuranceExpiresOn')}
+               icon={ShieldCheck}
+            />
+            <FormInput
+               name='taxExpiresOn'
+               type='date'
+               formLabel={t('vehicles.form.taxExpiresOn')}
+               icon={Receipt}
             />
          </div>
 

@@ -11,8 +11,9 @@ function harness(inUse: boolean) {
     isInUse: async () => { calls.push('references'); return inUse; },
     delete: async (id: string) => { calls.push('delete'); return { id }; },
   };
+  const storage = { delete: async (namespace: string, path: string) => { calls.push(`photo ${namespace}/${path}`); } };
   return { calls, service: new VehicleService(repository as any,
-    withEnglishMessages(new VehicleValidator(repository as any)), {} as any) };
+    withEnglishMessages(new VehicleValidator(repository as any)), {} as any, storage as any) };
 }
 
 describe('vehicle deletion preserves transport history', () => {
@@ -26,6 +27,6 @@ describe('vehicle deletion preserves transport history', () => {
   it('locks and deletes an unreferenced vehicle', async () => {
     const { service, calls } = harness(false);
     expect(await service.delete('owned-vehicle')).toEqual({ id: 'owned-vehicle' });
-    expect(calls).toEqual(['lock', 'references', 'delete']);
+    expect(calls).toEqual(['lock', 'references', 'delete', 'photo vehicles/owned-vehicle_photo.png']);
   });
 });

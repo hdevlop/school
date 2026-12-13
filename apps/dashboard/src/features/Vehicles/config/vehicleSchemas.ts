@@ -37,13 +37,20 @@ export const createVehicleSchema = (t: T) => {
     capacity: numberField(z.number({ error: t('validationMessages.mustBeAValidNumber') }).int(t('validationMessages.mustBeAnInteger')).min(1, t('validationMessages.capacityMustBeAtLeast1')).max(200, t('validationMessages.capacityCannotExceed200'))),
     licensePlate: z.string().min(2, t('validationMessages.licensePlateMustBeAtLeast2Characters')).max(50, t('validationMessages.licensePlateTooLong')),
     driverId: optionalId.nullable(),
-    image: z.string().max(500, t('validationMessages.imagePathTooLong')).optional().nullable().default('novehicle.png'),
+    // A newly picked photo is a File; the stored one stays its path; null removes it.
+    image: z.union([z.string(), z.instanceof(File), z.null()]).optional(),
     purchaseDate: optionalDateField.nullable(),
     purchasePrice: numberField(z.number({ error: t('validationMessages.mustBeAValidNumber') }).min(0, t('validationMessages.purchasePriceMustBeNonNegative')).max(10000000, t('validationMessages.purchasePriceTooLarge'))).optional().nullable(),
     initialMileage: numberField(z.number({ error: t('validationMessages.mustBeAValidNumber') }).min(0, t('validationMessages.initialMileageMustBeNonNegative')).max(10000000, t('validationMessages.initialMileageTooLarge'))).optional().nullable(),
     currentMileage: numberField(z.number({ error: t('validationMessages.mustBeAValidNumber') }).min(0, t('validationMessages.currentMileageMustBeNonNegative')).max(10000000, t('validationMessages.currentMileageTooLarge'))).optional().nullable(),
     status: z.enum(VEHICLE_STATUS_VALUES).default('active'),
     notes: z.string().max(1000, t('validationMessages.notesTooLong')).optional().nullable(),
+    // The same bounds the server's VehicleDto keeps.
+    oilChangeIntervalKm: numberField(z.number({ error: t('validationMessages.mustBeAValidNumber') }).int(t('validationMessages.mustBeAnInteger')).min(500, t('fleet.errors.invalidInterval')).max(100000, t('fleet.errors.invalidInterval'))).optional(),
+    oilChangeIntervalMonths: numberField(z.number({ error: t('validationMessages.mustBeAValidNumber') }).int(t('validationMessages.mustBeAnInteger')).min(1, t('fleet.errors.invalidInterval')).max(36, t('fleet.errors.invalidInterval'))).optional(),
+    insuranceExpiresOn: optionalDateField.nullable(),
+    technicalInspectionExpiresOn: optionalDateField.nullable(),
+    taxExpiresOn: optionalDateField.nullable(),
   });
 };
 

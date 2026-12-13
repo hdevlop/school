@@ -1,6 +1,6 @@
 import { Repository } from '../../../najm';
 import { DB } from '../../../database/db';
-import { refuels, vehicles, drivers, staff, users } from '../../../database/schema';
+import { refuels, vehicles, drivers, staff, users, expenses } from '../../../database/schema';
 import { eq, desc, sql, and, gte, lte, isNotNull, avg, sum, max, min, count } from 'drizzle-orm';
 import { getBusinessDate, getBusinessDateOnly } from '../../../shared/businessDate';
 import { Year } from '../../academicYears/requestYear';
@@ -10,7 +10,7 @@ import { occurredInReportingInterval, schoolLocalDay } from '../../academicYears
 const refuelSelect = {
   id: refuels.id,
   vehicleId: refuels.vehicleId,
-  drivers: refuels.drivers,
+  driverId: refuels.driverId,
   datetime: refuels.datetime,
   liters: refuels.liters,
   costPerLiter: refuels.costPerLiter,
@@ -18,7 +18,19 @@ const refuelSelect = {
   fuelLevelAfter: refuels.fuelLevelAfter,
   voucherNumber: refuels.voucherNumber,
   mileageAtRefuel: refuels.mileageAtRefuel,
-  attendant: refuels.attendant,
+  station: refuels.station,
+  hasReceipt: sql<boolean>`${refuels.receiptFile} is not null`,
+  expenseId: refuels.expenseId,
+  expenseStatus: expenses.status,
+  // The bus's reading at its previous fill-up, in any year: the litres put in
+  // now covered the distance since then.
+  previousMileage: sql<string | null>`(
+    select previous.mileage_at_refuel from refuels as previous
+    where previous.vehicle_id = ${refuels.vehicleId}
+      and previous.datetime < ${refuels.datetime}
+      and previous.mileage_at_refuel is not null
+    order by previous.datetime desc limit 1
+  )`,
   notes: refuels.notes,
   createdAt: refuels.createdAt,
   updatedAt: refuels.updatedAt,
@@ -77,9 +89,18 @@ export class RefuelRepository {
       })
       .from(refuels)
       .leftJoin(vehicles, eq(refuels.vehicleId, vehicles.id))
-      .leftJoin(drivers, eq(refuels.drivers, drivers.id))
+      .leftJoin(drivers, eq(refuels.driverId, drivers.id))
       .leftJoin(staff, eq(drivers.staffId, staff.id))
-      .leftJoin(users, eq(staff.userId, users.id));
+      .leftJoin(users, eq(staff.userId, users.id))
+      .leftJoin(expenses, eq(refuels.expenseId, expenses.id));
+  }
+
+  /** The stored row, receipt and expense included, for a change in this year. */
+  async getRowById(id: string) {
+    const [row] = await this.db.select().from(refuels)
+      .where(and(eq(refuels.id, id), this.inSelectedYear()))
+      .limit(1);
+    return row ?? null;
   }
 
   // ========================================
@@ -115,7 +136,7 @@ export class RefuelRepository {
 
   async getByDriverId(driverId) {
     return await this.buildRefuelQuery()
-      .where(and(eq(refuels.drivers, driverId), this.inSelectedYear()))
+      .where(and(eq(refuels.driverId, driverId), this.inSelectedYear()))
       .orderBy(desc(refuels.datetime));
   }
 
@@ -321,7 +342,7 @@ export class RefuelRepository {
         totalCost: sum(refuels.totalCost),
         avgCostPerLiter: avg(refuels.costPerLiter),
         uniqueVehicles: sql<number>`count(distinct ${refuels.vehicleId})`,
-        uniqueDrivers: sql<number>`count(distinct ${refuels.drivers})`,
+        uniqueDrivers: sql<number>`count(distinct ${refuels.driverId})`,
       })
       .from(refuels)
       .where(this.inSelectedYear());
@@ -409,7 +430,7 @@ export class RefuelRepository {
         costPerLiter: refuels.costPerLiter,
         totalCost: refuels.totalCost,
         voucherNumber: refuels.voucherNumber,
-        attendant: refuels.attendant,
+        station: refuels.station,
       })
       .from(refuels)
       .where(and(eq(refuels.vehicleId, vehicleId), this.inSelectedYear()))
@@ -607,7 +628,7 @@ export class RefuelRepository {
       .where(
         and(
           this.inSelectedYear(),
-          eq(refuels.drivers, driverId),
+          eq(refuels.driverId, driverId),
           isNotNull(refuels.liters)
         )
       );

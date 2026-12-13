@@ -24,6 +24,7 @@ import {
   usesMonitorDashboard, usesRegistrarDashboard, usesSecretaryDashboard, usesSupervisorDashboard, usesTeacherDashboard,
 } from './config/dashboardAudience';
 import { useTranslation } from 'najm-i18n/react';
+import FleetRemindersBanner from '@/features/Fleet/components/FleetRemindersBanner';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 
@@ -59,6 +60,8 @@ const SchoolDashboard = ({ role }: { role: string | undefined }) => {
           <PageHeaderGlobalActions />
         </NPageHeaderActions>
       </NPageHeader>
+
+      <FleetRemindersBanner />
 
       {showFinance && <FinanceKpis />}
 

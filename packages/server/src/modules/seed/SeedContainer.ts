@@ -303,6 +303,8 @@ import { RefuelValidator } from '../transport/refuels/RefuelValidator';
 import { MaintenanceService } from '../transport/maintenance/MaintenanceService';
 import { MaintenanceRepository } from '../transport/maintenance/MaintenanceRepository';
 import { MaintenanceValidator } from '../transport/maintenance/MaintenanceValidator';
+import { FleetExpenseLink } from '../transport/fleet/FleetExpenseLink';
+import { TransportReceiptRepository, TransportReceiptService } from '../transport/fleet/TransportReceiptService';
 
 import { AttendanceService } from '../attendance/AttendanceService';
 import { AttendanceRepository } from '../attendance/AttendanceRepository';
@@ -399,7 +401,7 @@ export function configureSeedContainer(seedContainer: Container) {
   registerSeedDeps(seedContainer, VehicleAssignmentService, [VehicleAssignmentRepository, VehicleAssignmentValidator, AcademicYearValidator]);
 
   registerSeedDeps(seedContainer, VehicleValidator, [VehicleRepository]);
-  registerSeedDeps(seedContainer, VehicleService, [VehicleRepository, VehicleValidator, VehicleAssignmentService]);
+  registerSeedDeps(seedContainer, VehicleService, [VehicleRepository, VehicleValidator, VehicleAssignmentService, StorageService]);
 
   registerSeedDeps(seedContainer, TeacherValidator, [
     TeacherRepository,
@@ -569,11 +571,15 @@ export function configureSeedContainer(seedContainer: Container) {
     FeeTypeRepository,
   ]);
 
-  registerSeedDeps(seedContainer, RefuelValidator, [RefuelRepository]);
-  registerSeedDeps(seedContainer, RefuelService, [RefuelRepository, RefuelValidator]);
+  registerSeedDeps(seedContainer, TransportReceiptRepository, []);
+  registerSeedDeps(seedContainer, TransportReceiptService, [StorageService, TransportReceiptRepository]);
+  registerSeedDeps(seedContainer, FleetExpenseLink, [ExpenseService, ExpenseRepository]);
 
-  registerSeedDeps(seedContainer, MaintenanceValidator, [MaintenanceRepository, VehicleRepository]);
-  registerSeedDeps(seedContainer, MaintenanceService, [MaintenanceRepository, MaintenanceValidator]);
+  registerSeedDeps(seedContainer, RefuelValidator, [RefuelRepository, VehicleRepository, DriverRepository]);
+  registerSeedDeps(seedContainer, RefuelService, [RefuelRepository, RefuelValidator, VehicleRepository, FleetExpenseLink, TransportReceiptService]);
+
+  registerSeedDeps(seedContainer, MaintenanceValidator, [MaintenanceRepository, VehicleRepository, DriverRepository]);
+  registerSeedDeps(seedContainer, MaintenanceService, [MaintenanceRepository, MaintenanceValidator, VehicleRepository, FleetExpenseLink, TransportReceiptService]);
 }
 export { MassarRepository } from '../massar/MassarRepository';
 export { HomeworkRepository } from '../homework/HomeworkRepository';

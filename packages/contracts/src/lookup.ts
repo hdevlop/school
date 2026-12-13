@@ -2,6 +2,7 @@ import * as values from './enums';
 import { MASSAR_ABSENCE_VALUES, MASSAR_SHEET_STATUS_VALUES, MASSAR_ROUND_STATUS_VALUES, MASSAR_SHEET_KIND_VALUES } from './massar';
 import { HOMEWORK_ATTACHMENT_KIND_VALUES, HOMEWORK_COMPLETION_STATUS_VALUES } from './homework';
 import { COMPETENCY_LEVEL_VALUES } from './competencies';
+import { MAINTENANCE_OPERATION_VALUES } from './fleet';
 
 /**
  * Generic lookup over every shared tuple, for the places that need to reach an
@@ -90,8 +91,7 @@ export const enumValues = {
   busStatus: values.BUS_STATUS_VALUES,
   refuelStatus: values.REFUEL_STATUS_VALUES,
   fuelType: values.FUEL_TYPE_VALUES,
-  maintenanceType: values.MAINTENANCE_TYPE_VALUES,
-  maintenanceStatus: values.MAINTENANCE_STATUS_VALUES,
+  maintenanceOperation: MAINTENANCE_OPERATION_VALUES,
   maritalStatus: values.MARITAL_STATUS_VALUES,
   llmProvider: values.LLM_PROVIDER_VALUES,
   visitRequestStatus: values.VISIT_REQUEST_STATUS_VALUES,

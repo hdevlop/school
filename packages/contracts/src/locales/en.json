@@ -5550,9 +5550,15 @@
       "currentMileagePlaceholder": "Enter current mileage",
       "notes": "Notes",
       "notesPlaceholder": "Enter additional notes",
-      "image": "Vehicle Image",
+      "image": "Bus photo",
       "endDate": "End date",
-      "drivingSince": "{{driver}} has driven this vehicle since {{date}}."
+      "drivingSince": "{{driver}} has driven this vehicle since {{date}}.",
+      "upkeep": "Upkeep and papers",
+      "oilChangeIntervalKm": "Oil change every (km)",
+      "oilChangeIntervalMonths": "Oil change every (months)",
+      "technicalInspectionExpiresOn": "Technical inspection valid until",
+      "insuranceExpiresOn": "Insurance valid until",
+      "taxExpiresOn": "Road tax (vignette) valid until"
     },
     "types": {
       "fullbus": "Full Bus",
@@ -5633,7 +5639,10 @@
       "driver": "Driver",
       "notes": "Notes",
       "purchaseInformation": "Purchase Information",
-      "mileageInformation": "Mileage Information"
+      "mileageInformation": "Mileage Information",
+      "noDriver": "No driver",
+      "seats": "{{count}} seats",
+      "openHistory": "Maintenance & fuel"
     },
     "actions": {
       "endDriverAssignment": "End driver assignment"
@@ -5801,7 +5810,10 @@
     "homework": "Homework",
     "competencies": "Competencies",
     "homeworkFollowUp": "Missed homework",
-    "diagnostics": "Diagnostics"
+    "diagnostics": "Diagnostics",
+    "maintenance": "Maintenance",
+    "fuel": "Fuel",
+    "fleetReminders": "Bus alerts"
   },
   "backup": {
     "success": {
@@ -7490,6 +7502,18 @@
     "homeworkFollowUp": {
       "title": "No missed homework",
       "description": "Homework marked “Not done” or “Incomplete” in the follow-up will appear here."
+    },
+    "maintenance": {
+      "title": "No garage visits yet",
+      "description": "Record an oil change, a repair or a technical inspection to follow each bus."
+    },
+    "fuel": {
+      "title": "No fill-ups yet",
+      "description": "Record each fill-up with its litres and price to follow fuel use."
+    },
+    "fleetReminders": {
+      "title": "No buses to follow",
+      "description": "Add a vehicle to see its oil changes and papers here."
     }
   },
   "academicSources": {
@@ -10231,6 +10255,189 @@
       "seconds": "{{value}} s",
       "gb": "{{value}} GB",
       "mbOf": "{{used}} MB of {{quota}} MB"
+    }
+  },
+  "fleet": {
+    "operations": {
+      "oilChange": "Oil change",
+      "oilFilter": "Oil filter",
+      "fuelFilter": "Fuel filter",
+      "airFilter": "Air filter",
+      "cabinFilter": "Cabin filter",
+      "belt": "Belt",
+      "tires": "Tyres",
+      "brakes": "Brakes",
+      "battery": "Battery",
+      "technicalInspection": "Technical inspection",
+      "repair": "Repair"
+    },
+    "errors": {
+      "invalidMileage": "Enter a valid odometer reading",
+      "invalidCost": "Enter a valid amount",
+      "invalidLiters": "Enter the litres, more than 0",
+      "invalidInterval": "Enter an interval within the allowed range",
+      "operationRequired": "Tick at least one operation",
+      "futureDate": "The date cannot be in the future",
+      "expenseNotAllowed": "You are not allowed to add transport costs to the expenses",
+      "expenseLocked": "The linked expense is already paid and can no longer change",
+      "priceRequiredForExpense": "Enter the amount paid to add it to the expenses",
+      "receiptMissing": "Choose a photo or a PDF of the receipt",
+      "receiptTooLarge": "The receipt is too large (15 MB at most)",
+      "receiptUnsupported": "Use a photo (JPEG, PNG, WebP, HEIC) or a PDF",
+      "receiptNotFound": "This receipt could not be found",
+      "customOperationTooLong": "Keep the operation name to 60 characters",
+      "tooManyCustomOperations": "A visit names 10 of your own operations at most"
+    },
+    "success": {
+      "receiptAttached": "Receipt attached",
+      "receiptRemoved": "Receipt removed"
+    },
+    "expense": {
+      "maintenanceTitle": "Bus {{vehicle}}: {{operations}}",
+      "fuelTitle": "Fuel {{vehicle}}: {{liters}} L",
+      "mileageNote": "Odometer: {{mileage}} km",
+      "voucherNote": "Voucher no. {{voucher}}"
+    },
+    "validation": {
+      "vehicleRequired": "Choose a bus"
+    },
+    "receipt": {
+      "label": "Invoice or receipt",
+      "attached": "Receipt attached",
+      "view": "View receipt",
+      "remove": "Remove receipt",
+      "willBeRemoved": "The receipt will be removed when you save",
+      "takePhoto": "Take a photo",
+      "chooseFile": "Choose a file",
+      "uploadFailed": "The record was saved, but the receipt could not be uploaded.",
+      "openFailed": "The receipt could not be opened"
+    },
+    "form": {
+      "visit": "Garage visit",
+      "fillUp": "Fill-up",
+      "vehicle": "Bus",
+      "vehiclePlaceholder": "Choose a bus",
+      "searchVehicle": "Search a bus...",
+      "noVehicle": "No bus found.",
+      "driver": "Driver",
+      "driverPlaceholder": "Choose a driver",
+      "searchDriver": "Search a driver...",
+      "noDriver": "No driver found.",
+      "date": "Date",
+      "mileage": "Odometer (km)",
+      "mileagePlaceholder": "e.g. 152000",
+      "lastMileage": "Last reading: {{mileage}} km",
+      "operations": "Operations",
+      "cost": "Amount paid",
+      "garage": "Garage",
+      "garagePlaceholder": "Garage or mechanic",
+      "notes": "Notes",
+      "liters": "Litres",
+      "totalCost": "Amount paid",
+      "perLiter": "{{price}} per litre",
+      "voucherNumber": "Voucher number",
+      "station": "Station",
+      "stationPlaceholder": "Fuel station",
+      "expensePaid": "Its expense is already paid: the amount and date can no longer change.",
+      "packs": "Shortcuts",
+      "newOperation": "Your own operation",
+      "newOperationPlaceholder": "Another operation, e.g. clutch replaced",
+      "newOperationHint": "Added once, it is offered for every bus.",
+      "addOperation": "Add",
+      "expenseAuto": "The amount paid goes to the expenses as pending when you save.",
+      "expenseLinked": "In the expenses: {{status}}"
+    },
+    "dialogs": {
+      "newVisit": "New garage visit",
+      "editVisit": "Edit garage visit",
+      "viewVisit": "Garage visit",
+      "newFillUp": "New fill-up",
+      "editFillUp": "Edit fill-up",
+      "viewFillUp": "Fill-up",
+      "deleteWithExpense": "Its pending expense will be deleted too. This cannot be undone."
+    },
+    "actions": {
+      "addVisit": "Add a visit",
+      "addFillUp": "Add a fill-up",
+      "openVehicle": "Open the bus",
+      "followUp": "Upkeep follow-up",
+      "recordOilChange": "Record the oil change",
+      "updatePapers": "Update the papers"
+    },
+    "table": {
+      "date": "Date",
+      "vehicle": "Bus",
+      "driver": "Driver",
+      "operations": "Operations",
+      "mileage": "Odometer (km)",
+      "cost": "Amount",
+      "garage": "Garage",
+      "liters": "Litres",
+      "consumption": "L/100 km",
+      "voucher": "Voucher",
+      "inExpenses": "In the expenses",
+      "highConsumption": "High consumption",
+      "consumptionHint": "L/100 km is worked out from two readings in a row. ⚠ marks a fill-up {{percent}}% above the bus's usual consumption."
+    },
+    "filters": {
+      "vehicle": "All buses",
+      "month": "All months",
+      "operation": "All operations"
+    },
+    "subtitle": {
+      "visits": "Visits: {{count}}",
+      "fillUps": "Fill-ups: {{count}}"
+    },
+    "kpis": {
+      "maintenance": "Maintenance this year",
+      "fuel": "Fuel this year",
+      "costPerKm": "Cost per km",
+      "reminders": "Reminders to handle",
+      "averageConsumption": "Average consumption"
+    },
+    "chart": {
+      "title": "Costs per month",
+      "maintenance": "Maintenance",
+      "fuel": "Fuel",
+      "total": "Total",
+      "empty": "No costs recorded this year."
+    },
+    "reminders": {
+      "subtitle": "Oil changes and papers of every bus, the most urgent first.",
+      "kinds": {
+        "oilChange": "Oil change",
+        "technicalInspection": "Technical inspection",
+        "insurance": "Insurance",
+        "tax": "Road tax (vignette)"
+      },
+      "statuses": {
+        "overdue": "Overdue",
+        "dueSoon": "Due soon",
+        "ok": "Up to date",
+        "unknown": "Not set"
+      },
+      "dueAt": "due at {{km}} km",
+      "dueOn": "due {{date}}",
+      "kmLeft": "{{km}} km left",
+      "kmLate": "{{km}} km over",
+      "daysLeft": "in {{count}} days",
+      "daysLate": "{{count}} days late",
+      "lastDone": "last done {{date}}",
+      "noOilChange": "No oil change recorded yet",
+      "noDate": "No expiry date set on the bus"
+    },
+    "banner": {
+      "title": "Buses to see to:",
+      "overdue": "{{count}} overdue",
+      "dueSoon": "{{count}} due soon"
+    },
+    "vehicle": {
+      "notFound": "This bus could not be found",
+      "subtitle": "Maintenance, fuel and due dates"
+    },
+    "packs": {
+      "oilChange": "Oil change",
+      "fullService": "Full service"
     }
   }
 }
