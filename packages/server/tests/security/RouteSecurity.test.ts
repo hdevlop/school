@@ -10,6 +10,7 @@ import { PERMISSION_MANAGED_NAMESPACES, StorageManageGuard } from '../../src/con
 import { ClassRoutineController } from '../../src/modules/classRoutines/ClassRoutineController';
 import { HealthController } from '../../src/modules/health/HealthController';
 import { NotificationController } from '../../src/modules/financial/notifications/NotificationController';
+import * as modules from '../../src/modules';
 
 const signIn = ['AuthGuard', null];
 // The routes najm-storage puts under `manageGuards`; serving stays under `guards`.
@@ -44,6 +45,22 @@ describe('storage routes', () => {
     expect(routes.sort()).toEqual([...MANAGE_STORAGE_ROUTES, 'serveFile', 'servePreview'].sort());
     for (const method of MANAGE_STORAGE_ROUTES) expect(guards(StorageController, method), method).toEqual([signIn, ['StorageManageGuard', null]]);
     for (const method of ['serveFile', 'servePreview']) expect(guards(StorageController, method), method).toEqual([signIn, ['PrivateStorageGuard', null]]);
+  });
+
+  // A guard class runs only if the container holds it. The server registers
+  // what its module barrel exports (`.load(modules)` in src/index.ts); a
+  // storage guard missing there answers every request with DI_007 (500).
+  it('registers every School storage guard with the server', () => {
+    storage(schoolServerOptions().storage);
+    const checked = new Set<string>();
+    for (const method of [...MANAGE_STORAGE_ROUTES, 'serveFile', 'servePreview']) {
+      for (const { guardClass } of getGuardMetadata(StorageController, method)) {
+        if (guardClass.name === 'AuthGuard') continue;
+        expect((modules as Record<string, unknown>)[guardClass.name], `${method}: ${guardClass.name}`).toBe(guardClass);
+        checked.add(guardClass.name);
+      }
+    }
+    expect([...checked].sort()).toEqual(['PrivateStorageGuard', 'StorageManageGuard']);
   });
 });
 
