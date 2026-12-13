@@ -1163,6 +1163,13 @@
       "when": 1796755024289,
       "tag": "0165_secretary_staff_attendance_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1796841424289,
+      "tag": "0166_reopen_portal_access",
+      "breakpoints": true
     }
   ]
 }

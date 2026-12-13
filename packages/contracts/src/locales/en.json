@@ -402,7 +402,8 @@
         "oauth_credential_setup_required": "Sign in with your temporary password first and choose your own password.",
         "oauth_access_denied": "Google sign-in was cancelled.",
         "oauth_state_invalid": "Google sign-in took too long or was opened in another tab. Please try again.",
-        "failed": "Could not sign in with Google. Please try again."
+        "failed": "Could not sign in with Google. Please try again.",
+        "oauth_account_refused": "Your portal is closed for now. Ask the school."
       }
     },
     "page": {
@@ -527,7 +528,8 @@
       "credentialSetupAlreadyCompleted": "The password was already replaced. Please sign in again.",
       "credentialSetupPasswordRejected": "Choose a different password.",
       "credentialSetupTemporaryShape": "Choose a password that is not your temporary credential.",
-      "credentialSetupSamePassword": "Choose a password different from your current one."
+      "credentialSetupSamePassword": "Choose a password different from your current one.",
+      "portalClosed": "Your portal is closed for now. Please contact the school."
     },
     "validation": {
       "emailInvalid": "Invalid email address format",
@@ -1630,7 +1632,7 @@
         },
         "portalAccess": {
           "title": "Portal access",
-          "description": "Choose who can sign in to their portal."
+          "description": "Choose who can sign in to their portal. Closing one signs its accounts out at once."
         },
         "push": {
           "title": "This device"
@@ -1824,7 +1826,9 @@
       "studentAccessEnabled": "Student Portal Access",
       "apiKey": "API Key",
       "apiKeyDescription": "This key is used for system operations and integrations.",
-      "twoFactorUnavailable": "Unavailable: two-factor authentication is not enforced by this application."
+      "twoFactorUnavailable": "Unavailable: two-factor authentication is not enforced by this application.",
+      "passwordSymbolsUnavailable": "Unavailable: a new password needs at least 8 characters, with a letter and a number. Symbols are not required.",
+      "loginNotificationsUnavailable": "Unavailable: this application sends no sign-in notifications."
     },
     "saveSettings": "Save settings"
   },

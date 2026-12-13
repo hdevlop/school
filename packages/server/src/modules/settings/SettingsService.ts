@@ -1,6 +1,8 @@
 import { Service, Transaction } from '../../najm';
 import { SettingsRepository } from './SettingsRepository';
 import { SettingsValidator } from './SettingsValidator';
+import { PortalAccessService } from './PortalAccessService';
+import { PORTAL_SWITCHES } from './portalAccess';
 import type { CreateSettingsDto, UpdateSettingsDto } from './SettingsDto';
 import { getBusinessClockInfo } from '../../shared';
 import { AcademicYearRepository } from '../academicYears/AcademicYearRepository';
@@ -13,6 +15,7 @@ export class SettingsService {
     private settingsRepository: SettingsRepository,
     private settingsValidator: SettingsValidator,
     private academicYears: AcademicYearRepository,
+    private portalAccess: PortalAccessService,
   ) { }
 
   async getById(id: string) {
@@ -149,7 +152,11 @@ export class SettingsService {
       );
       await this.settingsRepository.updateActiveRoutineDays(current.currentAcademicYear, data.teachingDays);
     }
-    return await this.settingsRepository.update(current.id, data);
+    const updated = await this.settingsRepository.update(current.id, data);
+    if (Object.values(PORTAL_SWITCHES).some(field => data[field] !== undefined)) {
+      await this.portalAccess.changed(current, data);
+    }
+    return updated;
   }
 
 

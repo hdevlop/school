@@ -30,7 +30,7 @@ describe('school-wide teaching days', () => {
       updateActiveRoutineDays: async (year: string, days: string[]) => { calls.push(['routines', year, days]); },
       update: async (id: string, data: unknown) => { calls.push(['settings', id, data]); return data; },
     };
-    return { calls, service: new SettingsService(repository as any, withEnglishMessages(new SettingsValidator(repository as any)), {} as any) };
+    return { calls, service: new SettingsService(repository as any, withEnglishMessages(new SettingsValidator(repository as any)), {} as any, { changed: async () => undefined } as any) };
   };
 
   it('saves the active year explicitly and refuses a change that hides assignments before any write', async () => {

@@ -402,7 +402,8 @@
         "oauth_credential_setup_required": "Connectez-vous d'abord avec votre mot de passe temporaire et choisissez votre propre mot de passe.",
         "oauth_access_denied": "La connexion avec Google a été annulée.",
         "oauth_state_invalid": "La connexion avec Google a pris trop de temps ou a été ouverte dans un autre onglet. Veuillez réessayer.",
-        "failed": "Impossible de se connecter avec Google. Veuillez réessayer."
+        "failed": "Impossible de se connecter avec Google. Veuillez réessayer.",
+        "oauth_account_refused": "Votre portail est fermé pour le moment. Contactez l'école."
       }
     },
     "page": {
@@ -527,7 +528,8 @@
       "credentialSetupAlreadyCompleted": "Le mot de passe a déjà été remplacé. Veuillez vous reconnecter.",
       "credentialSetupPasswordRejected": "Choisissez un autre mot de passe.",
       "credentialSetupTemporaryShape": "Choisissez un mot de passe différent de votre mot de passe temporaire.",
-      "credentialSetupSamePassword": "Choisissez un mot de passe différent de l'actuel."
+      "credentialSetupSamePassword": "Choisissez un mot de passe différent de l'actuel.",
+      "portalClosed": "Votre portail est fermé pour le moment. Contactez l'établissement."
     },
     "validation": {
       "emailInvalid": "Format d'adresse e-mail invalide",
@@ -1420,7 +1422,7 @@
         },
         "portalAccess": {
           "title": "Accès aux portails",
-          "description": "Choisissez qui peut se connecter à son portail."
+          "description": "Choisissez qui peut se connecter à son portail. En fermer un déconnecte aussitôt ses comptes."
         },
         "push": {
           "title": "Cet appareil"
@@ -1502,7 +1504,9 @@
       "parentAccessEnabled": "Accès parent",
       "studentAccessEnabled": "Accès élève",
       "teacherAccessEnabled": "Accès enseignant",
-      "twoFactorUnavailable": "Indisponible : cette application ne fait pas appliquer l’authentification à deux facteurs."
+      "twoFactorUnavailable": "Indisponible : cette application ne fait pas appliquer l’authentification à deux facteurs.",
+      "passwordSymbolsUnavailable": "Indisponible : un nouveau mot de passe doit compter au moins 8 caractères, dont une lettre et un chiffre. Les symboles ne sont pas exigés.",
+      "loginNotificationsUnavailable": "Indisponible : cette application n’envoie aucune notification de connexion."
     },
     "system": {
       "language": "Langue",

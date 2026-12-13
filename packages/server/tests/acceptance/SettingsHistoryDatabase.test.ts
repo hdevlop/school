@@ -27,7 +27,7 @@ async function settingsService(tx: Tx) {
   const years = new AcademicYearRepository();
   years.db = tx;
   const validator = withEnglishMessages(new SettingsValidator(repo));
-  return { service: new SettingsService(repo, validator, years), repo, years, inYear };
+  return { service: new SettingsService(repo, validator, years, { changed: async () => undefined } as any), repo, years, inYear };
 }
 
 async function inRollback(run: (tx: Tx) => Promise<void>) {

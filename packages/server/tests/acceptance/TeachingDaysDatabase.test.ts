@@ -30,7 +30,7 @@ describe('school-wide teaching days on PostgreSQL', () => {
         if (!supervisor) throw new Error('Fixture staff required');
         await tx.insert(routineDuties).values({ id: 'td-duty', scheduleId: 'td-current', dayOfWeek: 'friday', periodId: 'td-period', staffId: supervisor.id });
         const { repo, inYear } = await scopedHistoryRepository(SettingsRepository, tx);
-        const service = new SettingsService(repo, withEnglishMessages(new SettingsValidator(repo)), {} as any);
+        const service = new SettingsService(repo, withEnglishMessages(new SettingsValidator(repo)), {} as any, { changed: async () => undefined } as any);
         const beforeLessons = await tx.select().from(routineEntries).where(eq(routineEntries.id, 'td-entry'));
         const beforeDuties = await tx.select().from(routineDuties).where(eq(routineDuties.id, 'td-duty'));
         const beforeSettings = await repo.getAdminSettings();

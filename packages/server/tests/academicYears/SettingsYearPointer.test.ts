@@ -21,6 +21,7 @@ function service(current: object | null, writes: object[] = [], years: object[] 
       findByLabel: async () => null,
       create: async (year: { label: string }) => { years.push(year); return { id: `year-${year.label}`, ...year }; },
     } as any,
+    { changed: async () => undefined } as any,
   );
 }
 

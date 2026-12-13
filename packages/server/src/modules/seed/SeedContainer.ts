@@ -3,6 +3,8 @@ import type { Container, Constructor } from '../../najm';
 export { SettingsService } from '../settings/SettingsService';
 export { SettingsRepository } from '../settings/SettingsRepository';
 export { SettingsValidator } from '../settings/SettingsValidator';
+export { PortalAccessService } from '../settings/PortalAccessService';
+export { PortalAccessRepository } from '../settings/PortalAccessRepository';
 export { AcademicYearRepository } from '../academicYears/AcademicYearRepository';
 export { AcademicYearValidator } from '../academicYears/AcademicYearValidator';
 export { AcademicYearService } from '../academicYears/AcademicYearService';
@@ -170,12 +172,15 @@ export { default as rewardTemplatesData } from '../seed-data/school/rewardTempla
 export { HealthService } from '../health/HealthService';
 
 import { AuthService, UserService, UserValidator } from '../../auth';
-import { RoleService, PermissionService } from 'najm-auth';
+import { RoleService, PermissionService, SessionInvalidationService } from 'najm-auth';
+import { CacheService } from 'najm-cache';
 import { StorageService } from 'najm-storage';
 
 import { SettingsService } from '../settings/SettingsService';
 import { SettingsRepository } from '../settings/SettingsRepository';
 import { SettingsValidator } from '../settings/SettingsValidator';
+import { PortalAccessService } from '../settings/PortalAccessService';
+import { PortalAccessRepository } from '../settings/PortalAccessRepository';
 import { AcademicYearRepository } from '../academicYears/AcademicYearRepository';
 import { AcademicYearValidator } from '../academicYears/AcademicYearValidator';
 import { AcademicYearService } from '../academicYears/AcademicYearService';
@@ -348,7 +353,8 @@ function registerSeedDeps(seedContainer: Container, token: Constructor, deps: Co
 
 export function configureSeedContainer(seedContainer: Container) {
   registerSeedDeps(seedContainer, SettingsValidator, [SettingsRepository]);
-  registerSeedDeps(seedContainer, SettingsService, [SettingsRepository, SettingsValidator, AcademicYearRepository]);
+  registerSeedDeps(seedContainer, PortalAccessService, [PortalAccessRepository, CacheService, SessionInvalidationService]);
+  registerSeedDeps(seedContainer, SettingsService, [SettingsRepository, SettingsValidator, AcademicYearRepository, PortalAccessService]);
   registerSeedDeps(seedContainer, AcademicYearValidator, [AcademicYearRepository]);
   registerSeedDeps(seedContainer, AcademicYearTransitionService, [AcademicYearValidator, SettingsRepository, StudentEnrollmentRepository, SectionRepository, AcademicYearMigrationIssueRepository, AcademicYearTransitionRepository, AcademicYearTransitionValidator, StudentEnrollmentService]);
   registerSeedDeps(seedContainer, AcademicYearService, [AcademicYearRepository, AcademicYearValidator, SettingsRepository, AcademicYearTransitionService, StudentEnrollmentService]);

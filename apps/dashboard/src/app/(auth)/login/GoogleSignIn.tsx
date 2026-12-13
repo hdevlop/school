@@ -10,6 +10,8 @@ import { useTranslation } from 'najm-i18n/react';
 const EXPLAINED = new Set([
   'oauth_signup_disabled', 'oauth_account_link_required', 'oauth_account_inactive',
   'oauth_credential_setup_required', 'oauth_access_denied', 'oauth_state_invalid',
+  // A closed parent, teacher or student portal.
+  'oauth_account_refused',
 ]);
 
 /** Google's own mark, as its sign-in guidelines ask a "Continue with Google" button to show. */

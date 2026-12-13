@@ -2,6 +2,7 @@ import { defaultCredentialSetupPasswordSchema } from 'najm-auth';
 import { auth } from '../auth';
 import { ACCOUNT_EMAIL_APP_NAME, accountEmailLogo, accountEmailTheme } from '../email/accountEmailBrand';
 import { env } from '../env';
+import { PortalAccessPolicy } from './PortalAccessPolicy';
 
 /**
  * Sign-in; its variables are `env.auth` and `env.app.frontendUrl`. The default
@@ -34,6 +35,9 @@ export const authConfig = () =>
     // asks for by default kept them out. The same rule as the first-login
     // replacement of a temporary password.
     passwordSchema: defaultCredentialSetupPasswordSchema,
+    // The parent, teacher and student portal switches in Settings: a closed
+    // portal refuses sign-in, refresh and every request of its accounts.
+    accountAccess: PortalAccessPolicy,
     // "Continue with Google" for accounts the school created: a Google account
     // joins the School account with its Google-verified email. Google creates
     // no account. An invited account still pending is activated by it when the

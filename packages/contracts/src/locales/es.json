@@ -402,7 +402,8 @@
         "oauth_credential_setup_required": "Inicia sesión primero con tu contraseña temporal y elige tu propia contraseña.",
         "oauth_access_denied": "Se canceló el inicio de sesión con Google.",
         "oauth_state_invalid": "El inicio de sesión con Google tardó demasiado o se abrió en otra pestaña. Inténtalo de nuevo.",
-        "failed": "No se pudo iniciar sesión con Google. Inténtalo de nuevo."
+        "failed": "No se pudo iniciar sesión con Google. Inténtalo de nuevo.",
+        "oauth_account_refused": "Tu portal está cerrado por ahora. Contacta con el colegio."
       }
     },
     "page": {
@@ -527,7 +528,8 @@
       "credentialSetupAlreadyCompleted": "La contraseña ya se ha sustituido. Vuelva a iniciar sesión.",
       "credentialSetupPasswordRejected": "Elija otra contraseña.",
       "credentialSetupTemporaryShape": "Elija una contraseña distinta de su contraseña temporal.",
-      "credentialSetupSamePassword": "Elija una contraseña distinta de la actual."
+      "credentialSetupSamePassword": "Elija una contraseña distinta de la actual.",
+      "portalClosed": "Su portal está cerrado por ahora. Contacte con el centro."
     },
     "validation": {
       "emailInvalid": "Formato de dirección de correo electrónico inválido",
@@ -5164,7 +5166,7 @@
         },
         "portalAccess": {
           "title": "Acceso a portales",
-          "description": "Elige quién puede iniciar sesión en su portal."
+          "description": "Elige quién puede iniciar sesión en su portal. Cerrar uno desconecta al instante sus cuentas."
         },
         "push": {
           "title": "Este dispositivo"
@@ -5285,7 +5287,9 @@
       "teacherAccessEnabled": "Acceso de profesores",
       "title": "Título",
       "twoFactorAuth": "Autenticación de dos factores",
-      "twoFactorUnavailable": "No disponible: esta aplicación no aplica la autenticación de dos factores."
+      "twoFactorUnavailable": "No disponible: esta aplicación no aplica la autenticación de dos factores.",
+      "passwordSymbolsUnavailable": "No disponible: una contraseña nueva necesita al menos 8 caracteres, con una letra y un número. No se exigen símbolos.",
+      "loginNotificationsUnavailable": "No disponible: esta aplicación no envía notificaciones de inicio de sesión."
     },
     "seed": {
       "button": "Confirmar",
