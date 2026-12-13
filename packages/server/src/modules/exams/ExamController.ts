@@ -128,7 +128,8 @@ export class ExamController {
 
   // The builder's import: a paper read from a PDF, photos or a Word file's text
   // by an AI model (EXAM_IMPORT_MODEL). Whoever writes a paper imports one; it
-  // reads the files sent and nothing of the school's, and stores nothing.
+  // reads the files sent and nothing of the school's, and keeps no file: only
+  // the reading, in memory for a few days, so the same file costs nothing again.
   // Each read is paid for: thirty an hour per user is far more than a teacher needs.
   @Post('/paper/import')
   @Can('update:exam-papers')

@@ -84,6 +84,9 @@ export const EXAM_PAPER_IMPORT_SCHEMA = {
  * not read), twice each: claude-haiku-5.5 read 7 of 8 with every question
  * type right and every result saved; gpt-oss-120b read 5 of 8. Then on four
  * Arabic Word papers of the school, which the per-type forms were made for.
+ * Its last paragraph, measured 2026-12-13 five times on a two-page Arabic PDF:
+ * the model thought about a sixth less and read the same paper (about 12%
+ * cheaper); on Word papers it made no difference either way.
  */
 export const EXAM_PAPER_IMPORT_INSTRUCTIONS = `You convert a primary-school exam paper (Moroccan school, Arabic or French) into JSON for an exam editor. The paper is given as the text of a Word file, a PDF, or photos of its pages in order.
 
@@ -115,7 +118,9 @@ Types, and the fields each uses besides those:
 - matching: two columns to link (صل, أربط, ألون ... بنفس اللون, Relie): left = the column read first, which on an Arabic paper is the one on the right, and right = the other column, each as printed, top to bottom; links: for each left item, the number (1 for the first) of the right item it goes with.
 - table: a table to fill in: columns = its headers, cells = its rows, empty cells "".
 - classify: words to sort into columns (Classe, صنف, أصنف): words = the words to sort as printed, in the printed order; columns = the column names in reading order; cells = every word placed in its column, row by row ("" where a column has no more words).
-- figure, chart, label: a drawing on squared paper, a bar chart, a picture to name parts of. Use them only when the paper clearly has one; write the instruction and lines, and set check to "drawing" ("picture" for a picture): the teacher adds it.`;
+- figure, chart, label: a drawing on squared paper, a bar chart, a picture to name parts of. Use them only when the paper clearly has one; write the instruction and lines, and set check to "drawing" ("picture" for a picture): the teacher adds it.
+
+Think briefly, only about the structure: where each question starts and ends, its type, its points and which printed lines belong to it. Never copy the paper's words or draft the JSON while thinking: write the words once, in the answer.`;
 
 const LANGUAGE_NAMES = { fr: 'French', ar: 'Arabic' } as const;
 
@@ -136,14 +141,18 @@ export function examPaperImportBody(model: string, request: ExamPaperImportReque
   return {
     model,
     messages: [
-      { role: 'system', content: EXAM_PAPER_IMPORT_INSTRUCTIONS },
+      // The instructions are the same for every paper: cached, a later read within
+      // five minutes pays a tenth of their price (a first one pays a quarter more).
+      { role: 'system', content: [{ type: 'text', text: EXAM_PAPER_IMPORT_INSTRUCTIONS, cache_control: { type: 'ephemeral' } }] },
       { role: 'user', content },
     ],
     response_format: { type: 'json_schema', json_schema: { name: 'exam_paper', strict: true, schema: EXAM_PAPER_IMPORT_SCHEMA } },
     reasoning: { effort: 'medium' },
     max_tokens: 16_000,
-    // Only providers that keep no prompt, and that honour the schema.
-    provider: { data_collection: 'deny', require_parameters: true },
+    // Only providers that keep no prompt, and that honour the schema. Anthropic
+    // first, so reads land where the instructions are cached (each provider keeps
+    // its own cache); another serves when it fails.
+    provider: { order: ['anthropic'], data_collection: 'deny', require_parameters: true },
   };
 }
 

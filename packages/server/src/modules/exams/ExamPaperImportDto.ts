@@ -21,6 +21,7 @@ export const examPaperImportDto = z.object({
       message: 'validationMessages.examImportOnePdf',
     })
     .optional(),
+  fresh: z.boolean().optional(),
 }).strict()
   .refine((body) => Boolean(body.text?.trim()) || Boolean(body.files?.length), {
     message: 'validationMessages.examImportNothing',

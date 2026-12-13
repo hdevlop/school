@@ -4,7 +4,8 @@ import type { ExamPaperBold } from './examPaperBold';
 /**
  * A paper read by an AI model from what the teacher gives it: a PDF, photos
  * of the pages, or the text of a Word file. The server sends it to the model
- * and answers what was read; nothing is stored. The builder adds it to the
+ * and answers what was read; the file is not kept, and the same file read again
+ * within a few days is answered from the server's memory. The builder adds it to the
  * paper as one change the teacher can undo, to check before saving.
  */
 
@@ -36,6 +37,8 @@ export interface ExamPaperImportRequest {
   language: ExamPaperLanguage;
   text?: string;
   files?: ExamPaperImportFile[];
+  /** Read the paper anew, not from an earlier reading of the same file: the teacher imports it again because that reading was wrong. */
+  fresh?: boolean;
 }
 
 /**

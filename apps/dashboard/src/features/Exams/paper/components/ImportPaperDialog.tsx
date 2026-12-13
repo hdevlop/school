@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, Check, Circle, FileText, FileUp, Loader2, ShieldCheck, Sparkles, Type, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, NFileTypeIcon, Progress, Textarea, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -29,6 +29,10 @@ function readProblem(error: unknown) {
     default: return 'failed';
   }
 }
+
+/** What a teacher imports, told apart without its bytes: the text, or each file's name, size and date. */
+const importSignature = (language: ExamPaperLanguage, mode: 'files' | 'text', text: string, files: File[]) =>
+  JSON.stringify([language, mode === 'text' ? text : files.map((file) => [file.name, file.size, file.lastModified])]);
 
 const size = (bytes: number) => bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
@@ -115,6 +119,9 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
   const [times, setTimes] = useState({ startedAt: 0, readAt: 0 });
   const reading = step !== null;
   const [problem, setProblem] = useState<string | null>(null);
+  // What was last imported here: the same again asks for a fresh reading, since
+  // a teacher who imports a paper twice in a row is fixing a wrong one.
+  const lastImport = useRef<string | null>(null);
 
   const close = () => { setMode('files'); setFiles([]); setText(''); setDragging(false); setProblem(null); onClose(); };
   const choose = (chosen: File[]) => {
@@ -136,9 +143,11 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
         ? { language, text }
         : word ? { language, text: docxText(new Uint8Array(await word.arrayBuffer())) }
           : { language, files: await importFiles(files) };
+      const sent = importSignature(language, mode, text, files);
       setStep('read');
       setTimes((current) => ({ ...current, readAt: Date.now() }));
-      const result = await read(body);
+      const result = await read(sent === lastImport.current ? { ...body, fresh: true } : body);
+      lastImport.current = sent;
       // A moment on the full bar, so the end is seen before the paper changes.
       setStep('add');
       await new Promise((resolve) => setTimeout(resolve, 600));

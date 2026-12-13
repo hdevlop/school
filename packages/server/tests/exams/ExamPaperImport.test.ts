@@ -1,9 +1,10 @@
 import 'reflect-metadata';
 import { describe, expect, it } from 'bun:test';
 import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES } from '@sms/contracts';
-import { EXAM_PAPER_IMPORT_SCHEMA, examPaperImportBody, readImportedPaper } from '../../src/modules/exams/examPaperImport';
+import { EXAM_PAPER_IMPORT_INSTRUCTIONS, EXAM_PAPER_IMPORT_SCHEMA, examPaperImportBody, readImportedPaper } from '../../src/modules/exams/examPaperImport';
 import { examPaperImportDto } from '../../src/modules/exams/ExamPaperImportDto';
 import { importKey } from '../../src/modules/exams/ExamPaperImportService';
+import { RecentReadings, readingKey } from '../../src/modules/exams/examPaperReadings';
 
 const pdf = { mediaType: 'application/pdf' as const, data: 'JVBERi0xLjQK' };
 const photo = { mediaType: 'image/jpeg' as const, data: '/9j/4AAQSkZJRg==' };
@@ -32,11 +33,48 @@ describe('the request sent to the model', () => {
     const body = examPaperImportBody('anthropic/claude-haiku-5.5', { language: 'fr', text: 'x' });
     expect(body.model).toBe('anthropic/claude-haiku-5.5');
     expect(body.response_format).toMatchObject({ type: 'json_schema', json_schema: { strict: true, schema: EXAM_PAPER_IMPORT_SCHEMA } });
-    expect(body.provider).toEqual({ data_collection: 'deny', require_parameters: true });
+    expect(body.provider).toEqual({ order: ['anthropic'], data_collection: 'deny', require_parameters: true });
     // One form, every field required, its type naming every question type.
     const question = EXAM_PAPER_IMPORT_SCHEMA.properties.parts.items.properties.questions.items;
     expect(question.properties.type.enum).toEqual([...EXAM_QUESTION_TYPE_VALUES]);
     expect([...question.required].sort()).toEqual(Object.keys(question.properties).sort());
+  });
+
+  it('marks the instructions, the same for every paper, to be cached', () => {
+    const [system] = examPaperImportBody('anthropic/claude-haiku-5.5', { language: 'ar', files: [pdf] }).messages as Array<{ content: any }>;
+    expect(system.content).toEqual([{ type: 'text', text: EXAM_PAPER_IMPORT_INSTRUCTIONS, cache_control: { type: 'ephemeral' } }]);
+  });
+
+  it('never sends the teacher’s wish for a fresh reading to the model', () => {
+    const body = examPaperImportBody('m/x', { language: 'ar', files: [pdf], fresh: true });
+    expect(JSON.stringify(body)).not.toContain('fresh');
+  });
+});
+
+describe('papers read lately', () => {
+  it('fingerprints the whole request: the same paper alike, another file, language or model apart', () => {
+    const key = (model: string, request: Parameters<typeof examPaperImportBody>[1]) => readingKey(examPaperImportBody(model, request));
+    const one = key('m/x', { language: 'ar', files: [pdf] });
+    expect(key('m/x', { language: 'ar', files: [pdf] })).toBe(one);
+    expect(key('m/x', { language: 'ar', files: [pdf], fresh: true })).toBe(one);
+    expect(key('m/x', { language: 'fr', files: [pdf] })).not.toBe(one);
+    expect(key('m/y', { language: 'ar', files: [pdf] })).not.toBe(one);
+    expect(key('m/x', { language: 'ar', files: [{ ...pdf, data: 'JVBERi0xLjUK' }] })).not.toBe(one);
+  });
+
+  it('answers a reading until it is too old, and lets the oldest unread go first', () => {
+    let now = 0;
+    const kept = new RecentReadings<string>(2, 100, () => now);
+    kept.set('a', 'A');
+    kept.set('b', 'B');
+    expect(kept.get('a')).toBe('A');
+    kept.set('c', 'C');
+    expect(kept.get('b')).toBeUndefined();
+    expect(kept.get('a')).toBe('A');
+    now = 101;
+    expect(kept.get('c')).toBeUndefined();
+    kept.set('c', 'C2');
+    expect(kept.get('c')).toBe('C2');
   });
 });
 
@@ -200,6 +238,7 @@ describe('what the builder may send', () => {
     expect(ok({ language: 'fr', text: '1) Question (1p)' })).toBe(true);
     expect(ok({ language: 'ar', files: [pdf] })).toBe(true);
     expect(ok({ language: 'ar', files: [photo, photo, photo] })).toBe(true);
+    expect(ok({ language: 'ar', files: [pdf], fresh: true })).toBe(true);
   });
 
   it('refuses nothing to read, a PDF with other files, too many files, other kinds and what is not base64', () => {
