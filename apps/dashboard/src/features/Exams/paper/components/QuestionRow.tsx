@@ -852,7 +852,7 @@ const CHART_LABELS = { read: 'examPaper.question.chartRead', draw: 'examPaper.qu
  * turns the label into a number field. The label takes its direction from its
  * own words, so « 1 p » never reads « p 1 » in a right-to-left page.
  */
-function PointsBadge({ points, onPoints }: { points: number; onPoints: (points: number) => void }) {
+export function PointsBadge({ points, onPoints }: { points: number; onPoints: (points: number) => void }) {
   const { t } = usePartTranslation();
   const [editing, setEditing] = useState(false);
   if (editing) {

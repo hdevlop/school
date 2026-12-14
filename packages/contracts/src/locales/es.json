@@ -8857,6 +8857,13 @@
       "unfoldAll": "Desplegar todas las partes",
       "duplicatePart": "Duplicar la parte"
     },
+    "onPaper": {
+      "toolbar": "Pregunta {{number}} en la hoja",
+      "moveUp": "Subir",
+      "moveDown": "Bajar",
+      "openForm": "Abrir en el editor",
+      "close": "Cerrar"
+    },
     "tabs": {
       "infos": "Datos",
       "questions": "Preguntas",

@@ -10,7 +10,9 @@ import { PAPER_CSS } from '../config/paperDocument';
 import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
+import { printedSentences, promptSource, withCell, withChoice, withPair, withPrompt, withSentence } from '../config/paperEdits';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
+import { EDITABLE_CSS, EditableText, PaperEditing, type PaperEdit } from './PaperEditing';
 
 /**
  * The reading text with its bold and underlined words. A plain `<b>` or `<u>`
@@ -73,6 +75,8 @@ type Props = {
   /** Shown on a paper with nothing on it yet, in the editor's language. */
   emptyText: string;
   onSelectQuestion?: (questionId: string) => void;
+  /** A writer's changes typed on the paper itself; absent, the paper is read only. */
+  edit?: PaperEdit;
   /** Told how many sheets the paper takes. */
   onPageCount?: (count: number) => void;
   style?: CSSProperties;
@@ -216,9 +220,9 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
             const right = pairs[order[row]];
             return (
               <tr key={pair.id} data-row>
-                <td dir="auto"><bdi>{pair.left}</bdi></td>
+                <td dir="auto"><bdi><EditableText value={pair.left} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>{pair.left}</EditableText></bdi></td>
                 <td dir="auto">
-                  <bdi>{right.right}</bdi>
+                  <bdi><EditableText value={right.right} onCommit={(edit, text) => edit.question(question.id, withPair(right.id, 'right', text))}>{right.right}</EditableText></bdi>
                   {context.showKey && right.left.trim() && <span className="key-inline"> ← <bdi>{right.left}</bdi></span>}
                 </td>
               </tr>
@@ -235,11 +239,11 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
         return (
           <div key={pair.id} className="match-row">
             {/* Each column aligned in the row's direction, toward its dots; <bdi> keeps a word's own direction. */}
-            <span className="match-left"><bdi>{pair.left}</bdi></span>
+            <span className="match-left"><bdi><EditableText value={pair.left} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>{pair.left}</EditableText></bdi></span>
             <span className="match-dot" />
             <span className="match-dot" />
             <span className="match-right">
-              <bdi>{right.right}</bdi>
+              <bdi><EditableText value={right.right} onCommit={(edit, text) => edit.question(question.id, withPair(right.id, 'right', text))}>{right.right}</EditableText></bdi>
               {context.showKey && right.left.trim() && <span className="key-inline"> ← <bdi>{right.left}</bdi></span>}
             </span>
           </div>
@@ -261,11 +265,21 @@ function Table({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQue
   return (
     <table className="fill-table">
       {columns.some((column) => column.trim()) && (
-        <thead><tr>{columns.map((column, index) => <th key={index} dir="auto"><MathText text={column} /></th>)}</tr></thead>
+        <thead><tr>{columns.map((column, index) => (
+          <th key={index} dir="auto">
+            <EditableText value={column} onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}><MathText text={column} /></EditableText>
+          </th>
+        ))}</tr></thead>
       )}
       <tbody>
         {rows.map((row, index) => inRange(index, range) && (
-          <tr key={index} data-row>{columns.map((_, cell) => <td key={cell} dir="auto"><TableCell text={row[cell] ?? ''} showKey={showKey} /></td>)}</tr>
+          <tr key={index} data-row>{columns.map((_, cell) => (
+            <td key={cell} dir="auto">
+              <EditableText value={row[cell] ?? ''} pieces="blanks" onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
+                <TableCell text={row[cell] ?? ''} showKey={showKey} />
+              </EditableText>
+            </td>
+          ))}</tr>
         ))}
       </tbody>
     </table>
@@ -298,10 +312,12 @@ function Transform({ question, context }: { question: ExamPaperQuestion; context
         return (
           <div key={pair.id} className={isExample ? 'tr example' : 'tr'}>
             {isExample && <b>{context.labels.example} : </b>}
-            <span dir="auto">{pair.left}</span>
+            <span dir="auto"><EditableText value={pair.left} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>{pair.left}</EditableText></span>
             <span className="arrow">{context.language === 'ar' ? '←' : '→'}</span>
             {isExample || (context.showKey && pair.right.trim())
-              ? <span dir="auto" className={isExample ? undefined : 'key-inline'}>{pair.right}</span>
+              ? <span dir="auto" className={isExample ? undefined : 'key-inline'}>
+                <EditableText value={pair.right} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'right', text))}>{pair.right}</EditableText>
+              </span>
               : <span className="dots">{LONG_DOTS}</span>}
           </div>
         );
@@ -373,7 +389,7 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
           {(lettered || row.left.trim()) && (
             <p className="pb-q" dir="auto">
               {lettered && <b>{ORDER_LETTERS[language][index] ?? index + 1}) </b>}
-              <MathText text={row.left} />
+              <EditableText value={row.left} onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}><MathText text={row.left} /></EditableText>
             </p>
           )}
           <div className="pb-box">
@@ -405,7 +421,10 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       return (
         <div className="choices">
           {question.choices.filter((choice) => choice.text.trim()).map((choice) => (
-            <span key={choice.id} dir="auto"><Box ticked={showKey && choice.id === question.correctChoiceId} />{choice.text}</span>
+            <span key={choice.id} dir="auto">
+              <Box ticked={showKey && choice.id === question.correctChoiceId} />
+              <EditableText value={choice.text} onCommit={(edit, text) => edit.question(question.id, withChoice(choice.id, text))}>{choice.text}</EditableText>
+            </span>
           ))}
         </div>
       );
@@ -417,7 +436,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           <ul className="tf-list">
             {statements.map((pair) => (
               <li key={pair.id}>
-                <span dir="auto">– <MathText text={pair.left} /></span>
+                <span dir="auto">– <EditableText value={pair.left} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}><MathText text={pair.left} /></EditableText></span>
                 <span className="tf-boxes">
                   <span><Box ticked={showKey && pair.right === 'true'} />{labels.true}</span>
                   <span><Box ticked={showKey && pair.right === 'false'} />{labels.false}</span>
@@ -487,13 +506,20 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
         </>
       );
     case 'reorder': {
-      const sentences = question.sentences.filter((sentence) => sentence.trim());
+      // Where each printed sentence is stored: a sentence typed on the paper changes that one.
+      const stored = printedSentences(question);
+      const sentences = stored.map((index) => question.sentences[index]);
       const order = printOrder(question, question.id, sentences.length);
       // The pupil numbers the sentences in a dotted box, as the school's and the CE6 papers ask.
       return (
         <ul className="sentences numbered">
           {order.map((sentence, position) => (
-            <li key={position} dir="auto"><span className="num-box">{showKey ? sentence + 1 : '....'}</span> <MathText text={sentences[sentence]} /></li>
+            <li key={position} dir="auto">
+              <span className="num-box">{showKey ? sentence + 1 : '....'}</span>{' '}
+              <EditableText value={sentences[sentence]} onCommit={(edit, text) => edit.question(question.id, withSentence(stored[sentence], text))}>
+                <MathText text={sentences[sentence]} />
+              </EditableText>
+            </li>
           ))}
         </ul>
       );
@@ -611,7 +637,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
             <div data-block={BLOCK.text}>
               <p className="instruction">{labels.instruction}</p>
               <div className={text.lineNumbers ? 'text numbered' : 'text'}>
-                <p dir="auto"><ReadingText text={text} /></p>
+                <p dir="auto">
+                  <EditableText value={text.body} multiline block onCommit={(edit, body) => edit.text(body)}><ReadingText text={text} /></EditableText>
+                </p>
                 {text.lineNumbers && <span className="line-nos" dir="ltr" aria-hidden>{LINE_NUMBERS.map((number) => <span key={number}>{number}</span>)}</span>}
               </div>
             </div>
@@ -627,9 +655,12 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
             const title = part.title.trim();
             // A mixed paper: each part, and each question in it, lays out in the language it is written in.
             const partLang = partLanguage(part, language);
+            const titled = (shown: string) => (
+              <EditableText value={part.title} onCommit={(edit, typed) => edit.part(part.id, { title: typed })}>{shown}</EditableText>
+            );
             const heading = classTest
-              ? title && !repeatsHeader(title) && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{title}{pointed && ` (${points(partTotal, partLang)})`}</h4>
-              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[partLang][index] ?? index + 1}. {title || DOTS} ({points(partTotal, partLang)})</h4>;
+              ? title && !repeatsHeader(title) && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && ` (${points(partTotal, partLang)})`}</h4>
+              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[partLang][index] ?? index + 1}. {titled(title || DOTS)} ({points(partTotal, partLang)})</h4>;
             return (
               <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
                 {headed && heading}
@@ -650,7 +681,10 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         <div className="q-head">
                           <span className="num">{numbers.get(question.id)}</span>
                           <span className="prompt" dir="auto">
-                            <Prompt question={question} showKey={showKey} after={pointed ? <span className="pts">({points(question.points, questionLang)})</span> : undefined} />
+                            <EditableText value={promptSource(question)} multiline block onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
+                              pieces={question.type === 'fill_blank' ? 'blanks' : question.type === 'mark' ? 'marks' : undefined}>
+                              <Prompt question={question} showKey={showKey} after={pointed ? <span className="pts">({points(question.points, questionLang)})</span> : undefined} />
+                            </EditableText>
                             {/* Any question's picture but a « label » one's, which prints with its points: under the instruction, part of its head. */}
                             {question.image && question.type !== 'label' && (
                               <span className="q-pic">
@@ -737,12 +771,14 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
   const sheets = pages?.map((keys) => new Map(keys.map((key) => { const { key: block, range } = readKey(key); return [block, range]; }))) ?? [null];
   return (
     <>
-      <style>{PAPER_CSS}{SHEETS_CSS}</style>
+      <style>{PAPER_CSS}{SHEETS_CSS}{props.edit ? EDITABLE_CSS : ''}</style>
       <div ref={ref} className="exam-pages" style={style}>
         {sheets.map((keys, index) => (
           <div key={index} className={className} dir={dir} lang={language}>
             <div className="frame" aria-hidden />
-            <PaperBody {...props} pick={keys ? (key) => keys.get(key) ?? null : everything} />
+            <PaperEditing value={props.edit ?? null}>
+              <PaperBody {...props} pick={keys ? (key) => keys.get(key) ?? null : everything} />
+            </PaperEditing>
             {sheets.length > 1 && <span className="page-no" dir="ltr" aria-hidden>{index + 1} / {sheets.length}</span>}
           </div>
         ))}

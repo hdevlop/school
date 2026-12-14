@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { FileCheck2, Keyboard, Minus, Plus, Printer, Redo2, Save, Settings, SpellCheck2, Undo2 } from 'lucide-react';
 import {
   Checkbox, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton, SimpleTooltip,
@@ -9,6 +9,7 @@ import {
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { PaperPreview } from './PaperPreview';
+import { FloatingTools, type PaperEdit } from './PaperEditing';
 
 const ZOOM = { min: 0.3, max: 2, step: 0.1 } as const;
 /** The paper's width at 100 %: an A4 page, 210 mm. */
@@ -41,6 +42,10 @@ type Props = {
   edit?: {
     canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onSave: () => void;
     onSpellcheck?: () => void;
+    /** The texts typed on the paper itself. */
+    onPaper: PaperEdit;
+    /** The open question's tools, held over it on the paper; null with no question open. */
+    tools: ReactNode;
   };
 };
 
@@ -73,6 +78,7 @@ export function PreviewPanel({
 }: Props) {
   const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoomValue] = useState(DEFAULT_ZOOM);
   const [pageCount, setPageCount] = useState(1);
   // Once zoomed by hand, the paper keeps that zoom; until then a phone shows it at half size.
@@ -98,6 +104,8 @@ export function PreviewPanel({
   }, [dock]);
 
   const zoomLabel = `${Math.round(zoom * 100)}%`;
+  // Whatever moves the open question on screen: the toolbar over it follows.
+  const layout = useMemo(() => ({ paper, zoom, showKey, pageCount, visible }), [paper, zoom, showKey, pageCount, visible]);
   const shortcut = (keys: string) => <span className="ms-auto ps-4 text-xs tracking-wide text-muted-foreground">{keys}</span>;
   // On a phone the bar keeps the paper's name, pages, answer key, save, print and menu; undo, redo,
   // spelling and zoom go to a bottom bar, full size for a thumb.
@@ -194,7 +202,7 @@ export function PreviewPanel({
       <div ref={scroller} className="min-h-0 flex-1 bg-muted/70">
         <NajmScroll axis="both" autoHide="scroll" className="h-full">
         <div className="p-4">
-        <div className="relative mx-auto w-fit">
+        <div ref={frame} className="relative mx-auto w-fit">
           <PaperPreview
             ref={paperRef}
             paper={paper}
@@ -205,9 +213,15 @@ export function PreviewPanel({
             ministry={ministry}
             emptyText={t('examPaper.preview.empty')}
             onSelectQuestion={onSelectQuestion}
+            edit={edit?.onPaper}
             onPageCount={setPageCount}
             style={{ zoom }}
           />
+          {edit?.tools && (
+            <FloatingTools frame={frame} questionId={activeQuestionId} rtl={paper.language === 'ar'} layout={layout}>
+              {edit.tools}
+            </FloatingTools>
+          )}
         </div>
         </div>
         </NajmScroll>

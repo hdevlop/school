@@ -38,6 +38,7 @@ import { applyCorrection, type SpellFinding, type SpellPlace } from '../config/p
 import { patchText } from '../config/paperBold';
 import { EditorPanel } from './EditorPanel';
 import { PreviewPanel } from './PreviewPanel';
+import { QuestionTools, type PaperEdit } from './PaperEditing';
 
 /** A subject read as Arabic: its name in Arabic letters, or named "Arabe". */
 const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperLanguage => subjectPaperLanguage(subject?.name);
@@ -386,13 +387,45 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     else setFolded((current) => new Set([...current].filter((id) => id !== place.partId)));
   };
 
-  // A click on the paper opens the question; on a narrow screen the editor comes back.
+  // A click on the paper opens the question: in the editor beside it on a wide screen. On a narrow one
+  // the paper stays, to type on; its toolbar brings the editor back.
   const selectFromPaper = (questionId: string) => {
     if (!canEdit) return;
     setTab('questions');
-    setView('edit');
     openQuestion(questionId);
   };
+  const openInEditor = (questionId: string) => {
+    setTab('questions');
+    setView('edit');
+    openQuestion(questionId, { focus: true });
+  };
+
+  // A text typed on the paper is one change, taken back whole by Ctrl+Z: its field is gone by then.
+  const onPaper = useMemo<PaperEdit>(() => ({
+    question: (questionId, update) => { change((current) => updateQuestion(current, questionId, update), { undoable: true }); },
+    part: (partId, patch) => { change((current) => updatePart(current, partId, patch), { undoable: true }); },
+    text: (body) => { change((current) => ({ ...current, text: patchText(current.text, { body }) }), { undoable: true }); },
+  }), [change]);
+
+  const open = openQuestionId ? findQuestion(paper, openQuestionId) : null;
+  const questionTools = open && (
+    <QuestionTools
+      question={open.question}
+      number={numbers.get(open.question.id)}
+      canMoveUp={moveQuestionBy(paper, open.question.id, -1) !== paper}
+      canMoveDown={moveQuestionBy(paper, open.question.id, 1) !== paper}
+      onPoints={(value) => actions.changeQuestion(open.question.id, { points: value })}
+      onMove={(delta) => {
+        const before = editor.latest();
+        const moved = moveQuestionBy(before, open.question.id, delta);
+        if (moved !== before) actions.move(moved, 'question');
+      }}
+      onDuplicate={() => actions.duplicateQuestion(open.question.id)}
+      onDelete={() => actions.deleteQuestion(open.question.id)}
+      onOpen={() => openInEditor(open.question.id)}
+      onClose={() => setOpenQuestionId(null)}
+    />
+  );
 
   // ---- keyboard -----------------------------------------------------------
 
@@ -457,6 +490,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         onSpellcheck: canSpellcheck ? () => setDialog('spelling') : undefined,
         onUndo: () => { if (undo()) notify(t('examPaper.toast.undone')); },
         onRedo: () => { if (redo()) notify(t('examPaper.toast.redone')); },
+        onPaper,
+        tools: questionTools,
       } : undefined} />
   );
 

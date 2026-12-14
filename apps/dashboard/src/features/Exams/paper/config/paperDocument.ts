@@ -201,6 +201,8 @@ function paperFontFaces(origin: string) {
 export function paperPrintHtml(paper: HTMLElement, options: { title: string; language: ExamPaperLanguage; origin: string }) {
   const copy = paper.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('.is-active').forEach((element) => element.classList.remove('is-active'));
+  // A field still open on the paper prints as its text.
+  copy.querySelectorAll('[contenteditable]').forEach((element) => element.removeAttribute('contenteditable'));
   copy.removeAttribute('style');
   const dir = options.language === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html><html lang="${options.language}" dir="${dir}"><head><meta charset="utf-8"><title>${escapePrintHtml(options.title)}</title><style>

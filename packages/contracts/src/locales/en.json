@@ -9564,6 +9564,13 @@
       "unfoldAll": "Unfold every part",
       "duplicatePart": "Duplicate the part"
     },
+    "onPaper": {
+      "toolbar": "Question {{number}} on the paper",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "openForm": "Open in the editor",
+      "close": "Close"
+    },
     "tabs": {
       "infos": "Details",
       "questions": "Questions",

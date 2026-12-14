@@ -8871,6 +8871,13 @@
       "unfoldAll": "فتح كل الأجزاء",
       "duplicatePart": "نسخ الجزء"
     },
+    "onPaper": {
+      "toolbar": "السؤال {{number}} على الورقة",
+      "moveUp": "إلى الأعلى",
+      "moveDown": "إلى الأسفل",
+      "openForm": "فتح في المحرر",
+      "close": "إغلاق"
+    },
     "tabs": {
       "infos": "معلومات",
       "questions": "الأسئلة",
