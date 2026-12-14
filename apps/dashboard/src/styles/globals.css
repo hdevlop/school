@@ -272,6 +272,18 @@ body [lang="ar"] {
   --os-handle-bg-active: rgba(212, 212, 216, 0.72);
 }
 
+/* A scroll area shows its bar as the bar shows under the pointer as soon as the pointer is over the
+   area: faint and 4px wide until the pointer found the bar itself, it read as no scrollbar. Pages,
+   tables, panels and dropdowns alike; each area's own hover look, so the Massar sheet keeps its lighter
+   one. The bar sits directly in its area, so an area around the pointer lights its own bar, not a
+   nested one's. A touch screen keeps the faint bar: a tap would leave it lit. */
+@media (hover: hover) {
+  [data-overlayscrollbars]:hover > .os-scrollbar.os-theme-najm {
+    --os-handle-bg: var(--os-handle-bg-hover);
+    --os-handle-perpendicular-size: var(--os-handle-perpendicular-size-hover);
+  }
+}
+
 /* Person avatars share a quiet primary backdrop without recoloring the image. */
 [data-slot="avatar"] {
   background-color: color-mix(in oklab, var(--primary) 10%, transparent);
