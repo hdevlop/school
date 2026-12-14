@@ -267,7 +267,7 @@ function Table({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQue
       {columns.some((column) => column.trim()) && (
         <thead><tr>{columns.map((column, index) => (
           <th key={index} dir="auto">
-            <EditableText value={column} onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}><MathText text={column} /></EditableText>
+            <EditableText value={column} fill onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}><MathText text={column} /></EditableText>
           </th>
         ))}</tr></thead>
       )}
@@ -275,7 +275,7 @@ function Table({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQue
         {rows.map((row, index) => inRange(index, range) && (
           <tr key={index} data-row>{columns.map((_, cell) => (
             <td key={cell} dir="auto">
-              <EditableText value={row[cell] ?? ''} pieces="blanks" onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
+              <EditableText value={row[cell] ?? ''} pieces="blanks" fill onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
                 <TableCell text={row[cell] ?? ''} showKey={showKey} />
               </EditableText>
             </td>

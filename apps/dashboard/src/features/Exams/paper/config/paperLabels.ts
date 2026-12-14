@@ -37,6 +37,8 @@ export interface PaperLabels {
   classroom: string;
   /** Before a transform's worked example. */
   example: string;
+  /** After a division's quotient on the answer key, before its remainder: « 36 (reste 5) ». */
+  remainder: string;
   /** The class test's last line. */
   closing: string;
   /** "(2p)" or "(2 ن)". */
@@ -79,6 +81,7 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     name: 'Nom et prénom',
     classroom: 'Classe',
     example: 'Exemple',
+    remainder: 'reste',
     closing: 'Bon courage',
     points: (value) => `${value}p`,
   },
@@ -117,6 +120,7 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     name: 'اسم التلميذ',
     classroom: 'القسم',
     example: 'مثال',
+    remainder: 'الباقي',
     closing: 'بالتوفيق',
     points: (value) => `${value} ن`,
   },

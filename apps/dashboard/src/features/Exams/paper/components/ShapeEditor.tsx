@@ -18,11 +18,11 @@ import { changeShapeKind, LETTERED_SHAPES } from '../config/paperShapes';
 import { usePartTranslation } from './partLanguage';
 import { Field, NumberField, SelectField, TextField } from './paperFields';
 import { ShapeFigure } from './PaperMath';
-import type { QuestionChange } from './QuestionRow';
+import type { OnQuestionChange } from './QuestionRow';
 
 type Props = {
   question: ExamPaperQuestion;
-  onChange: (change: QuestionChange) => void;
+  onChange: OnQuestionChange;
 };
 
 /** Which order a shape's letters are typed in, by kind. */
@@ -77,7 +77,7 @@ export function ShapeEditor({ question, onChange }: Props) {
             onValue={(size) => set((current) => ({ ...current, size: Math.round(size) }))} />}
         </Field>
         <SimpleTooltip content={t('examPaper.shape.remove')}>
-          <button type="button" aria-label={t('examPaper.shape.remove')} onClick={() => onChange(withoutShape)}
+          <button type="button" aria-label={t('examPaper.shape.remove')} onClick={() => onChange(withoutShape, { undoable: true })}
             className="flex size-9 shrink-0 items-center justify-center rounded-md border text-muted-foreground hover:border-destructive hover:text-destructive">
             <Trash2 className="size-4" aria-hidden />
           </button>

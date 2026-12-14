@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { ExamPaperQuestion, ExamPaperShape } from '@sms/contracts';
-import { chartScale, chartValue, figureSquare, isLine, labelOffset, lineAcross, lineNamePlace, mathPieces, mirrorShapes, parseShapes, type FigureShape } from '../config/paperMath';
+import { axisSegment, chartScale, chartValue, figureAxis, figureShapes, figureSquare, isLine, isNote, labelOffset, lineAcross, lineNamePlace, mathPieces, mirrorShapes, type FigureShape } from '../config/paperMath';
+import { printedSigns } from '../config/paperCalc';
 import { drawShape, SHAPE_STYLE } from '../config/paperShapes';
 
 /**
@@ -8,11 +9,14 @@ import { drawShape, SHAPE_STYLE } from '../config/paperShapes';
  * frame, which copies the paper's markup, prints them as they show.
  */
 
-/** Text with its fractions stacked and its m², dm³ raised. */
-export function MathText({ text }: { text: string }) {
+/**
+ * Text with its fractions stacked, its m², dm³ raised and a keyboard's x
+ * between two numbers printed ×; in an operation (`operation`), its - printed −.
+ */
+export function MathText({ text, operation = false }: { text: string; operation?: boolean }) {
   return (
     <>
-      {mathPieces(text).map((piece, index) => {
+      {mathPieces(printedSigns(text, operation)).map((piece, index) => {
         if (typeof piece === 'string') return <Fragment key={index}>{piece}</Fragment>;
         if ('fraction' in piece) {
           return (
@@ -41,7 +45,7 @@ export function Operations({ question, showKey }: { question: ExamPaperQuestion;
         <div key={pair.id} className="op">
           <div className="op-head" dir="ltr">
             {/* No number before it: "1/ 437 + 48" reads as a fraction, a pupil copies it into the operation. */}
-            <MathText text={pair.left.trim()} />
+            <MathText text={pair.left.trim()} operation />
             {!/=\s*$/u.test(pair.left) && ' ='}
             {showKey && pair.right.trim() && <span className="key-inline"> <MathText text={pair.right} /></span>}
           </div>
@@ -72,6 +76,8 @@ export function ShapeMarks({ shapes, columns, rows, scale = 1, line = 'shape', l
     <text x={x} y={y} className={label} style={scale === 1 ? undefined : { fontSize: 0.72 * scale }} textAnchor="middle" dominantBaseline="central">{text}</text>
   );
   return shapes.map((shape, index) => {
+    // Words written on the figure, centred on their place.
+    if (isNote(shape)) return <g key={index}>{named(shape.text ?? '', shape.points[0].x, shape.points[0].y)}</g>;
     const path = shape.points.map((point) => `${point.x},${point.y}`).join(' ');
     const across = isLine(shape) ? lineAcross(shape.points[0], shape.points[1], columns, rows) : null;
     const nameAt = shape.name && !shape.closed && shape.points.length > 1
@@ -102,15 +108,17 @@ export function ShapeMarks({ shapes, columns, rows, scale = 1, line = 'shape', l
 /**
  * Squared paper (5 mm or 1 cm squares, printed at their real size) or a blank box to draw in, with the axis of symmetry and the
  * shapes the question gives. Shapes are drawn left to right whatever the
- * paper's language, as a figure is. With `mirror` on, the answer key adds
- * their image across the axis, in green.
+ * paper's language, as a figure is. The answer key adds, in green, what only
+ * it draws and, with `mirror` on, the shapes' image across the axis.
  */
 export function Figure({ question, showKey = false }: { question: ExamPaperQuestion; showKey?: boolean }) {
-  const { grid, columns, rows, axis, shapes: typed, mirror } = question.figure;
-  const { shapes } = parseShapes(typed);
+  const { grid, columns, rows, mirror } = question.figure;
+  const { shapes, keyShapes } = figureShapes(question.figure);
+  const axis = figureAxis(question.figure);
   const square = figureSquare(question.figure);
   // Names and lines keep their printed size on 1 cm squares.
   const scale = 5 / square;
+  const segment = axis && axisSegment(axis, columns, rows, scale);
   const lines: ReactNode[] = [];
   if (grid) {
     for (let x = 1; x < columns; x++) lines.push(<line key={`x${x}`} x1={x} y1={0} x2={x} y2={rows} className="sq" />);
@@ -121,15 +129,18 @@ export function Figure({ question, showKey = false }: { question: ExamPaperQuest
       <svg width={`${columns * square}mm`} height={`${rows * square}mm`} viewBox={`0 0 ${columns} ${rows}`} role="img">
         <rect x={0} y={0} width={columns} height={rows} className="edge" />
         {lines}
-        {axis !== null && axis > 0 && axis < columns && (
+        {segment && (
           <>
-            <line x1={axis} y1={0} x2={axis} y2={rows} className="axis" />
-            <text x={axis + 0.25 * scale} y={0.85 * scale} className="label" style={scale === 1 ? undefined : { fontSize: 0.72 * scale }}>(D)</text>
+            <line x1={segment.from.x} y1={segment.from.y} x2={segment.to.x} y2={segment.to.y} className="axis" />
+            <text x={segment.name.x} y={segment.name.y} textAnchor={segment.name.anchor} className="label" style={scale === 1 ? undefined : { fontSize: 0.72 * scale }}>(D)</text>
           </>
         )}
         <ShapeMarks shapes={shapes} columns={columns} rows={rows} scale={scale} />
         {showKey && mirror && axis !== null && (
           <ShapeMarks shapes={mirrorShapes(shapes, axis)} columns={columns} rows={rows} scale={scale} line="shape key" label="label key" dot="dot key" />
+        )}
+        {showKey && keyShapes.length > 0 && (
+          <ShapeMarks shapes={keyShapes} columns={columns} rows={rows} scale={scale} line="shape key" label="label key" dot="dot key" />
         )}
       </svg>
     </div>

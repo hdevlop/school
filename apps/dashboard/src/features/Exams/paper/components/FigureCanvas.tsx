@@ -1,35 +1,62 @@
 'use client';
 
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { Eraser, Info, Plus, Slash, Type, Undo2 } from 'lucide-react';
-import { cn, SimpleTooltip } from 'najm-kit';
-import type { ExamPaperFigure } from '@sms/contracts';
-import { mirrorShapes, nextLabel, nextLineName, parseShapes, writeShapes, type FigurePoint, type FigureShape } from '../config/paperMath';
+import { Eraser, Move, Pencil, Plus, Settings2, Spline, Trash2, Type, Undo2 } from 'lucide-react';
+import { cn, Popover, PopoverContent, PopoverTrigger, SimpleTooltip } from 'najm-kit';
+import { EXAM_PAPER_LIMITS, type ExamPaperFigure } from '@sms/contracts';
+import {
+  axisSegment, FIGURE_TEXT_MAX, figureAxis, figureShapes, isNote, keptOnFrame, mirrorShapes, nextLabel, noteBox, POINT_LABEL, shapeAt, shifted,
+  simplifyStroke, writeShapes, type FigurePoint, type FigureShape,
+} from '../config/paperMath';
 import { ShapeMarks } from './PaperMath';
 import { usePartTranslation } from './partLanguage';
 
 type Node = { x: number; y: number };
-/** A point being dragged: where it was taken from, and where it is now. */
-type Drag = { from: Node; to: Node };
+/**
+ * What is being dragged, from where to where (the corners under the pointer):
+ * a point; words, taken anywhere on them (`note`, their shape's index, which
+ * follow the pointer from `grab`); or with « Déplacer » a whole shape (`shape`).
+ */
+type Drag = { from: Node; to: Node; note?: number; grab?: Node; shape?: number };
+/** What the clicks draw on: the paper the pupil gets, or what only the answer key adds. */
+export type FigureLayer = 'paper' | 'key';
+/** The figure's two texts of shapes: the paper's, and the answer key's. */
+export type FigureShapesChange = Partial<Pick<ExamPaperFigure, 'shapes' | 'keyShapes'>>;
+/**
+ * What a press on the squares does: place points joined into a shape, draw
+ * by hand, move a whole shape or words (and pick one to delete), or write.
+ */
+type CanvasTool = 'points' | 'pen' | 'move' | 'text';
 
 const same = (a: Node, b: Node) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+/** The shapes made of points on the corners: not words, not strokes drawn by hand. */
+const cornered = (shapes: readonly FigureShape[]) => shapes.filter((shape) => !isNote(shape) && !shape.free);
 /** The point already drawn on a corner, the first found. */
 const pointAt = (shapes: readonly FigureShape[], node: Node) =>
-  shapes.flatMap((shape) => shape.points).find((point) => same(point, node));
+  cornered(shapes).flatMap((shape) => shape.points).find((point) => same(point, node));
+const labelsOf = (shapes: readonly FigureShape[]) => new Set(shapes.flatMap((shape) => shape.points.map((point) => point.label)).filter(Boolean));
 
-/** The shapes with the point taken at `from` moved to `to`: every shape that shares it, as it is one point. */
-function moved(shapes: readonly FigureShape[], from: Node, to: Node): FigureShape[] {
-  const taken = pointAt(shapes, from);
-  if (!taken) return [...shapes];
+/** The shapes with the point `taken` moved to `to`: every shape that shares it, as it is one point. */
+function moved(shapes: readonly FigureShape[], taken: FigurePoint, to: Node): FigureShape[] {
   return shapes.map((shape) => ({
     ...shape,
     points: shape.points.map((point) => ((taken.label ? point.label === taken.label : point === taken) ? { ...point, x: to.x, y: to.y } : point)),
   }));
 }
 
-/** One square on screen, in pixels, at most: a small figure is not blown up. */
-const SQUARE_PX = 24;
+/**
+ * Words being typed over the drawing: new ones at a corner, words written
+ * before (the index of their shape on the layer drawn on), or a point's new
+ * name. `left` and `top` place the field over the corner, in pixels.
+ */
+type Editing = { node: Node; value: string; left: number; top: number }
+  & ({ kind: 'new' } | { kind: 'note'; index: number } | { kind: 'point'; point: FigurePoint });
+
+/** One square on screen, in pixels, at least: the drawing takes the whole width, and scrolls past this. */
+const MIN_SQUARE_PX = 12;
 const TOOL = 'flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
+/** A stroke takes a point each time the pen has gone this far, in squares, before it is thinned. */
+const PEN_STEP = 0.12;
 
 function Tool({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: ReactNode }) {
   return (
@@ -40,64 +67,117 @@ function Tool({ label, onClick, disabled, pressed, children }: { label: string; 
   );
 }
 
+const TOOLS: ReadonlyArray<{ tool: CanvasTool; icon: typeof Spline; label: string; hint: string }> = [
+  { tool: 'points', icon: Spline, label: 'figureToolPoints', hint: 'figureToolPointsHint' },
+  { tool: 'pen', icon: Pencil, label: 'figureToolPen', hint: 'figureToolPenHint' },
+  { tool: 'move', icon: Move, label: 'figureToolMove', hint: 'figureToolMoveHint' },
+  { tool: 'text', icon: Type, label: 'figureTextShort', hint: 'figureText' },
+];
+
 /**
- * The figure's squares to draw on. A click on a corner places a point, named
- * A, B, C… in turn, and joins it to the one before; a click on the shape's
- * first point closes it. A point is dragged to move it, every shape sharing
- * it following; Backspace or a right click takes the last point back, Escape
- * ends a shape left open (a segment, an angle). « (d) » makes the segment
- * being drawn a line named (d), drawn across the frame, or else the next two
- * clicks one. What is drawn is written to
- * the shapes' text, which stays the figure's one record and can be corrected
- * by hand (`onText` shows it): the drawing waits while a line of it cannot be read.
+ * The figure's squares to draw on, with four tools. « Points »: a click on a
+ * corner places a point, named A, B, C… in turn, and joins it to the one
+ * before; a click on the shape's first point closes it; a point is dragged to
+ * move it, every shape sharing it following; Backspace or a right click takes
+ * the last point back, Escape ends a shape left open (a segment, an angle).
+ * « Crayon » draws by hand, a stroke thinned as it is kept. « Déplacer »
+ * drags a whole shape, a stroke or words, and picks one for Delete to take
+ * off. « Texte » writes words where the next click falls ("3 cm"), changes
+ * words written before, or renames the point clicked; words are dragged
+ * anywhere on them with any tool but the pen. A line (d) a paper already has
+ * stays drawn across the frame. On the « key » layer the tools draw what only
+ * the answer key prints, in green: a height, the half to complete. A point of
+ * the paper clicked there keeps its name, and stays where the paper puts it.
+ * What is drawn is written to the shapes' texts, the figure's one record: the
+ * drawing waits while a line of either cannot be read, and those lines can be
+ * taken out.
  */
-export function FigureCanvas({ figure, onShapes, textShown, onText }: {
+export function FigureCanvas({ figure, onShapes, layer, onLayer, settings }: {
   figure: ExamPaperFigure;
-  onShapes: (text: string) => void;
-  textShown: boolean;
-  onText: () => void;
+  /** The figure's settings (squares, size, axis), behind the last tool: the drawing keeps the room. */
+  settings?: ReactNode;
+  /** `undoable` when the drawing is cleared: Undo brings it back. */
+  onShapes: (change: FigureShapesChange, options?: { undoable?: boolean }) => void;
+  layer: FigureLayer;
+  onLayer: (layer: FigureLayer) => void;
 }) {
-  const { t } = usePartTranslation();
-  const { columns, rows, axis, grid, mirror } = figure;
-  const { shapes, errors } = useMemo(() => parseShapes(figure.shapes), [figure.shapes]);
+  const { t, words } = usePartTranslation();
+  const { columns, rows, grid, mirror } = figure;
+  const frameSize = { columns, rows };
+  const read = useMemo(() => figureShapes(figure), [figure]);
+  const onKey = layer === 'key';
+  // The layer the clicks draw on, and the other one, shown to draw against.
+  const shapes = onKey ? read.keyShapes : read.shapes;
+  const others = onKey ? read.shapes : read.keyShapes;
+  // A change to the layer drawn on, or to the other one.
+  const changeOf = (text: string, other = false): FigureShapesChange => (onKey !== other ? { keyShapes: text } : { shapes: text });
   const svg = useRef<SVGSVGElement>(null);
+  const [tool, setTool] = useState<CanvasTool>('points');
   // The shape being drawn: still open, the next click adds to it.
   const [drawing, setDrawing] = useState<number | null>(null);
   const [hover, setHover] = useState<Node | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  // The next two clicks draw a line (d): set by « (d) » with no shape open.
-  const [lineNext, setLineNext] = useState(false);
-  const readable = errors.length === 0;
-  const active = drawing !== null && shapes[drawing] && !shapes[drawing].closed ? drawing : null;
-  // The shape « (d) » makes a line: the one being drawn, when it has two points. A shape drawn before is left alone.
-  const lineTarget = active !== null && shapes[active].points.length === 2 ? active : null;
-  const shown = drag ? moved(shapes, drag.from, drag.to) : shapes;
+  // The stroke the pen is drawing, in squares, not yet thinned.
+  const [stroke, setStroke] = useState<Node[] | null>(null);
+  // With « Déplacer », the shape picked: Delete takes it off.
+  const [picked, setPicked] = useState<number | null>(null);
+  // The drawing went past what a figure holds: the last stroke or words were not kept.
+  const [full, setFull] = useState(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  // Escape drops the words: the field's blur, as it goes, must not keep them.
+  const dropped = useRef(false);
+  const readable = read.errors.length === 0 && read.keyErrors.length === 0;
+  const active = tool === 'points' && drawing !== null && shapes[drawing] && !shapes[drawing].closed ? drawing : null;
+  const selected = tool === 'move' && picked !== null && picked < shapes.length ? picked : null;
+  // The paper's points stay where the paper puts them: on the key, only the key's own are moved.
+  const paperLabels = useMemo(() => labelsOf(read.shapes), [read.shapes]);
+  const holdsPaper = (shape: FigureShape) => onKey && shape.points.some((point) => point.label && paperLabels.has(point.label));
+  const draggable = (node: Node) => {
+    const point = pointAt(shapes, node);
+    return point && !(onKey && point.label && paperLabels.has(point.label)) ? point : undefined;
+  };
+  const takenOf = (current: Drag) => (current.note !== undefined ? shapes[current.note]?.points[0] : current.shape !== undefined ? undefined : draggable(current.from));
+  const taken = drag && !same(drag.from, drag.to) ? takenOf(drag) : undefined;
+  // A whole shape being moved, and by how much: whole squares, kept on the frame.
+  const carried = drag?.shape !== undefined ? shapes[drag.shape] : undefined;
+  const offset = carried && drag ? keptOnFrame(carried, drag.to.x - drag.from.x, drag.to.y - drag.from.y, frameSize) : null;
+  const carrying = carried && offset && (offset.x !== 0 || offset.y !== 0) ? carried : undefined;
+  const shift = (list: readonly FigureShape[]) => (carrying && offset ? shifted(list, carrying, offset.x, offset.y) : taken && drag ? moved(list, taken, drag.to) : list);
+  const shown = shift(shapes);
+  const shownOthers = shift(others);
 
-  const write = (next: FigureShape[]) => onShapes(writeShapes(next));
-  const nodeAt = (event: PointerEvent<SVGSVGElement>): Node | null => {
+  // A layer's shapes kept, unless they would be more than a figure holds.
+  const write = (next: FigureShape[], options?: { undoable?: boolean }) => {
+    const text = writeShapes(next);
+    if (text.length > EXAM_PAPER_LIMITS.shapes) { setFull(true); return; }
+    setFull(false);
+    onShapes(changeOf(text), options);
+  };
+  const exactAt = (event: PointerEvent<SVGSVGElement>): Node | null => {
     const matrix = svg.current?.getScreenCTM();
     if (!matrix) return null;
     const place = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    return { x: Math.min(columns, Math.max(0, Math.round(place.x))), y: Math.min(rows, Math.max(0, Math.round(place.y))) };
+    return { x: Math.min(columns, Math.max(0, place.x)), y: Math.min(rows, Math.max(0, place.y)) };
+  };
+  const nodeAt = (event: PointerEvent<SVGSVGElement>): Node | null => {
+    const place = exactAt(event);
+    return place && { x: Math.round(place.x), y: Math.round(place.y) };
+  };
+  // The words under the pointer, the last written first.
+  const noteAt = (place: Node) => {
+    for (let index = shapes.length - 1; index >= 0; index--) {
+      if (!isNote(shapes[index])) continue;
+      const box = noteBox(shapes[index]);
+      if (place.x >= box.left && place.x <= box.right && place.y >= box.top && place.y <= box.bottom) return index;
+    }
+    return -1;
   };
 
-  // A line's point loses its name, unless another shape uses that point.
-  const unnamed = (point: FigurePoint, index: number) =>
-    shapes.some((shape, at) => at !== index && shape.points.some((other) => other.label && other.label === point.label)) ? point : { ...point, label: '' };
-
   const place = (node: Node) => {
-    const existing = pointAt(shapes, node);
-    // A line's points go unnamed, a point already named keeps its name.
-    const point: FigurePoint = existing?.label ? existing : { label: lineNext ? '' : nextLabel(shapes), x: node.x, y: node.y };
-    if (lineNext && active !== null) {
-      const current = shapes[active];
-      const start = current.points[current.points.length - 1];
-      if (same(start, node)) return;
-      write(shapes.map((shape, index) => (index === active ? { ...shape, points: [unnamed(start, index), point], name: nextLineName(shapes) } : shape)));
-      setDrawing(null);
-      setLineNext(false);
-      return;
-    }
+    // A point of either layer keeps its name: the key's height starts from the paper's A.
+    const existing = pointAt(shapes, node) ?? pointAt(others, node);
+    const point: FigurePoint = existing?.label ? existing : { label: nextLabel([...shapes, ...others]), x: node.x, y: node.y };
     if (active === null) {
       write([...shapes, { points: [point], closed: false }]);
       setDrawing(shapes.length);
@@ -115,24 +195,13 @@ export function FigureCanvas({ figure, onShapes, textShown, onText }: {
     write(shapes.map((shape, index) => (index === active ? { ...shape, points: [...shape.points, point] } : shape)));
   };
 
-  // « (d) »: the segment being drawn becomes a line, its points unnamed unless another shape uses them.
-  const toggleLine = () => {
-    if (lineTarget === null) {
-      setLineNext(!lineNext);
-      // A first point already placed is the line's start; a longer shape ends here.
-      if (active !== null && shapes[active].points.length !== 1) setDrawing(null);
-      return;
-    }
-    write(shapes.map((shape, at) => (at === lineTarget ? { ...shape, name: nextLineName(shapes), points: shape.points.map((point) => unnamed(point, at)) } : shape)));
-    setDrawing(null);
-    setLineNext(false);
-  };
-
   // The last point taken back: from the shape being drawn, or else the last shape, a closed one reopened first.
+  // A stroke or words go whole.
   const takeBack = () => {
     if (!shapes.length) return;
     const index = active ?? shapes.length - 1;
     const shape = shapes[index];
+    if (shape.free || isNote(shape)) { write(shapes.filter((_, at) => at !== index)); setDrawing(null); return; }
     if (shape.closed) {
       write(shapes.map((item, at) => (at === index ? { ...item, closed: false } : item)));
       setDrawing(index);
@@ -144,99 +213,298 @@ export function FigureCanvas({ figure, onShapes, textShown, onText }: {
     setDrawing(points.length ? index : null);
   };
 
+  // The shape picked with « Déplacer » taken off; Undo brings it back.
+  const removePicked = () => {
+    if (selected === null) return;
+    write(shapes.filter((_, at) => at !== selected), { undoable: true });
+    setPicked(null);
+  };
+
+  const reset = () => {
+    setDrawing(null);
+    setEditing(null);
+    setPicked(null);
+    setStroke(null);
+  };
+  const switchLayer = (next: FigureLayer) => { reset(); onLayer(next); };
+  const switchTool = (next: CanvasTool) => { reset(); setTool(next); };
+
+  // The field over a corner: on words written there, on a named point to rename it, or for new words.
+  const openText = (node: Node) => {
+    const matrix = svg.current?.getScreenCTM();
+    const box = frame.current;
+    if (!matrix || !box) return;
+    const screen = new DOMPoint(node.x, node.y).matrixTransform(matrix);
+    const outer = box.getBoundingClientRect();
+    dropped.current = false;
+    const place = { node, left: screen.x - outer.left + box.scrollLeft, top: screen.y - outer.top + box.scrollTop };
+    const note = shapes.findIndex((shape) => isNote(shape) && same(shape.points[0], node));
+    if (note >= 0) { setEditing({ ...place, kind: 'note', index: note, value: shapes[note].text ?? '' }); return; }
+    const point = cornered(shapes).flatMap((shape) => shape.points).find((item) => same(item, node))
+      ?? cornered(others).flatMap((shape) => shape.points).find((item) => item.label && same(item, node));
+    if (point) { setEditing({ ...place, kind: 'point', point, value: point.label }); return; }
+    setEditing({ ...place, kind: 'new', value: '' });
+  };
+
+  // A point's new name: a letter first, and no other point's.
+  const allLabels = labelsOf([...shapes, ...others]);
+  const nameRefused = editing?.kind === 'point'
+    && (!POINT_LABEL.test(editing.value.trim()) || (editing.value.trim() !== editing.point.label && allLabels.has(editing.value.trim())));
+
+  const commitText = () => {
+    if (!editing || dropped.current) return;
+    const value = editing.value.trim().slice(0, FIGURE_TEXT_MAX);
+    setEditing(null);
+    if (editing.kind === 'new') {
+      if (value) write([...shapes, { points: [{ label: '', x: editing.node.x, y: editing.node.y }], closed: false, text: value }]);
+      return;
+    }
+    if (editing.kind === 'note') {
+      // Emptied, the words are taken off.
+      write(value ? shapes.map((shape, at) => (at === editing.index ? { ...shape, text: value } : shape)) : shapes.filter((_, at) => at !== editing.index));
+      return;
+    }
+    if (nameRefused || value === editing.point.label) return;
+    // One point by its name, on both layers; an unnamed one is only the one clicked.
+    const old = editing.point;
+    const renamed = (list: readonly FigureShape[]) => list.map((shape) => ({
+      ...shape,
+      points: shape.points.map((point) => ((old.label ? point.label === old.label : point === old) ? { ...point, label: value } : point)),
+    }));
+    const shared = old.label !== '' && labelsOf(others).has(old.label);
+    const inShapes = shapes.some((shape) => shape.points.includes(old)) || (old.label !== '' && labelsOf(shapes).has(old.label));
+    onShapes({
+      ...(inShapes ? changeOf(writeShapes(renamed(shapes))) : {}),
+      ...(shared || !inShapes ? changeOf(writeShapes(renamed(others)), true) : {}),
+    });
+  };
+
+  // Lines that cannot be read taken out, the rest kept as drawn: the drawing works again.
+  const dropBroken = () => onShapes({ shapes: writeShapes(read.shapes), keyShapes: writeShapes(read.keyShapes) }, { undoable: true });
+
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (!readable || event.button !== 0) return;
+    const exact = exactAt(event);
     const node = nodeAt(event);
-    if (!node) return;
+    if (!exact || !node) return;
     // Focused without scrolling: the panel moving under the pointer would shift the next point.
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.focus({ preventScroll: true });
+    if (tool === 'pen') { setStroke([exact]); return; }
+    if (tool === 'move') {
+      const index = shapeAt(shapes, exact, frameSize);
+      setPicked(index >= 0 ? index : null);
+      // A key's shape that holds a paper point is picked, never moved: the paper's point stays.
+      if (index >= 0 && !holdsPaper(shapes[index])) setDrag({ from: node, to: node, shape: index });
+      return;
+    }
+    const note = noteAt(exact);
+    if (note >= 0) {
+      const at = shapes[note].points[0];
+      setDrag({ from: { x: at.x, y: at.y }, to: { x: at.x, y: at.y }, note, grab: node });
+      return;
+    }
     setDrag({ from: node, to: node });
   };
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    if (stroke) {
+      const exact = exactAt(event);
+      const last = stroke[stroke.length - 1];
+      if (exact && Math.hypot(exact.x - last.x, exact.y - last.y) >= PEN_STEP) setStroke([...stroke, exact]);
+      return;
+    }
     const node = nodeAt(event);
     setHover(node);
-    if (drag && node && !same(node, drag.to) && pointAt(shapes, drag.from)) setDrag({ ...drag, to: node });
+    if (!drag || !node) return;
+    if (drag.shape !== undefined) { if (!same(node, drag.to)) setDrag({ ...drag, to: node }); return; }
+    // Words follow the pointer by as much as it moved, kept inside the frame.
+    const to = drag.grab
+      ? { x: Math.min(columns, Math.max(0, drag.from.x + node.x - drag.grab.x)), y: Math.min(rows, Math.max(0, drag.from.y + node.y - drag.grab.y)) }
+      : node;
+    if (!same(to, drag.to) && takenOf(drag)) setDrag({ ...drag, to });
   };
   const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (stroke) {
+      // Kept thinned; a tap without drawing leaves nothing.
+      const points = simplifyStroke(stroke);
+      setStroke(null);
+      if (points.length > 1) write([...shapes, { points, closed: false, free: true }]);
+      return;
+    }
     if (!drag) return;
-    event.currentTarget.releasePointerCapture(event.pointerId);
     setDrag(null);
-    // A point dragged elsewhere moves; a press without moving is a click on the corner.
-    if (!same(drag.from, drag.to)) write(moved(shapes, drag.from, drag.to));
-    else place(drag.from);
+    if (drag.shape !== undefined) {
+      if (!carrying || !offset) return;
+      const shared = labelsOf(others).size > 0 && carrying.points.some((point) => point.label && labelsOf(others).has(point.label));
+      onShapes({ ...changeOf(writeShapes(shifted(shapes, carrying, offset.x, offset.y))), ...(shared ? changeOf(writeShapes(shifted(others, carrying, offset.x, offset.y)), true) : {}) });
+      return;
+    }
+    // A point dragged elsewhere moves, on both layers when they share it; a press without moving is a click on the corner.
+    // A click on words opens them to change, with or without « Texte ».
+    if (!taken) { if (tool === 'text' || drag.note !== undefined) openText(drag.from); else place(drag.from); return; }
+    const shared = taken.label !== '' && labelsOf(others).has(taken.label);
+    onShapes({ ...changeOf(writeShapes(moved(shapes, taken, drag.to))), ...(shared ? changeOf(writeShapes(moved(others, taken, drag.to)), true) : {}) });
   };
   const onKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
-    if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); takeBack(); }
-    if (event.key === 'Escape' && (active !== null || lineNext)) { event.preventDefault(); event.stopPropagation(); setDrawing(null); setLineNext(false); }
+    if (event.key === 'Backspace' || event.key === 'Delete') {
+      event.preventDefault();
+      if (selected !== null) removePicked(); else takeBack();
+    }
+    if (event.key === 'Escape' && (active !== null || selected !== null || tool !== 'points')) {
+      event.preventDefault();
+      event.stopPropagation();
+      switchTool('points');
+    }
   };
 
+  const paperShown = onKey ? shownOthers : shown;
+  const keyShown = onKey ? shown : shownOthers;
+  const axis = figureAxis(figure);
+  const segment = axis && axisSegment(axis, columns, rows);
   const tip = active !== null ? shown[active]?.points.at(-1) : undefined;
   const closable = active !== null && shown[active].points.length > 2 ? shown[active].points[0] : undefined;
+  const pickedShape = selected !== null ? shown[selected] : undefined;
   const lines: ReactNode[] = [];
   for (let x = 1; x < columns; x++) lines.push(<line key={`x${x}`} x1={x} y1={0} x2={x} y2={rows} />);
   for (let y = 1; y < rows; y++) lines.push(<line key={`y${y}`} x1={0} y1={y} x2={columns} y2={y} />);
+  const ink = onKey ? 'stroke-green-600' : 'stroke-primary';
+  const cursor = !readable ? 'cursor-not-allowed opacity-60' : tool === 'text' ? 'cursor-text' : tool === 'move' ? (drag ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair';
 
   return (
     <div className="grid gap-1">
-      <div className="flex items-center justify-end gap-0.5">
-        {/* How to draw, on hover: the form stays a grid and its tools. */}
-        <SimpleTooltip content={t('examPaper.question.figureDrawHint')}>
-          <span tabIndex={0} aria-label={t('examPaper.question.figureDrawHint')} className="me-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground">
-            <Info className="size-4" aria-hidden />
-          </span>
-        </SimpleTooltip>
-        <Tool label={t('examPaper.question.figureLine')} onClick={toggleLine} disabled={!readable}
-          pressed={lineNext}>
-          <Slash className="size-4" aria-hidden />(d)
-        </Tool>
-        <Tool label={t('examPaper.question.figureNewShape')} onClick={() => { setDrawing(null); setLineNext(false); }} disabled={active === null}>
-          <Plus className="size-4" aria-hidden />{t('examPaper.question.figureNewShape')}
-        </Tool>
-        <Tool label={t('examPaper.question.figureUndoPoint')} onClick={takeBack} disabled={!readable || !shapes.length}>
-          <Undo2 className="size-4" aria-hidden />
-        </Tool>
-        <Tool label={t('examPaper.question.figureClear')} onClick={() => { write([]); setDrawing(null); }} disabled={!readable || !shapes.length}>
-          <Eraser className="size-4" aria-hidden />
-        </Tool>
-        <Tool label={t('examPaper.question.figureAsText')} onClick={onText} pressed={textShown}>
-          <Type className="size-4" aria-hidden />
-        </Tool>
+      {/* The layer on the start side, the tools in the middle, what acts on the drawing on the end side. */}
+      <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-1 justify-start">
+          {/* Which layer the clicks draw on: the pupil's paper, or the answer key alone, in green. */}
+          <SimpleTooltip content={t('examPaper.question.figureLayerHint')}>
+            <div role="radiogroup" aria-label={t('examPaper.question.figureLayer')} className="flex rounded-md border p-0.5">
+              {(['paper', 'key'] as const).map((value) => (
+                <button key={value} type="button" role="radio" aria-checked={layer === value} onClick={() => switchLayer(value)}
+                  className={cn('h-6 rounded px-2 text-xs font-medium text-muted-foreground hover:text-foreground',
+                    layer === value && (value === 'key' ? 'bg-green-600/15 text-green-700 dark:text-green-400' : 'bg-muted text-foreground'))}>
+                  {t(value === 'key' ? 'examPaper.question.figureLayerKey' : 'examPaper.question.figureLayerPaper')}
+                </button>
+              ))}
+            </div>
+          </SimpleTooltip>
+        </div>
+        {/* What a press on the squares does. */}
+        <div role="radiogroup" aria-label={t('examPaper.question.figureTools')} className="flex rounded-md border p-0.5">
+          {TOOLS.map(({ tool: value, icon: Icon, label, hint }) => (
+            <SimpleTooltip key={value} content={t(`examPaper.question.${hint}`)}>
+              <button type="button" role="radio" aria-checked={tool === value} disabled={!readable} onClick={() => switchTool(value)}
+                className={cn('flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
+                  tool === value && 'bg-muted text-foreground')}>
+                <Icon className="size-3.5" aria-hidden />{t(`examPaper.question.${label}`)}
+              </button>
+            </SimpleTooltip>
+          ))}
+        </div>
+        <div className="flex flex-1 items-center justify-end gap-0.5">
+          {tool === 'points' && (
+            <Tool label={t('examPaper.question.figureNewShape')} onClick={() => setDrawing(null)} disabled={active === null}>
+              <Plus className="size-4" aria-hidden />
+            </Tool>
+          )}
+          {tool === 'move' && (
+            <Tool label={t('examPaper.question.figureDeleteShape')} onClick={removePicked} disabled={selected === null}>
+              <Trash2 className="size-4" aria-hidden />
+            </Tool>
+          )}
+          <Tool label={t('examPaper.question.figureUndoPoint')} onClick={takeBack} disabled={!readable || !shapes.length}>
+            <Undo2 className="size-4" aria-hidden />
+          </Tool>
+          <Tool label={t(onKey ? 'examPaper.question.figureClearKey' : 'examPaper.question.figureClear')} onClick={() => { write([], { undoable: true }); reset(); }} disabled={!readable || !shapes.length}>
+            <Eraser className="size-4" aria-hidden />
+          </Tool>
+          {settings && (
+            <Popover>
+              <SimpleTooltip content={t('examPaper.question.figureSettings')}>
+                <PopoverTrigger asChild>
+                  <button type="button" aria-label={t('examPaper.question.figureSettings')} className={cn(TOOL, 'data-[state=open]:bg-muted data-[state=open]:text-foreground')}>
+                    <Settings2 className="size-4" aria-hidden />
+                  </button>
+                </PopoverTrigger>
+              </SimpleTooltip>
+              <PopoverContent {...words} align="end" className="w-80">{settings}</PopoverContent>
+            </Popover>
+          )}
+        </div>
       </div>
-      {!readable && <p className="text-xs font-medium text-destructive">{t('examPaper.question.figureTextBroken')}</p>}
-      <div dir="ltr" className="overflow-x-auto rounded-md border bg-white p-2 dark:bg-background">
+      {!readable && (
+        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-destructive">
+          <p>{t('examPaper.question.figureTextBroken', { lines: [...read.errors, ...read.keyErrors.map((line) => `${t('examPaper.question.figureLayerKey')} ${line}`)].join(', ') })}</p>
+          <button type="button" onClick={dropBroken} className="rounded-md border border-destructive/40 px-2 py-1 hover:bg-destructive/10">
+            {t('examPaper.question.figureDropBroken')}
+          </button>
+        </div>
+      )}
+      {full && <p role="status" className="text-xs font-medium text-destructive">{t('examPaper.question.figureTooLong')}</p>}
+      <div ref={frame} dir="ltr" className={cn('relative overflow-x-auto rounded-md border bg-white p-2 dark:bg-background', onKey && 'border-green-600/50')}>
         <svg ref={svg} role="application" aria-label={t('examPaper.question.figureDrawing')} tabIndex={0}
           viewBox={`-0.5 -0.5 ${columns + 1} ${rows + 1}`}
-          style={{ width: '100%', maxWidth: (columns + 1) * SQUARE_PX, minWidth: (columns + 1) * 12 }}
-          className={cn('mx-auto block touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-ring/50', readable ? 'cursor-crosshair' : 'cursor-not-allowed opacity-60')}
+          style={{ width: '100%', minWidth: (columns + 1) * MIN_SQUARE_PX }}
+          className={cn('mx-auto block touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-ring/50', cursor)}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerLeave={() => setHover(null)} onKeyDown={onKeyDown}
           onContextMenu={(event) => { event.preventDefault(); if (readable) takeBack(); }}>
           <rect x={0} y={0} width={columns} height={rows} className="fill-none stroke-foreground/60 [stroke-width:0.06]" />
           {/* The paper's grid, or fainter where it prints none: the corners stay there to click. */}
           <g className={cn('[stroke-width:0.035]', grid ? 'stroke-foreground/25' : 'stroke-foreground/10 [stroke-dasharray:0.1_0.15]')}>{lines}</g>
-          {axis !== null && axis > 0 && axis < columns && (
+          {segment && (
             <>
-              <line x1={axis} y1={0} x2={axis} y2={rows} className="stroke-foreground [stroke-width:0.13]" />
-              <text x={axis + 0.25} y={0.85} className="fill-foreground text-[0.72px] font-bold">(D)</text>
+              <line x1={segment.from.x} y1={segment.from.y} x2={segment.to.x} y2={segment.to.y} className="stroke-foreground [stroke-width:0.13]" />
+              <text x={segment.name.x} y={segment.name.y} textAnchor={segment.name.anchor} className="fill-foreground text-[0.72px] font-bold">(D)</text>
             </>
           )}
-          {mirror && axis !== null && (
-            <ShapeMarks shapes={mirrorShapes(shown, axis)} columns={columns} rows={rows} line="fill-none stroke-green-600/60 [stroke-width:0.09] [stroke-dasharray:0.3_0.2]"
+          {mirror && axis && (
+            <ShapeMarks shapes={mirrorShapes(paperShown, axis)} columns={columns} rows={rows} line="fill-none stroke-green-600/60 [stroke-width:0.09] [stroke-dasharray:0.3_0.2]"
               label="fill-green-600/70 text-[0.72px] font-bold" dot="fill-green-600/70" />
           )}
-          <ShapeMarks shapes={shown} columns={columns} rows={rows} line="fill-none stroke-foreground [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:0.09]"
+          {/* The shape picked to move or delete, lit under its lines. */}
+          {pickedShape && (isNote(pickedShape)
+            ? (() => { const box = noteBox(pickedShape); return <rect x={box.left} y={box.top} width={box.right - box.left} height={box.bottom - box.top} rx={0.15} className={cn('fill-none [stroke-width:0.06] [stroke-dasharray:0.2_0.12]', ink)} />; })()
+            : <ShapeMarks shapes={[{ ...pickedShape, points: pickedShape.points.map((point) => ({ ...point, label: '' })) }]} columns={columns} rows={rows}
+              line={cn('fill-none [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:0.32] opacity-30', ink)} label="hidden" dot={onKey ? 'fill-green-600/30' : 'fill-primary/30'} />)}
+          {/* The key's own lines: plain green while drawing them, faint while drawing the paper. */}
+          <ShapeMarks shapes={keyShown} columns={columns} rows={rows}
+            line={cn('fill-none [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:0.09]', onKey ? 'stroke-green-600' : 'stroke-green-600/45 [stroke-dasharray:0.3_0.2]')}
+            label={cn('text-[0.72px] font-bold', onKey ? 'fill-green-700' : 'fill-green-600/50')} dot={onKey ? 'fill-green-700' : 'fill-green-600/50'} />
+          <ShapeMarks shapes={paperShown} columns={columns} rows={rows} line="fill-none stroke-foreground [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:0.09]"
             label="fill-foreground text-[0.72px] font-bold" dot="fill-foreground" />
-          {tip && hover && !drag && !same(tip, hover) && (
-            <line x1={tip.x} y1={tip.y} x2={hover.x} y2={hover.y} className="stroke-primary [stroke-dasharray:0.25_0.2] [stroke-width:0.07]" />
+          {stroke && stroke.length > 1 && (
+            <polyline points={stroke.map((point) => `${point.x},${point.y}`).join(' ')}
+              className={cn('fill-none [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:0.09]', onKey ? 'stroke-green-600' : 'stroke-foreground')} />
           )}
-          {shown.flatMap((shape) => shape.points).map((point, index) => (
-            <circle key={index} cx={point.x} cy={point.y} r={0.16} className="fill-background stroke-primary [stroke-width:0.06]" />
+          {tip && hover && !drag && !same(tip, hover) && (
+            <line x1={tip.x} y1={tip.y} x2={hover.x} y2={hover.y} className={cn('[stroke-dasharray:0.25_0.2] [stroke-width:0.07]', ink)} />
+          )}
+          {/* Handles on the corners' points, where a press takes them: none on words or strokes. */}
+          {(tool === 'points' || tool === 'text') && cornered(shown).flatMap((shape) => shape.points).map((point, index) => (
+            <circle key={index} cx={point.x} cy={point.y} r={0.16} className={cn('fill-background [stroke-width:0.06]', ink)} />
           ))}
-          {closable && <circle cx={closable.x} cy={closable.y} r={0.32} className="fill-primary/15 stroke-primary [stroke-width:0.05]" />}
-          {hover && readable && <circle cx={hover.x} cy={hover.y} r={0.2} className="pointer-events-none fill-primary/40" />}
+          {closable && <circle cx={closable.x} cy={closable.y} r={0.32} className={cn('[stroke-width:0.05]', onKey ? 'fill-green-600/15 stroke-green-600' : 'fill-primary/15 stroke-primary')} />}
+          {hover && readable && (tool === 'points' || tool === 'text') && <circle cx={hover.x} cy={hover.y} r={0.2} className={cn('pointer-events-none', onKey ? 'fill-green-600/40' : 'fill-primary/40')} />}
         </svg>
+        {editing && (
+          // Over the corner clicked: Enter or leaving it keeps the words, Escape drops them.
+          <input autoFocus value={editing.value} maxLength={editing.kind === 'point' ? 8 : FIGURE_TEXT_MAX}
+            dir="auto" aria-label={t(editing.kind === 'point' ? 'examPaper.question.figureRename' : 'examPaper.question.figureTextField')}
+            aria-invalid={nameRefused || undefined}
+            placeholder={editing.kind === 'point' ? 'A' : t('examPaper.question.figureTextPlaceholder')}
+            style={{ left: editing.left, top: editing.top }}
+            className={cn('absolute z-10 h-7 -translate-x-1/2 -translate-y-1/2 rounded-md border bg-background px-2 text-sm shadow-md outline-none focus-visible:ring-2',
+              editing.kind === 'point' ? 'w-16 text-center' : 'w-44', nameRefused ? 'border-destructive focus-visible:ring-destructive/40' : 'focus-visible:ring-ring/50')}
+            onChange={(event) => setEditing({ ...editing, value: event.target.value })}
+            onBlur={commitText}
+            onKeyDown={(event) => {
+              // Kept by the blur, once: Enter only leaves the field.
+              if (event.key === 'Enter') { event.preventDefault(); if (!nameRefused) svg.current?.focus({ preventScroll: true }); }
+              if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dropped.current = true; setEditing(null); svg.current?.focus({ preventScroll: true }); }
+            }} />
+        )}
       </div>
     </div>
   );

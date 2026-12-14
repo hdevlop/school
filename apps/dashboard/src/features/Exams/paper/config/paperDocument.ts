@@ -85,8 +85,10 @@ export const PAPER_CSS = `
 .exam-paper .lines{margin-top:0.5mm;padding-inline-start:7.6mm}
 .exam-paper .line{height:7.5mm;border-bottom:0.9pt dotted #555;color:#15803d;font-weight:700;display:flex;align-items:flex-end;padding-bottom:0.5mm}
 /* A gap as long as the paper's dots, never wider than its line: a line of 100 dots is a full line, not one past the frame. */
-.exam-paper .blank{display:inline-block;min-width:min(100%,max(24mm,calc(var(--room,0) * 0.6em)));max-width:100%;border-bottom:0.9pt dotted #000;height:1em}
-.exam-paper .blank.filled{min-width:min(100%,max(14mm,calc(var(--room,0) * 0.6em)));height:auto;padding:0 1.5mm;text-align:center;color:#15803d;font-weight:700}
+.exam-paper .blank{display:inline-block;box-sizing:border-box;min-width:min(100%,max(24mm,calc(var(--room,0) * 0.6em)));max-width:100%;border-bottom:0.9pt dotted #000;height:1em;line-height:1em;white-space:nowrap}
+/* Empty or answered, a blank is the same line: a character of no width gives an empty one the text's baseline too, so an answer is written on its dots, as by hand, and moves neither them nor the line. */
+.exam-paper .blank:not(.box)::before{content:"\\200b"}
+.exam-paper .blank.filled{padding:0 1.5mm;text-align:center;color:#15803d;font-weight:700}
 .exam-paper .key{color:#15803d;font-weight:700;margin-top:0.8mm;padding-inline-start:7.6mm;white-space:pre-wrap}
 .exam-paper .key-inline{color:#15803d;font-weight:700}
 .exam-paper .pl{display:block}
@@ -147,7 +149,7 @@ export const PAPER_CSS = `
 .exam-paper .fill-table th{font-weight:700;background:#f3f4f6}
 .exam-paper .fill-table .key-cell{color:#15803d;font-weight:700}
 .exam-paper .fill-table .blank{min-width:max(8mm,calc(var(--room,0) * 0.6em))}
-.exam-paper .blank.box{min-width:6mm;height:6mm;border:0.9pt solid #000;border-radius:0.6mm;vertical-align:-1.4mm;padding:0 0.8mm;line-height:6mm}
+.exam-paper .blank.box{box-sizing:content-box;min-width:6mm;height:6mm;border:0.9pt solid #000;border-radius:0.6mm;vertical-align:-1.4mm;padding:0 0.8mm;line-height:6mm}
 .exam-paper .blank.box.filled{height:6mm}
 .exam-paper .transform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 6mm;margin-top:1.5mm;padding-inline-start:7.6mm}
 .exam-paper .transform.wide{grid-template-columns:minmax(0,1fr)}

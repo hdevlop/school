@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { getGuardMetadata } from 'najm-guard';
+import { EXAM_PAPER_LIMITS } from '@sms/contracts';
 import { ExamController } from '../../src/modules/exams/ExamController';
 import { examPaperDto } from '../../src/modules/exams/ExamPaperDto';
 import { paperTestParts } from '../../src/modules/exams/ExamPaperService';
@@ -110,7 +111,7 @@ describe('exam papers', () => {
       { grid: true, columns: 37, rows: 8, axis: null, shapes: '' },
       { grid: true, columns: 32, rows: 0, axis: null, shapes: '' },
       { grid: true, columns: 32, rows: 8, axis: 1.5, shapes: '' },
-      { grid: true, columns: 32, rows: 8, axis: null, shapes: 'x'.repeat(2001) },
+      { grid: true, columns: 32, rows: 8, axis: null, shapes: 'x'.repeat(EXAM_PAPER_LIMITS.shapes + 1) },
       { grid: true, columns: 32, rows: 8, axis: null, shapes: '', colour: 'red' },
     ]) {
       const wrong: any = paper();

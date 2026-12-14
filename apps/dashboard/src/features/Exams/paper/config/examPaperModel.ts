@@ -12,7 +12,8 @@ import {
   type ExamPaperReview,
   type ExamQuestionType,
 } from '@sms/contracts';
-import { chartValue, parseShapes } from './paperMath';
+import { hasWrongResult } from './paperCalc';
+import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
 import { paperImageCount } from './paperImage';
 
@@ -653,7 +654,7 @@ export function addLabel(question: ExamPaperQuestion, x: number, y: number): { q
 // Warnings
 // ---------------------------------------------------------------------------
 
-export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify' | 'image' | 'labels' | 'review';
+export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify' | 'image' | 'labels' | 'result' | 'review';
 
 /** What a question still lacks; none when it is complete. Points count only on a paper that shows them. */
 export function questionIssues(question: ExamPaperQuestion, options: { points?: boolean } = {}): QuestionIssue[] {
@@ -674,7 +675,10 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
   if (question.type === 'table' && (question.table.rows.length === 0 || ![...question.table.columns, ...question.table.rows.flat()].some((cell) => cell.trim()))) issues.push('table');
   if (question.type === 'operations' && !question.pairs.some((pair) => pair.left.trim())) issues.push('operations');
   if (question.type === 'chart' && question.pairs.filter((pair) => pair.left.trim() && chartValue(pair.right) !== null).length < 2) issues.push('bars');
-  if (question.type === 'figure' && parseShapes(question.figure.shapes).errors.length) issues.push('shapes');
+  if (question.type === 'figure') {
+    const { errors, keyErrors } = figureShapes(question.figure);
+    if (errors.length || keyErrors.length) issues.push('shapes');
+  }
   if (question.type === 'mark' && question.prompt.trim() && !markedWords(question.prompt).length) issues.push('marks');
   if (question.type === 'classify') {
     const columns = classifyColumns(question.table);
@@ -686,6 +690,7 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
     else if (question.labels?.some((label) => !label.text.trim())) issues.push('labels');
   }
   // Read by the AI import and not yet marked checked.
+  if (hasWrongResult(question)) issues.push('result');
   if (question.review !== undefined) issues.push('review');
   return issues;
 }

@@ -241,8 +241,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   const actions = useMemo(() => ({
     openQuestion: (questionId: string | null) => openQuestion(questionId),
-    changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2]) => {
-      change((current) => updateQuestion(current, questionId, update));
+    changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2], options?: { undoable?: boolean }) => {
+      change((current) => updateQuestion(current, questionId, update), options);
     },
     duplicateQuestion: (questionId: string) => {
       let copy: string | null = null;
@@ -387,17 +387,12 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     else setFolded((current) => new Set([...current].filter((id) => id !== place.partId)));
   };
 
-  // A click on the paper opens the question: in the editor beside it on a wide screen. On a narrow one
-  // the paper stays, to type on; its toolbar brings the editor back.
+  // A click on the paper opens the question in the editor: beside it on a wide screen. On a narrow one
+  // the paper stays, to type on; the Edit switch shows the question open.
   const selectFromPaper = (questionId: string) => {
     if (!canEdit) return;
     setTab('questions');
     openQuestion(questionId);
-  };
-  const openInEditor = (questionId: string) => {
-    setTab('questions');
-    setView('edit');
-    openQuestion(questionId, { focus: true });
   };
 
   // A text typed on the paper is one change, taken back whole by Ctrl+Z: its field is gone by then.
@@ -422,7 +417,6 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       }}
       onDuplicate={() => actions.duplicateQuestion(open.question.id)}
       onDelete={() => actions.deleteQuestion(open.question.id)}
-      onOpen={() => openInEditor(open.question.id)}
       onClose={() => setOpenQuestionId(null)}
     />
   );

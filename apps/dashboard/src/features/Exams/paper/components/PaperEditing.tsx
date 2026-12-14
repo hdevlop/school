@@ -4,7 +4,7 @@ import {
   createContext, useContext, useLayoutEffect, useRef, useState,
   type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
-import { ArrowDown, ArrowUp, Copy, SquarePen, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2, X } from 'lucide-react';
 import { cn, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperPart, ExamPaperQuestion } from '@sms/contracts';
@@ -141,13 +141,16 @@ function insertPlain(element: HTMLElement, text: string) {
  * Escape puts the text back. Without PaperEditing around it, the text alone.
  *
  * `block` for a text of several printed lines (a question's words, the
- * reading text), which then frames as a whole.
+ * reading text), which then frames as a whole. `fill` for a text that is
+ * the whole of its box (a table's cell): it takes the box, to click and to
+ * type in, empty or not.
  */
-export function EditableText({ value, onCommit, multiline = false, block = false, pieces, children }: {
+export function EditableText({ value, onCommit, multiline = false, block = false, fill = false, pieces, children }: {
   value: string;
   onCommit: (edit: PaperEdit, text: string) => void;
   multiline?: boolean;
   block?: boolean;
+  fill?: boolean;
   /** What its braces hold, shown as the paper prints it (FieldPieces); absent, the text is plain. */
   pieces?: FieldPieces;
   children: ReactNode;
@@ -213,7 +216,7 @@ export function EditableText({ value, onCommit, multiline = false, block = false
       <span
         key="field"
         ref={field}
-        className={cn('ed is-editing', block && 'ed-block')}
+        className={cn('ed is-editing', block && 'ed-block', fill && 'ed-fill')}
         // With pieces in it, a field of text and pieces: its own keys and paste keep it plain.
         contentEditable={pieces ? 'true' : 'plaintext-only'}
         suppressContentEditableWarning
@@ -238,7 +241,7 @@ export function EditableText({ value, onCommit, multiline = false, block = false
     caret.current = offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
     setEditing(true);
   };
-  return <span key="text" className={cn('ed', block && 'ed-block')} onClick={start}>{children}</span>;
+  return <span key="text" className={cn('ed', block && 'ed-block', fill && 'ed-fill')} onClick={start}>{children}</span>;
 }
 
 /** The screen's look of a text that changes where it stands: framed on hover, and while it is typed in. */
@@ -249,6 +252,14 @@ export const EDITABLE_CSS = `
 .exam-pages .ed:hover{box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
 .exam-pages .ed.is-editing{outline:none;white-space:pre-wrap;background:#fff;box-shadow:0 0 0 1.5px var(--primary)}
 .exam-pages .ed.is-editing:empty{padding-inline-end:4em}
+/* A table's cell: the field is the cell, to click anywhere in it and to type across it. */
+.exam-pages .ed-fill{display:block;width:100%;min-height:1.4em;line-height:1.4em}
+.exam-pages .ed-fill.is-editing:empty{padding-inline-end:0}
+/* A question's words frame the whole question, its number in it: the field is the question's head. */
+.exam-pages .q-head .ed:hover,.exam-pages .q-head .ed.is-editing{box-shadow:none}
+.exam-pages .q:has(.q-head .ed:hover){box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
+.exam-pages .q:has(.q-head .ed.is-editing){box-shadow:0 0 0 1.5px var(--primary)}
+.exam-pages .q-head .ed.is-editing{background:none}
 `;
 
 function ToolButton({ label, onClick, disabled, className, children }: {
@@ -268,10 +279,10 @@ const Divider = () => <span className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-
 
 /**
  * The open question's tools, over it on the paper: its points, up and down,
- * duplicate, delete, and its full form in the editor for what is not typed on
- * the paper (the answer key, the type, a picture, a table's size).
+ * duplicate, delete. What is not typed on the paper (the answer key, the type,
+ * a picture, a table's size) is in its form, which the click on the paper opened.
  */
-export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoints, onMove, onDuplicate, onDelete, onOpen, onClose }: {
+export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoints, onMove, onDuplicate, onDelete, onClose }: {
   question: ExamPaperQuestion;
   number: number | undefined;
   canMoveUp: boolean;
@@ -280,7 +291,6 @@ export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoin
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onOpen: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -298,7 +308,6 @@ export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoin
       <ToolButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></ToolButton>
       <ToolButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></ToolButton>
       <Divider />
-      <ToolButton label={t('examPaper.onPaper.openForm')} onClick={onOpen}><SquarePen className="size-3.5" aria-hidden /></ToolButton>
       <ToolButton label={t('examPaper.onPaper.close')} onClick={onClose}><X className="size-3.5" aria-hidden /></ToolButton>
     </div>
   );

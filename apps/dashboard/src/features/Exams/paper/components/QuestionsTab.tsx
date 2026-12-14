@@ -25,7 +25,7 @@ import {
 } from '../config/examPaperModel';
 import { paperImageCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
-import { QuestionRow, type QuestionChange } from './QuestionRow';
+import { QuestionRow, type QuestionChange, type QuestionChangeOptions } from './QuestionRow';
 import { QuestionTypesDialog } from './QuestionTypesDialog';
 import { ReadingTextCard } from './ReadingTextCard';
 import { PartLanguage, usePartTranslation, type PartLanguageCode } from './partLanguage';
@@ -36,7 +36,7 @@ const order = (paper: ExamPaper) => paper.parts.map((part) => `${part.id}:${part
 
 export type QuestionsTabActions = {
   openQuestion: (questionId: string | null) => void;
-  changeQuestion: (questionId: string, change: QuestionChange) => void;
+  changeQuestion: (questionId: string, change: QuestionChange, options?: QuestionChangeOptions) => void;
   duplicateQuestion: (questionId: string) => void;
   deleteQuestion: (questionId: string) => void;
   addQuestion: (partId: string, type: ExamQuestionType) => void;
@@ -119,10 +119,10 @@ function usePartLanguage(part: ExamPaperPart | undefined, paperLanguage: ExamPap
 
 /** A part in its own language: everything inside it, its questions' form and type picker included. */
 function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: ExamPaper['language'] }) {
-  return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} /></PartLanguage>;
+  return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} language={partLanguage(props.part, paperLanguage)} /></PartLanguage>;
 }
 
-function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, actions, onAddText }: PartCardProps) {
+function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, actions, onAddText, language }: PartCardProps & { language: ExamPaper['language'] }) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partPoints(part);
@@ -205,7 +205,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
         </SimpleTooltip>
       </header>
       {!folded && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2 max-sm:gap-0 max-sm:p-0 max-sm:pb-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5 p-1.5 max-sm:px-0">
           <SortableContext items={part.questions.map((question) => question.id)} strategy={verticalListSortingStrategy}>
             {part.questions.map((question) => (
               <SortableQuestion
@@ -217,8 +217,10 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
                 focusPrompt={focusQuestionId === question.id}
                 issues={issues.get(question.id) ?? []}
                 canAddImage={canAddImage}
+                mathPaper={mathPaper}
+                language={language}
                 onToggle={() => actions.openQuestion(openQuestionId === question.id ? null : question.id)}
-                onChange={(change) => actions.changeQuestion(question.id, change)}
+                onChange={(change, options) => actions.changeQuestion(question.id, change, options)}
                 onDuplicate={() => actions.duplicateQuestion(question.id)}
                 onDelete={() => actions.deleteQuestion(question.id)}
               />

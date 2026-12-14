@@ -198,9 +198,9 @@ export function PreviewPanel({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {/* The frame is measured for the zoom that fits and for what is in view; the scroll inside it has an overlay bar that takes no width. */}
+      {/* The frame is measured for the zoom that fits and for what is in view; the scroll inside it has an overlay bar that takes no width, shown while the pointer is over the paper. */}
       <div ref={scroller} className="min-h-0 flex-1 bg-muted/70">
-        <NajmScroll axis="both" autoHide="scroll" className="h-full">
+        <NajmScroll axis="both" autoHide="leave" className="h-full">
         <div className="p-4">
         <div ref={frame} className="relative mx-auto w-fit">
           <PaperPreview

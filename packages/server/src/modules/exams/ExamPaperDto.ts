@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   EXAM_PAPER_BOLD_LIMIT,
+  EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
   EXAM_PAPER_KIND_VALUES,
@@ -68,7 +69,9 @@ const questionDto = z.object({
     columns: z.number().int().min(1).max(limits.figureColumns),
     rows: z.number().int().min(1).max(limits.figureRows),
     axis: z.number().int().min(0).max(limits.figureColumns).nullable(),
+    axisDirection: z.enum(EXAM_PAPER_FIGURE_AXIS_VALUES).optional(),
     shapes: text(limits.shapes),
+    keyShapes: text(limits.shapes).optional(),
     mirror: z.boolean().optional(),
     square: z.union([z.literal(EXAM_PAPER_FIGURE_SQUARE_VALUES[0]), z.literal(EXAM_PAPER_FIGURE_SQUARE_VALUES[1])]).optional(),
   }).strict().default({ grid: true, columns: 32, rows: 10, axis: null, shapes: '' }),

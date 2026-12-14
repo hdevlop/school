@@ -106,10 +106,13 @@ export const EXAM_PAPER_LIMITS = {
   tableColumns: 8,
   tableRows: 20,
   cell: 300,
-  /** A figure's squares across and down, counted in 5 mm squares (half as many in 1 cm squares), and its shapes as typed. */
+  /**
+   * A figure's squares across and down, counted in 5 mm squares (half as many
+   * in 1 cm squares), and its shapes as written, strokes drawn by hand included.
+   */
   figureColumns: 36,
   figureRows: 40,
-  shapes: 2000,
+  shapes: 6000,
   /**
    * A picture as stored, a data: URL, in characters (about 3 bytes for 4): the
    * builder makes it smaller until it fits. And the pictures one paper holds.
@@ -179,8 +182,16 @@ export const EXAM_PAPER_FIGURE_SQUARE_VALUES = [5, 10] as const;
 export type ExamPaperFigureSquare = (typeof EXAM_PAPER_FIGURE_SQUARE_VALUES)[number];
 
 /**
+ * Which way a figure's axis of symmetry runs: up the page, across it, or
+ * at 45 degrees, falling to the right (diagonal_down, as \) or rising to
+ * the right (diagonal_up, as /).
+ */
+export const EXAM_PAPER_FIGURE_AXIS_VALUES = ['vertical', 'horizontal', 'diagonal_down', 'diagonal_up'] as const;
+export type ExamPaperFigureAxis = (typeof EXAM_PAPER_FIGURE_AXIS_VALUES)[number];
+
+/**
  * Where a pupil draws: squared paper (5 mm or 1 cm squares) or a blank box, with an
- * optional vertical axis of symmetry and the shapes the paper gives, one per
+ * optional axis of symmetry and the shapes the paper gives, one per
  * line as labelled points on the squares: "A 3,1 B 9,1 C 9,5 D 3,5 A" (the
  * first label repeated closes the shape; an angle "A 2,1 O 6,7 B 12,7" stays
  * open). A line named "(d)" at the end of its row is a straight line drawn
@@ -190,9 +201,22 @@ export interface ExamPaperFigure {
   grid: boolean;
   columns: number;
   rows: number;
-  /** The column the vertical axis stands on, or null for none. */
+  /**
+   * Where the axis of symmetry is, or null for none: the column a vertical
+   * axis stands on, the row a horizontal one runs along, or the column where
+   * a diagonal one meets the top edge.
+   */
   axis: number | null;
+  /** Which way the axis runs. Optional, for papers saved before it: absent means vertical. */
+  axisDirection?: ExamPaperFigureAxis;
   shapes: string;
+  /**
+   * What only the answer key draws, in green, written as `shapes` is: the
+   * height to trace, the figure to complete or reproduce. A label `shapes`
+   * gives names that point. Optional, for papers saved before it: absent
+   * means none.
+   */
+  keyShapes?: string;
   /**
    * The answer key draws the shapes' mirror image across the axis, in green:
    * the pupil's copy gives one half, the key the whole figure. Optional, for

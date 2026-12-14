@@ -9,11 +9,11 @@ import { isPictureFile, paperImageData } from '../config/paperImage';
 import { CutFromPaperDialog, useImportPages } from './CutFromPaperDialog';
 import { usePartTranslation } from './partLanguage';
 import { Field, NumberField, TextField } from './paperFields';
-import type { QuestionChange } from './QuestionRow';
+import type { OnQuestionChange } from './QuestionRow';
 
 type Props = {
   question: ExamPaperQuestion;
-  onChange: (change: QuestionChange) => void;
+  onChange: OnQuestionChange;
   /** Whether the paper may take one more picture: false once it holds as many as it may. */
   canAddImage: boolean;
   /** A « label » picture takes numbered points; any other question's picture is only printed under its instruction. */
@@ -182,7 +182,7 @@ export function PictureEditor({ question, onChange, canAddImage, points = true }
         {cutButton}
         <SimpleTooltip content={t('examPaper.question.pictureRemove')}>
           <button type="button" aria-label={t('examPaper.question.pictureRemove')}
-            onClick={() => onChange((current) => { const { image: _removed, ...rest } = current; return rest; })}
+            onClick={() => onChange((current) => { const { image: _removed, ...rest } = current; return rest; }, { undoable: true })}
             className="flex size-9 items-center justify-center rounded-md border text-destructive hover:bg-destructive/10">
             <Trash2 className="size-4" aria-hidden />
           </button>
