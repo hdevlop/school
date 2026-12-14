@@ -41,7 +41,7 @@ function TabStatus({ count }: { count: number }) {
   }
   return (
     <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
-      aria-label={t('examPaper.tabs.toFix', { count })}>{count}</span>
+      aria-label={t('examPaper.tabs.toFix', { count })} title={t('examPaper.tabs.toFix', { count })}>{count}</span>
   );
 }
 

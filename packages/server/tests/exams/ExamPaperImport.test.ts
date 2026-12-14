@@ -123,6 +123,16 @@ describe('the model’s answer', () => {
   const question = (change: Record<string, unknown> = {}) => ({ type: 'short_answer', instruction: 'Pourquoi ?', points: 2, check: '', lines: [], answerLines: 2, ...change });
   const one = (change: Record<string, unknown>) => readImportedPaper({ parts: [{ title: '', questions: [question(change)] }] }).parts[0].questions[0];
 
+  it('marks a calculation whose operation signs the scan lost, never one that kept them', () => {
+    const lost = one({ type: 'fill_blank', instruction: 'Je convertis', lines: ['8,24km 3, 17dam=.....m', '235,2 l +798,3 dl=.....hl'] });
+    expect(lost.review).toBe('signs');
+    expect(one({ type: 'fill_blank', instruction: 'Je convertis', lines: ['8,24 km + 3,17 dam = ..... m'] }).review).toBeNull();
+    // A space between thousands is no lost sign.
+    expect(one({ type: 'fill_blank', instruction: 'Je calcule', lines: ['12 600 + 4 540 = .....'] }).review).toBeNull();
+    // The model's own reason comes first.
+    expect(one({ type: 'fill_blank', instruction: 'Je convertis', check: 'unclear', lines: ['15q 258,3hg 4,2t =.....kg'] }).review).toBe('unclear');
+  });
+
   it('keeps the reading text and the parts with questions, in order', () => {
     const read = readImportedPaper({
       readingText: { title: 'Le jardin', body: '  Un texte.\nSuite.  ' },
@@ -188,6 +198,8 @@ describe('the model’s answer', () => {
 
   it('keeps the model’s reason to check, and marks nothing read as printed', () => {
     expect(one({ type: 'label', check: 'picture' }).review).toBe('picture');
+    // A mistake of the paper itself, copied as printed: flagged, never corrected.
+    expect(one({ type: 'fill_blank', check: 'mistake', lines: ['Les diviseurs commun : .....'] })).toMatchObject({ review: 'mistake', prompt: 'Pourquoi ?\nLes diviseurs commun : .....' });
     // Only a reason from the list: free text, as the model might still write, is dropped.
     expect(one({ type: 'fill_blank', check: 'صورة نبتة لم تنسخ', lines: ['a .....'] }).review).toBeNull();
     expect(one({ type: 'fill_blank', lines: ['a .....'] }).review).toBeNull();
@@ -285,6 +297,8 @@ describe('the model’s answer', () => {
   it('leaves a picture cut from the page for the editor to mark', () => {
     const question = EXAM_PAPER_IMPORT_SCHEMA.properties.parts.items.properties.questions.items;
     expect(question.properties.check.enum).not.toContain('cropped');
+    expect(question.properties.check.enum).toContain('mistake');
+    expect(question.properties.check.enum).not.toContain('signs');
     expect(one({ check: 'cropped' }).review).toBeNull();
   });
 

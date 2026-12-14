@@ -30,7 +30,15 @@ import { useOwnTeaching, type OwnTeaching } from '@/features/Homework/hooks/useO
 import { taughtClassIds, taughtSectionIds, taughtSubjectIds } from '@/features/Homework/config/homeworkTeaching'
 import type { AssessmentPlanning } from '@sms/contracts';
 
-const AssessmentTeacherSelect = () => {
+type Option = { value: string; label: string };
+/**
+ * While its list loads, a select names the record's own value from the
+ * record, never by its id (« nOfIL »): the option it lacks is added for that time.
+ */
+const withKnown = (options: Option[], value: string | undefined, label: string | undefined): Option[] =>
+  value && label && !options.some((option) => option.value === value) ? [...options, { value, label }] : options;
+
+const AssessmentTeacherSelect = ({ known }: { known?: string }) => {
   const { t } = useTranslation();
   const { setValue } = useFormContext();
   const { teachers, isTeachersLoading } = useTeachers();
@@ -55,7 +63,7 @@ const AssessmentTeacherSelect = () => {
     formLabel={t('assessments.form.teacher')}
     placeholder={t('assessments.form.teacherPlaceholder')}
     icon={User}
-    items={teacherOptions}
+    items={isTeachersLoading ? withKnown(teacherOptions, teacherId, known) : teacherOptions}
     required
     disabled={isTeachersLoading || !classId || !sectionIds?.length || !subjectId}
   />;
@@ -117,7 +125,7 @@ const SectionsMultiselect = ({ initialClassId, own }: { initialClassId: string; 
  * section, as the server requires; when that is one subject it is chosen for
  * them and the field is not shown.
  */
-const AssessmentSubjectSelect = ({ own }: { own: OwnTeaching }) => {
+const AssessmentSubjectSelect = ({ own, known }: { own: OwnTeaching; known?: string }) => {
   const { t } = useTranslation();
   const { setValue } = useFormContext();
   const { subjects, isSubjectsLoading } = useSubjects();
@@ -142,7 +150,7 @@ const AssessmentSubjectSelect = ({ own }: { own: OwnTeaching }) => {
       formLabel={t('assessments.form.subject')}
       placeholder={t('assessments.form.subjectPlaceholder')}
       icon={BookOpen}
-      items={options}
+      items={isSubjectsLoading ? withKnown(options, subjectId, known) : options}
       required={true}
       disabled={isSubjectsLoading}
     />
@@ -314,7 +322,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
                 formLabel={t('assessments.form.class')}
                 placeholder={t('assessments.form.classPlaceholder')}
                 icon={Building}
-                items={classOptions}
+                items={isClassesLoading ? withKnown(classOptions, initialClassId, assessment?.class?.name) : classOptions}
                 required={true}
                 disabled={isClassesLoading}
               />
@@ -324,9 +332,10 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
                 own={own}
               />
 
-              <AssessmentSubjectSelect own={own} />
+              <AssessmentSubjectSelect own={own}
+                known={assessment?.subject?.name && (assessment.subject.code ? `${assessment.subject.name} (${assessment.subject.code})` : assessment.subject.name)} />
 
-              {!isTeacher && <AssessmentTeacherSelect />}
+              {!isTeacher && <AssessmentTeacherSelect known={assessment?.teacher?.name} />}
             </div>
 
             <FormSectionHeader

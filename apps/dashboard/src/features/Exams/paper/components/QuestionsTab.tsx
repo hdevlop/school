@@ -16,7 +16,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
@@ -35,7 +35,7 @@ const partKey = (id: string) => `${PART}${id}`;
 const order = (paper: ExamPaper) => paper.parts.map((part) => `${part.id}:${part.questions.map((question) => question.id).join(',')}`).join('|');
 
 export type QuestionsTabActions = {
-  openQuestion: (questionId: string | null) => void;
+  openQuestion: (questionId: string | null, options?: { focus?: boolean }) => void;
   changeQuestion: (questionId: string, change: QuestionChange, options?: QuestionChangeOptions) => void;
   duplicateQuestion: (questionId: string) => void;
   deleteQuestion: (questionId: string) => void;
@@ -243,8 +243,40 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
 }
 
 /** The Questions tab: the parts and their questions, reordered by dragging. */
-export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions, onText }: Props) {
-  const { t } = useTranslation();
+/** « 6 à vérifier · 1 sans texte », and the way to the next one. */
+function ReviewLine({ count, empty, next, onNext }: { count: number; empty: number; next: number; onNext: () => void }) {
+  const { t, words } = usePartTranslation();
+  return (
+    <div role="status" {...words} className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+      <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1">
+        {t('examPaper.question.toCheck', { count })}
+        {empty > 0 && <span className="font-semibold"> · {t('examPaper.question.toCheckEmpty', { count: empty })}</span>}
+      </span>
+      <button type="button" onClick={onNext}
+        className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50">
+        {t('examPaper.question.nextToCheck', { number: next })}<ArrowDown className="size-3.5" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The paper's questions, in the paper's language: its review line, « Ajouter
+ * une partie » and its numbering read as its parts do (« Ajouter une
+ * question »), whatever the interface's. Each part may still speak its own.
+ */
+export function QuestionsTab(props: Props) {
+  const { language } = useTranslation();
+  return (
+    <PartLanguage language={props.paper.language === language ? null : props.paper.language}>
+      <QuestionsTabBody {...props} />
+    </PartLanguage>
+  );
+}
+
+function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions, onText }: Props) {
+  const { t, words } = usePartTranslation();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const dragRef = useRef<Drag | null>(null);
   const [drag, setDragState] = useState<Drag | null>(null);
@@ -303,8 +335,18 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
   // The question dragged reads as it did in its part.
   const activeLanguage = usePartLanguage(active?.part, paper.language);
 
+  // The questions with an orange number, in the paper's order; the next one after the open one, round to the first.
+  const toCheck = paper.parts.flatMap((part) => part.questions).filter((question) => issues.has(question.id));
+  const openAt = toCheck.findIndex((question) => question.id === openQuestionId);
+  const nextToCheck = toCheck.length ? toCheck[(openAt + 1) % toCheck.length] : null;
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      {/* What an orange number means, and the way to each one: in the paper's language, as the parts below it. */}
+      {nextToCheck && (
+        <ReviewLine count={toCheck.length} empty={toCheck.filter((question) => issues.get(question.id)?.includes('prompt')).length}
+          next={numbers.get(nextToCheck.id) ?? 0} onNext={() => actions.openQuestion(nextToCheck.id, { focus: true })} />
+      )}
       {/* The reading text prints before the questions: its card comes first. */}
       {!paper.text.none && (
         <ReadingTextCard paper={paper} folded={drag?.kind === 'part' || folded.has(TEXT_FOLD)} onToggle={() => actions.toggleFold(TEXT_FOLD)}
@@ -348,13 +390,13 @@ export function QuestionsTab({ paper, numbers, issues, openQuestionId, focusQues
           )}
         </DragOverlay>
       </DndContext>
-      <button type="button" onClick={actions.addPart}
+      <button type="button" onClick={actions.addPart} {...words}
         className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-muted-foreground/40 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary max-sm:mx-2">
         <Plus className="size-4" aria-hidden />{t('examPaper.part.addPart')}
       </button>
       {/* With one part both numberings print the same: the choice shows once there are two. */}
       {paper.parts.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground max-sm:px-2">
+        <div {...words} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground max-sm:px-2">
           <span id="paper-numbering">{t('examPaper.part.numbering')}</span>
           <div className="inline-flex overflow-hidden rounded-md border" role="radiogroup" aria-labelledby="paper-numbering">
             {EXAM_PAPER_NUMBERING_VALUES.map((numbering) => {

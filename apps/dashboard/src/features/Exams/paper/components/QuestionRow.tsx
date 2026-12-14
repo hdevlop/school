@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useId, useRef, useState, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { AlertTriangle, BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Calculator, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, Plus, Sparkles, Trash2, Underline, X } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
@@ -425,6 +425,36 @@ function TableSizePicker({ columns, rows, onSize }: { columns: number; rows: num
 /** The narrowest a table column gets, in pixels: below it the table scrolls sideways instead of hiding its words. */
 const COLUMN_MIN_WIDTH = 88;
 
+/**
+ * A column's name on as many lines as it takes, so a long one (« Est divisible
+ * par 3 ») shows whole in a narrow column. One line all the same: Enter adds
+ * none, a pasted line break becomes a space.
+ */
+function HeaderField({ value, onValue, className, ...props }: Omit<ComponentProps<'textarea'>, 'value' | 'onChange'> & { value: string; onValue: (value: string) => void }) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = own.current;
+    if (!field) return;
+    const fit = () => { field.style.height = 'auto'; field.style.height = `${field.scrollHeight}px`; };
+    fit();
+    // The column narrows with the panel: its words wrap again. Only a new width: the height set here is no change to answer.
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      fit();
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [value]);
+  return (
+    <textarea ref={own} rows={1} value={value} {...props}
+      className={cn(className, 'block resize-none overflow-hidden break-words leading-snug')}
+      onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
+      onChange={(event) => onValue(event.target.value.replace(/\s*\n\s*/gu, ' '))} />
+  );
+}
+
 /** A small toolbar button that keeps the cell's focus and selection. */
 function ToolButton({ label, onClick, disabled, pressed, children }: {
   label: string;
@@ -470,8 +500,8 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
   }));
   // The cell the cursor is in, or was last: row -1 is the header.
   const [place, setPlace] = useState<{ row: number; cell: number } | null>(null);
-  const field = useRef<HTMLInputElement | null>(null);
-  const focusAt = (row: number, cell: number) => (event: FocusEvent<HTMLInputElement>) => {
+  const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const focusAt = (row: number, cell: number) => (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     field.current = event.currentTarget;
     setPlace({ row, cell });
   };
@@ -556,10 +586,10 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
             <tr>
               {columns.map((column, index) => (
                 <th key={index} className={cn('group/cell relative bg-muted font-semibold', edge, !sorting && columnAnswers(index) && 'bg-green-100/70 dark:bg-green-900/40')}>
-                  <input dir={fieldDirection(column)} value={column} className={cn(input, 'font-semibold placeholder:text-muted-foreground/35')}
+                  <HeaderField dir={fieldDirection(column)} value={column} className={cn(input, 'px-2 font-semibold placeholder:text-muted-foreground/35')}
                     placeholder={t(sorting ? 'examPaper.question.classifyCategory' : 'examPaper.question.columnPlaceholder', { number: index + 1 })}
                     onFocus={focusAt(-1, index)}
-                    onChange={(event) => setTable((table) => ({ ...table, columns: table.columns.map((item, c) => (c === index ? event.target.value : item)) }))} />
+                    onValue={(value) => setTable((table) => ({ ...table, columns: table.columns.map((item, c) => (c === index ? value : item)) }))} />
                   {/* Words are sorted into two columns at least. */}
                   {columns.length > (sorting ? 2 : 1) && (
                     <IconButton skipTab label={t('examPaper.question.removeColumn')} className="absolute inset-y-0 end-0.5 my-auto size-6 text-destructive opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/cell:opacity-100"
@@ -960,7 +990,8 @@ const CHART_LABELS = { read: 'examPaper.question.chartRead', draw: 'examPaper.qu
  * turns the label into a number field. The label takes its direction from its
  * own words, so « 1 p » never reads « p 1 » in a right-to-left page.
  */
-export function PointsBadge({ points, onPoints }: { points: number; onPoints: (points: number) => void }) {
+/** A question's points, a click to change them. `compact`: in the narrow tools beside the paper. */
+export function PointsBadge({ points, onPoints, compact = false }: { points: number; onPoints: (points: number) => void; compact?: boolean }) {
   const { t } = usePartTranslation();
   const [editing, setEditing] = useState(false);
   if (editing) {
@@ -972,13 +1003,13 @@ export function PointsBadge({ points, onPoints }: { points: number; onPoints: (p
           event.stopPropagation();
           if (event.key === 'Enter' || event.key === 'Escape') setEditing(false);
         }}
-        className="h-7 w-14 shrink-0 px-1.5 text-center text-xs" />
+        className={cn('h-7 shrink-0 text-center text-xs', compact ? 'w-12 px-1' : 'w-14 px-1.5')} />
     );
   }
   return (
     <SimpleTooltip content={t('examPaper.question.editPoints')}>
       <button type="button" dir="auto" onClick={(event) => { event.stopPropagation(); setEditing(true); }}
-        className="shrink-0 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground hover:border-input hover:bg-background hover:text-foreground">
+        className={cn('shrink-0 rounded-md border border-transparent py-0.5 font-medium tabular-nums text-muted-foreground hover:border-input hover:bg-background hover:text-foreground', compact ? 'px-0.5 text-[11px]' : 'px-1.5 text-xs')}>
         {t('examPaper.pointsShort', { count: points })}
       </button>
     </SimpleTooltip>

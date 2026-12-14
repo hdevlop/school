@@ -36,8 +36,11 @@ const str = { type: 'string' } as const;
 const strings = { type: 'array', items: str } as const;
 const integers = { type: 'array', items: { type: 'integer' } } as const;
 const num = { type: 'number' } as const;
-/** The reasons to check the model may give: a picture cut from the page and a shape drawn in place of a figure are the editor's to mark. */
-const MODEL_REASONS = EXAM_PAPER_REVIEW_VALUES.filter((reason) => reason !== 'cropped' && reason !== 'shape');
+/**
+ * The reasons to check the model may give: a picture cut from the page, a shape drawn in place of a figure
+ * and a calculation missing its signs are the editor's to mark.
+ */
+const MODEL_REASONS = EXAM_PAPER_REVIEW_VALUES.filter((reason) => reason !== 'cropped' && reason !== 'shape' && reason !== 'signs');
 const object = (properties: Record<string, unknown>) =>
   ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties }) as const;
 
@@ -133,7 +136,7 @@ parts: the paper's sections (I. Lecture, II. Grammaire, الفهم, التراك
 Each question has every field below; a field its type does not use is "", [], 0, false or null (mark "underline"). Every question has:
 - instruction: the question's instruction alone, without its number and its points, on one line.
 - points: the points printed ("(2ن)", "(2 pts)", "/2", "= 2ن"); 0 when the paper prints none.
-- check: "" when the question is read as printed; else the one reason the teacher should check it: "picture" (a picture you could not copy), "drawing" (a drawing, figure or chart you could not copy), "unclear" (words you could not read for sure), "table" (a table you had to rebuild), "type" (you were unsure of the type), "answer" (you gave the answer).
+- check: "" when the question is read as printed; else the one reason the teacher should check it: "picture" (a picture you could not copy), "drawing" (a drawing, figure or chart you could not copy), "unclear" (words you could not read for sure), "table" (a table you had to rebuild), "type" (you were unsure of the type), "answer" (you gave the answer), "mistake" (the paper itself has a mistake you copied as printed: a word missing, a wrong agreement or spelling, a lost or wrong sign; this reason comes before the others).
 - lines: what the paper prints under the instruction, one item per printed line, in order (a sentence, a line of a text to complete, a heading such as "المقدمة :" or "Introduction :"). Never join lines, never put the instruction in them; [] when nothing is printed under it.
 - picture: where the question's own picture is printed, one the pupil needs (a figure with its measures, a solid, a drawing or photo to look at), for the editor to cut it out of the page: page (1 for the first page or photo) and left, top, right, bottom, its edges in per cent of the page's width and height, its measures and letters included, the question's words left out; a question that points to a drawing (cette figure, ci-contre, الشكل, الشكل التالي) always has one unless it has a shape; null when it has none, and on a Word file. A figure given as shapes, a shape, a chart given as rows and a table have none.
 - shape: the question's own figure when it is one of the editor's shapes, which the editor draws again in clean lines in place of a picture: kind square, rectangle, triangle, right_triangle, circle, parallelogram, trapezoid, rhombus, cube, cuboid (a box, pavé droit, متوازي المستطيلات, موشور قائم), cylinder, pyramid (square base), cone; or joined, a figure made of rectangles, squares, triangles or half circles side by side. measures: one item per measure printed on the figure, "name: text as printed" ("length: 12 m"), named: square side; rectangle length (across) and width (down); triangle base (bottom side), left, right, height; right_triangle base, height, hypotenuse; circle radius or diameter; parallelogram base, side, height; trapezoid base (long side), top, height, side; rhombus side, long_diagonal, short_diagonal; cube edge; cuboid length (across), width (depth), height; cylinder radius or diameter, height; pyramid base, height; cone radius, height. corners: its letters in order (a four-sided shape's from the top left going clockwise; a triangle's top, bottom left, bottom right; a circle's centre first), "" when it has none. pieces, for joined only (else []): one item per piece in order, "kind across down side align | measure across | measure down": kind rectangle (also for a square), triangle or half_circle; across and down its width and height as numbers in the figure's unit, also when not printed (a square's sides are equal, a piece is as long as the side it shares); side and align for every piece after the first: side top, bottom, left or right of the piece before it, align start (lined up with that piece's left or top end), center, or end (its right or bottom end), then "of" and that piece's number when it stands against another piece than the one before it; after each |, the measure printed along its width, then along its height, or nothing: "rectangle 12 5 | 12 m | 5 m", "triangle 12 4 top center | | 4 m", "half_circle 5 5 left center of 1 | |". null when the figure is none of these, or the question has none.
@@ -144,7 +147,7 @@ Never answer the paper: correct is true only on an answer the paper marks, answe
 A question is everything from its number to the next number, the lines under a drawing included: never split it into two, except a numbered question with lettered sub-questions (أ، ب / a), b)), unless it is a problem (whose questions are its rows), is one question per sub-question, in order: the first has the numbered question's words as its instruction and its own words, letter included, as its first line, the others their own words, letter included, as instruction; the numbered question's points are shared between them unless each prints its own.
 
 Types, and the fields each uses besides those:
-- fill_blank: sentences or a text with gaps, each gap written "....."; a box to write a punctuation mark or sign in (مربع, case) written "□". Short questions each with its own wording and a dotted answer ("ما هو جمع : حديقة : .....", "30 : .....") are lines of one fill_blank, each kept word for word with its dots. Conversions, and other lines with a unit after their gap, are fill_blank lines as printed: "8,24 km 3,17 dam = ..... m".
+- fill_blank: sentences or a text with gaps, each gap written "....."; a box to write a punctuation mark or sign in (مربع, case) written "□". Short questions each with its own wording and a dotted answer ("ما هو جمع : حديقة : .....", "30 : .....") are lines of one fill_blank, each kept word for word with its dots. Conversions, and other lines with a unit after their gap, are fill_blank lines as printed, every operation sign (+, -, x, :) kept where it stands: "8,24 km + 3,17 dam = ..... m".
 - short_answer: a question answered on lines; answerLines = the answer lines printed (2 when not clear). writing: a written production; answerLines = the lines asked (8 when not clear). - mark: words to underline or circle (Souligne, Entoure, ضع خطا تحت, ضع دائرة حول): the sentences in lines, each word the pupil must mark between braces (choose them from the instruction), "Karim {marche} vite."; mark = underline or circle.
 - mcq: answers to choose (a), b), ☐ boxes, "o" bullets) in choices; a sentence the answers complete goes in lines. Options listed with dashes under an instruction to write (اكتب, Écris) beside a dotted line are not an mcq: short_answer, the options in lines without the dots, answerLines 1.
 - true_false: statements to answer vrai/faux, صحيح/خطأ: one row per statement, answer "true" or "false" only when printed, else "".
@@ -478,6 +481,19 @@ const dotsAfterLabels = (q: Record<string, unknown>) => {
   return lines.length > 1 && lines.every((line) => WAITS.test(line)) ? lines.map((line) => `${line.trimEnd()} .....`) : null;
 };
 
+/**
+ * A measure followed by another number with no sign between them, before an
+ * « = »: « 8,24km 3,17dam = ….. m », where the scan's « + » was lost. A
+ * unit is asked for, so « 12 600 » (a space between thousands) is not one.
+ * A measure written in two units (« 3 m 25 cm = ….. cm ») reads the same
+ * and is flagged too: the teacher compares it with the paper once.
+ */
+const SIGNLESS = /\d\s*\p{L}{1,4}[²³]?\s+\d/u;
+export const lostSigns = (lines: string[]) => lines.some((text) => text.split('\n').some((line) => {
+  const sum = line.split('=')[0];
+  return line.includes('=') && SIGNLESS.test(sum);
+}));
+
 function readQuestion(raw: unknown): ImportedQuestion {
   const given = record(raw);
   // Options under « write » are copied out, not ticked: they print as lines, with a line to write on.
@@ -519,7 +535,7 @@ function readQuestion(raw: unknown): ImportedQuestion {
     picture: shape ? null : pictureOf(q.picture),
     shape,
     // Why to check it: the model's reason, else an answer it gave or could not read whole, else a shape it drew; null when read as printed.
-    review: reason ?? (doubt ? 'unclear' : ANSWERED.includes(type) ? 'answer' : shape ? 'shape' : null),
+    review: reason ?? (doubt ? 'unclear' : lostSigns([prompt, ...rowsOf(q).map((row) => row.left)]) ? 'signs' : ANSWERED.includes(type) ? 'answer' : shape ? 'shape' : null),
   };
 }
 

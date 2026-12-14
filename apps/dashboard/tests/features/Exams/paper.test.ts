@@ -3,8 +3,8 @@ import type { ExamPaper } from '@sms/contracts';
 import { examPaperStatus, withExamScale } from '@sms/contracts';
 import {
   addQuestion, changeQuestionType, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, formatPoints, isPaperBlank,
-  moveQuestion, moveQuestionBy, movePart, normalizePaper, orderKey, paperIssues, paperPoints, partPoints, questionCount, questionIssues, questionNumbers,
-  removePart, scalePaperPoints, shuffledOrder, splitBlanks, tabIssueCounts, wordCount, ADVISED_WORDS,
+  moveQuestion, moveQuestionBy, movePart, normalizePaper, orderKey, paperIssues, paperKeyCount, paperPoints, partPoints, questionCount, questionIssues, questionNumbers,
+  questionHasKey, removePart, scalePaperPoints, shuffledOrder, splitBlanks, tabIssueCounts, wordCount, ADVISED_WORDS,
 } from '@/features/Exams/paper/config/examPaperModel';
 import { applyTemplate, CLASS_TEST_TEMPLATES, classTestTitle, SUGGESTED_TITLE } from '@/features/Exams/paper/config/examPaperTemplates';
 import { parsePastedPaper, parsePastedQuestions } from '@/features/Exams/paper/config/pasteQuestions';
@@ -55,7 +55,8 @@ describe('the exam builder model', () => {
     expect(issues[2]).toMatchObject({ kind: 'part', points: 2, planned: 3 });
     expect(issues[3]).toMatchObject({ kind: 'question', number: 2, issues: ['prompt'] });
     // The reading text is a card in the Questions tab: an empty one counts there.
-    expect(tabIssueCounts(issues)).toEqual({ infos: 0, questions: 4 });
+    // The total marks are set in Infos: that is where their warning sends the teacher.
+    expect(tabIssueCounts(issues)).toEqual({ infos: 1, questions: 3 });
     // A paper with no question says so, and has no total to compare.
     expect(paperIssues({ ...emptyPaper(), text: { none: true, title: '', body: '' } }).map((issue) => issue.kind)).toEqual(['empty']);
   });
@@ -228,11 +229,14 @@ describe('a paper’s status', () => {
 describe('class tests and the new exercise types', () => {
   const classTest = (paper: ExamPaper): ExamPaper => ({ ...paper, header: { ...paper.header, kind: 'continuous', showPoints: false } });
 
-  it('check no points on a class test that prints none, and every point once it prints them', () => {
+  it('check no points on a class test that prints none, but their total once they have some, and every point once it prints them', () => {
     const paper = classTest(paperOf(['a', 'b']));
     paper.text = { none: true, title: '', body: '' };
     paper.parts[0].questions[0].points = 0;
-    expect(paperIssues(paper)).toEqual([]);
+    // The paper prints « / 20 » all the same: points given that do not make it are wrong.
+    expect(paperIssues(paper).map((issue) => issue.kind)).toEqual(['total']);
+    const unpointed = { ...paper, parts: paper.parts.map((part) => ({ ...part, questions: part.questions.map((question) => ({ ...question, points: 0 })) })) };
+    expect(paperIssues(unpointed)).toEqual([]);
     const pointed = { ...paper, header: { ...paper.header, showPoints: true } };
     expect(paperIssues(pointed).map((issue) => issue.kind)).toEqual(['total', 'question']);
   });
@@ -272,17 +276,35 @@ describe('class tests and the new exercise types', () => {
   });
 });
 
+describe('the answer key', () => {
+  it('counts a question answered by what its form holds, or by its type', () => {
+    expect(questionHasKey(createQuestion('short_answer', { prompt: 'x' }))).toBe(false);
+    expect(questionHasKey(createQuestion('short_answer', { prompt: 'x', expected: 'y' }))).toBe(true);
+    const mcq = createQuestion('mcq', { prompt: 'x', choices: [{ id: 'a', text: '1' }, { id: 'b', text: '2' }] });
+    expect(questionHasKey(mcq)).toBe(false);
+    expect(questionHasKey({ ...mcq, correctChoiceId: 'b' })).toBe(true);
+    const table = createQuestion('table', { prompt: 'x', table: { columns: ['a', 'b'], rows: [['1', '{}']] } });
+    expect(questionHasKey(table)).toBe(false);
+    expect(questionHasKey({ ...table, table: { columns: ['a', 'b'], rows: [['1', '{2}']] } })).toBe(true);
+    expect(questionHasKey(createQuestion('operations', { prompt: 'x', pairs: [{ id: 'a', left: '2 + 3', right: '' }] }))).toBe(false);
+    expect(questionHasKey(createQuestion('operations', { prompt: 'x', pairs: [{ id: 'a', left: '2 + 3', right: '5' }] }))).toBe(true);
+    // The paper is printed from a matching question's answer: it always has one.
+    expect(questionHasKey(createQuestion('matching', { prompt: 'x' }))).toBe(true);
+    expect(paperKeyCount({ parts: [createPart('', 0, [{ ...mcq, correctChoiceId: 'a' }, table])] })).toEqual({ keyed: 1, total: 2 });
+  });
+});
+
 describe('the level-3 class-test templates', () => {
   for (const template of CLASS_TEST_TEMPLATES) {
-    it(`${template}: the school's class-test layout, 10 points, nothing to fix`, () => {
+    it(`${template}: the school's class-test layout, 10 points printed, nothing to fix`, () => {
       // Marked out of 10, as the school's class tests.
       const paper = applyTemplate(withExamScale(emptyPaper({ header: { school: 'Académie' } }), 10), template);
       expect(paper.language).toBe('ar');
-      expect(paper.header).toMatchObject({ kind: 'continuous', showPoints: false, subject: 'اللغة العربية', level: 'المستوى الثالث', school: 'Académie' });
+      expect(paper.header).toMatchObject({ kind: 'continuous', showPoints: true, subject: 'اللغة العربية', level: 'المستوى الثالث', school: 'Académie' });
       expect(paper.header.component).not.toBe('');
       expect(paper.title).toBe(classTestTitle(template));
       expect(paperPoints(paper)).toBe(10);
-      expect(paperIssues({ ...paper, header: { ...paper.header, showPoints: true } })).toEqual([]);
+      expect(paperIssues(paper)).toEqual([]);
     });
   }
 });

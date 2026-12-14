@@ -6,7 +6,7 @@ import {
 } from 'react';
 import { ArrowDown, ArrowUp, Copy, Trash2, X } from 'lucide-react';
 import { cn, SimpleTooltip } from 'najm-kit';
-import { useTranslation } from 'najm-i18n/react';
+import { usePartTranslation } from './partLanguage';
 import type { ExamPaperPart, ExamPaperQuestion } from '@sms/contracts';
 import { blankRoom, isBoxAnswer } from '../config/examPaperModel';
 import { typedText, type QuestionEdit } from '../config/paperEdits';
@@ -262,11 +262,11 @@ export const EDITABLE_CSS = `
 .exam-pages .q-head .ed.is-editing{background:none}
 `;
 
-function ToolButton({ label, onClick, disabled, className, children }: {
-  label: string; onClick: () => void; disabled?: boolean; className?: string; children: ReactNode;
+function ToolButton({ label, side, onClick, disabled, className, children }: {
+  label: string; side: ToolSide; onClick: () => void; disabled?: boolean; className?: string; children: ReactNode;
 }) {
   return (
-    <SimpleTooltip content={label}>
+    <SimpleTooltip content={label} side={side}>
       <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
         className={cn('flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40', className)}>
         {children}
@@ -275,16 +275,22 @@ function ToolButton({ label, onClick, disabled, className, children }: {
   );
 }
 
-const Divider = () => <span className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />;
+const Divider = () => <span className="my-0.5 h-px w-5 shrink-0 bg-border" aria-hidden />;
+
+/** The side of the paper the tools stand on, and their tooltips open to: away from the words. */
+export type ToolSide = 'left' | 'right';
 
 /**
- * The open question's tools, over it on the paper: its points, up and down,
- * duplicate, delete. What is not typed on the paper (the answer key, the type,
- * a picture, a table's size) is in its form, which the click on the paper opened.
+ * The open question's tools, in the margin beside it: its number (its type
+ * in its tooltip), its points, up and down, duplicate, delete, close. In the
+ * question's own language, as its form is. What is not typed on the paper
+ * (the answer key, the type, a picture, a table's size) is in its form,
+ * which the click on the paper opened.
  */
-export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoints, onMove, onDuplicate, onDelete, onClose }: {
+export function QuestionTools({ question, number, side, canMoveUp, canMoveDown, onPoints, onMove, onDuplicate, onDelete, onClose }: {
   question: ExamPaperQuestion;
   number: number | undefined;
+  side: ToolSide;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onPoints: (points: number) => void;
@@ -293,44 +299,46 @@ export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoin
   onDelete: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, words } = usePartTranslation();
+  const name = t('examPaper.onPaper.toolbar', { number: number ?? '' });
   return (
-    <div role="toolbar" aria-label={t('examPaper.onPaper.toolbar', { number: number ?? '' })}
-      className="flex items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold tabular-nums text-primary-foreground">{number}</span>
-      <span className="mx-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-        {t(`examPaper.typeShort.${question.type}`)}
-      </span>
-      <PointsBadge points={question.points} onPoints={onPoints} />
+    <div role="toolbar" aria-orientation="vertical" aria-label={name} {...words}
+      className="flex w-10 flex-col items-center gap-0.5 rounded-lg border bg-popover py-1 text-popover-foreground shadow-lg">
+      <SimpleTooltip content={`${name} · ${t(`examPaper.typeShort.${question.type}`)}`} side={side}>
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold tabular-nums text-primary-foreground">{number}</span>
+      </SimpleTooltip>
+      <PointsBadge points={question.points} onPoints={onPoints} compact />
       <Divider />
-      <ToolButton label={t('examPaper.onPaper.moveUp')} disabled={!canMoveUp} onClick={() => onMove(-1)}><ArrowUp className="size-3.5" aria-hidden /></ToolButton>
-      <ToolButton label={t('examPaper.onPaper.moveDown')} disabled={!canMoveDown} onClick={() => onMove(1)}><ArrowDown className="size-3.5" aria-hidden /></ToolButton>
-      <ToolButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></ToolButton>
-      <ToolButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></ToolButton>
+      <ToolButton side={side} label={t('examPaper.onPaper.moveUp')} disabled={!canMoveUp} onClick={() => onMove(-1)}><ArrowUp className="size-3.5" aria-hidden /></ToolButton>
+      <ToolButton side={side} label={t('examPaper.onPaper.moveDown')} disabled={!canMoveDown} onClick={() => onMove(1)}><ArrowDown className="size-3.5" aria-hidden /></ToolButton>
+      <ToolButton side={side} label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></ToolButton>
+      <ToolButton side={side} label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></ToolButton>
       <Divider />
-      <ToolButton label={t('examPaper.onPaper.close')} onClick={onClose}><X className="size-3.5" aria-hidden /></ToolButton>
+      <ToolButton side={side} label={t('examPaper.onPaper.close')} onClick={onClose}><X className="size-3.5" aria-hidden /></ToolButton>
     </div>
   );
 }
 
-/** Room left between the toolbar and the question it stands over. */
-const GAP_PX = 6;
+/** Room left between the question and its tools. */
+const GAP_PX = 4;
 
 /**
- * `children` held over the open question on the paper, at its end side (the
- * right of a French paper, the left of an Arabic one), or under it when the
- * question starts at the top of the view. Outside the sheets, so it is never
- * printed, and unscaled by the paper's zoom. `frame` is the positioned box
- * around the sheets; `layout` changes whenever the sheets may have moved.
+ * `children` in the margin beside the open question, level with its top: at
+ * the paper's end side (the right of a French paper, the left of an Arabic
+ * one), so they cover no word of the paper, the question above included.
+ * Outside the sheets, so they are never printed, and unscaled by the paper's
+ * zoom. `frame` is the positioned box around the sheets, with room beside
+ * them; `layout` changes whenever the sheets may have moved.
  */
-export function FloatingTools({ frame, questionId, rtl, layout, children }: {
+export function FloatingTools({ frame, questionId, side, layout, children }: {
   frame: RefObject<HTMLDivElement | null>;
   questionId: string | null;
-  rtl: boolean;
+  side: ToolSide;
   layout: unknown;
   children: ReactNode;
 }) {
-  const [place, setPlace] = useState<{ top: number; bottom: number; left: number; right: number } | null>(null);
+  const own = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ top: number; x: number } | null>(null);
   useLayoutEffect(() => {
     const container = frame.current;
     if (!container || !questionId) { setPlace(null); return; }
@@ -340,25 +348,28 @@ export function FloatingTools({ frame, questionId, rtl, layout, children }: {
       if (!target) { setPlace(null); return; }
       const box = target.getBoundingClientRect();
       const base = container.getBoundingClientRect();
-      const next = { top: box.top - base.top, bottom: box.bottom - base.top, left: box.left - base.left, right: box.right - base.left };
-      setPlace((current) => (current && Object.entries(next).every(([key, value]) => Math.abs(current[key as keyof typeof next] - value) < 0.5) ? current : next));
+      // Level with the question, kept inside the frame at the end of the last page.
+      const height = own.current?.offsetHeight ?? 0;
+      const top = Math.max(0, Math.min(box.top - base.top, base.height - height));
+      const next = { top, x: side === 'left' ? box.left - base.left : box.right - base.left };
+      setPlace((current) => (current && Math.abs(current.top - next.top) < 0.5 && Math.abs(current.x - next.x) < 0.5 ? current : next));
     };
     update();
     // The sheets are dealt again after a change, in the paint after it.
     const frameId = requestAnimationFrame(update);
     const observer = new ResizeObserver(update);
     observer.observe(container);
+    if (own.current) observer.observe(own.current);
     return () => { cancelAnimationFrame(frameId); observer.disconnect(); };
-  }, [frame, questionId, layout]);
+  }, [frame, questionId, side, layout]);
 
-  if (!questionId || !place) return null;
-  const above = place.top > 44;
+  if (!questionId) return null;
   return (
-    <div className="absolute z-10"
+    <div ref={own} className={cn('absolute z-10', !place && 'invisible')}
       style={{
-        top: above ? place.top - GAP_PX : place.bottom + GAP_PX,
-        ...(rtl ? { left: place.left } : { left: place.right }),
-        transform: `translate(${rtl ? '0' : '-100%'}, ${above ? '-100%' : '0'})`,
+        top: place?.top ?? 0,
+        left: place ? (side === 'left' ? place.x - GAP_PX : place.x + GAP_PX) : 0,
+        transform: side === 'left' ? 'translateX(-100%)' : undefined,
       }}>
       {children}
     </div>

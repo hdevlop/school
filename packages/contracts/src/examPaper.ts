@@ -74,9 +74,11 @@ export type ExamPaperStatus = (typeof EXAM_PAPER_STATUS_VALUES)[number];
  * picture or drawing it could not copy, words it could not read, a table it
  * rebuilt, a type it guessed, a picture the builder cut out of the page
  * where the AI placed it, or a shape it drew from the bank in place of the
- * paper's drawing.
+ * paper's drawing, a calculation that seems to have lost its operation
+ * signs (« 8,24 km 3,17 dam = ….. m »), or a mistake the AI saw in the
+ * paper itself and copied as printed (« Les diviseurs commun »).
  */
-export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped', 'shape'] as const;
+export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped', 'shape', 'signs', 'mistake'] as const;
 export type ExamPaperReview = (typeof EXAM_PAPER_REVIEW_VALUES)[number];
 
 export const EXAM_PAPER_LIMITS = {

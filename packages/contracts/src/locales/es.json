@@ -8813,8 +8813,12 @@
       "draft": "Borrador",
       "published": "Publicado",
       "modified": "Publicado · modificado",
-      "badge": "Hoja: {{status}}",
-      "hint": "El estado de la hoja, no del examen: borrador hasta que se publica. El estado del examen sigue su fecha."
+      "hint": "El estado de la hoja, no del examen: borrador hasta que se publica. El estado del examen sigue su fecha.",
+      "paper": {
+        "draft": "Hoja sin publicar",
+        "published": "Hoja publicada",
+        "modified": "Hoja publicada, modificada después"
+      }
     },
     "meta": {
       "summary": "{{count}} preguntas · {{points}}/{{total}} p",
@@ -8938,7 +8942,7 @@
     },
     "part": {
       "title": "Título de la parte",
-      "titlePlaceholder": "Título de la parte (p. ej. Comprensión lectora)",
+      "titlePlaceholder": "Título de la parte, opcional (p. ej. Comprensión lectora)",
       "untitled": "Parte {{number}}",
       "untitledShort": "sin título",
       "summary": "{{points}} p · {{count}} p.",
@@ -9179,7 +9183,10 @@
       "problemHint": "Cada pregunta se imprime encima de su recuadro, Operaciones junto a Respuesta. Con una sola pregunta, puede quedar vacía: la plantea el enunciado.",
       "solution": "Resolución (solucionario)",
       "boxLines": "Altura del recuadro (líneas)",
-      "classifyWord": "Palabra"
+      "classifyWord": "Palabra",
+      "toCheck": "Por revisar: {{count}}",
+      "toCheckEmpty": "sin texto: {{count}}",
+      "nextToCheck": "Ir a la pregunta {{number}}"
     },
     "shape": {
       "add": "Añadir una figura (dibujada por el examen)",
@@ -9294,7 +9301,9 @@
       "print": "Imprimir",
       "empty": "Añade preguntas a la izquierda: aparecen aquí.",
       "pages": "Páginas: {{count}}",
-      "fit": "Ajustar al ancho"
+      "fit": "Ajustar al ancho",
+      "printChoices": "Elegir: examen o corrección",
+      "keyMissing": "Corrección: {{keyed}}/{{total}} preguntas tienen respuesta. Añade las demás en cada pregunta."
     },
     "publish": {
       "issuesTitle": "Por revisar antes de publicar: {{count}}",
@@ -9312,6 +9321,12 @@
         "part": "«{{name}}»: {{points}} / {{planned}} p",
         "question": "Pregunta {{number}}: {{missing}}"
       }
+    },
+    "printCheck": {
+      "title": "Por revisar antes de imprimir: {{count}}",
+      "description": "El examen se imprime tal como está. Corrige estos puntos, o imprime de todos modos.",
+      "anyway": "Imprimir de todos modos",
+      "anywayKey": "Imprimir la corrección de todos modos"
     },
     "paste": {
       "open": "Importar un examen con IA",
@@ -9457,7 +9472,9 @@
         "table": "Tabla reconstruida: revísala",
         "type": "Tipo de pregunta adivinado: revísalo",
         "cropped": "Imagen recortada del examen: compruébela",
-        "shape": "Figura redibujada a partir del examen: compárela con el examen"
+        "shape": "Figura redibujada a partir del examen: compárela con el examen",
+        "signs": "Puede que falten signos de operación (+, −, ×, :): compáralo con el examen",
+        "mistake": "Un error en el examen original, copiado tal cual (palabra que falta, concordancia, signo): corrígelo"
       }
     }
   },

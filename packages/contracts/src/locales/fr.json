@@ -8914,8 +8914,12 @@
       "draft": "Brouillon",
       "published": "Publié",
       "modified": "Publié · modifié",
-      "badge": "Copie : {{status}}",
-      "hint": "L’état de la copie, pas de l’examen : brouillon tant qu’elle n’est pas publiée. Le statut de l’examen suit sa date."
+      "hint": "L’état de la copie, pas de l’examen : brouillon tant qu’elle n’est pas publiée. Le statut de l’examen suit sa date.",
+      "paper": {
+        "draft": "Copie non publiée",
+        "published": "Copie publiée",
+        "modified": "Copie publiée, modifiée depuis"
+      }
     },
     "meta": {
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
@@ -9039,7 +9043,7 @@
     },
     "part": {
       "title": "Titre de la partie",
-      "titlePlaceholder": "Titre de la partie (ex. Compréhension de l’écrit)",
+      "titlePlaceholder": "Titre de la partie, facultatif (ex. Compréhension de l’écrit)",
       "untitled": "Partie {{number}}",
       "untitledShort": "sans titre",
       "summary": "{{points}} p · {{count}} q.",
@@ -9280,7 +9284,10 @@
       "problemHint": "Chaque question s’imprime au-dessus de son cadre, Opérations à côté de Réponse. Avec une seule question, elle peut rester vide : l’énoncé la pose.",
       "solution": "Solution (corrigé)",
       "boxLines": "Hauteur du cadre (lignes)",
-      "classifyWord": "Mot"
+      "classifyWord": "Mot",
+      "toCheck": "À vérifier : {{count}}",
+      "toCheckEmpty": "sans texte : {{count}}",
+      "nextToCheck": "Aller à la question {{number}}"
     },
     "shape": {
       "add": "Ajouter une forme (dessinée par la copie)",
@@ -9395,7 +9402,9 @@
       "print": "Imprimer",
       "empty": "Ajoutez des questions à gauche : elles apparaissent ici.",
       "pages": "Pages : {{count}}",
-      "fit": "Ajuster à la largeur"
+      "fit": "Ajuster à la largeur",
+      "printChoices": "Choisir : copie ou corrigé",
+      "keyMissing": "Corrigé : {{keyed}}/{{total}} questions ont une réponse. Ajoutez les autres dans chaque question."
     },
     "publish": {
       "issuesTitle": "À vérifier avant de publier : {{count}}",
@@ -9413,6 +9422,12 @@
         "part": "« {{name}} » : {{points}} / {{planned}} p",
         "question": "Question {{number}} : {{missing}}"
       }
+    },
+    "printCheck": {
+      "title": "À vérifier avant d’imprimer : {{count}}",
+      "description": "La copie s’imprime telle qu’elle est. Corrigez ces points, ou imprimez quand même.",
+      "anyway": "Imprimer quand même",
+      "anywayKey": "Imprimer le corrigé quand même"
     },
     "paste": {
       "open": "Importer un sujet avec l’IA",
@@ -9558,7 +9573,9 @@
         "table": "Tableau reconstitué : vérifiez-le",
         "type": "Type de question deviné : vérifiez-le",
         "cropped": "Image découpée dans le sujet : vérifiez-la",
-        "shape": "Forme redessinée d’après la copie : comparez-la avec la copie"
+        "shape": "Forme redessinée d’après la copie : comparez-la avec la copie",
+        "signs": "Signes d’opération peut-être perdus (+, −, ×, :) : comparez avec la copie",
+        "mistake": "Erreur dans le sujet d’origine, copiée telle quelle (mot manquant, accord, signe) : corrigez-la"
       }
     }
   },

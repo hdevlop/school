@@ -9520,8 +9520,12 @@
       "draft": "Draft",
       "published": "Published",
       "modified": "Published · edited",
-      "badge": "Paper: {{status}}",
-      "hint": "The state of the exam paper, not of the exam: a draft until it is published. The exam's own status follows its date."
+      "hint": "The state of the exam paper, not of the exam: a draft until it is published. The exam's own status follows its date.",
+      "paper": {
+        "draft": "Paper not published",
+        "published": "Paper published",
+        "modified": "Paper published, edited since"
+      }
     },
     "meta": {
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
@@ -9645,7 +9649,7 @@
     },
     "part": {
       "title": "Part title",
-      "titlePlaceholder": "Part title (e.g. Reading comprehension)",
+      "titlePlaceholder": "Part title, optional (e.g. Reading comprehension)",
       "untitled": "Part {{number}}",
       "untitledShort": "untitled",
       "summary": "{{points}} pt · {{count}} q.",
@@ -9886,7 +9890,10 @@
       "problemHint": "Each question prints above its own box, Operations beside Answer. With one question, it may stay empty: the statement asks it.",
       "solution": "Working (answer key)",
       "boxLines": "Box height (lines)",
-      "classifyWord": "Word"
+      "classifyWord": "Word",
+      "toCheck": "To check: {{count}}",
+      "toCheckEmpty": "without text: {{count}}",
+      "nextToCheck": "Go to question {{number}}"
     },
     "shape": {
       "add": "Add a shape (drawn by the paper)",
@@ -10001,7 +10008,9 @@
       "print": "Print",
       "empty": "Add questions on the left: they appear here.",
       "pages": "Pages: {{count}}",
-      "fit": "Fit to width"
+      "fit": "Fit to width",
+      "printChoices": "Choose: paper or answer key",
+      "keyMissing": "Answer key: {{keyed}}/{{total}} questions have an answer. Add the others in each question."
     },
     "publish": {
       "issuesTitle": "To check before publishing: {{count}}",
@@ -10019,6 +10028,12 @@
         "part": "“{{name}}”: {{points}} / {{planned}} pt",
         "question": "Question {{number}}: {{missing}}"
       }
+    },
+    "printCheck": {
+      "title": "To check before printing: {{count}}",
+      "description": "The paper prints as it is. Fix these, or print anyway.",
+      "anyway": "Print anyway",
+      "anywayKey": "Print the answer key anyway"
     },
     "paste": {
       "open": "Import a paper with AI",
@@ -10164,7 +10179,9 @@
         "table": "Table rebuilt: check it",
         "type": "Question type guessed: check it",
         "cropped": "Picture cut from the paper: check it",
-        "shape": "Shape drawn from the paper: compare it with the paper"
+        "shape": "Shape drawn from the paper: compare it with the paper",
+        "signs": "Operation signs may be missing (+, −, ×, :): compare with the paper",
+        "mistake": "A mistake in the original paper, copied as printed (missing word, agreement, sign): correct it"
       }
     }
   },

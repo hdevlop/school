@@ -1,24 +1,30 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { FileCheck2, Keyboard, Minus, Plus, Printer, Redo2, Save, Settings, SpellCheck2, Undo2 } from 'lucide-react';
+import { ChevronDown, FileCheck2, FileText, Info, Keyboard, Minus, Plus, Printer, Redo2, Save, Settings, SpellCheck2, Undo2 } from 'lucide-react';
 import {
-  Checkbox, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton, SimpleTooltip,
+  Checkbox, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, NajmScroll, NButton, SimpleTooltip,
   useMediaQuery,
 } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
+import { paperKeyCount } from '../config/examPaperModel';
 import { PaperPreview } from './PaperPreview';
 import { FloatingTools, type PaperEdit } from './PaperEditing';
 
 const ZOOM = { min: 0.3, max: 2, step: 0.1 } as const;
 /** The paper's width at 100 %: an A4 page, 210 mm. */
 const PAPER_WIDTH_PX = 794;
-/** The paper's zoom when the builder opens, whatever the panel's width: a narrower panel scrolls sideways. */
+/** The paper's zoom when the builder opens; a writer's narrower panel starts at what fits the page and its margins. */
 const DEFAULT_ZOOM = 0.7;
 /** On a phone, where the page shows whole at about half its size. */
 const PHONE_ZOOM = 0.5;
 const clampZoom = (value: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(value * 100) / 100));
+/** Room beside the sheets, each side: a writer's question tools stand in it, beside the open question. */
+const GUTTER_PX = { read: 16, edit: 40 } as const;
+
+/** What a print gives: the paper as shown, the pupils' paper, or its answer key. */
+export type PrintKind = 'shown' | 'pupil' | 'key';
 
 type Props = {
   paper: ExamPaper;
@@ -27,13 +33,12 @@ type Props = {
   showKey: boolean;
   onShowKeyChange: (show: boolean) => void;
   onSelectQuestion: (questionId: string) => void;
-  onPrint: () => void;
+  onPrint: (kind: PrintKind) => void;
   paperRef: RefObject<HTMLDivElement | null>;
   logo?: string | null;
   ministry?: string | null;
   /** Hidden below 1180 px while the editor is shown. */
   visible: boolean;
-  onPrintKey: () => void;
   onShortcuts: () => void;
   /**
    * What only a writer may do from the bar: undo, redo, save, check the spelling (when
@@ -74,7 +79,7 @@ const DOCK_GROUP = 'rounded-full border bg-muted/60 p-0.5';
 
 /** The right panel: the pupil's paper, its answer key, zoom and print. */
 export function PreviewPanel({
-  paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, paperRef, logo, ministry, visible, onPrintKey, onShortcuts, edit,
+  paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, paperRef, logo, ministry, visible, onShortcuts, edit,
 }: Props) {
   const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
@@ -94,13 +99,17 @@ export function PreviewPanel({
   }, [activeQuestionId, visible]);
 
   // The page's width on the phone's screen, when it is asked for.
+  const gutter = edit?.tools !== undefined ? GUTTER_PX.edit : GUTTER_PX.read;
   const fitZoom = () => {
     const width = scroller.current?.clientWidth ?? 0;
-    return width > 0 ? clampZoom((width - 32) / PAPER_WIDTH_PX) : DEFAULT_ZOOM;
+    return width > 0 ? clampZoom((width - 2 * gutter) / PAPER_WIDTH_PX) : DEFAULT_ZOOM;
   };
   const dock = !useMediaQuery('(min-width: 640px)');
+  // A writer's panel narrower than the page and its margins starts smaller: the question tools beside the page stay in view.
   useEffect(() => {
-    if (!zoomedByHand.current) setZoomValue(dock ? PHONE_ZOOM : DEFAULT_ZOOM);
+    if (!zoomedByHand.current) setZoomValue(dock ? PHONE_ZOOM : Math.min(DEFAULT_ZOOM, fitZoom()));
+    // fitZoom reads the panel's width when the builder opens, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dock]);
 
   const zoomLabel = `${Math.round(zoom * 100)}%`;
@@ -153,17 +162,40 @@ export function PreviewPanel({
       </BarButton>
     </div>
   );
-  const printTool = dock ? (
-    <BarButton label={t('examPaper.preview.print')} onClick={onPrint}>
-      <Printer className="size-5" aria-hidden />
-    </BarButton>
-  ) : (
-    <NButton type="button" size="sm" variant="outline" autoLoading={false}
-      className="h-7 border-transparent bg-white px-2.5 text-xs text-primary hover:bg-white/90 hover:text-primary dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground"
-      onClick={onPrint}>
-      <Printer className="size-3.5" aria-hidden />{t('examPaper.preview.print')}
-    </NButton>
+  // The pupils' paper and its answer key, printed every time: one menu beside the button, whatever is shown.
+  const printChoices = (
+    <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuItem onSelect={() => onPrint('pupil')}><FileText className="size-4" aria-hidden />{t('examPaper.menu.print')}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onPrint('key')}><FileCheck2 className="size-4" aria-hidden />{t('examPaper.menu.printKey')}</DropdownMenuItem>
+    </DropdownMenuContent>
   );
+  const light = 'border-transparent bg-white text-primary hover:bg-white/90 hover:text-primary dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground';
+  const printTool = dock ? (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label={t('examPaper.preview.print')} className="rounded p-1 hover:bg-primary-foreground/15 data-[state=open]:bg-primary-foreground/15">
+          <Printer className="size-5" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      {printChoices}
+    </DropdownMenu>
+  ) : (
+    <div className="flex shrink-0 items-center" role="group">
+      <NButton type="button" size="sm" variant="outline" autoLoading={false} className={cn('h-7 rounded-e-none px-2.5 text-xs', light)} onClick={() => onPrint('shown')}>
+        <Printer className="size-3.5" aria-hidden />{t('examPaper.preview.print')}
+      </NButton>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={t('examPaper.preview.printChoices')}
+            className={cn('flex h-7 items-center rounded-e-md border-s border-primary/20 px-1', light)}>
+            <ChevronDown className="size-3.5" aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        {printChoices}
+      </DropdownMenu>
+    </div>
+  );
+  const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label={t('examPaper.preview.title')}>
@@ -192,16 +224,21 @@ export function PreviewPanel({
             </DropdownMenuTrigger>
           </SimpleTooltip>
           <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuItem onSelect={onPrintKey}><FileCheck2 className="size-4" aria-hidden />{t('examPaper.menu.printKey')}</DropdownMenuItem>
-            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onShortcuts}><Keyboard className="size-4" aria-hidden />{t('examPaper.menu.shortcuts')}{shortcut('?')}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {/* With the key shown, the questions it has no answer for: an empty key is not a broken one. */}
+      {showKey && keyCount.total > 0 && keyCount.keyed < keyCount.total && (
+        <p role="status" className="flex shrink-0 items-center gap-2 border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <Info className="size-3.5 shrink-0" aria-hidden />
+          {t('examPaper.preview.keyMissing', { keyed: keyCount.keyed, total: keyCount.total })}
+        </p>
+      )}
       {/* The frame is measured for the zoom that fits and for what is in view; the scroll inside it has an overlay bar that takes no width, shown while the pointer is over the paper. */}
       <div ref={scroller} className="min-h-0 flex-1 bg-muted/70">
         <NajmScroll axis="both" autoHide="leave" className="h-full">
-        <div className="p-4">
+        <div className="py-4" style={{ paddingInline: gutter }}>
         <div ref={frame} className="relative mx-auto w-fit">
           <PaperPreview
             ref={paperRef}
@@ -218,7 +255,7 @@ export function PreviewPanel({
             style={{ zoom }}
           />
           {edit?.tools && (
-            <FloatingTools frame={frame} questionId={activeQuestionId} rtl={paper.language === 'ar'} layout={layout}>
+            <FloatingTools frame={frame} questionId={activeQuestionId} side={paper.language === 'ar' ? 'left' : 'right'} layout={layout}>
               {edit.tools}
             </FloatingTools>
           )}

@@ -74,8 +74,10 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
   onFit?: () => void;
 }) {
   const { t } = useTranslation();
-  const wrongTotal = showPoints && count > 0 && points !== total;
-  const full = showPoints ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count });
+  // Points not printed still add up to the total marks the paper prints, once the questions have some.
+  const counted = showPoints || points > 0;
+  const wrongTotal = counted && count > 0 && points !== total;
+  const full = counted ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count });
   return (
     // A phone shares the row with the tabs: the duration is in Details, the count and points shrink to numbers.
     <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -84,7 +86,7 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
         {wrongTotal && <AlertTriangle className="size-3" aria-hidden />}
         <span className="max-sm:hidden">{full}</span>
         <span className="flex items-center gap-1 sm:hidden" aria-label={full}>
-          {!wrongTotal && <ListOrdered className="size-3" aria-hidden />}{showPoints ? `${points}/${total}` : count}
+          {!wrongTotal && <ListOrdered className="size-3" aria-hidden />}{counted ? `${points}/${total}` : count}
         </span>
       </span>
       {wrongTotal && onFit && points > 0 && (
@@ -104,7 +106,8 @@ export function BuilderHeader(props: Props) {
   const { t } = useTranslation();
   const owner = PAPER_OWNERS[props.owner ?? 'exams'];
   const PageIcon = FEATURE_ICONS[owner.icon];
-  const statusLabel = props.status === 'none' ? t('examPaper.status.draft') : t(`examPaper.status.${props.status}`);
+  // « Copie non publiée », never « Brouillon » alone: beside the exam's « Planifié » it reads as the paper's state, not the exam's.
+  const statusLabel = t(`examPaper.status.paper.${props.status === 'none' ? 'draft' : props.status}`);
   const iconLabel = 'hidden min-[1300px]:inline';
 
   return (
@@ -127,7 +130,7 @@ export function BuilderHeader(props: Props) {
         <SimpleTooltip content={t('examPaper.status.hint')}>
           <span className="hidden sm:inline-flex">
             <NBadge color={EXAM_PAPER_STATUS_COLORS[props.status]} look="soft"
-              label={t('examPaper.status.badge', { status: props.status === 'published' ? `${statusLabel} ✓` : statusLabel })} />
+              label={props.status === 'published' ? `${statusLabel} ✓` : statusLabel} />
           </span>
         </SimpleTooltip>
         {/* On a phone the row keeps only a failed save, which needs the user; the preview bar has Save. */}

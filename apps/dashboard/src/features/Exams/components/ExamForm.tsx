@@ -296,21 +296,26 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
     parts: exam?.parts ?? [],
   };
 
-  const classOptions = classes?.map((cls) => ({
+  // While a list loads, its select names the exam's own value from the exam, never by its id.
+  const known = (loading: boolean, options: { value: string; label: string }[], value: string, label: string | undefined) =>
+    loading && value && label && !options.some((option) => option.value === value) ? [...options, { value, label }] : options;
+
+  const classOptions = known(isClassesLoading, classes?.map((cls) => ({
     value: cls.id,
     // The form lists the selected year's classes only: the name alone, as everywhere else.
     label: cls.name,
-  })) || [];
+  })) || [], initialClassId, exam?.class?.name);
 
-  const subjectOptions = subjects?.map((s) => ({
+  const subjectLabel = (s: { name: string; code?: string | null }) => (s.code ? `${s.name} (${s.code})` : s.name);
+  const subjectOptions = known(isSubjectsLoading, subjects?.map((s) => ({
     value: s.id,
-    label: s.code ? `${s.name} (${s.code})` : s.name,
-  })) || [];
+    label: subjectLabel(s),
+  })) || [], initialSubjectId, exam?.subject?.name ? subjectLabel(exam.subject) : undefined);
 
-  const teacherOptions = teachers?.map((t) => ({
+  const teacherOptions = known(isTeachersLoading, teachers?.map((t) => ({
     value: t.id,
     label: t.name || t.email || t.id,
-  })) || [];
+  })) || [], initialTeacherId, exam?.teacher?.name);
 
   const done = (data: any) => {
     const send = onSubmit ?? pop;

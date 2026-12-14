@@ -253,7 +253,7 @@ const CE3: Record<(typeof CLASS_TEST_TEMPLATES)[number], { component: string; co
 
 const CLASS_TEST_HEADER: Partial<ExamPaperHeader> = {
   kind: 'continuous', subject: 'اللغة العربية', level: 'المستوى الثالث', session: 'المراقبة المستمرة 1 للأسدس الأول',
-  duration: '', showPoints: false,
+  duration: '', showPoints: true,
 };
 
 /** What a level-3 template covers: "الفهم المقروء". */

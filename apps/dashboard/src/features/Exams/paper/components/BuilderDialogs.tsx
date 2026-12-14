@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, Keyboard, Send } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Keyboard, Printer, Send } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { PaperIssue } from '../config/examPaperModel';
@@ -25,8 +25,8 @@ type PublishProps = {
   onPublish: () => void;
 };
 
-/** Publishing always asks first: what is left to check, or that everything is ready. */
-export function PublishDialog({ open, onClose, issues, points, total, targets, publishing, onFix, onPublish }: PublishProps) {
+/** What is left to check, a line each, with the way to it. */
+function IssueList({ issues, onFix }: { issues: PaperIssue[]; onFix: (issue: PaperIssue) => void }) {
   const { t } = useTranslation();
   const line = (issue: PaperIssue) => {
     switch (issue.kind) {
@@ -37,6 +37,24 @@ export function PublishDialog({ open, onClose, issues, points, total, targets, p
       case 'question': return t('examPaper.publish.issues.question', { number: issue.number, missing: issue.issues.map((code) => t(`examPaper.issues.${code}`)).join(', ') });
     }
   };
+  return (
+    <ul className="grid gap-1.5">
+      {issues.map((issue, index) => (
+        <li key={index} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+          <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
+          <span className="min-w-0 flex-1">{line(issue)}</span>
+          <button type="button" onClick={() => onFix(issue)} className="shrink-0 text-xs font-semibold text-primary hover:underline">
+            {t('examPaper.publish.fix')} <span className="rtl:hidden">→</span><span className="hidden rtl:inline">←</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Publishing always asks first: what is left to check, or that everything is ready. */
+export function PublishDialog({ open, onClose, issues, points, total, targets, publishing, onFix, onPublish }: PublishProps) {
+  const { t } = useTranslation();
   const ready = issues.length === 0;
 
   return (
@@ -55,23 +73,48 @@ export function PublishDialog({ open, onClose, issues, points, total, targets, p
           <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
             {t('examPaper.publish.ready', { points, total })}
           </p>
-        ) : (
-          <ul className="grid gap-1.5">
-            {issues.map((issue, index) => (
-              <li key={index} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-                <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
-                <span className="min-w-0 flex-1">{line(issue)}</span>
-                <button type="button" onClick={() => onFix(issue)} className="shrink-0 text-xs font-semibold text-primary hover:underline">
-                  {t('examPaper.publish.fix')} <span className="rtl:hidden">→</span><span className="hidden rtl:inline">←</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        ) : <IssueList issues={issues} onFix={onFix} />}
         <DialogFooter className="gap-2">
           <NButton type="button" variant="outline" autoLoading={false} onClick={onClose} disabled={publishing}>{t('examPaper.publish.back')}</NButton>
           <NButton type="button" variant={ready ? 'default' : 'secondary'} loading={publishing} onClick={onPublish}>
             {!ready ? t('examPaper.publish.anyway') : <><Send className="size-4" aria-hidden />{t('examPaper.publish.confirm', { targets })}</>}
+          </NButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Printing a paper with something left to check asks first, as publishing
+ * does: an empty question or a total that does not add up is printed on
+ * paper for the whole class. A complete paper prints without asking.
+ */
+export function PrintCheckDialog({ open, onClose, issues, answerKey, onFix, onPrint }: {
+  open: boolean;
+  onClose: () => void;
+  issues: PaperIssue[];
+  /** The answer key is being printed, not the pupils' paper. */
+  answerKey: boolean;
+  onFix: (issue: PaperIssue) => void;
+  onPrint: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="max-h-[90dvh] max-w-lg gap-4 overflow-y-auto">
+        <DialogHeader className="flex-row items-center gap-3 text-start">
+          <DialogIcon tone="warning"><AlertTriangle className="size-5" /></DialogIcon>
+          <div className="grid gap-1">
+            <DialogTitle className="text-amber-700 dark:text-amber-300">{t('examPaper.printCheck.title', { count: issues.length })}</DialogTitle>
+            <DialogDescription>{t('examPaper.printCheck.description')}</DialogDescription>
+          </div>
+        </DialogHeader>
+        <IssueList issues={issues} onFix={onFix} />
+        <DialogFooter className="gap-2">
+          <NButton type="button" variant="outline" autoLoading={false} onClick={onClose}>{t('examPaper.publish.back')}</NButton>
+          <NButton type="button" variant="secondary" autoLoading={false} onClick={onPrint}>
+            <Printer className="size-4" aria-hidden />{t(answerKey ? 'examPaper.printCheck.anywayKey' : 'examPaper.printCheck.anyway')}
           </NButton>
         </DialogFooter>
       </DialogContent>

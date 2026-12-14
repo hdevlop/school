@@ -695,6 +695,34 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
   return issues;
 }
 
+/**
+ * Whether the answer key prints an answer for the question: the expected
+ * answer typed in its form, or the one its type holds (the right choice,
+ * a table's {answers}, the results of its operations...). Matching,
+ * ordering, sorting, marking and labelling questions always do: the paper
+ * is printed from their answer.
+ */
+export function questionHasKey(question: ExamPaperQuestion): boolean {
+  if (question.expected.trim()) return true;
+  switch (question.type) {
+    case 'mcq': return question.choices.some((choice) => choice.id === question.correctChoiceId);
+    case 'true_false': return question.answer !== null || question.pairs.some((pair) => pair.right === 'true' || pair.right === 'false');
+    case 'matching': case 'reorder': case 'classify': case 'mark': case 'label': return true;
+    case 'chart': return question.chart === 'draw';
+    case 'table': return [...question.table.columns, ...question.table.rows.flat()].some((cell) => /\{[^}]*\S[^}]*\}/u.test(cell));
+    case 'operations': case 'problem': return question.pairs.some((pair) => pair.right.trim());
+    case 'transform': return question.pairs.slice(question.example ? 1 : 0).some((pair) => pair.right.trim());
+    case 'figure': return Boolean(question.figure.mirror) || figureShapes(question.figure).keyShapes.length > 0;
+    default: return false;
+  }
+}
+
+/** How many of the paper's questions the answer key has an answer for, of all of them. */
+export function paperKeyCount(paper: Pick<ExamPaper, 'parts'>): { keyed: number; total: number } {
+  const questions = paper.parts.flatMap((part) => part.questions);
+  return { keyed: questions.filter(questionHasKey).length, total: questions.length };
+}
+
 export type PaperIssue =
   | { kind: 'text' }
   | { kind: 'empty' }
@@ -726,10 +754,11 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
   if (!paper.text.none && !paper.text.body.trim() && paperTakesText(paper.header)) issues.push({ kind: 'text' });
   const count = questionCount(paper);
   if (!count) issues.push({ kind: 'empty' });
-  // A class test that prints no points has none to add up.
   const pointed = showsPoints(paper);
   const points = paperPoints(paper);
-  if (pointed && count && points !== roundHalf(paper.header.totalPoints)) issues.push({ kind: 'total', points, expected: paper.header.totalPoints });
+  // The questions' points add up to the exam's total marks, which the paper prints (« / 100 »): also on a
+  // class test that prints no points per question, once its questions have some.
+  if ((pointed || points > 0) && count && points !== roundHalf(paper.header.totalPoints)) issues.push({ kind: 'total', points, expected: paper.header.totalPoints });
   const numbers = questionNumbers(paper);
   paper.parts.forEach((part, index) => {
     const planned = roundHalf(part.planned);
@@ -748,8 +777,8 @@ export type EditorTab = 'infos' | 'questions';
 /** The reading text card's key among the folded parts' ids (a part's id is never this short word). */
 export const TEXT_FOLD = 'text';
 
-/** The tab each warning sends the teacher to. */
-export const issueTab = (_issue: PaperIssue): EditorTab => 'questions';
+/** The tab each warning sends the teacher to: the total marks are set in Infos, beside the questions' sum. */
+export const issueTab = (issue: PaperIssue): EditorTab => (issue.kind === 'total' ? 'infos' : 'questions');
 
 export function tabIssueCounts(issues: PaperIssue[]): Record<EditorTab, number> {
   const counts: Record<EditorTab, number> = { infos: 0, questions: 0 };

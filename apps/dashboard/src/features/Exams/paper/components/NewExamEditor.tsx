@@ -47,7 +47,7 @@ export default function NewExamEditor({ owner = 'exams' }: { owner?: PaperOwner 
     const response = owner === 'exams' ? await createExam(data) : await createAssessment(data);
     const id = response?.data?.id;
     if (!id) return;
-    router.replace(`${config.paperPath(id)}${showPoints ? '?points=1' : ''}`);
+    router.replace(`${config.paperPath(id)}?points=${showPoints ? 1 : 0}`);
   };
 
   const blank = useMemo(() => ({

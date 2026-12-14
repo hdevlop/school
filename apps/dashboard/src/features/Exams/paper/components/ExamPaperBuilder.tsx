@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { cn, NErrorState, NForbiddenState, NLoadingState, toast, useMediaQuery } from 'najm-kit';
+import { cn, NErrorState, NForbiddenState, NLoadingState, toast, useMediaQuery, useNSidebar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
@@ -11,7 +11,7 @@ import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
   addPart, addQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, isPaperBlank,
-  nextQuestionPoints, pointsLeft, scalePaperPoints, spreadPartPoints,
+  nextQuestionPoints, partLanguage, pointsLeft, scalePaperPoints, spreadPartPoints,
   issueTab, moveQuestionBy, normalizePaper, paperIssues, paperTakesText, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
   TEXT_FOLD, updatePart, updateQuestion, type EditorTab, type PaperIssue, type QuestionIssue,
 } from '../config/examPaperModel';
@@ -31,13 +31,14 @@ import { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { TemplatesDialog } from './TemplatesDialog';
 import { usePaperHeaderFields } from './PaperHeaderForm';
 import { BuilderHeader, PaperSummary, type BuilderView } from './BuilderHeader';
-import { PublishDialog, ShortcutsDialog } from './BuilderDialogs';
+import { PrintCheckDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
 import { ImportPaperDialog } from './ImportPaperDialog';
 import { SpellingDialog } from './SpellingDialog';
 import { applyCorrection, type SpellFinding, type SpellPlace } from '../config/paperSpelling';
 import { patchText } from '../config/paperBold';
 import { EditorPanel } from './EditorPanel';
-import { PreviewPanel } from './PreviewPanel';
+import { PreviewPanel, type PrintKind } from './PreviewPanel';
+import { PartLanguage } from './partLanguage';
 import { QuestionTools, type PaperEdit } from './PaperEditing';
 
 /** A subject read as Arabic: its name in Arabic letters, or named "Arabe". */
@@ -49,14 +50,14 @@ export type PaperStart = { showPoints: boolean | null };
 
 function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: string | null }, start: PaperStart | null, owner: PaperOwner): ExamPaper {
   const language = subjectLanguage(state.exam.subject);
-  // A test (Planning's, or a new exam) and an assessment are class tests: the school's own layout, no points printed.
+  // A test (Planning's, or a new exam) and an assessment are class tests: the school's own layout, its points printed unless the creation said not.
   const kind: ExamPaperKind = owner === 'assessments' || state.exam.type === 'test' ? 'continuous' : 'provincial';
   const classTest = kind === 'continuous';
   const paper = emptyPaper({
     language,
     header: {
       kind,
-      showPoints: classTest ? start?.showPoints ?? false : true,
+      showPoints: classTest ? start?.showPoints ?? true : true,
       school: (language === 'ar' ? school.nameAr : null) || school.name,
     },
   });
@@ -116,6 +117,23 @@ function useExamTypeFollowsPaper(kind: ExamPaperKind, current: string, targetIds
   }, [kind, current, targetIds, enabled, onChanged, mutateAsync, t]);
 }
 
+/**
+ * The builder takes the sidebar's room for the questions and the paper: it
+ * folds the sidebar while it is open and opens it again on leaving, unless it
+ * was folded already. The sidebar's own button still opens it meanwhile.
+ */
+function useRoomFromSidebar() {
+  const sidebar = useNSidebar();
+  const latest = useRef(sidebar);
+  useEffect(() => { latest.current = sidebar; });
+  useEffect(() => {
+    const start = latest.current;
+    if (!start || start.collapsed) return;
+    start.setCollapsed(true);
+    return () => latest.current?.setCollapsed(false);
+  }, []);
+}
+
 function useUndoToast() {
   const { t } = useTranslation();
   return useCallback((message: string, undo?: () => void) => {
@@ -133,12 +151,13 @@ const isTyping = (target: EventTarget | null) => target instanceof HTMLElement
   && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperOwner; state: ExamPaperState; examId: string; start: PaperStart | null; onExamChanged: () => Promise<unknown> }) {
-  const { t } = useTranslation();
+  const { t, language: interfaceLanguage } = useTranslation();
   const { can } = useViewerRole();
   const canEdit = can('update:exam-papers');
   // Publishing is an edit: whoever writes the paper publishes it.
   const canPublish = canEdit;
   const notify = useUndoToast();
+  useRoomFromSidebar();
   const { savePaper, publishPaper, isPublishing, spellcheckPaper, readPaper } = useExamPaperMutations(examId, owner);
   const canSpellcheck = canEdit && state.spellcheck;
   const canReadPaper = canEdit && state.paperImport;
@@ -187,7 +206,9 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const [view, setView] = useState<BuilderView>('edit');
   const [showKey, setShowKey] = useState(false);
   // Templates open from their button only, never by themselves.
-  const [dialog, setDialog] = useState<'publish' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(null);
+  const [dialog, setDialog] = useState<'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(null);
+  // The print asked for while the paper still has something to check.
+  const [pendingPrint, setPendingPrint] = useState<PrintKind>('shown');
   const paperRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1180px)');
 
@@ -240,7 +261,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   }, [change, editor, notify, t, undo]);
 
   const actions = useMemo(() => ({
-    openQuestion: (questionId: string | null) => openQuestion(questionId),
+    openQuestion: (questionId: string | null, options?: { focus?: boolean }) => openQuestion(questionId, options),
     changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2], options?: { undoable?: boolean }) => {
       change((current) => updateQuestion(current, questionId, update), options);
     },
@@ -317,10 +338,21 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     }
   }, [paper.language, paper.title, suggestedTitle, t]);
 
-  const printKey = useCallback(() => {
-    flushSync(() => setShowKey(true));
+  // The pupils' paper or its answer key, whatever is shown: the preview shows what is printed.
+  const printNow = useCallback((kind: PrintKind) => {
+    if (kind !== 'shown') flushSync(() => setShowKey(kind === 'key'));
     void print();
   }, [print]);
+
+  // A writer is told first what is left to check: an empty question is printed for the whole class.
+  const requestPrint = useCallback((kind: PrintKind) => {
+    if (canEdit && issues.length) {
+      setPendingPrint(kind);
+      setDialog('print');
+      return;
+    }
+    printNow(kind);
+  }, [canEdit, issues.length, printNow]);
 
   // The questions' points brought to the exam's total, by their weight; undone from its toast.
   const fitPoints = useCallback(() => {
@@ -403,10 +435,14 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   }), [change]);
 
   const open = openQuestionId ? findQuestion(paper, openQuestionId) : null;
+  // In the open question's part's language, as its form: a French part's « Tableau », « 10 p ».
+  const toolsLanguage = open ? partLanguage(open.part, paper.language) : null;
   const questionTools = open && (
+    <PartLanguage language={toolsLanguage === interfaceLanguage ? null : toolsLanguage}>
     <QuestionTools
       question={open.question}
       number={numbers.get(open.question.id)}
+      side={paper.language === 'ar' ? 'left' : 'right'}
       canMoveUp={moveQuestionBy(paper, open.question.id, -1) !== paper}
       canMoveDown={moveQuestionBy(paper, open.question.id, 1) !== paper}
       onPoints={(value) => actions.changeQuestion(open.question.id, { points: value })}
@@ -419,12 +455,13 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       onDelete={() => actions.deleteQuestion(open.question.id)}
       onClose={() => setOpenQuestionId(null)}
     />
+    </PartLanguage>
   );
 
   // ---- keyboard -----------------------------------------------------------
 
-  const keys = useRef({ save, print, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck });
-  useEffect(() => { keys.current = { save, print, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck }; });
+  const keys = useRef({ save, requestPrint, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck });
+  useEffect(() => { keys.current = { save, requestPrint, undo, redo, actions, openQuestionId, addQuestionOf, facts, dialog, notify, canEdit, canSpellcheck }; });
   // The pages of a paper imported here are this paper's: another exam's builder does not cut from them.
   useEffect(() => forgetImportPages, []);
   useEffect(() => {
@@ -433,7 +470,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       const mod = event.ctrlKey || event.metaKey;
       if (k.dialog) return;
       if (mod && event.key.toLowerCase() === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
-      if (mod && event.key.toLowerCase() === 'p') { event.preventDefault(); void k.print(); return; }
+      if (mod && event.key.toLowerCase() === 'p') { event.preventDefault(); k.requestPrint('shown'); return; }
       if (!k.canEdit) return;
       if (event.key === 'F7' && k.canSpellcheck) { event.preventDefault(); setDialog('spelling'); return; }
       if (mod && event.key === 'Enter' && k.openQuestionId) {
@@ -477,8 +514,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const allFolded = paper.parts.length > 0 && paper.parts.every((part) => folded.has(part.id)) && (paper.text.none || folded.has(TEXT_FOLD));
   const preview = (
     <PreviewPanel paper={paper} numbers={numbers} activeQuestionId={openQuestionId} showKey={showKey} onShowKeyChange={setShowKey}
-      onSelectQuestion={selectFromPaper} onPrint={() => void print()} paperRef={paperRef} logo={logo} ministry={ministry} visible={!canEdit || wide || view === 'preview'}
-      onPrintKey={printKey} onShortcuts={() => setDialog('shortcuts')}
+      onSelectQuestion={selectFromPaper} onPrint={requestPrint} paperRef={paperRef} logo={logo} ministry={ministry} visible={!canEdit || wide || view === 'preview'}
+      onShortcuts={() => setDialog('shortcuts')}
       edit={canEdit ? {
         canUndo: editor.canUndo, canRedo: editor.canRedo, onSave: () => void save(),
         onSpellcheck: canSpellcheck ? () => setDialog('spelling') : undefined,
@@ -535,6 +572,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
       <PublishDialog open={dialog === 'publish'} onClose={() => setDialog(null)} issues={issues} points={points} total={paper.header.totalPoints}
         targets={targetsLabel} publishing={isPublishing} onFix={fix} onPublish={() => void publish()} />
+      <PrintCheckDialog open={dialog === 'print'} onClose={() => setDialog(null)} issues={issues} answerKey={pendingPrint === 'key' || (pendingPrint === 'shown' && showKey)}
+        onFix={fix} onPrint={() => { setDialog(null); printNow(pendingPrint); }} />
       {canReadPaper && (
         <ImportPaperDialog open={dialog === 'import'} onClose={() => setDialog(null)} language={paper.language} read={readPaper} onRead={importRead} />
       )}

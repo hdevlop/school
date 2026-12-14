@@ -111,7 +111,7 @@ type NewPaperValues = { showPoints: boolean };
  */
 export function useNewPaperFields(): { statusAside: ReactNode; showPoints: boolean } {
   const { t } = useTranslation();
-  const form = useForm<NewPaperValues>({ defaultValues: { showPoints: false } });
+  const form = useForm<NewPaperValues>({ defaultValues: { showPoints: true } });
   const values = useWatch({ control: form.control }) as NewPaperValues;
   return {
     statusAside: (
