@@ -80,7 +80,8 @@ export function EditorPanel(props: Props) {
           )}
         </div>
       </div>
-      <NajmScroll axis="y" autoHide="scroll" className="min-h-0 flex-1" role="tabpanel">
+      {/* The bar shows while the pointer is over the editor, so a long list shows it scrolls. */}
+      <NajmScroll axis="y" autoHide="leave" className="min-h-0 flex-1" role="tabpanel">
         <div className={cn('p-3', tab === 'questions' && 'max-sm:px-0 max-sm:py-2')}>
         {tab === 'infos' && props.examForm}
         {tab === 'questions' && (

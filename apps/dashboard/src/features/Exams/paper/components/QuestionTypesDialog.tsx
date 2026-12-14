@@ -263,7 +263,10 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
   const choose = (type: ExamQuestionType) => { onClose(); onType(type); };
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent {...words} className="flex max-h-[90vh] max-w-3xl flex-col gap-3 overflow-hidden">
+      {/* A set height, not only a maximum: the cards' scroll area sizes itself from
+          the dialog's height, and under a maximum alone it grows to all its cards
+          and the dialog cuts off those below its edge. */}
+      <DialogContent {...words} className="flex h-[90dvh] max-w-3xl flex-col gap-3 overflow-hidden">
         <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-8 text-start">
           <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ListPlus className="size-5" /></span>
           <DialogTitle>{text('examPaper.part.addQuestion')}</DialogTitle>
@@ -272,7 +275,7 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
             {text('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}
           </DialogDescription>
         </DialogHeader>
-        <NajmScroll axis="y" autoHide="scroll" className="-mx-1 min-h-0 flex-1">
+        <NajmScroll axis="y" autoHide="leave" className="-mx-1 min-h-0 flex-1">
           <div className="grid gap-3 px-1 pb-1">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {onText && <TextCard text={text} onClick={() => { onClose(); onText(); }} />}
