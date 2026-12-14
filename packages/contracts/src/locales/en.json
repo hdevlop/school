@@ -4882,6 +4882,7 @@
       "noSection": "This assessment has no target section",
       "studentNotInSection": "The student is not in a section this assessment targets",
       "teacherRequired": "A teacher is required",
+      "notYourOwn": "You can only set up your own assessments: you are their teacher.",
       "passingMarksExceedsTotal": "Passing marks cannot exceed total marks",
       "outsideSelectedYear": "The assessment's sections must belong to the selected school year",
       "yearCannotChange": "An assessment cannot move to another school year",

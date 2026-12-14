@@ -8,6 +8,9 @@ import { ClassValidator } from '../classes/ClassValidator';
 import { Year } from '../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../academicYears/AcademicYearValidator';
 
+/** The signed-in account setting up an assessment. */
+export type AssessmentActor = { id: string; role?: string | null };
+
 @Service()
 export class AssessmentValidator {
   @Year() private readonly year!: ResolvedAcademicYear;
@@ -55,6 +58,17 @@ export class AssessmentValidator {
 
   async ensureClassExists(classId: string) {
     return this.classValidator.ensureExists(classId);
+  }
+
+  /**
+   * A teacher sets up their own assessments only: the teacher one names, when
+   * it is created or changed, must be them, whatever the request sends. The
+   * school-wide roles name any teacher; the assignment check that follows keeps
+   * a teacher to the subjects and sections they teach.
+   */
+  async ensureOwnTeacher(actor: AssessmentActor | undefined, teacherId: string | undefined) {
+    if (actor?.role !== 'teacher' || teacherId === undefined) return;
+    if (await this.assessmentRepository.teacherIdForUser(actor.id) !== teacherId) Err(403, this.at('notYourOwn'));
   }
 
   async ensureTeacherAssignmentExists(teacherId: string, subjectId: string, sectionId: string) {

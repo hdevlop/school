@@ -25,6 +25,9 @@ import { TestPartsField } from '@/features/Exams/components/TestPartsField'
 import { FormAutoSave } from '@/features/Exams/components/FormAutoSave'
 import { PlanningTitleField } from '@/features/Exams/components/ExamForm'
 import { usePlanningSubjects } from '@/features/Exams/planning/PlanningSubjects'
+import { useViewerRole } from '@/features/Users/hooks/useViewerRole'
+import { useOwnTeaching, type OwnTeaching } from '@/features/Homework/hooks/useOwnTeaching'
+import { taughtClassIds, taughtSectionIds, taughtSubjectIds } from '@/features/Homework/config/homeworkTeaching'
 import type { AssessmentPlanning } from '@sms/contracts';
 
 const AssessmentTeacherSelect = () => {
@@ -67,12 +70,13 @@ const AssessmentGradingValidation = () => {
   return null;
 };
 
-const SectionsMultiselect = ({ initialClassId }) => {
+const SectionsMultiselect = ({ initialClassId, own }: { initialClassId: string; own: OwnTeaching }) => {
   const { t } = useTranslation();
   const { setValue } = useFormContext();
   const { sections, isSectionsLoading } = useSections();
 
   const classId = useWatch({ name: 'classId' });
+  const taught = useMemo(() => taughtSectionIds(own.assignments, classId), [own.assignments, classId]);
 
   const hydratedRef = useRef(false);
   useEffect(() => {
@@ -88,6 +92,7 @@ const SectionsMultiselect = ({ initialClassId }) => {
 
   const sectionOptions = (sections || [])
     .filter((s) => !classId || s.classId === classId)
+    .filter((s) => !taught || taught.has(s.id))
     .map((s) => ({ value: s.id, label: s.name }));
 
   return (
@@ -103,6 +108,43 @@ const SectionsMultiselect = ({ initialClassId }) => {
       maxDisplay={3}
       required={true}
       disabled={isSectionsLoading || !classId}
+    />
+  );
+};
+
+/**
+ * The subject. A teacher is offered only what they teach in every chosen
+ * section, as the server requires; when that is one subject it is chosen for
+ * them and the field is not shown.
+ */
+const AssessmentSubjectSelect = ({ own }: { own: OwnTeaching }) => {
+  const { t } = useTranslation();
+  const { setValue } = useFormContext();
+  const { subjects, isSubjectsLoading } = useSubjects();
+  const [classId, sectionIds, subjectId] = useWatch({ name: ['classId', 'sectionIds', 'subjectId'] });
+  const taught = useMemo(() => taughtSubjectIds(own.assignments, classId, sectionIds || []), [own.assignments, classId, sectionIds]);
+  const options = useMemo(() => (subjects || [])
+    .filter((subject: any) => !taught || taught.has(subject.id))
+    .map((subject: any) => ({ value: subject.id, label: subject.code ? `${subject.name} (${subject.code})` : subject.name })),
+  [subjects, taught]);
+  const only = taught && !isSubjectsLoading && options.length === 1 ? options[0].value : null;
+  useEffect(() => {
+    if (!taught) return;
+    if (only && subjectId !== only) setValue('subjectId', only, { shouldValidate: true });
+    else if (!only && subjectId && !taught.has(subjectId)) setValue('subjectId', '', { shouldValidate: true, shouldDirty: true });
+  }, [taught, only, subjectId, setValue]);
+
+  if (only) return null;
+  return (
+    <FormInput
+      name='subjectId'
+      type='select'
+      formLabel={t('assessments.form.subject')}
+      placeholder={t('assessments.form.subjectPlaceholder')}
+      icon={BookOpen}
+      items={options}
+      required={true}
+      disabled={isSubjectsLoading}
     />
   );
 };
@@ -134,8 +176,12 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
   const { data: registeredYears, isPending: isYearsPending } = useAcademicYearOptions();
   const calendar = registeredYears?.years.find((year) => year.label === viewingYear);
 
+  // A teacher sets up their own assessments: they name no teacher and see only where they teach.
+  const { role } = useViewerRole();
+  const isTeacher = role === 'teacher';
+  const own = useOwnTeaching(isTeacher);
+
   const { classes, isClassesLoading } = useClasses();
-  const { subjects, isSubjectsLoading } = useSubjects();
   // In the builder an assessment is named as an exam is: its subject or one of the parts its class's
   // level is taught (Dictée, Expression orale). Without that catalog (not readable here), by hand.
   const planningSubjects = usePlanningSubjects(embedded);
@@ -164,7 +210,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
       ? [initialSectionId]
       : [];
   const initialSubjectId = assessment?.subjectId || assessment?.subject?.id || '';
-  const initialTeacherId = assessment?.teacherId || assessment?.teacher?.id || '';
+  const initialTeacherId = assessment?.teacherId || assessment?.teacher?.id || (isTeacher ? own.teacherId ?? '' : '');
 
   const defaultValues = {
     ...(assessment?.id && { id: assessment.id }),
@@ -184,15 +230,11 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
     parts: assessment?.parts ?? [],
   };
 
-  const classOptions = classes?.map((cls) => ({
+  const taughtClasses = taughtClassIds(own.assignments);
+  const classOptions = classes?.filter((cls) => !taughtClasses || taughtClasses.has(cls.id)).map((cls) => ({
     value: cls.id,
     // The form lists the selected year's classes only: the name alone, as everywhere else.
     label: cls.name,
-  })) || [];
-
-  const subjectOptions = subjects?.map((s) => ({
-    value: s.id,
-    label: s.code ? `${s.name} (${s.code})` : s.name,
   })) || [];
 
   const handleSubmit = async (formData) => {
@@ -201,6 +243,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
     const { parts: _parts, ...values } = formData;
     await (onSubmit ?? pop)({
       ...(embedded ? values : formData),
+      ...(isTeacher && own.teacherId ? { teacherId: own.teacherId } : {}),
       ...(!assessment?.id && defaultPlanning ? { planning: defaultPlanning } : {}),
       instructions: '',
       sectionIds,
@@ -208,7 +251,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
     });
   };
 
-  if (isResolving || isYearsPending) {
+  if (isResolving || isYearsPending || own.isLoading) {
     return <NLoadingState surface="panel" label={t('common.loading')} className="min-h-64" />;
   }
   if (!calendar) {
@@ -278,20 +321,12 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
 
               <SectionsMultiselect
                 initialClassId={initialClassId}
+                own={own}
               />
 
-              <FormInput
-                name='subjectId'
-                type='select'
-                formLabel={t('assessments.form.subject')}
-                placeholder={t('assessments.form.subjectPlaceholder')}
-                icon={BookOpen}
-                items={subjectOptions}
-                required={true}
-                disabled={isSubjectsLoading}
-              />
+              <AssessmentSubjectSelect own={own} />
 
-              <AssessmentTeacherSelect />
+              {!isTeacher && <AssessmentTeacherSelect />}
             </div>
 
             <FormSectionHeader
@@ -336,15 +371,18 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
                 required={true}
               />
 
-              <FormInput
-                name='status'
-                type='select'
-                formLabel={t('assessments.form.status')}
-                placeholder={t('assessments.form.statusPlaceholder')}
-                icon={Activity}
-                items={statusOptions}
-                required={true}
-              />
+              {/* A teacher's new assessment starts scheduled: its status is set later. */}
+              {!(isTeacher && !assessment?.id) && (
+                <FormInput
+                  name='status'
+                  type='select'
+                  formLabel={t('assessments.form.status')}
+                  placeholder={t('assessments.form.statusPlaceholder')}
+                  icon={Activity}
+                  items={statusOptions}
+                  required={true}
+                />
+              )}
 
               {statusAside}
             </div>

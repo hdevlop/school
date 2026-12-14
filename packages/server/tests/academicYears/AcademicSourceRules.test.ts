@@ -166,7 +166,7 @@ describe('academic source writes', () => {
     let writes = 0;
     const service = new AssessmentService(
       { create: async () => { writes++; } } as any,
-      {} as any,
+      { ensureOwnTeacher: async () => {} } as any,
       { ensureTargetsValid: async () => { throw new Error('mixed years'); } } as any,
     );
     await expect(service.create({ sectionIds: ['section-1', 'section-2'], date: '2025-10-31' } as any))
@@ -181,7 +181,7 @@ describe('academic source writes', () => {
         getTeacherAssignment: async () => ({ id: 'assignment-1' }),
         create: async (data: Record<string, unknown>) => { inserted = data; return data; },
       } as any,
-      { validate: async () => {}, ensureTeacherAssignmentExists: async () => {}, ensureSelectedYear: () => {} } as any,
+      { validate: async () => {}, ensureOwnTeacher: async () => {}, ensureTeacherAssignmentExists: async () => {}, ensureSelectedYear: () => {} } as any,
       { ensureTargetsValid: async () => year } as any,
     );
     await service.create({

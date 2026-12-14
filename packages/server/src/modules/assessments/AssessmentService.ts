@@ -1,6 +1,6 @@
 import { Service } from '../../najm';
 import { AssessmentRepository, type AssessmentListFilters } from './AssessmentRepository';
-import { AssessmentValidator } from './AssessmentValidator';
+import { AssessmentValidator, type AssessmentActor } from './AssessmentValidator';
 import { pickProps } from '../../shared';
 import type { CreateAssessmentDto, DeleteBulkAssessmentDto, UpdateAssessmentDto } from './AssessmentDto';
 import { AcademicSourceService } from '../academicSources/AcademicSourceService';
@@ -78,7 +78,8 @@ export class AssessmentService {
     ));
   }
 
-  async create(data: CreateAssessmentDto) {
+  async create(data: CreateAssessmentDto, actor?: AssessmentActor) {
+    await this.assessmentValidator.ensureOwnTeacher(actor, data.teacherId);
     const normalizedData = this.normalizeSectionTargets(data);
     const year = await this.sources.ensureTargetsValid(normalizedData.sectionIds ?? [], normalizedData.date);
     this.assessmentValidator.ensureSelectedYear(year.id);
@@ -107,8 +108,9 @@ export class AssessmentService {
     return await this.assessmentRepository.create(assessmentDetails);
   }
 
-  async update(id: string, data: UpdateAssessmentDto) {
+  async update(id: string, data: UpdateAssessmentDto, actor?: AssessmentActor) {
     const current = await this.assessmentValidator.ensureExists(id);
+    await this.assessmentValidator.ensureOwnTeacher(actor, data.teacherId);
     const normalizedData = this.normalizeSectionTargets(data);
     const currentTargetIds = current.sectionIds?.length
       ? current.sectionIds : current.section?.id ? [current.section.id] : [];

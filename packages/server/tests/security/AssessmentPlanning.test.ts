@@ -27,6 +27,7 @@ describe('assessment revision planning', () => {
       assessmentValidator: {
         ensureExists: async () => ({ id: 'owned', date: '2026-11-09', academicYearId: 'year', sectionIds: ['section'], teacher: { id: 'teacher' }, subject: { id: 'subject' } }),
         validate: async () => {},
+        ensureOwnTeacher: async () => {},
       },
       assessmentRepository: { update: async (id: string, data: unknown) => { writes.push({ id, data }); return data; } },
     });

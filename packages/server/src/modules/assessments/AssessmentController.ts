@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, Validate } from '../../najm';
+import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, User, Validate } from '../../najm';
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { AssessmentService } from './AssessmentService';
+import type { AssessmentActor } from './AssessmentValidator';
 import { Assessment, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './AssessmentGuards';
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { AssessmentPaperService } from './AssessmentPaperService';
@@ -150,8 +151,8 @@ export class AssessmentController {
   @Validate(createAssessmentDto)
   @McpTool({ description: 'Create a new assessment', confirm: { level: 'warning', message: 'confirm.assessments.create' } })
   @ResMsg('assessments.success.created')
-  async create(@Body() body: CreateAssessmentDto) {
-    return this.assessmentService.create(body);
+  async create(@Body() body: CreateAssessmentDto, @User() actor: AssessmentActor) {
+    return this.assessmentService.create(body, actor);
   }
 
   @Post('/seed')
@@ -167,8 +168,8 @@ export class AssessmentController {
   @Validate({ params: assessmentIdParam, body: updateAssessmentDto })
   @McpTool({ description: 'Update an assessment by ID', confirm: { level: 'warning', message: 'confirm.assessments.update' } })
   @ResMsg('assessments.success.updated')
-  async update(@Params('id') id: string, @Body() body: UpdateAssessmentDto) {
-    return this.assessmentService.update(id, body);
+  async update(@Params('id') id: string, @Body() body: UpdateAssessmentDto, @User() actor: AssessmentActor) {
+    return this.assessmentService.update(id, body, actor);
   }
 
   @Delete('/bulk')

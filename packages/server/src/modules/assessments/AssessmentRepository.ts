@@ -273,6 +273,16 @@ export class AssessmentRepository {
     };
   }
 
+  /** The teacher record of a signed-in account; an identity lookup, so not scoped. */
+  async teacherIdForUser(userId: string) {
+    const [row] = await this.db.select({ id: teachers.id })
+      .from(teachers)
+      .innerJoin(staff, eq(teachers.staffId, staff.id))
+      .where(eq(staff.userId, userId))
+      .limit(1);
+    return row?.id ?? null;
+  }
+
   async getTeacherAssignment(teacherId, subjectId, sectionId) {
     const [result] = await this.db
       .select()

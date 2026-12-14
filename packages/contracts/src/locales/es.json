@@ -3430,6 +3430,7 @@
       "noSection": "Esta evaluación no tiene sección asignada",
       "studentNotInSection": "El estudiante no está en una sección de esta evaluación",
       "teacherRequired": "Se requiere un profesor",
+      "notYourOwn": "Solo puede preparar sus propias evaluaciones: usted es su docente.",
       "passingMarksExceedsTotal": "La nota mínima no puede superar la nota total",
       "outsideSelectedYear": "Las secciones de la evaluación deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Una evaluación no puede pasar a otro año escolar",

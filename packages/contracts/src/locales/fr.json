@@ -4289,6 +4289,7 @@
       "noSection": "Cette évaluation n'a aucune section cible",
       "studentNotInSection": "L'élève n'est pas dans une section visée par cette évaluation",
       "teacherRequired": "Un enseignant est requis",
+      "notYourOwn": "Vous ne pouvez préparer que vos propres évaluations : vous en êtes l'enseignant.",
       "passingMarksExceedsTotal": "La note de passage ne peut pas dépasser la note totale",
       "outsideSelectedYear": "Les sections de l'évaluation doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Une évaluation ne peut pas changer d'année scolaire",
