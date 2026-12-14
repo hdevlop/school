@@ -1,4 +1,6 @@
-import type { DiagnosticReport } from '@sms/contracts';
+import {
+  DIAGNOSTIC_TIMING_STEPS, type DiagnosticReport, type DiagnosticRequestTiming, type DiagnosticTimingStep,
+} from '@sms/contracts';
 import { median, slowestRequest } from './diagnosis';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
@@ -31,10 +33,41 @@ export function reportMetrics(t: T, report: DiagnosticReport) {
   ];
 }
 
-/** The slowest page request before the check, with its address: it names what the user waited for. */
+const TIMING_LABELS: Record<DiagnosticTimingStep, string> = {
+  beforeMs: 'diagnostics.timing.before',
+  workerMs: 'diagnostics.timing.worker',
+  queuedMs: 'diagnostics.timing.queued',
+  dnsMs: 'diagnostics.timing.dns',
+  connectMs: 'diagnostics.timing.connect',
+  tlsMs: 'diagnostics.timing.tls',
+  serverMs: 'diagnostics.timing.server',
+  downloadMs: 'diagnostics.timing.download',
+  afterMs: 'diagnostics.timing.after',
+};
+
+/** Steps shorter than this are left out of a request's line; a quick request still shows its server and download. */
+export const SHOWN_STEP_MS = 20;
+
+/** The step that took most of a request's time: what the person waited for. */
+export function longestStep(timing: DiagnosticRequestTiming): DiagnosticTimingStep {
+  return DIAGNOSTIC_TIMING_STEPS.reduce((longest, step) => (timing[step] > timing[longest] ? step : longest));
+}
+
+const stepText = (t: T, timing: DiagnosticRequestTiming, step: DiagnosticTimingStep) => `${t(TIMING_LABELS[step])} ${formatMs(t, timing[step])}`;
+
+/** Where one request's time went, in the order it went: "Connection 5900 ms · Server 280 ms · Sent 2 times". */
+export function timingText(t: T, timing: DiagnosticRequestTiming) {
+  const steps = DIAGNOSTIC_TIMING_STEPS.filter((step) => timing[step] >= SHOWN_STEP_MS).map((step) => stepText(t, timing, step));
+  if (timing.attempts > 1) steps.push(t('diagnostics.timing.attempts', { value: timing.attempts }));
+  return steps.join(' · ');
+}
+
+/** The slowest page request before the check, with its address and its longest step: it names what the user waited for. */
 function slowestMetric(t: T, report: DiagnosticReport) {
   const slowest = slowestRequest(report.requests);
-  return slowest ? [{ key: 'slowest', label: t('diagnostics.metrics.slowest'), value: `${formatMs(t, slowest.ms)} · ${slowest.path}` }] : [];
+  if (!slowest) return [];
+  const cause = slowest.timing ? ` · ${stepText(t, slowest.timing, longestStep(slowest.timing))}` : '';
+  return [{ key: 'slowest', label: t('diagnostics.metrics.slowest'), value: `${formatMs(t, slowest.ms)} · ${slowest.path}${cause}` }];
 }
 
 /**

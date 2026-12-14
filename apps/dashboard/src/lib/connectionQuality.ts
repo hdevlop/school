@@ -5,6 +5,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { DIAGNOSTIC_LIMITS, type ConnectionQualityValue, type DiagnosticRequestEntry } from '@sms/contracts';
+import { joinKeptTimings, requestAddress, type LoggedRequest } from './requestTiming';
 
 export type ConnectionQuality = ConnectionQualityValue;
 
@@ -58,8 +59,11 @@ const networkInformation = () => (typeof navigator === 'undefined'
   ? undefined
   : (navigator as Navigator & { connection?: NetworkInformation }).connection);
 
+/** A logged request with what the report leaves out: its full address and the app's own times, to find its fetches. */
+type LoggedRecord = LoggedRequest & { entry: DiagnosticRequestEntry };
+
 let durations: number[] = [];
-let requestLog: DiagnosticRequestEntry[] = [];
+let requestLog: LoggedRecord[] = [];
 let failuresInARow = 0;
 let quality: ConnectionQuality = 'good';
 let paused = 0;
@@ -98,13 +102,30 @@ export function requestPathForLog(url: string): string {
 
 const seconds = (at: number) => Math.round(at / 100) / 10;
 
-function logRequest(entry: DiagnosticRequestEntry) {
-  requestLog = [...requestLog, entry].slice(-DIAGNOSTIC_LIMITS.requests);
+function logRequest(record: LoggedRecord) {
+  requestLog = [...requestLog, record].slice(-DIAGNOSTIC_LIMITS.requests);
 }
 
-/** The latest requests this tab made, for a diagnostic report. */
+/**
+ * The latest requests this tab made, for a diagnostic report, each with where
+ * its time went where the browser timed it. The sign-in renewals made in the
+ * same stretch are listed among them: the auth client sends those itself.
+ */
 export function recentRequests(): DiagnosticRequestEntry[] {
-  return requestLog;
+  const { timings, unlogged } = joinKeptTimings(requestLog);
+  const since = requestLog[0]?.started ?? 0;
+  const logged = requestLog.map((record, index) => ({ ...record.entry, timing: timings[index] }));
+  const renewals = unlogged
+    .filter(({ marks }) => marks.startTime >= since)
+    .map(({ method, path, marks, timing }): DiagnosticRequestEntry => ({
+      at: seconds(marks.startTime),
+      method,
+      path: requestPathForLog(path),
+      ms: Math.round(marks.responseEnd - marks.startTime),
+      status: marks.responseStatus,
+      timing,
+    }));
+  return [...logged, ...renewals].sort((a, b) => a.at - b.at).slice(-DIAGNOSTIC_LIMITS.requests);
 }
 
 /**
@@ -115,7 +136,8 @@ export function recentRequests(): DiagnosticRequestEntry[] {
  * short log for a diagnostic report.
  */
 export async function measureRequest<T>(
-  request: { method: string; url: string },
+  /** `address` is what the browser fetches (`/api/students?…`), to find the request's timing; `url` is what the log shows. */
+  request: { method: string; url: string; address?: string },
   send: () => Promise<T>,
   reachedServer: (error: unknown) => boolean,
   statusOf: (error: unknown) => number | undefined = () => undefined,
@@ -124,12 +146,14 @@ export async function measureRequest<T>(
   const sampled = request.method === 'GET' && paused === 0;
   const started = performance.now();
   const entry: DiagnosticRequestEntry = { at: seconds(started), method: request.method, path: requestPathForLog(request.url), ms: null, status: 'stalled' };
-  logRequest(entry);
+  const logged: LoggedRecord = { entry, address: request.address ? requestAddress(request.address) : null, started, ended: null };
+  logRequest(logged);
   let stalled = false;
   const stallTimer = sampled ? setTimeout(() => { stalled = true; record(STALLED_READ_MS); }, STALLED_READ_MS) : undefined;
   const settle = (answered: boolean, status: DiagnosticRequestEntry['status']) => {
     clearTimeout(stallTimer);
-    const elapsed = performance.now() - started;
+    logged.ended = performance.now();
+    const elapsed = logged.ended - started;
     entry.ms = Math.round(elapsed);
     entry.status = status;
     if (!answered) {

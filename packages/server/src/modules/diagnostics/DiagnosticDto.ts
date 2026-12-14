@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { CONNECTION_QUALITY_VALUES, DIAGNOSTIC_FINDING_VALUES, DIAGNOSTIC_LIMITS } from '@sms/contracts';
+import {
+  CONNECTION_QUALITY_VALUES, DIAGNOSTIC_FINDING_VALUES, DIAGNOSTIC_LIMITS, DIAGNOSTIC_TIMING_STEPS, type DiagnosticTimingStep,
+} from '@sms/contracts';
 
 // What a device may send. Unknown keys are dropped, every list and text is
 // capped, so a report cannot grow past a few tens of kilobytes.
@@ -7,6 +9,11 @@ const text = z.string().max(DIAGNOSTIC_LIMITS.text);
 const shortText = z.string().max(100);
 const ms = z.number().finite().min(0).max(600_000);
 const seconds = z.number().finite().min(0).max(100_000_000);
+
+const requestTiming = z.object({
+  ...Object.fromEntries(DIAGNOSTIC_TIMING_STEPS.map((step) => [step, ms])) as Record<DiagnosticTimingStep, typeof ms>,
+  attempts: z.number().int().min(1).max(10),
+});
 
 export const diagnosticReportDto = z.object({
   version: z.literal(1),
@@ -52,6 +59,7 @@ export const diagnosticReportDto = z.object({
     path: text,
     ms: ms.nullable(),
     status: z.union([z.number().int().min(0).max(999), z.enum(['failed', 'stalled'])]),
+    timing: requestTiming.nullable().optional(),
   })).max(DIAGNOSTIC_LIMITS.requests),
   errors: z.array(z.object({ at: seconds, message: text, source: text.nullable() })).max(DIAGNOSTIC_LIMITS.errors),
   app: z.object({

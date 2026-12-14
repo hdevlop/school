@@ -9570,6 +9570,18 @@
       "seconds": "{{value}} ث",
       "gb": "{{value}} جيجابايت",
       "mbOf": "{{used}} ميغابايت من {{quota}}"
+    },
+    "timing": {
+      "before": "قبل الإرسال",
+      "worker": "خدمة الإشعارات",
+      "queued": "في الانتظار",
+      "dns": "DNS",
+      "connect": "الاتصال",
+      "tls": "TLS",
+      "server": "الخادم",
+      "download": "التنزيل",
+      "after": "بعد الوصول",
+      "attempts": "أُرسل {{value}} مرات"
     }
   },
   "fleet": {

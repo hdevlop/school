@@ -28,6 +28,38 @@ export const DIAGNOSTIC_LIMITS = {
   perHour: 10,
 } as const;
 
+/**
+ * Where one request's time went, in milliseconds, from the browser's own
+ * timing of it. The steps follow each other and add up to the request's `ms`,
+ * so the largest one says what the person waited for.
+ */
+export type DiagnosticRequestTiming = {
+  /** Before the answering attempt left: a first attempt the server refused, and the sign-in renewal after it. */
+  beforeMs: number;
+  /** Starting the service worker, which sees every request first. */
+  workerMs: number;
+  /** Waiting inside the browser for a connection. */
+  queuedMs: number;
+  dnsMs: number;
+  /** Opening a connection (TCP); zero when an open one was reused. */
+  connectMs: number;
+  /** Securing that new connection (TLS). */
+  tlsMs: number;
+  /** From sending the request to the first byte back: one round trip and the server's work. */
+  serverMs: number;
+  downloadMs: number;
+  /** After the answer arrived, until the app had it: the page busy, or a large answer to read. */
+  afterMs: number;
+  /** Times the browser sent it: 2 when the server refused an expired sign-in and it went again. */
+  attempts: number;
+};
+
+/** The steps of `DiagnosticRequestTiming`, in the order a request goes through them. */
+export const DIAGNOSTIC_TIMING_STEPS = [
+  'beforeMs', 'workerMs', 'queuedMs', 'dnsMs', 'connectMs', 'tlsMs', 'serverMs', 'downloadMs', 'afterMs',
+] as const satisfies readonly (keyof DiagnosticRequestTiming)[];
+export type DiagnosticTimingStep = typeof DIAGNOSTIC_TIMING_STEPS[number];
+
 export type DiagnosticRequestEntry = {
   /** Seconds after the app was opened. */
   at: number;
@@ -38,6 +70,8 @@ export type DiagnosticRequestEntry = {
   ms: number | null;
   /** The HTTP status, or what happened when there was none. */
   status: number | 'failed' | 'stalled';
+  /** Null when the browser did not time it; absent from reports sent before it was recorded. */
+  timing?: DiagnosticRequestTiming | null;
 };
 
 export type DiagnosticErrorEntry = {

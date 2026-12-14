@@ -13,7 +13,7 @@ import { useDialog } from '@/shared/useDialog';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { hasFailedToLoad, isCountUnknown } from '@/services/apiError';
-import { formatMs, formatSpeed, reportMetrics, reportText } from '../config/reportText';
+import { formatMs, formatSpeed, reportMetrics, reportText, timingText } from '../config/reportText';
 import { useDiagnosticReports } from '../hooks/useDiagnostics';
 import { DiagnosticsCard } from './DiagnosticsCard';
 
@@ -143,7 +143,10 @@ function ReportDetails({ report }: { report: DiagnosticReport }) {
                   <tr key={`${request.at}-${index}`} className="border-b border-border/40 last:border-0">
                     <td className="py-1 pe-2 tabular-nums text-muted-foreground">{t('diagnostics.details.seconds', { value: request.at })}</td>
                     <td className="py-1 pe-2 font-medium">{request.method}</td>
-                    <td className="max-w-[16rem] break-all py-1 pe-2">{request.path}</td>
+                    <td className="max-w-[16rem] break-all py-1 pe-2">
+                      {request.path}
+                      {request.timing ? <div className="break-normal text-muted-foreground">{timingText(t, request.timing)}</div> : null}
+                    </td>
                     <td className="py-1 pe-2 text-end tabular-nums">{request.ms === null ? '…' : formatMs(t, request.ms)}</td>
                     <td className={`py-1 text-end tabular-nums ${typeof request.status === 'number' && request.status < 400 ? '' : 'text-destructive'}`}>{request.status}</td>
                   </tr>

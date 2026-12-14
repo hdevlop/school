@@ -10263,6 +10263,18 @@
       "seconds": "{{value}} s",
       "gb": "{{value}} GB",
       "mbOf": "{{used}} MB of {{quota}} MB"
+    },
+    "timing": {
+      "before": "Before sending",
+      "worker": "Notification worker",
+      "queued": "Queued",
+      "dns": "DNS",
+      "connect": "Connection",
+      "tls": "TLS",
+      "server": "Server",
+      "download": "Download",
+      "after": "After arrival",
+      "attempts": "Sent {{value}} times"
     }
   },
   "fleet": {

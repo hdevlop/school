@@ -1,7 +1,8 @@
-import { auth } from '@/najm.auth';
+import { API_BASE_URL, AUTH_REFRESH_PATH, auth } from '@/najm.auth';
 import { AuthError } from 'najm-auth/client';
 import { captureRequestHeaders, languageHeader } from '@/lib/requestHeaders';
 import { measureRequest } from '@/lib/connectionQuality';
+import { watchRequestTiming } from '@/lib/requestTiming';
 import { httpStatusOf } from './apiError';
 import { toFormData, hasFiles } from './formDataHelper';
 
@@ -37,8 +38,13 @@ function headersFor(url: string): Record<string, string> | undefined {
 
 /** An error that carries an HTTP status came back from the server: the connection worked. */
 const reachedServer = (error: unknown) => (httpStatusOf(error) ?? 0) > 0;
-/** Times a request for the connection warning and the page warm-up (`lib/connectionQuality`). */
-const measured = <T,>(method: string, url: string, send: () => Promise<T>) => measureRequest({ method, url }, send, reachedServer, httpStatusOf);
+/** The browser times the API's fetches. The auth client sends the sign-in renewal itself, so the log learns of it from that timing alone. */
+const TIMING = { apiBase: API_BASE_URL, unlogged: [{ method: 'POST', path: AUTH_REFRESH_PATH }] } as const;
+/** Times a request for the connection warning, the page warm-up and a diagnostic report (`lib/connectionQuality`). */
+const measured = <T,>(method: string, url: string, send: () => Promise<T>) => {
+  watchRequestTiming(TIMING);
+  return measureRequest({ method, url, address: `${API_BASE_URL}${url}` }, send, reachedServer, httpStatusOf);
+};
 
 let pendingAccessTokenRefresh: Promise<void> | null = null;
 

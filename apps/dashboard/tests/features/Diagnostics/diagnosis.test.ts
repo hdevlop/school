@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { diagnose, DIAGNOSIS_THRESHOLDS, slowestRequest, type DiagnosisInput } from '@/features/Diagnostics/config/diagnosis';
-import { formatSpeed } from '@/features/Diagnostics/config/reportText';
+import { formatSpeed, longestStep, timingText } from '@/features/Diagnostics/config/reportText';
 import { requestPathForLog } from '@/lib/connectionQuality';
 
 const healthy: DiagnosisInput = { online: true, pingMs: [40, 45, 50, 42, 48], readMs: 120, serverDbMs: 1.5, downloadKbps: 20_000, cpuBenchmarkMs: 60 };
@@ -58,6 +58,14 @@ describe('diagnostic report text', () => {
   it('keeps query keys but never their values in the request log', () => {
     expect(requestPathForLog('/students?search=Amina%20Benali&classId=YtE')).toBe('/students?search=&classId=');
     expect(requestPathForLog('/fees')).toBe('/fees');
+  });
+
+  it('says where a request\'s time went, longest step first named', () => {
+    const t = (key: string, values?: Record<string, unknown>) => (values ? `${key.split('.').pop()}:${values.value}` : key.split('.').pop()!);
+    const timing = { beforeMs: 0, workerMs: 2, queuedMs: 0, dnsMs: 4800, connectMs: 900, tlsMs: 500, serverMs: 450, downloadMs: 60, afterMs: 4, attempts: 2 };
+    expect(longestStep(timing)).toBe('dnsMs');
+    // Steps under SHOWN_STEP_MS are left out; a second attempt is said.
+    expect(timingText(t, timing)).toBe('dns ms:4800 · connect ms:900 · tls ms:500 · server ms:450 · download ms:60 · attempts:2');
   });
 
   it('writes speeds in the unit a person reads', () => {

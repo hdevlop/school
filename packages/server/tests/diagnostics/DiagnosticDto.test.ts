@@ -25,6 +25,15 @@ describe('diagnostic report body', () => {
     expect(diagnosticReportDto.safeParse(report()).success).toBe(true);
   });
 
+  it('keeps where a request\'s time went, and still accepts a report sent before it was recorded', () => {
+    const timing = { beforeMs: 0, workerMs: 0, queuedMs: 1, dnsMs: 4800, connectMs: 900, tlsMs: 500, serverMs: 450, downloadMs: 60, afterMs: 3, attempts: 1 };
+    const timed = { ...report(), requests: [{ at: 27878.8, method: 'GET', path: '/classes', ms: 6714, status: 200, timing }, { ...report().requests[1], timing: null }] };
+    expect(diagnosticReportDto.parse(timed).requests[0].timing).toEqual(timing);
+    expect(diagnosticReportDto.safeParse(report()).success).toBe(true);
+    expect(diagnosticReportDto.safeParse({ ...timed, requests: [{ ...timed.requests[0], timing: { ...timing, attempts: 0 } }] }).success).toBe(false);
+    expect(diagnosticReportDto.safeParse({ ...timed, requests: [{ ...timed.requests[0], timing: { ...timing, dnsMs: -1 } }] }).success).toBe(false);
+  });
+
   it('drops keys it does not know, so nothing else is stored', () => {
     const parsed = diagnosticReportDto.parse({ ...report(), password: 'secret', device: { ...report().device, token: 'abc' } });
     expect('password' in parsed).toBe(false);

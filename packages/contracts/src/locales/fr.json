@@ -9657,6 +9657,18 @@
       "seconds": "{{value}} s",
       "gb": "{{value}} Go",
       "mbOf": "{{used}} Mo sur {{quota}} Mo"
+    },
+    "timing": {
+      "before": "Avant l'envoi",
+      "worker": "Service de notifications",
+      "queued": "En attente",
+      "dns": "DNS",
+      "connect": "Connexion",
+      "tls": "TLS",
+      "server": "Serveur",
+      "download": "Téléchargement",
+      "after": "Après réception",
+      "attempts": "Envoyée {{value}} fois"
     }
   },
   "fleet": {
