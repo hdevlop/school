@@ -7668,7 +7668,8 @@
     "examImportTooLarge": "Ce fichier est trop volumineux : 8 Mo au plus",
     "examImportFile": "Ce fichier n’a pas pu être lu",
     "examImportOnePdf": "Envoyez un PDF, ou des photos des pages, pas les deux",
-    "examImportNothing": "Choisissez d’abord un fichier ou collez le texte de l’épreuve"
+    "examImportNothing": "Choisissez d’abord un fichier ou collez le texte de l’épreuve",
+    "questionBankNothingToChange": "Donnez un nouveau titre ou indiquez si la question est partagée"
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",
@@ -8925,18 +8926,14 @@
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
       "count": "{{count}} questions",
       "fit": "Ajuster à {{total}}",
-      "fitHint": "Ramener les {{points}} points des questions à {{total}}, en gardant leur poids"
+      "fitHint": "Ramener les {{points}} points des questions à {{total}}, en gardant leur poids",
+      "openDetails": "Infos de l’examen"
     },
     "save": {
       "saving": "Enregistrement…",
       "savedNow": "Enregistré à l’instant",
       "savedAt": "Enregistré à {{time}}",
       "failed": "Non enregistré · Réessayer"
-    },
-    "view": {
-      "label": "Affichage",
-      "edit": "Édition",
-      "preview": "Aperçu"
     },
     "menu": {
       "quickStart": "Démarrer vite",
@@ -8966,7 +8963,40 @@
       "toolbar": "Question {{number}} sur la feuille",
       "moveUp": "Monter",
       "moveDown": "Descendre",
-      "close": "Fermer"
+      "close": "Fermer",
+      "edit": "Modifier",
+      "insertHere": "Insérer ici",
+      "typeHint": "Écrivez directement sur la copie : cliquez sur un texte pour le modifier, ou sur une question pour ses outils.",
+      "typeHintTouch": "Écrivez directement sur la copie : touchez un texte pour le modifier, ou une question pour ses outils.",
+      "gotIt": "Compris"
+    },
+    "format": {
+      "open": "Taille du texte et espacement",
+      "textSize": "Taille du texte",
+      "sizes": {
+        "small": "Petit",
+        "normal": "Normal",
+        "large": "Grand",
+        "xlarge": "Très grand",
+        "xxlarge": "Extra grand"
+      },
+      "spacing": "Espacement",
+      "spacings": {
+        "compact": "Serré",
+        "normal": "Normal",
+        "airy": "Aéré"
+      },
+      "question": "Taille et mise en page",
+      "larger": "Texte plus grand",
+      "smaller": "Texte plus petit",
+      "sameAsPaper": "Même taille que la feuille",
+      "perLine": "Éléments par ligne",
+      "auto": "Auto",
+      "spaceAfter": "Espace après la question",
+      "moreSpace": "Plus d’espace",
+      "lessSpace": "Moins d’espace",
+      "lines": "Lignes : {{count}}",
+      "pageBreak": "Commencer sur une nouvelle page"
     },
     "tabs": {
       "infos": "Infos",
@@ -9031,7 +9061,7 @@
       "words": "{{count}} mots",
       "advised": "conseillé : {{min}} à {{max}} mots",
       "bold": "Gras",
-      "boldHint": "Sélectionnez des mots puis Gras ou Souligné : ils s’impriment ainsi.",
+      "boldHint": "Sélectionnez des mots puis Gras, Italique ou Souligné : ils s’impriment ainsi.",
       "boldShortcut": "Gras (Ctrl+B)",
       "boldRuns": "Passages en gras : {{count}}",
       "underline": "Souligné",
@@ -9039,7 +9069,9 @@
       "lineNumbers": "Numéroter les lignes (toutes les 5 lignes, dans la marge)",
       "empty": "Texte vide",
       "remove": "Retirer le texte support",
-      "cardHint": "Un texte à lire, imprimé avant les questions."
+      "cardHint": "Un texte à lire, imprimé avant les questions.",
+      "italic": "Italique",
+      "italicShortcut": "Italique (Ctrl+I)"
     },
     "part": {
       "title": "Titre de la partie",
@@ -9261,6 +9293,17 @@
       "pictureHint": "Cliquez sur l’image là où va un point ; faites glisser un point pour le déplacer. La copie imprime les numéros sur l’image et une ligne pour nommer chacun ; le corrigé écrit les noms.",
       "pictureUnderHint": "L’image s’imprime sous la consigne, à cette largeur.",
       "pictureUnder": "image sous la question",
+      "itemPictureAdd": "Ajouter une image",
+      "itemPictureChange": "Changer l’image",
+      "itemPictureRemove": "Retirer l’image",
+      "linePictures": "Images à côté des lignes",
+      "linePicturesHint": "Chaque image s’imprime au bout de sa ligne et la suit quand des lignes sont ajoutées ou retirées.",
+      "ruling": "Lignes de réponse",
+      "rulings": {
+        "dotted": "Pointillés",
+        "seyes": "Seyès",
+        "seyes_large": "Grand Seyès"
+      },
       "cutFromPaper": "Découper dans le sujet",
       "cutAgain": "Redécouper",
       "cutTitle": "Découper l’image dans le sujet",
@@ -9287,7 +9330,9 @@
       "classifyWord": "Mot",
       "toCheck": "À vérifier : {{count}}",
       "toCheckEmpty": "sans texte : {{count}}",
-      "nextToCheck": "Aller à la question {{number}}"
+      "nextToCheck": "Aller à la question {{number}}",
+      "boldShortcut": "Gras sur la copie (Ctrl+B)",
+      "italicShortcut": "Italique sur la copie (Ctrl+I)"
     },
     "shape": {
       "add": "Ajouter une forme (dessinée par la copie)",
@@ -9400,17 +9445,17 @@
       "zoomIn": "Agrandir",
       "zoomOut": "Réduire",
       "print": "Imprimer",
-      "empty": "Ajoutez des questions à gauche : elles apparaissent ici.",
+      "empty": "Ajoutez une question avec le bouton Question : elle apparaît ici.",
       "pages": "Pages : {{count}}",
       "fit": "Ajuster à la largeur",
       "printChoices": "Choisir : copie ou corrigé",
-      "keyMissing": "Corrigé : {{keyed}}/{{total}} questions ont une réponse. Ajoutez les autres dans chaque question."
+      "keyMissing": "Corrigé : {{keyed}}/{{total}} questions ont une réponse. Ajoutez les autres dans chaque question.",
+      "emptyRead": "Cette copie n’a pas encore de question."
     },
     "publish": {
       "issuesTitle": "À vérifier avant de publier : {{count}}",
       "readyTitle": "Prêt à publier",
       "description": "La version publiée est celle que l’équipe imprime. Les élèves et les parents ne la voient pas en ligne.",
-      "ready": "Tout est prêt : {{points}} / {{total}} points, aucune question incomplète.",
       "fix": "Corriger",
       "back": "Retour",
       "anyway": "Publier quand même",
@@ -9421,6 +9466,16 @@
         "total": "Total : {{points}} / {{expected}} points",
         "part": "« {{name}} » : {{points}} / {{planned}} p",
         "question": "Question {{number}} : {{missing}}"
+      },
+      "allGood": "Tout est prêt : rien à vérifier.",
+      "summary": {
+        "label": "Ce qui est publié",
+        "classes": "Classes",
+        "marks": "Barème",
+        "marksValue": "{{points}} / {{total}} pts",
+        "questions": "Questions",
+        "pages": "Pages",
+        "keyValue": "{{keyed}} / {{total}} questions avec réponse"
       }
     },
     "printCheck": {
@@ -9480,8 +9535,9 @@
       "enterKey": "Entrée",
       "escapeKey": "Échap",
       "redo": "Rétablir",
-      "bold": "Gras (texte support)",
-      "underline": "Souligné"
+      "bold": "Gras",
+      "underline": "Souligné",
+      "italic": "Italique"
     },
     "toast": {
       "questionDeleted": "Question {{number}} supprimée",
@@ -9577,6 +9633,82 @@
         "signs": "Signes d’opération peut-être perdus (+, −, ×, :) : comparez avec la copie",
         "mistake": "Erreur dans le sujet d’origine, copiée telle quelle (mot manquant, accord, signe) : corrigez-la"
       }
+    },
+    "toolbar": {
+      "label": "Outils de la copie",
+      "question": "Question",
+      "part": "Partie",
+      "insert": "Insérer",
+      "addText": "Ajouter un texte support",
+      "scopeQuestion": "Question {{number}}",
+      "scopePaper": "Toute la copie",
+      "spaceAfter": "{{count}} lignes",
+      "tighter": "Espacement plus serré",
+      "airier": "Espacement plus aéré",
+      "nextToCheck": "Aller au point suivant à vérifier",
+      "styles": "Style du texte",
+      "bold": "Gras",
+      "italic": "Italique",
+      "underline": "Souligné",
+      "styleHint": "Cliquez dans le texte d’une question ou dans le texte support, sélectionnez des mots, puis B, I ou U.",
+      "pageBreak": "Commencer cette question sur une nouvelle page",
+      "pageBreakHint": "Choisissez d’abord une question sur la copie : elle commencera une nouvelle page.",
+      "sizeValue": "Texte : {{value}}",
+      "spacingValue": "Espacement : {{value}}"
+    },
+    "panel": {
+      "question": "Question {{number}} · {{type}}",
+      "content": "Contenu",
+      "format": "Mise en forme",
+      "plan": "Plan",
+      "close": "Fermer le panneau",
+      "done": "Terminé",
+      "thisQuestion": "Question {{number}}",
+      "wholePaper": "Toute la copie",
+      "tip": "Astuce : cliquez sur un texte de la copie pour l’écrire directement."
+    },
+    "bank": {
+      "save": "Enregistrer dans la banque de questions",
+      "saveShort": "À la banque",
+      "saveLead": "Retrouvez-la pour une autre copie, cette année ou la suivante.",
+      "title": "Titre",
+      "filed": "Classée dans : {{place}}",
+      "shared": "Partager avec mes collègues",
+      "sharedHint": "Ils pourront la mettre sur leurs copies ; vous seul la modifiez.",
+      "privateHint": "Vous seul la verrez.",
+      "savedToast": "Question enregistrée dans la banque",
+      "saveFailed": "La question n’a pas pu être enregistrée dans la banque",
+      "confirmSave": "Enregistrer",
+      "tabNew": "Nouvelle question",
+      "tabBank": "Depuis la banque",
+      "search": "Rechercher dans la banque…",
+      "filters": "Affiner la banque",
+      "mine": "Mes questions",
+      "me": "Moi",
+      "colleague": "Un collègue",
+      "withPicture": "Avec une image",
+      "privateBadge": "Privée",
+      "sharedBadge": "Partagée",
+      "backToList": "Retour à la liste",
+      "options": "Options",
+      "rename": "Renommer",
+      "unshare": "Ne plus partager",
+      "remove": "Retirer de la banque",
+      "removeConfirm": "Retirer « {{title}} » de la banque ?",
+      "removedToast": "Question retirée de la banque",
+      "changeFailed": "La banque n’a pas pu être modifiée",
+      "nowShared": "Partagée avec vos collègues",
+      "nowPrivate": "Vous seul la voyez désormais",
+      "insert": "Ajouter à la copie",
+      "inserted": "Question ajoutée depuis la banque",
+      "insertedWithoutPicture": "Question ajoutée depuis la banque, sans son image : la copie n’a plus de place pour une image",
+      "loadFailed": "La banque n’a pas pu être chargée.",
+      "loading": "Chargement",
+      "empty": "La banque est vide pour l’instant. Enregistrez une question depuis ses outils pour la retrouver ici.",
+      "noMatch": "Aucune question ne correspond. Retirez un filtre pour chercher plus large.",
+      "widen": "Voir toute la banque",
+      "limit": "Les {{count}} plus récentes : précisez la recherche.",
+      "pick": "Choisissez une question pour la voir telle qu’elle s’imprime."
     }
   },
   "connection": {
@@ -9907,6 +10039,18 @@
     "packs": {
       "oilChange": "Vidange",
       "fullService": "Vidange complète"
+    }
+  },
+  "questionBank": {
+    "success": {
+      "retrieved": "Banque de questions récupérée",
+      "saved": "Question enregistrée dans la banque",
+      "changed": "Question de la banque modifiée",
+      "removed": "Question retirée de la banque"
+    },
+    "errors": {
+      "notFound": "Cette question n’est pas dans la banque, ou elle n’est pas partagée avec vous",
+      "authorOnly": "Seul l’enseignant qui a enregistré cette question peut la modifier"
     }
   }
 }

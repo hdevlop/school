@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { addQuestion, createQuestion, emptyPaper, findQuestion, unmarkBlanks, updateQuestion } from '@/features/Exams/paper/config/examPaperModel';
 import {
-  printedSentences, promptSource, typedText, withCell, withChoice, withPair, withPrompt, withSentence,
+  printedSentences, promptSource, promptStyles, stylesAt, typedText, withCell, withChoice, withPair, withPrompt, withSentence, withStyleToggled,
 } from '@/features/Exams/paper/config/paperEdits';
 
 /** A paper with one question, and that question read back after `edit`. */
@@ -29,6 +29,37 @@ describe('typing on the paper', () => {
     expect(changed.prompt).toBe('Relève dans le texte le mot souligné.');
     expect(changed.underline).toEqual([{ start: 28, end: 36 }]);
     expect(changed.prompt.slice(28, 36)).toBe('souligné');
+  });
+
+  it('makes words bold, italic or underlined from the paper, on whole words, and takes the style off again', () => {
+    const question = { ...createQuestion('short_answer'), prompt: 'Lis la phrase :\nLe chat dort.' };
+    const at = question.prompt.indexOf('chat');
+    // The selection inside the word: the whole word.
+    const bold = edited(question, withStyleToggled(question.prompt, 'bold', at + 1, at + 3));
+    expect(bold.bold).toEqual([{ start: at, end: at + 4 }]);
+    expect(stylesAt(bold, bold.prompt, at, at + 4)).toEqual({ bold: true, italic: false, underline: false });
+    const both = edited(bold, withStyleToggled(bold.prompt, 'italic', at, at + 4));
+    expect(both).toMatchObject({ bold: [{ start: at, end: at + 4 }], italic: [{ start: at, end: at + 4 }] });
+    expect('bold' in edited(both, withStyleToggled(both.prompt, 'bold', at, at + 4))).toBe(false);
+  });
+
+  it('styles words typed but not yet kept: the text and the style are one change, the other styles follow', () => {
+    const question = { ...createQuestion('short_answer'), prompt: 'Le chat dort.', underline: [{ start: 8, end: 12 }] };
+    const typed = 'Le petit chat dort.';
+    const changed = edited(question, withStyleToggled(typed, 'italic', 3, 8));
+    expect(changed.prompt).toBe(typed);
+    expect(changed.italic).toEqual([{ start: 3, end: 8 }]);
+    expect(changed.underline).toEqual([{ start: 14, end: 18 }]);
+  });
+
+  it('styles a fill-in question\'s words where its field shows them, its answers in braces', () => {
+    const question = { ...createQuestion('fill_blank'), ...unmarkBlanks('Le {chat} dort sur le mur.') };
+    const shown = promptSource(question);
+    const at = shown.indexOf('mur');
+    const changed = edited(question, withStyleToggled(shown, 'bold', at, at + 3));
+    const stored = changed.bold![0];
+    expect(changed.prompt.slice(stored.start, stored.end)).toBe('mur');
+    expect(promptStyles(changed).bold).toEqual([{ start: at, end: at + 3 }]);
   });
 
   it('changes the one choice, statement or row typed in', () => {

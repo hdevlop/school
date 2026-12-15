@@ -149,6 +149,7 @@ export {
   examStatusEnum,
   examSecurityEnum,
 } from '../../modules/exams/examSchema';
+export { examQuestionBank } from '../../modules/questionBank/questionBankSchema';
 export {
   alerts,
   alertTypeEnum,

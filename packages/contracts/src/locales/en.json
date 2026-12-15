@@ -8274,7 +8274,8 @@
     "examImportTooLarge": "This file is too large to read: 8 MB at most",
     "examImportFile": "This file could not be read",
     "examImportOnePdf": "Send one PDF, or photos of the pages, not both",
-    "examImportNothing": "Choose a file or paste the paper’s text first"
+    "examImportNothing": "Choose a file or paste the paper’s text first",
+    "questionBankNothingToChange": "Give a new title or say whether the question is shared"
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",
@@ -9531,18 +9532,14 @@
       "summary": "{{count}} questions · {{points}}/{{total}} pts",
       "count": "{{count}} questions",
       "fit": "Fit to {{total}}",
-      "fitHint": "Bring the questions' {{points}} points to {{total}}, keeping their weight"
+      "fitHint": "Bring the questions' {{points}} points to {{total}}, keeping their weight",
+      "openDetails": "The exam’s details"
     },
     "save": {
       "saving": "Saving…",
       "savedNow": "Saved just now",
       "savedAt": "Saved at {{time}}",
       "failed": "Not saved · Retry"
-    },
-    "view": {
-      "label": "View",
-      "edit": "Edit",
-      "preview": "Preview"
     },
     "menu": {
       "quickStart": "Quick start",
@@ -9572,7 +9569,40 @@
       "toolbar": "Question {{number}} on the paper",
       "moveUp": "Move up",
       "moveDown": "Move down",
-      "close": "Close"
+      "close": "Close",
+      "edit": "Edit",
+      "insertHere": "Insert here",
+      "typeHint": "Type straight on the paper: click any text to change it, or a question for its tools.",
+      "typeHintTouch": "Type straight on the paper: tap any text to change it, or a question for its tools.",
+      "gotIt": "Got it"
+    },
+    "format": {
+      "open": "Text size and spacing",
+      "textSize": "Text size",
+      "sizes": {
+        "small": "Small",
+        "normal": "Normal",
+        "large": "Large",
+        "xlarge": "Very large",
+        "xxlarge": "Extra large"
+      },
+      "spacing": "Spacing",
+      "spacings": {
+        "compact": "Compact",
+        "normal": "Normal",
+        "airy": "Airy"
+      },
+      "question": "Size and layout",
+      "larger": "Larger text",
+      "smaller": "Smaller text",
+      "sameAsPaper": "Same size as the paper",
+      "perLine": "Items per line",
+      "auto": "Auto",
+      "spaceAfter": "Space after the question",
+      "moreSpace": "More space",
+      "lessSpace": "Less space",
+      "lines": "Lines: {{count}}",
+      "pageBreak": "Start on a new page"
     },
     "tabs": {
       "infos": "Details",
@@ -9637,7 +9667,7 @@
       "words": "{{count}} words",
       "advised": "advised: {{min}} to {{max}} words",
       "bold": "Bold",
-      "boldHint": "Select words, then Bold or Underline: they print that way.",
+      "boldHint": "Select words, then Bold, Italic or Underline: they print that way.",
       "boldShortcut": "Bold (Ctrl+B)",
       "boldRuns": "Bold passages: {{count}}",
       "underline": "Underline",
@@ -9645,7 +9675,9 @@
       "lineNumbers": "Number the lines (every 5 lines, in the margin)",
       "empty": "Text empty",
       "remove": "Remove the reading text",
-      "cardHint": "A text to read, printed before the questions."
+      "cardHint": "A text to read, printed before the questions.",
+      "italic": "Italic",
+      "italicShortcut": "Italic (Ctrl+I)"
     },
     "part": {
       "title": "Part title",
@@ -9867,6 +9899,17 @@
       "pictureHint": "Click the picture where a point goes; drag a point to move it. The paper prints the numbers on the picture and a line to name each one; the answer key writes the names.",
       "pictureUnderHint": "The picture prints under the instruction, at this width.",
       "pictureUnder": "picture under the question",
+      "itemPictureAdd": "Add a picture",
+      "itemPictureChange": "Change the picture",
+      "itemPictureRemove": "Remove the picture",
+      "linePictures": "Pictures beside the lines",
+      "linePicturesHint": "Each picture prints at the end of its line, and stays with it when lines are added or removed.",
+      "ruling": "Answer lines",
+      "rulings": {
+        "dotted": "Dotted",
+        "seyes": "Seyès",
+        "seyes_large": "Large Seyès"
+      },
       "cutFromPaper": "Cut from the paper",
       "cutAgain": "Cut again",
       "cutTitle": "Cut the picture from the paper",
@@ -9893,7 +9936,9 @@
       "classifyWord": "Word",
       "toCheck": "To check: {{count}}",
       "toCheckEmpty": "without text: {{count}}",
-      "nextToCheck": "Go to question {{number}}"
+      "nextToCheck": "Go to question {{number}}",
+      "boldShortcut": "Bold on the paper (Ctrl+B)",
+      "italicShortcut": "Italic on the paper (Ctrl+I)"
     },
     "shape": {
       "add": "Add a shape (drawn by the paper)",
@@ -10006,17 +10051,17 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "print": "Print",
-      "empty": "Add questions on the left: they appear here.",
+      "empty": "Add a question with the Question button: it appears here.",
       "pages": "Pages: {{count}}",
       "fit": "Fit to width",
       "printChoices": "Choose: paper or answer key",
-      "keyMissing": "Answer key: {{keyed}}/{{total}} questions have an answer. Add the others in each question."
+      "keyMissing": "Answer key: {{keyed}}/{{total}} questions have an answer. Add the others in each question.",
+      "emptyRead": "This paper has no questions yet."
     },
     "publish": {
       "issuesTitle": "To check before publishing: {{count}}",
       "readyTitle": "Ready to publish",
       "description": "The published version is the one the staff print. Pupils and parents do not see it online.",
-      "ready": "Everything is ready: {{points}} / {{total}} points, no incomplete question.",
       "fix": "Fix",
       "back": "Back",
       "anyway": "Publish anyway",
@@ -10027,6 +10072,16 @@
         "total": "Total: {{points}} / {{expected}} points",
         "part": "“{{name}}”: {{points}} / {{planned}} pt",
         "question": "Question {{number}}: {{missing}}"
+      },
+      "allGood": "Everything is ready: nothing left to check.",
+      "summary": {
+        "label": "What is published",
+        "classes": "Classes",
+        "marks": "Marks",
+        "marksValue": "{{points}} / {{total}} pts",
+        "questions": "Questions",
+        "pages": "Pages",
+        "keyValue": "{{keyed}} / {{total}} questions answered"
       }
     },
     "printCheck": {
@@ -10086,8 +10141,9 @@
       "enterKey": "Enter",
       "escapeKey": "Esc",
       "redo": "Redo",
-      "bold": "Bold (reading text)",
-      "underline": "Underline"
+      "bold": "Bold",
+      "underline": "Underline",
+      "italic": "Italic"
     },
     "toast": {
       "questionDeleted": "Question {{number}} deleted",
@@ -10183,6 +10239,82 @@
         "signs": "Operation signs may be missing (+, −, ×, :): compare with the paper",
         "mistake": "A mistake in the original paper, copied as printed (missing word, agreement, sign): correct it"
       }
+    },
+    "toolbar": {
+      "label": "Paper tools",
+      "question": "Question",
+      "part": "Part",
+      "insert": "Insert",
+      "addText": "Add a reading text",
+      "scopeQuestion": "Question {{number}}",
+      "scopePaper": "Whole paper",
+      "spaceAfter": "{{count}} lines",
+      "tighter": "Tighter spacing",
+      "airier": "More spacing",
+      "nextToCheck": "Go to the next thing to check",
+      "styles": "Text style",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "styleHint": "Click in a question’s words or in the reading text, select words, then press B, I or U.",
+      "pageBreak": "Start this question on a new page",
+      "pageBreakHint": "Choose a question on the paper first: it will then start a new page.",
+      "sizeValue": "Text: {{value}}",
+      "spacingValue": "Spacing: {{value}}"
+    },
+    "panel": {
+      "question": "Question {{number}} · {{type}}",
+      "content": "Content",
+      "format": "Format",
+      "plan": "Outline",
+      "close": "Close the panel",
+      "done": "Done",
+      "thisQuestion": "Question {{number}}",
+      "wholePaper": "Whole paper",
+      "tip": "Tip: click any text on the paper to type there."
+    },
+    "bank": {
+      "save": "Save to the question bank",
+      "saveShort": "To the bank",
+      "saveLead": "Find it again for another paper, this year or the next.",
+      "title": "Title",
+      "filed": "Filed under: {{place}}",
+      "shared": "Share with my colleagues",
+      "sharedHint": "They can put it on their papers; only you can change it.",
+      "privateHint": "Only you will see it.",
+      "savedToast": "Question saved to the bank",
+      "saveFailed": "The question could not be saved to the bank",
+      "confirmSave": "Save",
+      "tabNew": "New question",
+      "tabBank": "From the bank",
+      "search": "Search the bank…",
+      "filters": "Narrow the bank",
+      "mine": "My questions",
+      "me": "Me",
+      "colleague": "A colleague",
+      "withPicture": "With a picture",
+      "privateBadge": "Private",
+      "sharedBadge": "Shared",
+      "backToList": "Back to the list",
+      "options": "Options",
+      "rename": "Rename",
+      "unshare": "Stop sharing",
+      "remove": "Remove from the bank",
+      "removeConfirm": "Remove “{{title}}” from the bank?",
+      "removedToast": "Question removed from the bank",
+      "changeFailed": "The bank could not be changed",
+      "nowShared": "Shared with your colleagues",
+      "nowPrivate": "Only you see it now",
+      "insert": "Add to the paper",
+      "inserted": "Question added from the bank",
+      "insertedWithoutPicture": "Question added from the bank, without its picture: the paper has no room left for one",
+      "loadFailed": "The bank could not be loaded.",
+      "loading": "Loading",
+      "empty": "The bank is empty for now. Save a question from its tools to find it here.",
+      "noMatch": "No question matches. Take a filter off to look wider.",
+      "widen": "Show the whole bank",
+      "limit": "The {{count}} most recent: search to narrow them.",
+      "pick": "Choose a question to see it as it prints."
     }
   },
   "connection": {
@@ -10513,6 +10645,18 @@
     "packs": {
       "oilChange": "Oil change",
       "fullService": "Full service"
+    }
+  },
+  "questionBank": {
+    "success": {
+      "retrieved": "Question bank retrieved",
+      "saved": "Question saved to the bank",
+      "changed": "Saved question updated",
+      "removed": "Question removed from the bank"
+    },
+    "errors": {
+      "notFound": "This question is not in the bank, or it is not shared with you",
+      "authorOnly": "Only the teacher who saved this question can change it"
     }
   }
 }

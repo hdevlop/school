@@ -62,9 +62,64 @@ describe('a paper’s pictures on save', () => {
     expect(save(question('q1', { labels: [{ id: 'l1', x: 1, y: 1, text: '' }, { id: 'l1', x: 2, y: 2, text: '' }] })).success).toBe(false);
   });
 
+  it('keeps a picture on a choice and on either side of a matching row', () => {
+    const result = save(
+      question('q1', { type: 'mcq', choices: [{ id: 'a', text: 'ماء عذب', picture: PIXEL }, { id: 'b', text: '', picture: PIXEL }], correctChoiceId: 'a' }),
+      question('q2', { type: 'matching', pairs: [{ id: 'r1', left: 'ذنب', right: '', rightPicture: PIXEL }, { id: 'r2', left: '', right: 'بساط', leftPicture: PIXEL }] }),
+    );
+    expect(result.success).toBe(true);
+    const [mcq, matching] = result.success ? result.data.paper.parts[0].questions : [];
+    expect(mcq?.choices[0]).toEqual({ id: 'a', text: 'ماء عذب', picture: PIXEL });
+    expect(matching?.pairs).toEqual([
+      { id: 'r1', left: 'ذنب', right: '', rightPicture: PIXEL },
+      { id: 'r2', left: '', right: 'بساط', leftPicture: PIXEL },
+    ]);
+  });
+
+  it('refuses a choice or matching picture that is not a small PNG, JPEG or WebP', () => {
+    const huge = `data:image/png;base64,${'A'.repeat(EXAM_PAPER_LIMITS.itemPicture)}`;
+    expect(messages(save(question('q1', { type: 'mcq', choices: [{ id: 'a', text: '', picture: huge }] })))).toContain('validationMessages.examPaperImageTooLarge');
+    expect(messages(save(question('q1', { type: 'mcq', choices: [{ id: 'a', text: '', picture: 'data:image/svg+xml;base64,PHN2Zz4=' }] })))).toContain('validationMessages.examPaperImage');
+    expect(messages(save(question('q1', { type: 'matching', pairs: [{ id: 'r', left: '', right: '', leftPicture: 'https://example.com/a.png' }] })))).toContain('validationMessages.examPaperImage');
+  });
+
+  it('refuses more choice and matching pictures than a paper takes', () => {
+    const row = (index: number) => ({ id: `r${index}`, left: '', right: '', leftPicture: PIXEL, rightPicture: PIXEL });
+    const rows = (count: number) => Array.from({ length: count / 2 }, (_, index) => row(index));
+    // One matching question holds at most 20 rows, two pictures each: the rest go on a second one.
+    const first = Math.min(EXAM_PAPER_LIMITS.pairs * 2, EXAM_PAPER_LIMITS.itemPictures);
+    const full = (extra: number) => [
+      question('q1', { type: 'matching', pairs: rows(first) }),
+      question('q2', { type: 'matching', pairs: rows(EXAM_PAPER_LIMITS.itemPictures - first) }),
+      question('q3', { type: 'mcq', choices: Array.from({ length: extra }, (_, index) => ({ id: `c${index}`, text: '', picture: PIXEL })) }),
+    ];
+    expect(save(...full(0)).success).toBe(true);
+    expect(messages(save(...full(1)))).toContain('validationMessages.examPaperTooManyImages');
+  });
+
   it('refuses more pictures than a paper takes', () => {
     const pictured = (count: number) => Array.from({ length: count }, (_, index) => question(`q${index}`, { image: { src: PIXEL, width: 50 } }));
     expect(save(...pictured(EXAM_PAPER_LIMITS.images)).success).toBe(true);
     expect(messages(save(...pictured(EXAM_PAPER_LIMITS.images + 1)))).toContain('validationMessages.examPaperTooManyImages');
+  });
+
+  it('keeps a picture beside a line of the prompt, "" for a line without', () => {
+    const result = save(question('q1', { type: 'fill_blank', prompt: 'Complète :\n..... va à l’école.\n..... joue.', linePictures: ['', PIXEL, PIXEL] }));
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.paper.parts[0]!.questions[0]!.linePictures).toEqual(['', PIXEL, PIXEL]);
+  });
+
+  it('refuses a line picture that is not a small PNG, JPEG or WebP, and more lines than a prompt takes', () => {
+    expect(messages(save(question('q1', { linePictures: ['data:image/svg+xml;base64,PHN2Zy8+'] })))).toContain('validationMessages.examPaperImage');
+    expect(messages(save(question('q1', { linePictures: [PIXEL.padEnd(EXAM_PAPER_LIMITS.itemPicture + 1, 'A')] })))).toContain('validationMessages.examPaperImageTooLarge');
+    expect(save(question('q1', { linePictures: new Array(EXAM_PAPER_LIMITS.linePictures + 1).fill('') })).success).toBe(false);
+  });
+
+  it('counts line pictures with the paper’s other small pictures', () => {
+    const lines = (count: number) => new Array(count).fill(PIXEL);
+    const half = EXAM_PAPER_LIMITS.itemPictures / 2;
+    expect(save(question('q1', { linePictures: lines(half) }), question('q2', { linePictures: lines(half) })).success).toBe(true);
+    expect(messages(save(question('q1', { linePictures: lines(half) }), question('q2', { linePictures: lines(half + 1) }))))
+      .toContain('validationMessages.examPaperTooManyImages');
   });
 });

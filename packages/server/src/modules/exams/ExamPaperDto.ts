@@ -17,7 +17,11 @@ import {
   EXAM_PAPER_SHAPE_SIDE_VALUES,
   EXAM_PAPER_SHAPE_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
+  EXAM_PAPER_RULING_VALUES,
+  EXAM_PAPER_SPACING_VALUES,
+  EXAM_PAPER_TEXT_SIZE_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
+  questionItemPictures,
   tidyBold,
 } from '@sms/contracts';
 
@@ -28,7 +32,7 @@ const halfPoints = (max: number) => z.number().min(0).max(max).refine(
   (value) => Number.isInteger(value * 2),
   { message: 'validationMessages.examPaperHalfPoints' },
 );
-/** Bold or underlined runs of a text up to `max` long: offsets into it. */
+/** Bold, italic or underlined runs of a text up to `max` long: offsets into it. */
 const runs = (max: number) => {
   const offset = z.number().int().min(0).max(max);
   return z.array(z.object({ start: offset, end: offset }).strict()).max(EXAM_PAPER_BOLD_LIMIT).optional();
@@ -39,13 +43,23 @@ const tidyRuns = <T extends object, K extends string>(value: T, key: K, text: st
   return tidy.length ? { ...value, [key]: tidy } : value;
 };
 const unique = <T extends { id: string }>(items: T[]) => new Set(items.map((item) => item.id)).size === items.length;
+/** A picture as the paper keeps it: a data: URL, PNG, JPEG or WebP, at most `max` characters. */
+const picture = (max: number) => z.string().max(max, { message: 'validationMessages.examPaperImageTooLarge' })
+  .regex(EXAM_PAPER_IMAGE_PATTERN, { message: 'validationMessages.examPaperImage' });
+/** An answer choice's or a matching row's small picture. */
+const itemPicture = picture(limits.itemPicture).optional();
+/** A prompt line's picture, "" for a line without. */
+const linePicture = z.string().max(limits.itemPicture, { message: 'validationMessages.examPaperImageTooLarge' })
+  .refine((value) => value === '' || EXAM_PAPER_IMAGE_PATTERN.test(value), { message: 'validationMessages.examPaperImage' });
 
-const questionDto = z.object({
+/** One question, as a paper keeps it; the question bank keeps it the same way. */
+export const examPaperQuestionDto = z.object({
   id,
   type: z.enum(EXAM_QUESTION_TYPE_VALUES),
   prompt: text(limits.prompt),
   points: halfPoints(limits.points),
-  choices: z.array(z.object({ id, text: text(limits.choiceText) }).strict())
+  // A choice's picture, a matching row's on either side: added with picture answers, none on a paper saved before.
+  choices: z.array(z.object({ id, text: text(limits.choiceText), picture: itemPicture }).strict())
     .max(limits.choices)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' }),
   correctChoiceId: id.nullable(),
@@ -54,7 +68,9 @@ const questionDto = z.object({
   lines: z.number().int().min(0).max(limits.lines),
   sentences: z.array(text(limits.sentence)).max(limits.sentences),
   // Added with matching, tables and transforms: a paper saved before has none.
-  pairs: z.array(z.object({ id, left: text(limits.pairText), right: text(limits.pairText) }).strict())
+  pairs: z.array(z.object({
+    id, left: text(limits.pairText), right: text(limits.pairText), leftPicture: itemPicture, rightPicture: itemPicture,
+  }).strict())
     .max(limits.pairs)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
     .default([]),
@@ -77,6 +93,9 @@ const questionDto = z.object({
   }).strict().default({ grid: true, columns: 32, rows: 10, axis: null, shapes: '' }),
   // Added with underlined words and « mark » questions: a paper saved before has neither.
   underline: runs(limits.prompt),
+  // Added with bold and italic words on the paper's bar: a paper saved before has none.
+  bold: runs(limits.prompt),
+  italic: runs(limits.prompt),
   mark: z.enum(EXAM_PAPER_MARK_VALUES).optional(),
   // Added with matching questions answered by colouring: a paper saved before has none.
   match: z.enum(EXAM_PAPER_MATCH_VALUES).optional(),
@@ -85,8 +104,7 @@ const questionDto = z.object({
   // Added with « label » questions: a picture, kept in the paper as a data: URL, and its numbered points;
   // since the AI import, a picture on any question (a figure cut out of the paper).
   image: z.object({
-    src: z.string().max(limits.image, { message: 'validationMessages.examPaperImageTooLarge' })
-      .regex(EXAM_PAPER_IMAGE_PATTERN, { message: 'validationMessages.examPaperImage' }),
+    src: picture(limits.image),
     width: z.number().int().min(limits.imageWidthMin).max(limits.imageWidthMax),
   }).strict().optional(),
   // Added with the shape bank: a shape the paper draws under the instruction.
@@ -118,14 +136,22 @@ const questionDto = z.object({
   // Added with the AI import: the order the paper read printed its items in, and why to check it.
   order: z.array(z.number().int().min(0).max(limits.order - 1)).max(limits.order).optional(),
   review: z.enum(EXAM_PAPER_REVIEW_VALUES).optional(),
+  // Added with text size and spacing: a paper saved before prints at the paper's size, with no room added.
+  textSize: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
+  spaceAfter: z.number().int().min(0).max(limits.spaceAfter).optional(),
+  perLine: z.number().int().min(1).max(limits.perLine).optional(),
+  linePictures: z.array(linePicture).max(limits.linePictures).optional(),
+  ruling: z.enum(EXAM_PAPER_RULING_VALUES).optional(),
+  pageBreak: z.boolean().optional(),
 }).strict()
-  .transform(({ underline, ...rest }) => tidyRuns(rest, 'underline', rest.prompt, underline));
+  .transform(({ underline, bold, italic, ...rest }) =>
+    tidyRuns(tidyRuns(tidyRuns(rest, 'underline', rest.prompt, underline), 'bold', rest.prompt, bold), 'italic', rest.prompt, italic));
 
 const partDto = z.object({
   id,
   title: text(limits.partTitle),
   planned: halfPoints(limits.totalPoints),
-  questions: z.array(questionDto),
+  questions: z.array(examPaperQuestionDto),
 }).strict();
 
 /**
@@ -151,6 +177,8 @@ export const examPaperDto = z.object({
     showPoints: z.boolean().default(true),
     coefficient: text(limits.headerField).optional(),
     numbering: z.enum(EXAM_PAPER_NUMBERING_VALUES).optional(),
+    textSize: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
+    spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
   }).strict(),
   text: z.object({
     none: z.boolean(),
@@ -159,12 +187,14 @@ export const examPaperDto = z.object({
     source: text(limits.textSource).default(''),
     bold: runs(limits.textBody),
     underline: runs(limits.textBody),
+    italic: runs(limits.textBody),
     lineNumbers: z.boolean().optional(),
   }).strict()
     // Runs are stored on whole characters of the text they belong to, in order and merged,
     // whatever offsets arrive: a run never ends between an Arabic letter and its diacritics.
     // The text itself is stored as typed, never normalized.
-    .transform(({ bold, underline, ...rest }) => tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline)),
+    .transform(({ bold, underline, italic, ...rest }) =>
+      tidyRuns(tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline), 'italic', rest.body, italic)),
   parts: z.array(partDto)
     .max(limits.parts)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
@@ -175,6 +205,9 @@ export const examPaperDto = z.object({
       message: 'validationMessages.examPaperDuplicateId',
     })
     .refine((parts) => parts.flatMap((part) => part.questions).filter((question) => question.image).length <= limits.images, {
+      message: 'validationMessages.examPaperTooManyImages',
+    })
+    .refine((parts) => parts.flatMap((part) => part.questions).reduce((sum, question) => sum + questionItemPictures(question).length, 0) <= limits.itemPictures, {
       message: 'validationMessages.examPaperTooManyImages',
     }),
 }).strict();

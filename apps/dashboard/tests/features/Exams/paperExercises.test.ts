@@ -91,14 +91,18 @@ describe('the reading text', () => {
     expect(patchText(typed, { underline: [] })).not.toHaveProperty('underline');
   });
 
-  it('prints in pieces that say whether each is bold, underlined or both', () => {
+  it('prints in pieces that say whether each is bold, italic, underlined or several', () => {
     const body = 'un deux trois';
     expect(styledPieces(body, { bold: [{ start: 0, end: 7 }], underline: [{ start: 3, end: 13 }] })).toEqual([
-      { text: 'un ', bold: true, underline: false },
-      { text: 'deux', bold: true, underline: true },
-      { text: ' trois', bold: false, underline: true },
+      { text: 'un ', bold: true, italic: false, underline: false },
+      { text: 'deux', bold: true, italic: false, underline: true },
+      { text: ' trois', bold: false, italic: false, underline: true },
     ]);
-    expect(styledPieces(body, {})).toEqual([{ text: body, bold: false, underline: false }]);
+    expect(styledPieces(body, { italic: [{ start: 8, end: 13 }] })).toEqual([
+      { text: 'un deux ', bold: false, italic: false, underline: false },
+      { text: 'trois', bold: false, italic: true, underline: false },
+    ]);
+    expect(styledPieces(body, {})).toEqual([{ text: body, bold: false, italic: false, underline: false }]);
   });
 
   it('cuts a piece of a longer text by the runs that fall on it', () => {

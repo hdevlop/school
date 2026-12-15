@@ -15,6 +15,9 @@ import {
   type ExamPaperShapeMeasure,
   type ExamPaperShapePiece,
   EXAM_QUESTION_TYPE_VALUES,
+  EXAM_PAPER_IMPORT_LIMITS,
+  EXAM_PAPER_PICTURE_MARKS,
+  examPaperPictureMark,
   type ExamPaperImport,
   type ExamPaperFigure,
   type ExamPaperImportRequest,
@@ -43,6 +46,9 @@ const num = { type: 'number' } as const;
 const MODEL_REASONS = EXAM_PAPER_REVIEW_VALUES.filter((reason) => reason !== 'cropped' && reason !== 'shape' && reason !== 'signs');
 const object = (properties: Record<string, unknown>) =>
   ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties }) as const;
+
+/** How a question is laid out, when not as usual: its items 2 or 3 to a line, or answered on Seyès lines. */
+const LAYOUTS = ['', 'two_per_line', 'three_per_line', 'seyes_lines'] as const;
 
 /**
  * A question as the model writes it: its type, its instruction alone, the
@@ -80,6 +86,8 @@ const QUESTION = object({
   draws: { type: 'boolean' },
   squared: { type: 'boolean' },
   shapes: strings,
+  // One field for both: a second one makes the grammar too large (measured 2026-12-15).
+  layout: { type: 'string', enum: [...LAYOUTS] },
   picture: {
     type: ['object', 'null'],
     additionalProperties: false,
@@ -127,7 +135,7 @@ export const EXAM_PAPER_IMPORT_SCHEMA = {
  */
 export const EXAM_PAPER_IMPORT_INSTRUCTIONS = `You convert a primary-school exam paper (Moroccan school, Arabic or French) into JSON for an exam editor. The paper is given as the text of a Word file, a PDF, or photos of its pages in order.
 
-Copy the paper's words exactly, in its language; never translate or correct them. Leave out the school header (school, year, name and class lines, exam title lines), page numbers and closing wishes ("بالتوفيق", "Bon courage"). Ignore anything a pupil wrote by hand. In a Word file's text, a line of tab-separated cells is a table row, its cells in reading order.
+Copy the paper's words exactly, in its language; never translate or correct them. Leave out the school header (school, year, name and class lines, exam title lines), page numbers and closing wishes ("بالتوفيق", "Bon courage"). Ignore anything a pupil wrote by hand. In a Word file's text, a line of tab-separated cells is a table row, its cells in reading order, and [picture N] marks where the file's picture N is printed: the pictures follow the text, each after its mark.
 An instruction printed twice, in French and in Arabic, is kept once, in the editor's paper language. A question goes on across pages: lines or calculations at the top of a page with no number of their own belong to the question before them.
 
 readingText: the reading passage, if the paper has one (paragraphs to read, not questions), with its title if it has one; paragraphs separated by a line break. Else null.
@@ -136,12 +144,14 @@ parts: the paper's sections (I. Lecture, II. Grammaire, الفهم, التراك
 Each question has every field below; a field its type does not use is "", [], 0, false or null (mark "underline"). Every question has:
 - instruction: the question's instruction alone, without its number and its points, on one line.
 - points: the points printed ("(2ن)", "(2 pts)", "/2", "= 2ن"); 0 when the paper prints none.
-- check: "" when the question is read as printed; else the one reason the teacher should check it: "picture" (a picture you could not copy), "drawing" (a drawing, figure or chart you could not copy), "unclear" (words you could not read for sure), "table" (a table you had to rebuild), "type" (you were unsure of the type), "answer" (you gave the answer), "mistake" (the paper itself has a mistake you copied as printed: a word missing, a wrong agreement or spelling, a lost or wrong sign; this reason comes before the others).
+- check: "" when the question is read as printed; else the one reason the teacher should check it: "picture" (a picture you could not copy, or a picture mark you could not place: never for a mark you copied), "drawing" (a drawing, figure or chart you could not copy), "unclear" (words you could not read for sure), "table" (a table you had to rebuild), "type" (you were unsure of the type), "answer" (you gave the answer), "mistake" (the paper itself has a mistake you copied as printed: a word missing, a wrong agreement or spelling, a lost or wrong sign; this reason comes before the others).
 - lines: what the paper prints under the instruction, one item per printed line, in order (a sentence, a line of a text to complete, a heading such as "المقدمة :" or "Introduction :"). Never join lines, never put the instruction in them; [] when nothing is printed under it.
 - picture: where the question's own picture is printed, one the pupil needs (a figure with its measures, a solid, a drawing or photo to look at), for the editor to cut it out of the page: page (1 for the first page or photo) and left, top, right, bottom, its edges in per cent of the page's width and height, its measures and letters included, the question's words left out; a question that points to a drawing (cette figure, ci-contre, الشكل, الشكل التالي) always has one unless it has a shape; null when it has none, and on a Word file. A figure given as shapes, a shape, a chart given as rows and a table have none.
 - shape: the question's own figure when it is one of the editor's shapes, which the editor draws again in clean lines in place of a picture: kind square, rectangle, triangle, right_triangle, circle, parallelogram, trapezoid, rhombus, cube, cuboid (a box, pavé droit, متوازي المستطيلات, موشور قائم), cylinder, pyramid (square base), cone; or joined, a figure made of rectangles, squares, triangles or half circles side by side. measures: one item per measure printed on the figure, "name: text as printed" ("length: 12 m"), named: square side; rectangle length (across) and width (down); triangle base (bottom side), left, right, height; right_triangle base, height, hypotenuse; circle radius or diameter; parallelogram base, side, height; trapezoid base (long side), top, height, side; rhombus side, long_diagonal, short_diagonal; cube edge; cuboid length (across), width (depth), height; cylinder radius or diameter, height; pyramid base, height; cone radius, height. corners: its letters in order (a four-sided shape's from the top left going clockwise; a triangle's top, bottom left, bottom right; a circle's centre first), "" when it has none. pieces, for joined only (else []): one item per piece in order, "kind across down side align | measure across | measure down": kind rectangle (also for a square), triangle or half_circle; across and down its width and height as numbers in the figure's unit, also when not printed (a square's sides are equal, a piece is as long as the side it shares); side and align for every piece after the first: side top, bottom, left or right of the piece before it, align start (lined up with that piece's left or top end), center, or end (its right or bottom end), then "of" and that piece's number when it stands against another piece than the one before it; after each |, the measure printed along its width, then along its height, or nothing: "rectangle 12 5 | 12 m | 5 m", "triangle 12 4 top center | | 4 m", "half_circle 5 5 left center of 1 | |". null when the figure is none of these, or the question has none.
+- layout: "two_per_line" or "three_per_line" when the paper prints its choices, statements, rows or sentences side by side, that many on one line, each still its own (a fill_blank's items printed side by side: each then a line of its own); "seyes_lines" when the pupil writes on Seyès handwriting lines (thin lines in fours between thicker ones, a margin line), printed or given as a picture, answerLines then counting their rows; else "".
 
 Write { and } only around the words of a mark question; write the paper's own braces or quotation marks as « ».
+A Word file's pictures: copy each mark [picture N] where its picture is printed, at the start of the field of what it goes with: a choice, a statement or row, a matching item, a line of lines; a picture alone there is its mark alone. Pictures side by side, each with its word, answer or line to write on, are items: each its own choice, row or matching item. A picture printed apart that the whole question is about (a figure, segments to measure, a scene, a picture to label) is a line of its own in lines, also when printed after the question's lines; one printed in the instruction's line stays at its end. Leave out the school's logo and the header's pictures, and a picture that is only lines to write on (layout tells them). A mark [picture] without a number is a picture you cannot see: copy it all the same.
 Never answer the paper: correct is true only on an answer the paper marks, answer and a row's answer stay "" unless printed. Only reorder, matching, classify and mark carry their answer, since the editor prints them from it; the teacher checks it.
 
 A question is everything from its number to the next number, the lines under a drawing included: never split it into two, except a numbered question with lettered sub-questions (أ، ب / a), b)), unless it is a problem (whose questions are its rows), is one question per sub-question, in order: the first has the numbered question's words as its instruction and its own words, letter included, as its first line, the others their own words, letter included, as instruction; the numbered question's points are shared between them unless each prints its own.
@@ -166,6 +176,13 @@ Think briefly, only about the structure: where each question starts and ends, it
 
 const LANGUAGE_NAMES = { fr: 'French', ar: 'Arabic' } as const;
 
+/**
+ * Said again beside a Word file's pictures: told only in the instructions,
+ * the model left every mark of a paper out on one read of two (measured
+ * 2026-12-15).
+ */
+const PICTURES_FOLLOW = 'The file\'s pictures follow, each after its mark. Copy every mark into the field of what it goes with, as the instructions say, for the editor to print the picture there.';
+
 /** The OpenRouter chat request: the instructions, then what the teacher gave. */
 export function examPaperImportBody(model: string, request: ExamPaperImportRequest) {
   const files = request.files ?? [];
@@ -180,6 +197,13 @@ export function examPaperImportBody(model: string, request: ExamPaperImportReque
       : { type: 'image_url', image_url: { url } });
   });
   if (request.text?.trim()) content.push({ type: 'text', text: request.text });
+  // A Word file's pictures, each after its mark: the model sees what each shows, to put its mark with the right item.
+  const pictures = (request.pictures ?? []).slice(0, EXAM_PAPER_IMPORT_LIMITS.pictures);
+  if (pictures.length) content.push({ type: 'text', text: PICTURES_FOLLOW });
+  pictures.forEach((picture, index) => {
+    content.push({ type: 'text', text: examPaperPictureMark(index + 1) });
+    content.push({ type: 'image_url', image_url: { url: `data:${picture.mediaType};base64,${picture.data}` } });
+  });
   return {
     model,
     messages: [
@@ -222,6 +246,54 @@ const isOrder = (numbers: number[], count: number) =>
   numbers.length === count && new Set(numbers).size === count && numbers.every((value) => Number.isInteger(value) && value >= 1 && value <= count);
 const identity = (count: number) => Array.from({ length: count }, (_, index) => index);
 
+/** A picture mark with the spaces around it on its line. */
+const MARK_AROUND = new RegExp(String.raw`[^\S\n]*${EXAM_PAPER_PICTURE_MARKS.source}[^\S\n]*`, 'giu');
+/**
+ * A text without its picture marks, and the Word file's pictures they name in
+ * order: a mark without a number, or past the pictures sent, names none. A
+ * line that held only marks goes.
+ */
+export function unmarked(value: unknown): { text: string; pictures: number[] } {
+  if (typeof value !== 'string' || !value.includes('[')) return { text: typeof value === 'string' ? value : '', pictures: [] };
+  const pictures: number[] = [];
+  const lines = value.split('\n').flatMap((line) => {
+    const text = line.replace(MARK_AROUND, (_, number: string) => {
+      const at = Number(number);
+      if (Number.isInteger(at) && at >= 1 && at <= EXAM_PAPER_IMPORT_LIMITS.pictures) pictures.push(at);
+      return ' ';
+    });
+    if (text === line) return [line];
+    return text.trim() ? [text.trim()] : [];
+  });
+  return { text: lines.join('\n'), pictures };
+}
+/** How many picture marks the model wrote anywhere in a question. */
+const marksIn = (value: unknown) => JSON.stringify(value ?? null).match(EXAM_PAPER_PICTURE_MARKS)?.length ?? 0;
+/** An item's words and the picture printed with it (its first mark). */
+const pictured = (value: unknown, max: number) => {
+  const { text, pictures } = unmarked(value);
+  return { text: words(text, max), picture: pictures[0] };
+};
+type Pictured = ReturnType<typeof pictured>;
+/** Every text of a value without its picture marks. */
+const bare = (value: unknown): unknown => {
+  if (typeof value === 'string') return unmarked(value).text;
+  if (Array.isArray(value)) return value.map(bare);
+  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, bare(inner)])) : value;
+};
+/** The fields a picture mark places a picture in: an item's, a row's, a line's. A mark anywhere else goes. */
+const PLACED = new Set(['instruction', 'lines', 'choices', 'rows', 'left', 'right']);
+/**
+ * Whether a question's items may go side by side. A mark question's items
+ * are its lines as printed, several to a line, and a fill-in's line holding
+ * two blanks or more is several items: set side by side, two such lines
+ * would share one row.
+ */
+const sideBySide = (type: ExamQuestionType, lines: string[]) =>
+  type !== 'mark' && (type !== 'fill_blank' || lines.every((line) => (line.match(/\.{3,}|…+/gu)?.length ?? 0) <= 1));
+/** The question types answered on lines, which may be Seyès lines. */
+const RULED: readonly ExamQuestionType[] = ['short_answer', 'writing', 'label'];
+
 /** The question types that print rows: statements, items to rewrite, operations, a problem's questions, a chart's bars. */
 const ROWED: readonly ExamQuestionType[] = ['true_false', 'transform', 'operations', 'problem', 'chart'];
 
@@ -239,9 +311,13 @@ const EMPTY: Body = {
   choices: [], expected: '', lines: 0, sentences: [], pairs: [], table: { columns: [], rows: [] }, example: false, mark: 'underline', order: [], figure: null, printed: [],
 };
 
-/** A form's rows: a statement, an item to rewrite, an operation or a question, and its answer if printed. */
-const rowsOf = (q: Record<string, unknown>) => list(q.rows, limits.pairs)
-  .map((row) => ({ left: words(record(row).text, limits.pairText), right: words(record(row).answer, limits.pairText) }));
+/** A form's rows: a statement, an item to rewrite, an operation or a question, its answer if printed, and the picture printed with it. */
+const rowsOf = (q: Record<string, unknown>) => list(q.rows, limits.pairs).map((row) => {
+  const { text, picture } = pictured(record(row).text, limits.pairText);
+  return { left: text, right: words(unmarked(record(row).answer).text, limits.pairText), ...(picture ? { leftPicture: picture } : {}) };
+});
+/** A row as a type that prints no picture with it keeps it. */
+const unpictured = ({ left, right }: { left: string; right: string }) => ({ left, right });
 /** A table's headers and rows, within the paper's limits. */
 const tableOf = (q: Record<string, unknown>) => ({
   columns: texts(q.columns, limits.tableColumns, limits.cell),
@@ -362,14 +438,18 @@ function readBody(type: ExamQuestionType, q: Record<string, unknown>): Body {
         ...EMPTY,
         printed: lines,
         choices: list(q.choices, limits.choices)
-          .map((choice) => ({ text: words(record(choice).text, limits.choiceText), correct: record(choice).correct === true }))
-          .filter((choice) => choice.text),
+          .map((choice) => {
+            const { text, picture } = pictured(record(choice).text, limits.choiceText);
+            return { text, correct: record(choice).correct === true, ...(picture ? { picture } : {}) };
+          })
+          // A picture alone is an answer to choose.
+          .filter((choice) => choice.text || choice.picture),
       };
     case 'true_false':
       return {
         ...EMPTY,
         printed: lines,
-        pairs: rowsOf(q).filter((row) => row.left).map((row) => ({ left: row.left, right: ['true', 'false'].includes(row.right) ? row.right : '' })),
+        pairs: rowsOf(q).filter((row) => row.left || row.leftPicture).map((row) => ({ ...row, right: ['true', 'false'].includes(row.right) ? row.right : '' })),
       };
     case 'reorder': {
       const printed = texts(q.sentences, limits.sentences, limits.sentence).filter(Boolean);
@@ -379,20 +459,27 @@ function readBody(type: ExamQuestionType, q: Record<string, unknown>): Body {
       return { ...EMPTY, sentences: correct.map((at) => printed[at - 1]), order: printed.map((_, at) => correct.indexOf(at + 1)) };
     }
     case 'matching': {
-      const left = texts(q.left, limits.pairs, limits.pairText);
-      const right = texts(q.right, limits.pairs, limits.pairText);
+      const left = list(q.left, limits.pairs).map((item) => pictured(item, limits.pairText));
+      const right = list(q.right, limits.pairs).map((item) => pictured(item, limits.pairText));
       const links = list(q.links, limits.pairs).map((value) => number(value, 0));
       const count = Math.max(left.length, right.length);
+      // Each side's picture goes with its words.
+      const pair = (one?: Pictured, other?: Pictured) => ({
+        left: one?.text ?? '',
+        right: other?.text ?? '',
+        ...(one?.picture ? { leftPicture: one.picture } : {}),
+        ...(other?.picture ? { rightPicture: other.picture } : {}),
+      });
       if (left.length !== right.length || !isOrder(links, count)) {
-        return { ...EMPTY, pairs: identity(count).map((at) => ({ left: left[at] ?? '', right: right[at] ?? '' })), order: identity(count), doubt: true };
+        return { ...EMPTY, pairs: identity(count).map((at) => pair(left[at], right[at])), order: identity(count), doubt: true };
       }
       // A row prints its own left item and the right item printed there: order[k] is the pair whose right side was printed k-th.
-      return { ...EMPTY, pairs: left.map((item, at) => ({ left: item, right: right[links[at] - 1] })), order: right.map((_, at) => links.indexOf(at + 1)) };
+      return { ...EMPTY, pairs: left.map((item, at) => pair(item, right[links[at] - 1])), order: right.map((_, at) => links.indexOf(at + 1)) };
     }
     case 'table':
       return { ...EMPTY, printed: lines, table: tableOf(q) };
     case 'transform': {
-      const pairs = rowsOf(q).map((row) => ({ left: given(row.left), right: row.right })).filter((pair) => pair.left || pair.right);
+      const pairs = rowsOf(q).map((row) => ({ ...row, left: given(row.left) })).filter((pair) => pair.left || pair.right || pair.leftPicture);
       // A line repeating a row would print twice.
       const rows = new Set(pairs.map((pair) => plain(pair.left)).filter(Boolean));
       return { ...EMPTY, printed: lines.filter((line) => !rows.has(plain(line))), pairs, example: q.example === true };
@@ -424,7 +511,7 @@ function readBody(type: ExamQuestionType, q: Record<string, unknown>): Body {
       return { ...EMPTY, printed: lines, pairs: rowsOf(q).map((row) => ({ left: row.left.replace(ROW_LEAD, ''), right: '' })).filter((row) => row.left) };
     case 'chart': {
       // A bar and its value, as printed or read on the chart: the editor draws the chart, or prints the values to draw it from.
-      const pairs = rowsOf(q).filter((row) => row.left);
+      const pairs = rowsOf(q).filter((row) => row.left).map(unpictured);
       // A line listing the bars' labels (the paper's table of values) would print them twice.
       const labels = new Set(pairs.map((pair) => plain(pair.left)));
       const listsBars = (line: string) => line.split(/\s*[|،,;؛\t]\s*|\s{2,}/u).map(plain).filter((item) => labels.has(item)).length > 1;
@@ -495,7 +582,9 @@ export const lostSigns = (lines: string[]) => lines.some((text) => text.split('\
 }));
 
 function readQuestion(raw: unknown): ImportedQuestion {
-  const given = record(raw);
+  const marked = record(raw);
+  // A Word file's picture goes with an item, a row or a line: its mark anywhere else goes, and the question is to check.
+  const given = Object.fromEntries(Object.entries(marked).map(([key, value]) => [key, PLACED.has(key) ? value : bare(value)]));
   // Options under « write » are copied out, not ticked: they print as lines, with a line to write on.
   let q = given.type === 'mcq' && WRITE.test(words(given.instruction, limits.prompt))
     ? { ...given, lines: [...list(given.lines, limits.tableRows), ...list(given.choices, limits.choices).map((choice) => record(choice).text)], answerLines: 1 }
@@ -507,21 +596,42 @@ function readQuestion(raw: unknown): ImportedQuestion {
   if (labelled) q = { ...q, lines: labelled };
   // Short questions each followed by its own dots ("138 : ……") are answered on those dots: answer lines would print the space twice.
   const type = writes ? 'short_answer' : named === 'short_answer' && answeredInLine(q) ? 'fill_blank' : named;
-  const { printed: own, doubt, ...body } = readBody(type, q);
+  const { printed: read, doubt, ...body } = readBody(type, q);
   // Sentences or rows given to a type that prints none stay on the paper, as lines under the instruction.
-  const seen = new Set(own.map(plain));
+  const seen = new Set(read.map(plain));
   const stray = [
     ...(type === 'reorder' ? [] : texts(q.sentences, limits.sentences, limits.sentence)),
     ...(ROWED.includes(type) ? [] : rowsOf(q).map((row) => row.left)),
   ].filter((line) => line && !seen.has(plain(line)));
-  const printed = [...own, ...stray];
+  const printed = [...read, ...stray];
   // The instruction is the prompt's first line, which prints bold; what the paper prints under it follows, a line each.
-  const joined = [words(q.instruction, limits.prompt).replace(/\s*\n\s*/gu, ' '), ...printed].join('\n');
+  // A picture alone on its line is the question's own; one with words is that line's (the instruction's at its end).
+  const own: number[] = [];
+  const placed = [unmarked(words(q.instruction, limits.prompt).replace(/\s*\n\s*/gu, ' ')), ...printed.map(unmarked)].flatMap((line, index) => {
+    if (!line.text.trim()) own.push(...line.pictures);
+    if (index > 0 && !line.text.trim()) return [];
+    return [{ text: line.text, picture: line.text.trim() ? line.pictures[0] ?? 0 : 0 }];
+  });
+  const joined = placed.map((line) => line.text).join('\n');
   // Braces mark words to underline or circle, and a blank's answer: anywhere else they are the paper's own, printed « ».
-  const prompt = (type === 'mark' ? joined : joined.replace(/\{/gu, '«').replace(/\}/gu, '»')).slice(0, limits.prompt).trim();
+  const whole = (type === 'mark' ? joined : joined.replace(/\{/gu, '«').replace(/\}/gu, '»')).slice(0, limits.prompt);
+  const prompt = whole.trim();
+  // The lines the prompt kept, from its first (an empty instruction goes with the trimming), each with its picture.
+  const dropped = whole.slice(0, whole.length - whole.trimStart().length).split('\n').length - 1;
+  const linePictures = placed.slice(dropped, dropped + prompt.split('\n').length).map((line) => line.picture).slice(0, limits.linePictures);
+  while (linePictures.length && !linePictures[linePictures.length - 1]) linePictures.pop();
   const reason = (MODEL_REASONS as readonly string[]).includes(q.check as string) ? q.check as ExamPaperReview : null;
   // A figure the editor draws again from its bank: no picture to cut, and the teacher compares it with the paper.
   const shape = shapeOf(q.shape);
+  // Every picture the model marked found its place: a picture with a shape is drawn by it.
+  const kept = own.length + linePictures.filter(Boolean).length
+    + body.choices.filter((choice) => choice.picture).length
+    + body.pairs.reduce((sum, pair) => sum + (pair.leftPicture ? 1 : 0) + (pair.rightPicture ? 1 : 0), 0);
+  const marks = marksIn(marked);
+  const lostPicture = marks > kept;
+  // « picture » on a question whose every mark found its place is the model's habit, not a picture missing (seen 2026-12-15).
+  const why = reason === 'picture' && marks > 0 && !lostPicture ? null : reason;
+  const perLine = !sideBySide(type, printed) ? 0 : q.layout === 'two_per_line' ? 2 : q.layout === 'three_per_line' ? 3 : 0;
   return {
     type,
     prompt,
@@ -534,20 +644,97 @@ function readQuestion(raw: unknown): ImportedQuestion {
     chart: type === 'chart' && q.draws === true ? 'draw' : 'read',
     picture: shape ? null : pictureOf(q.picture),
     shape,
-    // Why to check it: the model's reason, else an answer it gave or could not read whole, else a shape it drew; null when read as printed.
-    review: reason ?? (doubt ? 'unclear' : lostSigns([prompt, ...rowsOf(q).map((row) => row.left)]) ? 'signs' : ANSWERED.includes(type) ? 'answer' : shape ? 'shape' : null),
+    // Why to check it: the model's reason, else an answer it gave or could not read whole, else a picture it could not place, else a shape it drew; null when read as printed.
+    review: why ?? (doubt ? 'unclear' : lostSigns([prompt, ...rowsOf(q).map((row) => row.left)]) ? 'signs' : lostPicture ? 'picture' : ANSWERED.includes(type) ? 'answer' : shape ? 'shape' : null),
+    ...(linePictures.length ? { linePictures } : {}),
+    ...(own.length && !shape ? { pictures: own } : {}),
+    ...(perLine ? { perLine } : {}),
+    ...(q.layout === 'seyes_lines' && RULED.includes(type) ? { ruling: 'seyes' as const } : {}),
   };
+}
+
+/** Words as compared with a Word file's line: their letters and digits alone, without the number or letter before them (« 4- », « b) »). */
+const letters = (text: string) => text.replace(/^\s*(?:\d+|[a-h]|[أبجدهوزح])\s*[-–.)]\s*/u, '').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+
+/**
+ * The pictures a Word file prints beside words, by those words: a line, or a
+ * table's cell, holding words and one mark. Words found twice so name none.
+ */
+function marksByWords(text: string): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const cell of text.split(/[\n\t]/u)) {
+    const { text: words, pictures } = unmarked(cell);
+    const key = letters(words);
+    // Two letters at least: a lone letter or digit names too much.
+    if (pictures.length !== 1 || key.length < 2) continue;
+    found.set(key, found.has(key) ? 0 : pictures[0]);
+  }
+  return found;
+}
+
+/** The Word file's pictures a question holds. */
+const picturesOf = (question: ImportedQuestion) => [
+  ...question.choices.map((choice) => choice.picture),
+  ...question.pairs.flatMap((pair) => [pair.leftPicture, pair.rightPicture]),
+  ...question.linePictures ?? [],
+  ...question.pictures ?? [],
+].filter((ref): ref is number => Boolean(ref));
+
+/**
+ * Pictures the model left out, put back from the Word file's text: words it
+ * copied into a line, a choice, a statement, a row or a matching item, which
+ * the file prints with a picture, get that picture, when the paper holds it
+ * nowhere else. A question given one is no longer to check for a picture.
+ */
+export function withWordMarks(paper: ExamPaperImport, text: string | undefined): ExamPaperImport {
+  const found = text ? marksByWords(text) : new Map<string, number>();
+  if (!found.size) return paper;
+  const used = new Set(paper.parts.flatMap((part) => part.questions.flatMap(picturesOf)));
+  const take = (words: string) => {
+    const key = letters(words);
+    const ref = key.length < 2 ? undefined : found.get(key);
+    if (!ref || used.has(ref)) return undefined;
+    used.add(ref);
+    return ref;
+  };
+  const recovered = (question: ImportedQuestion): ImportedQuestion => {
+    let placed = 0;
+    const counted = (ref: number | undefined) => { if (ref) placed += 1; return ref; };
+    const lines = question.prompt.split('\n').slice(0, limits.linePictures);
+    const linePictures = lines.map((line, at) => question.linePictures?.[at] || counted(take(line)) || 0);
+    while (linePictures.length && !linePictures[linePictures.length - 1]) linePictures.pop();
+    const choices = question.type === 'mcq'
+      ? question.choices.map((choice) => {
+        const picture = choice.picture ?? counted(take(choice.text));
+        return picture ? { ...choice, picture } : choice;
+      })
+      : question.choices;
+    const rowed = ['true_false', 'transform', 'matching'].includes(question.type);
+    const pairs = rowed
+      ? question.pairs.map((pair) => {
+        const leftPicture = pair.leftPicture ?? counted(take(pair.left));
+        const rightPicture = question.type === 'matching' ? pair.rightPicture ?? counted(take(pair.right)) : pair.rightPicture;
+        return { ...pair, ...(leftPicture ? { leftPicture } : {}), ...(rightPicture ? { rightPicture } : {}) };
+      })
+      : question.pairs;
+    if (!placed) return question;
+    const review = question.review === 'picture' ? (ANSWERED.includes(question.type) ? 'answer' : question.shape ? 'shape' : null) : question.review;
+    return { ...question, choices, pairs, ...(linePictures.length ? { linePictures } : {}), review };
+  };
+  return { ...paper, parts: paper.parts.map((part) => ({ ...part, questions: part.questions.map(recovered) })) };
 }
 
 /**
  * The model's answer as the builder takes it: unknown types read as short
  * answers, each form made the editor's question, texts and lists cut to the
  * paper's limits, points in half points, parts without a question left out,
- * and no more questions than a paper holds.
+ * and no more questions than a paper holds. `text`, a Word file's, gives
+ * back the pictures the model left beside words (withWordMarks).
  */
-export function readImportedPaper(raw: unknown): ExamPaperImport {
+export function readImportedPaper(raw: unknown, text?: string): ExamPaperImport {
   const answer = record(raw);
-  const reading = answer.readingText ? record(answer.readingText) : null;
+  // A reading text's pictures, or a part title's, have no place on the paper.
+  const reading = answer.readingText ? record(bare(answer.readingText)) : null;
   const body = reading ? words(reading.body, limits.textBody) : '';
   let room: number = limits.questions;
   const parts: ImportedPart[] = [];
@@ -556,10 +743,10 @@ export function readImportedPaper(raw: unknown): ExamPaperImport {
     const questions = list(part.questions, room).map(readQuestion);
     if (!questions.length) continue;
     room -= questions.length;
-    parts.push({ title: words(part.title, limits.partTitle), questions });
+    parts.push({ title: words(unmarked(part.title).text, limits.partTitle), questions });
   }
-  return {
+  return withWordMarks({
     text: body ? { title: words(reading?.title, limits.textTitle), body } : null,
     parts,
-  };
+  }, text);
 }

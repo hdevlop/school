@@ -52,6 +52,33 @@ export type ExamPaperChart = (typeof EXAM_PAPER_CHART_VALUES)[number];
 export const EXAM_PAPER_NUMBERING_VALUES = ['paper', 'part'] as const;
 export type ExamPaperNumbering = (typeof EXAM_PAPER_NUMBERING_VALUES)[number];
 
+/**
+ * How large the questions print: the whole paper's size, or one question's
+ * own. Normal is the paper's usual size (12.5 pt in Arabic, 11.5 pt in
+ * French); the school's Word papers use large to largest (14, 16, 18 pt in
+ * Arabic) for the young classes.
+ */
+export const EXAM_PAPER_TEXT_SIZE_VALUES = ['small', 'normal', 'large', 'xlarge', 'xxlarge'] as const;
+export type ExamPaperTextSize = (typeof EXAM_PAPER_TEXT_SIZE_VALUES)[number];
+
+/** Each size as a share of the normal one. */
+export const EXAM_PAPER_TEXT_SCALE: Readonly<Record<ExamPaperTextSize, number>> = {
+  small: 0.9, normal: 1, large: 1.12, xlarge: 1.28, xxlarge: 1.44,
+};
+
+/** The room between one question and the next, and between the lines of each: tight, as before, or airy. */
+export const EXAM_PAPER_SPACING_VALUES = ['compact', 'normal', 'airy'] as const;
+export type ExamPaperSpacing = (typeof EXAM_PAPER_SPACING_VALUES)[number];
+
+/**
+ * How a question's answer lines are drawn: dotted, or ruled as a Seyès
+ * exercise book is (a heavy line under each writing line, three fine ones
+ * above it, squares and a red margin), for handwriting, copying and
+ * dictation; large for the youngest pupils.
+ */
+export const EXAM_PAPER_RULING_VALUES = ['dotted', 'seyes', 'seyes_large'] as const;
+export type ExamPaperRuling = (typeof EXAM_PAPER_RULING_VALUES)[number];
+
 /** The exam the paper's header names: provincial (CEP), local, or a class test. */
 export const EXAM_PAPER_KIND_VALUES = ['provincial', 'local', 'continuous'] as const;
 export type ExamPaperKind = (typeof EXAM_PAPER_KIND_VALUES)[number];
@@ -121,6 +148,19 @@ export const EXAM_PAPER_LIMITS = {
    */
   image: 600_000,
   images: 12,
+  /**
+   * A small picture standing for an answer choice or a matching row's word (a
+   * drawing of a cat to join to « قط »): printed a few centimetres wide, so
+   * kept far smaller than a question's picture. And how many one paper holds.
+   */
+  itemPicture: 150_000,
+  itemPictures: 40,
+  /** The prompt lines that may have a picture beside them, counted from its first. */
+  linePictures: 30,
+  /** The empty room a question may leave after it, in writing lines (7.5 mm each). */
+  spaceAfter: 10,
+  /** A question's items printed side by side on one line, at most. */
+  perLine: 3,
   /** A picture's width on the paper, in per cent of the writing width. */
   imageWidthMin: 20,
   imageWidthMax: 100,
@@ -171,6 +211,13 @@ export interface ExamPaperPair {
   id: string;
   left: string;
   right: string;
+  /**
+   * A matching row's pictures, a data: URL each (EXAM_PAPER_IMAGE_PATTERN):
+   * printed in place of the words on that side, or above them when both are
+   * there (« أصل كل صورة باسمها »). Optional: none on a paper saved before.
+   */
+  leftPicture?: string;
+  rightPicture?: string;
 }
 
 /** A table to fill in: the cells left empty are the pupil's to write. */
@@ -336,6 +383,26 @@ export interface ExamPaperShape {
 export interface ExamPaperChoice {
   id: string;
   text: string;
+  /**
+   * A picture the pupil ticks or colours (« ألون الجواب الصحيح »), its words
+   * printed under it; a data: URL (EXAM_PAPER_IMAGE_PATTERN). Optional: none on
+   * a paper saved before.
+   */
+  picture?: string;
+}
+
+/** Every small picture a question's choices and matching rows hold, in order. */
+export function questionItemPictures(question: {
+  choices?: readonly ExamPaperChoice[]; pairs?: readonly ExamPaperPair[]; linePictures?: readonly string[];
+}): string[] {
+  const pictures: string[] = [];
+  for (const picture of question.linePictures ?? []) if (picture) pictures.push(picture);
+  for (const choice of question.choices ?? []) if (choice.picture) pictures.push(choice.picture);
+  for (const pair of question.pairs ?? []) {
+    if (pair.leftPicture) pictures.push(pair.leftPicture);
+    if (pair.rightPicture) pictures.push(pair.rightPicture);
+  }
+  return pictures;
 }
 
 /**
@@ -357,6 +424,10 @@ export interface ExamPaperQuestion {
    * souligné »), as runs into `prompt`. Optional: none on a paper saved before.
    */
   underline?: ExamPaperBold[];
+  /** Words of the prompt printed bold, as runs into `prompt`, beside its instruction's own bold. Optional. */
+  bold?: ExamPaperBold[];
+  /** Words of the prompt printed in italics, as runs into `prompt`. Optional. */
+  italic?: ExamPaperBold[];
   /** In steps of 0.5. */
   points: number;
   /** A multiple-choice question's answers. */
@@ -417,6 +488,36 @@ export interface ExamPaperQuestion {
    * reason. Cleared once checked; never printed.
    */
   review?: ExamPaperReview;
+  /** The question's own size, over the paper's. Optional: absent, it prints at the paper's size. */
+  textSize?: ExamPaperTextSize;
+  /**
+   * Empty room left after the question, in writing lines, as a Word paper
+   * leaves blank lines. Optional: absent means none beyond the paper's spacing.
+   */
+  spaceAfter?: number;
+  /**
+   * How many of the question's items print side by side on one line (fill-in
+   * lines, rows to transform, statements, sentences, answers to choose), as a
+   * Word paper sets two to a line. Optional: absent, the type lays them out
+   * itself (a transform's short words two to a line, answers in a row, the
+   * rest one under the other).
+   */
+  perLine?: number;
+  /**
+   * A picture beside a line of the prompt, by the line's place in it ("" for
+   * a line without): a fill-in sentence with its picture at the end, as a Word
+   * paper sets one after each sentence, or a picture beside the instruction.
+   * Follows its line when lines are added or taken away. Optional: none on a
+   * paper saved before.
+   */
+  linePictures?: string[];
+  /** How its answer lines are drawn. Optional: absent means dotted. */
+  ruling?: ExamPaperRuling;
+  /**
+   * The question starts a new page, its part's heading with it when it is
+   * the part's first, as a Word paper's page break before it. Optional.
+   */
+  pageBreak?: boolean;
 }
 
 export interface ExamPaperPart {
@@ -454,6 +555,10 @@ export interface ExamPaperHeader {
   coefficient?: string;
   /** Optional: absent means across the paper. */
   numbering?: ExamPaperNumbering;
+  /** How large the questions print. Optional: absent means normal, as before. */
+  textSize?: ExamPaperTextSize;
+  /** The room between questions and between lines. Optional: absent means normal, as before. */
+  spacing?: ExamPaperSpacing;
 }
 
 /** "1h30", "45 min" or "2h": an exam's duration as a paper prints it. */
@@ -598,6 +703,8 @@ export interface ExamPaperText {
   bold?: ExamPaperBold[];
   /** Words printed underlined; none on a paper saved before. */
   underline?: ExamPaperBold[];
+  /** Words printed in italics; none on a paper saved before. */
+  italic?: ExamPaperBold[];
   /** Every fifth printed line numbered in the margin, for questions that send the pupil to « ligne 5 ». */
   lineNumbers?: boolean;
 }

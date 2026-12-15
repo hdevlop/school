@@ -4,13 +4,19 @@ import {
   createContext, useContext, useLayoutEffect, useRef, useState,
   type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
-import { ArrowDown, ArrowUp, Copy, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookmarkPlus, Copy, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { cn, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
-import type { ExamPaperPart, ExamPaperQuestion } from '@sms/contracts';
+import {
+  EXAM_PAPER_TEXT_STYLES, hasStyles, styledPiecesAt,
+  type ExamPaperHeader, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle,
+} from '@sms/contracts';
 import { blankRoom, isBoxAnswer } from '../config/examPaperModel';
 import { typedText, type QuestionEdit } from '../config/paperEdits';
 import { PointsBadge } from './QuestionRow';
+import { QuestionFormat, type QuestionLayout } from './PaperFormat';
+import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
+import { useFieldStyleTarget, useStyleTarget } from './styleTarget';
 
 /**
  * What a writer changes on the paper itself: a question, a part's title, the
@@ -21,7 +27,25 @@ export type PaperEdit = {
   question: (questionId: string, update: QuestionEdit) => void;
   part: (partId: string, patch: Pick<ExamPaperPart, 'title'>) => void;
   text: (body: string) => void;
+  /** The reading text as typed (`body`), with `style` toggled on its words from `start` to `end`. */
+  textStyle: (body: string, style: ExamPaperTextStyle, start: number, end: number) => void;
 };
+
+/**
+ * A text on the paper whose words can be bold, italic or underlined: a
+ * question's words, the reading text. While it is typed in, Ctrl/Cmd+B, I
+ * and U and the bar's buttons toggle a style on the selected words.
+ */
+export type FieldStyling = {
+  /** Its styled runs, where its field shows them (a fill-in question's with its braces). */
+  runs: ExamPaperStyles;
+  /** Which styles every word from `start` to `end` of the text as typed has. */
+  at: (text: string, start: number, end: number) => Record<ExamPaperTextStyle, boolean>;
+  /** Keeps the text as typed, with `style` toggled on its words from `start` to `end`. */
+  toggle: (edit: PaperEdit, text: string, style: ExamPaperTextStyle, start: number, end: number) => void;
+};
+
+const NO_STYLES: Record<ExamPaperTextStyle, boolean> = { bold: false, italic: false, underline: false };
 
 const PaperEditContext = createContext<PaperEdit | null>(null);
 
@@ -76,12 +100,30 @@ function piece(doc: Document, raw: string, kind: FieldPieces) {
   return span;
 }
 
-/** The field's text and pieces, from the text as kept. */
-function fillField(element: HTMLElement, text: string, kind: FieldPieces | undefined) {
+/** A run of text, in its styles. */
+function styledNodes(doc: Document, text: string, from: number, runs: ExamPaperStyles | undefined): Node[] {
+  if (!runs || !hasStyles(runs)) return [doc.createTextNode(text)];
+  return styledPiecesAt(text, from, runs).map((part) => {
+    const node = doc.createTextNode(part.text);
+    if (!EXAM_PAPER_TEXT_STYLES.some((style) => part[style])) return node;
+    const span = doc.createElement('span');
+    if (part.bold) span.style.fontWeight = 'bold';
+    if (part.italic) span.style.fontStyle = 'italic';
+    if (part.underline) span.style.textDecoration = 'underline';
+    span.append(node);
+    return span;
+  });
+}
+
+/** The field's text and pieces, from the text as kept, its styled words in their styles. */
+function fillField(element: HTMLElement, text: string, kind: FieldPieces | undefined, runs?: ExamPaperStyles) {
   const doc = element.ownerDocument;
+  let at = 0;
   element.replaceChildren(...(kind ? text.split(BRACED) : [text]).flatMap((part, index): Node[] => {
+    const from = at;
+    at += part.length;
     if (index % 2 === 1 && kind) return [piece(doc, part, kind)];
-    return part ? [doc.createTextNode(part)] : [];
+    return part ? styledNodes(doc, part, from, runs) : [];
   }));
 }
 
@@ -97,6 +139,61 @@ function readField(node: Node): string {
     else text += readField(child);
   });
   return text;
+}
+
+/** Where a point of the field falls in its text as kept (readField's): a piece counts as its braces and all. */
+function keptOffset(element: HTMLElement, node: Node, offset: number) {
+  const range = element.ownerDocument.createRange();
+  range.setStart(element, 0);
+  range.setEnd(node, offset);
+  return readField(range.cloneContents()).length;
+}
+
+/** The selection in the field, in its text as kept; null when it is elsewhere. */
+function keptSelection(element: HTMLElement) {
+  const selection = element.ownerDocument.getSelection();
+  if (!selection?.rangeCount) return null;
+  const range = selection.getRangeAt(0);
+  if (!element.contains(range.startContainer) || !element.contains(range.endContainer)) return null;
+  return { start: keptOffset(element, range.startContainer, range.startOffset), end: keptOffset(element, range.endContainer, range.endOffset) };
+}
+
+/** The point `offset` characters into the text as kept, in a field fillField filled: before or after a piece, never in it. */
+function keptPoint(element: HTMLElement, offset: number): [Node, number] {
+  let left = offset;
+  const walk = (parent: Node): [Node, number] | null => {
+    const children = Array.from(parent.childNodes);
+    for (const [index, child] of children.entries()) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const length = child.textContent?.length ?? 0;
+        if (left <= length) return [child, left];
+        left -= length;
+        continue;
+      }
+      const raw = child instanceof HTMLElement ? child.dataset.raw : undefined;
+      if (raw === undefined && child instanceof HTMLElement && child.tagName !== 'BR') {
+        const found = walk(child);
+        if (found) return found;
+        continue;
+      }
+      const length = raw?.length ?? 1;
+      if (left < length) return [parent, left === 0 ? index : index + 1];
+      left -= length;
+    }
+    return null;
+  };
+  return walk(element) ?? [element, element.childNodes.length];
+}
+
+/** The words from `start` to `end` of the text as kept, selected. */
+function selectKept(element: HTMLElement, start: number, end: number) {
+  const selection = element.ownerDocument.getSelection();
+  if (!selection) return;
+  const range = element.ownerDocument.createRange();
+  range.setStart(...keptPoint(element, start));
+  range.setEnd(...keptPoint(element, end));
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 /** The cursor after `offset` characters of what the field shows; never inside a piece. */
@@ -143,9 +240,12 @@ function insertPlain(element: HTMLElement, text: string) {
  * `block` for a text of several printed lines (a question's words, the
  * reading text), which then frames as a whole. `fill` for a text that is
  * the whole of its box (a table's cell): it takes the box, to click and to
- * type in, empty or not.
+ * type in, empty or not. `styled` for a text whose words can be bold,
+ * italic or underlined (FieldStyling): its field shows them, and a style
+ * toggled keeps what was typed with it, the field staying open on the
+ * same words.
  */
-export function EditableText({ value, onCommit, multiline = false, block = false, fill = false, pieces, children }: {
+export function EditableText({ value, onCommit, multiline = false, block = false, fill = false, pieces, styled, children }: {
   value: string;
   onCommit: (edit: PaperEdit, text: string) => void;
   multiline?: boolean;
@@ -153,6 +253,7 @@ export function EditableText({ value, onCommit, multiline = false, block = false
   fill?: boolean;
   /** What its braces hold, shown as the paper prints it (FieldPieces); absent, the text is plain. */
   pieces?: FieldPieces;
+  styled?: FieldStyling;
   children: ReactNode;
 }) {
   const edit = useContext(PaperEditContext);
@@ -162,16 +263,55 @@ export function EditableText({ value, onCommit, multiline = false, block = false
   const caret = useRef(0);
   const done = useRef(false);
   const piecesKind = useRef<FieldPieces | undefined>(undefined);
+  /** The words selected when a style was toggled: selected again once the field shows it. */
+  const restyled = useRef<{ start: number; end: number } | null>(null);
+  const runsKey = styled ? JSON.stringify(styled.runs) : '';
 
   // When the field opens: the text as typed, and the cursor where the click fell.
   useLayoutEffect(() => {
     const element = field.current;
     if (!editing || !element) return;
     done.current = false;
-    fillField(element, started.current, piecesKind.current);
+    fillField(element, started.current, piecesKind.current, styled?.runs);
     element.focus({ preventScroll: true });
     placeCaret(element, caret.current);
+    // Only when the field opens: what is typed then is the browser's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
+
+  // A style toggled kept the text as typed: the field shows it again, in its new styles, the same words selected.
+  useLayoutEffect(() => {
+    const element = field.current;
+    const words = restyled.current;
+    if (!editing || !element || !words || !styled) return;
+    restyled.current = null;
+    started.current = value;
+    fillField(element, value, piecesKind.current, styled.runs);
+    selectKept(element, Math.min(words.start, value.length), Math.min(words.end, value.length));
+    // The runs are compared by what they hold (runsKey), not by the object a render made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, value, runsKey]);
+
+  const read = (element: HTMLElement) => typedText(pieces || styled ? readField(element) : element.innerText, multiline);
+
+  const target = useFieldStyleTarget({
+    active: () => {
+      const element = field.current;
+      const words = element && keptSelection(element);
+      if (!element || !words || !styled) return NO_STYLES;
+      const text = read(element);
+      return styled.at(text, Math.min(words.start, text.length), Math.min(words.end, text.length));
+    },
+    toggle: (style) => {
+      const element = field.current;
+      const words = element && keptSelection(element);
+      if (!element || !words || !styled || !edit) return;
+      const text = read(element);
+      const start = Math.min(words.start, text.length), end = Math.min(words.end, text.length);
+      restyled.current = { start, end };
+      styled.toggle(edit, text, style, start, end);
+    },
+  });
 
   if (!edit) return <>{children}</>;
 
@@ -179,7 +319,7 @@ export function EditableText({ value, onCommit, multiline = false, block = false
     const element = field.current;
     if (done.current || !element) return;
     done.current = true;
-    const typed = typedText(pieces ? readField(element) : element.innerText, multiline);
+    const typed = read(element);
     setEditing(false);
     if (keep && typed !== typedText(started.current, multiline)) onCommit(edit, typed);
   };
@@ -198,8 +338,12 @@ export function EditableText({ value, onCommit, multiline = false, block = false
       finish(true);
       return;
     }
-    // Bold, italic and the browser's page source (Ctrl+U): the paper's text is plain here, its underlining set in the editor.
-    if (mod && ['b', 'i', 'u'].includes(key)) { event.preventDefault(); return; }
+    // Bold, italic, underline: toggled on a text that takes them, and never the browser's own (Ctrl+U opens the page's source).
+    if (mod && !event.altKey && !event.shiftKey && STYLE_KEYS[key]) {
+      event.preventDefault();
+      if (styled) target.toggle(STYLE_KEYS[key]);
+      return;
+    }
     // Saving, printing, adding a question after it or moving it take what was typed first, then go on to the builder.
     if ((mod && ['s', 'p', 'enter'].includes(key)) || (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown'))) finish(true);
   };
@@ -223,7 +367,8 @@ export function EditableText({ value, onCommit, multiline = false, block = false
         role="textbox"
         aria-multiline={multiline}
         spellCheck
-        onBlur={() => finish(true)}
+        onFocus={styled ? target.onFocus : undefined}
+        onBlur={() => { target.onBlur(); finish(true); }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         onDrop={(event) => event.preventDefault()}
@@ -260,99 +405,156 @@ export const EDITABLE_CSS = `
 .exam-pages .q:has(.q-head .ed:hover){box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
 .exam-pages .q:has(.q-head .ed.is-editing){box-shadow:0 0 0 1.5px var(--primary)}
 .exam-pages .q-head .ed.is-editing{background:none}
+/* The header, a click away from the exam's details it prints. */
+.exam-pages .pick-header{cursor:pointer;border-radius:1mm;transition:box-shadow .15s}
+.exam-pages .pick-header:hover{box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
 `;
 
-function ToolButton({ label, side, onClick, disabled, className, children }: {
-  label: string; side: ToolSide; onClick: () => void; disabled?: boolean; className?: string; children: ReactNode;
+/** A tool on the dark bar over the open question: a full touch target on a phone. */
+const TOOL = 'flex size-8 shrink-0 items-center justify-center rounded-md text-white/80 hover:bg-white/15 hover:text-white data-[state=open]:bg-white/15 data-[state=open]:text-white disabled:pointer-events-none disabled:opacity-35';
+
+function ToolButton({ label, onClick, disabled, pressed, keepFocus, className, children }: {
+  label: string; onClick: () => void; disabled?: boolean; pressed?: boolean;
+  /** A tap leaves the focus, and the selection, in the text typed in. */
+  keepFocus?: boolean;
+  className?: string; children: ReactNode;
 }) {
   return (
-    <SimpleTooltip content={label} side={side}>
-      <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
-        className={cn('flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40', className)}>
+    <SimpleTooltip content={label} side="top">
+      <button type="button" aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}
+        onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
+        className={cn(TOOL, 'aria-pressed:bg-white/20 aria-pressed:text-white', className)}>
         {children}
       </button>
     </SimpleTooltip>
   );
 }
 
-const Divider = () => <span className="my-0.5 h-px w-5 shrink-0 bg-border" aria-hidden />;
+const Divider = () => <span className="mx-0.5 h-5 w-px shrink-0 bg-white/20" aria-hidden />;
 
-/** The side of the paper the tools stand on, and their tooltips open to: away from the words. */
+/** The side of the paper its end is on: the right of a French paper, the left of an Arabic one. */
 export type ToolSide = 'left' | 'right';
 
 /**
- * The open question's tools, in the margin beside it: its number (its type
- * in its tooltip), its points, up and down, duplicate, delete, close. In the
- * question's own language, as its form is. What is not typed on the paper
- * (the answer key, the type, a picture, a table's size) is in its form,
- * which the click on the paper opened.
+ * The open question's tools, in a dark bar over it, as a word processor's: its
+ * number (its type in its tooltip), its points, its size and layout, up and
+ * down, duplicate, delete, then Edit, which opens its form (beside the paper,
+ * or in a sheet on a phone), and close. In the question's own language, as
+ * its form is. What is not typed on the paper (the answer key, the type, a
+ * picture, a table's size) is in that form. On a phone, while the question's
+ * words are typed in, bold, italic and underline take the place of moving,
+ * copying and deleting: the bar keeps to the page's width, and the bar at the
+ * screen's bottom is under the keyboard.
  */
-export function QuestionTools({ question, number, side, canMoveUp, canMoveDown, onPoints, onMove, onDuplicate, onDelete, onClose }: {
+export function QuestionTools({ question, header, number, canMoveUp, canMoveDown, onPoints, onLayout, onMove, onDuplicate, onSaveToBank, onDelete, onEdit, onClose }: {
   question: ExamPaperQuestion;
+  /** The paper's: a question's size steps from it. */
+  header: ExamPaperHeader;
   number: number | undefined;
-  side: ToolSide;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onPoints: (points: number) => void;
+  onLayout: (patch: QuestionLayout) => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
+  /** Saves the question to the bank, to put on another paper; a phone has it in the question's sheet. */
+  onSaveToBank: () => void;
   onDelete: () => void;
+  onEdit: () => void;
   onClose: () => void;
 }) {
   const { t, words } = usePartTranslation();
   const name = t('examPaper.onPaper.toolbar', { number: number ?? '' });
+  const { target, active } = useStyleTarget();
+  const typing = target !== null;
   return (
-    <div role="toolbar" aria-orientation="vertical" aria-label={name} {...words}
-      className="flex w-10 flex-col items-center gap-0.5 rounded-lg border bg-popover py-1 text-popover-foreground shadow-lg">
-      <SimpleTooltip content={`${name} · ${t(`examPaper.typeShort.${question.type}`)}`} side={side}>
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold tabular-nums text-primary-foreground">{number}</span>
+    <div role="toolbar" aria-label={name} {...words}
+      className="flex items-center gap-0.5 rounded-lg bg-neutral-900 p-1 text-white shadow-lg ring-1 ring-black/10 dark:bg-neutral-800">
+      <SimpleTooltip content={`${name} · ${t(`examPaper.typeShort.${question.type}`)}`} side="top">
+        <span className="mx-0.5 flex size-6 shrink-0 max-sm:hidden items-center justify-center rounded-full bg-primary text-xs font-semibold tabular-nums text-primary-foreground">{number}</span>
       </SimpleTooltip>
-      <PointsBadge points={question.points} onPoints={onPoints} compact />
+      <PointsBadge points={question.points} onPoints={onPoints} compact
+        className="h-8 px-1.5 text-xs text-white/90 hover:border-transparent hover:bg-white/15 hover:text-white" />
+      {/* A phone has it in its bottom bar, Format: the bar keeps to the page's width. */}
+      <QuestionFormat question={question} header={header} side="bottom" className={cn(TOOL, 'max-sm:hidden')} onLayout={onLayout} />
       <Divider />
-      <ToolButton side={side} label={t('examPaper.onPaper.moveUp')} disabled={!canMoveUp} onClick={() => onMove(-1)}><ArrowUp className="size-3.5" aria-hidden /></ToolButton>
-      <ToolButton side={side} label={t('examPaper.onPaper.moveDown')} disabled={!canMoveDown} onClick={() => onMove(1)}><ArrowDown className="size-3.5" aria-hidden /></ToolButton>
-      <ToolButton side={side} label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></ToolButton>
-      <ToolButton side={side} label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></ToolButton>
+      {typing && EXAM_PAPER_TEXT_STYLES.map((style) => {
+        const Icon = STYLE_ICONS[style];
+        return (
+          <ToolButton key={style} label={t(`examPaper.toolbar.${style}`)} keepFocus pressed={active[style]} onClick={() => target?.toggle(style)} className="sm:hidden">
+            <Icon className="size-4" aria-hidden />
+          </ToolButton>
+        );
+      })}
+      <span className={cn('contents', typing && 'max-sm:hidden')}>
+        <ToolButton label={t('examPaper.onPaper.moveUp')} disabled={!canMoveUp} onClick={() => onMove(-1)}><ArrowUp className="size-4" aria-hidden /></ToolButton>
+        <ToolButton label={t('examPaper.onPaper.moveDown')} disabled={!canMoveDown} onClick={() => onMove(1)}><ArrowDown className="size-4" aria-hidden /></ToolButton>
+        <ToolButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-4" aria-hidden /></ToolButton>
+        <ToolButton label={t('examPaper.bank.save')} onClick={onSaveToBank} className="max-sm:hidden"><BookmarkPlus className="size-4" aria-hidden /></ToolButton>
+        <ToolButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-red-300"><Trash2 className="size-4" aria-hidden /></ToolButton>
+      </span>
       <Divider />
-      <ToolButton side={side} label={t('examPaper.onPaper.close')} onClick={onClose}><X className="size-3.5" aria-hidden /></ToolButton>
+      <button type="button" onClick={onEdit}
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/20">
+        <PenLine className="size-3.5" aria-hidden />{t('examPaper.onPaper.edit')}
+      </button>
+      <ToolButton label={t('examPaper.onPaper.close')} onClick={onClose}><X className="size-4" aria-hidden /></ToolButton>
     </div>
   );
 }
 
-/** Room left between the question and its tools. */
-const GAP_PX = 4;
+/** Under the open question: a new question goes right after it. */
+export function InsertHere({ onInsert }: { onInsert: () => void }) {
+  const { t, words } = usePartTranslation();
+  return (
+    <button type="button" onClick={onInsert} {...words}
+      className="flex h-7 items-center gap-1 rounded-full border border-primary/40 bg-background px-3 text-xs font-semibold text-primary shadow-sm hover:bg-primary hover:text-primary-foreground">
+      <Plus className="size-3.5" aria-hidden />{t('examPaper.onPaper.insertHere')}
+    </button>
+  );
+}
+
+/** Room left between the question and what floats by it. */
+const GAP_PX = 6;
 
 /**
- * `children` in the margin beside the open question, level with its top: at
- * the paper's end side (the right of a French paper, the left of an Arabic
- * one), so they cover no word of the paper, the question above included.
- * Outside the sheets, so they are never printed, and unscaled by the paper's
- * zoom. `frame` is the positioned box around the sheets, with room beside
- * them; `layout` changes whenever the sheets may have moved.
+ * `children` floating by the open question, outside the sheets, so they are
+ * never printed and unscaled by the paper's zoom: `above` its top, at the
+ * paper's end side (the right of a French paper, the left of an Arabic one);
+ * `below` its foot, in the middle, half over its edge. Kept inside `frame`,
+ * the positioned box around the sheets; `layout` changes whenever the sheets
+ * may have moved.
  */
-export function FloatingTools({ frame, questionId, side, layout, children }: {
+export function FloatingTools({ frame, questionId, side, place: where, layout, children }: {
   frame: RefObject<HTMLDivElement | null>;
   questionId: string | null;
   side: ToolSide;
+  place: 'above' | 'below';
   layout: unknown;
   children: ReactNode;
 }) {
   const own = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<{ top: number; x: number } | null>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
     const container = frame.current;
     if (!container || !questionId) { setPlace(null); return; }
     const update = () => {
-      // A question continued on the next page: its first piece.
-      const target = container.querySelector(`.exam-pages [data-question="${CSS.escape(questionId)}"]`);
+      // A question continued on the next page: its first piece for what goes above it, its last for what goes below.
+      const pieces = container.querySelectorAll(`.exam-pages [data-question="${CSS.escape(questionId)}"]`);
+      const target = where === 'above' ? pieces[0] : pieces[pieces.length - 1];
       if (!target) { setPlace(null); return; }
       const box = target.getBoundingClientRect();
       const base = container.getBoundingClientRect();
-      // Level with the question, kept inside the frame at the end of the last page.
+      const width = own.current?.offsetWidth ?? 0;
       const height = own.current?.offsetHeight ?? 0;
-      const top = Math.max(0, Math.min(box.top - base.top, base.height - height));
-      const next = { top, x: side === 'left' ? box.left - base.left : box.right - base.left };
-      setPlace((current) => (current && Math.abs(current.top - next.top) < 0.5 && Math.abs(current.x - next.x) < 0.5 ? current : next));
+      const top = where === 'above' ? box.top - base.top - height - GAP_PX : box.bottom - base.top - height / 2;
+      const x = where === 'below' ? box.left - base.left + (box.width - width) / 2
+        : side === 'left' ? box.left - base.left : box.right - base.left - width;
+      const next = {
+        top: Math.max(0, Math.min(top, base.height - height)),
+        left: Math.max(0, Math.min(x, base.width - width)),
+      };
+      setPlace((current) => (current && Math.abs(current.top - next.top) < 0.5 && Math.abs(current.left - next.left) < 0.5 ? current : next));
     };
     update();
     // The sheets are dealt again after a change, in the paint after it.
@@ -361,16 +563,11 @@ export function FloatingTools({ frame, questionId, side, layout, children }: {
     observer.observe(container);
     if (own.current) observer.observe(own.current);
     return () => { cancelAnimationFrame(frameId); observer.disconnect(); };
-  }, [frame, questionId, side, layout]);
+  }, [frame, questionId, side, where, layout]);
 
   if (!questionId) return null;
   return (
-    <div ref={own} className={cn('absolute z-10', !place && 'invisible')}
-      style={{
-        top: place?.top ?? 0,
-        left: place ? (side === 'left' ? place.x - GAP_PX : place.x + GAP_PX) : 0,
-        transform: side === 'left' ? 'translateX(-100%)' : undefined,
-      }}>
+    <div ref={own} className={cn('absolute z-10 w-max', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
       {children}
     </div>
   );

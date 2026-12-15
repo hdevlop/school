@@ -1,10 +1,13 @@
 import { strFromU8, unzipSync } from 'fflate';
+import { EXAM_PAPER_PICTURE_MARKS, examPaperPictureMark } from '@sms/contracts';
 
 /**
  * A Word file (.docx) as text: one line per paragraph, a table's row as its
  * cells separated by tabs (as Word copies a table) in reading order, and
  * Word's own numbering written back in front of its paragraphs (« 1) »,
- * « a) », « أ) »), since the file stores that number apart from the words.
+ * « a) », « أ) »), since the file stores that number apart from the words,
+ * and a mark where each picture stands (« [picture 2] »), numbered in the
+ * order the pictures first appear.
  */
 
 const ARABIC_ABJAD = ['أ', 'ب', 'ج', 'د', 'ه', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل', 'م', 'ن'];
@@ -66,11 +69,21 @@ function tableRows(rows: string[][], rightToLeft: boolean): string[][] {
   return arabic > (text.match(LATIN_LETTER)?.length ?? 0) ? rows.map((cells) => [...cells].reverse()) : rows;
 }
 
-const TOKENS = /<(\/?)(w:p|w:tbl|w:tr|w:tc|w:t|w:tab|w:br|w:cr|w:ilvl|w:numId|w:bidiVisual)\b([^>]*?)(\/?)>|([^<]+)|<[^>]*>/gu;
+const TOKENS = /<(\/?)(w:p|w:tbl|w:tr|w:tc|w:t|w:tab|w:br|w:cr|w:ilvl|w:numId|w:bidiVisual|wp:extent|a:blip|v:imagedata|a:t|a:p)\b([^>]*?)(\/?)>|([^<]+)|<[^>]*>/gu;
 
-/** document.xml's words as lines; `numbering` from readNumbering restores the lists' numbers. */
-export function documentText(xml: string, numbering: Numbering = new Map()): string {
-  const body = /<w:body\b[^>]*>([\s\S]*)<\/w:body>/u.exec(xml)?.[1] ?? xml;
+/** A picture's mark in the text, from its relationship id and its width as placed in the file (in EMU), or '' to leave it out. */
+export type PictureMark = (id: string, width: number | null) => string;
+
+/** One English Metric Unit, Word's measure of a drawing, in millimetres. */
+const EMU_MM = 1 / 36_000;
+
+/**
+ * document.xml's words as lines; `numbering` from readNumbering restores the
+ * lists' numbers, `picture` writes each picture's mark where it stands.
+ */
+export function documentText(xml: string, numbering: Numbering = new Map(), picture: PictureMark = () => ''): string {
+  // A drawing Word also keeps in an older form (mc:Fallback) is read once, as drawn.
+  const body = (/<w:body\b[^>]*>([\s\S]*)<\/w:body>/u.exec(xml)?.[1] ?? xml).replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/gu, '');
   const lines: string[] = [];
   const counters = new Map<string, number[]>();
   let paragraph = '';
@@ -82,6 +95,8 @@ export function documentText(xml: string, numbering: Numbering = new Map()): str
   let cell: string[] = [];
   let rows: string[][] = [];
   let rightToLeft = false;
+  // The size of the drawing being read, given before its picture.
+  let extent: number | null = null;
 
   for (const [, closing, name, attributes, selfClosing, text] of body.matchAll(TOKENS)) {
     if (text !== undefined) { if (inText) paragraph += decode(text); continue; }
@@ -89,7 +104,9 @@ export function documentText(xml: string, numbering: Numbering = new Map()): str
     const ends = closing === '/';
     const empty = selfClosing === '/';
     switch (name) {
-      case 'w:t': inText = !ends && !empty; break;
+      // A drawn shape's words (a title in a banner) are read where the shape stands, its paragraphs apart.
+      case 'w:t': case 'a:t': inText = !ends && !empty; break;
+      case 'a:p': if (ends) paragraph += ' '; break;
       case 'w:tab': if (!ends) paragraph += depth ? ' ' : '\t'; break;
       case 'w:br': case 'w:cr': if (!ends) paragraph += depth ? ' ' : '\n'; break;
       case 'w:ilvl': list.level = Number(valueOf(attributes)) || 0; break;
@@ -116,6 +133,14 @@ export function documentText(xml: string, numbering: Numbering = new Map()): str
         if (!ends && !empty && ++depth === 1) { rows = []; rightToLeft = false; }
         if (ends && --depth === 0) lines.push(...tableRows(rows, rightToLeft).map((cells) => cells.join('\t')));
         break;
+      case 'wp:extent': extent = Number(/\bcx="(\d+)"/u.exec(attributes)?.[1]) || null; break;
+      case 'a:blip': case 'v:imagedata': {
+        const id = /\br:(?:embed|id)="([^"]+)"/u.exec(attributes)?.[1];
+        const mark = id && !ends ? picture(id, name === 'a:blip' ? extent : null) : '';
+        if (mark) paragraph += ` ${mark} `;
+        extent = null;
+        break;
+      }
       case 'w:bidiVisual': if (depth === 1 && !ends) rightToLeft = !/^(0|false|off)$/iu.test(valueOf(attributes)); break;
       case 'w:tr': if (depth !== 1) break; if (ends) rows.push(row); else row = []; break;
       case 'w:tc':
@@ -130,10 +155,67 @@ export function documentText(xml: string, numbering: Numbering = new Map()): str
 }
 
 /** A .docx file's text; throws when the file is not one. */
-export function docxText(bytes: Uint8Array): string {
-  const files = unzipSync(bytes, { filter: (file) => file.name === 'word/document.xml' || file.name === 'word/numbering.xml' });
+export const docxText = (bytes: Uint8Array): string => docxPaper(bytes).text;
+
+/** A picture of a Word file: its bytes, their kind, and its width as placed on the page in millimetres (null when unknown). */
+export interface DocxPicture {
+  mediaType: string;
+  bytes: Uint8Array;
+  width: number | null;
+}
+
+/** The kinds of picture a Word file holds, by extension: those a browser draws. */
+const PICTURE_TYPES: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', jfif: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp',
+};
+
+/** document.xml.rels: each picture's relationship id and the file it points to, inside the package. */
+export function pictureTargets(xml: string): Map<string, string> {
+  const targets = new Map<string, string>();
+  for (const [tag] of xml.matchAll(/<Relationship\b[^>]*>/gu)) {
+    const id = /\bId="([^"]+)"/u.exec(tag)?.[1];
+    const target = /\bTarget="([^"]+)"/u.exec(tag)?.[1];
+    if (!id || !target || /\bTargetMode="External"/u.test(tag) || !/\/relationships\/image"/u.test(tag)) continue;
+    targets.set(id, target.startsWith('/') ? target.slice(1) : `word/${target}`);
+  }
+  return targets;
+}
+
+/**
+ * A .docx file's text, with a mark where each picture stands, and the
+ * pictures: a picture placed twice is one picture, marked twice; one the
+ * browser cannot draw (a Windows metafile) is marked without a number.
+ * Throws when the file is not one.
+ */
+export function docxPaper(bytes: Uint8Array): { text: string; pictures: DocxPicture[] } {
+  const files = unzipSync(bytes, {
+    filter: (file) => ['word/document.xml', 'word/numbering.xml', 'word/_rels/document.xml.rels'].includes(file.name) || file.name.startsWith('word/media/'),
+  });
   const document = files['word/document.xml'];
   if (!document) throw new Error('not-docx');
   const numbering = files['word/numbering.xml'] ? readNumbering(strFromU8(files['word/numbering.xml'])) : new Map();
-  return documentText(strFromU8(document), numbering);
+  const targets = files['word/_rels/document.xml.rels'] ? pictureTargets(strFromU8(files['word/_rels/document.xml.rels'])) : new Map<string, string>();
+  const pictures: DocxPicture[] = [];
+  const numbers = new Map<string, number>();
+  const mark: PictureMark = (id, width) => {
+    const target = targets.get(id);
+    const data = target ? files[target] : undefined;
+    if (!target || !data) return '';
+    const mediaType = PICTURE_TYPES[target.split('.').pop()?.toLowerCase() ?? ''];
+    if (!mediaType) return examPaperPictureMark();
+    if (!numbers.has(target)) {
+      pictures.push({ mediaType, bytes: data, width: width === null ? null : Math.round(width * EMU_MM) });
+      numbers.set(target, pictures.length);
+    }
+    return examPaperPictureMark(numbers.get(target));
+  };
+  return { text: documentText(strFromU8(document), numbering, mark), pictures };
 }
+
+/**
+ * The text with its pictures numbered again: `numbers` gives each picture's
+ * new number by its old one; a picture without one keeps a mark without a
+ * number, a picture the model is told it cannot see.
+ */
+export const renumberPictures = (text: string, numbers: ReadonlyMap<number, number>) =>
+  text.replace(EXAM_PAPER_PICTURE_MARKS, (_, number: string) => examPaperPictureMark(numbers.get(Number(number))));

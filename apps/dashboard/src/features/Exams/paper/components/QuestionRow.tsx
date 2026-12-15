@@ -1,13 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
-import { AlertTriangle, BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Calculator, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, Plus, Sparkles, Trash2, Underline, X } from 'lucide-react';
+import { AlertTriangle, BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Calculator, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, ImagePlus, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
-import { EXAM_PAPER_CHART_VALUES, EXAM_PAPER_FIGURE_AXIS_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_QUESTION_TYPE_VALUES, runPieces, type ExamPaperBold, type ExamPaperFigureAxis, type ExamPaperLanguage, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_CHART_VALUES, EXAM_PAPER_FIGURE_AXIS_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES, EXAM_PAPER_TEXT_STYLES, styledPiecesAt, type ExamPaperBold, type ExamPaperStyles, type ExamPaperTextStyle, type ExamPaperFigureAxis, type ExamPaperLanguage, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
   blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, MATH_QUESTION_TYPES, newPaperId, PAIRED_TYPES,
-  toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, type QuestionIssue,
+  toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, withLinePicture, type QuestionIssue,
 } from '../config/examPaperModel';
 import { isBoldAt, toggleBold } from '../config/paperBold';
 import { correctedKey, keyStatus, operationChecks, promptCalculations, readCalculation, resultText } from '../config/paperCalc';
@@ -16,6 +16,9 @@ import { axisRange, figureAxis, figureSizeLimits, figureSquare, middleAxis } fro
 import { emptyShape } from '../config/paperShapes';
 import { FigureCanvas, type FigureLayer } from './FigureCanvas';
 import { MathKeys, type TextInput } from './MathKeys';
+import { ItemPicture } from './ItemPicture';
+import { mirrorStyle, STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
+import { refreshStyleTarget, useFieldStyleTarget } from './styleTarget';
 import { PictureEditor } from './PictureEditor';
 import { ShapeEditor } from './ShapeEditor';
 import { AreaField, Field, fieldDirection, NumberField, SelectField, TextField } from './paperFields';
@@ -24,6 +27,13 @@ export type QuestionChange = Partial<ExamPaperQuestion> | ((question: ExamPaperQ
 /** `undoable`: a change that takes away what was made (a drawing cleared, a shape or picture removed, the type changed), which Undo brings back. */
 export type QuestionChangeOptions = { undoable?: boolean };
 export type OnQuestionChange = (change: QuestionChange, options?: QuestionChangeOptions) => void;
+
+/** A choice or a matching row with one of its pictures set, or taken away (the key then goes, as on a paper saved before). */
+function withPicture<T extends object>(item: T, key: string, picture: string | undefined): T {
+  if (picture) return { ...item, [key]: picture };
+  const { [key]: _gone, ...rest } = item as Record<string, unknown>;
+  return rest as T;
+}
 
 export type DragHandleProps = {
   ref?: Ref<HTMLButtonElement>;
@@ -47,6 +57,8 @@ type Props = {
   overlay?: boolean;
   /** Whether the paper may take one more picture. */
   canAddImage?: boolean;
+  /** Whether the paper may take one more small picture: on a choice, a row, a statement or beside a line. */
+  canAddItemPicture?: boolean;
   /** A mathematics paper: its questions' fields get the signs a keyboard lacks. */
   mathPaper?: boolean;
   /** The language the question's part prints in: the answer key's words, « reste » or « الباقي ». */
@@ -220,12 +232,15 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
  * word (اقتنـ{ى}). A « mark » question writes its words to mark the same way,
  * « Le chat {mange} la souris », which its toolbar button marks and unmarks.
  *
- * Words printed underlined for the pupil (« le mot souligné ») toggle with
- * the Underline button or Ctrl/Cmd+U. They are kept beside the prompt as it
- * is stored; a fill-in question's are moved between its stored blanks and
- * the braces shown here (blankOffsets).
+ * Words printed bold, italic or underlined for the pupil (« le mot
+ * souligné ») toggle with their buttons, Ctrl/Cmd+B, I and U, or the paper's
+ * bar; the field marks them on its copy behind the text (mirrorStyle). They
+ * are kept beside the prompt as it is stored; a fill-in question's are moved
+ * between its stored blanks and the braces shown here (blankOffsets).
  */
-function PromptField({ question, onChange, field, keys }: Pick<Props, 'question' | 'onChange'> & { field: RefObject<HTMLTextAreaElement | null>; keys?: ReactNode }) {
+function PromptField({ question, onChange, field, keys, canAddItemPicture = true }: Pick<Props, 'question' | 'onChange' | 'canAddItemPicture'> & {
+  field: RefObject<HTMLTextAreaElement | null>; keys?: ReactNode;
+}) {
   const { t } = usePartTranslation();
   const id = useId();
   const fill = question.type === 'fill_blank';
@@ -257,35 +272,50 @@ function PromptField({ question, onChange, field, keys }: Pick<Props, 'question'
     select(result.start, result.end);
   };
 
-  // The underlined runs where this field shows them, and back: the same offsets but in a fill-in question.
+  // The styled runs where this field shows them, and back: the same offsets but in a fill-in question.
   const offsets = fill ? blankOffsets(question.prompt, text) : null;
-  const shownRuns: ExamPaperBold[] = !question.underline?.length ? []
-    : !fill ? question.underline
-      : offsets ? question.underline.map((run) => ({ start: offsets.toShown(run.start, 'start'), end: offsets.toShown(run.end, 'end') })) : [];
+  const shownRuns = (runs: readonly ExamPaperBold[] | undefined): ExamPaperBold[] => (!runs?.length ? []
+    : !fill ? [...runs]
+      : offsets ? runs.map((run) => ({ start: offsets.toShown(run.start, 'start'), end: offsets.toShown(run.end, 'end') })) : []);
+  const shownStyles: ExamPaperStyles = { bold: shownRuns(question.bold), italic: shownRuns(question.italic), underline: shownRuns(question.underline) };
   const stored = (start: number, end: number) => (!fill ? { start, end }
     : offsets ? { start: offsets.toStored(start, 'start'), end: offsets.toStored(end, 'end') } : null);
-  const [underlined, setUnderlined] = useState(false);
+  const stylesAt = (start: number, end: number) => {
+    const at = stored(start, end);
+    return Object.fromEntries(EXAM_PAPER_TEXT_STYLES.map((style) =>
+      [style, Boolean(at) && isBoldAt(question.prompt, question[style], at!.start, at!.end)])) as Record<ExamPaperTextStyle, boolean>;
+  };
+  const [active, setActive] = useState<Record<ExamPaperTextStyle, boolean>>({ bold: false, italic: false, underline: false });
   const readSelection = () => {
     const input = field.current;
-    const at = input && stored(input.selectionStart, input.selectionEnd);
-    setUnderlined(Boolean(at) && isBoldAt(question.prompt, question.underline, at!.start, at!.end));
+    if (input) setActive(stylesAt(input.selectionStart, input.selectionEnd));
+    refreshStyleTarget();
   };
-  const toggleUnderline = () => {
+  const toggleStyle = (style: ExamPaperTextStyle) => {
     const input = field.current;
     const at = input && stored(input.selectionStart, input.selectionEnd);
     if (!at) return;
-    const result = toggleBold(question.prompt, question.underline, at.start, at.end);
+    const result = toggleBold(question.prompt, question[style], at.start, at.end);
     if (!result) return;
-    onChange({ underline: result.runs.length ? result.runs : undefined });
-    setUnderlined(isBoldAt(question.prompt, result.runs, result.range.start, result.range.end));
+    onChange({ [style]: result.runs.length ? result.runs : undefined });
+    setActive((current) => ({ ...current, [style]: isBoldAt(question.prompt, result.runs, result.range.start, result.range.end) }));
     select(fill && offsets ? offsets.toShown(result.range.start, 'start') : result.range.start,
       fill && offsets ? offsets.toShown(result.range.end, 'end') : result.range.end);
   };
+  const target = useFieldStyleTarget({
+    active: () => {
+      const input = field.current;
+      return input ? stylesAt(input.selectionStart, input.selectionEnd) : { bold: false, italic: false, underline: false };
+    },
+    toggle: toggleStyle,
+  });
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'u') return;
-    // Every browser opens the page's source on Ctrl+U.
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    const style = STYLE_KEYS[event.key.toLowerCase()];
+    if (!style) return;
+    // Firefox opens its bookmarks on Ctrl+B, and every browser the page's source on Ctrl+U.
     event.preventDefault();
-    toggleUnderline();
+    toggleStyle(style);
   };
 
   const dir = fieldDirection(text);
@@ -297,6 +327,12 @@ function PromptField({ question, onChange, field, keys }: Pick<Props, 'question'
         : question.type === 'label' ? 'examPaper.question.labelPromptPlaceholder'
           : 'examPaper.question.promptPlaceholder';
   const lines = text.split('\n');
+  // A picture beside each sentence: asked for from the bar, and shown for good once a line has one.
+  const [addingLinePictures, setAddingLinePictures] = useState(false);
+  const hasLinePictures = Boolean(question.linePictures?.some(Boolean));
+  const showsLinePictures = hasLinePictures || (addingLinePictures && lines.length > 1);
+  const setLinePicture = (line: number, picture: string | undefined) =>
+    onChange((current) => ({ ...current, ...withLinePicture(current, line, picture) }), picture ? undefined : { undoable: true });
   const lineStarts: number[] = [];
   lines.reduce((start, line) => { lineStarts.push(start); return start + line.length + 1; }, 0);
   return (
@@ -314,9 +350,19 @@ function PromptField({ question, onChange, field, keys }: Pick<Props, 'question'
             <Highlighter className="size-4" aria-hidden />{t('examPaper.question.markWord')}
           </ToolButton>
         )}
-        <ToolButton label={t('examPaper.question.underlineShortcut')} onClick={toggleUnderline} pressed={underlined}>
-          <Underline className="size-4" aria-hidden />
-        </ToolButton>
+        {EXAM_PAPER_TEXT_STYLES.map((style) => {
+          const Icon = STYLE_ICONS[style];
+          return (
+            <ToolButton key={style} label={t(`examPaper.question.${style}Shortcut`)} onClick={() => toggleStyle(style)} pressed={active[style]}>
+              <Icon className="size-4" aria-hidden />
+            </ToolButton>
+          );
+        })}
+        {!hasLinePictures && lines.length > 1 && (
+          <ToolButton label={t('examPaper.question.linePictures')} onClick={() => setAddingLinePictures((adding) => !adding)} pressed={addingLinePictures}>
+            <ImagePlus className="size-4" aria-hidden />
+          </ToolButton>
+        )}
       </div>
       <div className="grid rounded-md dark:bg-input/30">
         <div aria-hidden dir={dir} className={cn(layer, 'pointer-events-none select-none border-transparent text-foreground')}>
@@ -331,9 +377,10 @@ function PromptField({ question, onChange, field, keys }: Pick<Props, 'question'
                   {pieces.map((piece, number) => {
                     const from = at;
                     at += piece.length;
-                    const shown = runPieces(piece, from, shownRuns).map((part, key) => (part.on
-                      ? <u key={key} className="decoration-[1.5px] underline-offset-[3px]">{part.text}</u>
-                      : <Fragment key={key}>{part.text}</Fragment>));
+                    const shown = styledPiecesAt(piece, from, shownStyles).map((part, key) => {
+                      const look = mirrorStyle(part);
+                      return look ? <span key={key} className={look}>{part.text}</span> : <Fragment key={key}>{part.text}</Fragment>;
+                    });
                     if (number % 2 === 0) return <Fragment key={number}>{shown}</Fragment>;
                     return (
                       <mark key={number} className={cn('rounded-sm', piece.slice(1, -1).trim()
@@ -352,10 +399,25 @@ function PromptField({ question, onChange, field, keys }: Pick<Props, 'question'
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
           onSelect={readSelection}
+          onFocus={target.onFocus}
+          onBlur={target.onBlur}
           style={{ caretColor: 'CanvasText' }}
           className={cn(layer, 'h-full resize-none overflow-hidden border-input bg-transparent text-transparent shadow-xs outline-none transition-[color,box-shadow]',
             'selection:bg-primary/25 selection:text-transparent placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50')} />
       </div>
+      {showsLinePictures && (
+        <div className="grid gap-1 rounded-md border border-dashed p-2">
+          <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.linePictures')}</span>
+          {/* A line emptied of its words still lists its picture, to take it away. */}
+          {lines.map((line, index) => (line.trim() || question.linePictures?.[index]) && (
+            <div key={index} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm" dir="auto">{line.trim() || '…'}</span>
+              <ItemPicture picture={question.linePictures?.[index] || undefined} canAdd={canAddItemPicture} onPicture={(picture) => setLinePicture(index, picture)} />
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">{t('examPaper.question.linePicturesHint')}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -662,7 +724,11 @@ function ReviewNotice({ question, onChange }: Pick<Props, 'question' | 'onChange
   );
 }
 
-function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, mathPaper = false, language = 'fr' }: Pick<Props, 'question' | 'onChange' | 'focusPrompt' | 'canAddImage' | 'mathPaper' | 'language'>) {
+/**
+ * A question's form: its type and points, its words, and what its type asks for. Under its row in the
+ * paper's plan, or alone (`bare`) in the builder's side panel and a phone's sheet, which frame it.
+ */
+export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, canAddItemPicture = true, mathPaper = false, language = 'fr', bare = false }: Pick<Props, 'question' | 'onChange' | 'focusPrompt' | 'canAddImage' | 'canAddItemPicture' | 'mathPaper' | 'language'> & { bare?: boolean }) {
   const { t } = usePartTranslation();
   const prompt = useRef<HTMLTextAreaElement>(null);
   // The text field the cursor was last in, where the signs are typed: the question's words until another is chosen.
@@ -682,15 +748,17 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, m
   // Any question may print a picture under its instruction: shown once it has one, the import asks for one, or the teacher adds one.
   const [addingPicture, setAddingPicture] = useState(false);
   const showsPicture = question.type !== 'label' && (Boolean(question.image) || question.review === 'picture' || addingPicture);
-  const setChoices = (change: (choices: ExamPaperQuestion['choices']) => ExamPaperQuestion['choices']) =>
-    onChange((current) => ({ ...current, choices: change(current.choices) }));
+  const setChoices = (change: (choices: ExamPaperQuestion['choices']) => ExamPaperQuestion['choices'], options?: QuestionChangeOptions) =>
+    onChange((current) => ({ ...current, choices: change(current.choices) }), options);
   const setSentences = (change: (sentences: string[]) => string[]) =>
     onChange((current) => ({ ...current, sentences: change(current.sentences) }));
-  const setPairs = (change: (pairs: ExamPaperQuestion['pairs']) => ExamPaperQuestion['pairs']) =>
-    onChange((current) => ({ ...current, pairs: change(current.pairs) }));
+  const setPairs = (change: (pairs: ExamPaperQuestion['pairs']) => ExamPaperQuestion['pairs'], options?: QuestionChangeOptions) =>
+    onChange((current) => ({ ...current, pairs: change(current.pairs) }), options);
+  // A picture taken away is one step Undo brings back.
+  const pictureChange = (picture: string | undefined): QuestionChangeOptions | undefined => (picture ? undefined : { undoable: true });
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-t px-3 pb-3 pt-3 max-sm:px-2" onClick={(event) => event.stopPropagation()} onFocus={rememberField}>
+    <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3', !bare && 'border-t px-3 pb-3 pt-3 max-sm:px-2')} onClick={(event) => event.stopPropagation()} onFocus={rememberField}>
       <ReviewNotice question={question} onChange={onChange} />
       <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
         <Field label={t('examPaper.question.type')}>
@@ -702,7 +770,7 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, m
         </Field>
       </div>
 
-      <PromptField question={question} onChange={onChange} field={prompt}
+      <PromptField question={question} onChange={onChange} field={prompt} canAddItemPicture={canAddItemPicture}
         keys={(mathPaper || MATH_QUESTION_TYPES.includes(question.type)) && <MathKeys target={signTarget} />} />
 
       {question.type === 'mcq' && (
@@ -717,6 +785,9 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, m
                 className="text-green-600 data-[state=checked]:border-green-600 [&_svg]:fill-green-600" />
               <TextField className="min-w-0 flex-1" value={choice.text} placeholder={t('examPaper.question.choicePlaceholder', { number: index + 1 })}
                 onChange={(event) => setChoices((choices) => choices.map((item) => (item.id === choice.id ? { ...item, text: event.target.value } : item)))} />
+              {/* A picture to tick or colour, its words under it on the paper. */}
+              <ItemPicture picture={choice.picture} canAdd={canAddItemPicture}
+                onPicture={(picture) => setChoices((choices) => choices.map((item) => (item.id === choice.id ? withPicture(item, 'picture', picture) : item)), pictureChange(picture))} />
               <IconButton label={t('examPaper.question.removeChoice')} onClick={() => onChange((current) => ({
                 ...current,
                 choices: current.choices.filter((item) => item.id !== choice.id),
@@ -747,6 +818,9 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, m
               <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">{index + 1}</span>
               <TextField className="min-w-0 flex-1" value={pair.left} placeholder={t('examPaper.question.statement')}
                 onChange={(event) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? { ...item, left: event.target.value } : item)))} />
+              {/* A picture after the statement, as a sentence with its picture. */}
+              <ItemPicture picture={pair.leftPicture} canAdd={canAddItemPicture}
+                onPicture={(picture) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? withPicture(item, 'leftPicture', picture) : item)), pictureChange(picture))} />
               <TrueFalse value={pair.right === 'true' ? true : pair.right === 'false' ? false : null}
                 onValue={(answer) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? { ...item, right: String(answer) } : item)))} />
               <IconButton label={t('examPaper.question.removeRow')} onClick={() => setPairs((pairs) => pairs.filter((item) => item.id !== pair.id))}>
@@ -810,16 +884,30 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, m
                 <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
                   {question.type === 'transform' && question.example && index === 0 ? '★' : index + 1}
                 </span>
+                {/* A matching row's side may be a picture, printed in place of its words or above them. */}
+                {question.type === 'matching' && (
+                  <ItemPicture picture={pair.leftPicture} canAdd={canAddItemPicture}
+                    onPicture={(picture) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? withPicture(item, 'leftPicture', picture) : item)), pictureChange(picture))} />
+                )}
                 {/* A transform's given, or a problem's question, is a sentence more often than a word: it takes twice its answer's room. */}
                 <TextField className={cn('min-w-0', question.type === 'operations' || question.type === 'transform' || question.type === 'problem' ? 'flex-2' : 'flex-1')} value={pair.left}
                   dir={question.type === 'operations' ? 'ltr' : undefined}
                   placeholder={t(`examPaper.question.${words.left}`)}
                   onChange={(event) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? { ...item, left: event.target.value } : item)))} />
+                {/* A transform's given may have its picture, or be a picture alone (« name the picture »). */}
+                {question.type === 'transform' && (
+                  <ItemPicture picture={pair.leftPicture} canAdd={canAddItemPicture}
+                    onPicture={(picture) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? withPicture(item, 'leftPicture', picture) : item)), pictureChange(picture))} />
+                )}
                 <span className="shrink-0 text-muted-foreground" aria-hidden>{words.between}</span>
                 <TextField className={cn('min-w-0 flex-1', checks?.get(pair.id)?.status === 'mismatch' && 'border-amber-500 focus-visible:border-amber-500 focus-visible:ring-amber-500/30')} value={pair.right}
                   dir={question.type === 'operations' || question.type === 'chart' ? 'ltr' : undefined}
                   placeholder={t(`examPaper.question.${words.right}`)}
                   onChange={(event) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? { ...item, right: event.target.value } : item)))} />
+                {question.type === 'matching' && (
+                  <ItemPicture picture={pair.rightPicture} canAdd={canAddItemPicture}
+                    onPicture={(picture) => setPairs((pairs) => pairs.map((item) => (item.id === pair.id ? withPicture(item, 'rightPicture', picture) : item)), pictureChange(picture))} />
+                )}
                 <IconButton label={t('examPaper.question.removeRow')} onClick={() => setPairs((pairs) => pairs.filter((item) => item.id !== pair.id))}>
                   <X className="size-3.5" aria-hidden />
                 </IconButton>
@@ -936,6 +1024,23 @@ function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, m
           </Field>
         </div>
       )}
+      {/* Dotted lines, or a Seyès ruling as in the pupils' exercise books, for handwriting, copying and dictation. */}
+      {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && question.lines > 0 && (
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.ruling')}</span>
+          <div className="inline-flex w-fit overflow-hidden rounded-md border" role="radiogroup" aria-label={t('examPaper.question.ruling')}>
+            {EXAM_PAPER_RULING_VALUES.map((ruling) => {
+              const on = (question.ruling ?? 'dotted') === ruling;
+              return (
+                <button key={ruling} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ruling: ruling === 'dotted' ? undefined : ruling })}
+                  className={cn('px-3 py-1.5 text-sm', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+                  {t(`examPaper.question.rulings.${ruling}`)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -991,7 +1096,7 @@ const CHART_LABELS = { read: 'examPaper.question.chartRead', draw: 'examPaper.qu
  * own words, so « 1 p » never reads « p 1 » in a right-to-left page.
  */
 /** A question's points, a click to change them. `compact`: in the narrow tools beside the paper. */
-export function PointsBadge({ points, onPoints, compact = false }: { points: number; onPoints: (points: number) => void; compact?: boolean }) {
+export function PointsBadge({ points, onPoints, compact = false, className }: { points: number; onPoints: (points: number) => void; compact?: boolean; className?: string }) {
   const { t } = usePartTranslation();
   const [editing, setEditing] = useState(false);
   if (editing) {
@@ -1009,7 +1114,7 @@ export function PointsBadge({ points, onPoints, compact = false }: { points: num
   return (
     <SimpleTooltip content={t('examPaper.question.editPoints')}>
       <button type="button" dir="auto" onClick={(event) => { event.stopPropagation(); setEditing(true); }}
-        className={cn('shrink-0 rounded-md border border-transparent py-0.5 font-medium tabular-nums text-muted-foreground hover:border-input hover:bg-background hover:text-foreground', compact ? 'px-0.5 text-[11px]' : 'px-1.5 text-xs')}>
+        className={cn('shrink-0 rounded-md border border-transparent py-0.5 font-medium tabular-nums text-muted-foreground hover:border-input hover:bg-background hover:text-foreground', compact ? 'px-0.5 text-[11px]' : 'px-1.5 text-xs', className)}>
         {t('examPaper.pointsShort', { count: points })}
       </button>
     </SimpleTooltip>
@@ -1017,7 +1122,7 @@ export function PointsBadge({ points, onPoints, compact = false }: { points: num
 }
 
 /** One question of a part: a line that opens into its form. */
-export function QuestionRow({ question, number, open, issues, focusPrompt, onToggle, onChange, onDuplicate, onDelete, handle, overlay, canAddImage, mathPaper, language }: Props) {
+export function QuestionRow({ question, number, open, issues, focusPrompt, onToggle, onChange, onDuplicate, onDelete, handle, overlay, canAddImage, canAddItemPicture, mathPaper, language }: Props) {
   const { t } = usePartTranslation();
   const incomplete = issues.length > 0;
   const missing = issues.map((issue) => t(`examPaper.issues.${issue}`)).join(' · ');
@@ -1065,7 +1170,7 @@ export function QuestionRow({ question, number, open, issues, focusPrompt, onTog
         <IconButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></IconButton>
         <IconButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></IconButton>
       </div>
-      {open && !overlay && <QuestionEditor question={question} onChange={onChange} focusPrompt={focusPrompt} canAddImage={canAddImage} mathPaper={mathPaper} language={language} />}
+      {open && !overlay && <QuestionEditor question={question} onChange={onChange} focusPrompt={focusPrompt} canAddImage={canAddImage} canAddItemPicture={canAddItemPicture} mathPaper={mathPaper} language={language} />}
     </div>
   );
 }

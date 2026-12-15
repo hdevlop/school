@@ -8,7 +8,8 @@ import {
   type ExamPaperQuestion,
 } from '@sms/contracts';
 import { createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints } from './examPaperModel';
-import { paperImageCount, paperImageData } from './paperImage';
+import { paperImageCount, paperImageData, paperItemPictureCount } from './paperImage';
+import { takesPerLine } from './paperLayout';
 import type { CutQuestion } from './paperImportPictures';
 
 /**
@@ -17,20 +18,30 @@ import type { CutQuestion } from './paperImportPictures';
  * paper's own (or in their place while the paper has no question yet).
  */
 
-/** An imported question as the builder keeps it, with the picture cut out for it (paperImportPictures). */
+/**
+ * An imported question as the builder keeps it, with the picture cut out for
+ * it (paperImportPictures) and its items' and lines' pictures (paperImportWord).
+ */
 export function importedQuestion(question: CutQuestion): ExamPaperQuestion {
-  const choices = question.choices.map((choice) => ({ id: newPaperId(), text: choice.text, correct: choice.correct }));
-  return createQuestion(question.type, {
+  const pictureOf = (ref: number | undefined) => (ref ? question.itemPictures?.[ref] : undefined);
+  const choices = question.choices.map((choice) => ({ id: newPaperId(), text: choice.text, correct: choice.correct, picture: pictureOf(choice.picture) }));
+  const linePictures = (question.linePictures ?? []).map((ref) => pictureOf(ref) ?? '');
+  while (linePictures.length && !linePictures[linePictures.length - 1]) linePictures.pop();
+  const created = createQuestion(question.type, {
     prompt: question.prompt,
     points: question.points,
-    choices: choices.map(({ id, text }) => ({ id, text })),
+    choices: choices.map(({ id, text, picture }) => ({ id, text, ...(picture ? { picture } : {}) })),
     // One answer marked on the paper; several, or none, are the teacher's to choose.
     correctChoiceId: choices.filter((choice) => choice.correct).length === 1 ? choices.find((choice) => choice.correct)!.id : null,
     expected: question.expected,
     // A lined answer the paper printed no lines for gets the type's usual room.
     lines: question.lines || (LINED_TYPES.includes(question.type) ? DEFAULT_LINES[question.type] : 0),
     sentences: question.sentences,
-    pairs: question.pairs.map((pair) => ({ id: newPaperId(), left: pair.left, right: pair.right })),
+    pairs: question.pairs.map((pair) => {
+      const left = pictureOf(pair.leftPicture);
+      const right = pictureOf(pair.rightPicture);
+      return { id: newPaperId(), left: pair.left, right: pair.right, ...(left ? { leftPicture: left } : {}), ...(right ? { rightPicture: right } : {}) };
+    }),
     table: question.table,
     example: question.example,
     ...(question.type === 'mark' ? { mark: question.mark } : {}),
@@ -43,8 +54,18 @@ export function importedQuestion(question: CutQuestion): ExamPaperQuestion {
     ...(question.underline.length ? { underline: question.underline } : {}),
     ...(question.order.length ? { order: question.order } : {}),
     ...(question.review !== null ? { review: question.review } : {}),
+    ...(linePictures.length ? { linePictures } : {}),
+    ...(question.ruling ? { ruling: question.ruling } : {}),
   });
+  // Items side by side only where it has two or more to set so.
+  return question.perLine && takesPerLine(created) ? { ...created, perLine: question.perLine } : created;
 }
+
+/** How many of its items' and lines' pictures an imported question will hold. */
+const itemPictureRefs = (question: CutQuestion) => (question.itemPictures
+  ? [...question.choices.map((choice) => choice.picture), ...question.pairs.flatMap((pair) => [pair.leftPicture, pair.rightPicture]), ...question.linePictures ?? []]
+    .filter((ref) => ref && question.itemPictures?.[ref]).length
+  : 0);
 
 export interface ImportOutcome {
   paper: ExamPaper;
@@ -84,13 +105,19 @@ function withPoints(questions: ExamPaperQuestion[], left: number): { questions: 
  */
 export function withImportedPaper(paper: ExamPaper, read: ExamPaperImport): ImportOutcome {
   const kept = questionCount(paper) === 0 ? paper.parts.filter((part) => part.title.trim()) : paper.parts;
-  // The pictures cut out go while the paper has room for them; past it, a question keeps the model's reason to check it.
+  // The pictures go while the paper has room for them; past it, a question is to check for its picture.
   let imageRoom = EXAM_PAPER_LIMITS.images - paperImageCount({ parts: kept });
+  let itemRoom = EXAM_PAPER_LIMITS.itemPictures - paperItemPictureCount({ parts: kept });
   const fitting = (question: CutQuestion): CutQuestion => {
-    if (!question.image) return question;
-    if (imageRoom > 0) { imageRoom -= 1; return question; }
-    const { image: _dropped, ...rest } = question;
-    return { ...rest, review: 'picture' };
+    let fitted = question;
+    if (fitted.image) {
+      if (imageRoom > 0) imageRoom -= 1;
+      else { const { image: _dropped, ...rest } = fitted; fitted = { ...rest, review: 'picture' }; }
+    }
+    const items = itemPictureRefs(fitted);
+    if (items <= itemRoom) itemRoom -= items;
+    else { const { itemPictures: _dropped, ...rest } = fitted; fitted = { ...rest, review: 'picture' }; }
+    return fitted;
   };
   let partRoom = EXAM_PAPER_LIMITS.parts - kept.length;
   let questionRoom = EXAM_PAPER_LIMITS.questions - questionCount(paper);

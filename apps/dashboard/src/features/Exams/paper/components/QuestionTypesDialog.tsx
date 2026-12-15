@@ -1,9 +1,11 @@
 'use client';
 
+import { useState, type ReactNode } from 'react';
 import { ArrowDownUp, ArrowRight, BookOpenText, Check, ListPlus, X } from 'lucide-react';
 import { cn, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, NajmScroll } from 'najm-kit';
 import type { ExamQuestionType } from '@sms/contracts';
 import { usePartTranslation } from './partLanguage';
+import { PanelTabs } from './BuilderPanel';
 
 type Text = ReturnType<typeof usePartTranslation>['t'];
 
@@ -245,9 +247,10 @@ function TextCard({ text, onClick }: { text: Text; onClick: () => void }) {
  * every type together; another lists operations, figures and charts last.
  * The dialog speaks the part's language, and runs in its direction, as the
  * rest of the part does: an Arabic part's picker reads right to left, its
- * first card at the top right.
+ * first card at the top right. With `bank`, a second tab offers the
+ * questions saved to the bank (BankBrowser).
  */
-export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onType, onText }: {
+export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onType, onText, bank }: {
   open: boolean;
   /** The part the question goes into, as the teacher named it. */
   partName: string;
@@ -257,10 +260,13 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
   onType: (type: ExamQuestionType) => void;
   /** Given while the paper has no reading text: its card comes first, and adds it above the questions. */
   onText?: () => void;
+  /** The question bank, as a second tab. */
+  bank?: ReactNode;
 }) {
   // The dialog is a portal: it takes the part's direction from here, not from the page.
   const { t: text, words } = usePartTranslation();
   const choose = (type: ExamQuestionType) => { onClose(); onType(type); };
+  const [tab, setTab] = useState<'types' | 'bank'>('types');
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       {/* A set height, not only a maximum: the cards' scroll area sizes itself from
@@ -275,6 +281,11 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
             {text('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}
           </DialogDescription>
         </DialogHeader>
+        {bank && (
+          <PanelTabs<'types' | 'bank'> value={tab} onValue={setTab}
+            options={[{ value: 'types', label: text('examPaper.bank.tabNew') }, { value: 'bank', label: text('examPaper.bank.tabBank') }]} />
+        )}
+        {bank && tab === 'bank' ? bank : (
         <NajmScroll axis="y" autoHide="leave" className="-mx-1 min-h-0 flex-1">
           <div className="grid gap-3 px-1 pb-1">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -291,6 +302,7 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
             )}
           </div>
         </NajmScroll>
+        )}
       </DialogContent>
     </Dialog>
   );

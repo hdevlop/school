@@ -30,9 +30,10 @@ export type Span = { top: number; bottom: number };
  * A question that can continue on the next page lists its `rows` (a table's,
  * the lines to write on); `lead` is what each continuation repeats above
  * them (a table's header row); `after` is its bottom margin, which the last
- * block of a page still takes inside the sheet.
+ * block of a page still takes inside the sheet. `breakBefore`: a page break
+ * before it, as a Word paper's.
  */
-export type MeasuredBlock = Span & { key: string; rows?: readonly Span[]; lead?: number; after?: number };
+export type MeasuredBlock = Span & { key: string; rows?: readonly Span[]; lead?: number; after?: number; breakBefore?: boolean };
 
 /** The rows of a question a page shows: from the first, to the end when `to` is null. */
 export type RowRange = { from: number; to: number | null };
@@ -60,7 +61,8 @@ type Entry = { key: string; top: number };
  * neither is left alone at a page's edge. A question is kept whole, unless it
  * is taller than a page and has rows: then it fills the page and continues on
  * the next, row by row, its table header repeated. A block taller than a page
- * without rows has a page to itself.
+ * without rows has a page to itself. A block with a page break before it
+ * begins a page, its part's heading with it.
  */
 export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX): string[][] {
   const pages: Entry[][] = [];
@@ -77,6 +79,8 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
   };
 
   for (const block of blocks) {
+    // A page break: a new page, unless this one holds nothing yet but a part's heading, which goes along.
+    if (block.breakBefore && page.some((entry) => !isPart(entry.key))) turn(block.key);
     const rows = block.rows ?? [];
     const after = block.after ?? 0;
     if (rows.length === 0 || block.bottom + after - block.top <= limit) {

@@ -89,6 +89,22 @@ describe('underlined words, marked words and the paper layout on save', () => {
     expect(saved).toMatchObject({ bold: [at('دعا')], underline: [at('أبا أنير')], lineNumbers: true });
   });
 
+  it('stores a question’s bold and italic runs beside its underlined ones, and its page break', () => {
+    const prompt = 'Lis la phrase :\nLe chat dort sur le mur.';
+    const at = (words: string) => ({ start: prompt.indexOf(words), end: prompt.indexOf(words) + words.length });
+    const saved = saveExamPaperDto.parse(withQuestion({ prompt, bold: [at('chat')], italic: [at('le mur')], underline: [at('dort')], pageBreak: true }));
+    expect(saved.paper.parts[0].questions[0]).toMatchObject({ bold: [at('chat')], italic: [at('le mur')], underline: [at('dort')], pageBreak: true });
+    const plain = saveExamPaperDto.parse(withQuestion({ prompt, bold: [], italic: [] })).paper.parts[0].questions[0];
+    expect('bold' in plain || 'italic' in plain || 'pageBreak' in plain).toBe(false);
+    expect(() => saveExamPaperDto.parse(withQuestion({ prompt, pageBreak: 'yes' }))).toThrow();
+  });
+
+  it('stores the reading text’s italic runs', () => {
+    const at = (words: string) => ({ start: BODY.indexOf(words), end: BODY.indexOf(words) + words.length });
+    expect(parse({ italic: [at('دعا')] })).toMatchObject({ italic: [at('دعا')] });
+    expect('italic' in parse({ italic: [] })).toBe(false);
+  });
+
   it('takes a mark question’s way of marking, the coefficient and the numbering, and refuses others', () => {
     const saved = saveExamPaperDto.parse(withQuestion({ prompt: 'Le chat {mange}.', mark: 'circle' }, { header: { coefficient: '2', numbering: 'part' } }));
     expect(saved.paper.parts[0].questions[0].mark).toBe('circle');

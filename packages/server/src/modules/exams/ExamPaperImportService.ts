@@ -100,7 +100,7 @@ export class ExamPaperImportService {
     } catch {
       return Err(502, this.et('importFailed'));
     }
-    const paper = readImportedPaper(answer);
+    const paper = readImportedPaper(answer, request.text);
     if (!paper.parts.length && !paper.text) Err(422, this.et('importEmpty'));
     readings.set(fingerprint, paper);
     return paper;

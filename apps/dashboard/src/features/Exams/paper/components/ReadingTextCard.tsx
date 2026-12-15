@@ -67,8 +67,8 @@ export function ReadingTextCard({ paper, folded, onToggle, onText, onRemove }: {
             ) : <p className="text-xs tabular-nums text-muted-foreground">{t('examPaper.text.words', { count: words })}</p>}
           >
             {(id) => (
-              <BoldTextArea id={id} value={text.body} bold={text.bold} underline={text.underline} className="min-h-56 leading-relaxed"
-                onValue={(body) => onText({ body })} onBold={(bold) => onText({ bold })} onUnderline={(underline) => onText({ underline })} />
+              <BoldTextArea id={id} value={text.body} styles={{ bold: text.bold, italic: text.italic, underline: text.underline }}
+                className="min-h-56 leading-relaxed" onValue={(body) => onText({ body })} onStyle={(style, runs) => onText({ [style]: runs })} />
             )}
           </Field>
           <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">

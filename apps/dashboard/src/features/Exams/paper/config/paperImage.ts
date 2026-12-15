@@ -1,4 +1,4 @@
-import { EXAM_PAPER_IMAGE_PATTERN, EXAM_PAPER_LIMITS } from '@sms/contracts';
+import { EXAM_PAPER_IMAGE_PATTERN, EXAM_PAPER_LIMITS, questionItemPictures, type ExamPaperQuestion } from '@sms/contracts';
 
 /**
  * A « label » question's picture as the paper keeps it: a data: URL inside the
@@ -9,6 +9,8 @@ import { EXAM_PAPER_IMAGE_PATTERN, EXAM_PAPER_LIMITS } from '@sms/contracts';
 
 /** The longest side tried, in pixels, then smaller ones until the picture fits. */
 export const IMAGE_SIDES = [1600, 1200, 900, 700, 500] as const;
+/** An answer's or a matching row's picture prints about 3 cm wide: 400 pixels is sharp at that size. */
+export const ITEM_PICTURE_SIDES = [400, 300, 200] as const;
 
 /** A picture's size once its longest side is at most `side`: never made larger. */
 export function fitImage(width: number, height: number, side: number) {
@@ -25,10 +27,10 @@ export const isPictureFile = (file: Blob) => file.type.startsWith('image/');
  * PNG, a photograph as JPEG), at the largest size that fits the limit.
  * Throws when the browser cannot read the file, or nothing fits.
  */
-export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMITS.image): Promise<string> {
+export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMITS.image, sides: readonly number[] = IMAGE_SIDES): Promise<string> {
   const bitmap = await createImageBitmap(file);
   try {
-    for (const side of IMAGE_SIDES) {
+    for (const side of sides) {
       const size = fitImage(bitmap.width, bitmap.height, side);
       const canvas = document.createElement('canvas');
       canvas.width = size.width;
@@ -52,3 +54,21 @@ export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMI
 /** How many questions of the paper hold a picture. */
 export const paperImageCount = (paper: { parts: { questions: { image?: unknown }[] }[] }) =>
   paper.parts.reduce((total, part) => total + part.questions.filter((question) => question.image).length, 0);
+
+/** An answer choice's or a matching row's picture as the paper keeps it: small, as it prints. */
+export const itemPictureData = (file: Blob) => paperImageData(file, EXAM_PAPER_LIMITS.itemPicture, ITEM_PICTURE_SIDES);
+
+/** How many small pictures the paper's choices and matching rows hold. */
+export const paperItemPictureCount = (paper: { parts: { questions: Pick<ExamPaperQuestion, 'choices' | 'pairs' | 'linePictures'>[] }[] }) =>
+  paper.parts.reduce((total, part) => total + part.questions.reduce((sum, question) => sum + questionItemPictures(question).length, 0), 0);
+
+/** The question without its choices', rows' and lines' pictures. */
+export function withoutItemPictures<T extends Pick<ExamPaperQuestion, 'choices' | 'pairs' | 'linePictures'>>(question: T): T {
+  if (!questionItemPictures(question).length) return question;
+  const { linePictures: _lines, ...rest } = question;
+  return {
+    ...rest,
+    choices: question.choices.map(({ picture: _picture, ...choice }) => choice),
+    pairs: question.pairs.map(({ leftPicture: _left, rightPicture: _right, ...pair }) => pair),
+  } as T;
+}

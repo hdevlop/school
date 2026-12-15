@@ -1,4 +1,4 @@
-import type { ExamPaperLanguage } from '@sms/contracts';
+import { EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, type ExamPaperLanguage } from '@sms/contracts';
 import { escapePrintHtml } from '@/shared/schoolPrintDocument';
 
 /**
@@ -9,12 +9,28 @@ import { escapePrintHtml } from '@/shared/schoolPrintDocument';
 /** The Ministry of Education's emblem, shared with the Massar and competency documents. */
 export const MINISTRY_EMBLEM = '/images/massar/ministry.png';
 
+/**
+ * A text size as the sheet (`data-size` on `.exam-paper`) or one question
+ * (on `.q`) sets it: `--k` scales every size of the questions' words, their
+ * numbers, boxes and tables. The letterhead keeps its own sizes. A question
+ * set to normal on a larger paper prints at normal size.
+ */
+const TEXT_SIZE_CSS = EXAM_PAPER_TEXT_SIZE_VALUES
+  .map((size) => `.exam-paper[data-size="${size}"],.exam-paper .q[data-size="${size}"]{--k:${EXAM_PAPER_TEXT_SCALE[size]}}`)
+  .join('\n');
+
 export const PAPER_CSS = `
-.exam-paper{position:relative;width:210mm;min-height:297mm;padding:10mm 9mm 11mm;background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:11.5pt;line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.exam-paper[dir="rtl"]{font-size:12.5pt}
+.exam-paper{--k:1;--fs:11.5pt;--q-gap:1.5mm;position:relative;width:210mm;min-height:297mm;padding:10mm 9mm 11mm;background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:calc(var(--fs) * var(--k));line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.exam-paper[dir="rtl"]{--fs:12.5pt}
 /* A mixed paper: an Arabic part reads at the Arabic size on a French paper, and the other way round. */
-.exam-paper[dir="ltr"] .part[lang="ar"]{font-size:12.5pt}
-.exam-paper[dir="rtl"] .part[lang="fr"]{font-size:11.5pt}
+.exam-paper[dir="ltr"] .part[lang="ar"]{--fs:12.5pt;font-size:calc(var(--fs) * var(--k))}
+.exam-paper[dir="rtl"] .part[lang="fr"]{--fs:11.5pt;font-size:calc(var(--fs) * var(--k))}
+${TEXT_SIZE_CSS}
+/* A question of its own size: its part's normal size (--fs), scaled by its own --k. */
+.exam-paper .q[data-size]{font-size:calc(var(--fs) * var(--k))}
+/* Spacing: the room between one question and the next, and between lines. */
+.exam-paper[data-spacing="compact"]{--q-gap:0.5mm;line-height:1.4}
+.exam-paper[data-spacing="airy"]{--q-gap:6mm;line-height:1.7}
 .exam-paper *{box-sizing:border-box}
 .exam-paper .frame{position:absolute;inset:5mm;border:2.5pt double #1f2937;border-radius:2mm;pointer-events:none}
 
@@ -47,7 +63,7 @@ export const PAPER_CSS = `
 .exam-paper .score-value{display:flex;align-items:flex-end;gap:1.5mm;font-size:11pt;font-weight:700;white-space:nowrap}
 .exam-paper .score-value .write{flex:none;width:18mm}
 
-.exam-paper .instruction{font-style:italic;margin:3mm 0 2mm;font-size:10.5pt;color:#374151}
+.exam-paper .instruction{font-style:italic;margin:3mm 0 2mm;font-size:calc(10.5pt * var(--k));color:#374151}
 .exam-paper .text{border:1pt solid #6b7280;border-radius:2mm;padding:2.5mm 3.5mm;margin-bottom:3mm;background:#fafafa}
 .exam-paper .text p{margin:0;text-align:justify;white-space:pre-wrap;line-height:1.65}
 .exam-paper .text p b{font-weight:700}
@@ -65,14 +81,15 @@ export const PAPER_CSS = `
 .exam-paper .bank span{border:0.9pt solid #374151;border-radius:1mm;padding:0.4mm 2.5mm}
 
 .exam-paper .part{margin-top:3.5mm}
-.exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:11.5pt}
-.exam-paper .part h4.topic{background:none;border:0;padding:0;text-align:center;text-decoration:underline;font-size:13pt;margin:2mm 0}
+.exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:calc(11.5pt * var(--k))}
+.exam-paper .part h4.topic{background:none;border:0;padding:0;text-align:center;text-decoration:underline;font-size:calc(13pt * var(--k));margin:2mm 0}
 
-.exam-paper .q{padding:1.2mm 1.5mm;margin:0 -1.5mm 1.5mm;border-radius:1.5mm;break-inside:avoid;cursor:pointer;transition:background-color .15s}
+/* --q-after: the room a question leaves after it, set on it. */
+.exam-paper .q{padding:1.2mm 1.5mm;margin:0 -1.5mm calc(var(--q-gap) + var(--q-after,0mm));border-radius:1.5mm;break-inside:avoid;cursor:pointer;transition:background-color .15s}
 .exam-paper .q:hover{background:#f8f1f1}
 .exam-paper .q.is-active{background:#fde3e3}
 .exam-paper .q-head{display:flex;gap:2mm;align-items:flex-start}
-.exam-paper .num{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:5.6mm;height:5.6mm;padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:9pt;font-weight:700;line-height:1}
+.exam-paper .num{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:calc(5.6mm * var(--k));height:calc(5.6mm * var(--k));padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:calc(9pt * var(--k));font-weight:700;line-height:1}
 .exam-paper .prompt{white-space:pre-wrap;flex:1;min-width:0;overflow-wrap:anywhere}
 .exam-paper .q-head .prompt::first-line{font-weight:700}
 .exam-paper.class-test .q-head .prompt::first-line{text-decoration:underline}
@@ -80,10 +97,22 @@ export const PAPER_CSS = `
 .exam-paper .pts{display:inline-block;margin-inline-start:1.5mm;font-weight:700;white-space:nowrap}
 
 .exam-paper .choices{display:flex;flex-wrap:wrap;gap:1.5mm 7mm;margin:1.2mm 0 0;padding-inline-start:7.6mm}
-.exam-paper .box{display:inline-flex;align-items:center;justify-content:center;width:3.8mm;height:3.8mm;border:0.9pt solid #111;border-radius:0.6mm;margin-inline-end:1.5mm;vertical-align:-0.6mm;font-size:8.5pt;line-height:1}
+.exam-paper .box{display:inline-flex;align-items:center;justify-content:center;width:calc(3.8mm * var(--k));height:calc(3.8mm * var(--k));border:0.9pt solid #111;border-radius:0.6mm;margin-inline-end:1.5mm;vertical-align:-0.6mm;font-size:calc(8.5pt * var(--k));line-height:1}
 .exam-paper .box.ok{border-color:#15803d;color:#15803d;font-weight:700}
 .exam-paper .lines{margin-top:0.5mm;padding-inline-start:7.6mm}
 .exam-paper .line{height:7.5mm;border-bottom:0.9pt dotted #555;color:#15803d;font-weight:700;display:flex;align-items:flex-end;padding-bottom:0.5mm}
+/* Seyès ruling, in the colours of the school's exercise books: a blue heavy line to write on, three fine green ones, blue squares, a red margin. */
+.exam-paper .seyes{margin-top:1.5mm;padding-inline-start:7.6mm}
+.exam-paper .srow{position:relative}
+.exam-paper .srow-lines{display:block}
+.exam-paper .q[dir="rtl"] .srow-lines{transform:scaleX(-1)}
+.exam-paper .srow-lines .sf{stroke:#7ccf95;stroke-width:0.3pt}
+.exam-paper .srow-lines .sv{stroke:#7f9be0;stroke-width:0.4pt}
+.exam-paper .srow-lines .sh{stroke:#2f62c8;stroke-width:0.7pt}
+.exam-paper .srow-lines .sm{stroke:#e23b3b;stroke-width:0.8pt}
+/* The answer key's words on the first heavy line, past the margin. */
+.exam-paper .srow-text{position:absolute;bottom:0.5mm;inset-inline-start:17mm;inset-inline-end:0;color:#15803d;font-weight:700;line-height:1.1}
+.exam-paper .seyes.large .srow-text{inset-inline-start:25mm}
 /* A gap as long as the paper's dots, never wider than its line: a line of 100 dots is a full line, not one past the frame. */
 .exam-paper .blank{display:inline-block;box-sizing:border-box;min-width:min(100%,max(24mm,calc(var(--room,0) * 0.6em)));max-width:100%;border-bottom:0.9pt dotted #000;height:1em;line-height:1em;white-space:nowrap}
 /* Empty or answered, a blank is the same line: a character of no width gives an empty one the text's baseline too, so an answer is written on its dots, as by hand, and moves neither them nor the line. */
@@ -92,7 +121,7 @@ export const PAPER_CSS = `
 .exam-paper .key{color:#15803d;font-weight:700;margin-top:0.8mm;padding-inline-start:7.6mm;white-space:pre-wrap}
 .exam-paper .key-inline{color:#15803d;font-weight:700}
 .exam-paper .pl{display:block}
-.exam-paper .math-line{text-align:center;margin:1.2mm 0;font-weight:700;font-size:11.5pt;unicode-bidi:isolate}
+.exam-paper .math-line{text-align:center;margin:1.2mm 0;font-weight:700;font-size:calc(11.5pt * var(--k));unicode-bidi:isolate}
 /* A calculation that is the question itself sits beside its number, on the paper's side. */
 .exam-paper .math-line.lead{margin:0;text-align:left}
 .exam-paper .q[dir=rtl] .math-line.lead{text-align:right}
@@ -104,7 +133,7 @@ export const PAPER_CSS = `
 .exam-paper sup{font-size:0.7em;line-height:0}
 .exam-paper .ops{display:grid;gap:3mm;margin:2mm 0 1mm;padding-inline-start:7.6mm}
 .exam-paper .op{border:0.9pt solid #6b7280;border-radius:1.5mm;padding:0 2.5mm 2mm;break-inside:avoid}
-.exam-paper .op-head{padding:1.6mm 0;border-bottom:0.9pt solid #6b7280;margin:0 -2.5mm;padding-inline:2.5mm;font-weight:700;font-size:11pt;text-align:left;white-space:nowrap;overflow:hidden}
+.exam-paper .op-head{padding:1.6mm 0;border-bottom:0.9pt solid #6b7280;margin:0 -2.5mm;padding-inline:2.5mm;font-weight:700;font-size:calc(11pt * var(--k));text-align:left;white-space:nowrap;overflow:hidden}
 .exam-paper .op-line{height:6.5mm;border-bottom:0.8pt dotted #6b7280}
 .exam-paper .figure,.exam-paper .chart{display:flex;justify-content:center;margin:2mm 0;break-inside:avoid}
 .exam-paper .figure svg,.exam-paper .chart svg{max-width:100%;height:auto;overflow:visible}
@@ -144,7 +173,18 @@ export const PAPER_CSS = `
 .exam-paper .match-left{text-align:end}
 .exam-paper .match-right{text-align:start}
 .exam-paper .match-table td{text-align:center;font-weight:700}
-.exam-paper .fill-table{border-collapse:collapse;width:100%;margin:2mm 0 0;font-size:11pt;table-layout:fixed}
+/* A matching side that is a picture: about 2 cm high, its words (if any) under it; rows with pictures stand further apart. */
+.exam-paper .match.pics{gap:3.5mm}
+.exam-paper .m-pic{display:inline-flex;flex-direction:column;align-items:center;gap:1mm;vertical-align:middle;max-width:100%}
+.exam-paper .m-pic img{display:block;height:20mm;width:auto;max-width:40mm;object-fit:contain}
+.exam-paper .match-table .m-pic img{height:17mm}
+.exam-paper .key-pic{display:inline-block;height:7mm;width:auto;vertical-align:middle}
+/* Pictures to tick or colour: each picture with its box and words centred under it. */
+.exam-paper .choices.pics{gap:3mm 6mm;align-items:flex-end}
+.exam-paper .choices.pics > span{display:inline-flex;flex-direction:column;align-items:center;gap:1.2mm;text-align:center;max-width:44mm}
+.exam-paper .choices.pics img,.exam-paper .choices.pics .no-pic{display:block;height:24mm;width:auto;max-width:44mm;object-fit:contain}
+.exam-paper .choices.pics .no-pic{width:24mm}
+.exam-paper .fill-table{border-collapse:collapse;width:100%;margin:2mm 0 0;font-size:calc(11pt * var(--k));table-layout:fixed}
 .exam-paper .fill-table th,.exam-paper .fill-table td{border:0.9pt solid #374151;padding:1.6mm 2mm;text-align:center;height:9mm}
 .exam-paper .fill-table th{font-weight:700;background:#f3f4f6}
 .exam-paper .fill-table .key-cell{color:#15803d;font-weight:700}
@@ -171,7 +211,7 @@ export const PAPER_CSS = `
 .exam-paper .problem .key{padding-inline-start:0}
 .exam-paper .pb-box{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);border:0.9pt solid #374151;border-radius:1.5mm;overflow:hidden;break-inside:avoid}
 .exam-paper .pb-col + .pb-col{border-inline-start:0.9pt solid #374151}
-.exam-paper .pb-head{display:block;text-align:center;font-weight:700;font-size:10pt;background:#f3f4f6;border-bottom:0.9pt solid #374151;padding:0.6mm 2mm}
+.exam-paper .pb-head{display:block;text-align:center;font-weight:700;font-size:calc(10pt * var(--k));background:#f3f4f6;border-bottom:0.9pt solid #374151;padding:0.6mm 2mm}
 .exam-paper .pb-line{height:7.5mm;margin:0 2.5mm}
 .exam-paper .reply .pb-line{border-bottom:0.8pt dotted #6b7280;color:#15803d;font-weight:700;display:flex;align-items:flex-end;padding-bottom:0.5mm}
 /* The answer key's answer, on the first line, may take more than one. */
@@ -180,8 +220,26 @@ export const PAPER_CSS = `
 .exam-paper .empty{color:#6b7280;text-align:center;margin-top:35mm;font-style:italic;font-size:11pt}
 .exam-paper .tf-list{list-style:none;margin:1.5mm 0 0;padding-inline-start:7.6mm;display:grid;gap:1.6mm}
 .exam-paper .tf-list li{display:flex;align-items:baseline;justify-content:space-between;gap:4mm}
+/* A question's items several to a line (perLine): its list as a grid of --cols columns, read row by row, after the lists' own layouts. */
+.exam-paper .cols{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));column-gap:6mm}
+.exam-paper .choices.cols{align-items:baseline}
+.exam-paper .choices.pics.cols{justify-items:center;align-items:end}
+.exam-paper .tf-list.cols{column-gap:8mm}
+/*
+ * A picture after its sentence, a question's pictures in one column: the words take at least 60 % of the line, so a
+ * short sentence keeps its picture near. The instruction's picture stands at its end and the lines under it run
+ * beside it, as a Word paper sets « لعب [picture] » over « نحن ..... ».
+ */
+.exam-paper .pl.has-pic{display:flex;align-items:center;gap:4mm;margin:0.8mm 0}
+.exam-paper .pl.has-pic .pl-text{flex:0 1 auto;min-width:60%}
+.exam-paper .line-pic{flex-shrink:0;display:block;height:14mm;width:auto;max-width:32mm;object-fit:contain}
+.exam-paper .pl.has-pic.first{display:block;margin:0}
+.exam-paper .pl.has-pic.first .line-pic{float:inline-end;margin-inline-start:4mm;margin-bottom:1mm}
+/* A picture beside a true/false statement or a row to transform, after its words. */
+.exam-paper .row-pic{display:inline-block;height:12mm;width:auto;max-width:28mm;object-fit:contain;vertical-align:middle;margin-inline:2mm}
+.exam-paper .transform .tr:has(.row-pic){align-items:center}
 .exam-paper .tf-boxes{display:flex;gap:5mm;white-space:nowrap;flex-shrink:0}
-.exam-paper .closing{margin:8mm 0 0;text-align:center;font-weight:700;font-size:12.5pt}
+.exam-paper .closing{margin:8mm 0 0;text-align:center;font-weight:700;font-size:calc(12.5pt * var(--k))}
 .exam-paper > .frame + .part,.exam-paper > .frame + .part > :first-child{margin-top:0}
 .exam-paper .page-no{position:absolute;inset-inline:0;bottom:6mm;text-align:center;font-size:8.5pt;line-height:1;color:#4b5563}
 `;

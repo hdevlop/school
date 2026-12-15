@@ -23,7 +23,7 @@ import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALU
 import {
   findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
-import { paperImageCount } from '../config/paperImage';
+import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
 import { QuestionRow, type QuestionChange, type QuestionChangeOptions } from './QuestionRow';
 import { QuestionTypesDialog } from './QuestionTypesDialog';
@@ -104,6 +104,8 @@ type PartCardProps = {
   dropTarget: boolean;
   /** Whether the paper may take one more picture. */
   canAddImage: boolean;
+  /** Whether the paper may take one more small picture, on a choice or a matching row. */
+  canAddItemPicture: boolean;
   actions: QuestionsTabActions;
   /** Offered among the question cards while the paper has no reading text. */
   onAddText?: () => void;
@@ -122,7 +124,7 @@ function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: 
   return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} language={partLanguage(props.part, paperLanguage)} /></PartLanguage>;
 }
 
-function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, actions, onAddText, language }: PartCardProps & { language: ExamPaper['language'] }) {
+function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, canAddItemPicture, actions, onAddText, language }: PartCardProps & { language: ExamPaper['language'] }) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partPoints(part);
@@ -217,6 +219,7 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
                 focusPrompt={focusQuestionId === question.id}
                 issues={issues.get(question.id) ?? []}
                 canAddImage={canAddImage}
+                canAddItemPicture={canAddItemPicture}
                 mathPaper={mathPaper}
                 language={language}
                 onToggle={() => actions.openQuestion(openQuestionId === question.id ? null : question.id)}
@@ -286,6 +289,7 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
   // A paper without a subject yet offers every type.
   const mathPaper = !paper.header.subject.trim() || isMathSubject(paper.header.subject);
   const canAddImage = paperImageCount(paper) < EXAM_PAPER_LIMITS.images;
+  const canAddItemPicture = paperItemPictureCount(paper) < EXAM_PAPER_LIMITS.itemPictures;
 
   const onDragStart = ({ active }: DragStartEvent) => {
     const kind = active.data.current?.type === 'part' ? 'part' : 'question';
@@ -370,6 +374,7 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
               folded={drag?.kind === 'part' || folded.has(part.id)}
               dropTarget={dropPart === part.id}
               canAddImage={canAddImage}
+              canAddItemPicture={canAddItemPicture}
               actions={actions}
               onAddText={paper.text.none ? () => onText({ none: false }) : undefined}
             />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { boldPieces, type ExamPaper, type ExamPaperBold, type ExamPaperText } from '@sms/contracts';
 import { emptyPaper, wordCount } from '@/features/Exams/paper/config/examPaperModel';
-import { boldWords, isBoldAt, patchText, rebaseBold, toggleBold } from '@/features/Exams/paper/config/paperBold';
+import { boldWords, isBoldAt, patchText, rebaseBold, textStylesAt, toggleBold, withTextStyleToggled } from '@/features/Exams/paper/config/paperBold';
 import { applyCorrection, spellFields, type SpellFinding } from '@/features/Exams/paper/config/paperSpelling';
 
 /**
@@ -176,5 +176,21 @@ describe('patchText', () => {
     const next = applyCorrection(paper, finding, 'enfants')!;
     expect(next.text.body).toBe('Les enfants jouent dans la cour.');
     expect(boldText(next.text.body, next.text.bold)).toEqual(['jouent']);
+  });
+
+  it('styles the reading text as typed on the paper, its other styles following the words', () => {
+    const body = 'Le chat dort sur le mur.';
+    const kept: ExamPaperText = { none: false, title: '', body, bold: [at(body, 'chat')] };
+    // Typed on the paper, not kept yet: "Le petit chat dort sur le mur." with "dort" made italic.
+    const typed = 'Le petit chat dort sur le mur.';
+    const start = typed.indexOf('dort');
+    const next = withTextStyleToggled(kept, typed, 'italic', start + 1, start + 2);
+    expect(next.body).toBe(typed);
+    expect(boldText(typed, next.italic)).toEqual(['dort']);
+    expect(boldText(typed, next.bold)).toEqual(['chat']);
+    expect(textStylesAt(next, typed, start, start + 4)).toEqual({ bold: false, italic: true, underline: false });
+    expect(textStylesAt(kept, typed, typed.indexOf('chat'), typed.indexOf('chat') + 4).bold).toBe(true);
+    // Toggled again, it goes, and leaves no empty field.
+    expect('italic' in withTextStyleToggled(next, typed, 'italic', start, start + 4)).toBe(false);
   });
 });

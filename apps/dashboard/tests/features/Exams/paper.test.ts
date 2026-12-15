@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import type { ExamPaper } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import { examPaperStatus, withExamScale } from '@sms/contracts';
 import {
-  addQuestion, changeQuestionType, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, formatPoints, isPaperBlank,
-  moveQuestion, moveQuestionBy, movePart, normalizePaper, orderKey, paperIssues, paperKeyCount, paperPoints, partPoints, questionCount, questionIssues, questionNumbers,
+  addQuestion, changeQuestionType, copySavedQuestion, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, formatPoints, isPaperBlank,
+  moveQuestion, moveQuestionBy, movePart, nextPaperIssue, normalizePaper, orderKey, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperPoints, partPoints, questionCount, questionIssues, questionNumbers,
   questionHasKey, removePart, scalePaperPoints, shuffledOrder, splitBlanks, tabIssueCounts, wordCount, ADVISED_WORDS,
 } from '@/features/Exams/paper/config/examPaperModel';
 import { applyTemplate, CLASS_TEST_TEMPLATES, classTestTitle, SUGGESTED_TITLE } from '@/features/Exams/paper/config/examPaperTemplates';
@@ -59,6 +59,65 @@ describe('the exam builder model', () => {
     expect(tabIssueCounts(issues)).toEqual({ infos: 1, questions: 3 });
     // A paper with no question says so, and has no total to compare.
     expect(paperIssues({ ...emptyPaper(), text: { none: true, title: '', body: '' } }).map((issue) => issue.kind)).toEqual(['empty']);
+  });
+
+  it('names the exam in the header: its subject, a title that says more, its class and sections', () => {
+    const french = { id: 'F', name: 'Français', nameAr: 'اللغة الفرنسية' };
+    expect(paperExamLabel({ title: 'Lexique', subject: french }, 'CE2 - A', 'fr')).toBe('Français · Lexique · CE2 - A');
+    // A title that only repeats the subject is said once.
+    expect(paperExamLabel({ title: 'Mathématiques', subject: { id: 'M', name: 'Mathématiques', nameAr: null } }, 'CE1 - A, B', 'fr')).toBe('Mathématiques · CE1 - A, B');
+    expect(paperExamLabel({ title: ' français ', subject: french }, '', 'fr')).toBe('Français');
+    // An Arabic screen names the subject in Arabic where it can.
+    expect(paperExamLabel({ title: 'Lexique', subject: french }, 'CE2', 'ar')).toBe('اللغة الفرنسية · Lexique · CE2');
+    expect(paperExamLabel({ title: 'Contrôle', subject: null }, '', 'fr')).toBe('Contrôle');
+  });
+
+  it('puts a question from the bank on the paper as a copy of its own, its pictures while there is room', () => {
+    const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const saved = createQuestion('mcq', { prompt: 'Choisis', image: { src: PIXEL, width: 60 } });
+    saved.correctChoiceId = saved.choices[1].id;
+    const paper = paperOf(['a']);
+    const { question, lostPictures } = copySavedQuestion(paper, saved);
+    // New ids, the right answer following its choice.
+    expect(question.id).not.toBe(saved.id);
+    expect(question.choices.map((choice) => choice.id)).not.toEqual(saved.choices.map((choice) => choice.id));
+    expect(question.correctChoiceId).toBe(question.choices[1].id);
+    expect(question.image?.src).toBe(PIXEL);
+    expect(lostPictures).toBe(false);
+    // Saved before tables and figures existed: read with the fields it lacks.
+    const { pairs: _pairs, table: _table, figure: _figure, ...old } = createQuestion('short_answer', { prompt: 'Ancienne' });
+    const read = copySavedQuestion(paper, old as ExamPaperQuestion).question;
+    expect(read.pairs).toEqual([]);
+    expect(read.table).toEqual({ columns: [], rows: [] });
+    expect(read.figure).toBeDefined();
+    // A paper with no room left for a picture takes the question without it, and says so.
+    const full = paperOf(Array.from({ length: EXAM_PAPER_LIMITS.images }, (_, index) => `q${index}`));
+    full.parts[0].questions = full.parts[0].questions.map((item) => ({ ...item, image: { src: PIXEL, width: 50 } }));
+    const crowded = copySavedQuestion(full, saved);
+    expect(crowded.question.image).toBeUndefined();
+    expect(crowded.lostPictures).toBe(true);
+  });
+
+  it('goes on to the next warning, past the ones that open no question', () => {
+    const paper = paperOf(['a', ''], ['c']);
+    paper.header.subject = 'Français';
+    paper.parts[0].planned = 3;
+    const issues = paperIssues(paper);
+    const kinds: string[] = [];
+    let from = null as ReturnType<typeof nextPaperIssue> | null;
+    for (let step = 0; step < 5; step += 1) {
+      from = nextPaperIssue(issues, from?.place ?? null);
+      kinds.push(from!.issue.kind);
+    }
+    // The text, the total and the part open no question: each still moves on, and the last goes round to the first.
+    expect(kinds).toEqual(['text', 'total', 'part', 'question', 'text']);
+    // From the open question's warning.
+    const question = issues.findIndex((issue) => issue.kind === 'question');
+    expect(nextPaperIssue(issues, { key: paperIssueKey(issues[question]), index: question })!.issue.kind).toBe('text');
+    // The total fixed, it is gone from the list: the part, which took its place, comes next.
+    const fixed = issues.filter((issue) => issue.kind !== 'total');
+    expect(nextPaperIssue(fixed, { key: 'total', index: 1 })!.issue.kind).toBe('part');
+    expect(nextPaperIssue([], null)).toBeNull();
   });
 
   it('keeps everything typed when a question changes type, adding only what the new type needs', () => {

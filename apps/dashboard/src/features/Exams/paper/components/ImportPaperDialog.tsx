@@ -6,9 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperImport, ExamPaperImportRequest, ExamPaperLanguage } from '@sms/contracts';
 import { httpStatusOf } from '@/services/apiError';
-import { docxText } from '../config/docxText';
 import { IMPORT_ACCEPT, IMPORT_STEPS, ImportFileError, importFiles, isDocx, isWholePaper, readingProgress, withChosenFiles, type ImportStep } from '../config/paperImport';
 import { keepImportPages, withCutPictures } from '../config/paperImportPictures';
+import { wordPaper, withWordPictures, type WordPaper } from '../config/paperImportWord';
 import { fieldDirection } from './paperFields';
 
 type Props = {
@@ -140,9 +140,11 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
     setProblem(null);
     try {
       const word = mode === 'files' ? files.find(isDocx) : undefined;
+      // A Word file's text marks where its pictures stand; the model sees them small, the paper gets them whole.
+      const wordRead: WordPaper | null = word ? await wordPaper(new Uint8Array(await word.arrayBuffer())) : null;
       const body: ExamPaperImportRequest = mode === 'text'
         ? { language, text }
-        : word ? { language, text: docxText(new Uint8Array(await word.arrayBuffer())) }
+        : wordRead ? { language, text: wordRead.text, ...(wordRead.seen.length ? { pictures: wordRead.seen } : {}) }
           : { language, files: await importFiles(files) };
       const sent = importSignature(language, mode, text, files);
       setStep('read');
@@ -150,12 +152,13 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
       const result = await read(sent === lastImport.current ? { ...body, fresh: true } : body);
       lastImport.current = sent;
       setStep('add');
-      // The figures the model found, cut out of the pages given; a Word file's text has none.
+      // The figures the model found, cut out of the pages given, or a Word file's own pictures where the model put them.
       // The pages stay in this tab while the teacher checks the paper, to cut a picture again.
-      // A picture that cannot be cut never costs the paper read.
+      // A picture that cannot be cut or placed never costs the paper read.
       const pages = mode === 'files' && !word ? files : null;
       keepImportPages(pages);
-      const withPictures = pages ? await withCutPictures(result, pages).catch(() => result) : result;
+      const withPictures = pages ? await withCutPictures(result, pages).catch(() => result)
+        : wordRead?.pictures.length ? await withWordPictures(result, wordRead).catch(() => result) : result;
       // A moment on the full bar, so the end is seen before the paper changes.
       await new Promise((resolve) => setTimeout(resolve, 600));
       onRead(withPictures);

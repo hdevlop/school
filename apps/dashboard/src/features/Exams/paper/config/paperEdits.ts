@@ -1,5 +1,6 @@
-import type { ExamPaperQuestion } from '@sms/contracts';
-import { markBlanks, unmarkBlanks } from './examPaperModel';
+import { EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle } from '@sms/contracts';
+import { blankOffsets, markBlanks, unmarkBlanks } from './examPaperModel';
+import { isBoldAt, rebaseBold, toggleBold } from './paperBold';
 
 /**
  * What a text typed on the paper itself changes. Each field the paper prints
@@ -17,6 +18,59 @@ export const promptSource = (question: ExamPaperQuestion) => (question.type === 
 export const withPrompt = (text: string): QuestionEdit => (question) => (question.type === 'fill_blank'
   ? { ...question, ...unmarkBlanks(text) }
   : { ...question, prompt: text });
+
+/**
+ * Each style's runs where the question's field shows its words (promptSource):
+ * a fill-in question's move from its stored blanks to the braces shown.
+ */
+export function promptStyles(question: ExamPaperQuestion): ExamPaperStyles {
+  const offsets = question.type === 'fill_blank' ? blankOffsets(question.prompt, promptSource(question)) : null;
+  if (question.type === 'fill_blank' && !offsets) return {};
+  return Object.fromEntries(EXAM_PAPER_TEXT_STYLES.flatMap((style) => {
+    const runs = question[style];
+    if (!runs?.length) return [];
+    return [[style, offsets ? runs.map((run) => ({ start: offsets.toShown(run.start, 'start'), end: offsets.toShown(run.end, 'end') })) : runs]];
+  }));
+}
+
+/**
+ * The question with its words as typed in its field (`text`, promptSource's
+ * way), the stored prompt they make, `style`'s runs moved to it, and where
+ * `start` to `end` of the field falls in it; null when a fill-in question's
+ * blanks cannot be matched.
+ */
+function typedPlace(question: ExamPaperQuestion, text: string, style: ExamPaperTextStyle, start: number, end: number) {
+  const typed = withPrompt(text)(question);
+  const runs: readonly ExamPaperBold[] | undefined = typed.prompt === question.prompt ? question[style] : rebaseBold(question.prompt, typed.prompt, question[style]);
+  if (typed.type !== 'fill_blank') return { typed, runs, start, end };
+  const offsets = blankOffsets(typed.prompt, text);
+  return offsets ? { typed, runs, start: offsets.toStored(start, 'start'), end: offsets.toStored(end, 'end') } : null;
+}
+
+/** Which styles every word from `start` to `end` of the field's `text` already has. */
+export function stylesAt(question: ExamPaperQuestion, text: string, start: number, end: number): Record<ExamPaperTextStyle, boolean> {
+  const at = (style: ExamPaperTextStyle) => {
+    const place = typedPlace(question, text, style, start, end);
+    return Boolean(place) && isBoldAt(place!.typed.prompt, place!.runs, place!.start, place!.end);
+  };
+  return { bold: at('bold'), italic: at('italic'), underline: at('underline') };
+}
+
+/**
+ * The question with its words typed again (`text`, as its field shows them)
+ * and `style` toggled on the words from `start` to `end` of that text: off when
+ * they all have it, on otherwise, on whole words. The other styles follow the
+ * words as any typing moves them.
+ */
+export const withStyleToggled = (text: string, style: ExamPaperTextStyle, start: number, end: number): QuestionEdit => (question) => {
+  const place = typedPlace(question, text, style, start, end);
+  if (!place) return withPrompt(text)(question);
+  const result = toggleBold(place.typed.prompt, place.runs, place.start, place.end);
+  if (!result) return place.typed;
+  if (result.runs.length) return { ...place.typed, [style]: result.runs };
+  const { [style]: _gone, ...plain } = place.typed;
+  return plain;
+};
 
 export const withChoice = (choiceId: string, text: string): QuestionEdit => (question) => ({
   ...question,

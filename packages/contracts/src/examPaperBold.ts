@@ -17,6 +17,14 @@ export interface ExamPaperBold {
   end: number;
 }
 
+/** The styles a text's words take, each kept as its own runs beside the text. */
+export const EXAM_PAPER_TEXT_STYLES = ['bold', 'italic', 'underline'] as const;
+export type ExamPaperTextStyle = (typeof EXAM_PAPER_TEXT_STYLES)[number];
+/** A text's styled runs, by style; a style with none is absent. */
+export type ExamPaperStyles = Partial<Record<ExamPaperTextStyle, readonly ExamPaperBold[]>>;
+/** A piece of text and the styles over all of it. */
+export type StyledPiece = { text: string } & Record<ExamPaperTextStyle, boolean>;
+
 /** Runs one text may hold: a vowelization exercise bolds a few dozen words. */
 export const EXAM_PAPER_BOLD_LIMIT = 400;
 
@@ -89,23 +97,36 @@ export function runPieces(text: string, from: number, runs: readonly ExamPaperBo
   return pieces;
 }
 
-/** The text cut where it turns bold or underlined, each piece saying which it is, for printing. */
-export function styledPieces(text: string, styles: { bold?: readonly ExamPaperBold[]; underline?: readonly ExamPaperBold[] }):
-  Array<{ text: string; bold: boolean; underline: boolean }> {
-  const bold = tidyBold(text, styles.bold);
-  const underline = tidyBold(text, styles.underline);
-  const cuts = [...new Set([0, text.length, ...[...bold, ...underline].flatMap((run) => [run.start, run.end])])].sort((a, b) => a - b);
-  const covers = (runs: ExamPaperBold[], at: number) => runs.some((run) => run.start <= at && at < run.end);
-  const pieces: Array<{ text: string; bold: boolean; underline: boolean }> = [];
+/** The text cut where it turns bold, italic or underlined, each piece saying which it is, for printing. */
+export function styledPieces(text: string, styles: ExamPaperStyles): StyledPiece[] {
+  const runs = Object.fromEntries(EXAM_PAPER_TEXT_STYLES.map((style) => [style, tidyBold(text, styles[style])])) as Record<ExamPaperTextStyle, ExamPaperBold[]>;
+  const cuts = [...new Set([0, text.length, ...EXAM_PAPER_TEXT_STYLES.flatMap((style) => runs[style].flatMap((run) => [run.start, run.end]))])].sort((a, b) => a - b);
+  const covers = (style: ExamPaperTextStyle, at: number) => runs[style].some((run) => run.start <= at && at < run.end);
+  const same = (a: StyledPiece, b: StyledPiece) => EXAM_PAPER_TEXT_STYLES.every((style) => a[style] === b[style]);
+  const pieces: StyledPiece[] = [];
   for (let index = 0; index < cuts.length - 1; index++) {
     const start = cuts[index];
-    const piece = { text: text.slice(start, cuts[index + 1]), bold: covers(bold, start), underline: covers(underline, start) };
+    const piece = { text: text.slice(start, cuts[index + 1]), bold: covers('bold', start), italic: covers('italic', start), underline: covers('underline', start) };
     const last = pieces[pieces.length - 1];
-    if (last && last.bold === piece.bold && last.underline === piece.underline) last.text += piece.text;
+    if (last && same(last, piece)) last.text += piece.text;
     else if (piece.text) pieces.push(piece);
   }
   return pieces;
 }
+
+/**
+ * styledPieces for one piece of a longer text: `text` stands at offset `from`
+ * of it, and the runs count from the longer text's start.
+ */
+export function styledPiecesAt(text: string, from: number, styles: ExamPaperStyles): StyledPiece[] {
+  const shifted = Object.fromEntries(EXAM_PAPER_TEXT_STYLES.map((style) => [style, (styles[style] ?? [])
+    .map((run) => ({ start: Math.max(run.start - from, 0), end: Math.min(run.end - from, text.length) }))
+    .filter((run) => run.start < run.end)])) as ExamPaperStyles;
+  return styledPieces(text, shifted);
+}
+
+/** Whether a text has any styled word. */
+export const hasStyles = (styles: ExamPaperStyles) => EXAM_PAPER_TEXT_STYLES.some((style) => Boolean(styles[style]?.length));
 
 /** The text cut into its plain and bold pieces, in order, for printing. */
 export function boldPieces(text: string, runs: readonly ExamPaperBold[] | undefined): Array<{ text: string; bold: boolean }> {

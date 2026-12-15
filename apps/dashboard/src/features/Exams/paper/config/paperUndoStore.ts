@@ -1,4 +1,4 @@
-import type { ExamPaper } from '@sms/contracts';
+import { questionItemPictures, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import { normalizePaper } from './examPaperModel';
 
 /**
@@ -40,21 +40,47 @@ function unpackImages(step: ExamPaper, images: Record<string, string> | undefine
   return mapImages(step, (src) => (src.startsWith(IMAGE_REF) ? images?.[src] ?? null : src));
 }
 
-/** The paper with each question's picture changed: null drops it. A paper without pictures is returned as it is. */
+/**
+ * The paper with each picture changed, a question's and its choices' and
+ * matching rows': null drops it. A paper without pictures is returned as it is.
+ */
 function mapImages(paper: ExamPaper, change: (src: string) => string | null): ExamPaper {
-  if (!paper.parts?.some((part) => part.questions?.some((question) => question.image))) return paper;
+  if (!paper.parts?.some((part) => part.questions?.some((question) => question.image || questionItemPictures(question).length))) return paper;
   return {
     ...paper,
     parts: paper.parts.map((part) => ({
       ...part,
-      questions: part.questions.map((question) => {
-        if (!question.image) return question;
-        const src = change(question.image.src);
-        if (src !== null) return { ...question, image: { ...question.image, src } };
-        const { image: _dropped, ...rest } = question;
-        return rest;
-      }),
+      questions: part.questions.map((question) => mapItemPictures(mapQuestionImage(question, change), change)),
     })),
+  };
+}
+
+function mapQuestionImage(question: ExamPaperQuestion, change: (src: string) => string | null): ExamPaperQuestion {
+  if (!question.image) return question;
+  const src = change(question.image.src);
+  if (src !== null) return { ...question, image: { ...question.image, src } };
+  const { image: _dropped, ...rest } = question;
+  return rest;
+}
+
+/** One picture of a choice or a matching row changed, or the key taken away when it is dropped. */
+function mapPicture<T extends object, K extends keyof T & string>(item: T, key: K, change: (src: string) => string | null): T {
+  const src = item[key];
+  if (typeof src !== 'string') return item;
+  const changed = change(src);
+  if (changed !== null) return { ...item, [key]: changed };
+  const { [key]: _dropped, ...rest } = item;
+  return rest as T;
+}
+
+function mapItemPictures(question: ExamPaperQuestion, change: (src: string) => string | null): ExamPaperQuestion {
+  if (!questionItemPictures(question).length) return question;
+  return {
+    ...question,
+    choices: question.choices.map((choice) => mapPicture(choice, 'picture', change)),
+    pairs: question.pairs.map((pair) => mapPicture(mapPicture(pair, 'leftPicture', change), 'rightPicture', change)),
+    // A line keeps its place in the list when its picture is dropped: the lines after it keep theirs.
+    ...(question.linePictures && { linePictures: question.linePictures.map((src) => (src ? change(src) ?? '' : '')) }),
   };
 }
 type UndoStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;

@@ -26,6 +26,7 @@ export * from './examControls';
 export * from './examPaper';
 export * from './examPaperBold';
 export * from './examPaperImport';
+export * from './examQuestionBank';
 export * from './examStatus';
 export * from './spellcheck';
 export * from './routineJson';

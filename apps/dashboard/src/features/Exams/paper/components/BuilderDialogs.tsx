@@ -1,7 +1,8 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, Keyboard, Printer, Send } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton } from 'najm-kit';
+import { Fragment } from 'react';
+import { AlertTriangle, CheckCircle2, FileCheck2, Files, Keyboard, ListOrdered, Printer, Scale, Send, Users } from 'lucide-react';
+import { cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { PaperIssue } from '../config/examPaperModel';
 
@@ -20,6 +21,10 @@ type PublishProps = {
   total: number;
   /** "CE6 - A, B". */
   targets: string;
+  questions: number;
+  pages: number;
+  /** The questions the answer key has an answer for. */
+  keyed: number;
   publishing: boolean;
   onFix: (issue: PaperIssue) => void;
   onPublish: () => void;
@@ -52,8 +57,36 @@ function IssueList({ issues, onFix }: { issues: PaperIssue[]; onFix: (issue: Pap
   );
 }
 
-/** Publishing always asks first: what is left to check, or that everything is ready. */
-export function PublishDialog({ open, onClose, issues, points, total, targets, publishing, onFix, onPublish }: PublishProps) {
+/**
+ * What is published, at a glance: the classes it goes to, its marks against
+ * the exam's total, its questions and pages (the team prints them for each
+ * pupil), and how much of it the answer key answers.
+ */
+function PublishSummary({ issues, points, total, targets, questions, pages, keyed }:
+  Pick<PublishProps, 'issues' | 'points' | 'total' | 'targets' | 'questions' | 'pages' | 'keyed'>) {
+  const { t } = useTranslation();
+  const rows = [
+    { Icon: Users, label: t('examPaper.publish.summary.classes'), value: targets.trim() || '—' },
+    { Icon: Scale, label: t('examPaper.publish.summary.marks'), value: t('examPaper.publish.summary.marksValue', { points, total }),
+      warn: issues.some((issue) => issue.kind === 'total') },
+    { Icon: ListOrdered, label: t('examPaper.publish.summary.questions'), value: String(questions) },
+    { Icon: Files, label: t('examPaper.publish.summary.pages'), value: String(pages) },
+    { Icon: FileCheck2, label: t('examPaper.preview.answerKey'), value: t('examPaper.publish.summary.keyValue', { keyed, total: questions }) },
+  ];
+  return (
+    <dl aria-label={t('examPaper.publish.summary.label')} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm">
+      {rows.map(({ Icon, label, value, warn }) => (
+        <Fragment key={label}>
+          <dt className="flex items-center gap-2 text-muted-foreground"><Icon className="size-4 shrink-0" aria-hidden />{label}</dt>
+          <dd dir="auto" className={cn('min-w-0 break-words text-start font-medium', warn && 'text-amber-700 dark:text-amber-300')}>{value}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** Publishing always asks first: what goes out and to whom, then what is left to check, or that everything is ready. */
+export function PublishDialog({ open, onClose, issues, points, total, targets, questions, pages, keyed, publishing, onFix, onPublish }: PublishProps) {
   const { t } = useTranslation();
   const ready = issues.length === 0;
 
@@ -69,9 +102,10 @@ export function PublishDialog({ open, onClose, issues, points, total, targets, p
             <DialogDescription>{t('examPaper.publish.description')}</DialogDescription>
           </div>
         </DialogHeader>
+        <PublishSummary issues={issues} points={points} total={total} targets={targets} questions={questions} pages={pages} keyed={keyed} />
         {ready ? (
           <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
-            {t('examPaper.publish.ready', { points, total })}
+            {t('examPaper.publish.allGood')}
           </p>
         ) : <IssueList issues={issues} onFix={onFix} />}
         <DialogFooter className="gap-2">
@@ -131,6 +165,7 @@ const SHORTCUTS = [
   ['Ctrl Z', 'undo'],
   ['Ctrl Y', 'redo'],
   ['Ctrl B', 'bold'],
+  ['Ctrl I', 'italic'],
   ['Ctrl U', 'underline'],
   ['Ctrl P', 'print'],
   ['Esc', 'close'],

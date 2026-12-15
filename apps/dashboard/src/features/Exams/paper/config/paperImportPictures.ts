@@ -8,8 +8,12 @@ import { paperImageData } from './paperImage';
  * the server never holds the pages.
  */
 
-/** An imported question with the picture cut out for it. */
-export type CutQuestion = ImportedQuestion & { image?: ExamPaperImage };
+/**
+ * An imported question with the picture cut out for it, and the small
+ * pictures of its items and lines by the number the Word file gave them
+ * (paperImportWord).
+ */
+export type CutQuestion = ImportedQuestion & { image?: ExamPaperImage; itemPictures?: Record<number, string> };
 
 /** Room left around the box the model gave, in per cent of the page: its boxes land a few per cent off. */
 const MARGIN = 2.5;

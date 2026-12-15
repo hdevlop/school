@@ -1,4 +1,4 @@
-import { tidyBold, type ExamPaperBold, type ExamPaperText } from '@sms/contracts';
+import { EXAM_PAPER_TEXT_STYLES, tidyBold, type ExamPaperBold, type ExamPaperText, type ExamPaperTextStyle } from '@sms/contracts';
 
 /**
  * The reading text's bold runs, as the builder edits them; its underlined
@@ -64,10 +64,10 @@ export function rebaseBold(before: string, after: string, runs: readonly ExamPap
   return boldWords(after, moved.filter((run) => run.start < run.end));
 }
 
-/** The text with a change applied: a new `body` moves its bold and underlined runs, unless the change sets them too. */
+/** The text with a change applied: a new `body` moves its bold, italic and underlined runs, unless the change sets them too. */
 export function patchText(text: ExamPaperText, patch: Partial<ExamPaperText>): ExamPaperText {
   let next: ExamPaperText = { ...text, ...patch };
-  for (const style of ['bold', 'underline'] as const) {
+  for (const style of EXAM_PAPER_TEXT_STYLES) {
     const runs = style in patch
       ? boldWords(next.body, patch[style])
       : patch.body !== undefined && patch.body !== text.body ? rebaseBold(text.body, patch.body, text[style]) : text[style];
@@ -78,6 +78,19 @@ export function patchText(text: ExamPaperText, patch: Partial<ExamPaperText>): E
     }
   }
   return next;
+}
+
+/** Which styles every word from `start` to `end` of `body` has: the reading text as typed on the paper, maybe not kept yet. */
+export function textStylesAt(text: ExamPaperText, body: string, start: number, end: number): Record<ExamPaperTextStyle, boolean> {
+  const typed = patchText(text, { body });
+  return { bold: isBoldAt(body, typed.bold, start, end), italic: isBoldAt(body, typed.italic, start, end), underline: isBoldAt(body, typed.underline, start, end) };
+}
+
+/** The reading text with `body` typed, and `style` toggled on its words from `start` to `end` (toggleBold's way). */
+export function withTextStyleToggled(text: ExamPaperText, body: string, style: ExamPaperTextStyle, start: number, end: number): ExamPaperText {
+  const typed = patchText(text, { body });
+  const result = toggleBold(body, typed[style], start, end);
+  return result ? patchText(typed, { [style]: result.runs }) : typed;
 }
 
 /** The selection with its edge spaces left out, or the word the caret is in when nothing is selected. */

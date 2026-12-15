@@ -1,8 +1,11 @@
 import {
   EXAM_PAPER_LIMITS,
   EXAM_PAPER_REVIEW_VALUES,
+  EXAM_PAPER_TEXT_STYLES,
   examPaperShowsPoints,
+  questionItemPictures,
   type ExamPaper,
+  type ExamPaperChoice,
   type ExamPaperHeader,
   type ExamPaperLanguage,
   type ExamPaperFigure,
@@ -10,12 +13,13 @@ import {
   type ExamPaperPart,
   type ExamPaperQuestion,
   type ExamPaperReview,
+  type ExamPaperState,
   type ExamQuestionType,
 } from '@sms/contracts';
 import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
-import { paperImageCount } from './paperImage';
+import { paperImageCount, paperItemPictureCount, withoutItemPictures } from './paperImage';
 
 /**
  * The exam builder's model: pure functions over the paper, so the editor, the
@@ -143,18 +147,20 @@ export function normalizePaper(paper: ExamPaper): ExamPaper {
   return {
     ...paper,
     header: { ...DEFAULT_HEADER, ...paper.header },
-    parts: paper.parts.map((part) => ({
-      ...part,
-      questions: part.questions.map((question) => withTableKeyInCells({
-        ...question,
-        pairs: question.pairs ?? [],
-        table: question.table ?? { columns: [], rows: [] },
-        example: question.example ?? false,
-        figure: question.figure ?? emptyFigure(),
-        ...(question.review !== undefined ? { review: reviewReason(question.review) } : {}),
-      })),
-    })),
+    parts: paper.parts.map((part) => ({ ...part, questions: part.questions.map(normalizeQuestion) })),
   };
+}
+
+/** A question as saved before matching, tables and transforms existed (on a paper or in the bank), with the fields it lacks. */
+function normalizeQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
+  return withTableKeyInCells({
+    ...question,
+    pairs: question.pairs ?? [],
+    table: question.table ?? { columns: [], rows: [] },
+    example: question.example ?? false,
+    figure: question.figure ?? emptyFigure(),
+    ...(question.review !== undefined ? { review: reviewReason(question.review) } : {}),
+  });
 }
 
 /** A reason to check, or "unclear" for a note the first AI import wrote in its own words. */
@@ -633,6 +639,19 @@ export function problemRows(question: Pick<ExamPaperQuestion, 'id' | 'pairs'>): 
   return rows.length ? rows : [{ id: `${question.id}:only`, left: '', right: '' }];
 }
 
+/** Whether a choice prints: its words, its picture, or both. */
+export const choiceShown = (choice: ExamPaperChoice) => Boolean(choice.text.trim() || choice.picture);
+
+/** Whether one side of a matching row prints: its words, its picture, or both. */
+export const matchSide = (pair: ExamPaperPair, side: 'left' | 'right') =>
+  Boolean(pair[side].trim() || pair[side === 'left' ? 'leftPicture' : 'rightPicture']);
+
+/** Whether a matching row prints at all. */
+export const matchRowShown = (pair: ExamPaperPair) => matchSide(pair, 'left') || matchSide(pair, 'right');
+
+/** Whether a transform row or a true/false statement prints: its words, or its picture alone. */
+export const rowShown = (pair: ExamPaperPair) => matchSide(pair, 'left');
+
 /** Whether a problem's questions are numbered a), b)…: when it has more than one. */
 export const problemLettered = (rows: readonly ExamPaperPair[]) => rows.length > 1;
 
@@ -662,15 +681,15 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
   if (!question.prompt.trim()) issues.push('prompt');
   if ((options.points ?? true) && !(question.points > 0)) issues.push('points');
   if (question.type === 'mcq') {
-    if (question.choices.filter((choice) => choice.text.trim()).length < 2) issues.push('choices');
+    if (question.choices.filter(choiceShown).length < 2) issues.push('choices');
     const correct = question.choices.find((choice) => choice.id === question.correctChoiceId);
-    if (!correct || !correct.text.trim()) issues.push('correct');
+    if (!correct || !choiceShown(correct)) issues.push('correct');
   }
   if (question.type === 'fill_blank' && question.prompt.trim() && !hasBlank(question.prompt)) issues.push('blank');
   if (question.type === 'reorder' && question.sentences.filter((sentence) => sentence.trim()).length < 2) issues.push('sentences');
-  if (question.type === 'matching' && question.pairs.filter((pair) => pair.left.trim() && pair.right.trim()).length < 2) issues.push('pairs');
+  if (question.type === 'matching' && question.pairs.filter((pair) => matchSide(pair, 'left') && matchSide(pair, 'right')).length < 2) issues.push('pairs');
   // A transform needs two rows to do, besides its example.
-  if (question.type === 'transform' && question.pairs.slice(question.example ? 1 : 0).filter((pair) => pair.left.trim()).length < 2) issues.push('pairs');
+  if (question.type === 'transform' && question.pairs.slice(question.example ? 1 : 0).filter(rowShown).length < 2) issues.push('pairs');
   // Headers may stay empty (the paper then prints none): a table needs only something written in it.
   if (question.type === 'table' && (question.table.rows.length === 0 || ![...question.table.columns, ...question.table.rows.flat()].some((cell) => cell.trim()))) issues.push('table');
   if (question.type === 'operations' && !question.pairs.some((pair) => pair.left.trim())) issues.push('operations');
@@ -717,6 +736,20 @@ export function questionHasKey(question: ExamPaperQuestion): boolean {
   }
 }
 
+/**
+ * The exam a paper is for, as the builder's header names it: its subject (in
+ * Arabic on an Arabic screen, where it has an Arabic name), its title where it
+ * says more than the subject (« Lexique » of « Français »), and its class and
+ * sections: « Français · Lexique · CE2 - A ».
+ */
+export function paperExamLabel(exam: Pick<ExamPaperState['exam'], 'title' | 'subject'>, targets: string, language: string) {
+  const subject = (language === 'ar' && exam.subject?.nameAr?.trim()) || exam.subject?.name.trim() || '';
+  const title = exam.title.trim();
+  const same = (name: string | null | undefined) => Boolean(name) && name!.trim().toLocaleLowerCase() === title.toLocaleLowerCase();
+  const titleSaysMore = title && !same(exam.subject?.name) && !same(exam.subject?.nameAr);
+  return [subject, titleSaysMore ? title : '', targets.trim()].filter(Boolean).join(' · ');
+}
+
 /** How many of the paper's questions the answer key has an answer for, of all of them. */
 export function paperKeyCount(paper: Pick<ExamPaper, 'parts'>): { keyed: number; total: number } {
   const questions = paper.parts.flatMap((part) => part.questions);
@@ -729,6 +762,35 @@ export type PaperIssue =
   | { kind: 'total'; points: number; expected: number }
   | { kind: 'part'; partId: string; title: string; index: number; points: number; planned: number }
   | { kind: 'question'; partId: string; questionId: string; number: number; issues: QuestionIssue[] };
+
+/** What a warning is about, the same while it lasts: its question, its part, or its kind. */
+export function paperIssueKey(issue: PaperIssue): string {
+  if (issue.kind === 'question') return `question:${issue.questionId}`;
+  if (issue.kind === 'part') return `part:${issue.partId}`;
+  return issue.kind;
+}
+
+/** A warning gone to, and where it stood in the list. */
+export type IssuePlace = { key: string; index: number };
+
+/**
+ * The warning « next to check » goes to: the one after `from` (the open
+ * question's, or the last one gone to), or, once that one is fixed and gone
+ * from the list, the one that took its place; the first with none, and round
+ * to the first after the last. A warning not about a question (the total, a
+ * part, the reading text) opens no question, so `from` is what moves on
+ * from it: without it, the first of those would be gone to every time.
+ */
+export function nextPaperIssue(issues: readonly PaperIssue[], from: IssuePlace | null): { issue: PaperIssue; place: IssuePlace } | null {
+  if (!issues.length) return null;
+  let index = 0;
+  if (from) {
+    const at = issues.findIndex((issue) => paperIssueKey(issue) === from.key);
+    index = at >= 0 ? (at + 1) % issues.length : from.index % issues.length;
+  }
+  const issue = issues[index];
+  return { issue, place: { key: paperIssueKey(issue), index } };
+}
 
 /** Everything the builder warns about, in the order of the paper. */
 /**
@@ -899,39 +961,122 @@ export function updateQuestion(paper: ExamPaper, questionId: string, change: Par
   return mapPart(paper, place.part.id, (part) => ({
     ...part,
     questions: part.questions.map((question) => (question.id === questionId
-      ? withUnderlineMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change })
+      ? withLinePicturesMoved(question, withStylesMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change }))
       : question)),
   }));
 }
 
 /**
- * The question once changed, its underlined words moved with the prompt's
- * words: typing, a spelling correction or a fill-in's blanks change the
- * prompt and leave its runs to follow, unless the change set them itself.
+ * The question once changed, its bold, italic and underlined words moved with
+ * the prompt's words: typing, a spelling correction or a fill-in's blanks
+ * change the prompt and leave each style's runs to follow, unless the change
+ * set that style's runs itself.
  */
-function withUnderlineMoved(before: ExamPaperQuestion, after: ExamPaperQuestion): ExamPaperQuestion {
-  if (after.prompt === before.prompt || after.underline !== before.underline || !before.underline?.length) return after;
-  const underline = rebaseBold(before.prompt, after.prompt, before.underline);
-  if (underline.length) return { ...after, underline };
-  const { underline: _gone, ...plain } = after;
-  return plain;
+function withStylesMoved(before: ExamPaperQuestion, after: ExamPaperQuestion): ExamPaperQuestion {
+  if (after.prompt === before.prompt) return after;
+  let next = after;
+  for (const style of EXAM_PAPER_TEXT_STYLES) {
+    if (after[style] !== before[style] || !before[style]?.length) continue;
+    const runs = rebaseBold(before.prompt, after.prompt, before[style]);
+    if (runs.length) next = { ...next, [style]: runs };
+    else {
+      const { [style]: _gone, ...plain } = next;
+      next = plain;
+    }
+  }
+  return next;
 }
 
-/** How many more pictures the paper takes. */
-const imageRoom = (paper: ExamPaper) => Math.max(0, EXAM_PAPER_LIMITS.images - paperImageCount(paper));
+/** The pictures beside a prompt's lines with no "" after the last; none when no line has one. */
+function tidyLinePictures(pictures: readonly string[]): string[] | undefined {
+  let end = pictures.length;
+  while (end > 0 && !pictures[end - 1]) end -= 1;
+  return end ? pictures.slice(0, end) : undefined;
+}
+
+/**
+ * The pictures beside a prompt's lines once the prompt has changed: a line
+ * changed in place keeps its picture, a line typed in or taken out moves the
+ * ones after it. With as many lines as before, each keeps its place; else the
+ * lines that still read the same are matched first, in order, and the lines
+ * between them by their order (Enter in a line leaves its picture on the
+ * first half).
+ */
+export function moveLinePictures(before: string, after: string, pictures: readonly string[]): string[] | undefined {
+  const old = before.split('\n');
+  const next = after.split('\n');
+  if (old.length === next.length) return tidyLinePictures(pictures.slice(0, next.length));
+  // shared[i][j]: how many lines old from i and next from j have in common, in order.
+  const shared = Array.from({ length: old.length + 1 }, () => new Array<number>(next.length + 1).fill(0));
+  for (let i = old.length - 1; i >= 0; i -= 1) {
+    for (let j = next.length - 1; j >= 0; j -= 1) {
+      shared[i][j] = old[i] === next[j] ? shared[i + 1][j + 1] + 1 : Math.max(shared[i + 1][j], shared[i][j + 1]);
+    }
+  }
+  const moved = new Array<string>(next.length).fill('');
+  let gapOld = 0;
+  let gapNew = 0;
+  // The lines changed between two that read the same: paired in order, the extra ones on either side with none.
+  const closeGap = (toOld: number, toNew: number) => {
+    for (let k = 0; gapOld + k < toOld && gapNew + k < toNew; k += 1) moved[gapNew + k] = pictures[gapOld + k] ?? '';
+  };
+  let i = 0;
+  let j = 0;
+  while (i < old.length && j < next.length) {
+    if (old[i] === next[j] && shared[i][j] === shared[i + 1][j + 1] + 1) {
+      closeGap(i, j);
+      moved[j] = pictures[i] ?? '';
+      i += 1;
+      j += 1;
+      gapOld = i;
+      gapNew = j;
+    } else if (shared[i + 1][j] >= shared[i][j + 1]) i += 1;
+    else j += 1;
+  }
+  closeGap(old.length, next.length);
+  return tidyLinePictures(moved);
+}
+
+/** The question once changed, its lines' pictures moved with its lines, unless the change set them itself. */
+function withLinePicturesMoved(before: ExamPaperQuestion, after: ExamPaperQuestion): ExamPaperQuestion {
+  if (after.prompt === before.prompt || after.linePictures !== before.linePictures || !before.linePictures?.length) return after;
+  const linePictures = moveLinePictures(before.prompt, after.prompt, before.linePictures);
+  if (linePictures) return { ...after, linePictures };
+  const { linePictures: _gone, ...rest } = after;
+  return rest;
+}
+
+/** The change that sets, or with none takes away, the picture beside one line of the prompt. */
+export function withLinePicture(question: Pick<ExamPaperQuestion, 'linePictures'>, line: number, picture: string | undefined): Pick<ExamPaperQuestion, 'linePictures'> {
+  const pictures = [...(question.linePictures ?? [])];
+  while (pictures.length <= line) pictures.push('');
+  pictures[line] = picture ?? '';
+  return { linePictures: tidyLinePictures(pictures) };
+}
+
+/** How many more pictures the paper takes: under questions, and on choices and matching rows. */
+const imageRoom = (paper: ExamPaper) => ({
+  images: Math.max(0, EXAM_PAPER_LIMITS.images - paperImageCount(paper)),
+  items: Math.max(0, EXAM_PAPER_LIMITS.itemPictures - paperItemPictureCount(paper)),
+});
 
 /**
  * Copies with their pictures while the paper has room for them; past it, a
  * copy goes without its picture (the builder then says it has none) rather
  * than a save the server refuses.
  */
-function withinImageRoom(questions: ExamPaperQuestion[], room: number): ExamPaperQuestion[] {
-  let left = room;
+function withinImageRoom(questions: ExamPaperQuestion[], room: { images: number; items: number }): ExamPaperQuestion[] {
+  let images = room.images;
+  let items = room.items;
   return questions.map((question) => {
-    if (!question.image) return question;
-    if (left > 0) { left -= 1; return question; }
-    const { image: _dropped, ...rest } = question;
-    return rest;
+    let kept = question;
+    if (kept.image) {
+      if (images > 0) images -= 1;
+      else { const { image: _dropped, ...rest } = kept; kept = rest; }
+    }
+    const pictures = questionItemPictures(kept).length;
+    if (pictures <= items) { items -= pictures; return kept; }
+    return withoutItemPictures(kept);
   });
 }
 
@@ -947,7 +1092,7 @@ function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
     pairs: question.pairs.map((pair) => ({ ...pair, id: newPaperId() })),
     table: { columns: [...question.table.columns], rows: question.table.rows.map((row) => [...row]) },
     figure: { ...question.figure },
-    ...(question.underline ? { underline: question.underline.map((run) => ({ ...run })) } : {}),
+    ...Object.fromEntries(EXAM_PAPER_TEXT_STYLES.flatMap((style) => (question[style] ? [[style, question[style].map((run) => ({ ...run }))]] : []))),
     ...(question.image ? { image: { ...question.image } } : {}),
     ...(question.shape ? { shape: { ...question.shape, measures: { ...question.shape.measures }, pieces: question.shape.pieces.map((piece) => ({ ...piece })) } } : {}),
     ...(question.labels ? { labels: question.labels.map((label) => ({ ...label, id: newPaperId() })) } : {}),
@@ -983,6 +1128,19 @@ export function duplicateQuestion(paper: ExamPaper, questionId: string): { paper
   if (!place) return { paper, id: null };
   const [copy] = withinImageRoom([copyQuestion(place.question)], imageRoom(paper));
   return { paper: addQuestion(paper, place.part.id, copy, questionId), id: copy.id };
+}
+
+/**
+ * A question from the bank, ready for this paper: a copy with new ids, read
+ * as a question saved long ago is, its pictures kept while the paper has
+ * room for them. `lostPictures` says the paper had none left, so the teacher
+ * is told. The copy goes on the paper with addQuestion.
+ */
+export function copySavedQuestion(paper: ExamPaper, saved: ExamPaperQuestion) {
+  const copy = copyQuestion(normalizeQuestion(saved));
+  const [kept] = withinImageRoom([copy], imageRoom(paper));
+  const lostPictures = Boolean(copy.image && !kept.image) || questionItemPictures(kept).length < questionItemPictures(copy).length;
+  return { question: kept, lostPictures };
 }
 
 /** Moves a question to a place in a part (that part's index, counted without the question). */

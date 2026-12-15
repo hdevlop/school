@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, ArrowLeft, Check, Clock, Eye, LayoutTemplate, ListOrdered, PenLine, Scale, Send, Sparkles,
+  AlertTriangle, ArrowLeft, Check, ChevronRight, Clock, LayoutTemplate, ListOrdered, Scale, Send, Sparkles,
 } from 'lucide-react';
 import { cn, NBadge, NButton, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -13,15 +13,15 @@ import type { SaveStatus } from '../hooks/useExamPaperEditor';
 import { EXAM_PAPER_STATUS_COLORS } from '../../examBadgeColors';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 
-export type BuilderView = 'edit' | 'preview';
-
 type Props = {
   /** What the paper is written for: the list the breadcrumb returns to. */
   owner?: PaperOwner;
+  /** The exam the paper is for (paperExamLabel): its subject, title, class and sections. */
+  examLabel: string;
+  /** Opens the exam's details; absent for a reader, to whom the name is only said. */
+  onDetails?: () => void;
   status: ExamPaperStatus;
   save: { status: SaveStatus; at: Date | null; retry: () => void };
-  view: BuilderView;
-  onView: (view: BuilderView) => void;
   canEdit: boolean;
   canPublish: boolean;
   /** Opens the templates a paper starts from. */
@@ -60,7 +60,7 @@ function SaveState({ status, at, retry }: Props['save']) {
 }
 
 /**
- * The paper at a glance, at the end of the editor's tab bar: its duration and
+ * The paper at a glance, in the paper's status bar: its duration and
  * its questions, with their points against the total when it prints them.
  */
 export function PaperSummary({ duration, count, points, total, showPoints, onFit }: {
@@ -91,9 +91,9 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
       </span>
       {wrongTotal && onFit && points > 0 && (
         <SimpleTooltip content={t('examPaper.meta.fitHint', { points, total })}>
-          <button type="button" onClick={onFit}
+          <button type="button" onClick={onFit} aria-label={t('examPaper.meta.fit', { total })}
             className="flex h-6 items-center gap-1 rounded-md border border-input bg-background px-1.5 font-medium text-foreground hover:border-primary hover:text-primary">
-            <Scale className="size-3" aria-hidden />{t('examPaper.meta.fit', { total })}
+            <Scale className="size-3" aria-hidden /><span className="max-sm:hidden">{t('examPaper.meta.fit', { total })}</span>
           </button>
         </SimpleTooltip>
       )}
@@ -123,8 +123,20 @@ export function BuilderHeader(props: Props) {
       </div>
 
       <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-1 sm:flex-wrap">
-        <nav aria-label={t('examPaper.breadcrumb')} className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold sm:shrink-0">
-          <Link href={owner.list} className="hover:text-primary hover:underline">{t(owner.navigation)}</Link>
+        {/* The list, then the exam the paper is for, so a teacher with several open knows which this is. On a phone, its back arrow is the list. */}
+        <nav aria-label={t('examPaper.breadcrumb')} className="flex min-w-0 items-center gap-1 text-sm font-semibold">
+          <Link href={owner.list} className={cn('shrink-0 hover:text-primary hover:underline', props.examLabel && 'max-md:hidden')}>{t(owner.navigation)}</Link>
+          {props.examLabel && (
+            <>
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground max-md:hidden rtl:rotate-180" aria-hidden />
+              {props.onDetails ? (
+                <SimpleTooltip content={t('examPaper.meta.openDetails')}>
+                  <button type="button" onClick={props.onDetails} dir="auto"
+                    className="min-w-0 max-w-[26rem] truncate text-start hover:text-primary hover:underline">{props.examLabel}</button>
+                </SimpleTooltip>
+              ) : <span dir="auto" className="min-w-0 max-w-[26rem] truncate" title={props.examLabel}>{props.examLabel}</span>}
+            </>
+          )}
         </nav>
         {/* Hidden on a phone, where the row has no room. The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
         <SimpleTooltip content={t('examPaper.status.hint')}>
@@ -138,16 +150,6 @@ export function BuilderHeader(props: Props) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="flex overflow-hidden rounded-lg border min-[1180px]:hidden" role="group" aria-label={t('examPaper.view.label')}>
-          {(['edit', 'preview'] as const).map((view) => (
-            <button key={view} type="button" aria-pressed={props.view === view} onClick={() => props.onView(view)}
-              className={cn('flex items-center gap-1 px-2 py-1.5 text-xs font-medium sm:px-2.5', props.view === view ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
-              {view === 'edit' ? <PenLine className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}
-              {t(`examPaper.view.${view}`)}
-            </button>
-          ))}
-        </div>
-
         {props.canEdit && props.onImport && (
           <SimpleTooltip content={t('examPaper.paste.open')}>
             <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onImport} aria-label={t('examPaper.paste.open')}>

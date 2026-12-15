@@ -33,6 +33,17 @@ describe('paginate', () => {
     expect(pages).toEqual([['q:a'], [BLOCK.part('p2'), 'q:b']]);
   });
 
+  it('begins a page at a page break, its part heading with it, and never leaves a page empty', () => {
+    const broken = (key: string, height: number): MeasuredBlock => ({ key, top: 0, bottom: height, breakBefore: true });
+    const blocks = stack([[BLOCK.header, 100], ['q:a', 100], [BLOCK.part('p2'), 30], ['q:b', 100], ['q:c', 100]]);
+    blocks[3] = { ...broken('q:b', 100), top: blocks[3].top, bottom: blocks[3].bottom };
+    expect(paginate(blocks, 1000)).toEqual([[BLOCK.header, 'q:a'], [BLOCK.part('p2'), 'q:b', 'q:c']]);
+    // A break on what already begins a page changes nothing.
+    const first = stack([[BLOCK.part('p1'), 30], ['q:a', 100]]);
+    first[1] = { ...first[1], breakBefore: true };
+    expect(paginate(first, 1000)).toEqual([[BLOCK.part('p1'), 'q:a']]);
+  });
+
   it('takes the last question along with the closing line', () => {
     const pages = paginate(stack([['q:a', 500], ['q:b', 480], [BLOCK.closing, 40]]), 1000);
     expect(pages).toEqual([['q:a'], ['q:b', BLOCK.closing]]);
