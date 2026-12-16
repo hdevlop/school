@@ -18,6 +18,7 @@ Revised 2026-12-16 · **Écriture libre · الكتابة الحرة** · Step 3
 | 4 | Insert and edit ordinary tables and pictures | **Ready for your check** |
 | 5 | Add and resize spaces for pupil answers | **Ready for your check** |
 | 6 | Give an instruction points without creating a guided question | **Ready for your check** |
+| 6b | Click anywhere on the paper and type, with no **Texte libre** first | **Ready for your check** |
 | 7 | Turn selected text into a guided question when useful | Planned |
 | 8 | Fine-tune page breaks and navigate long papers | Planned |
 
@@ -248,6 +249,27 @@ Use **Coller sans mise en forme** in the selection toolbar or **Ctrl/Cmd+Shift+V
 
 **Developer checks.** The [points tests](../../apps/dashboard/tests/features/Exams/freePoints.test.ts) cover the caret paragraph, 2 + 3 = 5, then 1.5, then removal, a valid unscored worksheet, Enter, paste and moves, fitting and spreading without redistribution, the limits and typed marks in French and Arabic. The [server tests](../../packages/server/tests/exams/ExamPaperWriting.test.ts) accept half points on text and refuse 0, quarters and values over the limit. The [browser check](../../apps/dashboard/scripts/test-exam-free-points.mjs) adds, changes, types around, removes, undoes, converts typed points, hides, reopens and prints. A signed-in check in the running dashboard used the visible buttons for the plan's scenario. It printed the copy and the key with points shown and hidden, and converted a typed “(2 pts)”.
 
+### Step 6b. Click anywhere and type
+
+The first step toward an editor that feels like Word everywhere. A teacher no longer has to choose **Texte libre** to write: a click on the paper's empty space puts the cursor there. **Texte libre** stays for those who look for it.
+
+**Your check**
+
+- [ ] On a paper with two questions, click low on the empty sheet, under everything, and type. The text goes under the last question.
+- [ ] Click in the margin between the two questions and type. The text goes between them.
+- [ ] Click in the margin beside a line of text. The cursor goes on that line, at its start or end.
+- [ ] Click a question: it opens as before, nothing is written.
+- [ ] On a page whose next question starts the following page, click in the empty space under its last question and type. The text stays on that page.
+- [ ] Check there is one bar. Click answer lines: their tools float under them and the page does not move.
+
+**What is added.** Over the sheet's empty space the mouse shows a text cursor. A click there goes to the writing place nearest the click, above or below it: between two blocks, under the last one, or in a text. In a text it goes to the line clicked beside; above or below the text, to its start or end. A click on the paper's content keeps doing what it did: a question opens, the header opens its form, a picture or an answer area is chosen. A click with Shift, Ctrl or Alt is left to the browser. The paper's hints now say to click anywhere. The empty space under the last question of a page takes writing too, and the text starts on that page.
+
+**One bar.** The writing tools are now part of the editor's single bar, as in Word: always there and greyed while the cursor is not in a text, so the bar never changes height. **Texte libre** and **Lignes de réponse** are no longer buttons in it; both stay in **Insérer**. Alignment opens from one button, and the paragraph's spacing, direction, moves and plain paste from **¶**. A narrower bar puts its zoom in **⋯** and stays one line. Text being typed has no box around it, only the caret. A chosen picture, table or answer area shows its tools in a small bar floating just under it, instead of a toolbar row that pushed the page down. On a phone, the writing tools keep their own row while typing.
+
+**Limits.** A click far under the last line puts the cursor at the end, as a single click does in Word. It does not add empty lines down to the click (Word's double-click “click and type”). The cursor does not move from a text into a question with the arrow keys yet.
+
+**Developer checks.** The [browser check](../../apps/dashboard/scripts/test-exam-click-write.mjs) clicks under everything, between two questions, beside a line and above a text, checks where each text is saved, that a question still opens and that a Shift-click writes nothing. A signed-in check in the running dashboard did the same on a class test.
+
 ### Step 7. Convert selected text into a guided question
 
 **Add** **Transformer en question** to the selection menu. Start with short answers, multiple choice and operations. Keep all existing question types accessible through **+ Question**. Offer the local parser as an optional suggestion. Keep AI import available only through its explicit action.
@@ -324,5 +346,6 @@ The project owner validates the work personally. Leave acceptance entries open u
 | 4 · Tables and images | 483 exam tests, both browser checks and the signed-in Word table and picture check passed, after the resize-corner fix. | Awaiting owner decision | — |
 | 5 · Answer space | 492 exam tests, the four browser checks and the signed-in check passed. Two existing caret and page bugs were fixed on the way. | Awaiting owner decision | — |
 | 6 · Points | 505 exam tests, the five browser checks and the signed-in checks passed, with points shown and hidden in the copy and the key, and a typed “(2 pts)” converted. | Awaiting owner decision | — |
+| 6b · Click to write | The new browser check, the other five, 505 exam tests and the signed-in check passed. | Awaiting owner decision | — |
 | 7 · Question conversion | Pending | — | — |
 | 8 · Page layout | Pending | — | — |

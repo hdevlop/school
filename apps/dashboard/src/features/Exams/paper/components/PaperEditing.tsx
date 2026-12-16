@@ -715,9 +715,11 @@ const GAP_PX = 6;
  * the positioned box around the sheets; `layout` changes whenever the sheets
  * may have moved.
  */
-export function FloatingTools({ frame, questionId, side, place: where, layout, children }: {
+export function FloatingTools({ frame, questionId, anchor, side, place: where, layout, children }: {
   frame: RefObject<HTMLDivElement | null>;
   questionId: string | null;
+  /** What it floats by in place of a question: a block on the paper (a picture, a table, answer lines), by its key. */
+  anchor?: string | null;
   side: ToolSide;
   place: 'above' | 'below';
   layout: unknown;
@@ -727,10 +729,12 @@ export function FloatingTools({ frame, questionId, side, place: where, layout, c
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
     const container = frame.current;
-    if (!container || !questionId) { setPlace(null); return; }
+    const selector = anchor ? `.exam-pages [data-block="${CSS.escape(anchor)}"]`
+      : questionId ? `.exam-pages [data-question="${CSS.escape(questionId)}"]` : null;
+    if (!container || !selector) { setPlace(null); return; }
     const update = () => {
-      // A question continued on the next page: its first piece for what goes above it, its last for what goes below.
-      const pieces = container.querySelectorAll(`.exam-pages [data-question="${CSS.escape(questionId)}"]`);
+      // A question (or a block) continued on the next page: its first piece for what goes above it, its last for what goes below.
+      const pieces = container.querySelectorAll(selector);
       const target = where === 'above' ? pieces[0] : pieces[pieces.length - 1];
       if (!target) { setPlace(null); return; }
       const box = target.getBoundingClientRect();
@@ -754,9 +758,9 @@ export function FloatingTools({ frame, questionId, side, place: where, layout, c
     observer.observe(container);
     if (own.current) observer.observe(own.current);
     return () => { cancelAnimationFrame(frameId); observer.disconnect(); };
-  }, [frame, questionId, side, where, layout]);
+  }, [frame, questionId, anchor, side, where, layout]);
 
-  if (!questionId) return null;
+  if (!questionId && !anchor) return null;
   return (
     // Its clicks belong to the open question: they leave the builder's panel open (PreviewPanel).
     <div ref={own} data-keep-panel="" className={cn('absolute z-10 w-max', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>

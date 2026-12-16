@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FocusEvent, type ReactNode, type RefObject } from 'react';
 import {
   Table2, Trash2, ArrowDown, ImageIcon, MoveUp, MoveDown, NotebookPen, Minus, X, AlignLeft, AlignCenter, AlignRight, AlignJustify, List, ListOrdered, PilcrowLeft, PilcrowRight, Languages,
   AArrowDown, AArrowUp, ALargeSmall, AlertTriangle, ArrowRight, BookOpenText, ChevronDown, ClipboardList, ClipboardPaste, FileCheck2, FileText, FoldVertical, ImagePlus, Info, Keyboard, ListTree,
-  MoreHorizontal, MousePointerClick, Plus, Pointer, Printer, Redo2, Rows3, SeparatorHorizontal, Shapes, SlidersHorizontal, Sparkles, SpellCheck2, Undo2, UnfoldVertical, ZoomIn, ZoomOut,
+  MoreHorizontal, MousePointerClick, Pilcrow, Plus, Pointer, Printer, Redo2, Rows3, SeparatorHorizontal, Shapes, SlidersHorizontal, Sparkles, SpellCheck2, Undo2, UnfoldVertical, ZoomIn, ZoomOut,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, FREE_LINES, FREE_LINES_RULING_VALUES, freeImageMaxWidth, type WritingLayout, type ExamPaper } from '@sms/contracts';
 import { moveFreeImage } from '../config/freeImage';
 import { moveFreeLines } from '../config/freeLines';
+import { BLOCK } from '../config/paperPages';
 import { NumberField } from './paperFields';
 import { checkGroups, findQuestion, paperKeyCount, type CheckRow, type PaperIssue, type QuestionIssue } from '../config/examPaperModel';
 import { paperSpacingStep, paperTextSize, paperTextSizeStep } from '../config/paperLayout';
@@ -144,8 +145,10 @@ function Tool({ label, shortcut, disabled, pressed, onClick, keepFocus, classNam
  * unless the tool has a click of its own (Print prints the pupils' copy).
  * Opening leaves the focus where it was: a text being typed in keeps it.
  */
-function HoverTool({ label, trigger, onClick, align = 'center', className, children }: {
+function HoverTool({ label, trigger, onClick, align = 'center', className, keepFocus, disabled, children }: {
   label: string; trigger: ReactNode; onClick?: () => void; align?: 'start' | 'center' | 'end'; className?: string;
+  /** Opening leaves the caret, and the selection, in the text typed in. */
+  keepFocus?: boolean; disabled?: boolean;
   /** Its choices; given `close`, a choice that goes elsewhere puts them away. */
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
@@ -164,7 +167,8 @@ function HoverTool({ label, trigger, onClick, align = 'center', className, child
           event.preventDefault();
           if (onClick) { setOpen(false); onClick(); } else setOpen(true);
         }}>
-        <button type="button" aria-label={label} onPointerEnter={byMouse(show)} onPointerLeave={byMouse(hide)} className={cn(TOOL, className)}>
+        <button type="button" aria-label={label} disabled={disabled} onPointerEnter={byMouse(show)} onPointerLeave={byMouse(hide)} className={cn(TOOL, className)}
+          onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}>
           {trigger}
         </button>
       </PopoverTrigger>
@@ -191,6 +195,9 @@ function PopoverItem({ icon: Icon, label, keys, onClick }: { icon: LucideIcon; l
 }
 
 const Separator = () => <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden />;
+
+/** A chosen picture's, table's or answer area's tools: floating just under it, never a bar of their own that moves the page. */
+const FLYOUT = 'flex items-center gap-0.5 whitespace-nowrap rounded-lg border bg-card p-1 shadow-lg [&>*]:shrink-0';
 
 /** A size or a room between its two buttons, its name above them. */
 function Stepper({ title, value, less, more }: {
@@ -283,8 +290,141 @@ function StyleTools() {
   );
 }
 
-/** Keep selection and paragraph commands beside one another. A touch screen
- * can scroll the row without losing the insertion point. */
+type Writing = NonNullable<ReturnType<typeof useStyleTarget>['writing']>;
+type Target = NonNullable<ReturnType<typeof useStyleTarget>['target']>;
+
+/** The instruction's own points, without making it a guided question: + Points, then − value + and remove. */
+function PointsTools({ target, writing }: { target?: Target | null; writing?: Writing }) {
+  const { t } = useTranslation();
+  const label = 'px-1.5 text-xs font-medium text-muted-foreground';
+  if (!target?.format || writing?.points === undefined) return (
+    <>
+      <Tool keepFocus disabled={!target?.format || !writing} label={t('examPaper.marks.addHint')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target?.format?.({ points: 1 })}>
+        <Plus className="size-4" aria-hidden />{t('examPaper.marks.add')}
+      </Tool>
+      {/* Points the author typed, « (2 pts) », stay text until they choose to make them the instruction's points. */}
+      {writing?.typed && (
+        <Tool keepFocus label={t('examPaper.marks.convertHint', { text: writing.typed.text })} className="gap-1 px-2 font-medium text-foreground"
+          onClick={() => target?.format?.({ typedPoints: true })}>
+          {t('examPaper.marks.convert', { text: writing.typed.text })}
+        </Tool>
+      )}
+    </>
+  );
+  const points = writing.points;
+  return (
+    <div role="group" aria-label={t('examPaper.marks.label')} className="flex items-center gap-0.5">
+      <span className={label}>{t('examPaper.marks.label')}</span>
+      <Tool keepFocus label={t('examPaper.marks.fewer')} disabled={points <= 0.5} onClick={() => target.format?.({ points: points - 0.5 })}>
+        <Minus className="size-4" aria-hidden />
+      </Tool>
+      <NumberField className="h-8 w-14 px-1 text-center tabular-nums" aria-label={t('examPaper.marks.value')} value={points} step={0.5}
+        min={0.5} max={EXAM_PAPER_LIMITS.points} onValue={(value) => { const half = Math.round(value * 2) / 2; if (half > 0) target.format?.({ points: half }); }} />
+      <Tool keepFocus label={t('examPaper.marks.more')} disabled={points >= EXAM_PAPER_LIMITS.points} onClick={() => target.format?.({ points: points + 0.5 })}>
+        <Plus className="size-4" aria-hidden />
+      </Tool>
+      <Tool keepFocus label={t('examPaper.marks.remove')} onClick={() => target.format?.({ points: null })}>
+        <X className="size-4" aria-hidden />
+      </Tool>
+    </div>
+  );
+}
+
+/** Focus leaving the writing tools, and not for the text, lets the text go as the target. */
+const keepWriting = (target?: Target | null) => (event: FocusEvent<HTMLElement>) => {
+  const next = event.relatedTarget;
+  if (target && !(next instanceof Element && (event.currentTarget.contains(next) || next.matches('[data-writing]')))) releaseStyleTarget(target);
+};
+
+const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight, justify: AlignJustify } as const;
+
+/**
+ * The writing tools in the editor's one bar, as Word's: always there, greyed
+ * while the caret is not in a text, so the bar never moves. B, I and U serve
+ * a question's text too. Alignment and the paragraph's spacing, direction and
+ * place open from two tools on hover.
+ */
+function WritingBar() {
+  const { t } = useTranslation();
+  const { target, writing } = useStyleTarget();
+  const on = Boolean(target?.format && writing);
+  const paragraph = writing?.paragraph ?? {};
+  const size = writing?.style.size ?? 'normal';
+  const apply = (patch: WritingLayout) => target?.format?.({ paragraph: patch });
+  const Align = ALIGN_ICONS[paragraph.align ?? 'left'];
+  const small = 'px-1.5 text-xs font-medium text-muted-foreground';
+  return (
+    <div data-writing-tools="" role="group" aria-label={t('examPaper.writing.label')} className="flex shrink-0 items-center gap-0.5" onBlur={keepWriting(target)}>
+      <StyleTools />
+      <Tool keepFocus label={t('examPaper.format.smaller')} disabled={!on || size === 'small'} onClick={() => target?.format?.({ size: -1 })}>
+        <AArrowDown className="size-4" aria-hidden />
+      </Tool>
+      <span className={cn('hidden min-w-12 text-center text-xs @min-[80rem]:inline', !on && 'text-muted-foreground')} aria-label={t('examPaper.format.textSize')}>{t(`examPaper.format.sizes.${size}`)}</span>
+      <Tool keepFocus label={t('examPaper.format.larger')} disabled={!on || size === 'xxlarge'} onClick={() => target?.format?.({ size: 1 })}>
+        <AArrowUp className="size-4" aria-hidden />
+      </Tool>
+      <Tool keepFocus label={t('examPaper.shortcuts.pastePlain')} shortcut="Ctrl Shift V" disabled={!on} onClick={() => target?.pastePlain?.()} className="hidden @min-[80rem]:flex">
+        <ClipboardPaste className="size-4" aria-hidden />
+      </Tool>
+      <Separator />
+      <Tool keepFocus label={t('examPaper.writing.title')} disabled={!on} pressed={on && !!paragraph.title} onClick={() => apply({ title: paragraph.title ? undefined : true })} className="px-2 font-bold">
+        {t('examPaper.writing.title')}
+      </Tool>
+      <HoverTool keepFocus disabled={!on} label={t('examPaper.writing.align')} trigger={<Align className="size-4" aria-hidden />}>
+        <div className="flex items-center gap-0.5">
+          {(['left', 'center', 'right', 'justify'] as const).map((align) => {
+            const Icon = ALIGN_ICONS[align];
+            return <Tool key={align} keepFocus label={t(`examPaper.writing.${align}`)} pressed={paragraph.align === align}
+              onClick={() => apply({ align: paragraph.align === align ? undefined : align })}><Icon className="size-4" aria-hidden /></Tool>;
+          })}
+        </div>
+      </HoverTool>
+      {([['bullet', List], ['number', ListOrdered]] as const).map(([list, Icon]) =>
+        <Tool key={list} keepFocus disabled={!on} label={t(`examPaper.writing.${list}`)} pressed={on && paragraph.list === list}
+          onClick={() => apply({ list: paragraph.list === list ? undefined : list })}><Icon className="size-4" aria-hidden /></Tool>)}
+      <HoverTool keepFocus disabled={!on} label={t('examPaper.writing.paragraph')} trigger={<Pilcrow className="size-4" aria-hidden />}>
+        <div className="grid gap-1.5">
+          <div className="flex items-center gap-0.5">
+            <span className={cn(small, 'w-24')}>{t('examPaper.writing.spacing')}</span>
+            {([['compact', '1.2'], ['normal', '1.5'], ['airy', '2']] as const).map(([spacing, lines]) =>
+              <Tool key={spacing} keepFocus label={t('examPaper.writing.spacing') + ' ' + lines} pressed={paragraph.spacing === spacing}
+                onClick={() => apply({ spacing: paragraph.spacing === spacing ? undefined : spacing })} className="px-1 text-xs tabular-nums">{lines}</Tool>)}
+          </div>
+          <div className="flex items-center gap-0.5">
+            <span className={cn(small, 'w-24')}>{t('examPaper.writing.direction')}</span>
+            {([['ltr', PilcrowLeft], ['rtl', PilcrowRight]] as const).map(([direction, Icon]) =>
+              <Tool key={direction} keepFocus label={t(`examPaper.writing.${direction}`)} pressed={paragraph.direction === direction}
+                onClick={() => apply({ direction })}><Icon className="size-4" aria-hidden /></Tool>)}
+            <Tool keepFocus label={t('examPaper.writing.auto')} pressed={!paragraph.direction} onClick={() => apply({ direction: undefined })}>
+              <Languages className="size-4" aria-hidden />
+            </Tool>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <span className={cn(small, 'w-24')}>{t('examPaper.writing.move')}</span>
+            <Tool keepFocus label={t('examPaper.answer.paragraphUp')} shortcut="Alt Shift ↑" onClick={() => target?.move?.('up')}>
+              <MoveUp className="size-4" aria-hidden />
+            </Tool>
+            <Tool keepFocus label={t('examPaper.answer.paragraphDown')} shortcut="Alt Shift ↓" onClick={() => target?.move?.('down')}>
+              <MoveDown className="size-4" aria-hidden />
+            </Tool>
+          </div>
+          {/* Also beside the sizes where the bar is wide. */}
+          <div className="flex items-center gap-0.5">
+            <span className={cn(small, 'w-24')}>{t('examPaper.writing.paste')}</span>
+            <Tool keepFocus label={t('examPaper.shortcuts.pastePlain')} shortcut="Ctrl Shift V" onClick={() => target?.pastePlain?.()}>
+              <ClipboardPaste className="size-4" aria-hidden />
+            </Tool>
+          </div>
+        </div>
+      </HoverTool>
+      <Separator />
+      <PointsTools target={target} writing={writing} />
+    </div>
+  );
+}
+
+/** On a phone: the writing tools in a row of their own while a text is typed in, scrolled
+ * with a finger without losing the insertion point. */
 function WritingTools() {
   const { t } = useTranslation();
   const { target, writing } = useStyleTarget();
@@ -296,41 +436,11 @@ function WritingTools() {
   return (
     <div data-writing-tools="" role="toolbar" aria-label={t('examPaper.writing.label')}
       className="flex shrink-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b bg-card px-2 py-1 [&>*]:shrink-0"
-      onBlur={(event) => {
-        const next = event.relatedTarget;
-        if (!(next instanceof Element && (event.currentTarget.contains(next) || next.matches('[data-writing]')))) releaseStyleTarget(target);
-      }}>
+      onBlur={keepWriting(target)}>
       <Tool keepFocus label={t('examPaper.answer.add')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.answerLines?.()}>
         <NotebookPen className="size-4" aria-hidden />{t('examPaper.answer.label')}
       </Tool>
-      {/* The instruction's own points, without making it a guided question. */}
-      {writing.points === undefined ? (<>
-        <Tool keepFocus label={t('examPaper.marks.addHint')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.format?.({ points: 1 })}>
-          <Plus className="size-4" aria-hidden />{t('examPaper.marks.add')}
-        </Tool>
-        {/* Points the author typed, « (2 pts) », stay text until they choose to make them the instruction's points. */}
-        {writing.typed && (
-          <Tool keepFocus label={t('examPaper.marks.convertHint', { text: writing.typed.text })} className="gap-1 px-2 font-medium text-foreground"
-            onClick={() => target.format?.({ typedPoints: true })}>
-            {t('examPaper.marks.convert', { text: writing.typed.text })}
-          </Tool>
-        )}
-      </>) : (
-        <div role="group" aria-label={t('examPaper.marks.label')} className="flex items-center gap-0.5">
-          <span className={label}>{t('examPaper.marks.label')}</span>
-          <Tool keepFocus label={t('examPaper.marks.fewer')} disabled={writing.points <= 0.5} onClick={() => target.format?.({ points: writing.points! - 0.5 })}>
-            <Minus className="size-4" aria-hidden />
-          </Tool>
-          <NumberField className="h-8 w-14 px-1 text-center tabular-nums" aria-label={t('examPaper.marks.value')} value={writing.points} step={0.5}
-            min={0.5} max={EXAM_PAPER_LIMITS.points} onValue={(value) => { const half = Math.round(value * 2) / 2; if (half > 0) target.format?.({ points: half }); }} />
-          <Tool keepFocus label={t('examPaper.marks.more')} disabled={writing.points >= EXAM_PAPER_LIMITS.points} onClick={() => target.format?.({ points: writing.points! + 0.5 })}>
-            <Plus className="size-4" aria-hidden />
-          </Tool>
-          <Tool keepFocus label={t('examPaper.marks.remove')} onClick={() => target.format?.({ points: null })}>
-            <X className="size-4" aria-hidden />
-          </Tool>
-        </div>
-      )}
+      <PointsTools target={target} writing={writing} />
       <Separator />
       <span className={label}>{t('examPaper.writing.selection')}</span>
       <StyleTools />
@@ -386,8 +496,7 @@ function TableTools({ paper, edit }: { paper: ExamPaper; edit: PaperEdit }) {
   if (!editor || !cell || table?.kind !== 'table' || !table.rows[cell.row] || !table.align[cell.column]) return null;
   const { rows, align } = table;
   return (
-    <div role="toolbar" aria-label={t('examPaper.grid.label')}
-      className="flex shrink-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b bg-card px-2 py-1 [&>*]:shrink-0">
+    <div role="toolbar" aria-label={t('examPaper.grid.label')} className={FLYOUT}>
       <span className="px-1.5 text-xs font-medium text-muted-foreground">{t('examPaper.grid.label')} {rows.length} × {align.length}</span>
       {([['row', rows.length >= EXAM_PAPER_LIMITS.freeTableRows], ['column', align.length >= EXAM_PAPER_LIMITS.freeTableColumns],
         ['deleteRow', rows.length === 1], ['deleteColumn', align.length === 1]] as const).map(([action, disabled]) => (
@@ -425,8 +534,7 @@ function ImageTools({ paper, edit }: { paper: ExamPaper; edit: PaperEdit }) {
   if (!editor || !id || image?.kind !== 'image') return null;
   const act = (action: Parameters<typeof editor.action>[1]) => () => editor.action(id, action);
   return (
-    <div role="toolbar" aria-label={t('examPaper.picture.label')}
-      className="flex shrink-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b bg-card px-2 py-1 [&>*]:shrink-0">
+    <div role="toolbar" aria-label={t('examPaper.picture.label')} className={FLYOUT}>
       <span className="px-1.5 text-xs font-medium text-muted-foreground">{t('examPaper.picture.label')}</span>
       <Tool keepFocus label={t('examPaper.picture.smaller')} shortcut="-" disabled={image.width <= EXAM_PAPER_LIMITS.imageWidthMin} onClick={act('smaller')}>
         <ZoomOut className="size-4" aria-hidden />
@@ -468,8 +576,7 @@ function LinesTools({ paper, edit }: { paper: ExamPaper; edit: PaperEdit }) {
   if (!editor || !id || area?.kind !== 'lines') return null;
   const act = (action: Parameters<typeof editor.action>[1]) => () => editor.action(id, action);
   return (
-    <div role="toolbar" aria-label={t('examPaper.answer.label')}
-      className="flex shrink-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b bg-card px-2 py-1 [&>*]:shrink-0">
+    <div role="toolbar" aria-label={t('examPaper.answer.label')} className={FLYOUT}>
       <span className="px-1.5 text-xs font-medium text-muted-foreground">{t('examPaper.answer.label')}</span>
       <Tool keepFocus label={t('examPaper.answer.fewer')} shortcut="-" disabled={area.count <= FREE_LINES.min} onClick={act('fewer')}>
         <Minus className="size-4" aria-hidden />
@@ -647,7 +754,6 @@ export function PreviewPanel({
   paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, onPageCount, paperRef, logo, ministry, onShortcuts, summary, edit, aside,
 }: Props) {
   const { t } = useTranslation();
-  const { writing } = useStyleTarget();
   const scroller = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const dock = !useMediaQuery('(min-width: 640px)');
@@ -701,12 +807,16 @@ export function PreviewPanel({
     return marks;
   }, [checks]);
   const side = paper.language === 'ar' ? 'left' : 'right';
+  const chosenTable = edit?.onPaper.writing?.table?.active?.id;
+  const chosenImage = edit?.onPaper.writing?.image?.active;
+  const chosenLines = edit?.onPaper.writing?.lines?.active;
   const shortcut = (keys: string) => <span className="ms-auto ps-4 text-xs tracking-wide text-muted-foreground">{keys}</span>;
 
   // The zoom as a percentage on the bar; out, fit and in on hover.
   // The zoom in the middle of the bar, its buttons always there: out, the percentage (a click fits the page to the width), in.
   const zoomTool = (
-    <div role="group" aria-label={t('examPaper.preview.zoom')} className="flex shrink-0 items-center gap-0.5">
+    // Where the bar is narrow, the zoom is in the ⋯ menu alone, so the bar stays one line.
+    <div role="group" aria-label={t('examPaper.preview.zoom')} className="hidden shrink-0 items-center gap-0.5 @min-[74rem]:flex">
       <Tool label={t('examPaper.preview.zoomOut')} disabled={zoom <= ZOOM.min} onClick={() => setZoom(zoom - ZOOM.step)}><ZoomOut className="size-4" aria-hidden /></Tool>
       <Tool label={`${t('examPaper.preview.fit')} (${zoomLabel})`} onClick={() => setZoom(null)} className="min-w-12 text-xs tabular-nums">
         <span aria-hidden>{zoomLabel}</span>
@@ -771,7 +881,8 @@ export function PreviewPanel({
             <DropdownMenuSeparator />
           </>
         )}
-        {dock && (
+        {/* Always here: a narrow bar leaves its zoom out. */}
+        {(
           <>
             <DropdownMenuItem onSelect={(event) => { event.preventDefault(); setZoom(zoom + ZOOM.step); }} disabled={zoom >= ZOOM.max}>
               <ZoomIn className="size-4" aria-hidden />{t('examPaper.preview.zoomIn')}
@@ -809,10 +920,11 @@ export function PreviewPanel({
       </div>
     </div>
   ) : (
-    // Three groups: writing on the left, the zoom in the middle, the paper's views and print on the right. The two sides
-    // share what room is left equally, so the zoom stands at the centre while they fit; a narrower bar wraps.
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-card px-2 py-1.5" role="toolbar" aria-label={t('examPaper.toolbar.label')}>
-      <div className="flex flex-1 basis-0 items-center gap-0.5">
+    // One bar, as Word's: writing on the left, the zoom in the middle, the paper's views and print on the right. The two sides
+    // share what room is left equally, so the zoom stands at the centre while they fit; never a second line: a narrower bar
+    // puts its zoom in ⋯, then scrolls its writing tools sideways.
+    <div className="flex shrink-0 items-center gap-x-2 border-b bg-card px-2 py-1.5" role="toolbar" aria-label={t('examPaper.toolbar.label')}>
+      <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0">
       {edit && (
         <>
           <SimpleTooltip content={t('examPaper.part.addQuestion')}>
@@ -820,15 +932,13 @@ export function PreviewPanel({
               <Plus className="size-4" aria-hidden />{t('examPaper.toolbar.question')}
             </NButton>
           </SimpleTooltip>
-          <NButton type="button" size="sm" variant="ghost" autoLoading={false} className="h-8 gap-1.5 px-2" onClick={edit.onWriting} aria-label={t('examPaper.writing.label')}>
-            <FileText className="size-4" aria-hidden /><span className="hidden @min-[55rem]:inline">{t('examPaper.writing.label')}</span>
-          </NButton>
           <InsertMenu paper={paper} questionId={activeQuestionId} number={activeQuestionId ? numbers.get(activeQuestionId) : undefined} edit={edit} />
           <Separator />
           <Tool label={t('examPaper.menu.undo')} shortcut="Ctrl Z" disabled={!edit.canUndo} onClick={edit.onUndo}><Undo2 className="size-4 rtl:-scale-x-100" aria-hidden /></Tool>
           <Tool label={t('examPaper.menu.redo')} shortcut="Ctrl Y" disabled={!edit.canRedo} onClick={edit.onRedo}><Redo2 className="size-4 rtl:-scale-x-100" aria-hidden /></Tool>
           <Separator />
-          {!writing && <><StyleTools /><Separator /></>}
+          <WritingBar />
+          <Separator />
           <FormatTool paper={paper} onLayout={edit.onLayout} />
           {/* Where the bar has room: the ⋯ menu has it everywhere. */}
           {edit.onSpellcheck && (
@@ -840,8 +950,8 @@ export function PreviewPanel({
         </>
       )}
       </div>
-      {zoomTool}
-      <div className="flex flex-1 basis-0 items-center justify-end gap-0.5">
+      <div className="mx-auto flex shrink-0">{zoomTool}</div>
+      <div className="flex shrink-0 items-center justify-end gap-0.5">
         {edit?.review && <ReviewChip review={edit.review} paper={paper} checklist />}
         {summaryTool}
         <Separator />
@@ -856,10 +966,7 @@ export function PreviewPanel({
   return (
     <section className="@container flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label={t('examPaper.preview.title')}>
       {toolbar}
-      {edit && <WritingTools />}
-      {edit && <TableTools paper={paper} edit={edit.onPaper} />}
-      {edit && <ImageTools paper={paper} edit={edit.onPaper} />}
-      {edit && <LinesTools paper={paper} edit={edit.onPaper} />}
+      {edit && dock && <WritingTools />}
       {/* With the key shown, the questions it has no answer for: an empty key is not a broken one. */}
       {showKey && keyCount.total > 0 && keyCount.keyed < keyCount.total && (
         <p role="status" className="flex shrink-0 items-center gap-2 border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -918,6 +1025,15 @@ export function PreviewPanel({
               {edit?.tools && (
                 <FloatingTools frame={frame} questionId={activeQuestionId} side={side} place="above" layout={layout}>{edit.tools}</FloatingTools>
               )}
+              {/* A chosen table, picture or answer area: its tools by it. */}
+              {edit && ([
+                [chosenTable && BLOCK.table(chosenTable), <TableTools key="table" paper={paper} edit={edit.onPaper} />],
+                [chosenImage && BLOCK.image(chosenImage), <ImageTools key="image" paper={paper} edit={edit.onPaper} />],
+                [chosenLines && BLOCK.lines(chosenLines), <LinesTools key="lines" paper={paper} edit={edit.onPaper} />],
+              ] as const).map(([anchor, tools], index) => anchor && (
+                // Under it: the instruction above it stays to read.
+                <FloatingTools key={index} frame={frame} questionId={null} anchor={anchor} side={side} place="below" layout={layout}>{tools}</FloatingTools>
+              ))}
               {edit?.insertHere && (
                 <FloatingTools frame={frame} questionId={activeQuestionId} side={side} place="below" layout={layout}>{edit.insertHere}</FloatingTools>
               )}

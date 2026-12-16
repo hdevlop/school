@@ -8962,7 +8962,11 @@
       "limit": "Ce texte dépasse les limites de la copie. Réduisez sa taille puis réessayez.",
       "remove": "Supprimer cette partie et son texte libre ?",
       "replace": "Remplacer le contenu actuel par ce modèle ?",
-      "bank": "Seule cette question sera enregistrée. La banque ne conserve pas le texte libre de la partie."
+      "bank": "Seule cette question sera enregistrée. La banque ne conserve pas le texte libre de la partie.",
+      "align": "Alignement",
+      "direction": "Sens",
+      "move": "Déplacer",
+      "paste": "Coller"
     },
     "column": "Copie",
     "prepare": "Préparer",
@@ -9028,8 +9032,8 @@
       "close": "Fermer",
       "edit": "Modifier",
       "insertHere": "Insérer ici",
-      "typeHint": "Écrivez directement sur la copie : cliquez sur un texte pour le modifier, ou sur une question pour ses outils.",
-      "typeHintTouch": "Écrivez directement sur la copie : touchez un texte pour le modifier, ou une question pour ses outils.",
+      "typeHint": "Écrivez directement sur la copie : cliquez où vous voulez pour écrire, sur un texte pour le modifier, ou sur une question pour ses outils.",
+      "typeHintTouch": "Écrivez directement sur la copie : touchez où vous voulez pour écrire, un texte pour le modifier, ou une question pour ses outils.",
       "gotIt": "Compris"
     },
     "format": {
@@ -9753,7 +9757,7 @@
       "done": "Terminé",
       "thisQuestion": "Question {{number}}",
       "wholePaper": "Toute la copie",
-      "tip": "Astuce : cliquez sur un texte de la copie pour l’écrire directement."
+      "tip": "Astuce : cliquez n’importe où sur la copie pour y écrire, comme dans Word."
     },
     "bank": {
       "save": "Enregistrer dans la banque de questions",

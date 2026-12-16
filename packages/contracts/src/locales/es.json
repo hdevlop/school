@@ -8861,7 +8861,11 @@
       "limit": "El texto supera los límites de la hoja. Redúzcalo y vuelva a intentarlo.",
       "remove": "¿Eliminar esta parte y su texto libre?",
       "replace": "¿Reemplazar el contenido actual con esta plantilla?",
-      "bank": "Solo se guardará esta pregunta. El banco no conserva el texto libre de la parte."
+      "bank": "Solo se guardará esta pregunta. El banco no conserva el texto libre de la parte.",
+      "align": "Alineación",
+      "direction": "Dirección",
+      "move": "Mover",
+      "paste": "Pegar"
     },
     "column": "Examen escrito",
     "prepare": "Preparar",
@@ -8927,8 +8931,8 @@
       "close": "Cerrar",
       "edit": "Editar",
       "insertHere": "Insertar aquí",
-      "typeHint": "Escriba directamente en el examen: haga clic en un texto para cambiarlo, o en una pregunta para ver sus herramientas.",
-      "typeHintTouch": "Escriba directamente en el examen: toque un texto para cambiarlo, o una pregunta para ver sus herramientas.",
+      "typeHint": "Escriba directamente en el examen: haga clic donde quiera para escribir, en un texto para cambiarlo, o en una pregunta para ver sus herramientas.",
+      "typeHintTouch": "Escriba directamente en el examen: toque donde quiera para escribir, un texto para cambiarlo, o una pregunta para ver sus herramientas.",
       "gotIt": "Entendido"
     },
     "format": {
@@ -9652,7 +9656,7 @@
       "done": "Listo",
       "thisQuestion": "Pregunta {{number}}",
       "wholePaper": "Toda la hoja",
-      "tip": "Consejo: haz clic en cualquier texto de la hoja para escribir allí."
+      "tip": "Consejo: haz clic en cualquier lugar de la hoja para escribir allí, como en Word."
     },
     "bank": {
       "save": "Guardar en el banco de preguntas",

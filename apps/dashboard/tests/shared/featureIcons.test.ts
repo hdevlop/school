@@ -80,7 +80,8 @@ test('every page header chooses its icon from the shared feature registry', () =
     }
   }
   expect(headers).toBeGreaterThan(40);
-});
+  // It parses every page of the dashboard: its time grows with the app, past the default 5 s in the full suite.
+}, 20_000);
 
 test('sidebar routes, page headers and all page-level empty states keep the same icon', () => {
   const nav = createNavigationItems(key => key, { role: 'admin', can: () => true }, true);

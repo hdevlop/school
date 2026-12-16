@@ -9568,7 +9568,11 @@
       "limit": "This text exceeds the paper limits. Shorten it and try again.",
       "remove": "Delete this part and its free text?",
       "replace": "Replace the current content with this template?",
-      "bank": "Only this question will be saved. The bank cannot store the free text in this part."
+      "bank": "Only this question will be saved. The bank cannot store the free text in this part.",
+      "align": "Alignment",
+      "direction": "Direction",
+      "move": "Move",
+      "paste": "Paste"
     },
     "column": "Paper",
     "prepare": "Prepare",
@@ -9634,8 +9638,8 @@
       "close": "Close",
       "edit": "Edit",
       "insertHere": "Insert here",
-      "typeHint": "Type straight on the paper: click any text to change it, or a question for its tools.",
-      "typeHintTouch": "Type straight on the paper: tap any text to change it, or a question for its tools.",
+      "typeHint": "Type straight on the paper: click anywhere to write, any text to change it, or a question for its tools.",
+      "typeHintTouch": "Type straight on the paper: tap anywhere to write, any text to change it, or a question for its tools.",
       "gotIt": "Got it"
     },
     "format": {
@@ -10359,7 +10363,7 @@
       "done": "Done",
       "thisQuestion": "Question {{number}}",
       "wholePaper": "Whole paper",
-      "tip": "Tip: click any text on the paper to type there."
+      "tip": "Tip: click anywhere on the paper to write there, as in Word."
     },
     "bank": {
       "save": "Save to the question bank",

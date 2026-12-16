@@ -11,6 +11,7 @@ import { FreeTable } from './FreeTable';
 import { FreeImage } from './FreeImage';
 import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
+import { writeWhereClicked } from './clickToWrite';
 import { listStarts, writingAt } from '../config/paperFreeText';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
@@ -942,14 +943,14 @@ const SHEETS_CSS = `
 .exam-pages .free-lines[data-selected]{outline:2px solid #4675a9}
 .exam-pages .free-pic-handle{position:absolute;bottom:-7px;width:13px;height:13px;box-sizing:border-box;background:#fff;border:2px solid #4675a9;border-radius:2px;cursor:nwse-resize;touch-action:none;z-index:2}
 @media (pointer:coarse){.exam-pages .free-pic-handle{width:24px;height:24px;bottom:-12px}}
+/* Written on like a page in Word: the blinking caret alone shows where, no box around the text. */
+.exam-pages > .exam-paper[data-write]{cursor:text}
 .exam-pages .free-start{position:relative;height:2lh}
 .exam-pages .free-gap{position:relative;height:0;z-index:1}
 .exam-pages [data-writing]{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;outline:0;cursor:text;opacity:0;border-radius:2px}
 .exam-pages .free-start [data-writing],.exam-pages [data-writing]:focus{opacity:1;background:#fff}
-.exam-pages [data-writing]:focus{outline:1px solid #7c99bf;outline-offset:2px}
 .exam-pages [data-placeholder]::before{content:attr(data-placeholder);position:absolute;color:#64748b;pointer-events:none}
 .exam-pages .free-gap [data-writing]{height:10px;top:-6px}
-.exam-pages .free-gap [data-writing]:hover:not(:focus){opacity:1;background:#e9f1fa}
 .exam-pages .free-gap [data-writing]:not(:focus)::before{content:none}
 .exam-pages .free-gap:focus-within{height:1.5lh}
 .exam-pages .free-gap [data-writing]:focus{height:1.5lh;top:0}
@@ -981,7 +982,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
   const writing = measure ? undefined : edit?.writing;
   const isEmpty = !edit?.writing && !paper.freeBlocks?.length && !hasText && !textToType && questionCount(paper) === 0 && !(edit && placeholders && paper.parts.length > 0);
   // Empty gaps live on screen alone and take no room in the measured paper.
-  const free = (partId: string | null, beforeQuestionId: string | null, here: boolean) => {
+  // `here`: this sheet starts what follows the gap; `after`: it ends what comes before it. An empty gap shows on both,
+  // so the space under the last question of a page takes writing too, and what is typed there starts on that page.
+  const free = (partId: string | null, beforeQuestionId: string | null, here: boolean, after = here) => {
     const blocks = writingAt(paper, partId, beforeQuestionId);
     const gap = { partId, beforeQuestionId };
     const initial = !partId && !paper.parts.length && !hasText && !textToType;
@@ -999,7 +1002,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
         if (!writing) return null;
         const next = items[index + 1];
         const prev = items[index - 1];
-        const visible = next ? pick(freeKey(next))?.from === 0 : prev ? pick(freeKey(prev))?.to === null : here;
+        const visible = next ? pick(freeKey(next))?.from === 0 : prev ? pick(freeKey(prev))?.to === null : here || after;
         if (!visible) return null;
         return <FreeWriting key={index} gap={{ ...gap, beforeBlockId: next?.id }} range={ALL_ROWS} edit={writing} initial={initial && !blocks.length} />;
       }
@@ -1012,7 +1015,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
         const placed = (other: FreeBlock | undefined) => other && assigned?.has(freeKey(other)) ? other : undefined;
         const prev = placed(blocks[blocks.indexOf(block) - 1]);
         const next = placed(blocks[blocks.indexOf(block) + 1]);
-        if (!(prev ? pick(freeKey(prev))?.to === null : next ? pick(freeKey(next))?.from === 0 : here)) return null;
+        if (!(prev ? pick(freeKey(prev))?.to === null : next ? pick(freeKey(next))?.from === 0 : after)) return null;
       }
       if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} />;
       if (block.kind === 'image') return <FreeImage key={key} block={block} edit={writing?.image} />;
@@ -1056,9 +1059,10 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
           )}
           {free(null, null, Boolean(pick(hasText || textToType ? BLOCK.text : BLOCK.header)))}
           {paper.parts.map((part, index) => {
-            const shown = part.questions.flatMap((question) => {
+            const shown = part.questions.flatMap((question, at) => {
               const range = pick(BLOCK.question(question.id));
-              const before = free(part.id, question.id, range?.from === 0);
+              const previous = part.questions[at - 1];
+              const before = free(part.id, question.id, range?.from === 0, previous ? pick(BLOCK.question(previous.id))?.to === null : range?.from === 0);
               return range || before.some(Boolean) ? [{ question, range, before }] : [];
             });
             const headed = pick(BLOCK.part(part.id)) !== null;
@@ -1248,7 +1252,9 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
       <style>{PAPER_CSS}{SHEETS_CSS}{props.edit ? EDITABLE_CSS : ''}</style>
       <div ref={ref} className="exam-pages" style={style}>
         {sheets.map((keys, index) => (
-          <div key={index} className={className} dir={dir} lang={language} {...sheetLayout}>
+          // Where the paper takes writing, a click on its empty space writes there (writeWhereClicked).
+          <div key={index} className={className} dir={dir} lang={language} {...sheetLayout}
+            data-write={props.edit?.writing ? '' : undefined} onMouseDown={props.edit?.writing ? writeWhereClicked : undefined}>
             <div className="frame" aria-hidden />
             <PaperEditing value={props.edit ?? null}>
               <PaperBody {...props} assigned={assigned} pick={keys ? (key) => keys.get(key) ?? null : everything} />
