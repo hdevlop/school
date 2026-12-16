@@ -15,6 +15,9 @@ const optionalNumberField = (schema: z.ZodNumber): any =>
   z.preprocess((value) => (value === null ? undefined : value), numberField(schema).optional());
 
 /** The driver form's schema; it takes `t` so a refused field reads in the page's language. */
+/** How many years ahead a licence's expiry date may be picked: a Moroccan permit is renewed every ten years at most. */
+export const LICENSE_YEARS_AHEAD = 20;
+
 export const createDriverSchema = (t: T) => {
   const optionalId = z.preprocess(
     (value) => (value === '' ? undefined : value),

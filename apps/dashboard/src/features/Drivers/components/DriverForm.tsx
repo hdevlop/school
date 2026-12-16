@@ -7,7 +7,8 @@ import React, { useMemo } from 'react'
 import { Briefcase, IdCard, User, UserRound, Mail, Activity, UserPlus, CreditCard, Car, Calendar, CalendarCheck, Award, DollarSign, Phone, MapPin, FileText } from 'lucide-react'
 import { useDialog } from '@/shared/useDialog'
 import { useTranslation } from 'najm-i18n/react'
-import { createDriverSchema } from '../config/driverSchemas'
+import { createDriverSchema, LICENSE_YEARS_AHEAD } from '../config/driverSchemas'
+import { yearsAheadISODate } from '@/lib/utils'
 import {
    DRIVER_LICENSE_TYPE_OPTIONS,
    buildDriverStatusOptions,
@@ -191,6 +192,8 @@ const DriverFormContent = () => {
                formLabel={t('drivers.form.licenseExpiry')}
                icon={Calendar}
                required={true}
+               // A licence's expiry lies ahead: its picker offers the coming years too.
+               max={yearsAheadISODate(LICENSE_YEARS_AHEAD)}
             />
 
             <FormInput

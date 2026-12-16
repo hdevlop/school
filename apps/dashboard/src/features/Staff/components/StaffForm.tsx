@@ -8,6 +8,8 @@ import { Activity, Award, Briefcase, Calendar, Car, CreditCard, FileText, Hash, 
 import { AvatarFormInput, FormInput as KitFormInput, NButton, NEmptyState, NErrorState, NFormSectionHeader as FormSectionHeader, WizardForm } from 'najm-kit';
 import { useFormContext } from 'react-hook-form';
 import { useDialog } from '@/shared/useDialog';
+import { LICENSE_YEARS_AHEAD } from '@/features/Drivers/config/driverSchemas';
+import { yearsAheadISODate } from '@/lib/utils';
 import type { StepConfig } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { COMPENSATION_MODE_VALUES, EMPLOYMENT_TYPE_VALUES, SHIFT_VALUES, STAFF_STATUS_VALUES, getStaffAvatar, isDefaultStaffAvatar } from '@sms/contracts';
@@ -416,7 +418,8 @@ const DetailsStep = ({ form }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-2 gap-y-4">
             <FormInput name="licenseNumber" type="text" formLabel={t('drivers.form.licenseNumber')} placeholder={t('drivers.form.licenseNumberPlaceholder')} icon={CreditCard} required />
             <FormInput name="licenseType" type="select" formLabel={t('drivers.form.licenseType')} placeholder={t('drivers.form.licenseTypePlaceholder')} items={licenseTypeOptions} icon={Car} required />
-            <FormInput name="licenseExpiry" type="date" formLabel={t('drivers.form.licenseExpiry')} icon={Calendar} required />
+            {/* A licence's expiry lies ahead: its picker offers the coming years too. */}
+            <FormInput name="licenseExpiry" type="date" formLabel={t('drivers.form.licenseExpiry')} icon={Calendar} required max={yearsAheadISODate(LICENSE_YEARS_AHEAD)} />
             <FormInput name="yearsOfExperience" type="number" formLabel={t('drivers.form.yearsOfExperience')} placeholder={t('drivers.form.yearsOfExperiencePlaceholder')} icon={Award} />
             <div className="md:col-span-2">
               <FormInput name="notes" type="textarea" formLabel={t('drivers.form.notes')} placeholder={t('drivers.form.notesPlaceholder')} icon={FileText} />
