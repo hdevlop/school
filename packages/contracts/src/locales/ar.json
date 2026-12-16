@@ -9284,7 +9284,14 @@
       "problemAddBox": "إطار",
       "problemKeyHint": "تُكتب الأجوبة والحل على الورقة عند عرض عناصر الإجابة.",
       "showKey": "عرض عناصر الإجابة",
-      "boxLinesShort": "أسطر"
+      "boxLinesShort": "أسطر",
+      "figureOnPaperHint": "ارسم مباشرة على الورقة: تظهر أدوات الرسم فوق الشكل عند اختيار هذا السؤال.",
+      "figureCloseShape": "إغلاق الشكل",
+      "figureOpenShape": "فتح الشكل",
+      "figureAutoNames": "تسمية النقط الجديدة A، B، C…",
+      "figureNoName": "بدون اسم",
+      "figureToolSelect": "تحديد",
+      "figureToolSelectHint": "أخذ نقطة في موضعها بالضبط وتحريكها، أو اختيار خط أو شكل، دون رسم"
     },
     "shape": {
       "add": "إضافة شكل (ترسمه الورقة)",

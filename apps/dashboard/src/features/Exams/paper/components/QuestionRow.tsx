@@ -13,7 +13,6 @@ import { isBoldAt, toggleBold } from '../config/paperBold';
 import { correctedKey, keyStatus, operationChecks, promptCalculations, readCalculation, resultText } from '../config/paperCalc';
 import { PAPER_LABELS } from '../config/paperLabels';
 import { axisRange, figureAxis, figureSizeLimits, figureSquare, middleAxis } from '../config/paperMath';
-import { FigureCanvas, type FigureLayer } from './FigureCanvas';
 import { MathKeys, type TextInput } from './MathKeys';
 import { PerLineChoice } from './PaperFormat';
 import { ItemPicture } from './ItemPicture';
@@ -132,12 +131,16 @@ const AXIS_PLACE: Record<ExamPaperFigureAxis, string> = {
  * drawn on the grid; and on the key's layer, what only the answer key draws.
  * With an axis, the key can draw the shapes' mirror image.
  */
-function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
+/**
+ * A figure's settings: its squares and their size, its frame's columns and
+ * rows, its axis and mirror. In its form, and behind the ⚙ of its tools on
+ * the paper, where it is drawn.
+ */
+export function FigureSettings({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
   const { t } = usePartTranslation();
   const { figure } = question;
   const set = (change: Partial<ExamPaperQuestion['figure']>, options?: QuestionChangeOptions) =>
     onChange((current) => ({ ...current, figure: { ...current.figure, ...change } }), options);
-  const [layer, setLayer] = useState<FigureLayer>('paper');
   const square = figureSquare(figure);
   const most = figureSizeLimits(square, EXAM_PAPER_LIMITS);
   const axis = figureAxis(figure);
@@ -202,9 +205,19 @@ function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange
       )}
     </div>
   );
+  return settings;
+}
+
+/**
+ * A figure's form: it is drawn on the paper itself, its tools above it once
+ * chosen; here its settings and the answer key's correction criteria.
+ */
+function FigureEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
+  const { t } = usePartTranslation();
   return (
     <div className="grid gap-3">
-      <FigureCanvas figure={figure} onShapes={(change, options) => set(change, options)} layer={layer} onLayer={setLayer} settings={settings} />
+      <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">{t('examPaper.question.figureOnPaperHint')}</p>
+      <FigureSettings question={question} onChange={onChange} />
       <Field label={t('examPaper.question.criteria')}>
         {(id) => <AreaField id={id} value={question.expected} rows={2} onChange={(event) => onChange({ expected: event.target.value })} />}
       </Field>
@@ -447,7 +460,7 @@ const SIZE_GRID = { columns: 8, rows: 10 } as const;
  * The table's size picked on a grid, as in a word processor: the squares under
  * the pointer show it, a click sets it. What is typed stays where it still fits.
  */
-function TableSizePicker({ columns, rows, onSize }: { columns: number; rows: number; onSize: (columns: number, rows: number) => void }) {
+export function TableSizePicker({ columns, rows, onSize }: { columns: number; rows: number; onSize: (columns: number, rows: number) => void }) {
   const { t, words } = usePartTranslation();
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState<{ columns: number; rows: number } | null>(null);

@@ -9270,7 +9270,14 @@
       "problemAddBox": "Recuadro",
       "problemKeyHint": "Las respuestas y la solución se escriben en el examen, con la corrección visible.",
       "showKey": "Mostrar la corrección",
-      "boxLinesShort": "líneas"
+      "boxLinesShort": "líneas",
+      "figureOnPaperHint": "Dibuja directamente en el examen: las herramientas del dibujo aparecen sobre la figura cuando esta pregunta está elegida.",
+      "figureCloseShape": "Cerrar la forma",
+      "figureOpenShape": "Abrir la forma",
+      "figureAutoNames": "Nombrar los puntos nuevos A, B, C…",
+      "figureNoName": "Sin nombre",
+      "figureToolSelect": "Selección",
+      "figureToolSelectHint": "Tomar un punto justo donde está y moverlo, o elegir una línea o una forma, sin dibujar"
     },
     "shape": {
       "add": "Añadir una figura (dibujada por el examen)",

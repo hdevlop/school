@@ -9977,7 +9977,14 @@
       "problemAddBox": "Box",
       "problemKeyHint": "The answers and the solution are typed on the paper, with the answer key shown.",
       "showKey": "Show the answer key",
-      "boxLinesShort": "lines"
+      "boxLinesShort": "lines",
+      "figureOnPaperHint": "Draw straight on the paper: the drawing’s tools show above the figure while this question is chosen.",
+      "figureCloseShape": "Close the shape",
+      "figureOpenShape": "Open the shape",
+      "figureAutoNames": "Name new points A, B, C…",
+      "figureNoName": "No name",
+      "figureToolSelect": "Select",
+      "figureToolSelectHint": "Take a point exactly where it is and move it, or pick a line or a shape, without drawing"
     },
     "shape": {
       "add": "Add a shape (drawn by the paper)",

@@ -9371,7 +9371,14 @@
       "problemAddBox": "Cadre",
       "problemKeyHint": "Les réponses et la solution s’écrivent sur la copie, corrigé affiché.",
       "showKey": "Afficher le corrigé",
-      "boxLinesShort": "lignes"
+      "boxLinesShort": "lignes",
+      "figureOnPaperHint": "Dessinez directement sur la copie : les outils du dessin s’affichent au-dessus de la figure quand cette question est choisie.",
+      "figureCloseShape": "Fermer la forme",
+      "figureOpenShape": "Ouvrir la forme",
+      "figureAutoNames": "Nommer les nouveaux points A, B, C…",
+      "figureNoName": "Sans nom",
+      "figureToolSelect": "Sélection",
+      "figureToolSelectHint": "Prendre un point exactement où il est et le déplacer, ou choisir un trait ou une forme, sans dessiner"
     },
     "shape": {
       "add": "Ajouter une forme (dessinée par la copie)",

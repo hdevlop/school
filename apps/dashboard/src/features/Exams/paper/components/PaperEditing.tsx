@@ -1,19 +1,22 @@
 'use client';
 
 import {
-  createContext, useContext, useEffect, useLayoutEffect, useRef, useState,
+  createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
-import { ArrowDown, ArrowUp, BookmarkPlus, Copy, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenVerticalEnd, BookmarkPlus, CircleCheck, Columns2, Copy, Eraser, PenLine, Plus, Rows2, Trash2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { cn, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import {
   EXAM_PAPER_TEXT_STYLES, hasStyles, styledPiecesAt,
   type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle,
 } from '@sms/contracts';
-import { blankRoom, isBoxAnswer } from '../config/examPaperModel';
+import { blankRoom, cellAnswer, isBoxAnswer, toAnswerCell, toTextCell } from '../config/examPaperModel';
 import { typedText, type QuestionEdit } from '../config/paperEdits';
-import { PointsBadge } from './QuestionRow';
+import { FigureSettings, PointsBadge, TableSizePicker } from './QuestionRow';
+import { FigureCanvas, FloatingBar, type FigureLayer } from './FigureCanvas';
+import { figureSquare } from '../config/paperMath';
 import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
 import { useFieldStyleTarget, useStyleTarget } from './styleTarget';
 
@@ -33,6 +36,8 @@ export type PaperEdit = {
   focus?: string | null;
   /** The text `focus` names is open to type in. */
   onFocused?: () => void;
+  /** The open question let go, from those tools. */
+  letGo?: () => void;
 };
 
 /**
@@ -432,6 +437,10 @@ export const EDITABLE_CSS = `
 .exam-pages .q:has(.q-head .ed:hover){box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
 .exam-pages .q:has(.q-head .ed.is-editing){box-shadow:0 0 0 1.5px var(--primary)}
 .exam-pages .q-head .ed.is-editing{background:none}
+/* An open table's cell clicked: its tools act on it. */
+.exam-pages .fill-table .is-picked{outline:2px solid var(--primary);outline-offset:-2px}
+/* The printed figure kept beside one drawn on the paper: for the print, not the screen. */
+.exam-pages [data-print-only]{display:none}
 /* What is not there yet, where it is typed: a reading text added, a new part's title. Never printed. */
 .exam-pages .ph{color:#9ca3af;font-style:italic}
 /* A question left to check, marked in its margin: amber to correct, blue for its answer key. */
@@ -535,6 +544,156 @@ export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoin
 }
 
 /** Under the open question: a new question goes right after it. */
+/**
+ * The open figure question drawn on the paper itself, where it prints and at
+ * its size, rather than in the narrow side panel: its tools float just above
+ * it in place of the question's dark bar, with its settings behind ⚙, a shape
+ * picked with « Déplacer » its own actions, and its points and its letting
+ * go at their end. Each change is a step Undo takes back.
+ */
+export function FigureOnPaper({ question, showKey }: { question: ExamPaperQuestion; showKey: boolean }) {
+  const edit = useContext(PaperEditContext);
+  const { t } = usePartTranslation();
+  // What is drawn goes where it is seen: on the pupils' paper, or, with the answer key shown, on the key alone.
+  const layer: FigureLayer = showKey ? 'key' : 'paper';
+  if (!edit) return null;
+  const onChange = (update: Partial<ExamPaperQuestion> | ((current: ExamPaperQuestion) => ExamPaperQuestion)) =>
+    edit.question(question.id, typeof update === 'function' ? update : (current) => ({ ...current, ...update }));
+  // Its points, set here as on a question's dark bar: the figure is set on the paper, with no form to open.
+  const extra = (
+    <>
+      <span className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />
+      <PointsBadge points={question.points} compact onPoints={(points) => onChange({ points })}
+        className="h-7 px-1.5 text-xs" />
+      {edit.letGo && (
+        <SimpleTooltip content={t('examPaper.onPaper.close')}>
+          <button type="button" aria-label={t('examPaper.onPaper.close')} onClick={edit.letGo}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+            <X className="size-4" aria-hidden />
+          </button>
+        </SimpleTooltip>
+      )}
+    </>
+  );
+  return (
+    // Started afresh on the other layer: a shape left open on one is not continued on the other.
+    <FigureCanvas key={layer} figure={question.figure} layer={layer} onLayer={() => undefined}
+      onShapes={(change) => onChange((current) => ({ ...current, figure: { ...current.figure, ...change } }))}
+      settings={<FigureSettings question={question} onChange={onChange} />}
+      paper={{ square: figureSquare(question.figure), extra }} />
+  );
+}
+
+/** The cell last clicked in each open table on the paper (row -1: its header), shared by the pieces of a table split across pages. */
+const tableCells = new Map<string, TableCellPlace>();
+const tableCellListeners = new Set<() => void>();
+export type TableCellPlace = { row: number; cell: number };
+const subscribeTableCells = (listener: () => void) => { tableCellListeners.add(listener); return () => { tableCellListeners.delete(listener); }; };
+function pickTableCell(questionId: string, place: TableCellPlace | null) {
+  if (place) tableCells.set(questionId, place); else tableCells.delete(questionId);
+  tableCellListeners.forEach((listener) => listener());
+}
+/** The cell clicked in a table on the paper, for its tools and its highlight. */
+export function useTableCell(questionId: string) {
+  return useSyncExternalStore(subscribeTableCells, () => tableCells.get(questionId) ?? null, () => null);
+}
+
+/**
+ * The open table question's tools on the paper, floating above it in place of
+ * the question's dark bar, as a figure's: its size, a row or a column more,
+ * the clicked cell's row or column taken off, the table emptied, and the
+ * clicked cell (or, from its header, its whole column) made the pupil's to
+ * fill, its words kept as the key's answer. Its cells are typed in where they
+ * stand; no « Modifier »: the table is set here, on the paper. `bar`: the piece of the table that carries the tools (its first page).
+ */
+export function TableOnPaper({ question, bar, sorting = false, children }: {
+  question: ExamPaperQuestion; bar: boolean;
+  /** A table to sort words into: its every word an answer, no cell to make one. */
+  sorting?: boolean;
+  children: ReactNode;
+}) {
+  const edit = useContext(PaperEditContext);
+  const { t } = usePartTranslation();
+  const frame = useRef<HTMLDivElement>(null);
+  const picked = useTableCell(question.id);
+  if (!edit) return <>{children}</>;
+  const { columns, rows } = question.table;
+  const at = picked && picked.cell < columns.length && picked.row < rows.length ? picked : null;
+  const inHeader = at?.row === -1;
+  const setTable = (change: (table: ExamPaperQuestion['table']) => ExamPaperQuestion['table']) =>
+    edit.question(question.id, (current) => ({ ...current, table: change(current.table) }));
+  const columnAnswers = (cell: number) => rows.length > 0 && rows.every((row) => cellAnswer(row[cell] ?? '') !== null);
+  const value = at && !inHeader ? rows[at.row]?.[at.cell] ?? '' : '';
+  const answerOn = at ? (inHeader ? columnAnswers(at.cell) : cellAnswer(value) !== null) : false;
+  const toggleAnswer = () => {
+    if (!at) return;
+    setTable((table) => ({
+      ...table,
+      rows: table.rows.map((row, r) => table.columns.map((_, c) => {
+        const cell = row[c] ?? '';
+        if (c !== at.cell || (!inHeader && r !== at.row)) return cell;
+        return answerOn ? toTextCell(cell) : toAnswerCell(cell);
+      })),
+    }));
+  };
+  const button = (label: string, onClick: () => void, icon: ReactNode, options: { disabled?: boolean; pressed?: boolean; words?: string } = {}) => (
+    <SimpleTooltip content={label}>
+      <button type="button" aria-label={label} aria-pressed={options.pressed} disabled={options.disabled} onClick={onClick}
+        className={cn('flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
+          options.pressed && 'bg-muted text-foreground')}>
+        {icon}{options.words}
+      </button>
+    </SimpleTooltip>
+  );
+  const divider = <span className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />;
+  const tools = (
+    <div className="flex flex-wrap items-center gap-0.5">
+      {/* Its points, as on a question's dark bar: the table is set on the paper, with no form to open. */}
+      <PointsBadge points={question.points} compact onPoints={(points) => edit.question(question.id, (current) => ({ ...current, points }))}
+        className="h-7 px-1.5 text-xs" />
+      {divider}
+      <TableSizePicker columns={columns.length} rows={rows.length} onSize={(width, height) => setTable((table) => ({
+        columns: Array.from({ length: width }, (_, c) => table.columns[c] ?? ''),
+        rows: Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => table.rows[r]?.[c] ?? '')),
+      }))} />
+      {button(t('examPaper.question.addRow'), () => setTable((table) => ({ ...table, rows: [...table.rows, table.columns.map(() => '')] })),
+        <BetweenHorizontalEnd className="size-4" aria-hidden />, { disabled: rows.length >= 20 })}
+      {button(t('examPaper.question.addColumn'), () => setTable((table) => ({ columns: [...table.columns, ''], rows: table.rows.map((row) => [...row, '']) })),
+        <BetweenVerticalEnd className="size-4" aria-hidden />, { disabled: columns.length >= 8 })}
+      {button(t('examPaper.question.removeRow'), () => { if (at && !inHeader) { setTable((table) => ({ ...table, rows: table.rows.filter((_, r) => r !== at.row) })); pickTableCell(question.id, null); } },
+        <Rows2 className="size-4 text-destructive" aria-hidden />, { disabled: !at || inHeader || rows.length <= 1 })}
+      {button(t('examPaper.question.removeColumn'), () => {
+        if (!at) return;
+        setTable((table) => ({ columns: table.columns.filter((_, c) => c !== at.cell), rows: table.rows.map((row) => row.filter((_, c) => c !== at.cell)) }));
+        pickTableCell(question.id, null);
+      }, <Columns2 className="size-4 text-destructive" aria-hidden />, { disabled: !at || columns.length <= 1 })}
+      {button(t('examPaper.question.clearTable'), () => setTable((table) => ({
+        columns: table.columns.map(() => ''),
+        rows: table.rows.map((row) => row.map((cell) => (cellAnswer(cell) !== null ? '{}' : ''))),
+      })), <Eraser className="size-4" aria-hidden />, { disabled: ![...columns, ...rows.flat()].some((cell) => (cellAnswer(cell) ?? cell).trim()) })}
+      {!sorting && divider}
+      {!sorting && button(
+        !at ? t('examPaper.question.answerPick') : inHeader ? t(answerOn ? 'examPaper.question.answerColumnOff' : 'examPaper.question.answerColumn') : t(answerOn ? 'examPaper.question.answerCellOff' : 'examPaper.question.answerCell'),
+        toggleAnswer, <CircleCheck className="size-4" aria-hidden />,
+        { disabled: !at || (inHeader && rows.length === 0), pressed: answerOn, words: t('examPaper.question.answerPlaceholder') },
+      )}
+      {divider}
+      {edit.letGo && button(t('examPaper.onPaper.close'), () => edit.letGo?.(), <X className="size-4" aria-hidden />)}
+    </div>
+  );
+  return (
+    <div ref={frame} onPointerDownCapture={(event) => {
+      const cell = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-cell]') : null;
+      if (!cell?.dataset.cell) return;
+      const [row, column] = cell.dataset.cell.split(':').map(Number);
+      pickTableCell(question.id, { row, cell: column });
+    }}>
+      {children}
+      {bar && typeof document !== 'undefined' && createPortal(<FloatingBar frame={frame}>{tools}</FloatingBar>, document.body)}
+    </div>
+  );
+}
+
 export function InsertHere({ onInsert }: { onInsert: () => void }) {
   const { t, words } = usePartTranslation();
   return (

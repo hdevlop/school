@@ -148,3 +148,19 @@ describe('moving a whole shape', () => {
     expect(keptOnFrame(shapes[2], 10, -3, frame)).toEqual({ x: 6, y: -1 });
   });
 });
+
+describe('points drawn without names', () => {
+  it('keeps a shape of unnamed points closed, written by its first place again', () => {
+    const triangle = { points: [{ label: '', x: 1, y: 1 }, { label: '', x: 5, y: 1 }, { label: '', x: 3, y: 4 }], closed: true };
+    const text = writeShapes([triangle]);
+    expect(text).toBe('1,1 5,1 3,4 1,1');
+    const { shapes, errors } = parseShapes(text);
+    expect(errors).toEqual([]);
+    expect(shapes).toEqual([triangle]);
+    // An open line of unnamed points stays open, and a named shape closes as before.
+    expect(parseShapes('1,1 5,1').shapes[0].closed).toBe(false);
+    expect(parseShapes('A 2,1 B 5,1 C 5,3 A').shapes[0]).toMatchObject({ closed: true });
+    // Two unnamed points on the same place are not a closed shape of one side.
+    expect(parseShapes('1,1 5,1 1,1').shapes[0].closed).toBe(false);
+  });
+});

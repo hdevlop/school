@@ -60,6 +60,9 @@ import { useBankMutations } from '../hooks/useQuestionBank';
 const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperLanguage => subjectPaperLanguage(subject?.name);
 
 /** The paper a first opening starts from; the exam's own facts (subject, level, session, duration, total) are laid over it. */
+/** The types set on the paper itself, with tools of their own over them in place of the question's dark bar and form. */
+const ON_PAPER_TOOLS: readonly ExamQuestionType[] = ['figure', 'table', 'classify'];
+
 /** What the exam's creation chose for its first paper: whether it prints points. */
 export type PaperStart = { showPoints: boolean | null };
 
@@ -646,6 +649,13 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   // on a phone the paper stays, to type on, and the tools' Edit opens the form.
   const selectFromPaper = (questionId: string) => {
     if (!canEdit) return;
+    // A figure or a table is set on the paper, its tools (and its points) over it: chosen, it opens no panel.
+    const type = findQuestion(editor.latest(), questionId)?.question.type;
+    if (type && ON_PAPER_TOOLS.includes(type)) {
+      openQuestion(questionId, { panel: false });
+      setPanel((current) => (current === 'question' ? null : current));
+      return;
+    }
     openQuestion(questionId, { panel: docked });
   };
 
@@ -670,6 +680,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     },
     focus: paperFocus,
     onFocused: () => setPaperFocus(null),
+    letGo: () => openQuestion(null),
     question: (questionId, update) => { change((current) => updateQuestion(current, questionId, update), { undoable: true }); },
     part: (partId, patch) => { change((current) => updatePart(current, partId, patch), { undoable: true }); },
     text: (body) => { change((current) => ({ ...current, text: patchText(current.text, { body }) }), { undoable: true }); },
@@ -685,7 +696,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const open = openQuestionId ? findQuestion(paper, openQuestionId) : null;
   // In the open question's part's language, as its form: a French part's « Tableau », « 10 p ».
   const openLanguage = open ? partCode(open.part) : null;
-  const questionTools = open && (
+  // A figure or a table has its own tools on the paper, the form and letting go among them: no dark bar over it.
+  const questionTools = open && !ON_PAPER_TOOLS.includes(open.question.type) && (
     <PartLanguage language={openLanguage}>
       <QuestionTools
         question={open.question}

@@ -17,7 +17,7 @@ import {
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
-import { EDITABLE_CSS, EditableText, PaperEditing, type FieldStyling, type PaperEdit } from './PaperEditing';
+import { EDITABLE_CSS, EditableText, FigureOnPaper, PaperEditing, TableOnPaper, useTableCell, type FieldStyling, type PaperEdit } from './PaperEditing';
 
 /** A piece in its styles: a plain `<b>`, `<i>` or `<u>` sets no direction of its own, so a run beside a comma or a year reads in the text's order. */
 function inStyles(piece: StyledPiece, shown: ReactNode, key: number) {
@@ -108,7 +108,13 @@ type Props = {
 };
 
 /** `editing`: the screen of the one who writes, where what the key lacks shows a line to type it on (never printed). */
-type Context = { labels: PaperLabels; showKey: boolean; language: ExamPaper['language']; classTest: boolean; editing?: boolean };
+type Context = {
+  labels: PaperLabels; showKey: boolean; language: ExamPaper['language']; classTest: boolean; editing?: boolean;
+  /** The question is open on the writer's screen: a figure is drawn on the paper there (FigureOnPaper). */
+  open?: boolean;
+  /** The question is open, in the measured flow as on the sheets: what it shows to type in takes its room in both. */
+  chosen?: boolean;
+};
 
 const DOTS = '……';
 const LONG_DOTS = '……………………';
@@ -261,26 +267,54 @@ function MarkedLine({ line, from, styles, mark = 'underline', showKey }: {
  * names, with a row to write in for each word the longest column takes. The
  * answer key writes each word in its column.
  */
-function Classify({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQuestion; showKey: boolean; range?: RowRange }) {
+function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = false }: {
+  question: ExamPaperQuestion; showKey: boolean; range?: RowRange;
+  /** Open on the writer's screen: its titles and words typed where they stand, its tools over it (TableOnPaper). */
+  open?: boolean;
+  /** Open, in the flow measured for the pages as on the sheets: a word line added shows, empty, to type in. */
+  chosen?: boolean;
+}) {
   const columns = classifyColumns(question.table);
+  const picked = useTableCell(question.id);
   if (!columns.length) return null;
   const bank = classifyBank(question);
-  const height = Math.max(1, ...columns.map((column) => column.words.length));
+  const { table } = question;
+  const height = Math.max(1, ...columns.map((column) => column.words.length), chosen ? table.rows.length : 0);
+  // Open, each cell tells its tools where it is (a column's title is its row -1), the one clicked outlined.
+  const cellProps = (row: number, cell: number) => (open
+    ? { 'data-cell': `${row}:${cell}`, className: picked?.row === row && picked.cell === cell ? 'is-picked' : undefined }
+    : {});
+  const grid = (
+    <table className="fill-table classify">
+      <thead><tr>{columns.map((column, index) => (
+        <th key={index} dir="auto" {...cellProps(-1, index)}>
+          {open
+            ? <EditableText value={table.columns[index] ?? ''} fill onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}>{column.title || DOTS}</EditableText>
+            : column.title}
+        </th>
+      ))}</tr></thead>
+      <tbody>
+        {Array.from({ length: height }, (_, row) => row).filter((row) => inRange(row, range)).map((row) => (
+          <tr key={row} data-row>
+            {columns.map((column, index) => (
+              <td key={index} dir="auto" {...cellProps(row, index)}>
+                {/* Open, the words to sort are typed where the key writes them, in its green. */}
+                {open ? (
+                  <EditableText value={table.rows[row]?.[index] ?? ''} fill onCommit={(edit, text) => edit.question(question.id, withCell(row, index, text))}>
+                    {table.rows[row]?.[index]?.trim() ? <span className="key-cell">{table.rows[row][index]}</span> : null}
+                  </EditableText>
+                ) : showKey && column.words[row] ? <span className="key-cell">{column.words[row]}</span> : null}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
   return (
     <>
       {range.from === 0 && bank.length > 0 && <div className="bank">{bank.map((word, index) => <span key={index} dir="auto">{word}</span>)}</div>}
-      <table className="fill-table classify">
-        <thead><tr>{columns.map((column, index) => <th key={index} dir="auto">{column.title}</th>)}</tr></thead>
-        <tbody>
-          {Array.from({ length: height }, (_, row) => row).filter((row) => inRange(row, range)).map((row) => (
-            <tr key={row} data-row>
-              {columns.map((column, index) => (
-                <td key={index} dir="auto">{showKey && column.words[row] ? <span className="key-cell">{column.words[row]}</span> : null}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {open ? <TableOnPaper question={question} bar={range.from === 0} sorting>{grid}</TableOnPaper> : grid}
     </>
   );
 }
@@ -373,15 +407,20 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
  * pupil; a blank inside a word, « ال{مدير} », is a short line. The answer key
  * writes each answer in its place.
  */
-function Table({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQuestion; showKey: boolean; range?: RowRange }) {
+function Table({ question, showKey, range = ALL_ROWS, open = false }: { question: ExamPaperQuestion; showKey: boolean; range?: RowRange; open?: boolean }) {
   const { columns, rows } = question.table;
+  const picked = useTableCell(question.id);
   if (!columns.length) return null;
+  // Open on the writer's screen: each cell tells its tools where it is, the one clicked outlined.
+  const cellProps = (row: number, cell: number) => (open
+    ? { 'data-cell': `${row}:${cell}`, className: picked?.row === row && picked.cell === cell ? 'is-picked' : undefined }
+    : {});
   // A table continued on the next page repeats its header row there.
-  return (
+  const table = (
     <table className="fill-table">
       {columns.some((column) => column.trim()) && (
         <thead><tr>{columns.map((column, index) => (
-          <th key={index} dir="auto">
+          <th key={index} dir="auto" {...cellProps(-1, index)}>
             <EditableText value={column} fill onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}><MathText text={column} /></EditableText>
           </th>
         ))}</tr></thead>
@@ -389,7 +428,7 @@ function Table({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQue
       <tbody>
         {rows.map((row, index) => inRange(index, range) && (
           <tr key={index} data-row>{columns.map((_, cell) => (
-            <td key={cell} dir="auto">
+            <td key={cell} dir="auto" {...cellProps(index, cell)}>
               <EditableText value={row[cell] ?? ''} pieces="blanks" fill onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
                 <TableCell text={row[cell] ?? ''} showKey={showKey} />
               </EditableText>
@@ -399,6 +438,7 @@ function Table({ question, showKey, range = ALL_ROWS }: { question: ExamPaperQue
       </tbody>
     </table>
   );
+  return open ? <TableOnPaper question={question} bar={range.from === 0}>{table}</TableOnPaper> : table;
 }
 
 function TableCell({ text, showKey }: { text: string; showKey: boolean }) {
@@ -676,13 +716,13 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       // The answers are written in their blanks, or marked on their words (Prompt).
       return null;
     case 'classify':
-      return <Classify question={question} showKey={showKey} range={range} />;
+      return <Classify question={question} showKey={showKey} range={range} open={context.open} chosen={context.chosen} />;
     case 'matching':
       return <Matching question={question} context={context} />;
     case 'table':
       return (
         <>
-          <Table question={question} showKey={showKey} range={range} />
+          <Table question={question} showKey={showKey} range={range} open={context.open} />
           {end && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
       );
@@ -697,7 +737,13 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
     case 'figure':
       return (
         <>
-          <Figure question={question} showKey={showKey} />
+          {/* Open, it is drawn where it prints; the printed figure stays beside it, hidden, for the print to keep. */}
+          {context.open ? (
+            <>
+              <div data-screen-only=""><FigureOnPaper question={question} showKey={showKey} /></div>
+              <div data-print-only=""><Figure question={question} showKey={showKey} /></div>
+            </>
+          ) : <Figure question={question} showKey={showKey} />}
           {showKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
         </>
       );
@@ -985,7 +1031,8 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                             </span>
                           </div>
                         )}
-                        <Answer question={question} range={range} context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang] }} />
+                        <Answer question={question} range={range}
+                        context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang], open: Boolean(edit) && !measure && question.id === activeQuestionId, chosen: Boolean(edit) && question.id === activeQuestionId }} />
                         {/* Placed after the answer: under its last rows, on the page that ends the question. */}
                         {question.mediaPlace === 'after' && range.to === null && <div className="q-media-after"><QuestionMedia question={question} onSelect={measure ? undefined : onSelectMedia} /></div>}
                       </div>

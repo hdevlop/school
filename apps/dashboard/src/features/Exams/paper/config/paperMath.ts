@@ -135,7 +135,9 @@ export function parseShapes(text: string, given: readonly FigureShape[] = []): {
     settle();
     if (broken || !points.length) { errors.push(index + 1); return; }
     const first = points[0], end = points[points.length - 1];
-    const closed = points.length > 2 && first === end;
+    // Ending on its first point closes it: by its name, or an unnamed one by its place again.
+    const closed = points.length > 3 && (first === end || (!first.label && !end.label && first.x === end.x && first.y === end.y))
+      || (points.length > 2 && first === end);
     const shape: FigureShape = { points: closed ? points.slice(0, -1) : points, closed };
     if (named) shape.name = named[1];
     shapes.push(shape);
@@ -167,7 +169,8 @@ export function writeShapes(shapes: readonly FigureShape[]): string {
       if (isNote(shape)) return `"${(shape.text ?? '').trim().replace(/"/gu, '”')}" ${coordinate(shape.points[0].x)},${coordinate(shape.points[0].y)}`;
       if (shape.free) return `~ ${shape.points.map((item) => `${coordinate(item.x)},${coordinate(item.y)}`).join(' ')}`;
       const line = shape.points.map(point);
-      if (shape.closed && shape.points[0].label) line.push(shape.points[0].label);
+      // Closed on its first point: by its name, or, unnamed, by its place again.
+      if (shape.closed) line.push(shape.points[0].label || `${coordinate(shape.points[0].x)},${coordinate(shape.points[0].y)}`);
       if (shape.name) line.push(`(${shape.name})`);
       return line.join(' ');
     })
