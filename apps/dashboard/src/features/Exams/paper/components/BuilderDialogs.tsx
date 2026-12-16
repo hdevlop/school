@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import { AlertTriangle, CheckCircle2, FileCheck2, Files, Keyboard, ListOrdered, Printer, Scale, Send, Users } from 'lucide-react';
 import { cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
+import { EXAM_PAPER_LIMITS } from '@sms/contracts';
 import type { PaperIssue, QuestionIssue } from '../config/examPaperModel';
 
 function DialogIcon({ tone, children }: { tone: 'primary' | 'warning' | 'success'; children: React.ReactNode }) {
@@ -173,6 +174,7 @@ const SHORTCUTS = [
   ['Ctrl S', 'save'],
   ['Ctrl Enter', 'newQuestion'],
   ['Shift Enter', 'softBreak'],
+  ['Ctrl Shift V', 'pastePlain'],
   ['Alt ↑ / Alt ↓', 'move'],
   ['Ctrl Z', 'undo'],
   ['Ctrl Y', 'redo'],
@@ -183,6 +185,46 @@ const SHORTCUTS = [
   ['Esc', 'close'],
   ['?', 'help'],
 ] as const;
+
+export function TableDialog({ onInsert, onClose }: {
+  onInsert: (rows: number, columns: number, header: boolean) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-sm" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>{t('examPaper.grid.insert')}</DialogTitle>
+          <DialogDescription>{t('examPaper.grid.hint')}</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-4" onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          onInsert(Number(data.get('rows')), Number(data.get('columns')), data.has('header'));
+        }}>
+          <div className="grid grid-cols-2 gap-3">
+            {([['rows', EXAM_PAPER_LIMITS.freeTableRows], ['columns', EXAM_PAPER_LIMITS.freeTableColumns]] as const).map(([key, max]) => (
+              <label key={key} className="grid gap-1.5 text-sm">
+                {t(`examPaper.grid.${key}`)}
+                <input name={key} type="number" required min={1} max={max} defaultValue={3}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-base tabular-nums" />
+              </label>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="header" defaultChecked className="size-4 accent-primary" />
+            {t('examPaper.grid.header')}
+          </label>
+          <DialogFooter>
+            <NButton type="button" variant="outline" onClick={onClose}>{t('examPaper.grid.cancel')}</NButton>
+            <NButton type="submit" autoLoading={false}>{t('examPaper.grid.insert')}</NButton>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();

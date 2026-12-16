@@ -106,7 +106,7 @@ function withPoints(questions: ExamPaperQuestion[], left: number): { questions: 
 export function withImportedPaper(paper: ExamPaper, read: ExamPaperImport): ImportOutcome {
   const kept = questionCount(paper) === 0 ? paper.parts.filter((part) => part.title.trim() || paper.freeBlocks?.some((b) => b.partId === part.id)) : paper.parts;
   // The pictures go while the paper has room for them; past it, a question is to check for its picture.
-  let imageRoom = EXAM_PAPER_LIMITS.images - paperImageCount({ parts: kept });
+  let imageRoom = EXAM_PAPER_LIMITS.images - paperImageCount({ parts: kept, freeBlocks: paper.freeBlocks });
   let itemRoom = EXAM_PAPER_LIMITS.itemPictures - paperItemPictureCount({ parts: kept });
   const fitting = (question: CutQuestion): CutQuestion => {
     let fitted = question;

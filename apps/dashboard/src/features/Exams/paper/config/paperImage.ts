@@ -1,4 +1,4 @@
-import { EXAM_PAPER_IMAGE_PATTERN, EXAM_PAPER_LIMITS, questionItemPictures, type ExamPaperQuestion } from '@sms/contracts';
+import { EXAM_PAPER_IMAGE_PATTERN, EXAM_PAPER_LIMITS, paperPictureCount, questionItemPictures, type ExamPaperQuestion } from '@sms/contracts';
 
 /**
  * A « label » question's picture as the paper keeps it: a data: URL inside the
@@ -51,9 +51,8 @@ export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMI
   throw new Error('Picture too large');
 }
 
-/** How many questions of the paper hold a picture. */
-export const paperImageCount = (paper: { parts: { questions: { image?: unknown }[] }[] }) =>
-  paper.parts.reduce((total, part) => total + part.questions.filter((question) => question.image).length, 0);
+/** How many pictures the paper holds: its questions' and its ordinary ones, one budget. */
+export const paperImageCount = paperPictureCount;
 
 /** An answer choice's or a matching row's picture as the paper keeps it: small, as it prints. */
 export const itemPictureData = (file: Blob) => paperImageData(file, EXAM_PAPER_LIMITS.itemPicture, ITEM_PICTURE_SIDES);

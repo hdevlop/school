@@ -1,0 +1,274 @@
+import { EXAM_PAPER_LIMITS, type WritingLayout, type WritingRun, type WritingStyle } from '@sms/contracts';
+import type { TableContent, TablePaste } from './freeTable';
+import { appendWritingRun, type WritingFragment } from './writingFormat';
+
+export type PasteWarning = 'pasteTable' | 'pasteObjects' | 'pasteSimplified' | 'pasteTextOnly';
+export type PasteResult = { content: WritingFragment | string; grid?: TablePaste; warning?: PasteWarning };
+
+export const plainWriting = (text: string) => text.replace(/\r\n?|\u2029/g, '\n').replace(/\v/g, '\u2028');
+
+/**
+ * A picture copied on its own (a screenshot, a browser's \u00ab Copier l'image \u00bb, a
+ * picture copied in Word): its file, or a PNG, JPEG or WebP embedded in the
+ * HTML. Null when the clipboard has text to read: pictures among text are not
+ * fetched (Word gives them as file: addresses the page cannot open).
+ */
+export function pastedPicture(data: DataTransfer): Blob | null {
+  if (data.getData('text/plain').trim()) return null;
+  const file = Array.from(data.files).find((item) => item.type.startsWith('image/'));
+  if (file) return file;
+  const embedded = /<img\b[^>]*?\bsrc\s*=\s*["']?data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)/i.exec(data.getData('text/html'));
+  if (!embedded) return null;
+  try {
+    const bytes = Uint8Array.from(atob(embedded[2].replace(/\s/g, '')), (char) => char.charCodeAt(0));
+    return new Blob([bytes], { type: embedded[1].toLowerCase() });
+  } catch {
+    return null;
+  }
+}
+
+const blocks = /^(p|div|section|article|blockquote|pre|h[1-6]|li|ol|ul|tr|figure|figcaption|address|header|footer|center)$/;
+const skip = /^(script|style|link|meta|title|base|head|xml|template|noscript|source|track|param|input|button|select|textarea)$/;
+const objects = /^(img|picture|svg|canvas|video|audio|object|embed|iframe|math|v:.*|o:oleobject|m:omath)$/;
+
+function emphasis(el: HTMLElement, parent: WritingStyle): WritingStyle {
+  const style = { ...parent };
+  const { fontWeight, fontStyle, textDecorationLine, fontSize } = el.style;
+  if (/^(b|strong)$/.test(el.localName)) style.bold = true;
+  if (/^(i|em)$/.test(el.localName)) style.italic = true;
+  if (el.localName === 'u') style.underline = true;
+  if (fontWeight) style.bold = fontWeight === 'bold' || Number(fontWeight) >= 600 ? true : undefined;
+  if (fontStyle) style.italic = /italic|oblique/.test(fontStyle) ? true : undefined;
+  if (textDecorationLine) style.underline = textDecorationLine.includes('underline') ? true : undefined;
+  if (/^\d+(\.\d+)?(px|pt)$/.test(fontSize)) {
+    const pt = parseFloat(fontSize) * (fontSize.endsWith('px') ? 0.75 : 1);
+    style.size = pt < 10 ? 'small' : pt < 13 ? undefined : pt < 15 ? 'large' : pt < 17 ? 'xlarge' : 'xxlarge';
+  }
+  return style;
+}
+
+function paragraph(el: HTMLElement, parent: WritingLayout): WritingLayout {
+  const props = { ...parent };
+  const dir = el.style.direction || el.dir;
+  if (dir === 'ltr' || dir === 'rtl') props.direction = dir;
+  const align = el.style.textAlign || el.getAttribute('align')?.toLowerCase();
+  if (align === 'left' || align === 'center' || align === 'right' || align === 'justify') props.align = align;
+  if (el.localName === 'center') props.align = 'center';
+  if (/^h[1-6]$/.test(el.localName) || /\bMso(Title|Heading\d+)\b/i.test(el.className)) props.title = true;
+  const height = el.style.lineHeight;
+  if (/^\d+(\.\d+)?%?$/.test(height)) {
+    const ratio = parseFloat(height) / (height.endsWith('%') ? 100 : 1);
+    props.spacing = ratio >= 1.8 ? 'airy' : ratio >= 1.4 ? 'normal' : 'compact';
+  }
+  return props;
+}
+
+type Row = { text: string; runs: WritingRun[]; props: WritingLayout; marker?: string; wordList?: boolean };
+type List = { bullet: boolean; next: number; step: number };
+
+/** Read only text and supported properties. Template contents belong to an inert
+ * document. No pasted node, stylesheet, URL or HTML is mounted in the editor. */
+export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteResult {
+  const plain = plainWriting(data.getData('text/plain'));
+  const html = data.getData('text/html');
+  if (plainOnly && plain) return { content: plain };
+  let hasObjects = data.files.length > 0;
+  if (!html) return { content: plain, warning: hasObjects ? 'pasteObjects' : undefined };
+  if (html.length > 4_000_000) return { content: plain, warning: 'pasteTextOnly' };
+
+  const template = document.implementation.createHTMLDocument('').createElement('template');
+  template.innerHTML = html;
+  const rows: Row[] = [];
+  let current: Row | undefined;
+  const tables: { start: number; table: TableContent }[] = [];
+  let unsupportedTable = false;
+  let space = false;
+  // The style of the text a pending space came from: Word writes "par <u>ordre</u>",
+  // and the space before "ordre" is not underlined.
+  let spaceStyle: WritingStyle = {};
+  let simplified = false;
+  let tooDeep = false;
+  function row(props: WritingLayout) {
+    if (!current) {
+      current = { text: '', runs: [], props: { ...props } };
+      rows.push(current);
+    }
+    return current;
+  }
+  function flush() { current = undefined; space = false; }
+  function put(text: string, props: WritingLayout, style: WritingStyle) {
+    const line = row(props);
+    const start = line.text.length;
+    line.text += text;
+    appendWritingRun(line.runs, start, line.text.length, style);
+  }
+  function add(text: string, props: WritingLayout, style: WritingStyle, preserve: boolean) {
+    if (preserve) {
+      if (text) put(text, props, style);
+      return;
+    }
+    text = text.replace(/[ \r\n\t\f]+/g, ' ');
+    const lead = text.startsWith(' ');
+    const trail = text.length > 1 && text.endsWith(' ');
+    text = text.slice(lead ? 1 : 0, trail ? -1 : undefined);
+    if (!text) {
+      if (lead && !space) { space = true; spaceStyle = style; }
+      return;
+    }
+    const lineStart = !current?.text || current.text.endsWith('\n');
+    if ((space || lead) && !lineStart) put(' ', props, space ? spaceStyle : style);
+    put(text, props, style);
+    space = trail;
+    spaceStyle = style;
+  }
+  function walk(node: Node, props: WritingLayout, style: WritingStyle, list?: List, preserve = false, depth = 0) {
+    if (depth > 100) { tooDeep = true; return; }
+    if (node.nodeType === Node.TEXT_NODE) {
+      add(node.textContent ?? '', props, style, preserve);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as HTMLElement;
+    const tag = el.localName;
+    if (skip.test(tag) || el.hidden || el.getAttribute('aria-hidden') === 'true') return;
+    if (objects.test(tag)) { hasObjects = true; return; }
+    const css = el.getAttribute('style') ?? '';
+    if (!el.style || el.style.display === 'none' || el.style.visibility === 'hidden' || /mso-hide\s*:\s*all/i.test(css)) return;
+    if (tag === 'table') {
+      const table = el as HTMLTableElement;
+      const first = table.rows[0];
+      const width = first?.cells.length;
+      if (!width || table.caption || table.querySelector('table') ||
+          Array.from(table.rows).some((tr) => tr.cells.length !== width ||
+            Array.from(tr.cells).some((cell) => cell.colSpan !== 1 || cell.rowSpan !== 1))) {
+        unsupportedTable = true;
+      } else {
+        flush();
+        const data: TableContent = {
+          header: !!table.tHead || !!first.querySelector('th, b, strong') || first.style.fontWeight === 'bold',
+          align: Array.from(first.cells, (cell) => {
+            const align = cell.style.textAlign || cell.querySelector('p')?.style.textAlign || cell.align;
+            return align === 'left' || align === 'right' ? align : 'center';
+          }),
+          rows: [],
+        };
+        tables.push({ start: rows.length, table: data });
+        for (const tr of table.rows) {
+          const values = Array.from(tr.cells, (cell) => {
+            const start = rows.length;
+            walk(cell, {}, {}, undefined, false, depth + 1);
+            flush();
+            return rows.splice(start).map((line) => line.text).join('\n').trim();
+          });
+          data.rows.push(values);
+          rows.push({ text: values.join('\t'), props: {}, runs: [] });
+        }
+        return;
+      }
+    }
+    if (/mso-list\s*:\s*ignore/i.test(css)) {
+      row(props).marker = el.textContent?.trim();
+      return;
+    }
+    if (tag === 'br') { add('\n', props, style, true); space = false; return; }
+    if ((tag === 'td' || tag === 'th') && el.previousElementSibling && current) add('\t', props, {}, true);
+    if (tag === 'o:p' && !el.textContent?.trim()) return;
+    if (/^(del|s|strike|sup|sub|mark)$/.test(tag) || el.style.textDecorationLine.includes('line-through') ||
+        (el.style.color && !['black', 'rgb(0, 0, 0)', 'windowtext'].includes(el.style.color)) ||
+        el.style.backgroundColor || el.style.verticalAlign === 'super' || el.style.verticalAlign === 'sub') simplified = true;
+
+    const block = blocks.test(tag);
+    if (block) flush();
+    const first = rows.length;
+    const attrs = block ? paragraph(el, props) : props;
+    const inline = emphasis(el, style);
+    const pre = preserve || tag === 'pre' || el.style.whiteSpace.startsWith('pre') || /mso-spacerun\s*:\s*yes/i.test(css);
+    let marker: string | undefined;
+    if (tag === 'ul' || tag === 'ol') {
+      if (list) simplified = true;
+      const reversed = el.hasAttribute('reversed');
+      const start = el.hasAttribute('start') ? (el as HTMLOListElement).start : reversed ? el.children.length : 1;
+      list = { bullet: tag === 'ul', next: start, step: reversed ? -1 : 1 };
+      if (tag === 'ol' && el.hasAttribute('type') && el.getAttribute('type') !== '1') simplified = true;
+    } else if (tag === 'li' && list) {
+      if (el.hasAttribute('value')) list.next = (el as HTMLLIElement).value;
+      marker = list.bullet ? '•' : list.next + '.';
+      list.next += list.step;
+    }
+    for (const child of el.childNodes) walk(child, attrs, inline, list, pre, depth + 1);
+    if (!block) return;
+    if (first === rows.length && /^(p|li|h[1-6])$/.test(tag)) row(attrs);
+    const line = rows[first];
+    if (line && marker) line.marker = marker;
+    if (line && /mso-list\s*:\s*l\d+/i.test(css)) line.wordList = true;
+    if (line && line.text === '\n' && el.children.length === 1 && el.firstElementChild?.localName === 'br') {
+      line.text = '';
+      line.runs = [];
+    }
+    flush();
+  }
+  for (const node of template.content.childNodes) walk(node, {}, {});
+  if (tooDeep || rows.length > EXAM_PAPER_LIMITS.freeLines) return { content: plain, warning: 'pasteTextOnly' };
+
+  // Some browsers strip Word's conditional marker spans. Recover only the
+  // prefix of a matching list line, never guess from an ordinary "1.".
+  const plainLines = plain.trimEnd().split('\n');
+  if (rows.some((line) => line.wordList && !line.marker)) {
+    for (const [index, line] of rows.entries()) {
+      if (!line.wordList || line.marker) continue;
+      const src = plainLines[index]?.trim();
+      const body = line.text.trim();
+      if (src && body && src.endsWith(body)) {
+        const marker = src.slice(0, -body.length).trim();
+        if (marker && !/\s/.test(marker)) line.marker = marker;
+      }
+      if (!line.marker && !/^\s*\d+[.)]\s/.test(line.text)) {
+        if (plain) return { content: plain, warning: hasObjects ? 'pasteObjects' : 'pasteTextOnly' };
+        simplified = true;
+      }
+    }
+  }
+
+  const { fragment, readable } = convertRows(rows);
+  const fallback = plain || readable.join('\n');
+  if (hasObjects) return { content: fallback, warning: 'pasteObjects' };
+  if (plainOnly) return { content: fallback };
+  if (unsupportedTable || tables.length > 1) return { content: fallback, warning: 'pasteTable' };
+  if (tables.length) {
+    const { start, table } = tables[0];
+    const surrounding = (part: Row[]) => part.some((line) => line.text.trim()) ? convertRows(part).fragment : undefined;
+    const grid = { table, before: surrounding(rows.slice(0, start)), after: surrounding(rows.slice(start + table.rows.length)) };
+    return { content: fallback, grid, warning: simplified ? 'pasteSimplified' : undefined };
+  }
+  if (!fragment.paragraphs.some(Boolean)) return { content: plain, warning: plain ? 'pasteTextOnly' : undefined };
+  const compact = (text: string) => text.replace(/[\s\u200e\u200f\u202a-\u202e]/g, '');
+  const visible = compact(readable.join(''));
+  const source = compact(plain);
+  if (visible && source.length > visible.length && source.includes(visible)) {
+    return { content: plain, warning: 'pasteTextOnly' };
+  }
+  return { content: fragment, warning: simplified ? 'pasteSimplified' : undefined };
+}
+
+function convertRows(rows: Row[]) {
+  const paragraphs: string[] = [];
+  const runs: WritingRun[] = [];
+  const layout: NonNullable<WritingFragment['layout']> = [];
+  const readable: string[] = [];
+  let number = 0;
+  let offset = 0;
+  for (const { text, props, marker, runs: spans } of rows) {
+    let prefix = '';
+    if (marker && /^[•·▪◦●○\uf0b7\uf0a7-]$/.test(marker)) props.list = 'bullet';
+    else if (marker === (number + 1) + '.') props.list = 'number';
+    else if (marker) prefix = marker + ' ';
+    number = props.list === 'number' ? number + 1 : 0;
+    readable.push((marker ? marker + ' ' : '') + text);
+    if (Object.keys(props).length) layout.push({ index: paragraphs.length, ...props });
+    paragraphs.push(prefix + text);
+    offset += prefix.length;
+    for (const run of spans) appendWritingRun(runs, offset + run.start, offset + run.end, run);
+    offset += text.length + 1;
+  }
+  return { fragment: { paragraphs, runs, layout }, readable };
+}

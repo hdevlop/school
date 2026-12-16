@@ -1,10 +1,12 @@
 import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeTextBlock } from '@sms/contracts';
 
-export type FreeGap = Pick<FreeTextBlock, 'partId' | 'beforeQuestionId'>;
+import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
+
+export { freeValue };
+export type FreeGap = Pick<FreeTextBlock, 'partId' | 'beforeQuestionId'> & { beforeBlockId?: string };
 export type FreeSelection = FreeGap & { id?: string; start: number; end: number };
 
 // One UTF-16 unit per break keeps browser selection offsets identical to model offsets.
-export const freeValue = (block: FreeTextBlock) => block.paragraphs.map((p) => p.replaceAll('\n', '\u2028')).join('\n');
 export function displayWriting(value: string) {
   return value.replaceAll('\u2028', '\n');
 }
@@ -22,8 +24,8 @@ export function reconcileWriting(previous: string, input: string, caret: number)
 }
 
 export const freeParagraphs = (value: string) => value.split('\n').map((p) => p.replaceAll('\u2028', '\n'));
-export const freeGapKey = (gap: FreeGap) => JSON.stringify([gap.partId, gap.beforeQuestionId]);
-export const hasWriting = (paper: ExamPaper) => paper.freeBlocks?.some((b) => b.paragraphs.some((p) => p.trim())) ?? false;
+export const freeGapKey = (gap: FreeGap) => JSON.stringify([gap.partId, gap.beforeQuestionId, gap.beforeBlockId]);
+export const hasWriting = (paper: ExamPaper) => paper.freeBlocks?.some((b) => b.kind !== 'text' || b.paragraphs.some((p) => p.trim())) ?? false;
 
 export function writingAt(paper: ExamPaper, partId: string | null, beforeQuestionId: string | null = null) {
   return paper.freeBlocks?.filter((b) => b.partId === partId && b.beforeQuestionId === beforeQuestionId) ?? [];
@@ -42,14 +44,29 @@ export function writingRequestFits(paper: ExamPaper) {
   return size + bytes({ paper: { ...paper, parts: [] } }) <= EXAM_PAPER_LIMITS.requestBytes;
 }
 
+export function withWritingBlock(paper: ExamPaper, block: FreeTextBlock, beforeBlockId?: string): ExamPaper | null {
+  const blocks = paper.freeBlocks ?? [];
+  const existing = blocks.find((item) => item.id === block.id);
+  const remove = block.paragraphs.length === 1 && !block.paragraphs[0] && !block.layout?.length;
+  if (remove && !existing) return paper;
+  const index = beforeBlockId ? blocks.findIndex((b) => b.id === beforeBlockId) : -1;
+  const freeBlocks = remove ? blocks.filter((item) => item !== existing)
+    : existing ? blocks.map((item) => item === existing ? block : item)
+    : index < 0 ? [...blocks, block] : [...blocks.slice(0, index), block, ...blocks.slice(index)];
+  return freeTextFits(freeBlocks) ? { ...paper, freeBlocks } : null;
+}
+
 export function writeFreeText(paper: ExamPaper, gap: FreeGap, id: string, value: string): ExamPaper | null {
   const blocks = paper.freeBlocks ?? [];
   const existing = blocks.find((block) => block.id === id);
-  if (!value && !existing) return paper;
-  const block: FreeTextBlock = { kind: 'text', id, partId: gap.partId, beforeQuestionId: gap.beforeQuestionId, paragraphs: freeParagraphs(value) };
-  const freeBlocks = !value ? blocks.filter((item) => item.id !== id)
-    : existing ? blocks.map((item) => item === existing ? block : item) : [...blocks, block];
-  return freeTextFits(freeBlocks) ? { ...paper, freeBlocks } : null;
+  if (!existing) return withWritingBlock(paper, { kind: 'text', id, partId: gap.partId, beforeQuestionId: gap.beforeQuestionId, paragraphs: freeParagraphs(value) });
+  if (existing.kind !== 'text') return null;
+  const before = freeValue(existing);
+  let start = 0;
+  let tail = 0;
+  while (start < before.length && before[start] === value[start]) start++;
+  while (tail < Math.min(before.length, value.length) - start && before.at(-tail - 1) === value.at(-tail - 1)) tail++;
+  return withWritingBlock(paper, replaceWriting(existing, { start, end: before.length - tail }, value.slice(start, value.length - tail)));
 }
 
 /** Keep text in the vacated gap, ahead of anything already before the next question. */
@@ -65,20 +82,30 @@ export function leaveWriting(paper: ExamPaper, partId: string, questionId: strin
 /** Split once, after inserting the question. Adjacent blocks in the same gap retain their order. */
 export function splitWriting(paper: ExamPaper, selection: FreeSelection, partId: string, questionId: string, newId: string) {
   const siblings = writingAt(paper, selection.partId, selection.beforeQuestionId);
-  const index = siblings.findIndex((block) => block.id === selection.id);
-  if (index < 0) return paper;
+  const split = splitBlocks(siblings, { ...selection, end: selection.start }, newId);
+  if (!split) return paper;
   const before = selection.partId === null ? { partId: null, beforeQuestionId: null } : { partId, beforeQuestionId: questionId };
   const after = { partId, beforeQuestionId: selection.beforeQuestionId };
-  const current = siblings[index];
-  const text = freeValue(current);
-  const prefix = text.slice(0, selection.start);
-  const suffix = text.slice(selection.start);
-  const freeBlocks = [
-    ...siblings.slice(0, index).map((b) => ({ ...b, ...before })),
-    ...(prefix ? [{ ...current, ...before, paragraphs: freeParagraphs(prefix) }] : []),
-    ...(suffix ? [{ ...current, ...after, id: prefix ? newId : current.id, paragraphs: freeParagraphs(suffix) }] : []),
-    ...siblings.slice(index + 1).map((b) => ({ ...b, ...after })),
+  return { ...paper, freeBlocks: [
+    ...split.left.map((b) => ({ ...b, ...before })),
+    ...split.right.map((b) => ({ ...b, ...after })),
     ...(paper.freeBlocks ?? []).filter((b) => !siblings.includes(b)),
-  ];
-  return { ...paper, freeBlocks };
+  ] };
+}
+
+/** Cut the selected gap once, retaining styles and all neighbouring blocks. */
+export function splitBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: FreeSelection, newId: string) {
+  const anchor = at.id ?? at.beforeBlockId;
+  const index = anchor ? siblings.findIndex((block) => block.id === anchor) : siblings.length;
+  if (index < 0) return null;
+  const left = siblings.slice(0, index);
+  if (!at.id) return { left, right: siblings.slice(index) };
+  const current = siblings[index];
+  const right = siblings.slice(index + 1);
+  if (current.kind !== 'text') return { left: [...left, current], right };
+  const length = freeValue(current).length;
+  if (at.start < 0 || at.end > length || at.end < at.start) return null;
+  if (at.start) left.push(sliceWriting(current, 0, at.start));
+  if (at.end < length) right.unshift({ ...sliceWriting(current, at.end, length), id: at.start ? newId : current.id });
+  return { left, right };
 }

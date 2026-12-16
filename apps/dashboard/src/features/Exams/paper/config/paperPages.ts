@@ -17,6 +17,9 @@ export const BLOCK = {
   header: 'header',
   text: 'text',
   empty: 'empty',
+  table: (id: string) => 'grid:' + id,
+  image: (id: string) => 'pic:' + id,
+  lines: (id: string) => 'ans:' + id,
   free: (id: string) => 'free:' + id,
   closing: 'closing',
   part: (id: string) => `part:${id}`,
@@ -32,9 +35,11 @@ export type Span = { top: number; bottom: number };
  * the lines to write on); `lead` is what each continuation repeats above
  * them (a table's header row); `after` is its bottom margin, which the last
  * block of a page still takes inside the sheet. `breakBefore`: a page break
- * before it, as a Word paper's.
+ * before it, as a Word paper's. `keep`: how far down the flow the page must
+ * reach for the block's last line to stay on it, the first line of the answer
+ * area under it going along.
  */
-export type MeasuredBlock = Span & { key: string; rows?: readonly Span[]; lead?: number; after?: number; breakBefore?: boolean };
+export type MeasuredBlock = Span & { key: string; rows?: readonly Span[]; lead?: number; after?: number; breakBefore?: boolean; keep?: number };
 
 /** The rows of a question a page shows: from the first, to the end when `to` is null. */
 export type RowRange = { from: number; to: number | null };
@@ -50,37 +55,63 @@ export function readKey(key: string): { key: string; range: RowRange } {
   return { key: key.slice(0, at), range: { from: Number(from), to: to ? Number(to) : null } };
 }
 
-/** Convert the first row on each continuation into a UTF-16 offset in the
- * actual laid-out text. Only page boundaries need a range lookup. */
-export function writingPages(pages: string[][], nodes: Map<string, HTMLElement>) {
-  const boundaries = new Map<string, number>();
+/** Browser line boxes include the actual font sizes, list indents and paragraph spacing.
+ * Only a line at a page boundary needs a character lookup. */
+export type WritingLine = Span & { offset: () => number };
+
+export function measureWriting(block: HTMLElement, origin: number): WritingLine[] {
+  const rows: WritingLine[] = [];
+  for (const paragraph of block.querySelectorAll<HTMLElement>('[data-paragraph]')) {
+    const box = paragraph.getBoundingClientRect();
+    const lines: { top: number; bottom: number; node: HTMLElement }[] = [];
+    for (const node of paragraph.querySelectorAll<HTMLElement>('[data-offset]')) {
+      for (const rect of node.getClientRects()) {
+        if (!rect.height) continue;
+        const last = lines.at(-1);
+        // Adjacent runs and bidi fragments on the same baseline share a line.
+        if (last && rect.top < last.bottom - Math.min(rect.height, last.bottom - last.top) / 2) {
+          last.top = Math.min(last.top, rect.top);
+          last.bottom = Math.max(last.bottom, rect.bottom);
+        } else lines.push({ top: rect.top, bottom: rect.bottom, node });
+      }
+    }
+    if (!lines.length) lines.push({ top: box.top, bottom: box.bottom, node: paragraph });
+    let top = box.top;
+    lines.forEach((line, i) => {
+      const next = lines[i + 1];
+      const bottom = next ? (line.bottom + next.top) / 2 : box.bottom;
+      const y = top;
+      rows.push({ top: top - origin, bottom: bottom - origin, offset: () => {
+        if (!i) return Number(paragraph.dataset.paragraph);
+        const text = line.node.firstChild;
+        const base = Number(line.node.dataset.offset);
+        if (!text || text.nodeType !== Node.TEXT_NODE) return base;
+        const probe = document.createRange();
+        let low = 0;
+        let high = text.textContent?.length ?? 0;
+        while (low < high) {
+          const mid = (low + high) >> 1;
+          probe.setStart(text, mid);
+          probe.setEnd(text, mid + 1);
+          const rect = probe.getBoundingClientRect();
+          if ((rect.top + rect.bottom) / 2 < y) low = mid + 1;
+          else high = mid;
+        }
+        return base + low;
+      } });
+      top = bottom;
+    });
+  }
+  return rows;
+}
+
+export function writingPages(pages: string[][], rows: Map<string, WritingLine[]>) {
   return pages.map((page) => page.map((entry) => {
     if (!entry.startsWith('free:') || !entry.includes('@')) return entry;
     const { key, range } = readKey(entry);
-    const node = nodes.get(key)?.firstElementChild;
-    const text = node?.firstChild;
-    if (!node || !text || text.nodeType !== Node.TEXT_NODE) return entry;
-    const offset = (line: number) => {
-      if (!line) return 0;
-      const id = key + '@' + line;
-      const found = boundaries.get(id);
-      if (found !== undefined) return found;
-      const y = node.getBoundingClientRect().top + line * parseFloat(getComputedStyle(node).lineHeight);
-      const probe = document.createRange();
-      let low = 0;
-      let high = text.textContent?.length ?? 0;
-      while (low < high) {
-        const mid = (low + high) >> 1;
-        probe.setStart(text, mid);
-        probe.setEnd(text, mid + 1);
-        const rect = probe.getBoundingClientRect();
-        if ((rect.top + rect.bottom) / 2 < y) low = mid + 1;
-        else high = mid;
-      }
-      boundaries.set(id, low);
-      return low;
-    };
-    return sliceKey(key, offset(range.from), range.to === null ? null : offset(range.to));
+    const lines = rows.get(key);
+    if (!lines) return entry;
+    return sliceKey(key, lines[range.from].offset(), range.to === null ? null : lines[range.to].offset());
   }));
 }
 
@@ -118,7 +149,9 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
     if (block.breakBefore && page.some((entry) => !isPart(entry.key))) turn(block.key);
     const rows = block.rows ?? [];
     const after = block.after ?? 0;
-    if (rows.length === 0 || (!block.key.startsWith('free:') && block.bottom + after - block.top <= limit)) {
+    // Free writing and answer lines break between any two lines; anything else that fits a page stays whole.
+    const flows = block.key.startsWith('free:') || block.key.startsWith('ans:');
+    if (rows.length === 0 || (!flows && block.bottom + after - block.top <= limit)) {
       if (page.length > 0 && !fits(block.bottom + after, block.top)) turn(block.key);
       page.push({ key: block.key, top: block.top });
       continue;
@@ -126,12 +159,14 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
     // Taller than a page: as many rows as the page has room for, then the rest on the pages after.
     // Below each page's last row comes what ends the question (the table's edge, its padding and margin).
     const tail = block.bottom + after - rows[rows.length - 1].bottom;
+    // An instruction's last line goes to the next page with its first answer line rather than stay behind alone.
+    const ending = (bottom: number) => Math.max(bottom, block.keep ?? 0);
     let from = 0;
     let top = block.top;
     for (;;) {
       let to = from;
-      while (to < rows.length && fits(rows[to].bottom + tail, top)) to += 1;
-      const rest = to === rows.length && fits(block.bottom + after, top);
+      while (to < rows.length && fits(to === rows.length - 1 ? ending(rows[to].bottom + tail) : rows[to].bottom + tail, top)) to += 1;
+      const rest = to === rows.length && fits(ending(block.bottom + after), top);
       if (rest) { page.push({ key: sliceKey(block.key, from, null), top }); break; }
       // What follows the rows (an expected answer) must go with the last of them.
       if (to === rows.length) to -= 1;

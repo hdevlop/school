@@ -80,9 +80,23 @@ ${TEXT_SIZE_CSS}
 .exam-paper .bank{display:flex;flex-wrap:wrap;justify-content:center;gap:1.5mm 2.5mm;margin:1.5mm 0 0}
 .exam-paper .bank span{border:0.9pt solid #374151;border-radius:1mm;padding:0.4mm 2.5mm}
 
+.exam-paper .free-table{margin-bottom:var(--q-gap)}
+.exam-paper .free-image{margin:0 0 var(--q-gap);line-height:0}
+.exam-paper .free-pic{position:relative;display:inline-block;max-width:100%;vertical-align:top}
+.exam-paper .free-pic img{display:block;width:100%;height:auto;max-height:250mm;object-fit:contain}
+.exam-paper .free-table table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5pt;line-height:1.4}
+.exam-paper .free-table :is(td,th){position:relative;vertical-align:top;padding:1.5mm;height:9mm;border:1px solid #475569;white-space:pre-wrap;overflow-wrap:anywhere}
+.exam-paper .free-table th{background:#f1f5f9;font-weight:700}
+.exam-paper .free-table span{display:block;min-height:1lh}
+.exam-paper .free-table textarea{position:absolute;inset:0;display:block;box-sizing:border-box;width:100%;height:100%;background:transparent;resize:none;border:none;padding:1.5mm;margin:0;text-align:inherit;font:inherit;color:transparent;overflow-wrap:anywhere;white-space:pre-wrap;overflow:hidden}
+.exam-paper .free-table textarea:hover{outline:1px solid #7c99bf}
+.exam-paper .free-table textarea:focus{background:#fff;color:inherit;outline:2px solid #4675a9;outline-offset:-1px}
 .exam-paper .free-writing{position:relative;margin:0 0 var(--q-gap);min-height:1lh}
-.exam-paper .free-copy,.exam-paper textarea[data-writing]{font:inherit;line-height:inherit;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;tab-size:4}
-.exam-paper .free-copy{min-height:1lh}
+.exam-paper .free-copy,.exam-paper [data-writing]{font:inherit;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.exam-paper [data-paragraph]{position:relative;min-height:1lh}
+.exam-paper [data-list]{padding-inline-start:2.8em}
+.exam-paper [data-marker]::before{content:attr(data-marker);position:absolute;inset-inline-start:0;text-align:end;width:2.25em;font-variant-numeric:tabular-nums;user-select:none}
+.exam-paper [data-paragraph] span{white-space:inherit}
 .exam-paper .part{margin-top:3.5mm}
 .exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:calc(11.5pt * var(--k))}
 .exam-paper .part h4.topic{background:none;border:0;padding:0;text-align:center;text-decoration:underline;font-size:calc(13pt * var(--k));margin:2mm 0}
@@ -109,6 +123,11 @@ ${TEXT_SIZE_CSS}
 .exam-paper .srow{position:relative}
 .exam-paper .srow-lines{display:block}
 .exam-paper .q[dir="rtl"] .srow-lines{transform:scaleX(-1)}
+/* An answer area under free writing: the writing's width, no question number to stand past; mirrored on an Arabic paper. */
+.exam-paper .free-lines{margin:0 0 var(--q-gap)}
+.exam-paper .free-lines .lines,.exam-paper .free-lines .seyes{padding-inline-start:0}
+.exam-paper[dir="rtl"] .free-lines .srow-lines{transform:scaleX(-1)}
+.exam-paper .free-box{box-sizing:border-box;margin-top:1.5mm;border:0.9pt solid #374151;border-radius:1.5mm}
 .exam-paper .srow-lines .sf{stroke:#7ccf95;stroke-width:0.3pt}
 .exam-paper .srow-lines .sv{stroke:#7f9be0;stroke-width:0.4pt}
 .exam-paper .srow-lines .sh{stroke:#2f62c8;stroke-width:0.7pt}
@@ -267,6 +286,10 @@ export function paperPrintHtml(paper: HTMLElement, options: { title: string; lan
   copy.querySelectorAll('.is-active').forEach((element) => element.classList.remove('is-active'));
   // A field still open on the paper prints as its text.
   copy.querySelectorAll('[contenteditable]').forEach((element) => element.removeAttribute('contenteditable'));
+  // A picture or an answer area chosen on the paper prints as itself, not as a control.
+  copy.querySelectorAll('.free-pic, .free-lines').forEach((element) => {
+    for (const name of ['tabindex', 'role', 'aria-label', 'aria-pressed', 'data-selected']) element.removeAttribute(name);
+  });
   // What the screen shows only to type it in (a reading text added empty, a new part's title) is not printed.
   copy.querySelectorAll('[data-screen-only]').forEach((element) => element.remove());
   copy.removeAttribute('style');

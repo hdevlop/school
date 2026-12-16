@@ -16,7 +16,8 @@ import {
   moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type QuestionIssue,
 } from '../config/examPaperModel';
-import { writingRequestFits, writeFreeText, writingAt, type FreeSelection } from '../config/paperFreeText';
+import { writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
+import { moveFreeParagraphs } from '../config/freeLines';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import { isPictureFile, paperImageCount, paperImageData, paperItemPictureCount } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
@@ -37,7 +38,12 @@ import { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { TemplatesDialog } from './TemplatesDialog';
 import { usePaperHeaderFields } from './PaperHeaderForm';
 import { BuilderHeader, PaperSummary } from './BuilderHeader';
-import { PrintCheckDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
+import { tableEditor } from './FreeTable';
+import { imageEditor } from './FreeImage';
+import { linesEditor } from './FreeLines';
+import { blankTable, type TableCell } from '../config/freeTable';
+import { hasPictureRoom } from '../config/freeImage';
+import { TableDialog, PrintCheckDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
 import { ImportPaperDialog } from './ImportPaperDialog';
 import { SpellingDialog } from './SpellingDialog';
 import { applyCorrection, type SpellFinding, type SpellPlace } from '../config/paperSpelling';
@@ -237,10 +243,13 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [showKey, setShowKey] = useState(false);
   // Templates open from their button only, never by themselves.
-  const [dialog, setDialog] = useState<'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(null);
+  const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(null);
   // The types offered for a new question, and where it goes: after the open question, or at its part's end.
   // An empty paper's `partId` is null: its part is made with the question chosen, so closing the types adds nothing.
   const selection = useRef<FreeSelection | null>(null);
+  const [activeCell, setActiveCell] = useState<TableCell | null>(null);
+  const [activeImage, setActiveImage] = useState<string | null>(null);
+  const [activeLines, setActiveLines] = useState<string | null>(null);
   const [writingFocus, setWritingFocus] = useState<FreeSelection | null>(null);
   const [inserting, setInserting] = useState<{ partId: string | null; afterId?: string; at?: FreeSelection } | null>(null);
   // The question being saved to the bank, its dialog open.
@@ -299,6 +308,9 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
    */
   const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean; issue?: QuestionIssue | 'key' } = {}) => {
     selection.current = null;
+    setActiveCell(null);
+    setActiveImage(null);
+    setActiveLines(null);
     setOpenQuestionId(questionId);
     setFocusQuestionId(options.focus ? questionId : null);
     setFocusIssue(options.focus ? options.issue ?? null : null);
@@ -380,10 +392,49 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     notify(t(`examPaper.toast.template.${template}`), replacing ? undo : undefined);
   }, [change, docked, editor, notify, t, undo]);
 
+  const chooseCell = useCallback((cell: TableCell) => {
+    const block = editor.latest().freeBlocks?.find((item) => item.id === cell.id);
+    if (block?.kind !== 'table') return;
+    openQuestion(null);
+    setWritingFocus(null);
+    setActiveCell(cell);
+    selection.current = { id: block.id, partId: block.partId, beforeQuestionId: block.beforeQuestionId, start: 0, end: 0 };
+  }, [editor, openQuestion]);
+
+  // A picture chosen on the paper: what is inserted next goes after it.
+  const chooseImage = useCallback((id: string) => {
+    const blocks = editor.latest().freeBlocks ?? [];
+    const image = blocks.find((item) => item.id === id);
+    if (image?.kind !== 'image') return;
+    openQuestion(null);
+    setWritingFocus(null);
+    setActiveImage(id);
+    const siblings = blocks.filter((item) => item.partId === image.partId && item.beforeQuestionId === image.beforeQuestionId);
+    const after = siblings[siblings.indexOf(image) + 1];
+    selection.current = { partId: image.partId, beforeQuestionId: image.beforeQuestionId, beforeBlockId: after?.id, start: 0, end: 0 };
+  }, [editor, openQuestion]);
+
+  // An answer area chosen on the paper: its tools open, and what is inserted next goes after it.
+  const chooseLines = useCallback((id: string) => {
+    const blocks = editor.latest().freeBlocks ?? [];
+    const area = blocks.find((item) => item.id === id);
+    if (area?.kind !== 'lines') return;
+    openQuestion(null);
+    setWritingFocus(null);
+    setActiveLines(id);
+    const siblings = blocks.filter((item) => item.partId === area.partId && item.beforeQuestionId === area.beforeQuestionId);
+    const after = siblings[siblings.indexOf(area) + 1];
+    selection.current = { partId: area.partId, beforeQuestionId: area.beforeQuestionId, beforeBlockId: after?.id, start: 0, end: 0 };
+  }, [editor, openQuestion]);
+
   const actions = useMemo(() => ({
     openWriting: (at: FreeSelection) => {
       setPanel(null);
-      setWritingFocus(at);
+      const kind = at.id ? editor.latest().freeBlocks?.find((block) => block.id === at.id)?.kind : undefined;
+      if (kind === 'table') chooseCell({ id: at.id!, row: 0, column: 0 });
+      else if (kind === 'image') chooseImage(at.id!);
+      else if (kind === 'lines') chooseLines(at.id!);
+      else setWritingFocus(at);
     },
     openQuestion: (questionId: string | null, options?: { focus?: boolean }) => openQuestion(questionId, options),
     changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2], options?: { undoable?: boolean }) => {
@@ -435,7 +486,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       if (fold ?? !current.has(partId)) next.add(partId); else next.delete(partId);
       return next;
     }),
-  }), [addQuestionOf, change, deleteQuestion, docked, editor, facts, notify, openQuestion, t, undo]);
+  }), [addQuestionOf, change, chooseCell, chooseImage, chooseLines, deleteQuestion, docked, editor, facts, notify, openQuestion, t, undo]);
 
   // A new question goes after the open one, or at the end of the last part; a paper without a part takes one first.
   const startInsert = useCallback(() => {
@@ -457,9 +508,9 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     const partId = place?.part.id ?? paper.parts.at(-1)?.id ?? null;
     const beforeQuestionId = place?.part.questions[place.index + 1]?.id ?? null;
     const last = writingAt(paper, partId, beforeQuestionId).at(-1);
-    const end = last?.paragraphs.join('\n').length ?? 0;
+    const end = last?.kind === 'text' ? last.paragraphs.join('\n').length : 0;
     openQuestion(null);
-    setWritingFocus({ partId, beforeQuestionId, id: last?.id, start: end, end });
+    setWritingFocus({ partId, beforeQuestionId, id: last?.kind === 'text' ? last.id : undefined, start: end, end });
   };
 
   // A paper the AI import read: added as one change to undo, to check before saving.
@@ -662,20 +713,59 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   // A text typed on the paper is one change, taken back whole by Ctrl+Z: its field is gone by then.
   const onPaper = useMemo<PaperEdit>(() => ({
     writing: {
+      table: tableEditor({
+        active: activeCell,
+        choose: chooseCell,
+        label: (row, column) => t('examPaper.grid.cell', { row, column }),
+        latest: editor.latest,
+        history: (forward) => { if (forward) redo(); else undo(); },
+        invalid: () => toast.error(t('examPaper.grid.limit')),
+        remove: () => window.confirm(t('examPaper.grid.confirm')),
+        save: (next, typingId) => { change(() => next, { undoable: !typingId, typingId }); },
+        write: (at) => { openQuestion(null); setWritingFocus(at); },
+      }),
+      image: imageEditor({
+        active: activeImage,
+        label: t('examPaper.picture.label'),
+        resizeLabel: t('examPaper.picture.resize'),
+        choose: chooseImage,
+        latest: editor.latest,
+        save: (next, typingId) => { change(() => next, { undoable: !typingId, typingId }); },
+        write: (at) => { openQuestion(null); setWritingFocus(at); },
+        refuse: (reason) => toast.error(t(reason === 'noRoom' ? 'examPaper.insert.noRoom' : `examPaper.picture.${reason}`)),
+        confirmReduced: (width) => window.confirm(t('examPaper.picture.reduced', { width })),
+      }),
+      lines: linesEditor({
+        active: activeLines,
+        label: t('examPaper.answer.label'),
+        choose: chooseLines,
+        latest: editor.latest,
+        save: (next) => { change(() => next, { undoable: true }); },
+        write: (at) => { openQuestion(null); setWritingFocus(at); },
+        refuse: () => toast.error(t('examPaper.writing.limit')),
+      }),
+      move: (at, direction) => {
+        const moved = moveFreeParagraphs(editor.latest(), at, direction);
+        if (!moved) return;
+        change(() => moved.paper, { undoable: true });
+        setWritingFocus(moved.at);
+      },
       label: t('examPaper.writing.label'),
       hint: t('examPaper.writing.hint'),
+      confirmPaste: (warning) => window.confirm(t(`examPaper.writing.${warning}`)),
+      pasteError: (reason) => toast.error(t(`examPaper.writing.${reason}`)),
       enter: () => openQuestion(null),
       select: (at) => { selection.current = at; },
       history: (forward) => { if (forward) redo(); else undo(); },
       focus: writingFocus,
       focused: () => setWritingFocus(null),
-      write: (gap, id, value, separate) => {
-        const next = writeFreeText(editor.latest(), gap, id, value);
-        if (!next || value.includes('\0') || !writingRequestFits(next)) {
+      commit: (block, separate, beforeBlockId) => {
+        const next = withWritingBlock(editor.latest(), block, beforeBlockId);
+        if (!next || block.paragraphs.some((p) => p.includes('\0')) || !writingRequestFits(next)) {
           toast.error(t('examPaper.writing.limit'));
           return false;
         }
-        return change(() => next, { undoable: separate, typingId: id });
+        return change(() => next, { undoable: separate, typingId: block.id });
       },
     },
     focus: paperFocus,
@@ -687,7 +777,34 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [change, editor, openQuestion, paperFocus, redo, t, undo, writingFocus]);
+  }), [activeCell, activeImage, activeLines, change, chooseCell, chooseImage, chooseLines, editor, openQuestion, paperFocus, redo, t, undo, writingFocus]);
+
+  // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
+  const insertFreePicture = () => {
+    const current = editor.latest();
+    if (!hasPictureRoom(current)) { toast.error(t('examPaper.insert.noRoom')); return; }
+    const place = openQuestionId ? findQuestion(current, openQuestionId) : null;
+    const partId = place?.part.id ?? current.parts.at(-1)?.id ?? null;
+    const beforeQuestionId = place?.part.questions[place.index + 1]?.id ?? null;
+    const at = selection.current ?? { partId, beforeQuestionId, start: 0, end: 0 };
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg,image/webp,image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) void onPaper.writing?.image?.insert(at, file);
+    };
+    input.click();
+  };
+
+  // Lignes de réponse from the menu: under the instruction at the caret, else at the end of the chosen question's place.
+  const insertAnswerLines = () => {
+    const current = editor.latest();
+    const place = openQuestionId ? findQuestion(current, openQuestionId) : null;
+    const partId = place?.part.id ?? current.parts.at(-1)?.id ?? null;
+    const beforeQuestionId = place?.part.questions[place.index + 1]?.id ?? null;
+    onPaper.writing?.lines?.insert(selection.current ?? { partId, beforeQuestionId, start: 0, end: 0 });
+  };
 
   const onPaperLayout = (patch: PaperLayout) => { change((current) => ({ ...current, header: { ...current.header, ...patch } }), { undoable: true }); };
   // A size or a room set by a click, taken back by Ctrl+Z one click at a time.
@@ -883,6 +1000,9 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         onQuestionLayout,
         onInsert: startInsert,
         onWriting: addWriting,
+        onTable: () => setDialog('table'),
+        onImage: insertFreePicture,
+        onLines: insertAnswerLines,
         onAddPart: addPartOnPaper,
         onAddText: paper.text.none ? addTextOnPaper : undefined,
         onInsertPicture: insertPicture,
@@ -924,6 +1044,18 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       {/* The paper is the page, as in a word processor; what changes it floats over its edge (a sheet from the bottom on a phone). */}
       <div className="min-h-0 flex-1">{preview}</div>
       {canEdit && !docked && <BuilderPanel docked={false} view={panelView} onClose={closePanel} />}
+
+      {dialog === 'table' && canEdit && (
+        <TableDialog onClose={() => setDialog(null)} onInsert={(rows, columns, header) => {
+          const current = editor.latest();
+          const place = openQuestionId ? findQuestion(current, openQuestionId) : null;
+          const partId = place?.part.id ?? current.parts.at(-1)?.id ?? null;
+          const beforeQuestionId = place?.part.questions[place.index + 1]?.id ?? null;
+          const at = selection.current ?? { partId, beforeQuestionId, start: 0, end: 0 };
+          setDialog(null);
+          onPaper.writing?.table?.paste(at, { table: { ...blankTable(rows, columns), header } });
+        }} />
+      )}
 
       {inserting && (inserting.partId === null || insertPart) && (
         <PartLanguage language={insertLanguage === interfaceLanguage ? null : insertLanguage}>

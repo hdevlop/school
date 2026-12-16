@@ -1,15 +1,18 @@
 'use client';
 
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
+import { hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, rowShown, partLanguage, partPoints,
   problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
+import { FreeTable } from './FreeTable';
+import { FreeImage } from './FreeImage';
+import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
 import { writingAt } from '../config/paperFreeText';
-import { BLOCK, writingPages, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
+import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
 import {
@@ -176,6 +179,45 @@ function Lines({ count, first, range = ALL_ROWS, ruling }: { count: number; firs
     <div className="lines">
       {Array.from({ length: count }, (_, index) => index).filter((index) => inRange(index, range))
         .map((index) => <div key={index} className="line" dir="auto" data-row>{index === 0 ? first : null}</div>)}
+    </div>
+  );
+}
+
+/** An answer area's line height, in mm, as a question's dotted lines: an empty box is as tall as its lines would be. */
+const ANSWER_LINE_MM = 7.5;
+
+/**
+ * Room to answer under an instruction, as it prints: lines, a Seyès ruling or
+ * an empty box. On screen it is chosen by a click, its tools then over the paper.
+ */
+function FreeAnswer({ block, range, edit }: { block: FreeLinesBlock; range: RowRange; edit?: LinesEditor }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const selected = edit?.active === block.id;
+  const first = range.from === 0;
+  useLayoutEffect(() => {
+    if (selected && first && frame.current && document.activeElement !== frame.current) {
+      frame.current.focus({ preventScroll: true });
+      frame.current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selected, first, block.partId, block.beforeQuestionId]);
+  return (
+    <div ref={frame} className="free-lines" data-block={BLOCK.lines(block.id)} data-selected={selected ? '' : undefined}
+      tabIndex={edit ? 0 : undefined} role={edit ? 'button' : undefined} aria-pressed={edit ? selected : undefined}
+      aria-label={edit ? `${edit.label} · ${block.count}` : undefined}
+      onClick={edit ? (event) => { event.stopPropagation(); if (!selected) edit.choose(block.id); } : undefined}
+      onKeyDown={edit ? (event) => {
+        const act = (command: Parameters<LinesEditor['action']>[1]) => { event.preventDefault(); event.stopPropagation(); edit.action(block.id, command); };
+        const key = event.key;
+        if (key === 'Delete' || key === 'Backspace') act('remove');
+        else if (key === 'Escape' || key === 'Enter') act('exit');
+        else if (event.altKey && key === 'ArrowUp') act('up');
+        else if (event.altKey && key === 'ArrowDown') act('down');
+        else if (key === '+' || key === '=') act('more');
+        else if (key === '-') act('fewer');
+      } : undefined}>
+      {block.ruling === 'box'
+        ? <div className="free-box" style={{ height: `${block.count * ANSWER_LINE_MM}mm` }} />
+        : <Lines count={block.count} ruling={block.ruling} range={range} />}
     </div>
   );
 }
@@ -887,17 +929,30 @@ export function PaperSample({ part, text = null, language, showKey = false }: {
   );
 }
 
+/** A free block's place in the measured flow. */
+const freeKey = (block: FreeBlock) => (block.kind === 'table' ? BLOCK.table(block.id) : block.kind === 'image' ? BLOCK.image(block.id)
+  : block.kind === 'lines' ? BLOCK.lines(block.id) : BLOCK.free(block.id));
+
 const SHEETS_CSS = `
+.exam-pages .free-pic[tabindex]{cursor:pointer;outline-offset:1px}
+.exam-pages .free-pic[tabindex]:hover{outline:1px solid #7c99bf}
+.exam-pages .free-pic[data-selected]{outline:2px solid #4675a9}
+.exam-pages .free-lines[tabindex]{cursor:pointer;outline-offset:1px;border-radius:2px}
+.exam-pages .free-lines[tabindex]:hover{outline:1px solid #7c99bf}
+.exam-pages .free-lines[data-selected]{outline:2px solid #4675a9}
+.exam-pages .free-pic-handle{position:absolute;bottom:-7px;width:13px;height:13px;box-sizing:border-box;background:#fff;border:2px solid #4675a9;border-radius:2px;cursor:nwse-resize;touch-action:none;z-index:2}
+@media (pointer:coarse){.exam-pages .free-pic-handle{width:24px;height:24px;bottom:-12px}}
 .exam-pages .free-start{position:relative;height:2lh}
 .exam-pages .free-gap{position:relative;height:0;z-index:1}
-.exam-pages textarea[data-writing]{display:block;position:absolute;inset:0;width:100%;height:100%;resize:none;overflow:hidden;border:0;outline:0;padding:0;margin:0;background:white;color:inherit;opacity:0;cursor:text;border-radius:2px}
-.exam-pages .free-start textarea[data-writing],.exam-pages textarea[data-writing]:focus{opacity:1}
-.exam-pages textarea[data-writing]:focus{outline:1px solid #7c99bf;outline-offset:2px}
-.exam-pages .free-gap textarea[data-writing]{height:10px;top:-6px}
-.exam-pages .free-gap textarea[data-writing]:hover{opacity:1;background:#e9f1fa;color:transparent}
-.exam-pages .free-gap textarea[data-writing]:hover:not(:focus)::placeholder{color:transparent}
+.exam-pages [data-writing]{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;outline:0;cursor:text;opacity:0;border-radius:2px}
+.exam-pages .free-start [data-writing],.exam-pages [data-writing]:focus{opacity:1;background:#fff}
+.exam-pages [data-writing]:focus{outline:1px solid #7c99bf;outline-offset:2px}
+.exam-pages [data-placeholder]::before{content:attr(data-placeholder);position:absolute;color:#64748b;pointer-events:none}
+.exam-pages .free-gap [data-writing]{height:10px;top:-6px}
+.exam-pages .free-gap [data-writing]:hover:not(:focus){opacity:1;background:#e9f1fa}
+.exam-pages .free-gap [data-writing]:not(:focus)::before{content:none}
 .exam-pages .free-gap:focus-within{height:1.5lh}
-.exam-pages .free-gap textarea[data-writing]:focus{height:1.5lh;top:0;opacity:1;background:white;color:inherit}
+.exam-pages .free-gap [data-writing]:focus{height:1.5lh;top:0}
 .exam-pages{display:flex;flex-direction:column;align-items:center;gap:6mm}
 .exam-pages > .exam-paper{box-shadow:0 2px 12px rgba(0,0,0,.18)}
 .exam-measure{position:absolute;top:0;left:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
@@ -930,11 +985,36 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
     const blocks = writingAt(paper, partId, beforeQuestionId);
     const gap = { partId, beforeQuestionId };
     const initial = !partId && !paper.parts.length && !hasText && !textToType;
-    const items = blocks.length ? blocks : [undefined];
+    const items: (typeof blocks[number] | undefined)[] = [];
+    for (const block of blocks) {
+      if (block.kind !== 'text' && items.at(-1)?.kind !== 'text') items.push(undefined);
+      items.push(block);
+    }
+    if (items.at(-1)?.kind !== 'text') items.push(undefined);
     return items.map((block, index) => {
-      const range = block ? pick(BLOCK.free(block.id)) : null;
-      if (!range && !(writing && here && (!block || !assigned?.has(BLOCK.free(block.id))))) return null;
-      return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} initial={!block && initial} />;
+      if (!block) {
+        if (!writing) return null;
+        const next = items[index + 1];
+        const prev = items[index - 1];
+        const visible = next ? pick(freeKey(next))?.from === 0 : prev ? pick(freeKey(prev))?.to === null : here;
+        if (!visible) return null;
+        return <FreeWriting key={index} gap={{ ...gap, beforeBlockId: next?.id }} range={ALL_ROWS} edit={writing} initial={initial && !blocks.length} />;
+      }
+      const key = freeKey(block);
+      const range = pick(key);
+      if (!range) {
+        if (!writing || assigned?.has(key)) return null;
+        // Not measured yet (just typed or inserted): on the sheet that ends what it follows, where its caret was,
+        // else on the one that starts what follows it.
+        const placed = (other: FreeBlock | undefined) => other && assigned?.has(freeKey(other)) ? other : undefined;
+        const prev = placed(blocks[blocks.indexOf(block) - 1]);
+        const next = placed(blocks[blocks.indexOf(block) + 1]);
+        if (!(prev ? pick(freeKey(prev))?.to === null : next ? pick(freeKey(next))?.from === 0 : here)) return null;
+      }
+      if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} />;
+      if (block.kind === 'image') return <FreeImage key={key} block={block} edit={writing?.image} />;
+      if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} />;
+      return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} />;
     });
   };
   // A class test of one part named as its header already names it prints that name once, in the header.
@@ -1122,19 +1202,23 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
     };
     // A question's rows let it continue across pages when it is taller than one. What a continuation
     // repeats above them (its padding, its table's header row) is what stands above the first row, the question's head aside.
-    const writing = new Map<string, HTMLElement>();
-    const blocks = Array.from(element.querySelectorAll<HTMLElement>('[data-block]'), (block) => {
+    const writing = new Map<string, ReturnType<typeof measureWriting>>();
+    const blocks: MeasuredBlock[] = Array.from(element.querySelectorAll<HTMLElement>('[data-block]'), (block) => {
       const box = span(block);
       const rows = Array.from(block.querySelectorAll('[data-row]'), span);
       if (block.dataset.block?.startsWith('free:')) {
-        writing.set(block.dataset.block, block);
-        const height = parseFloat(getComputedStyle(block).lineHeight);
-        const count = Math.round((box.bottom - box.top) / height);
-        for (let line = 0; line < count; line++) rows.push({ top: box.top + line * height, bottom: box.top + (line + 1) * height });
+        const lines = measureWriting(block, top);
+        writing.set(block.dataset.block, lines);
+        rows.push(...lines);
       }
       const head = block.querySelector('.q-head')?.getBoundingClientRect().height ?? 0;
       const after = parseFloat(getComputedStyle(block).marginBottom) || 0;
       return { key: block.dataset.block ?? '', ...box, rows, after, lead: rows.length ? rows[0].top - box.top - head : 0, breakBefore: block.dataset.break !== undefined };
+    });
+    // An instruction keeps the first line of the answer area under it on its page.
+    blocks.forEach((block, index) => {
+      const next = blocks[index + 1];
+      if (block.key.startsWith('free:') && next?.key.startsWith('ans:')) block.keep = next.rows?.[0]?.bottom ?? next.bottom;
     });
     const next = writingPages(paginate(blocks), writing);
     setPages((current) => (samePages(current, next) ? current : next));

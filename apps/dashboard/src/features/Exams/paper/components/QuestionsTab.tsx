@@ -102,8 +102,16 @@ function WritingRows({ paper, partId, before = null, actions }: {
   return writingAt(paper, partId, before).map((block) => (
     <button type="button" key={block.id} className="flex min-w-0 items-center gap-2 rounded-md border-s-2 px-3 py-2 text-start text-sm hover:bg-muted"
       onClick={() => actions.openWriting?.({ ...block, start: 0, end: 0 })}>
-      <span className="shrink-0 text-xs text-muted-foreground">{t('examPaper.writing.label')}</span>
-      <span dir="auto" className="truncate">{block.paragraphs.join(' ')}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        {t(block.kind === 'table' ? 'examPaper.grid.label' : block.kind === 'image' ? 'examPaper.picture.label'
+          : block.kind === 'lines' ? 'examPaper.answer.label' : 'examPaper.writing.label')}
+      </span>
+      {block.kind === 'image'
+        // eslint-disable-next-line @next/next/no-img-element -- a data: URL kept in the paper
+        ? <img src={block.src} alt="" className="h-8 max-w-24 rounded-sm border object-contain" />
+        : block.kind === 'lines'
+          ? <span className="truncate">{t('examPaper.answer.summary', { count: block.count })} · {t(block.ruling === 'box' ? 'examPaper.answer.box' : `examPaper.question.rulings.${block.ruling}`)}</span>
+          : <span dir="auto" className="truncate">{block.kind === 'table' ? block.rows[0].join(' · ') : block.paragraphs.join(' ')}</span>}
     </button>
   ));
 }

@@ -6,6 +6,10 @@ import { ExamPaperService, paperTestParts } from '../../src/modules/exams/ExamPa
 import { AssessmentPaperService } from '../../src/modules/assessments/AssessmentPaperService';
 
 const opening = { kind: 'text', id: 'a', partId: null, beforeQuestionId: null, paragraphs: ['Écris.', '', 'أرتّب الأعداد\n55,34'] } as const;
+const table = {
+  kind: 'table', id: 'grid', partId: null, beforeQuestionId: null, header: true,
+  align: ['right', 'center'], rows: [['عدد', 'Double'], ['12', '24']],
+};
 const original = {
   version: 1, title: '', language: 'fr',
   header: { kind: 'local', subject: '', level: '', session: '', duration: '', direction: '', school: '', totalPoints: 20, finalScale: 20 },
@@ -36,8 +40,30 @@ describe('paper writing', () => {
     expect(mixed('p2').success).toBe(false);
   });
 
+  it('accepts structured styling and rejects invalid, overlapping or out-of-bounds formatting', () => {
+    const runs = [{ start: 0, end: 4, bold: true, size: 'large' }];
+    const layout = [{ index: 2, direction: 'rtl', list: 'bullet', align: 'right', spacing: 'airy' }];
+    expect(save([{ ...opening, runs, layout }]).success).toBe(true);
+    for (const patch of [
+      { runs: [...runs, { start: 3, end: 5, italic: true }] }, { runs: [{ start: 0, end: 5000 }] },
+      { runs: [{ start: 1, end: 1 }] }, { runs: [{ start: 0, end: 2, size: '150px' }] },
+      { layout: [...layout, ...layout] }, { layout: [{ index: 3 }] }, { layout: [{ index: 0, css: 'color: red' }] },
+      { layout: [{ index: 0, direction: 'sideways' }] },
+    ]) expect(save([{ ...opening, ...patch }]).success).toBe(false);
+  });
+
+  it('preserves tables and rejects malformed, oversized and misanchored grids', () => {
+    expect(save([opening, table]).success).toBe(true);
+    for (const patch of [
+      { rows: [] }, { rows: [['1'], ['2', '3']] }, { align: ['left'] }, { align: ['auto', 'center'] },
+      { rows: [['a'.repeat(241), '']] }, { rows: [['x\ny\nz\nw\nv', '']] }, { rows: [['\0', '']] },
+      { rows: Array(EXAM_PAPER_LIMITS.freeTableRows + 1).fill(['1', '2']) },
+      { header: 'yes' }, { partId: 'missing' }, { id: opening.id }, { html: '<table>' },
+    ]) expect(save([opening, { ...table, ...patch }]).success).toBe(false);
+  });
+
   for (const owner of ['exam', 'assessment']) {
-    it('saves and publishes a text-only ' + owner + ' across its targets and refuses incompatible clients', async () => {
+    it('saves and publishes ungraded text and tables for an ' + owner + ' across its targets and refuses incompatible clients', async () => {
       const stored = { id: 'a', paper: null as ExamPaper | null, publishedPaper: null as ExamPaper | null };
       const targets = [stored, { ...stored, id: 'b' }];
       const expected = owner === 'exam' ? ['a', 'b'] : 'a';
@@ -60,19 +86,78 @@ describe('paper writing', () => {
         context: async () => ({ targets, stored, source: stored, facts }),
         get: async () => stored, et: (key: string) => key, at: (key: string) => key,
       });
-      const draft = saveExamPaperDto.parse({ paper: { ...original, freeBlocks: [opening] } }).paper as ExamPaper;
+      const formatted = { ...opening, runs: [{ start: 0, end: 4, bold: true }], layout: [{ index: 2, direction: 'rtl' }] };
+      const draft = saveExamPaperDto.parse({ paper: { ...original, freeBlocks: [formatted, table] } }).paper as ExamPaper;
       expect(paperTestParts(draft)).toBeUndefined();
       await service.save('a', draft);
-      expect(stored.paper?.freeBlocks).toEqual([opening]);
+      expect(stored.paper?.freeBlocks).toEqual([formatted, table]);
       expect(stored.publishedPaper).toBeNull();
       await expect(service.save('a', { ...draft, freeBlocks: undefined })).rejects.toThrow();
       await expect(service.publish('a')).rejects.toThrow();
       await service.publish('a', true);
-      expect(stored.publishedPaper?.freeBlocks).toEqual([opening]);
+      expect(stored.publishedPaper?.freeBlocks).toEqual([formatted, table]);
       expect(stored.publishedPaper?.header.totalPoints).toBe(40);
       await service.save('a', { ...draft, freeBlocks: [] });
       expect(stored.paper?.freeBlocks).toEqual([]);
-      expect(stored.publishedPaper?.freeBlocks).toEqual([opening]);
+      expect(stored.publishedPaper?.freeBlocks).toEqual([formatted, table]);
     });
   }
+});
+
+describe('ordinary pictures in the paper', () => {
+  const src = 'data:image/png;base64,iVBORw0KGgo=';
+  const picture = { kind: 'image', id: 'pic', partId: null, beforeQuestionId: null, src, width: 70, ratio: 1.5, align: 'center' };
+
+  it('accepts a PNG, JPEG or WebP picture in the flow and refuses anything else', () => {
+    expect(save([opening, picture]).success).toBe(true);
+    for (const patch of [
+      { src: 'data:image/svg+xml;base64,PHN2Zz4=' }, { src: 'https://example.com/a.png' }, { src: 'data:image/png;base64,' + 'A'.repeat(EXAM_PAPER_LIMITS.image) },
+      { width: EXAM_PAPER_LIMITS.imageWidthMin - 1 }, { width: 101 }, { width: 70.5 }, { ratio: 0 }, { ratio: 50 },
+      { align: 'justify' }, { html: '<img>' }, { partId: 'unknown' },
+    ]) expect(save([{ ...picture, ...patch }]).success).toBe(false);
+  });
+
+  it('refuses a picture wider than its shape allows, so it never prints taller than a page', () => {
+    expect(save([{ ...picture, ratio: 0.3, width: 39 }]).success).toBe(true);
+    expect(save([{ ...picture, ratio: 0.3, width: 70 }]).success).toBe(false);
+  });
+
+  it('counts ordinary and question pictures in one budget', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, index) => ({ ...picture, id: 'pic' + index }));
+    expect(save(many(EXAM_PAPER_LIMITS.images)).success).toBe(true);
+    expect(save(many(EXAM_PAPER_LIMITS.images + 1)).success).toBe(false);
+    const question = {
+      id: 'q', type: 'short_answer', prompt: 'Test', points: 1, choices: [], correctChoiceId: null, answer: null, expected: '', lines: 1, sentences: [],
+      image: { src, width: 70 },
+    };
+    const mixed = (count: number) => saveExamPaperDto.safeParse({ paper: {
+      ...original, parts: [{ id: 'p', title: '', planned: 0, questions: [question] }], freeBlocks: many(count),
+    } }).success;
+    expect(mixed(EXAM_PAPER_LIMITS.images - 1)).toBe(true);
+    expect(mixed(EXAM_PAPER_LIMITS.images)).toBe(false);
+  });
+});
+
+describe('answer lines in the paper', () => {
+  const lines = { kind: 'lines', id: 'ans', partId: null, beforeQuestionId: null, count: 3, ruling: 'dotted' };
+
+  it('accepts 1 to 30 lines in each ruling or an empty box, under an instruction or alone', () => {
+    expect(save([opening, lines]).success).toBe(true);
+    expect(save([lines]).success).toBe(true);
+    for (const ruling of ['dotted', 'seyes', 'seyes_large', 'box']) expect(save([{ ...lines, ruling, count: 30 }]).success).toBe(true);
+  });
+
+  it('refuses a count out of range, another ruling, points, a number or a stray field', () => {
+    for (const patch of [
+      { count: 0 }, { count: 31 }, { count: 2.5 }, { count: '3' }, { ruling: 'grid' }, { ruling: undefined },
+      { points: 2 }, { number: 1 }, { paragraphs: ['x'] }, { partId: 'unknown' },
+    ]) expect(save([{ ...lines, ...patch }]).success).toBe(false);
+  });
+
+  it('counts its lines in the paper\'s line budget', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, index) => ({ ...lines, id: 'ans' + index, count: 30 }));
+    const fit = Math.floor(EXAM_PAPER_LIMITS.freeLines / 30);
+    expect(save(many(Math.min(fit, EXAM_PAPER_LIMITS.freeBlocks))).success).toBe(true);
+    expect(save(many(fit + 1)).success).toBe(false);
+  });
 });

@@ -118,6 +118,9 @@ export const EXAM_PAPER_LIMITS = {
   textTitle: 200,
   textBody: 8000,
   freeBlocks: 350,
+  freeRuns: 2400,
+  freeTableRows: 100,
+  freeTableColumns: 12,
   freeCharacters: 60_000,
   freeLines: 1200,
   // Includes the existing inline pictures (up to 13.2 million base64 characters).
@@ -738,7 +741,27 @@ export interface ExamPaperText {
 }
 
 /** Unscored writing. A null part precedes all parts, a null question ends its part. */
+export interface WritingStyle {
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  size?: ExamPaperTextSize;
+}
+
+export type WritingRun = WritingStyle & { start: number; end: number };
+export interface WritingLayout {
+  title?: true;
+  align?: 'left' | 'center' | 'right' | 'justify';
+  spacing?: ExamPaperSpacing;
+  direction?: 'ltr' | 'rtl';
+  list?: 'bullet' | 'number';
+}
+
 export interface FreeTextBlock {
+  /** Sorted, disjoint UTF-16 ranges in paragraphs joined by a single LF. */
+  runs?: WritingRun[];
+  /** Only paragraphs with explicit options, in document order. */
+  layout?: (WritingLayout & { index: number })[];
   id: string;
   kind: 'text';
   partId: string | null;
@@ -747,11 +770,114 @@ export interface FreeTextBlock {
   paragraphs: string[];
 }
 
-export function freeTextFits(blocks: readonly Pick<FreeTextBlock, 'paragraphs'>[]) {
+export type FreeTableBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuestionId'> & {
+  kind: 'table';
+  rows: string[][];
+  align: ('left' | 'center' | 'right')[];
+  header: boolean;
+};
+
+/**
+ * An ordinary picture in the paper's flow (a geometry diagram, a map): no
+ * points, no numbered labels. A data: URL like a question's picture, counted
+ * with them in `EXAM_PAPER_LIMITS.images`.
+ */
+export type FreeImageBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuestionId'> & {
+  kind: 'image';
+  /** PNG, JPEG or WebP (EXAM_PAPER_IMAGE_PATTERN). */
+  src: string;
+  /** Its width on the paper, in per cent of the writing width. */
+  width: number;
+  /** Its width over its height, so its height is known before it loads and it never outgrows a page. */
+  ratio: number;
+  align: 'left' | 'center' | 'right';
+};
+
+/** How an answer area is drawn: one of the paper's rulings, or an empty box to write in. */
+export const FREE_LINES_RULING_VALUES = [...EXAM_PAPER_RULING_VALUES, 'box'] as const;
+export type FreeLinesRuling = (typeof FREE_LINES_RULING_VALUES)[number];
+/** An answer area's lines: three when added, one to thirty. */
+export const FREE_LINES = { min: 1, max: 30, initial: 3 } as const;
+
+/**
+ * Room for the pupil's answer under an instruction: lines, a Seyès ruling or
+ * an empty box, `count` writing lines high. No number and no points. Its
+ * instruction is the paragraph just before it: moving that paragraph carries
+ * the area along; with the paragraph deleted, the area stays on its own.
+ */
+export type FreeLinesBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuestionId'> & {
+  kind: 'lines';
+  count: number;
+  ruling: FreeLinesRuling;
+};
+
+export type FreeBlock = FreeTextBlock | FreeTableBlock | FreeImageBlock | FreeLinesBlock;
+
+/** The writing width of a sheet, and the tallest an ordinary picture prints, in millimetres: a page's writing room is 276 mm. */
+export const FREE_IMAGE_MM = { width: 192, height: 250 } as const;
+export const FREE_IMAGE_RATIO = { min: 0.05, max: 20 } as const;
+
+/** The widest a picture of this shape may print without being taller than `FREE_IMAGE_MM.height`, in per cent. */
+export function freeImageMaxWidth(ratio: number) {
+  const fit = Math.floor((FREE_IMAGE_MM.height * ratio * 100) / FREE_IMAGE_MM.width);
+  return Math.max(EXAM_PAPER_LIMITS.imageWidthMin, Math.min(EXAM_PAPER_LIMITS.imageWidthMax, fit));
+}
+
+/** Question pictures and ordinary pictures share one budget per paper. */
+export function paperPictureCount(paper: { parts: readonly { questions: readonly { image?: unknown }[] }[]; freeBlocks?: readonly { kind: string }[] }) {
+  return paper.parts.reduce((total, part) => total + part.questions.filter((question) => question.image).length, 0)
+    + (paper.freeBlocks?.filter((block) => block.kind === 'image').length ?? 0);
+}
+
+/** Keep the repeated header and a body row together even in narrow columns. */
+export const freeCellLength = (columns: number) => Math.min(240, Math.floor(720 / columns));
+
+type FreeContent = Pick<FreeTextBlock, 'kind' | 'paragraphs' | 'runs' | 'layout'> | Pick<FreeTableBlock, 'kind' | 'rows' | 'align'>
+  | Pick<FreeImageBlock, 'kind' | 'width' | 'ratio'>
+  | Pick<FreeLinesBlock, 'kind' | 'count'>;
+
+export function freeTextFits(blocks: readonly FreeContent[]) {
   if (blocks.length > EXAM_PAPER_LIMITS.freeBlocks) return false;
   let characters = 0;
   let lines = 0;
+  let runs = 0;
   for (const block of blocks) {
+    if (block.kind === 'image') {
+      if (!(block.ratio >= FREE_IMAGE_RATIO.min && block.ratio <= FREE_IMAGE_RATIO.max) || block.width > freeImageMaxWidth(block.ratio)) return false;
+      continue;
+    }
+    if (block.kind === 'lines') {
+      // An answer area's lines take the paper's height as written lines do.
+      if (!Number.isInteger(block.count) || block.count < FREE_LINES.min || block.count > FREE_LINES.max) return false;
+      lines += block.count;
+      if (lines > EXAM_PAPER_LIMITS.freeLines) return false;
+      continue;
+    }
+    if (block.kind === 'table') {
+      const width = block.align.length;
+      if (!width || width > EXAM_PAPER_LIMITS.freeTableColumns || !block.rows.length ||
+          block.rows.length > EXAM_PAPER_LIMITS.freeTableRows) return false;
+      for (const row of block.rows) {
+        if (row.length !== width) return false;
+        let height = 1;
+        for (const cell of row) {
+          const count = cell.split('\n').length;
+          if (cell.length > freeCellLength(width) || count > 4 || /[\r\u0000\u2028\u2029]/u.test(cell)) return false;
+          characters += cell.length;
+          height = Math.max(height, count);
+        }
+        lines += height;
+        if (characters > EXAM_PAPER_LIMITS.freeCharacters || lines > EXAM_PAPER_LIMITS.freeLines) return false;
+      }
+      continue;
+    }
+    runs += block.runs?.length ?? 0;
+    if (runs > EXAM_PAPER_LIMITS.freeRuns) return false;
+    if (block.layout?.some((item, i, all) => item.index >= block.paragraphs.length || (i > 0 && item.index <= all[i - 1].index))) return false;
+    if (block.runs?.length) {
+      const length = block.paragraphs.join('\n').length;
+      if (block.runs.some((run, i, all) => run.start >= run.end || run.end > length || (i > 0 && run.start < all[i - 1].end))) return false;
+    }
     characters += block.paragraphs.length - 1;
     for (const paragraph of block.paragraphs) {
       characters += paragraph.length;
@@ -767,7 +893,7 @@ export function paperRequestFits(paper: object) {
 }
 
 export interface ExamPaper {
-  freeBlocks?: FreeTextBlock[];
+  freeBlocks?: FreeBlock[];
   version: 1;
   title: string;
   language: ExamPaperLanguage;

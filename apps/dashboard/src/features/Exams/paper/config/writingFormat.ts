@@ -1,0 +1,195 @@
+import {
+  EXAM_PAPER_TEXT_SIZE_VALUES, graphemeBounds,
+  type ExamPaperTextStyle, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock, type WritingLayout, type WritingRun, type WritingStyle,
+} from '@sms/contracts';
+
+export type TextRange = { start: number; end: number };
+export type WritingCommand =
+  | { toggle: ExamPaperTextStyle }
+  | { size: -1 | 1 }
+  | { paragraph: WritingLayout };
+export type WritingState = { style: WritingStyle; paragraph: WritingLayout };
+
+export type WritingFragment = Pick<FreeTextBlock, 'paragraphs' | 'runs' | 'layout'>;
+/** A block's text: a table's cells by row, nothing for a picture or an answer area. */
+export const freeValue = (block: Pick<FreeTextBlock, 'paragraphs'> | FreeTableBlock | FreeImageBlock | FreeLinesBlock) => 'rows' in block
+  ? block.rows.map((row) => row.join('\t')).join('\n')
+  : 'paragraphs' in block ? block.paragraphs.map((p) => p.replaceAll('\n', '\u2028')).join('\n') : '';
+const paragraphAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length - 1;
+const clean = <T extends object>(value: T): T =>
+  Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
+
+export function paragraphStyle(block: FreeTextBlock, index: number): WritingLayout {
+  const item = block.layout?.find((layout) => layout.index === index);
+  if (!item) return {};
+  const { index: _index, ...style } = item;
+  return style;
+}
+
+function inline(run?: WritingRun): WritingStyle {
+  if (!run) return {};
+  const { start: _start, end: _end, ...style } = run;
+  return style;
+}
+
+export function appendWritingRun(runs: WritingRun[], start: number, end: number, style: WritingStyle) {
+  if (end <= start || !(style.bold || style.italic || style.underline || style.size)) return;
+  const last = runs.at(-1);
+  if (last && last.end === start && last.bold === style.bold && last.italic === style.italic &&
+      last.underline === style.underline && last.size === style.size) last.end = end;
+  else runs.push({ ...clean(style), start, end });
+}
+
+function withFormatting(block: FreeTextBlock, runs: WritingRun[], layout: NonNullable<FreeTextBlock['layout']>) {
+  const next = { ...block };
+  if (runs.length) next.runs = runs;
+  else delete next.runs;
+  if (layout.length) next.layout = layout;
+  else delete next.layout;
+  return next;
+}
+
+/** Include unstyled gaps so a selection can span several styles and paragraphs. */
+export function writingPieces(block: FreeTextBlock, { start, end }: TextRange) {
+  const pieces: WritingRun[] = [];
+  let cursor = start;
+  for (const run of block.runs ?? []) {
+    if (run.end <= start) continue;
+    if (run.start >= end) break;
+    if (run.start > cursor) pieces.push({ start: cursor, end: run.start });
+    cursor = Math.min(end, run.end);
+    pieces.push({ ...run, start: Math.max(start, run.start), end: cursor });
+  }
+  if (cursor < end) pieces.push({ start: cursor, end });
+  return pieces;
+}
+
+export function writingState(block: FreeTextBlock, range: TextRange): WritingState {
+  const text = freeValue(block);
+  const { start, end } = range;
+  const paragraph = paragraphStyle(block, paragraphAt(text, start));
+  if (start === end) {
+    const pos = start && text[start - 1] !== '\n' ? start - 1 : start;
+    return { paragraph, style: inline(block.runs?.find((run) => run.start <= pos && run.end > pos)) };
+  }
+  const pieces = writingPieces(block, range).filter((run) => /[^\n\u2028]/u.test(text.slice(run.start, run.end)));
+  const style = inline(pieces[0]);
+  for (const run of pieces) {
+    for (const key of ['bold', 'italic', 'underline', 'size'] as const) if (run[key] !== style[key]) delete style[key];
+  }
+  return { paragraph, style };
+}
+
+export function changeStyle(style: WritingStyle, command: Exclude<WritingCommand, { paragraph: WritingLayout }>): WritingStyle {
+  if ('toggle' in command) return clean({ ...style, [command.toggle]: style[command.toggle] ? undefined : true });
+  const sizes = EXAM_PAPER_TEXT_SIZE_VALUES;
+  const index = Math.max(0, Math.min(sizes.length - 1, sizes.indexOf(style.size ?? 'normal') + command.size));
+  return { ...style, size: sizes[index] };
+}
+
+/** Clamp a selection to whole characters, including Arabic diacritics. */
+export function wholeCharacters(value: string, range: TextRange) {
+  const bounds = graphemeBounds(value);
+  const start = bounds.findLast((offset) => offset <= range.start) ?? 0;
+  const end = bounds.find((offset) => offset >= range.end) ?? value.length;
+  return { start, end };
+}
+
+export function formatWriting(block: FreeTextBlock, selection: TextRange, command: WritingCommand): FreeTextBlock {
+  const text = freeValue(block);
+  const { start, end } = wholeCharacters(text, selection);
+  if ('paragraph' in command) {
+    const first = paragraphAt(text, start);
+    const last = paragraphAt(text, Math.max(start, end - 1));
+    const layout = new Map(block.layout?.map(({ index, ...attrs }) => [index, attrs]));
+    for (let index = first; index <= last; index++) {
+      const attrs = clean({ ...layout.get(index), ...command.paragraph });
+      if (Object.keys(attrs).length) layout.set(index, attrs);
+      else layout.delete(index);
+    }
+    return withFormatting(block, block.runs ?? [], Array.from(layout, ([index, attrs]) => ({ index, ...attrs })).sort((a, b) => a.index - b.index));
+  }
+  if (start === end) return block;
+  const style = changeStyle(writingState(block, { start, end }).style, command);
+  const key = 'toggle' in command ? command.toggle : 'size';
+  const runs: WritingRun[] = [];
+  for (const run of block.runs ?? []) appendWritingRun(runs, run.start, Math.min(start, run.end), inline(run));
+  for (const piece of writingPieces(block, { start, end })) {
+    appendWritingRun(runs, piece.start, piece.end, { ...inline(piece), [key]: style[key] });
+  }
+  for (const run of block.runs ?? []) appendWritingRun(runs, Math.max(end, run.start), run.end, inline(run));
+  return withFormatting(block, runs, block.layout ?? []);
+}
+
+/** A heading or list pasted between words needs its own paragraph. Otherwise
+ * the host layout would erase the heading or its generated list marker. */
+export function fitWritingFragment(value: string, at: TextRange, input: WritingFragment): WritingFragment {
+  const structured = (index: number) => input.layout?.some((item) => item.index === index && (item.title || item.list));
+  const before = at.start > 0 && value[at.start - 1] !== '\n' && structured(0);
+  const after = at.end < value.length && value[at.end] !== '\n' && structured(input.paragraphs.length - 1);
+  if (!before && !after) return input;
+  return {
+    paragraphs: [...(before ? [''] : []), ...input.paragraphs, ...(after ? [''] : [])],
+    runs: before ? input.runs?.map((run) => ({ ...run, start: run.start + 1, end: run.end + 1 })) : input.runs,
+    layout: before ? input.layout?.map((item) => ({ ...item, index: item.index + 1 })) : input.layout,
+  };
+}
+
+/** Rebase once against the actual replacement range. Repeated words can otherwise move the wrong runs. */
+export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, input: string | WritingFragment, typing?: WritingStyle): FreeTextBlock {
+  const inserted = typeof input === 'string' ? input : freeValue(input);
+  const old = freeValue(block);
+  const value = old.slice(0, start) + inserted + old.slice(end);
+  const shift = inserted.length - (end - start);
+  const runs: WritingRun[] = [];
+  for (const run of block.runs ?? []) appendWritingRun(runs, run.start, Math.min(start, run.end), inline(run));
+  if (typeof input === 'string') {
+    appendWritingRun(runs, start, start + inserted.length, typing ?? writingState(block, { start, end }).style);
+  } else {
+    for (const run of input.runs ?? []) appendWritingRun(runs, start + run.start, start + run.end, inline(run));
+  }
+  for (const run of block.runs ?? []) appendWritingRun(runs, Math.max(end, run.start) + shift, run.end + shift, inline(run));
+
+  const first = paragraphAt(old, start);
+  const last = paragraphAt(old, end);
+  const added = inserted.split('\n').length - 1;
+  const layout = (block.layout ?? []).filter((item) => item.index < first || (typeof input === 'string' && item.index === first) || item.index > last)
+    .map((item) => item.index > last ? { ...item, index: item.index + first + added - last } : item);
+  if (typeof input !== 'string') {
+    // Keep the host paragraph's layout wherever unselected text survives.
+    const styles = new Map(input.layout?.map(({ index, ...props }) => [index, props]));
+    if (old[end] && old[end] !== '\n') styles.set(added, paragraphStyle(block, last));
+    if (start && old[start - 1] !== '\n') styles.set(0, paragraphStyle(block, first));
+    for (const [index, props] of styles) {
+      if (Object.keys(props).length) layout.push({ ...props, index: first + index });
+    }
+    layout.sort((a, b) => a.index - b.index);
+  } else if (added) {
+    const { title: _title, ...attrs } = paragraphStyle(block, first);
+    if (Object.keys(attrs).length) {
+      for (let i = 1; i <= added; i++) layout.push({ ...attrs, index: first + i });
+      layout.sort((a, b) => a.index - b.index);
+    }
+  }
+  return withFormatting({ ...block, paragraphs: value.split('\n').map((p) => p.replaceAll('\u2028', '\n')) }, runs, layout);
+}
+
+/** Two text blocks as one, the second's paragraphs after the first's, each keeping its styles. */
+export function joinWriting(first: FreeTextBlock, second: FreeTextBlock): FreeTextBlock {
+  const shift = freeValue(first).length + 1;
+  const runs = [...(first.runs ?? [])];
+  for (const run of second.runs ?? []) appendWritingRun(runs, run.start + shift, run.end + shift, inline(run));
+  const layout = [...(first.layout ?? []), ...(second.layout ?? []).map((item) => ({ ...item, index: item.index + first.paragraphs.length }))];
+  return withFormatting({ ...first, paragraphs: [...first.paragraphs, ...second.paragraphs] }, runs, layout);
+}
+
+export function sliceWriting(block: FreeTextBlock, start: number, end: number): FreeTextBlock {
+  const value = freeValue(block);
+  const first = paragraphAt(value, start);
+  const paragraphs = value.slice(start, end).split('\n').map((p) => p.replaceAll('\u2028', '\n'));
+  const layout = (block.layout ?? []).filter((item) => item.index >= first && item.index < first + paragraphs.length)
+    .map((item) => ({ ...item, index: item.index - first }));
+  const runs: WritingRun[] = [];
+  for (const run of writingPieces(block, { start, end })) appendWritingRun(runs, run.start - start, run.end - start, inline(run));
+  return withFormatting({ ...block, paragraphs }, runs, layout);
+}

@@ -1,22 +1,22 @@
 # Free writing in the current exam and assessment editor
 
-Revised 2026-12-16 · **Écriture libre · الكتابة الحرة** · Step 1 implemented, awaiting owner validation
+Revised 2026-12-16 · **Écriture libre · الكتابة الحرة** · Step 3 captured Word paste passed
 
-**Try Step 1 in the existing editor.** Open the current editor, type directly under the school header, paste an exercise, press Enter to continue, save, reopen and print. The whole task should work without choosing a question type.
+**[Step 3](#step-3-paste-formatted-word-content) is ready for your decision.** The captured Word clipboard now passes the spacing regression. For a live recheck, paste the exercise through “Bon courage !” and confirm the underline starts at the first letter of “ordre décroissant”.
 
 **You validate each change in the existing editor.** After each step, the developer runs the relevant checks, gives you the short exercise below and records your feedback. Fix problems in that step before moving on. The next step starts when you accept the current one. There is no separate experimental page, preliminary migration project or external teacher trial.
 
-[First change](#step-1-write-directly-on-the-paper) · [Later features](#remaining-steps) · [Checks for every change](#checks-for-every-change) · [Validation log](#validation-log)
+[Free writing](#step-1-write-directly-on-the-paper) · [Formatting](#step-2-familiar-formatting) · [Word paste](#step-3-paste-formatted-word-content) · [Later features](#remaining-steps) · [Checks for every change](#checks-for-every-change) · [Validation log](#validation-log)
 
 ## Delivery order
 
 | Step | What you can do after this change | Status |
 | --- | --- | --- |
-| 1 | Write French or Arabic text anywhere in the paper flow, save it and print it | **Awaiting your validation** |
-| 2 | Format a selection or paragraph with familiar Word controls | Planned |
-| 3 | Paste from Word with supported formatting preserved | Planned |
-| 4 | Insert and edit ordinary tables and pictures | Planned |
-| 5 | Add and resize spaces for pupil answers | Planned |
+| 1 | Write French or Arabic text anywhere in the paper flow, save it and print it | Implemented |
+| 2 | Format a selection or paragraph with familiar Word controls | Implemented, first focus fixed |
+| 3 | Paste from Word with supported formatting preserved | **Ready for your check** |
+| 4 | Insert and edit ordinary tables and pictures | **Ready for your check** |
+| 5 | Add and resize spaces for pupil answers | **Ready for your check** |
 | 6 | Give an instruction points without creating a guided question | Planned |
 | 7 | Turn selected text into a guided question when useful | Planned |
 | 8 | Fine-tune page breaks and navigate long papers | Planned |
@@ -135,21 +135,48 @@ Implement one feature at a time in the same editor. Extend the saved block types
 
 ### Step 2. Familiar formatting
 
-**Add** bold, italic, underline, title and paragraph styles, text size, alignment, line spacing, lists and an explicit paragraph direction override. Reuse the current style commands, selection tracking, school typography and shared controls. Expose **Sélection**, **Paragraphe** and **Toute la copie** clearly where relevant. Preserve Ctrl/Cmd+B, I and U.
+The formatting row follows the cursor in **Texte libre**. A blank paper on desktop focuses the first line automatically. On a phone, tap the text to start. On a narrow screen, swipe across the row to reach the paragraph and direction controls.
 
-**Implementation.** Extend free-text paragraphs with typed text runs and layout attributes, accepting the earlier string representation. Rebase marks during edits and support formatting across paragraph boundaries. Keep keyboard focus when a toolbar button is pressed. Apply identical styling in the print renderer. Evaluate a richer editing library only if a specific selection or history problem remains after testing the current tools.
+- **Sélection** applies bold, italic, underline and one of five text sizes. Ctrl/Cmd+B, I and U work on selected text. At an insertion point, the setting applies to the text you type next.
+- **Paragraphe** offers a title, left, center, right or justified alignment, bullets, numbering, line spacing and automatic, left-to-right or right-to-left direction. Click an active title, list, spacing or alignment control again to remove the override. Enter continues a list. Enter on an empty item ends the list. Shift+Enter stays in the same paragraph.
+- **Toute la copie** controls overall size and spacing. The separate reading passage and guided questions keep their existing tools.
 
-**Your check.** Bold only the title, underline two words, right-align the Arabic paragraph and change the size of one selection. Undo, redo, reopen and print. Nothing outside the chosen range should change.
+**Your check**
+
+- [x] Select the title of the [sample exercise](#your-first-validation) and use **Titre**. Select two words in the instructions and underline them. Enlarge only the calculation.
+- [x] Right-align the Arabic paragraph and set its direction to right-to-left. Confirm the French paragraphs are unchanged.
+- [x] Make a numbered list, add another item with Enter, then press Enter again on the empty item. Change line spacing and undo and redo it.
+- [x] Insert a question in styled text, undo that change, then reopen and print the paper. Check all formatting and the page breaks.
+- [ ] Recheck the formatting row immediately after desktop autofocus on a blank paper. Confirm that typing, selecting and using shortcuts work without refocusing.
+
+**Implementation.** Each block retains its original string paragraphs. Optional typed runs record selection styles, and an optional layout array records paragraph settings by index. Existing plain-text papers open without a migration. The editable surface and printed copy share the same rendering code. Pagination measures styled line boxes.
+
+**Developer checks.** The [formatting tests](../../apps/dashboard/tests/features/Exams/writingFormat.test.ts) cover overlapping styles, Arabic diacritics, paragraph changes, edits, inserting questions and list continuation across pages. The [service tests](../../packages/server/tests/exams/ExamPaperWriting.test.ts) verify strict validation and formatted saves and publication for both owners. Isolated Chrome checks with synthetic papers covered toolbar actions, shortcuts, list editing, undo, redo, simulated autosave and reload, mobile input and PDF pagination. The [first-focus browser check](../../apps/dashboard/scripts/test-exam-writing-focus.mjs) runs the real writing field in React Strict Mode with both development and production builds. Run `bun apps/dashboard/scripts/test-exam-writing-focus.mjs` from the repository root.
+
+**Validation feedback.** The formatting exercise, shortcuts after refocusing, autosave and reload, question insertion and undo, two-page PDF and phone controls passed. The desktop row initially disappeared in development because Strict Mode released the toolbar registration while the field still had focus. Setup now restores registration for the focused field.
+
+**Open decisions.** Typing at the beginning of enlarged text inherits its size. Splitting a numbered item with a guided question restarts numbering in the following block. Both behaviors are unchanged pending a decision.
 
 ### Step 3. Paste formatted Word content
 
-**Add** ordinary Ctrl/Cmd+V with supported formatting and **Coller sans mise en forme**. Preserve paragraphs, basic emphasis, headings, lists, direction, numbered instructions and closing lines. Continue supporting plain text when the source offers no formatting.
+Use **Ctrl/Cmd+V** in the free-writing area. The editor keeps paragraphs, soft breaks, supported emphasis, headings, lists, alignment and explicit direction. It maps common inline font sizes and line spacing to the existing controls. Pasting does not create questions or assign points.
 
-**Implementation.** Parse clipboard HTML in an inert environment and allow only supported structures and styles. Convert to typed document content. Discard scripts, hidden metadata, event handlers, external references and arbitrary styles. Never fetch remote resources. Keep paste local. Preserve Word's visible text and distinguish automatic numbering from literal numbers.
+Use **Coller sans mise en forme** in the selection toolbar or **Ctrl/Cmd+Shift+V** to paste text using the destination formatting. The button reads plain text only when clicked. If the browser denies clipboard access, use the shortcut.
 
-The existing `parsePastedPaper` can omit text before the first numbered item. Use it only for optional recognition in Step 7. Keep DOCX file import separate. Until Step 4 can represent a table or picture, show the limitation and offer to paste readable text or cancel. Never silently discard content. A single undo restores the replaced selection.
+**Your check**
 
-**Your check.** Paste an actual Word exercise containing an introductory sentence, a bold heading, Arabic text, numbered questions and “Bon courage !”. Compare it with the source. Try plain paste and undo. Check that unavailable formatting is explained before a lossy change.
+- [ ] Copy a real Word exercise with an introduction, a bold heading, Arabic text, an automatic numbered list, one typed number and “Bon courage !”. Paste on a new paper and check the first and last lines, direction, emphasis and numbering.
+- [ ] Paste over selected, styled words. Undo once, check the original words and formatting, then redo. Reopen the saved paper and check print preview.
+- [ ] Try the plain-paste button and shortcut. Confirm the source styles are gone.
+- [ ] Copy text with a table or picture. Cancel and check the selection. Repeat and accept the readable text. A picture by itself should leave the paper unchanged.
+
+**Implementation.** The [clipboard reader](../../apps/dashboard/src/features/Exams/paper/config/writingPaste.ts) reads HTML inside a detached template. Only supported values and text enter the existing writing model. Word’s generated markers and ordinary HTML lists are separate from numbers typed in a sentence. Nonstandard starting numbers can be retained as literal text. Clipboard processing stays local. DOCX file import, AI import and optional question recognition remain separate.
+
+**Limits.** Complex styling can require simplification. The editor asks before reducing detected unsupported objects to text or using the plain copy when the rich copy appears incomplete. Tables and images remain scheduled for Step 4. This step does not reproduce Word themes, fonts or multilevel list indentation.
+
+**Validation feedback.** The initial desktop Word paste underlined the space before “ordre décroissant”. The reader now keeps the space’s original style. Word supplied left alignment for the right-to-left Arabic paragraph and no centring for “Bon courage !” in this selection. Both remain unchanged.
+
+**Developer checks.** The [browser check](../../apps/dashboard/scripts/test-exam-writing-focus.mjs) replays the [captured Word clipboard](../../apps/dashboard/tests/features/Exams/fixtures/) in development and production. It checks all seven paragraphs, the exact underline, heading, Arabic direction and alignment, automatic and typed numbers, emphasis, size and single-step undo. Separate synthetic preview checks covered touch input, autosave, reopening, undo, redo and a two-page PDF with 70 ordered items. A fresh paste directly from desktop Word after the fix remains unverified.
 
 ### Step 4. Ordinary tables and images
 
@@ -157,7 +184,22 @@ The existing `parsePastedPaper` can omit text before the first numbered item. Us
 
 **Implementation.** Extend the ordered blocks with typed table and image variants. Reuse the paper's image compression, PNG/JPEG/WebP validation, dimension and size limits. Count ordinary and guided images together. Extend Step 3 paste for simple tables and supported embedded pictures. Flag merged cells, unavailable pictures and unsupported floating objects. Split long tables at row boundaries and keep the header understandable on the next page. Preserve image aspect ratio and prevent clipping.
 
-**Your check.** Paste a divisibility table, edit one value, add a row, insert a geometry diagram and resize it. Reopen and inspect the PDF. A picture exceeding the available space must be explained before insertion.
+**Your check**
+
+- [ ] Copy a divisibility table from Word and paste it under an instruction. Edit one value, add a row with **Ajouter une ligne**, then use **Écrire après** to continue below it.
+- [ ] Use **Insérer → Image** for a geometry diagram. Drag its corner to resize it, then try **+** / **−** and the alignment buttons. Move it with **Alt+↑** / **Alt+↓**. Reopen the paper and inspect the PDF.
+- [ ] Insert a picture taller than a page. The editor explains the reduced width before inserting it. Cancel once, then accept and check that it fits on its sheet.
+- [ ] Paste a screenshot by itself. Then copy text that contains a picture and read the message.
+
+**Pictures.** A picture is inserted at the caret, chosen, and keeps its proportions. The toolbar shows its width, the alignment, a paragraph up or down, **Écrire après l’image** and delete. **Delete** removes it, **Échap** or **Entrée** continues writing after it, and each drag is one undo step. Images are compressed to PNG or JPEG with the paper's existing limits. Ordinary pictures and question pictures share the paper's budget of 12. A picture never grows beyond one printed page. A tall one is reduced before insertion, and the editor says so first.
+
+**Tables.** Pasted Word tables become editable rectangular tables, and **Insérer → Tableau** makes one at the caret. Rows and columns can be added and deleted, and each column aligned. The first row can be a heading repeated on the next page. Long tables break between rows.
+
+**Limits.** Pictures move one paragraph at a time and do not float or wrap with text. Pictures inside copied text cannot come with it. The editor offers the readable text and suggests copying each picture alone or using **Insérer → Image**. Merged cells are refused with the same choice.
+
+**Validation feedback.** The live check found that the text area after a picture covered the lower half of its resize corner. The corner now sits above it, and the browser check fails if any part of it is covered.
+
+**Developer checks.** The [picture tests](../../apps/dashboard/tests/features/Exams/freeImage.test.ts) cover insertion without blank lines, size limits, the shared budget and moves across questions. The [server tests](../../packages/server/tests/exams/ExamPaperWriting.test.ts) refuse SVG, remote, oversized and distorted pictures and a 13th picture. The [picture browser check](../../apps/dashboard/scripts/test-exam-free-image.mjs) and [table browser check](../../apps/dashboard/scripts/test-exam-free-table.mjs) run the real editor in Chrome. A signed-in check in the running dashboard pasted a divisibility table from desktop Word, edited a value, added a row, inserted and resized a geometry diagram, refused then accepted a tall picture, reopened and printed a two-page PDF.
 
 ### Step 5. Answer space
 
@@ -165,7 +207,22 @@ The existing `parsePastedPaper` can omit text before the first numbered item. Us
 
 **Implementation.** Store answer space as its own typed block with a stable association to its instruction. Moving the instruction carries its answer area. Deleting the instruction alone keeps the lines independently editable. Never add question numbers or marks automatically. Keep the first writing line with the instruction on the printed page where possible.
 
-**Your check.** Add three lines, change them to six, insert another instruction below, move the first exercise and print. Verify that the answer area follows the correct instruction and has room for handwriting.
+**Your check**
+
+- [ ] Type an instruction and click **Lignes de réponse** at the start of the writing row. Three dotted lines appear under it and the caret goes below them.
+- [ ] Click the lines. Use **+** to make six, then try **Seyès**, **Grand Seyès** and **Cadre vide**. Undo once.
+- [ ] Type a second instruction below and give it lines too. Put the caret in the first exercise, select it with **Ctrl+A** and use **Descendre le paragraphe** (or **Alt+Maj+↓**) until it is below the second exercise. Its six lines move with it.
+- [ ] Reopen, then print. Each area follows its instruction and the lines have room for handwriting.
+
+**What is added.** **Lignes de réponse** is the first button of the writing row and is also in **Insérer**. It puts three dotted lines under the paragraph that holds the caret, wherever the caret is in that paragraph. When the caret is on an empty line, the lines replace it. A chosen area shows its own toolbar: one to thirty lines, **Pointillés**, **Seyès**, **Grand Seyès** or **Cadre vide**, a move up or down with its instruction, **Écrire après** and delete. **Delete**, **Échap**, **+**, **−** and **Alt+↑/↓** work on it from the keyboard. The writing row also gains **Monter/Descendre le paragraphe**, Word's **Alt+Maj+↑/↓**. They move the selected paragraphs and carry the answer areas under them, crossing a question as pictures do. No number or point is ever added.
+
+**Implementation.** An answer area is its own typed block. Its instruction is the paragraph directly above it: a move carries the area with that paragraph. If that paragraph is deleted, the area stays and can still be edited; the paragraph now above it becomes its instruction, as a Word table follows the paragraph before it. The lines break between pages like written text. The instruction's last line moves to the next page when its first answer line would not fit, so they always print together. An empty box is as tall as its lines would be. On an Arabic paper the Seyès ruling is mirrored.
+
+**Limits.** An area belongs to one paragraph. To move an exercise with a title, select the title and the instruction together. One move goes past one paragraph or one block.
+
+**Validation feedback.** While building the step, two problems appeared in existing editor code and are fixed. A text block's field took a focus request meant for the empty line under a new block, so the caret stayed above the area. Text typed under a long table, picture or answer area that crossed a page lost every letter after the first until the next layout pass. A new block now appears on the sheet where its caret is.
+
+**Developer checks.** The [answer-line tests](../../apps/dashboard/tests/features/Exams/freeLines.test.ts) cover insertion under the instruction, the 1–30 limits, moving an exercise down and back to the same paper, styles, moves across questions, deleting the instruction and the page rule. The [server tests](../../packages/server/tests/exams/ExamPaperWriting.test.ts) refuse out-of-range counts, unknown rulings, points and numbers, and count lines in the paper's budget. The [browser check](../../apps/dashboard/scripts/test-exam-free-lines.mjs) runs the plan's scenario in Chrome, plus page breaks across three sheets, reopen, print, delete with undo and the Arabic ruling. A signed-in check in the running dashboard used the visible buttons for the same scenario and printed the PDF.
 
 ### Step 6. Optional points
 
@@ -245,11 +302,11 @@ The project owner validates the work personally. Leave acceptance entries open u
 
 | Step | Developer checks | Your decision | Feedback or follow-up |
 | --- | --- | --- | --- |
-| 1 · Free writing | 639 tests passed. Browser checks, translations, workspace boundaries, type checks, lint and the production build passed. | Pending | Try the [first exercise](#your-first-validation) before Step 2. |
-| 2 · Formatting | Pending | — | — |
-| 3 · Word paste | Pending | — | — |
-| 4 · Tables and images | Pending | — | — |
-| 5 · Answer space | Pending | — | — |
+| 1 · Free writing | 639 tests passed. Browser checks, translations, workspace boundaries, type checks, lint and the production build passed. | Continue to Step 2 | No separate acceptance result recorded. |
+| 2 · Formatting | Initial checks passed. The new first-focus regression passed in development and production, along with 354 exam tests. | Continue to Step 3 | Owner recheck of initial focus remains open. |
+| 3 · Word paste | Initial checks passed. After the spacing fix, 357 exam tests and the captured Word replay passed in development and production. | Awaiting owner decision | Live paste after the fix remains unchecked. |
+| 4 · Tables and images | 483 exam tests, both browser checks and the signed-in Word table and picture check passed, after the resize-corner fix. | Awaiting owner decision | — |
+| 5 · Answer space | 492 exam tests, the four browser checks and the signed-in check passed. Two existing caret and page bugs were fixed on the way. | Awaiting owner decision | — |
 | 6 · Points | Pending | — | — |
 | 7 · Question conversion | Pending | — | — |
 | 8 · Page layout | Pending | — | — |
