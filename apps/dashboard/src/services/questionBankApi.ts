@@ -27,6 +27,12 @@ export const changeBankQuestionApi = async ({ id, ...change }: ExamBankChange & 
   return res.data as { data: ExamBankEntry };
 };
 
+/** Put on a paper once more: what the bank's « most used » counts. */
+export const countBankUseApi = async (id: string) => {
+  const res = await api.post(`/question-bank/${id}/use`);
+  return res.data as { data: { id: string } };
+};
+
 export const removeBankQuestionApi = async (id: string) => {
   const res = await api.delete(`/question-bank/${id}`);
   return res.data as { data: { id: string } };

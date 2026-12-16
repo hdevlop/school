@@ -7,6 +7,7 @@ plan active. Archiving a plan does not establish deployment or close its checks.
 
 | Plan | Work still tracked |
 | --- | --- |
+| [Free writing for exam and assessment papers](EXAM-PAPER-FREE-WRITING-PLAN.md) | Step 1 is ready for owner validation in the current editor. Try typing, saving and printing before moving to formatting. |
 | [Production embeddings](PRODUCTION-EMBEDDINGS-PLAN.md) | Proposed production infrastructure; not applied according to the plan. |
 | [Homework](HOMEWORK-PLAN.md) | Phases 1-4 implemented 2026-11-13: homework, photo attachments, compression, limits, cleanup, parent acknowledgment, disk monitoring; backups leave the files out. Left: migrate and adopt the role defaults, the transport and browser checks, HEIC on the production image (§11.3). |
 | [Massar grade sheets](MASSAR-GRADES-PLAN.md) | One-page dashboard, paper entry, due dates, acceptance locking and local migrations implemented. Left: owner visual review and real Massar checks. [Verification](../tests/massar-grades.md). |

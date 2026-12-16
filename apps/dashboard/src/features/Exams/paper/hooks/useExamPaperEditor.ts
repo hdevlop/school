@@ -8,8 +8,10 @@ import { browserUndoStorage, readUndoSteps, writeUndoSteps } from '../config/pap
 export const AUTOSAVE_DELAY_MS = 500;
 /** The longest a change waits while typing goes on: it is saved by then anyway. */
 export const AUTOSAVE_MAX_WAIT_MS = 3000;
-/** The undoable steps kept, and the redoable ones: deletes, templates, imports and moves. */
+/** The undo steps kept, and the redo ones. */
 export const UNDO_LIMIT = 40;
+/** Typing is one undo step while each change follows the one before within this long. */
+export const TYPING_STEP_MS = 1000;
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
 
@@ -24,7 +26,9 @@ type Options = {
 
 /**
  * The paper being edited, its undo history and its autosave. Every change is
- * saved half a second after the last one, and at least every three seconds
+ * a step Ctrl+Z takes back: an insert, a delete or a move one of its own,
+ * typing one while it goes on without a pause, so an undo never takes away
+ * more than the last thing done. Every change is saved half a second after the last one, and at least every three seconds
  * while typing goes on, so there is never an unsaved state
  * to ask about; a failed save is kept and retried by the next change or the
  * Save button. With `keep`, the undo steps outlive a reload (see paperUndoStore).
@@ -36,6 +40,9 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
   // The steps undone, taken back by redo until the next change; kept in this page only.
   const future = useRef<ExamPaper[]>([]);
   const [canUndo, setCanUndo] = useState(false);
+  // When the last change was typed, while its step is the last one: typing that follows goes into that step.
+  const typedAt = useRef<number | null>(null);
+  const typedField = useRef<string | undefined>(undefined);
   const [canRedo, setCanRedo] = useState(false);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -104,22 +111,30 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
     schedule();
   }, [schedule]);
 
-  /** Applies a change; an undoable one (delete, template, import, move) can be taken back. */
-  const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean } = {}) => {
+  /**
+   * Applies a change, a step Ctrl+Z takes back. `undoable` makes it a step of its own (an insert, a delete, a
+   * move, a template); without it, a change made while typing goes on joins the typing's step.
+   */
+  const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string } = {}) => {
     const before = current.current;
     const next = update(before);
     if (next === before) return false;
     // Any change, typing included, starts a new branch: what was undone cannot come back over it.
     if (future.current.length > 0) { future.current = []; setCanRedo(false); }
-    if (options.undoable) {
+    const now = Date.now();
+    const typing = !options.undoable && typedField.current === options.typingId && typedAt.current !== null && now - typedAt.current < TYPING_STEP_MS;
+    if (!typing) {
       history.current = [...history.current, before].slice(-UNDO_LIMIT);
       setCanUndo(true);
     }
+    typedField.current = options.typingId;
+    typedAt.current = options.undoable ? null : now;
     commit(next);
     return true;
   }, [commit]);
 
   const undo = useCallback(() => {
+    typedAt.current = null;
     const previous = history.current.pop();
     setCanUndo(history.current.length > 0);
     if (!previous) return false;
@@ -131,6 +146,7 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
 
   /** Takes back the last undo, while no change was made since. */
   const redo = useCallback(() => {
+    typedAt.current = null;
     const next = future.current.pop();
     setCanRedo(future.current.length > 0);
     if (!next) return false;

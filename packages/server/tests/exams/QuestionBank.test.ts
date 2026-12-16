@@ -30,6 +30,24 @@ describe('the question bank', () => {
     expect(saveBankQuestionDto.safeParse(save({ subjectId: null, level: '' })).success).toBe(true);
   });
 
+  it('saves an exercise whole, its reading text with it, and one of a question or an exercise only', () => {
+    const exercise = {
+      part: { id: 'p1', title: 'Compréhension', planned: 4, questions: [question, { ...question, id: 'q2' }] },
+      text: { none: false, title: '', body: 'Le chat dort.', bold: [{ start: 3, end: 7 }], italic: [] },
+    };
+    const parsed = saveBankQuestionDto.parse(save({ question: undefined, exercise }));
+    expect(parsed.exercise?.part.questions).toHaveLength(2);
+    expect(parsed.exercise?.text?.bold).toEqual([{ start: 3, end: 7 }]);
+    expect(parsed.exercise?.text).not.toHaveProperty('italic');
+    expect(saveBankQuestionDto.safeParse(save({ question: undefined, exercise: { ...exercise, text: null } })).success).toBe(true);
+    // Both, or neither.
+    expect(saveBankQuestionDto.safeParse(save({ exercise })).success).toBe(false);
+    expect(saveBankQuestionDto.safeParse(save({ question: undefined })).success).toBe(false);
+    // An empty part, or one whose questions share an id.
+    expect(saveBankQuestionDto.safeParse(save({ question: undefined, exercise: { ...exercise, part: { ...exercise.part, questions: [] } } })).success).toBe(false);
+    expect(saveBankQuestionDto.safeParse(save({ question: undefined, exercise: { ...exercise, part: { ...exercise.part, questions: [question, question] } } })).success).toBe(false);
+  });
+
   it('changes a title or sharing, never nothing', () => {
     expect(changeBankQuestionDto.safeParse({}).success).toBe(false);
     expect(changeBankQuestionDto.safeParse({ shared: false }).success).toBe(true);
@@ -38,6 +56,8 @@ describe('the question bank', () => {
 
   it('lists by the filters the builder sends, and no others', () => {
     expect(bankFiltersDto.parse({ level: ' CE1 ', mine: 'true', type: 'mcq' })).toEqual({ level: 'CE1', mine: 'true', type: 'mcq' });
+    expect(bankFiltersDto.parse({ kind: 'exercise', sort: 'used' })).toEqual({ kind: 'exercise', sort: 'used' });
+    expect(bankFiltersDto.safeParse({ sort: 'oldest' }).success).toBe(false);
     expect(bankFiltersDto.safeParse({ authorId: 'x' }).success).toBe(false);
     expect(bankFiltersDto.safeParse({ q: 'x'.repeat(EXAM_BANK_LIMITS.search + 1) }).success).toBe(false);
   });

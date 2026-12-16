@@ -4742,6 +4742,7 @@
       "endTimeBeforeStart": "End time must be after start time",
       "outsideSelectedYear": "The exam's sections must belong to the selected school year",
       "yearCannotChange": "An exam cannot move to another school year",
+      "paperReload": "Reload the paper to access free text.",
       "paperEmpty": "This exam has no paper to publish yet",
       "spellcheckOff": "The spelling check is not set up on this server",
       "spellcheckFailed": "The spelling check server did not answer. Try again in a moment.",
@@ -4886,6 +4887,7 @@
       "passingMarksExceedsTotal": "Passing marks cannot exceed total marks",
       "outsideSelectedYear": "The assessment's sections must belong to the selected school year",
       "yearCannotChange": "An assessment cannot move to another school year",
+      "paperReload": "Reload the paper to access free text.",
       "paperEmpty": "This assessment has no paper to publish yet"
     },
     "mobile": {
@@ -8262,6 +8264,7 @@
     "cycleHoursOrder": "Set both times, the departure after the arrival.",
     "excusedStaffOnly": "An excused absence is recorded for staff only.",
     "examPaperHalfPoints": "Points go in steps of half a point",
+    "examPaperFreeText": "Check the free text and its position in the paper.",
     "examPaperDuplicateId": "The paper repeats an identifier",
     "examPaperTooManyQuestions": "The paper has too many questions",
     "examPaperImage": "A picture of the paper is not a PNG, JPEG or WebP image",
@@ -8275,7 +8278,9 @@
     "examImportFile": "This file could not be read",
     "examImportOnePdf": "Send one PDF, or photos of the pages, not both",
     "examImportNothing": "Choose a file or paste the paper’s text first",
-    "questionBankNothingToChange": "Give a new title or say whether the question is shared"
+    "questionBankNothingToChange": "Give a new title or say whether the question is shared",
+    "questionBankOneContent": "Send a question or an exercise, not both",
+    "questionBankExerciseSize": "An exercise holds between one question and as many as a paper takes"
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",
@@ -9508,6 +9513,14 @@
     }
   },
   "examPaper": {
+    "writing": {
+      "label": "Free text",
+      "hint": "Type or paste your text here…",
+      "limit": "This text exceeds the paper limits. Shorten it and try again.",
+      "remove": "Delete this part and its free text?",
+      "replace": "Replace the current content with this template?",
+      "bank": "Only this question will be saved. The bank cannot store the free text in this part."
+    },
     "column": "Paper",
     "prepare": "Prepare",
     "name": "Exam name",
@@ -9617,7 +9630,7 @@
       "ce6Ar": "نموذج CE6 – اللغة العربية",
       "ce6ArDescription": "The Arabic structure: reading, structures, morphology, spelling, writing.",
       "blank": "Blank exam",
-      "blankDescription": "One empty part to fill in yourself.",
+      "blankDescription": "An empty paper: add the parts, questions and text yourself.",
       "classTests": "Level 3 – class tests (Arabic)",
       "descriptions": {
         "ce3-ar-reading": "Reading text, matching, title, plural/singular, questions.",
@@ -9677,7 +9690,8 @@
       "remove": "Remove the reading text",
       "cardHint": "A text to read, printed before the questions.",
       "italic": "Italic",
-      "italicShortcut": "Italic (Ctrl+I)"
+      "italicShortcut": "Italic (Ctrl+I)",
+      "removeShort": "Remove"
     },
     "part": {
       "title": "Part title",
@@ -9938,7 +9952,20 @@
       "toCheckEmpty": "without text: {{count}}",
       "nextToCheck": "Go to question {{number}}",
       "boldShortcut": "Bold on the paper (Ctrl+B)",
-      "italicShortcut": "Italic on the paper (Ctrl+I)"
+      "italicShortcut": "Italic on the paper (Ctrl+I)",
+      "mediaPlace": "Where the picture and shape go",
+      "mediaPlaces": {
+        "before": "Before the answer",
+        "after": "After the answer"
+      },
+      "problemRows": "Questions and answer boxes, in their order",
+      "problemBoxWorking": "Working",
+      "problemBoxAnswer": "Answer",
+      "problemAddQuestion": "Question",
+      "problemAddBox": "Box",
+      "problemKeyHint": "The answers and the solution are typed on the paper, with the answer key shown.",
+      "showKey": "Show the answer key",
+      "boxLinesShort": "lines"
     },
     "shape": {
       "add": "Add a shape (drawn by the paper)",
@@ -10051,12 +10078,15 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "print": "Print",
-      "empty": "Add a question with the Question button: it appears here.",
+      "empty": "Type or paste your text here…",
       "pages": "Pages: {{count}}",
       "fit": "Fit to width",
       "printChoices": "Choose: paper or answer key",
       "keyMissing": "Answer key: {{keyed}}/{{total}} questions have an answer. Add the others in each question.",
-      "emptyRead": "This paper has no questions yet."
+      "emptyRead": "This paper has no questions yet.",
+      "keyMissingPartial": "Answer key: {{keyed}}/{{total}} questions have all their answers; answered in part: {{partial}}. Finish them in each question.",
+      "textPlaceholder": "Type or paste the reading text here",
+      "partPlaceholder": "Title of the part (optional)"
     },
     "publish": {
       "issuesTitle": "To check before publishing: {{count}}",
@@ -10068,10 +10098,11 @@
       "confirm": "Publish for {{targets}}",
       "issues": {
         "text": "The reading text is empty",
-        "empty": "The exam has no question",
+        "empty": "Write some text or add a question.",
         "total": "Total: {{points}} / {{expected}} points",
         "part": "“{{name}}”: {{points}} / {{planned}} pt",
-        "question": "Question {{number}}: {{missing}}"
+        "question": "Question {{number}}: {{missing}}",
+        "key": "Question {{number}}: answer key incomplete ({{answered}}/{{rows}} answers)"
       },
       "allGood": "Everything is ready: nothing left to check.",
       "summary": {
@@ -10081,7 +10112,8 @@
         "marksValue": "{{points}} / {{total}} pts",
         "questions": "Questions",
         "pages": "Pages",
-        "keyValue": "{{keyed}} / {{total}} questions answered"
+        "keyValue": "{{keyed}} / {{total}} questions answered",
+        "keyValuePartial": "{{keyed}} / {{total}} questions answered · in part: {{partial}}"
       }
     },
     "printCheck": {
@@ -10138,6 +10170,7 @@
       "print": "Print the paper",
       "close": "Close the question, window or menu",
       "help": "Show the shortcuts",
+      "softBreak": "Line break in free text",
       "enterKey": "Enter",
       "escapeKey": "Esc",
       "redo": "Redo",
@@ -10243,7 +10276,6 @@
     "toolbar": {
       "label": "Paper tools",
       "question": "Question",
-      "part": "Part",
       "insert": "Insert",
       "addText": "Add a reading text",
       "scopeQuestion": "Question {{number}}",
@@ -10259,8 +10291,7 @@
       "styleHint": "Click in a question’s words or in the reading text, select words, then press B, I or U.",
       "pageBreak": "Start this question on a new page",
       "pageBreakHint": "Choose a question on the paper first: it will then start a new page.",
-      "sizeValue": "Text: {{value}}",
-      "spacingValue": "Spacing: {{value}}"
+      "summary": "The paper at a glance"
     },
     "panel": {
       "question": "Question {{number}} · {{type}}",
@@ -10314,7 +10345,41 @@
       "noMatch": "No question matches. Take a filter off to look wider.",
       "widen": "Show the whole bank",
       "limit": "The {{count}} most recent: search to narrow them.",
-      "pick": "Choose a question to see it as it prints."
+      "pick": "Choose a question to see it as it prints.",
+      "scope": "What to save",
+      "scopeQuestion": "This question",
+      "scopeExercise": "The whole part ({{count}} questions)",
+      "withText": "With the reading text",
+      "withTextHint": "Its questions are about the text: a paper that takes this part also takes the text, unless it has one.",
+      "partCount": "Part · {{count}} questions",
+      "withTextBadge": "With its reading text",
+      "usedTimes": "Uses: {{count}}",
+      "insertExercise": "Add as a new part",
+      "exerciseInserted": "Part added from the bank",
+      "textKeptNote": "the paper keeps its own reading text",
+      "picturesDroppedNote": "without the pictures the paper has no room for",
+      "noRoom": "The paper has no room for another part or for its questions",
+      "mostUsed": "Most used",
+      "textClash": "This part comes with its own reading text, and its questions are about it. The paper already has one: which one stays?",
+      "insertWithText": "Add with its text (replaces the paper’s)",
+      "insertKeepText": "Add without its text (keep the paper’s)",
+      "textReplacedNote": "its reading text replaces the paper’s"
+    },
+    "check": {
+      "fix": "To correct",
+      "reread": "To read again after the AI import",
+      "key": "Answer key incomplete",
+      "question": "Question {{number}}: {{what}}"
+    },
+    "insert": {
+      "menu": "Insert",
+      "picture": "Picture",
+      "shape": "Shape",
+      "pageBreak": "Page break before",
+      "pageBreakOff": "Remove the page break before",
+      "inQuestion": "In question {{number}}",
+      "chooseQuestion": "Choose a question on the paper first",
+      "noRoom": "The paper has as many pictures as it can hold."
     }
   },
   "connection": {
@@ -10652,7 +10717,8 @@
       "retrieved": "Question bank retrieved",
       "saved": "Question saved to the bank",
       "changed": "Saved question updated",
-      "removed": "Question removed from the bank"
+      "removed": "Question removed from the bank",
+      "used": "Use counted"
     },
     "errors": {
       "notFound": "This question is not in the bank, or it is not shared with you",

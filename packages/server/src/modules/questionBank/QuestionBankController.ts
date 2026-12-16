@@ -42,6 +42,15 @@ export class QuestionBankController {
     return this.bank.save(body, actor);
   }
 
+  // Taking a saved question onto a paper is writing it: whoever writes papers counts a use.
+  @Post('/:id/use')
+  @Can('update:exam-papers')
+  @Validate({ params: bankQuestionIdParam })
+  @ResMsg('questionBank.success.used')
+  async countUse(@Params('id') id: string, @User() actor: BankActor) {
+    return this.bank.countUse(id, actor);
+  }
+
   @Put('/:id')
   @Can('update:exam-papers')
   @Validate({ params: bankQuestionIdParam, body: changeBankQuestionDto })

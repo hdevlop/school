@@ -1,5 +1,5 @@
 import type { ExamPaper, ExamPaperHeader, ExamPaperLanguage, ExamPaperQuestion, ExamQuestionType } from '@sms/contracts';
-import { createPart, createQuestion, emptyPaper, newPaperId, scalePaperPoints } from './examPaperModel';
+import { clearedPaper, createPart, createQuestion, emptyPaper, newPaperId, scalePaperPoints } from './examPaperModel';
 import { MATH_HEADER, MATH_TEMPLATES, MATH_TITLE } from './mathTemplates';
 
 /**
@@ -279,7 +279,7 @@ export function applyTemplate(current: ExamPaper, template: ExamPaperTemplate): 
 
 function templatePaper(current: ExamPaper, template: ExamPaperTemplate): ExamPaper {
   if (template === 'blank') {
-    return { ...emptyPaper({ title: current.title, language: current.language, header: current.header }) };
+    return clearedPaper(emptyPaper({ title: current.title, language: current.language, header: current.header }));
   }
   const suggested = [...Object.values(SUGGESTED_TITLE), ...Object.values(MATH_TITLE), ...CLASS_TEST_TEMPLATES.map(classTestTitle)];
   const keepsTitle = Boolean(current.title.trim()) && !suggested.includes(current.title.trim());

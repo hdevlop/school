@@ -3434,6 +3434,7 @@
       "passingMarksExceedsTotal": "La nota mínima no puede superar la nota total",
       "outsideSelectedYear": "Las secciones de la evaluación deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Una evaluación no puede pasar a otro año escolar",
+      "paperReload": "Vuelva a cargar la hoja para acceder al texto libre.",
       "paperEmpty": "Esta evaluación aún no tiene un examen escrito que publicar"
     },
     "mobile": {
@@ -3842,6 +3843,7 @@
       "endTimeBeforeStart": "La hora de fin debe ser posterior a la hora de inicio",
       "outsideSelectedYear": "Las secciones del examen deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Un examen no puede pasar a otro año escolar",
+      "paperReload": "Vuelva a cargar la hoja para acceder al texto libre.",
       "paperEmpty": "Este examen aún no tiene un examen escrito que publicar",
       "spellcheckOff": "La revisión ortográfica no está configurada en este servidor",
       "spellcheckFailed": "El servidor de revisión ortográfica no respondió. Inténtalo de nuevo en un momento.",
@@ -7555,6 +7557,7 @@
     "cycleHoursOrder": "Indica las dos horas, la salida después de la llegada.",
     "excusedStaffOnly": "Una ausencia justificada solo se registra para el personal.",
     "examPaperHalfPoints": "Los puntos van de medio en medio",
+    "examPaperFreeText": "Revise el texto libre y su posición en la hoja.",
     "examPaperDuplicateId": "El examen repite un identificador",
     "examPaperTooManyQuestions": "El examen tiene demasiadas preguntas",
     "examPaperImage": "Una imagen del examen no es PNG, JPEG ni WebP",
@@ -7568,7 +7571,9 @@
     "examImportFile": "No se pudo leer este archivo",
     "examImportOnePdf": "Envía un PDF, o fotos de las páginas, no ambos",
     "examImportNothing": "Elige primero un archivo o pega el texto del examen",
-    "questionBankNothingToChange": "Indique un título nuevo o si la pregunta se comparte"
+    "questionBankNothingToChange": "Indique un título nuevo o si la pregunta se comparte",
+    "questionBankOneContent": "Envíe una pregunta o un ejercicio, no ambos",
+    "questionBankExerciseSize": "Un ejercicio tiene de una pregunta a tantas como admite un examen"
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",
@@ -8801,6 +8806,14 @@
     }
   },
   "examPaper": {
+    "writing": {
+      "label": "Texto libre",
+      "hint": "Escriba o pegue su texto aquí…",
+      "limit": "El texto supera los límites de la hoja. Redúzcalo y vuelva a intentarlo.",
+      "remove": "¿Eliminar esta parte y su texto libre?",
+      "replace": "¿Reemplazar el contenido actual con esta plantilla?",
+      "bank": "Solo se guardará esta pregunta. El banco no conserva el texto libre de la parte."
+    },
     "column": "Examen escrito",
     "prepare": "Preparar",
     "name": "Nombre del examen",
@@ -8910,7 +8923,7 @@
       "ce6Ar": "نموذج CE6 – اللغة العربية",
       "ce6ArDescription": "Estructura en árabe: lectura, estructuras, morfología, ortografía, expresión.",
       "blank": "Examen vacío",
-      "blankDescription": "Una parte vacía para completar.",
+      "blankDescription": "Un examen vacío: añade tú mismo las partes, las preguntas y el texto.",
       "classTests": "Nivel 3 – controles continuos (árabe)",
       "descriptions": {
         "ce3-ar-reading": "Texto, relacionar, título, plural/singular, preguntas.",
@@ -8970,7 +8983,8 @@
       "remove": "Quitar el texto de lectura",
       "cardHint": "Un texto para leer, impreso antes de las preguntas.",
       "italic": "Cursiva",
-      "italicShortcut": "Cursiva (Ctrl+I)"
+      "italicShortcut": "Cursiva (Ctrl+I)",
+      "removeShort": "Quitar"
     },
     "part": {
       "title": "Título de la parte",
@@ -9231,7 +9245,20 @@
       "toCheckEmpty": "sin texto: {{count}}",
       "nextToCheck": "Ir a la pregunta {{number}}",
       "boldShortcut": "Negrita en el examen (Ctrl+B)",
-      "italicShortcut": "Cursiva en el examen (Ctrl+I)"
+      "italicShortcut": "Cursiva en el examen (Ctrl+I)",
+      "mediaPlace": "Lugar de la imagen y la forma",
+      "mediaPlaces": {
+        "before": "Antes de la respuesta",
+        "after": "Después de la respuesta"
+      },
+      "problemRows": "Preguntas y recuadros, en su orden",
+      "problemBoxWorking": "Operaciones",
+      "problemBoxAnswer": "Respuesta",
+      "problemAddQuestion": "Pregunta",
+      "problemAddBox": "Recuadro",
+      "problemKeyHint": "Las respuestas y la solución se escriben en el examen, con la corrección visible.",
+      "showKey": "Mostrar la corrección",
+      "boxLinesShort": "líneas"
     },
     "shape": {
       "add": "Añadir una figura (dibujada por el examen)",
@@ -9344,12 +9371,15 @@
       "zoomIn": "Ampliar",
       "zoomOut": "Reducir",
       "print": "Imprimir",
-      "empty": "Añade una pregunta con el botón Pregunta: aparece aquí.",
+      "empty": "Escriba o pegue su texto aquí…",
       "pages": "Páginas: {{count}}",
       "fit": "Ajustar al ancho",
       "printChoices": "Elegir: examen o corrección",
       "keyMissing": "Corrección: {{keyed}}/{{total}} preguntas tienen respuesta. Añade las demás en cada pregunta.",
-      "emptyRead": "Esta hoja aún no tiene preguntas."
+      "emptyRead": "Esta hoja aún no tiene preguntas.",
+      "keyMissingPartial": "Corrección: {{keyed}}/{{total}} preguntas tienen todas sus respuestas; incompletas: {{partial}}. Complétalas en cada pregunta.",
+      "textPlaceholder": "Escribe o pega aquí el texto de lectura",
+      "partPlaceholder": "Título de la parte (opcional)"
     },
     "publish": {
       "issuesTitle": "Por revisar antes de publicar: {{count}}",
@@ -9361,10 +9391,11 @@
       "confirm": "Publicar para {{targets}}",
       "issues": {
         "text": "El texto de lectura está vacío",
-        "empty": "El examen no tiene preguntas",
+        "empty": "Escriba texto o añada una pregunta.",
         "total": "Total: {{points}} / {{expected}} puntos",
         "part": "«{{name}}»: {{points}} / {{planned}} p",
-        "question": "Pregunta {{number}}: {{missing}}"
+        "question": "Pregunta {{number}}: {{missing}}",
+        "key": "Pregunta {{number}}: corrección incompleta ({{answered}}/{{rows}} respuestas)"
       },
       "allGood": "Todo está listo: nada que revisar.",
       "summary": {
@@ -9374,7 +9405,8 @@
         "marksValue": "{{points}} / {{total}} p",
         "questions": "Preguntas",
         "pages": "Páginas",
-        "keyValue": "{{keyed}} / {{total}} preguntas con respuesta"
+        "keyValue": "{{keyed}} / {{total}} preguntas con respuesta",
+        "keyValuePartial": "{{keyed}} / {{total}} preguntas con respuesta · incompletas: {{partial}}"
       }
     },
     "printCheck": {
@@ -9431,6 +9463,7 @@
       "print": "Imprimir el examen",
       "close": "Cerrar la pregunta, la ventana o el menú",
       "help": "Mostrar los atajos",
+      "softBreak": "Salto de línea en el texto libre",
       "enterKey": "Intro",
       "escapeKey": "Esc",
       "redo": "Rehacer",
@@ -9536,7 +9569,6 @@
     "toolbar": {
       "label": "Herramientas de la hoja",
       "question": "Pregunta",
-      "part": "Parte",
       "insert": "Insertar",
       "addText": "Añadir un texto de lectura",
       "scopeQuestion": "Pregunta {{number}}",
@@ -9552,8 +9584,7 @@
       "styleHint": "Haga clic en el texto de una pregunta o en el texto de lectura, seleccione palabras y pulse B, I o U.",
       "pageBreak": "Empezar esta pregunta en una página nueva",
       "pageBreakHint": "Elija primero una pregunta en el examen: empezará en una página nueva.",
-      "sizeValue": "Texto: {{value}}",
-      "spacingValue": "Espaciado: {{value}}"
+      "summary": "El examen de un vistazo"
     },
     "panel": {
       "question": "Pregunta {{number}} · {{type}}",
@@ -9607,7 +9638,41 @@
       "noMatch": "Ninguna pregunta coincide. Quite un filtro para buscar más amplio.",
       "widen": "Ver todo el banco",
       "limit": "Las {{count}} más recientes: precise la búsqueda.",
-      "pick": "Elija una pregunta para verla tal como se imprime."
+      "pick": "Elija una pregunta para verla tal como se imprime.",
+      "scope": "Qué guardar",
+      "scopeQuestion": "Esta pregunta",
+      "scopeExercise": "Toda la parte ({{count}} preguntas)",
+      "withText": "Con el texto de lectura",
+      "withTextHint": "Sus preguntas tratan del texto: un examen que toma esta parte toma también el texto, salvo que ya tenga uno.",
+      "partCount": "Parte · {{count}} preguntas",
+      "withTextBadge": "Con su texto de lectura",
+      "usedTimes": "Usos: {{count}}",
+      "insertExercise": "Añadir como parte nueva",
+      "exerciseInserted": "Parte añadida desde el banco",
+      "textKeptNote": "el examen conserva su propio texto de lectura",
+      "picturesDroppedNote": "sin las imágenes para las que el examen ya no tiene espacio",
+      "noRoom": "El examen no tiene espacio para otra parte o para sus preguntas",
+      "mostUsed": "Las más usadas",
+      "textClash": "Esta parte trae su propio texto de lectura, y sus preguntas tratan de él. El examen ya tiene uno: ¿cuál se queda?",
+      "insertWithText": "Añadir con su texto (sustituye al del examen)",
+      "insertKeepText": "Añadir sin su texto (conservar el del examen)",
+      "textReplacedNote": "su texto de lectura sustituye al del examen"
+    },
+    "check": {
+      "fix": "Por corregir",
+      "reread": "Por releer tras la importación con IA",
+      "key": "Corrección incompleta",
+      "question": "Pregunta {{number}}: {{what}}"
+    },
+    "insert": {
+      "menu": "Insertar",
+      "picture": "Imagen",
+      "shape": "Forma",
+      "pageBreak": "Salto de página antes",
+      "pageBreakOff": "Quitar el salto de página antes",
+      "inQuestion": "En la pregunta {{number}}",
+      "chooseQuestion": "Elige primero una pregunta en el examen",
+      "noRoom": "El examen ya tiene tantas imágenes como admite."
     }
   },
   "connection": {
@@ -9945,7 +10010,8 @@
       "retrieved": "Banco de preguntas obtenido",
       "saved": "Pregunta guardada en el banco",
       "changed": "Pregunta del banco modificada",
-      "removed": "Pregunta retirada del banco"
+      "removed": "Pregunta retirada del banco",
+      "used": "Uso contado"
     },
     "errors": {
       "notFound": "Esta pregunta no está en el banco, o no se ha compartido con usted",

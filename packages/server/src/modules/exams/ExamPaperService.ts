@@ -118,15 +118,17 @@ export class ExamPaperService {
   /** Saves the draft; what was published stays what the staff print until published again. */
   async save(id: string, paper: ExamPaper) {
     const { targets, facts } = await this.context(id);
+    if (!paper.freeBlocks && targets.some((row) => (row.paper ?? row.publishedPaper)?.freeBlocks?.length)) Err(409, this.et('paperReload'));
     await this.examRepository.savePaper(targets.map((row) => row.id), withExamFacts(paper, facts), new Date().toISOString());
     return this.get(id);
   }
 
   /** Publishes the saved draft for every section's exam it is written for. */
-  async publish(id: string) {
+  async publish(id: string, supportsFreeText = false) {
     const { targets, source, facts } = await this.context(id);
     const saved = source?.paper ?? null;
     if (!saved) Err(409, this.et('paperEmpty'));
+    if (saved.freeBlocks?.length && !supportsFreeText) Err(409, this.et('paperReload'));
     const draft = withExamFacts(saved, facts);
     await this.examRepository.publishPaper(targets.map((row) => row.id), draft, paperTestParts(draft), new Date().toISOString());
     return this.get(id);

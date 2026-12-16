@@ -92,6 +92,6 @@ export const saveAssessmentPaperApi = async ({ id, paper }: { id: string; paper:
 };
 
 export const publishAssessmentPaperApi = async (id: string) => {
-  const res = await api.post(`/assessments/${id}/paper/publish`);
+  const res = await api.post(`/assessments/${id}/paper/publish`, { supportsFreeText: true });
   return res.data;
 };

@@ -1,5 +1,5 @@
 import { Service } from '../../najm';
-import type { ExamBankEntry, ExamBankSummary, ExamPaperQuestion } from '@sms/contracts';
+import type { ExamBankEntry, ExamBankExercise, ExamBankSummary, ExamPaperQuestion } from '@sms/contracts';
 import { SubjectValidator } from '../subjects/SubjectValidator';
 import { QuestionBankRepository, type BankSummaryRow } from './QuestionBankRepository';
 import { QuestionBankValidator, canChangeBankQuestion, type BankActor } from './QuestionBankValidator';
@@ -10,8 +10,12 @@ function summary(row: BankSummaryRow, actor: BankActor): ExamBankSummary {
   const mine = row.authorId === actor.id;
   return {
     id: row.id,
+    kind: row.kind,
     title: row.title,
     type: row.type,
+    questionCount: Number(row.questionCount),
+    withText: row.withText,
+    uses: row.uses,
     language: row.language,
     subject: row.subject?.id ? row.subject : null,
     level: row.level,
@@ -41,19 +45,29 @@ export class QuestionBankService {
 
   async get(id: string, actor: BankActor): Promise<ExamBankEntry> {
     const row = await this.validator.ensureVisible(id, actor);
-    return { ...summary(row, actor), question: row.question };
+    return { ...summary(row, actor), question: row.question ?? null, exercise: row.exercise ?? null };
+  }
+
+  /** Put on a paper once more: what « most used » counts. */
+  async countUse(id: string, actor: BankActor) {
+    await this.validator.ensureVisible(id, actor);
+    await this.repository.countUse(id);
+    return { id };
   }
 
   async save(body: SaveBankQuestionDto, actor: BankActor): Promise<ExamBankEntry> {
     if (body.subjectId) await this.subjectValidator.ensureExists(body.subjectId);
+    // The DTO checked them as a paper checks its questions and text; the server's non-strict nulls only widen them.
+    const content = body.exercise
+      ? { kind: 'exercise' as const, question: null, exercise: body.exercise as ExamBankExercise }
+      : { kind: 'question' as const, question: body.question as ExamPaperQuestion, exercise: null };
     const { id } = await this.repository.create({
       authorId: actor.id,
       title: body.title,
       subjectId: body.subjectId,
       level: body.level,
       language: body.language,
-      // The DTO checked it as a paper checks its questions; the server's non-strict nulls only widen it.
-      question: body.question as ExamPaperQuestion,
+      ...content,
       shared: body.shared,
     });
     return this.get(id, actor);

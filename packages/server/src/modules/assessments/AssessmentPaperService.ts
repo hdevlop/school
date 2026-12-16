@@ -90,16 +90,18 @@ export class AssessmentPaperService {
 
   /** Saves the draft; what was published stays what the staff print until published again. */
   async save(id: string, paper: ExamPaper) {
-    const { facts } = await this.context(id);
+    const { stored, facts } = await this.context(id);
+    if (!paper.freeBlocks && (stored.paper ?? stored.publishedPaper)?.freeBlocks?.length) Err(409, this.at('paperReload'));
     await this.assessmentRepository.savePaper(id, withExamFacts(paper, facts), new Date().toISOString());
     return this.get(id);
   }
 
   /** Publishes the saved draft; its parts become the assessment's questions for the class report. */
-  async publish(id: string) {
+  async publish(id: string, supportsFreeText = false) {
     const { stored, facts } = await this.context(id);
     const saved = stored.paper ?? null;
     if (!saved) Err(409, this.at('paperEmpty'));
+    if (saved.freeBlocks?.length && !supportsFreeText) Err(409, this.at('paperReload'));
     const draft = withExamFacts(saved, facts);
     await this.assessmentRepository.publishPaper(id, draft, paperTestParts(draft), new Date().toISOString());
     return this.get(id);

@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  createContext, useContext, useLayoutEffect, useRef, useState,
+  createContext, useContext, useEffect, useLayoutEffect, useRef, useState,
   type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { ArrowDown, ArrowUp, BookmarkPlus, Copy, PenLine, Plus, Trash2, X } from 'lucide-react';
@@ -9,12 +9,11 @@ import { cn, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import {
   EXAM_PAPER_TEXT_STYLES, hasStyles, styledPiecesAt,
-  type ExamPaperHeader, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle,
+  type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle,
 } from '@sms/contracts';
 import { blankRoom, isBoxAnswer } from '../config/examPaperModel';
 import { typedText, type QuestionEdit } from '../config/paperEdits';
 import { PointsBadge } from './QuestionRow';
-import { QuestionFormat, type QuestionLayout } from './PaperFormat';
 import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
 import { useFieldStyleTarget, useStyleTarget } from './styleTarget';
 
@@ -24,11 +23,16 @@ import { useFieldStyleTarget, useStyleTarget } from './styleTarget';
  * is left, so Ctrl+Z takes it back whole.
  */
 export type PaperEdit = {
+  writing?: import('./FreeWriting').FreeWritingEdit;
   question: (questionId: string, update: QuestionEdit) => void;
   part: (partId: string, patch: Pick<ExamPaperPart, 'title'>) => void;
   text: (body: string) => void;
   /** The reading text as typed (`body`), with `style` toggled on its words from `start` to `end`. */
   textStyle: (body: string, style: ExamPaperTextStyle, start: number, end: number) => void;
+  /** The text to type in at once, by its block (paperPages' BLOCK): a part or a reading text just added. */
+  focus?: string | null;
+  /** The text `focus` names is open to type in. */
+  onFocused?: () => void;
 };
 
 /**
@@ -245,8 +249,10 @@ function insertPlain(element: HTMLElement, text: string) {
  * toggled keeps what was typed with it, the field staying open on the
  * same words.
  */
-export function EditableText({ value, onCommit, multiline = false, block = false, fill = false, pieces, styled, children }: {
+export function EditableText({ value, onCommit, multiline = false, block = false, fill = false, pieces, styled, focusId, children }: {
   value: string;
+  /** Its block (paperPages' BLOCK), for the builder to open it once added (PaperEdit.focus). */
+  focusId?: string;
   onCommit: (edit: PaperEdit, text: string) => void;
   multiline?: boolean;
   block?: boolean;
@@ -266,6 +272,23 @@ export function EditableText({ value, onCommit, multiline = false, block = false
   /** The words selected when a style was toggled: selected again once the field shows it. */
   const restyled = useRef<{ start: number; end: number } | null>(null);
   const runsKey = styled ? JSON.stringify(styled.runs) : '';
+  // Opened by the builder, not a click: brought into view.
+  const reveal = useRef(false);
+
+  // Just added (a part, a reading text): open to type in, the cursor at its end, as a new paragraph in a word processor.
+  const asked = Boolean(focusId) && edit?.focus === focusId;
+  useEffect(() => {
+    if (!asked || !edit) return;
+    edit.onFocused?.();
+    if (editing) return;
+    started.current = value;
+    piecesKind.current = pieces;
+    caret.current = value.length;
+    reveal.current = true;
+    setEditing(true);
+    // Only when asked: the text and the field then are this render's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
 
   // When the field opens: the text as typed, and the cursor where the click fell.
   useLayoutEffect(() => {
@@ -275,6 +298,10 @@ export function EditableText({ value, onCommit, multiline = false, block = false
     fillField(element, started.current, piecesKind.current, styled?.runs);
     element.focus({ preventScroll: true });
     placeCaret(element, caret.current);
+    if (reveal.current) {
+      reveal.current = false;
+      element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
     // Only when the field opens: what is typed then is the browser's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
@@ -405,6 +432,15 @@ export const EDITABLE_CSS = `
 .exam-pages .q:has(.q-head .ed:hover){box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
 .exam-pages .q:has(.q-head .ed.is-editing){box-shadow:0 0 0 1.5px var(--primary)}
 .exam-pages .q-head .ed.is-editing{background:none}
+/* What is not there yet, where it is typed: a reading text added, a new part's title. Never printed. */
+.exam-pages .ph{color:#9ca3af;font-style:italic}
+/* A question left to check, marked in its margin: amber to correct, blue for its answer key. */
+.exam-pages .q[data-flag]{position:relative}
+.exam-pages .q[data-flag]::before{content:'';position:absolute;inset-block:1.2mm;inset-inline-start:0;width:.9mm;border-radius:1mm;background:#f59e0b}
+.exam-pages .q[data-flag="key"]::before{background:#0ea5e9}
+/* A question's picture or shape, a click away from its own panel. */
+.exam-pages [data-media]{cursor:pointer;border-radius:1mm;transition:box-shadow .15s}
+.exam-pages [data-media]:hover{box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
 /* The header, a click away from the exam's details it prints. */
 .exam-pages .pick-header{cursor:pointer;border-radius:1mm;transition:box-shadow .15s}
 .exam-pages .pick-header:hover{box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
@@ -446,18 +482,15 @@ export type ToolSide = 'left' | 'right';
  * copying and deleting: the bar keeps to the page's width, and the bar at the
  * screen's bottom is under the keyboard.
  */
-export function QuestionTools({ question, header, number, canMoveUp, canMoveDown, onPoints, onLayout, onMove, onDuplicate, onSaveToBank, onDelete, onEdit, onClose }: {
+export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoints, onMove, onDuplicate, onSaveToBank, onDelete, onEdit, onClose }: {
   question: ExamPaperQuestion;
-  /** The paper's: a question's size steps from it. */
-  header: ExamPaperHeader;
   number: number | undefined;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onPoints: (points: number) => void;
-  onLayout: (patch: QuestionLayout) => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
-  /** Saves the question to the bank, to put on another paper; a phone has it in the question's sheet. */
+  /** Saves the question to the bank, to put on another paper: here only, on a computer as on a phone. */
   onSaveToBank: () => void;
   onDelete: () => void;
   onEdit: () => void;
@@ -475,8 +508,6 @@ export function QuestionTools({ question, header, number, canMoveUp, canMoveDown
       </SimpleTooltip>
       <PointsBadge points={question.points} onPoints={onPoints} compact
         className="h-8 px-1.5 text-xs text-white/90 hover:border-transparent hover:bg-white/15 hover:text-white" />
-      {/* A phone has it in its bottom bar, Format: the bar keeps to the page's width. */}
-      <QuestionFormat question={question} header={header} side="bottom" className={cn(TOOL, 'max-sm:hidden')} onLayout={onLayout} />
       <Divider />
       {typing && EXAM_PAPER_TEXT_STYLES.map((style) => {
         const Icon = STYLE_ICONS[style];
@@ -490,7 +521,7 @@ export function QuestionTools({ question, header, number, canMoveUp, canMoveDown
         <ToolButton label={t('examPaper.onPaper.moveUp')} disabled={!canMoveUp} onClick={() => onMove(-1)}><ArrowUp className="size-4" aria-hidden /></ToolButton>
         <ToolButton label={t('examPaper.onPaper.moveDown')} disabled={!canMoveDown} onClick={() => onMove(1)}><ArrowDown className="size-4" aria-hidden /></ToolButton>
         <ToolButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-4" aria-hidden /></ToolButton>
-        <ToolButton label={t('examPaper.bank.save')} onClick={onSaveToBank} className="max-sm:hidden"><BookmarkPlus className="size-4" aria-hidden /></ToolButton>
+        <ToolButton label={t('examPaper.bank.save')} onClick={onSaveToBank}><BookmarkPlus className="size-4" aria-hidden /></ToolButton>
         <ToolButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-red-300"><Trash2 className="size-4" aria-hidden /></ToolButton>
       </span>
       <Divider />
@@ -521,7 +552,7 @@ const GAP_PX = 6;
  * `children` floating by the open question, outside the sheets, so they are
  * never printed and unscaled by the paper's zoom: `above` its top, at the
  * paper's end side (the right of a French paper, the left of an Arabic one);
- * `below` its foot, in the middle, half over its edge. Kept inside `frame`,
+ * `below` just under its foot, at the same side, clear of it. Kept inside `frame`,
  * the positioned box around the sheets; `layout` changes whenever the sheets
  * may have moved.
  */
@@ -547,9 +578,10 @@ export function FloatingTools({ frame, questionId, side, place: where, layout, c
       const base = container.getBoundingClientRect();
       const width = own.current?.offsetWidth ?? 0;
       const height = own.current?.offsetHeight ?? 0;
-      const top = where === 'above' ? box.top - base.top - height - GAP_PX : box.bottom - base.top - height / 2;
-      const x = where === 'below' ? box.left - base.left + (box.width - width) / 2
-        : side === 'left' ? box.left - base.left : box.right - base.left - width;
+      // Below: clear of the question, its last line (an answer, its boxes) left to read and click.
+      const top = where === 'above' ? box.top - base.top - height - GAP_PX : box.bottom - base.top + GAP_PX / 2;
+      // Both at the paper's end side: a question's number and words start at the other, the next one's too.
+      const x = side === 'left' ? box.left - base.left : box.right - base.left - width;
       const next = {
         top: Math.max(0, Math.min(top, base.height - height)),
         left: Math.max(0, Math.min(x, base.width - width)),
@@ -567,7 +599,8 @@ export function FloatingTools({ frame, questionId, side, place: where, layout, c
 
   if (!questionId) return null;
   return (
-    <div ref={own} className={cn('absolute z-10 w-max', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
+    // Its clicks belong to the open question: they leave the builder's panel open (PreviewPanel).
+    <div ref={own} data-keep-panel="" className={cn('absolute z-10 w-max', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
       {children}
     </div>
   );

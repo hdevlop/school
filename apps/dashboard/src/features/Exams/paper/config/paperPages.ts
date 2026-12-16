@@ -3,8 +3,8 @@
  * The paper is laid out once as one flow; each block of it (the letterhead,
  * the reading text, a part's heading, a question, the closing line) is
  * measured there, and the blocks are dealt onto pages in order. A block that
- * does not fit begins the next page; only a question taller than a page
- * continues from one page onto the next (paginate).
+ * moves to a fresh page if needed. Free writing wraps across sheets by line,
+ * and tall questions can continue on the next page by row.
  */
 
 /** The sheet, and the room inside its padding, in millimetres: kept in step with `.exam-paper` in PAPER_CSS. */
@@ -17,6 +17,7 @@ export const BLOCK = {
   header: 'header',
   text: 'text',
   empty: 'empty',
+  free: (id: string) => 'free:' + id,
   closing: 'closing',
   part: (id: string) => `part:${id}`,
   question: (id: string) => `q:${id}`,
@@ -47,6 +48,40 @@ export function readKey(key: string): { key: string; range: RowRange } {
   if (at < 0) return { key, range: { from: 0, to: null } };
   const [from, to] = key.slice(at + 1).split('-');
   return { key: key.slice(0, at), range: { from: Number(from), to: to ? Number(to) : null } };
+}
+
+/** Convert the first row on each continuation into a UTF-16 offset in the
+ * actual laid-out text. Only page boundaries need a range lookup. */
+export function writingPages(pages: string[][], nodes: Map<string, HTMLElement>) {
+  const boundaries = new Map<string, number>();
+  return pages.map((page) => page.map((entry) => {
+    if (!entry.startsWith('free:') || !entry.includes('@')) return entry;
+    const { key, range } = readKey(entry);
+    const node = nodes.get(key)?.firstElementChild;
+    const text = node?.firstChild;
+    if (!node || !text || text.nodeType !== Node.TEXT_NODE) return entry;
+    const offset = (line: number) => {
+      if (!line) return 0;
+      const id = key + '@' + line;
+      const found = boundaries.get(id);
+      if (found !== undefined) return found;
+      const y = node.getBoundingClientRect().top + line * parseFloat(getComputedStyle(node).lineHeight);
+      const probe = document.createRange();
+      let low = 0;
+      let high = text.textContent?.length ?? 0;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        probe.setStart(text, mid);
+        probe.setEnd(text, mid + 1);
+        const rect = probe.getBoundingClientRect();
+        if ((rect.top + rect.bottom) / 2 < y) low = mid + 1;
+        else high = mid;
+      }
+      boundaries.set(id, low);
+      return low;
+    };
+    return sliceKey(key, offset(range.from), range.to === null ? null : offset(range.to));
+  }));
 }
 
 const isPart = (key: string) => key.startsWith('part:');
@@ -83,7 +118,7 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
     if (block.breakBefore && page.some((entry) => !isPart(entry.key))) turn(block.key);
     const rows = block.rows ?? [];
     const after = block.after ?? 0;
-    if (rows.length === 0 || block.bottom + after - block.top <= limit) {
+    if (rows.length === 0 || (!block.key.startsWith('free:') && block.bottom + after - block.top <= limit)) {
       if (page.length > 0 && !fits(block.bottom + after, block.top)) turn(block.key);
       page.push({ key: block.key, top: block.top });
       continue;

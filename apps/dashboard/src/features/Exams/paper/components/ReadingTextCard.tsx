@@ -9,10 +9,43 @@ import { BoldTextArea } from './BoldTextArea';
 import { Field } from './paperFields';
 
 /**
- * The paper's reading text (texte support · النص), as a card above the parts:
- * it prints before the questions. It is added from the question cards and
- * removed here, so a paper without one shows nothing for it.
+ * The paper's reading text (texte support · النص), as a card above the parts
+ * in the plan: it prints before the questions. Removed here or from its panel
+ * (a click on the text), a paper without one shows nothing for it.
  */
+/**
+ * The reading text's own fields: its words (bold, italic, underlined where
+ * the teacher sets them), their count against what is advised, and its line
+ * numbers. In the plan's card, and in the panel a click on the text opens.
+ */
+export function ReadingTextFields({ paper, onText }: { paper: ExamPaper; onText: (patch: Partial<ExamPaper['text']>) => void }) {
+  const { t } = useTranslation();
+  const { text, language } = paper;
+  const words = wordCount(text.body);
+  const advised = words >= ADVISED_WORDS.min && words <= ADVISED_WORDS.max;
+  return (
+    <div className="grid gap-3">
+      <Field
+        label={t('examPaper.text.body')}
+        hint={language === 'fr' ? (
+          <p className={cn('text-xs font-medium tabular-nums', advised ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-300')}>
+            {t('examPaper.text.words', { count: words })} · {t('examPaper.text.advised', { min: ADVISED_WORDS.min, max: ADVISED_WORDS.max })}
+          </p>
+        ) : <p className="text-xs tabular-nums text-muted-foreground">{t('examPaper.text.words', { count: words })}</p>}
+      >
+        {(id) => (
+          <BoldTextArea id={id} value={text.body} styles={{ bold: text.bold, italic: text.italic, underline: text.underline }}
+            className="min-h-56 leading-relaxed" onValue={(body) => onText({ body })} onStyle={(style, runs) => onText({ [style]: runs })} />
+        )}
+      </Field>
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+        <Checkbox checked={text.lineNumbers === true} onCheckedChange={(checked) => onText({ lineNumbers: checked === true })} />
+        {t('examPaper.text.lineNumbers')}
+      </label>
+    </div>
+  );
+}
+
 export function ReadingTextCard({ paper, folded, onToggle, onText, onRemove }: {
   paper: ExamPaper;
   folded: boolean;
@@ -21,9 +54,8 @@ export function ReadingTextCard({ paper, folded, onToggle, onText, onRemove }: {
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  const { text, language } = paper;
+  const { text } = paper;
   const words = wordCount(text.body);
-  const advised = words >= ADVISED_WORDS.min && words <= ADVISED_WORDS.max;
   const empty = !text.body.trim();
   const firstLine = text.body.trim().split('\n')[0] ?? '';
 
@@ -56,27 +88,7 @@ export function ReadingTextCard({ paper, folded, onToggle, onText, onRemove }: {
           </button>
         </SimpleTooltip>
       </header>
-      {!folded && (
-        <div className="grid gap-3 p-3 max-sm:px-2">
-          <Field
-            label={t('examPaper.text.body')}
-            hint={language === 'fr' ? (
-              <p className={cn('text-xs font-medium tabular-nums', advised ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-300')}>
-                {t('examPaper.text.words', { count: words })} · {t('examPaper.text.advised', { min: ADVISED_WORDS.min, max: ADVISED_WORDS.max })}
-              </p>
-            ) : <p className="text-xs tabular-nums text-muted-foreground">{t('examPaper.text.words', { count: words })}</p>}
-          >
-            {(id) => (
-              <BoldTextArea id={id} value={text.body} styles={{ bold: text.bold, italic: text.italic, underline: text.underline }}
-                className="min-h-56 leading-relaxed" onValue={(body) => onText({ body })} onStyle={(style, runs) => onText({ [style]: runs })} />
-            )}
-          </Field>
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-            <Checkbox checked={text.lineNumbers === true} onCheckedChange={(checked) => onText({ lineNumbers: checked === true })} />
-            {t('examPaper.text.lineNumbers')}
-          </label>
-        </div>
-      )}
+      {!folded && <div className="p-3 max-sm:px-2"><ReadingTextFields paper={paper} onText={onText} /></div>}
     </section>
   );
 }

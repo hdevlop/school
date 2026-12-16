@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'bun:test';
-import { EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import { examPaperStatus, withExamScale } from '@sms/contracts';
 import {
-  addQuestion, changeQuestionType, copySavedQuestion, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, formatPoints, isPaperBlank,
-  moveQuestion, moveQuestionBy, movePart, nextPaperIssue, normalizePaper, orderKey, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperPoints, partPoints, questionCount, questionIssues, questionNumbers,
-  questionHasKey, removePart, scalePaperPoints, shuffledOrder, splitBlanks, tabIssueCounts, wordCount, ADVISED_WORDS,
+  addPartAfter, addQuestion, changeQuestionType, checkGroups, ensurePart, openedPaper, copySavedExercise, copySavedQuestion, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, exerciseTextClash, formatPoints, isPaperBlank,
+  moveQuestion, moveQuestionBy, movePart, nextPaperIssue, normalizePaper, orderKey, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, paperPoints, partPoints, questionCount, questionIssues, questionNumbers,
+  problemFlows, problemLettered, problemRows, questionKey, questionKeyState, removePart, scalePaperPoints, shuffledOrder, splitBlanks, tabIssueCounts, wordCount, ADVISED_WORDS,
 } from '@/features/Exams/paper/config/examPaperModel';
 import { applyTemplate, CLASS_TEST_TEMPLATES, classTestTitle, SUGGESTED_TITLE } from '@/features/Exams/paper/config/examPaperTemplates';
 import { parsePastedPaper, parsePastedQuestions } from '@/features/Exams/paper/config/pasteQuestions';
+import { defaultPrompt } from '@/features/Exams/paper/config/paperPrompts';
 
 const ids = (paper: ExamPaper) => paper.parts.map((part) => part.questions.map((question) => question.prompt));
 
@@ -96,6 +97,37 @@ describe('the exam builder model', () => {
     const crowded = copySavedQuestion(full, saved);
     expect(crowded.question.image).toBeUndefined();
     expect(crowded.lostPictures).toBe(true);
+  });
+
+  it('puts an exercise from the bank on the paper as a new part, with its reading text when the paper has none', () => {
+    const saved = createPart('Compréhension', 4, [createQuestion('short_answer', { prompt: 'Qui ?' }), createQuestion('short_answer', { prompt: 'Où ?' })]);
+    const text = { none: false, title: '', body: 'Le chat dort sur le mur.', source: '' };
+    const paper = { ...paperOf(['a'], ['b']), text: { none: true, title: '', body: '', source: '' } };
+    const copy = copySavedExercise(paper, { part: saved, text })!;
+    expect(copy.part.id).not.toBe(saved.id);
+    expect(copy.part.questions.map((question) => question.prompt)).toEqual(['Qui ?', 'Où ?']);
+    expect(copy.part.questions.map((question) => question.id)).not.toEqual(saved.questions.map((question) => question.id));
+    expect(copy.part).toMatchObject({ title: 'Compréhension', planned: 4 });
+    expect(copy.text?.body).toBe(text.body);
+    expect(copy.textKept).toBe(false);
+    // After the part it was taken into, not at the end.
+    const placed = addPartAfter(paper, copy.part, paper.parts[0].id);
+    expect(placed.parts.map((part) => part.title)).toEqual(['', 'Compréhension', '']);
+    // A paper with its own text: the teacher is asked. Kept, the paper's stays, and the toast says so.
+    const withText = { ...paper, text: { ...text, body: 'Un autre texte.' } };
+    expect(exerciseTextClash(withText, { part: saved, text })).toBe(true);
+    expect(exerciseTextClash(paper, { part: saved, text })).toBe(false);
+    expect(exerciseTextClash(withText, { part: saved, text: null })).toBe(false);
+    const kept = copySavedExercise(withText, { part: saved, text }, { text: 'keep' })!;
+    expect(kept.text).toBeNull();
+    expect(kept).toMatchObject({ textKept: true, textReplaced: false });
+    // Replaced, the part's questions find their own text on the paper.
+    const replaced = copySavedExercise(withText, { part: saved, text }, { text: 'replace' })!;
+    expect(replaced.text?.body).toBe(text.body);
+    expect(replaced).toMatchObject({ textKept: false, textReplaced: true });
+    // A paper with no room for another part takes none.
+    const full = paperOf(...Array.from({ length: EXAM_PAPER_LIMITS.parts }, () => ['x']));
+    expect(copySavedExercise(full, { part: saved, text: null })).toBeNull();
   });
 
   it('goes on to the next warning, past the ones that open no question', () => {
@@ -237,12 +269,38 @@ describe('the CE6 templates', () => {
     expect(one.parts[0].questions[0].id).not.toBe(two.parts[0].questions[0].id);
   });
 
-  it('keeps a name the teacher typed, replaces one another template suggested, and empties into one part', () => {
+  it('keeps a name the teacher typed, replaces one another template suggested, and empties all of it', () => {
     expect(applyTemplate({ ...base, title: 'Mon examen' }, 'ce6-ar').title).toBe('Mon examen');
     expect(applyTemplate(applyTemplate(base, 'ce6-fr'), 'ce6-ar').title).toBe(SUGGESTED_TITLE.ar);
     const blank = applyTemplate(applyTemplate(base, 'ce6-fr'), 'blank');
     expect(isPaperBlank(blank)).toBe(true);
-    expect(blank.parts).toHaveLength(1);
+    // No part and no reading text: the paper is empty, as a new one.
+    expect(blank.parts).toHaveLength(0);
+    expect(blank.text.none).toBe(true);
+  });
+
+  it('makes an empty paper’s first part with its first question, not before', () => {
+    const empty = openedPaper(emptyPaper());
+    const into = ensurePart(empty, null);
+    expect(into.paper.parts.map((part) => part.id)).toEqual([into.partId]);
+    expect(empty.parts).toHaveLength(0);
+    // A part that is there is used as it is.
+    expect(ensurePart(into.paper, into.partId).paper).toBe(into.paper);
+  });
+
+  it('opens a paper with nothing written in it as a new one: no part, no reading text', () => {
+    const saved = emptyPaper({ header: { school: 'École Al Amal' } });
+    expect(saved.parts).toHaveLength(1);
+    expect(saved.text.none).toBe(false);
+    const opened = openedPaper(saved);
+    expect(opened.parts).toHaveLength(0);
+    expect(opened.text.none).toBe(true);
+    expect(opened.header.school).toBe('École Al Amal');
+    // Something written in it, a part's title or a text, and it opens as it is.
+    const titled = { ...saved, parts: [{ ...saved.parts[0], title: 'Compréhension' }] };
+    expect(openedPaper(titled)).toBe(titled);
+    const withText = { ...saved, text: { ...saved.text, body: 'Le chat dort.' } };
+    expect(openedPaper(withText)).toBe(withText);
   });
 });
 
@@ -335,21 +393,100 @@ describe('class tests and the new exercise types', () => {
   });
 });
 
+describe('a problem built of questions and boxes', () => {
+  it('starts as a question and its box, prints its rows in their order, and letters its questions alone', () => {
+    const problem = createQuestion('problem');
+    expect(problem.pairs.map((pair) => pair.box ?? false)).toEqual([false, true]);
+    expect(problemFlows(problem)).toBe(true);
+    const built = { ...problem, pairs: [
+      { id: 'q1', left: 'Le montant de la remise ?', right: '' }, { id: 'b1', left: '', right: '', box: true },
+      { id: 'b2', left: '', right: '', box: true }, { id: 'q2', left: 'Le nouveau prix ?', right: '' }, { id: 'b3', left: '', right: '', box: true }, { id: 'q3', left: '', right: '' },
+    ] };
+    // Every row prints, a question still to type included.
+    expect(problemRows(built).map((row) => row.id)).toEqual(['q1', 'b1', 'b2', 'q2', 'b3', 'q3']);
+    expect(problemLettered(problemRows(built))).toBe(true);
+    expect(problemLettered([{ id: 'q', left: 'x', right: '' }, { id: 'b', left: '', right: '', box: true }])).toBe(false);
+  });
+
+  it('prints a problem saved before boxes were rows as it did: a box under each question', () => {
+    const old = createQuestion('problem', { pairs: [{ id: 'q1', left: 'Le prix ?', right: '12' }, { id: 'q2', left: '', right: '' }] });
+    expect(problemFlows(old)).toBe(false);
+    expect(problemRows(old).map((row) => row.id)).toEqual(['q1']);
+  });
+
+  it('keeps its questions, not its boxes, when it becomes another type', () => {
+    const problem = createQuestion('problem', { pairs: [{ id: 'q1', left: '2 + 3', right: '5' }, { id: 'b1', left: '', right: '', box: true }] });
+    expect(changeQuestionType(problem, 'operations').pairs.map((pair) => pair.id)).toEqual(['q1']);
+    // Its answers are not boxes: the key counts its questions alone.
+    expect(questionKey(problem)).toMatchObject({ state: 'complete', answered: 1, rows: 1 });
+  });
+});
+
+describe('a new question’s instruction', () => {
+  it('is its type’s usual one, in its part’s language: French or Arabic', () => {
+    expect(defaultPrompt('fill_blank', 'fr')).toBe('Complète par le mot qui convient :');
+    expect(defaultPrompt('fill_blank', 'ar')).toBe('أتمم بما يناسب:');
+    expect(defaultPrompt('mcq', 'ar')).toBe('ضع علامة (×) أمام الجواب الصحيح:');
+    // Every type has one in both languages: a new question never shows a line of dots.
+    for (const type of EXAM_QUESTION_TYPE_VALUES) {
+      for (const language of ['fr', 'ar'] as const) expect(defaultPrompt(type, language).trim()).not.toBe('');
+    }
+  });
+});
+
 describe('the answer key', () => {
   it('counts a question answered by what its form holds, or by its type', () => {
-    expect(questionHasKey(createQuestion('short_answer', { prompt: 'x' }))).toBe(false);
-    expect(questionHasKey(createQuestion('short_answer', { prompt: 'x', expected: 'y' }))).toBe(true);
+    expect(questionKeyState(createQuestion('short_answer', { prompt: 'x' }))).toBe('missing');
+    expect(questionKeyState(createQuestion('short_answer', { prompt: 'x', expected: 'y' }))).toBe('complete');
     const mcq = createQuestion('mcq', { prompt: 'x', choices: [{ id: 'a', text: '1' }, { id: 'b', text: '2' }] });
-    expect(questionHasKey(mcq)).toBe(false);
-    expect(questionHasKey({ ...mcq, correctChoiceId: 'b' })).toBe(true);
+    expect(questionKeyState(mcq)).toBe('missing');
+    expect(questionKeyState({ ...mcq, correctChoiceId: 'b' })).toBe('complete');
     const table = createQuestion('table', { prompt: 'x', table: { columns: ['a', 'b'], rows: [['1', '{}']] } });
-    expect(questionHasKey(table)).toBe(false);
-    expect(questionHasKey({ ...table, table: { columns: ['a', 'b'], rows: [['1', '{2}']] } })).toBe(true);
-    expect(questionHasKey(createQuestion('operations', { prompt: 'x', pairs: [{ id: 'a', left: '2 + 3', right: '' }] }))).toBe(false);
-    expect(questionHasKey(createQuestion('operations', { prompt: 'x', pairs: [{ id: 'a', left: '2 + 3', right: '5' }] }))).toBe(true);
+    expect(questionKeyState(table)).toBe('missing');
+    expect(questionKeyState({ ...table, table: { columns: ['a', 'b'], rows: [['1', '{2}']] } })).toBe('complete');
+    expect(questionKeyState(createQuestion('operations', { prompt: 'x', pairs: [{ id: 'a', left: '2 + 3', right: '' }] }))).toBe('missing');
+    expect(questionKeyState(createQuestion('operations', { prompt: 'x', pairs: [{ id: 'a', left: '2 + 3', right: '5' }] }))).toBe('complete');
     // The paper is printed from a matching question's answer: it always has one.
-    expect(questionHasKey(createQuestion('matching', { prompt: 'x' }))).toBe(true);
-    expect(paperKeyCount({ parts: [createPart('', 0, [{ ...mcq, correctChoiceId: 'a' }, table])] })).toEqual({ keyed: 1, total: 2 });
+    expect(questionKeyState(createQuestion('matching', { prompt: 'x' }))).toBe('complete');
+    expect(paperKeyCount({ parts: [createPart('', 0, [{ ...mcq, correctChoiceId: 'a' }, table])] })).toEqual({ keyed: 1, partial: 0, total: 2 });
+  });
+
+  it('tells a key answered in part from a whole one: three operations and one result are not answered', () => {
+    const operations = createQuestion('operations', { prompt: 'Calcule', pairs: [
+      { id: 'a', left: '2 + 3', right: '5' }, { id: 'b', left: '7 × 8', right: '' }, { id: 'c', left: '9 − 4', right: '' },
+      // A row with no operation is not one to answer.
+      { id: 'd', left: '', right: '' },
+    ] });
+    expect(questionKey(operations)).toEqual({ state: 'partial', answered: 1, rows: 3 });
+    const statements = createQuestion('true_false', { prompt: 'Vrai ou faux', pairs: [{ id: 'a', left: 'Le chat dort', right: 'true' }, { id: 'b', left: 'Il pleut', right: '' }] });
+    expect(questionKey(statements)).toMatchObject({ state: 'partial', answered: 1, rows: 2 });
+    const blanks = createQuestion('fill_blank', { prompt: 'Le ____ dort sur le ____.', expected: 'chat' });
+    expect(questionKey(blanks)).toMatchObject({ state: 'partial', answered: 1, rows: 2 });
+    expect(questionKeyState({ ...blanks, expected: 'chat\nmur' })).toBe('complete');
+    const table = createQuestion('table', { prompt: 'x', table: { columns: ['a', 'b'], rows: [['{1}', '{}']] } });
+    expect(questionKey(table)).toMatchObject({ state: 'partial', answered: 1, rows: 2 });
+    // A problem's solution answers it whole, whatever its rows say.
+    const problem = createQuestion('problem', { prompt: 'x', pairs: [{ id: 'a', left: 'Combien ?', right: '' }], expected: '12 billes' });
+    expect(questionKeyState(problem)).toBe('complete');
+
+    const paper = paperOf(['a']);
+    paper.parts[0].questions = [operations, { ...operations, id: 'whole', pairs: operations.pairs.map((pair) => ({ ...pair, right: pair.left ? '1' : '' })) }];
+    expect(paperKeyCount(paper)).toEqual({ keyed: 1, partial: 1, total: 2 });
+    // The incomplete one is on the checklist, with how much of it is answered; the whole one and the unanswered ones are not.
+    expect(paperKeyIssues(paper)).toEqual([{ kind: 'key', partId: paper.parts[0].id, questionId: operations.id, number: 1, answered: 1, rows: 3 }]);
+    expect(paperIssueKey(paperKeyIssues(paper)[0])).toBe(`key:${operations.id}`);
+  });
+
+  it('groups the checklist: to correct, to read again after the AI import, and the key', () => {
+    const groups = checkGroups([
+      { kind: 'total', points: 9, expected: 10 },
+      { kind: 'question', partId: 'p', questionId: 'q1', number: 1, issues: ['prompt', 'review'] },
+      { kind: 'question', partId: 'p', questionId: 'q2', number: 2, issues: ['review'] },
+      { kind: 'key', partId: 'p', questionId: 'q3', number: 3, answered: 1, rows: 3 },
+    ]);
+    expect(groups.fix.map((row) => [row.issue.kind, row.codes])).toEqual([['total', undefined], ['question', ['prompt']]]);
+    expect(groups.reread.map((row) => row.issue.kind === 'question' && row.issue.questionId)).toEqual(['q1', 'q2']);
+    expect(groups.key.map((row) => row.issue.kind === 'key' && row.issue.questionId)).toEqual(['q3']);
   });
 });
 

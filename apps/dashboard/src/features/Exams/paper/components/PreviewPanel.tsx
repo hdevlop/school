@@ -2,22 +2,24 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import {
-  AArrowDown, AArrowUp, AlertTriangle, BookOpenText, ChevronDown, FileCheck2, FileText, FoldVertical, Info, Keyboard, ListTree, Minus,
-  MoreHorizontal, MousePointerClick, Plus, Pointer, Printer, Redo2, Rows3, Save, SeparatorHorizontal, SlidersHorizontal, SpellCheck2, Undo2, UnfoldVertical, ZoomIn, ZoomOut,
+  AArrowDown, AArrowUp, ALargeSmall, AlertTriangle, ArrowRight, BookOpenText, ChevronDown, ClipboardList, FileCheck2, FileText, FoldVertical, ImagePlus, Info, Keyboard, ListTree,
+  MoreHorizontal, MousePointerClick, Plus, Pointer, Printer, Redo2, Rows3, SeparatorHorizontal, Shapes, SlidersHorizontal, Sparkles, SpellCheck2, Undo2, UnfoldVertical, ZoomIn, ZoomOut,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton,
-  SimpleTooltip, toast, useMediaQuery,
+  Popover, PopoverContent, PopoverTrigger, SimpleTooltip, toast, useMediaQuery,
 } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_TEXT_STYLES, type ExamPaper } from '@sms/contracts';
-import { findQuestion, paperKeyCount } from '../config/examPaperModel';
-import { paperSpacingStep, paperTextSize, paperTextSizeStep, questionTextSize, spaceAfterStep, textSizeStep } from '../config/paperLayout';
+import { checkGroups, findQuestion, paperKeyCount, type CheckRow, type PaperIssue, type QuestionIssue } from '../config/examPaperModel';
+import { paperSpacingStep, paperTextSize, paperTextSizeStep } from '../config/paperLayout';
 import { PaperPreview } from './PaperPreview';
 import { FloatingTools, type PaperEdit } from './PaperEditing';
 import type { PaperLayout, QuestionLayout } from './PaperFormat';
 import type { BuilderPanelKind } from './BuilderPanel';
 import { STYLE_ICONS } from './BoldTextArea';
+import { useIssueLine } from './BuilderDialogs';
 import { useStyleTarget } from './styleTarget';
 
 const ZOOM = { min: 0.3, max: 2, step: 0.1 } as const;
@@ -37,7 +39,7 @@ export type PrintKind = 'pupil' | 'key';
 
 /** What only a writer has on the bars. */
 export type PaperEditBar = {
-  canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onSave: () => void;
+  canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void;
   onSpellcheck?: () => void;
   /** The texts typed on the paper itself. */
   onPaper: PaperEdit;
@@ -47,18 +49,25 @@ export type PaperEditBar = {
   onQuestionLayout: (patch: QuestionLayout) => void;
   /** A new question: its types, to go after the open question or at the paper's end. */
   onInsert: () => void;
+  onWriting: () => void;
   onAddPart: () => void;
   /** Given while the paper has no reading text. */
   onAddText?: () => void;
-  /** The exam's details the paper prints; `detailsToFix` of them need the teacher. */
+  /** A picture, then a shape, under the chosen question's instruction (the Insert menu). */
+  onInsertPicture: () => void;
+  onInsertShape: () => void;
+  /** The exam's details the paper prints: a click on the paper's header opens them. */
   onDetails: () => void;
-  detailsToFix: number;
+  /** The reading text's panel, opened by a click on the text (where the screen has room for it). */
+  onText?: () => void;
+  /** A question's picture or shape, clicked on the paper: its own panel. */
+  onMedia: (questionId: string, kind: 'image' | 'shape') => void;
   /** The paper's plan: its parts and questions, to reorder, with their planned points. */
   onPlan: () => void;
   /** A phone's Format sheet: the open question's, then the whole paper's. */
   onFormat: () => void;
-  /** What is left to check, and the way to the next one. */
-  review: { count: number; onNext: () => void } | null;
+  /** What is left to check (the warnings, then the answer key's questions answered in part), the way to each, and to the next one. */
+  review: { checks: PaperIssue[]; onNext: () => void; onGo: (issue: PaperIssue, code?: QuestionIssue) => void } | null;
   /** The panel open beside the paper (or in a sheet): its button shows pressed. */
   panel: BuilderPanelKind | null;
   /** The open question's tools, over it on the paper; null with none open. */
@@ -85,23 +94,25 @@ type Props = {
   summary: ReactNode;
   /** Absent when reading only. */
   edit?: PaperEditBar;
+  /**
+   * The builder's panel, a sheet over the paper's edge on a wide screen; `wide` for the exam's details.
+   * A click on the paper area outside it closes it (`onClose`), as a sheet's does.
+   */
+  aside?: { wide: boolean; node: ReactNode; onClose: () => void } | null;
 };
+
+/** The panel's width: a tenth wider than the panel beside the paper was (23rem, 25rem from 1280 px, 34rem for the details). */
+const ASIDE_PX = { normal: 408, large: 440, wide: 600 } as const;
 
 const TOOL = 'flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary/10 aria-pressed:text-primary data-[state=open]:bg-muted data-[state=open]:text-foreground';
 /**
- * A tool's words show where the paper's bar has room for them (a panel beside
- * it takes some); its tooltip says them everywhere. As the bar narrows, what
- * helps least goes first, so it keeps to one row down to 1280 px, panel open
- * or not: these words (96rem), the scope (80rem), Print's words (74rem), the
- * size and spacing read out (66rem), then Save and Spelling (53rem), which the
- * ⋯ menu has too. Measured in French, the longest of its languages here.
+ * A tool of the bar: an icon, its name (and its keys) said on hover. The bar
+ * is icons only, the words in their tooltips and popovers, so it keeps to
+ * one row; Save and Spelling, which the ⋯ menu also has, leave it where a
+ * panel beside it leaves too little room (53rem).
  */
-const LABEL = 'hidden @min-[96rem]:inline';
-
-function Tool({ label, shortcut, disabled, pressed, onClick, words, keepFocus, className, children }: {
+function Tool({ label, shortcut, disabled, pressed, onClick, keepFocus, className, children }: {
   label: string; shortcut?: string; disabled?: boolean; pressed?: boolean; onClick?: () => void;
-  /** The label shown beside the icon, where there is room. */
-  words?: boolean;
   /** A click leaves the focus, and the selection, in the text typed in. */
   keepFocus?: boolean;
   className?: string; children: ReactNode;
@@ -111,55 +122,104 @@ function Tool({ label, shortcut, disabled, pressed, onClick, words, keepFocus, c
       <button type="button" aria-label={label} aria-pressed={pressed} aria-keyshortcuts={shortcut?.replace(/ /g, '+')}
         disabled={disabled} onClick={onClick} onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
         className={cn(TOOL, className)}>
-        {children}{words && <span className={LABEL}>{label}</span>}
+        {children}
       </button>
     </SimpleTooltip>
   );
 }
 
+/**
+ * A tool whose choices open beside it as the pointer comes over it, and stay
+ * while it is over them: the bar's size and spacing, print, the paper at a
+ * glance, the zoom. A click opens them too (a touch screen, a keyboard),
+ * unless the tool has a click of its own (Print prints the pupils' copy).
+ * Opening leaves the focus where it was: a text being typed in keeps it.
+ */
+function HoverTool({ label, trigger, onClick, align = 'center', className, children }: {
+  label: string; trigger: ReactNode; onClick?: () => void; align?: 'start' | 'center' | 'end'; className?: string;
+  /** Its choices; given `close`, a choice that goes elsewhere puts them away. */
+  children: ReactNode | ((close: () => void) => ReactNode);
+}) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = () => { clearTimeout(timer.current); setOpen(true); };
+  // A moment's grace: the pointer crosses the gap between the tool and its choices.
+  const hide = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(false), 160); };
+  const byMouse = (handler: () => void) => (event: { pointerType: string }) => { if (event.pointerType === 'mouse') handler(); };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild
+        onClick={(event) => {
+          // Not the popover's own toggle: a click after the hover keeps the choices open, or does the tool's own click.
+          event.preventDefault();
+          if (onClick) { setOpen(false); onClick(); } else setOpen(true);
+        }}>
+        <button type="button" aria-label={label} onPointerEnter={byMouse(show)} onPointerLeave={byMouse(hide)} className={cn(TOOL, className)}>
+          {trigger}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align={align} sideOffset={6} className="w-auto min-w-48 p-2"
+        onPointerEnter={byMouse(show)} onPointerLeave={byMouse(hide)}
+        onOpenAutoFocus={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()}>
+        <p className="mb-1.5 px-1 text-xs font-semibold text-muted-foreground">{label}</p>
+        {typeof children === 'function' ? children(() => setOpen(false)) : children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** A row of a popover: an action, its icon and words, and its keys. */
+function PopoverItem({ icon: Icon, label, keys, onClick }: { icon: LucideIcon; label: string; keys?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted">
+      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1">{label}</span>
+      {keys && <span className="ps-4 text-xs tracking-wide text-muted-foreground">{keys}</span>}
+    </button>
+  );
+}
+
 const Separator = () => <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden />;
 
-/**
- * A size or a room, read out between its two buttons where the bar has room;
- * narrower (a panel beside it), the panel's Format says it, and the buttons'
- * tooltips.
- */
-const READOUT = 'hidden min-w-14 text-center text-xs font-medium tabular-nums @min-[66rem]:block';
+/** A size or a room between its two buttons, its name above them. */
+function Stepper({ title, value, less, more }: {
+  title: string; value: string;
+  less: { label: string; onClick?: () => void; icon: ReactNode };
+  more: { label: string; onClick?: () => void; icon: ReactNode };
+}) {
+  return (
+    <div className="grid gap-1 px-1 py-1">
+      <span className="text-xs text-muted-foreground">{title}</span>
+      <div className="flex items-center gap-1">
+        <Tool label={less.label} disabled={!less.onClick} onClick={less.onClick} className="border">{less.icon}</Tool>
+        <span className="min-w-24 flex-1 text-center text-sm font-medium tabular-nums" aria-live="polite">{value}</span>
+        <Tool label={more.label} disabled={!more.onClick} onClick={more.onClick} className="border">{more.icon}</Tool>
+      </div>
+    </div>
+  );
+}
 
 /**
- * Size and room, as a word processor's bar: they change what is chosen, the
- * open question, or with none the whole paper, which the bar names first.
+ * Size and room, as a word processor's: one icon on the bar, its steppers on
+ * hover. Always the whole paper's: a format is the paper's, never one question's.
  */
-function FormatTools({ paper, questionId, number, onLayout, onQuestionLayout }: {
-  paper: ExamPaper; questionId: string | null; number: number | undefined;
-  onLayout: (patch: PaperLayout) => void; onQuestionLayout: (patch: QuestionLayout) => void;
-}) {
+function FormatTool({ paper, onLayout }: { paper: ExamPaper; onLayout: (patch: PaperLayout) => void }) {
   const { t } = useTranslation();
   const { header } = paper;
-  const question = questionId ? findQuestion(paper, questionId)?.question ?? null : null;
-  const scope = question ? t('examPaper.toolbar.scopeQuestion', { number: number ?? '' }) : t('examPaper.toolbar.scopePaper');
-  const step = <T,>(change: T | null, apply: (patch: T) => void) => (change ? () => apply(change) : undefined);
-  const size = question ? questionTextSize(question, header) : paperTextSize(header);
-  const smaller = question ? step(textSizeStep(question, header, -1), onQuestionLayout) : step(paperTextSizeStep(header, -1), onLayout);
-  const larger = question ? step(textSizeStep(question, header, 1), onQuestionLayout) : step(paperTextSizeStep(header, 1), onLayout);
-  const less = question ? step(spaceAfterStep(question, -1), onQuestionLayout) : step(paperSpacingStep(header, -1), onLayout);
-  const more = question ? step(spaceAfterStep(question, 1), onQuestionLayout) : step(paperSpacingStep(header, 1), onLayout);
-  // Each readout says what it measures: the paper's size and spacing are both « Normal » by default.
-  const room = question
-    ? t('examPaper.toolbar.spaceAfter', { count: question.spaceAfter ?? 0 })
-    : t('examPaper.toolbar.spacingValue', { value: t(`examPaper.format.spacings.${header.spacing ?? 'normal'}`) });
-  const of = (label: string) => `${label} · ${scope}`;
+  const step = (change: PaperLayout | null) => (change ? () => onLayout(change) : undefined);
   return (
-    <div role="group" aria-label={of(t('examPaper.format.open'))} className="flex items-center gap-0.5">
-      <span className={cn('me-1 hidden max-w-32 truncate rounded px-1.5 py-0.5 text-[11px] font-semibold @min-[80rem]:inline',
-        question ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{scope}</span>
-      <Tool label={of(t('examPaper.format.smaller'))} disabled={!smaller} onClick={smaller}><AArrowDown className="size-4" aria-hidden /></Tool>
-      <span className={READOUT} aria-live="polite">{t('examPaper.toolbar.sizeValue', { value: t(`examPaper.format.sizes.${size}`) })}</span>
-      <Tool label={of(t('examPaper.format.larger'))} disabled={!larger} onClick={larger}><AArrowUp className="size-4" aria-hidden /></Tool>
-      <Tool label={of(question ? t('examPaper.format.lessSpace') : t('examPaper.toolbar.tighter'))} disabled={!less} onClick={less}><FoldVertical className="size-4" aria-hidden /></Tool>
-      <span className={cn(READOUT, 'min-w-16')} aria-live="polite">{room}</span>
-      <Tool label={of(question ? t('examPaper.format.moreSpace') : t('examPaper.toolbar.airier'))} disabled={!more} onClick={more}><UnfoldVertical className="size-4" aria-hidden /></Tool>
-    </div>
+    <HoverTool label={t('examPaper.panel.format')} trigger={<ALargeSmall className="size-4" aria-hidden />}>
+      <div className="grid w-60 gap-1">
+        <Stepper title={t('examPaper.format.textSize')} value={t(`examPaper.format.sizes.${paperTextSize(header)}`)}
+          less={{ label: t('examPaper.format.smaller'), onClick: step(paperTextSizeStep(header, -1)), icon: <AArrowDown className="size-4" aria-hidden /> }}
+          more={{ label: t('examPaper.format.larger'), onClick: step(paperTextSizeStep(header, 1)), icon: <AArrowUp className="size-4" aria-hidden /> }} />
+        <Stepper title={t('examPaper.format.spacing')} value={t(`examPaper.format.spacings.${header.spacing ?? 'normal'}`)}
+          less={{ label: t('examPaper.toolbar.tighter'), onClick: step(paperSpacingStep(header, -1)), icon: <FoldVertical className="size-4" aria-hidden /> }}
+          more={{ label: t('examPaper.toolbar.airier'), onClick: step(paperSpacingStep(header, 1)), icon: <UnfoldVertical className="size-4" aria-hidden /> }} />
+      </div>
+    </HoverTool>
   );
 }
 
@@ -214,30 +274,105 @@ function StyleTools() {
 }
 
 /** The open question on a new page: pressed while it starts one; with none open, a click says to choose one. */
-function PageBreakTool({ paper, questionId, onQuestionLayout }: {
-  paper: ExamPaper; questionId: string | null; onQuestionLayout: (patch: QuestionLayout) => void;
+/**
+ * What a word processor's Insert menu puts in: on the paper, a part or the
+ * reading text; in the chosen question, where the cursor is, a picture or a
+ * shape under its instruction, and a page break before it. With no question
+ * chosen, those say to choose one first.
+ */
+function InsertMenu({ paper, questionId, number, edit, items }: {
+  paper: ExamPaper; questionId: string | null; number: number | undefined; edit: PaperEditBar;
+  /** In a menu of its own (a computer's bar), or the items alone (a phone's ⋯ menu). */
+  items?: boolean;
 }) {
   const { t } = useTranslation();
   const question = questionId ? findQuestion(paper, questionId)?.question ?? null : null;
+  const where = question ? t('examPaper.insert.inQuestion', { number: number ?? '' }) : t('examPaper.insert.chooseQuestion');
+  const inQuestion = (label: string) => (
+    <span className="grid min-w-0 flex-1">
+      <span>{label}</span>
+      <span className="truncate text-xs text-muted-foreground">{where}</span>
+    </span>
+  );
+  const list = (
+    <>
+      <DropdownMenuItem onSelect={edit.onWriting}><FileText className="size-4" aria-hidden />{t('examPaper.writing.label')}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={edit.onAddPart}><Rows3 className="size-4" aria-hidden />{t('examPaper.part.addPart')}</DropdownMenuItem>
+      {edit.onAddText && <DropdownMenuItem onSelect={edit.onAddText}><BookOpenText className="size-4" aria-hidden />{t('examPaper.toolbar.addText')}</DropdownMenuItem>}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem disabled={!question} onSelect={edit.onInsertPicture}><ImagePlus className="size-4" aria-hidden />{inQuestion(t('examPaper.insert.picture'))}</DropdownMenuItem>
+      <DropdownMenuItem disabled={!question || question.type === 'label'} onSelect={edit.onInsertShape}><Shapes className="size-4" aria-hidden />{inQuestion(t('examPaper.insert.shape'))}</DropdownMenuItem>
+      <DropdownMenuItem disabled={!question} onSelect={() => question && edit.onQuestionLayout({ pageBreak: question.pageBreak ? undefined : true })}>
+        <SeparatorHorizontal className="size-4" aria-hidden />
+        {inQuestion(t(question?.pageBreak ? 'examPaper.insert.pageBreakOff' : 'examPaper.insert.pageBreak'))}
+      </DropdownMenuItem>
+    </>
+  );
+  if (items) return list;
   return (
-    <Tool label={t('examPaper.toolbar.pageBreak')} pressed={question?.pageBreak === true}
-      onClick={() => (question ? onQuestionLayout({ pageBreak: question.pageBreak ? undefined : true }) : toast(t('examPaper.toolbar.pageBreakHint')))}>
-      <SeparatorHorizontal className="size-4" aria-hidden />
-    </Tool>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={cn(TOOL, 'gap-1 px-2 text-foreground')}>
+          {t('examPaper.insert.menu')}<ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">{list}</DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 /** « À vérifier : 3 », and a click goes to the next one. */
-function ReviewChip({ review, compact = false }: { review: NonNullable<PaperEditBar['review']>; compact?: boolean }) {
+const CHIP = 'flex h-7 shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-200 hover:text-amber-900 data-[state=open]:bg-amber-200 data-[state=open]:text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60 dark:data-[state=open]:bg-amber-900/60 dark:data-[state=open]:text-amber-200';
+
+/**
+ * What is left to check, as a count: a click goes to the next one. On a
+ * computer, the pointer over it shows the checklist in three groups (to
+ * correct, read by the AI import, answer key incomplete), each line a click
+ * from where it is mended. A phone's taps go to the next one.
+ */
+function ReviewChip({ review, paper, checklist = false }: { review: NonNullable<PaperEditBar['review']>; paper: ExamPaper; checklist?: boolean }) {
   const { t } = useTranslation();
+  const line = useIssueLine();
+  const count = review.checks.length;
+  const label = t('examPaper.question.toCheck', { count });
+  const trigger = <><AlertTriangle className="size-3.5" aria-hidden /><span aria-hidden>{count}</span></>;
+  if (!checklist) {
+    return <button type="button" onClick={review.onNext} aria-label={`${label} · ${t('examPaper.toolbar.nextToCheck')}`} className={CHIP}>{trigger}</button>;
+  }
+  const groups = checkGroups(review.checks);
+  // What the import was unsure of, in its words: « the picture may be cut ».
+  const reread = (issue: PaperIssue) => {
+    const question = issue.kind === 'question' ? findQuestion(paper, issue.questionId)?.question : null;
+    const reason = question?.review ? t(`examPaper.review.reasons.${question.review}`) : t('examPaper.issues.review');
+    return t('examPaper.check.question', { number: issue.kind === 'question' ? issue.number : '', what: reason });
+  };
+  const section = (close: () => void, title: string, Icon: LucideIcon, tone: string, rows: CheckRow[], words: (row: CheckRow) => string) => rows.length > 0 && (
+    <div className="grid gap-0.5">
+      <p className="px-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title} · {rows.length}</p>
+      {rows.map((row) => (
+        <button key={`${title}:${JSON.stringify(row.issue)}`} type="button" onClick={() => { close(); review.onGo(row.issue, row.codes?.[0]); }}
+          className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted">
+          <Icon className={cn('mt-0.5 size-3.5 shrink-0', tone)} aria-hidden />
+          <span className="min-w-0 flex-1">{words(row)}</span>
+        </button>
+      ))}
+    </div>
+  );
   return (
-    <SimpleTooltip content={t('examPaper.toolbar.nextToCheck')}>
-      <button type="button" onClick={review.onNext}
-        className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60">
-        <AlertTriangle className="size-3.5" aria-hidden />
-        {compact ? <span aria-label={t('examPaper.question.toCheck', { count: review.count })}>{review.count}</span> : t('examPaper.question.toCheck', { count: review.count })}
-      </button>
-    </SimpleTooltip>
+    <HoverTool label={label} trigger={trigger} onClick={review.onNext} align="end" className={CHIP}>
+      {(close) => (
+        <div className="grid w-80 gap-1">
+          <div className="grid max-h-[min(60vh,28rem)] gap-1.5 overflow-y-auto">
+            {section(close, t('examPaper.check.fix'), AlertTriangle, 'text-amber-600', groups.fix, (row) => line(row.issue, row.codes))}
+            {section(close, t('examPaper.check.reread'), Sparkles, 'text-amber-600', groups.reread, (row) => reread(row.issue))}
+            {section(close, t('examPaper.check.key'), FileCheck2, 'text-sky-600', groups.key, (row) => line(row.issue))}
+          </div>
+          <div className="border-t pt-1">
+            <PopoverItem icon={ArrowRight} label={t('examPaper.toolbar.nextToCheck')} onClick={() => { close(); review.onNext(); }} />
+          </div>
+        </div>
+      )}
+    </HoverTool>
   );
 }
 
@@ -253,14 +388,15 @@ function DockButton({ label, accent, className, children, ...props }: ComponentP
 }
 
 /**
- * The paper, as a word processor shows a document: its bar of tools above,
- * the A4 sheets in the middle (clicked to choose a question, typed on where
- * they stand), and under them the pages, the points and the zoom. On a phone
- * the tools a thumb needs most go to a bar at the bottom: insert, format,
- * undo, redo, print.
+ * The paper, as a word processor shows a document: one bar of icons above
+ * (its words, size and spacing, print choices and the paper at a glance on
+ * hover, the zoom in its middle), and the A4 sheets under it, from close to its top, clicked
+ * to choose a question and typed on where they stand. On a phone the tools a
+ * thumb needs most go to a bar at the bottom: insert, format, undo, redo,
+ * print.
  */
 export function PreviewPanel({
-  paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, onPageCount, paperRef, logo, ministry, onShortcuts, summary, edit,
+  paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, onPageCount, paperRef, logo, ministry, onShortcuts, summary, edit, aside,
 }: Props) {
   const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
@@ -271,6 +407,7 @@ export function PreviewPanel({
   const [chosen, setChosen] = useState<number | null>(null);
   const zoom = chosen ?? fit;
   const setZoom = (next: number | null) => setChosen(next === null ? null : clampZoom(next));
+  const large = useMediaQuery('(min-width: 1280px)');
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
@@ -298,24 +435,45 @@ export function PreviewPanel({
   }, [activeQuestionId]);
 
   const zoomLabel = `${Math.round(zoom * 100)}%`;
+  // The panel is a sheet over the paper's edge, as a sheet slides over a page: the paper keeps its size and place.
+  const asideWidth = aside ? (aside.wide ? ASIDE_PX.wide : large ? ASIDE_PX.large : ASIDE_PX.normal) : 0;
   // Whatever moves the open question on screen: what floats by it follows.
   const layout = useMemo(() => ({ paper, zoom, showKey, pageCount }), [paper, zoom, showKey, pageCount]);
   const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
   const hint = useTypeHint(Boolean(edit) && keyCount.total > 0);
+  // A mark in the margin of each question left to check, as a word processor marks a comment; the answer key's apart.
+  const checks = edit?.review?.checks;
+  const flags = useMemo(() => {
+    const marks = new Map<string, 'fix' | 'key'>();
+    for (const issue of checks ?? []) {
+      if (issue.kind === 'question') marks.set(issue.questionId, 'fix');
+      else if (issue.kind === 'key' && !marks.has(issue.questionId)) marks.set(issue.questionId, 'key');
+    }
+    return marks;
+  }, [checks]);
   const side = paper.language === 'ar' ? 'left' : 'right';
   const shortcut = (keys: string) => <span className="ms-auto ps-4 text-xs tracking-wide text-muted-foreground">{keys}</span>;
 
-  const zoomTools = (
-    <div className="flex items-center gap-0.5" role="group" aria-label={t('examPaper.preview.zoom')}>
-      <Tool label={t('examPaper.preview.zoomOut')} disabled={zoom <= ZOOM.min} onClick={() => setZoom(zoom - ZOOM.step)}><Minus className="size-3.5" aria-hidden /></Tool>
-      <SimpleTooltip content={t('examPaper.preview.fit')}>
-        <button type="button" onClick={() => setZoom(null)} aria-label={`${t('examPaper.preview.fit')} (${zoomLabel})`} aria-pressed={chosen === null}
-          className="h-7 min-w-12 rounded-md px-1.5 text-xs font-medium tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:text-foreground">
-          <span aria-live="polite">{zoomLabel}</span>
-        </button>
-      </SimpleTooltip>
-      <Tool label={t('examPaper.preview.zoomIn')} disabled={zoom >= ZOOM.max} onClick={() => setZoom(zoom + ZOOM.step)}><Plus className="size-3.5" aria-hidden /></Tool>
+  // The zoom as a percentage on the bar; out, fit and in on hover.
+  // The zoom in the middle of the bar, its buttons always there: out, the percentage (a click fits the page to the width), in.
+  const zoomTool = (
+    <div role="group" aria-label={t('examPaper.preview.zoom')} className="flex shrink-0 items-center gap-0.5">
+      <Tool label={t('examPaper.preview.zoomOut')} disabled={zoom <= ZOOM.min} onClick={() => setZoom(zoom - ZOOM.step)}><ZoomOut className="size-4" aria-hidden /></Tool>
+      <Tool label={`${t('examPaper.preview.fit')} (${zoomLabel})`} onClick={() => setZoom(null)} className="min-w-12 text-xs tabular-nums">
+        <span aria-hidden>{zoomLabel}</span>
+      </Tool>
+      <Tool label={t('examPaper.preview.zoomIn')} disabled={zoom >= ZOOM.max} onClick={() => setZoom(zoom + ZOOM.step)}><ZoomIn className="size-4" aria-hidden /></Tool>
     </div>
+  );
+
+  // The paper at a glance on hover: its pages, duration, questions and points against the total.
+  const summaryTool = (
+    <HoverTool label={t('examPaper.toolbar.summary')} align="end" trigger={<ClipboardList className="size-4" aria-hidden />}>
+      <div className="grid gap-2 px-1 pb-1">
+        <span className="text-sm">{t('examPaper.preview.pages', { count: pageCount })}</span>
+        <div className="[&>div]:flex-wrap [&>div]:text-sm">{summary}</div>
+      </div>
+    </HoverTool>
   );
 
   // The button prints the pupils' paper, whatever is shown; the answer key is its own entry, beside it.
@@ -325,40 +483,25 @@ export function PreviewPanel({
       <DropdownMenuItem onSelect={() => onPrint('key')}><FileCheck2 className="size-4" aria-hidden />{t('examPaper.menu.printKey')}</DropdownMenuItem>
     </DropdownMenuContent>
   );
+  // A click prints the pupils' copy; on hover, it and the answer key.
   const printTool = (
-    <div className="flex shrink-0 items-center" role="group">
-      <SimpleTooltip content={`${t('examPaper.menu.print')} (Ctrl P)`}>
-        <NButton type="button" size="sm" variant="outline" autoLoading={false} className="h-8 rounded-e-none px-2.5" onClick={() => onPrint('pupil')} aria-label={t('examPaper.menu.print')}>
-          <Printer className="size-4" aria-hidden /><span className="hidden @min-[74rem]:inline">{t('examPaper.menu.print')}</span>
-        </NButton>
-      </SimpleTooltip>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={t('examPaper.preview.printChoices')}
-            className="flex h-8 items-center rounded-e-md border border-s-0 border-input px-1 hover:bg-muted data-[state=open]:bg-muted">
-            <ChevronDown className="size-3.5" aria-hidden />
-          </button>
-        </DropdownMenuTrigger>
-        {printChoices}
-      </DropdownMenu>
-    </div>
+    <HoverTool label={t('examPaper.preview.print')} align="end" onClick={() => onPrint('pupil')} trigger={<Printer className="size-4" aria-hidden />}>
+      <div className="grid w-60">
+        <PopoverItem icon={FileText} label={t('examPaper.menu.print')} keys="Ctrl P" onClick={() => onPrint('pupil')} />
+        <PopoverItem icon={FileCheck2} label={t('examPaper.menu.printKey')} onClick={() => onPrint('key')} />
+      </div>
+    </HoverTool>
   );
 
   // The answer key shown on the paper, in green: pressed while it is.
   const keyToggle = (
-    <Tool label={t('examPaper.preview.answerKey')} words={!dock} pressed={showKey} onClick={() => onShowKeyChange(!showKey)}>
+    <Tool label={t('examPaper.preview.answerKey')} pressed={showKey} onClick={() => onShowKeyChange(!showKey)}>
       <FileCheck2 className="size-4" aria-hidden />
     </Tool>
   );
 
-  const detailsTool = edit && (
-    <Tool label={t('examPaper.tabs.infos')} words pressed={edit.panel === 'details'} onClick={edit.onDetails} className="relative">
-      <Info className="size-4" aria-hidden />
-      {edit.detailsToFix > 0 && <span className="absolute end-1 top-1 size-2 rounded-full bg-amber-500" aria-label={t('examPaper.tabs.toFix', { count: edit.detailsToFix })} />}
-    </Tool>
-  );
   const planTool = edit && (
-    <Tool label={t('examPaper.panel.plan')} words pressed={edit.panel === 'plan'} onClick={edit.onPlan}>
+    <Tool label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan}>
       <ListTree className="size-4" aria-hidden />
     </Tool>
   );
@@ -371,13 +514,11 @@ export function PreviewPanel({
         </DropdownMenuTrigger>
       </SimpleTooltip>
       <DropdownMenuContent align="end" className="w-64">
-        {/* Saving and spelling here too: a narrow bar (a panel beside it) leaves them out. */}
+        {/* Spelling here too: a narrow bar (a panel beside it) leaves it out. No Save: every change saves itself. */}
         {edit && (
           <>
-            <DropdownMenuItem onSelect={edit.onSave}><Save className="size-4" aria-hidden />{t('examPaper.actions.save')}{!dock && shortcut('Ctrl S')}</DropdownMenuItem>
             {edit.onSpellcheck && <DropdownMenuItem onSelect={edit.onSpellcheck}><SpellCheck2 className="size-4" aria-hidden />{t('examPaper.spelling.open')}{!dock && shortcut('F7')}</DropdownMenuItem>}
-            {dock && <DropdownMenuItem onSelect={edit.onAddPart}><Rows3 className="size-4" aria-hidden />{t('examPaper.part.addPart')}</DropdownMenuItem>}
-            {dock && edit.onAddText && <DropdownMenuItem onSelect={edit.onAddText}><BookOpenText className="size-4" aria-hidden />{t('examPaper.toolbar.addText')}</DropdownMenuItem>}
+            {dock && <InsertMenu items paper={paper} questionId={activeQuestionId} number={activeQuestionId ? numbers.get(activeQuestionId) : undefined} edit={edit} />}
             <DropdownMenuSeparator />
           </>
         )}
@@ -397,14 +538,11 @@ export function PreviewPanel({
     </DropdownMenu>
   );
 
-  const pages = <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t('examPaper.preview.pages', { count: pageCount })}</span>;
-
   const toolbar = dock ? (
     // A phone: what the paper is about at the top; the tools a thumb uses at the bottom.
     <div className="flex min-h-11 shrink-0 items-center gap-1 border-b bg-card px-1.5 py-1">
-      {detailsTool}
       {planTool}
-      {edit?.review && <ReviewChip review={edit.review} compact />}
+      {edit?.review && <ReviewChip review={edit.review} paper={paper} />}
       <div className="ms-auto flex min-w-0 items-center gap-0.5">
         {summary}
         {keyToggle}
@@ -422,7 +560,10 @@ export function PreviewPanel({
       </div>
     </div>
   ) : (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-0.5 gap-y-1 border-b bg-card px-2 py-1.5" role="toolbar" aria-label={t('examPaper.toolbar.label')}>
+    // Three groups: writing on the left, the zoom in the middle, the paper's views and print on the right. The two sides
+    // share what room is left equally, so the zoom stands at the centre while they fit; a narrower bar wraps.
+    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-card px-2 py-1.5" role="toolbar" aria-label={t('examPaper.toolbar.label')}>
+      <div className="flex flex-1 basis-0 items-center gap-0.5">
       {edit && (
         <>
           <SimpleTooltip content={t('examPaper.part.addQuestion')}>
@@ -430,33 +571,33 @@ export function PreviewPanel({
               <Plus className="size-4" aria-hidden />{t('examPaper.toolbar.question')}
             </NButton>
           </SimpleTooltip>
-          <Tool label={t('examPaper.part.addPart')} onClick={edit.onAddPart}><Rows3 className="size-4" aria-hidden /><span className={LABEL}>{t('examPaper.toolbar.part')}</span></Tool>
-          {edit.onAddText && (
-            <Tool label={t('examPaper.toolbar.addText')} onClick={edit.onAddText}><BookOpenText className="size-4" aria-hidden /><span className={LABEL}>{t('examPaper.text.title')}</span></Tool>
-          )}
+          <NButton type="button" size="sm" variant="ghost" autoLoading={false} className="h-8 gap-1.5 px-2" onClick={edit.onWriting} aria-label={t('examPaper.writing.label')}>
+            <FileText className="size-4" aria-hidden /><span className="hidden @min-[55rem]:inline">{t('examPaper.writing.label')}</span>
+          </NButton>
+          <InsertMenu paper={paper} questionId={activeQuestionId} number={activeQuestionId ? numbers.get(activeQuestionId) : undefined} edit={edit} />
           <Separator />
           <Tool label={t('examPaper.menu.undo')} shortcut="Ctrl Z" disabled={!edit.canUndo} onClick={edit.onUndo}><Undo2 className="size-4 rtl:-scale-x-100" aria-hidden /></Tool>
           <Tool label={t('examPaper.menu.redo')} shortcut="Ctrl Y" disabled={!edit.canRedo} onClick={edit.onRedo}><Redo2 className="size-4 rtl:-scale-x-100" aria-hidden /></Tool>
           <Separator />
           <StyleTools />
           <Separator />
-          <FormatTools paper={paper} questionId={activeQuestionId} number={activeQuestionId ? numbers.get(activeQuestionId) : undefined}
-            onLayout={edit.onLayout} onQuestionLayout={edit.onQuestionLayout} />
-          <PageBreakTool paper={paper} questionId={activeQuestionId} onQuestionLayout={edit.onQuestionLayout} />
-          {/* Where the bar has room: the ⋯ menu has them everywhere. */}
-          <div className="hidden items-center gap-0.5 @min-[53rem]:flex">
-            <Separator />
-            {edit.onSpellcheck && (
+          <FormatTool paper={paper} onLayout={edit.onLayout} />
+          {/* Where the bar has room: the ⋯ menu has it everywhere. */}
+          {edit.onSpellcheck && (
+            <div className="hidden items-center gap-0.5 @min-[53rem]:flex">
+              <Separator />
               <Tool label={t('examPaper.spelling.open')} shortcut="F7" onClick={edit.onSpellcheck}><SpellCheck2 className="size-4" aria-hidden /></Tool>
-            )}
-            <Tool label={t('examPaper.actions.save')} shortcut="Ctrl S" onClick={edit.onSave}><Save className="size-4" aria-hidden /></Tool>
-          </div>
+            </div>
+          )}
         </>
       )}
-      <div className="ms-auto flex items-center gap-0.5">
-        {detailsTool}
+      </div>
+      {zoomTool}
+      <div className="flex flex-1 basis-0 items-center justify-end gap-0.5">
+        {edit?.review && <ReviewChip review={edit.review} paper={paper} checklist />}
+        {summaryTool}
+        <Separator />
         {planTool}
-        {edit && <Separator />}
         {keyToggle}
         {printTool}
         {moreMenu}
@@ -471,11 +612,24 @@ export function PreviewPanel({
       {showKey && keyCount.total > 0 && keyCount.keyed < keyCount.total && (
         <p role="status" className="flex shrink-0 items-center gap-2 border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           <Info className="size-3.5 shrink-0" aria-hidden />
-          {t('examPaper.preview.keyMissing', { keyed: keyCount.keyed, total: keyCount.total })}
+          {keyCount.partial > 0
+            ? t('examPaper.preview.keyMissingPartial', { keyed: keyCount.keyed, partial: keyCount.partial, total: keyCount.total })
+            : t('examPaper.preview.keyMissing', { keyed: keyCount.keyed, total: keyCount.total })}
         </p>
       )}
       {/* The frame is measured for the zoom that fits; the scroll inside it has an overlay bar that takes no width. */}
-      <div ref={scroller} className="relative min-h-0 flex-1 bg-muted/70">
+      {/* A click outside the panel closes it, as outside a sheet; one on a question (or the reading text) shows it in it instead,
+          and the open question's own tools leave it open. Menus and popovers are portals: their clicks are not here. */}
+      <div ref={scroller} className="relative min-h-0 flex-1 bg-muted/70"
+        onPointerDownCapture={aside ? (event) => {
+          if (event.target instanceof Element && event.target.closest('[data-builder-panel], [data-question], [data-reading-text], [data-keep-panel]')) return;
+          aside.onClose();
+        } : undefined}>
+        {aside && (
+          <div data-builder-panel="" className="absolute inset-y-0 end-0 z-30 flex max-w-full" style={{ width: asideWidth }}>
+            {aside.node}
+          </div>
+        )}
         {hint.shown && (
           <div role="status" className="absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-md items-center gap-2.5 rounded-xl border border-primary/30 bg-background/95 py-2 pe-2 ps-3 text-sm shadow-lg backdrop-blur">
             {dock ? <Pointer className="size-4 shrink-0 text-primary" aria-hidden /> : <MousePointerClick className="size-4 shrink-0 text-primary" aria-hidden />}
@@ -486,10 +640,9 @@ export function PreviewPanel({
           </div>
         )}
         <NajmScroll axis="both" autoHide="leave" className="h-full">
-          <div className="py-4" style={{ paddingInline: GUTTER_PX }}>
-            {/* Room above the first page for the tools of a question at its top. */}
+          <div className="pb-4 pt-3" style={{ paddingInline: GUTTER_PX }}>
             {/* Typing on the paper once is knowing it: the hint goes. */}
-            <div ref={frame} className={cn('relative mx-auto w-fit', edit && 'pt-10')}
+            <div ref={frame} className="relative mx-auto w-fit"
               onFocusCapture={hint.shown ? (event) => { if (event.target instanceof HTMLElement && event.target.classList.contains('is-editing')) hint.dismiss(); } : undefined}>
               <PaperPreview
                 ref={paperRef}
@@ -502,7 +655,11 @@ export function PreviewPanel({
                 emptyText={t(edit ? 'examPaper.preview.empty' : 'examPaper.preview.emptyRead')}
                 onSelectQuestion={onSelectQuestion}
                 onSelectHeader={edit?.onDetails}
+                onSelectText={edit?.onText}
+                onSelectMedia={edit?.onMedia}
                 edit={edit?.onPaper}
+                flags={edit ? flags : undefined}
+                placeholders={edit ? { text: t('examPaper.preview.textPlaceholder'), part: t('examPaper.preview.partPlaceholder') } : undefined}
                 onPageCount={reportPages}
                 style={{ zoom }}
               />
@@ -531,15 +688,7 @@ export function PreviewPanel({
             {printChoices}
           </DropdownMenu>
         </nav>
-      ) : (
-        // A word processor's status bar: the pages, the points against the total, what is left to check, the zoom.
-        <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t bg-card px-3 py-1">
-          {pages}
-          {summary}
-          {edit?.review && <ReviewChip review={edit.review} />}
-          <div className="ms-auto">{zoomTools}</div>
-        </div>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -71,6 +71,36 @@ describe('a question’s items per line on save', () => {
   });
 });
 
+describe('a problem’s questions and answer boxes, on save', () => {
+  const rows = (box: unknown) => ({ type: 'problem', pairs: [
+    { id: 'q1', left: 'Le prix ?', right: '' },
+    { id: 'b1', left: '', right: '', box },
+    { id: 'b2', left: '', right: '', box },
+  ] });
+
+  it('keeps its boxes among its questions, in their order, and rows saved before without', () => {
+    const saved = save({}, rows(true));
+    expect(saved.success).toBe(true);
+    if (saved.success) expect(saved.data.paper.parts[0].questions[0].pairs.map((pair) => pair.box ?? false)).toEqual([false, true, true]);
+    expect(save({}, { type: 'problem', pairs: [{ id: 'q1', left: 'Le prix ?', right: '12' }] }).success).toBe(true);
+  });
+
+  it('refuses a box marked anything but yes', () => {
+    for (const box of [false, 'yes', 1]) expect(save({}, rows(box)).success).toBe(false);
+  });
+});
+
+describe('where a question’s picture and shape print, on save', () => {
+  it('keeps before or after the answer, and a question saved without', () => {
+    for (const mediaPlace of ['before', 'after']) expect(save({}, { mediaPlace }).success).toBe(true);
+    expect(save({}, {}).success).toBe(true);
+  });
+
+  it('refuses a place it does not know', () => {
+    expect(save({}, { mediaPlace: 'beside' }).success).toBe(false);
+  });
+});
+
 describe('a question’s answer lines on save', () => {
   it('keeps dotted or Seyès lines, and a question saved without', () => {
     for (const ruling of ['dotted', 'seyes', 'seyes_large']) expect(save({}, { ruling }).success).toBe(true);

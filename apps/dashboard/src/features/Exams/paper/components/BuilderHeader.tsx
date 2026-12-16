@@ -75,7 +75,7 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
 }) {
   const { t } = useTranslation();
   // Points not printed still add up to the total marks the paper prints, once the questions have some.
-  const counted = showPoints || points > 0;
+  const counted = count > 0 && (showPoints || points > 0);
   const wrongTotal = counted && count > 0 && points !== total;
   const full = counted ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count });
   return (

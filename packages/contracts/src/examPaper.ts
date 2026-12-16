@@ -79,6 +79,10 @@ export type ExamPaperSpacing = (typeof EXAM_PAPER_SPACING_VALUES)[number];
 export const EXAM_PAPER_RULING_VALUES = ['dotted', 'seyes', 'seyes_large'] as const;
 export type ExamPaperRuling = (typeof EXAM_PAPER_RULING_VALUES)[number];
 
+/** Where a question's picture and shape print: under its instruction, before its answer, or after its answer. */
+export const EXAM_PAPER_MEDIA_PLACE_VALUES = ['before', 'after'] as const;
+export type ExamPaperMediaPlace = (typeof EXAM_PAPER_MEDIA_PLACE_VALUES)[number];
+
 /** The exam the paper's header names: provincial (CEP), local, or a class test. */
 export const EXAM_PAPER_KIND_VALUES = ['provincial', 'local', 'continuous'] as const;
 export type ExamPaperKind = (typeof EXAM_PAPER_KIND_VALUES)[number];
@@ -113,6 +117,11 @@ export const EXAM_PAPER_LIMITS = {
   headerField: 160,
   textTitle: 200,
   textBody: 8000,
+  freeBlocks: 350,
+  freeCharacters: 60_000,
+  freeLines: 1200,
+  // Includes the existing inline pictures (up to 13.2 million base64 characters).
+  requestBytes: 16 * 1024 * 1024,
   textSource: 300,
   parts: 20,
   partTitle: 200,
@@ -218,6 +227,15 @@ export interface ExamPaperPair {
    */
   leftPicture?: string;
   rightPicture?: string;
+  /**
+   * A problem's row that is an answer box (Opérations beside Réponse), not a
+   * question: its questions and boxes print in their order, as many boxes
+   * after a question as the teacher puts. Optional: a problem with none prints
+   * a box under each of its questions, as one saved before.
+   */
+  box?: boolean;
+  /** A problem's box: its height in writing lines. Optional: absent, the problem's own (`lines`). */
+  lines?: number;
 }
 
 /** A table to fill in: the cells left empty are the pupil's to write. */
@@ -513,6 +531,8 @@ export interface ExamPaperQuestion {
   linePictures?: string[];
   /** How its answer lines are drawn. Optional: absent means dotted. */
   ruling?: ExamPaperRuling;
+  /** Where its picture and shape print. Optional: absent means before its answer, under the instruction. */
+  mediaPlace?: ExamPaperMediaPlace;
   /**
    * The question starts a new page, its part's heading with it when it is
    * the part's first, as a Word paper's page break before it. Optional.
@@ -631,13 +651,21 @@ export interface ExamPaperControl {
 }
 
 /**
+ * The subjects taught, and so set, in Arabic whatever they are called:
+ * Arabic, Islamic education, history and geography (« HG », social studies),
+ * and civic education, which goes with them.
+ */
+const ARABIC_SUBJECTS = /arab|عرب|islam|إسلام|اسلام|histoire|g[ée]ograph|hist\.?[\s-]*g[ée]o|^\s*h\.?\s*[-/&.]?\s*g\.?\s*$|social|civique|citoyennet|اجتماعيات|تاريخ|جغرافي|مواطن/iu;
+
+/**
  * The language a subject's papers are written in: Arabic for a subject (or a
- * part of one, as « الإملاء ») named in Arabic letters, or named « Arabe ».
+ * part of one, as « الإملاء ») named in Arabic letters, or one taught in
+ * Arabic (« Arabe », « Éducation islamique », « Histoire-Géographie », « HG »).
  */
 export function subjectPaperLanguage(name: string | null | undefined): ExamPaperLanguage {
   if (!name?.trim()) return 'fr';
   const letter = name.match(/\p{L}/u)?.[0];
-  return /arab|عرب/iu.test(name) || (letter !== undefined && /\p{Script=Arabic}/u.test(letter)) ? 'ar' : 'fr';
+  return ARABIC_SUBJECTS.test(name) || (letter !== undefined && /\p{Script=Arabic}/u.test(letter)) ? 'ar' : 'fr';
 }
 
 /** "المراقبة المستمرة 1 للأسدس الأول" or "Contrôle continu 1 – Semestre 1": a class test's line. */
@@ -709,7 +737,37 @@ export interface ExamPaperText {
   lineNumbers?: boolean;
 }
 
+/** Unscored writing. A null part precedes all parts, a null question ends its part. */
+export interface FreeTextBlock {
+  id: string;
+  kind: 'text';
+  partId: string | null;
+  beforeQuestionId: string | null;
+  /** A line feed inside a paragraph is a soft break. */
+  paragraphs: string[];
+}
+
+export function freeTextFits(blocks: readonly Pick<FreeTextBlock, 'paragraphs'>[]) {
+  if (blocks.length > EXAM_PAPER_LIMITS.freeBlocks) return false;
+  let characters = 0;
+  let lines = 0;
+  for (const block of blocks) {
+    characters += block.paragraphs.length - 1;
+    for (const paragraph of block.paragraphs) {
+      characters += paragraph.length;
+      lines += paragraph.split('\n').length;
+      if (characters > EXAM_PAPER_LIMITS.freeCharacters || lines > EXAM_PAPER_LIMITS.freeLines) return false;
+    }
+  }
+  return true;
+}
+
+export function paperRequestFits(paper: object) {
+  return new TextEncoder().encode(JSON.stringify({ paper })).byteLength <= EXAM_PAPER_LIMITS.requestBytes;
+}
+
 export interface ExamPaper {
+  freeBlocks?: FreeTextBlock[];
   version: 1;
   title: string;
   language: ExamPaperLanguage;

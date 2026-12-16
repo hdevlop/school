@@ -1,13 +1,15 @@
 'use client';
 
-import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, rowShown, partLanguage, partPoints,
-  problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
+  problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
-import { BLOCK, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
+import { FreeWriting } from './FreeWriting';
+import { writingAt } from '../config/paperFreeText';
+import { BLOCK, writingPages, paginate, readKey, samePages, type RowRange } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
 import {
@@ -90,14 +92,23 @@ type Props = {
   onSelectQuestion?: (questionId: string) => void;
   /** A click on the paper's header: the exam's details it prints, to change them. */
   onSelectHeader?: () => void;
+  /** A click on the reading text: its panel, its settings and its removal (where the screen has room for it). */
+  onSelectText?: () => void;
+  /** A click on a question's picture or shape: its own panel, apart from the question's form. */
+  onSelectMedia?: (questionId: string, kind: 'image' | 'shape') => void;
   /** A writer's changes typed on the paper itself; absent, the paper is read only. */
   edit?: PaperEdit;
+  /** What the screen shows where a writer is to type what is not there yet: a reading text added empty, a new part's title. */
+  placeholders?: { text: string; part: string };
+  /** The questions left to check, marked in the margin on screen: to correct, or their answer key incomplete. */
+  flags?: ReadonlyMap<string, 'fix' | 'key'>;
   /** Told how many sheets the paper takes. */
   onPageCount?: (count: number) => void;
   style?: CSSProperties;
 };
 
-type Context = { labels: PaperLabels; showKey: boolean; language: ExamPaper['language']; classTest: boolean };
+/** `editing`: the screen of the one who writes, where what the key lacks shows a line to type it on (never printed). */
+type Context = { labels: PaperLabels; showKey: boolean; language: ExamPaper['language']; classTest: boolean; editing?: boolean };
 
 const DOTS = '……';
 const LONG_DOTS = '……………………';
@@ -483,37 +494,104 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
  * on to the next page between two of them.
  */
 function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQuestion; context: Context; range?: RowRange }) {
-  const { labels, showKey, language } = context;
+  const { labels, showKey, language, editing } = context;
   const rows = problemRows(question);
   const lettered = problemLettered(rows);
   const height = Math.max(1, question.lines);
   const lines = Array.from({ length: height }, (_, index) => index);
+  const letter = (index: number) => ORDER_LETTERS[language][index] ?? index + 1;
+  const asked = (row: ExamPaperPair, index: number) => (
+    <p key={row.id} className="pb-q" dir="auto">
+      {lettered && <b>{letter(index)}) </b>}
+      <EditableText value={row.left} onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
+        {row.left.trim() ? <MathText text={row.left} /> : DOTS}
+      </EditableText>
+    </p>
+  );
+  // A question's answer on the key, typed where it prints; on the writer's screen an empty one shows a line to type it on.
+  const answerOf = (row: ExamPaperPair, prefix = ''): ReactNode => {
+    const answer = row.right.trim();
+    if (!editing) return answer ? `${prefix}${answer}` : null;
+    return (
+      <>
+        {prefix}
+        <EditableText value={row.right} onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'right', text))}>
+          {answer ? <MathText text={answer} /> : <span className="ph" data-screen-only="">{labels.answer}…</span>}
+        </EditableText>
+      </>
+    );
+  };
+  // A box's height: its own when it is a row of its own (problemFlows), else the problem's.
+  const box = (slots: ReactNode[], own?: number) => {
+    const tall = own && own > 0 ? own : lines.length;
+    const count = showKey ? Math.max(tall, slots.length) : tall;
+    return (
+      <div className="pb-box">
+        <div className="pb-col">
+          <span className="pb-head">{labels.working}</span>
+          {Array.from({ length: count }, (_, line) => <div key={line} className="pb-line" />)}
+        </div>
+        <div className="pb-col reply">
+          <span className="pb-head">{labels.answer}</span>
+          {Array.from({ length: count }, (_, line) => {
+            const slot = showKey ? slots[line] ?? null : null;
+            return <div key={line} className={slot ? 'pb-line filled' : 'pb-line'} dir="auto">{slot}</div>;
+          })}
+        </div>
+      </div>
+    );
+  };
+  // The solution on the key, typed where it prints; empty, on the writer's screen only.
+  const solution = range.to === null && showKey && (question.expected.trim() || editing) && (
+    <div className="key" dir="auto" data-screen-only={question.expected.trim() ? undefined : ''}>
+      {labels.solution} :{' '}
+      {editing ? (
+        <EditableText value={question.expected} multiline onCommit={(edit, text) => edit.question(question.id, (current) => ({ ...current, expected: text }))}>
+          {question.expected.trim() || <span className="ph">…</span>}
+        </EditableText>
+      ) : question.expected}
+    </div>
+  );
+  // Built of questions and boxes: each in its order. The key writes the answers of the questions before a box in it,
+  // a line each, their letter first; the boxes after it are left for the working.
+  if (problemFlows(question)) {
+    // Each question's place among the questions written: its letter. One still to type prints nothing, takes no letter,
+    // and shows on the writer's screen as a line to type it on.
+    const numbers = rows.map((_, at) => rows.slice(0, at).filter((row) => !row.box && row.left.trim()).length);
+    const items = rows.map((row, at) => {
+      if (!row.box && !row.left.trim()) {
+        return editing ? (
+          <p className="pb-q" dir="auto" data-screen-only="">
+            <EditableText value="" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}><span className="ph">{DOTS}</span></EditableText>
+          </p>
+        ) : null;
+      }
+      if (!row.box) return asked(row, numbers[at]);
+      // A box right after questions takes their answers; one after another box is left for the working.
+      let start = at;
+      while (start > 0 && !rows[start - 1].box) start -= 1;
+      const slots = rows.slice(start, at).flatMap((asking, offset) => {
+        const slot = answerOf(asking, lettered ? `${letter(numbers[start + offset])}) ` : '');
+        return slot ? [slot] : [];
+      });
+      return box(slots, row.lines);
+    });
+    return (
+      <div className="problem">
+        {rows.map((row, index) => inRange(index, range) && <div key={row.id} data-row>{items[index]}</div>)}
+        {solution}
+      </div>
+    );
+  }
   return (
     <div className="problem">
       {rows.map((row, index) => inRange(index, range) && (
         <div key={row.id} data-row>
-          {(lettered || row.left.trim()) && (
-            <p className="pb-q" dir="auto">
-              {lettered && <b>{ORDER_LETTERS[language][index] ?? index + 1}) </b>}
-              <EditableText value={row.left} onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}><MathText text={row.left} /></EditableText>
-            </p>
-          )}
-          <div className="pb-box">
-            <div className="pb-col">
-              <span className="pb-head">{labels.working}</span>
-              {lines.map((line) => <div key={line} className="pb-line" />)}
-            </div>
-            <div className="pb-col reply">
-              <span className="pb-head">{labels.answer}</span>
-              {lines.map((line) => {
-                const answer = showKey && line === 0 ? row.right.trim() : '';
-                return <div key={line} className={answer ? 'pb-line filled' : 'pb-line'} dir="auto">{answer || null}</div>;
-              })}
-            </div>
-          </div>
+          {(lettered || row.left.trim()) && asked(row, index)}
+          {box([answerOf(row)])}
         </div>
       ))}
-      {range.to === null && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.solution} : {question.expected}</div>}
+      {solution}
     </div>
   );
 }
@@ -733,42 +811,57 @@ const SAMPLE_CSS = `
 `;
 
 /**
- * One question as the paper prints it, alone and read only, numbered 1: the
- * question bank's preview, so a teacher sees what goes on the paper before
- * taking it. In the question's language and direction, at the paper's size.
+ * A question, or a part with its reading text, as the paper prints them,
+ * alone and read only, numbered from 1: the question bank's preview, so a
+ * teacher sees what goes on the paper before taking it. In their language and
+ * direction, at the paper's size; no header, and a part's heading only when
+ * it has a title.
  */
-export function PaperQuestionSample({ question, language, showKey = false }: {
-  question: ExamPaperQuestion;
+export function PaperSample({ part, text = null, language, showKey = false }: {
+  part: ExamPaper['parts'][number];
+  text?: ExamPaper['text'] | null;
   language: ExamPaper['language'];
   showKey?: boolean;
 }) {
   const paper = useMemo<ExamPaper>(() => {
     const blank = emptyPaper();
-    return { ...blank, language, text: { ...blank.text, none: true }, parts: [{ id: 'sample', title: '', planned: 0, questions: [question] }] };
-  }, [question, language]);
-  const numbers = useMemo(() => new Map([[question.id, 1]]), [question.id]);
-  const key = BLOCK.question(question.id);
+    return { ...blank, language, text: text ? { ...text, none: false } : { ...blank.text, none: true }, parts: [part] };
+  }, [part, text, language]);
+  const numbers = useMemo(() => new Map(part.questions.map((question, index) => [question.id, index + 1])), [part]);
+  const titled = Boolean(part.title.trim());
+  const pick = (block: string) => (block === BLOCK.header || block === BLOCK.closing || block === BLOCK.empty
+    || (block === BLOCK.part(part.id) && !titled) ? null : ALL_ROWS);
   return (
     <>
       <style>{PAPER_CSS}{SAMPLE_CSS}</style>
       <div className="exam-paper sample" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
-        <PaperBody paper={paper} numbers={numbers} activeQuestionId={null} showKey={showKey} emptyText=""
-          pick={(block) => (block === key ? ALL_ROWS : null)} measure />
+        <PaperBody paper={paper} numbers={numbers} activeQuestionId={null} showKey={showKey} emptyText="" pick={pick} measure />
       </div>
     </>
   );
 }
 
 const SHEETS_CSS = `
+.exam-pages .free-start{position:relative;height:2lh}
+.exam-pages .free-gap{position:relative;height:0;z-index:1}
+.exam-pages textarea[data-writing]{display:block;position:absolute;inset:0;width:100%;height:100%;resize:none;overflow:hidden;border:0;outline:0;padding:0;margin:0;background:white;color:inherit;opacity:0;cursor:text;border-radius:2px}
+.exam-pages .free-start textarea[data-writing],.exam-pages textarea[data-writing]:focus{opacity:1}
+.exam-pages textarea[data-writing]:focus{outline:1px solid #7c99bf;outline-offset:2px}
+.exam-pages .free-gap textarea[data-writing]{height:10px;top:-6px}
+.exam-pages .free-gap textarea[data-writing]:hover{opacity:1;background:#e9f1fa;color:transparent}
+.exam-pages .free-gap textarea[data-writing]:hover:not(:focus)::placeholder{color:transparent}
+.exam-pages .free-gap:focus-within{height:1.5lh}
+.exam-pages .free-gap textarea[data-writing]:focus{height:1.5lh;top:0;opacity:1;background:white;color:inherit}
 .exam-pages{display:flex;flex-direction:column;align-items:center;gap:6mm}
 .exam-pages > .exam-paper{box-shadow:0 2px 12px rgba(0,0,0,.18)}
 .exam-measure{position:absolute;top:0;left:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 `;
 
 /** The paper's blocks `pick` gives rows of: the whole paper in the measured flow, one page's share on a sheet. */
-function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, emptyText, onSelectQuestion, onSelectHeader, pick, measure }: Omit<Props, 'style'> & {
+function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, emptyText, onSelectQuestion, onSelectHeader, onSelectText, onSelectMedia, edit, placeholders, flags, pick, assigned, measure }: Omit<Props, 'style'> & {
   /** The rows of a block this sheet shows; null for a block it does not. */
   pick: (key: string) => RowRange | null;
+  assigned?: Set<string>;
   /** The flow measured for the pages: no question in it answers a click or the editor's scrolling. */
   measure?: boolean;
 }) {
@@ -776,12 +869,28 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
   const labels = PAPER_LABELS[language];
   const classTest = header.kind === 'continuous';
   const pointed = showsPoints(paper);
-  const context: Context = { labels, showKey, language, classTest };
+  const context: Context = { labels, showKey, language, classTest, editing: Boolean(edit) };
   // Points read in the language of what they follow: "3p" under a French question, "3 ن" under an Arabic one.
   const points = (value: number, inLanguage: ExamPaper['language'] = language) => PAPER_LABELS[inLanguage].points(formatPoints(value, inLanguage));
   // The reading text prints as its body alone: a title or source saved before is kept, not printed.
   const hasText = !text.none && Boolean(text.body.trim());
-  const isEmpty = !hasText && questionCount(paper) === 0;
+  // A reading text added and not typed yet: on screen, a frame to type it in, which the paper never prints (data-screen-only).
+  const textToType = Boolean(edit && placeholders) && !text.none && !text.body.trim();
+  // Empty is nothing at all: a part added (its title to type) shows, on the screen of the one who writes.
+  const writing = measure ? undefined : edit?.writing;
+  const isEmpty = !edit?.writing && !paper.freeBlocks?.length && !hasText && !textToType && questionCount(paper) === 0 && !(edit && placeholders && paper.parts.length > 0);
+  // Empty gaps live on screen alone and take no room in the measured paper.
+  const free = (partId: string | null, beforeQuestionId: string | null, here: boolean) => {
+    const blocks = writingAt(paper, partId, beforeQuestionId);
+    const gap = { partId, beforeQuestionId };
+    const initial = !partId && !paper.parts.length && !hasText && !textToType;
+    const items = blocks.length ? blocks : [undefined];
+    return items.map((block, index) => {
+      const range = block ? pick(BLOCK.free(block.id)) : null;
+      if (!range && !(writing && here && (!block || !assigned?.has(BLOCK.free(block.id))))) return null;
+      return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} initial={!block && initial} />;
+    });
+  };
   // A class test of one part named as its header already names it prints that name once, in the header.
   const repeatsHeader = (title: string) => classTest && paper.parts.length === 1
     && [header.component, header.subject].some((line) => samePhrase(line, title));
@@ -791,10 +900,10 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
       {pick(BLOCK.header) && (
         <div data-block={BLOCK.header} className={onSelectHeader && !measure ? 'pick-header' : undefined} onClick={measure ? undefined : onSelectHeader}><PaperHeader header={header} labels={labels} language={language} logo={logo} ministry={ministry} /></div>
       )}
-      {isEmpty ? pick(BLOCK.empty) && <p className="empty" data-block={BLOCK.empty}>{emptyText}</p> : (
+      {isEmpty ? pick(BLOCK.empty) && <p className="empty" dir="auto" data-block={BLOCK.empty} data-screen-only="">{emptyText}</p> : (
         <>
           {hasText && pick(BLOCK.text) && (
-            <div data-block={BLOCK.text}>
+            <div data-block={BLOCK.text} data-reading-text={measure ? undefined : ''} onClick={measure ? undefined : onSelectText}>
               <p className="instruction">{labels.instruction}</p>
               <div className={text.lineNumbers ? 'text numbered' : 'text'}>
                 <p dir="auto">
@@ -804,74 +913,91 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
               </div>
             </div>
           )}
+          {textToType && pick(BLOCK.text) && (
+            <div data-block={BLOCK.text} data-screen-only="" data-reading-text={measure ? undefined : ''} onClick={measure ? undefined : onSelectText}>
+              <p className="instruction">{labels.instruction}</p>
+              <div className="text">
+                <p dir="auto">
+                  <EditableText value="" multiline block focusId={BLOCK.text} onCommit={(change, body) => change.text(body)}>
+                    <span className="ph">{placeholders?.text}</span>
+                  </EditableText>
+                </p>
+              </div>
+            </div>
+          )}
+          {free(null, null, Boolean(pick(hasText || textToType ? BLOCK.text : BLOCK.header)))}
           {paper.parts.map((part, index) => {
             const shown = part.questions.flatMap((question) => {
               const range = pick(BLOCK.question(question.id));
-              return range ? [{ question, range }] : [];
+              const before = free(part.id, question.id, range?.from === 0);
+              return range || before.some(Boolean) ? [{ question, range, before }] : [];
             });
             const headed = pick(BLOCK.part(part.id)) !== null;
-            if (!headed && shown.length === 0) return null;
+            const last = part.questions.at(-1);
+            const tail = free(part.id, null, last ? pick(BLOCK.question(last.id))?.to === null : headed);
+            if (!headed && shown.length === 0 && !tail.some(Boolean)) return null;
             const partTotal = part.planned > 0 ? part.planned : partPoints(part);
             const title = part.title.trim();
             // A mixed paper: each part, and each question in it, lays out in the language it is written in.
             const partLang = partLanguage(part, language);
-            const titled = (shown: string) => (
-              <EditableText value={part.title} onCommit={(edit, typed) => edit.part(part.id, { title: typed })}>{shown}</EditableText>
+            const titled = (shown: ReactNode) => (
+              <EditableText value={part.title} focusId={BLOCK.part(part.id)} onCommit={(change, typed) => change.part(part.id, { title: typed })}>{shown}</EditableText>
             );
+            // A class test's part prints no heading without a title: one just added, still empty, shows on screen where its title is typed.
+            const titleToType = classTest && !title && part.questions.length === 0 && Boolean(edit && placeholders);
             const heading = classTest
-              ? title && !repeatsHeader(title) && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && ` (${points(partTotal, partLang)})`}</h4>
+              ? (title && !repeatsHeader(title)
+                ? <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && ` (${points(partTotal, partLang)})`}</h4>
+                : titleToType && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)} data-screen-only="">{titled(<span className="ph">{placeholders?.part}</span>)}</h4>)
               : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[partLang][index] ?? index + 1}. {titled(title || DOTS)} ({points(partTotal, partLang)})</h4>;
             return (
               <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
                 {headed && heading}
-                {shown.map(({ question, range }) => {
+                {shown.map(({ question, range, before }) => {
+                  if (!range) return <Fragment key={question.id}>{before}</Fragment>;
                   const questionLang = questionLanguage(question, partLang);
                   return (
-                    <div
-                      key={question.id}
-                      data-block={BLOCK.question(question.id)}
-                      data-question={measure ? undefined : question.id}
-                      // A page break before it: the measured flow tells the pages (paginate).
-                      data-break={question.pageBreak ? '' : undefined}
-                      className={question.id === activeQuestionId && !measure ? 'q is-active' : 'q'}
-                      dir={languageDirection(questionLang)}
-                      lang={questionLang}
-                      data-size={question.textSize}
-                      style={afterStyle(question.spaceAfter)}
-                      onClick={onSelectQuestion && !measure ? () => onSelectQuestion(question.id) : undefined}
-                    >
-                      {/* A question continued from the page before goes on with its rows alone. */}
-                      {range.from === 0 && (
-                        <div className="q-head">
-                          <span className="num">{numbers.get(question.id)}</span>
-                          <span className="prompt" dir="auto">
-                            <EditableText value={promptSource(question)} multiline block onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
-                              pieces={question.type === 'fill_blank' ? 'blanks' : question.type === 'mark' ? 'marks' : undefined} styled={promptStyling(question)}>
-                              <Prompt question={question} showKey={showKey} after={pointed ? <span className="pts">({points(question.points, questionLang)})</span> : undefined} />
-                            </EditableText>
-                            {/* Any question's picture but a « label » one's, which prints with its points: under the instruction, part of its head. */}
-                            {question.image && question.type !== 'label' && (
-                              <span className="q-pic">
-                                {/* A plain image: the print frame copies the paper's markup, which next/image would not survive. */}
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <span style={{ width: `${question.image.width}%` }}><img src={question.image.src} alt="" /></span>
-                              </span>
-                            )}
-                            {/* A shape from the bank, drawn by the paper at its printed size. */}
-                            {question.shape && question.type !== 'label' && (
-                              <span className="q-pic"><ShapeFigure shape={question.shape} /></span>
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      <Answer question={question} range={range} context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang] }} />
-                    </div>
+                    <Fragment key={question.id}>
+                      {before}
+                      <div
+                        data-block={BLOCK.question(question.id)}
+                        data-question={measure ? undefined : question.id}
+                        // A page break before it: the measured flow tells the pages (paginate).
+                        data-break={question.pageBreak ? '' : undefined}
+                        data-flag={measure ? undefined : flags?.get(question.id)}
+                        className={question.id === activeQuestionId && !measure ? 'q is-active' : 'q'}
+                        dir={languageDirection(questionLang)}
+                        lang={questionLang}
+                        data-size={question.textSize}
+                        style={afterStyle(question.spaceAfter)}
+                        onClick={onSelectQuestion && !measure ? () => onSelectQuestion(question.id) : undefined}
+                      >
+                        {/* A question continued from the page before goes on with its rows alone. */}
+                        {range.from === 0 && (
+                          <div className="q-head">
+                            <span className="num">{numbers.get(question.id)}</span>
+                            <span className="prompt" dir="auto">
+                              <EditableText value={promptSource(question)} multiline block onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
+                                pieces={question.type === 'fill_blank' ? 'blanks' : question.type === 'mark' ? 'marks' : undefined} styled={promptStyling(question)}>
+                                <Prompt question={question} showKey={showKey} after={pointed ? <span className="pts">({points(question.points, questionLang)})</span> : undefined} />
+                              </EditableText>
+                              {question.mediaPlace !== 'after' && <QuestionMedia question={question} onSelect={measure ? undefined : onSelectMedia} />}
+                            </span>
+                          </div>
+                        )}
+                        <Answer question={question} range={range} context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang] }} />
+                        {/* Placed after the answer: under its last rows, on the page that ends the question. */}
+                        {question.mediaPlace === 'after' && range.to === null && <div className="q-media-after"><QuestionMedia question={question} onSelect={measure ? undefined : onSelectMedia} /></div>}
+                      </div>
+                    </Fragment>
                   );
                 })}
+                {tail}
               </section>
             );
           })}
-          {pick(BLOCK.closing) && <p className="closing" data-block={BLOCK.closing}>{labels.closing}</p>}
+          {/* « Bon courage » under questions only: a part or a text just added, alone, takes none. */}
+          {questionCount(paper) > 0 && pick(BLOCK.closing) && <p className="closing" data-block={BLOCK.closing}>{labels.closing}</p>}
         </>
       )}
     </>
@@ -879,6 +1005,30 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
 }
 
 const everything = () => ALL_ROWS;
+
+/**
+ * A question's picture and shape: under its instruction, part of its head,
+ * or after its answer (`mediaPlace`). A « label » question's picture prints
+ * with its points, in its answer, instead.
+ */
+function QuestionMedia({ question, onSelect }: { question: ExamPaperQuestion; onSelect?: (questionId: string, kind: 'image' | 'shape') => void }) {
+  if (question.type === 'label') return null;
+  // A click on it opens its own panel, not the question's form.
+  const select = (kind: 'image' | 'shape') => (onSelect ? (event: MouseEvent) => { event.stopPropagation(); onSelect(question.id, kind); } : undefined);
+  return (
+    <>
+      {question.image && (
+        <span className="q-pic" data-media={onSelect ? 'image' : undefined} onClick={select('image')}>
+          {/* A plain image: the print frame copies the paper's markup, which next/image would not survive. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <span style={{ width: `${question.image.width}%` }}><img src={question.image.src} alt="" /></span>
+        </span>
+      )}
+      {/* A shape from the bank, drawn by the paper at its printed size. */}
+      {question.shape && <span className="q-pic" data-media={onSelect ? 'shape' : undefined} onClick={select('shape')}><ShapeFigure shape={question.shape} /></span>}
+    </>
+  );
+}
 
 /**
  * A question's items several to a line (`perLine`): its list as a grid of that
@@ -925,14 +1075,21 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
     };
     // A question's rows let it continue across pages when it is taller than one. What a continuation
     // repeats above them (its padding, its table's header row) is what stands above the first row, the question's head aside.
+    const writing = new Map<string, HTMLElement>();
     const blocks = Array.from(element.querySelectorAll<HTMLElement>('[data-block]'), (block) => {
       const box = span(block);
       const rows = Array.from(block.querySelectorAll('[data-row]'), span);
+      if (block.dataset.block?.startsWith('free:')) {
+        writing.set(block.dataset.block, block);
+        const height = parseFloat(getComputedStyle(block).lineHeight);
+        const count = Math.round((box.bottom - box.top) / height);
+        for (let line = 0; line < count; line++) rows.push({ top: box.top + line * height, bottom: box.top + (line + 1) * height });
+      }
       const head = block.querySelector('.q-head')?.getBoundingClientRect().height ?? 0;
       const after = parseFloat(getComputedStyle(block).marginBottom) || 0;
       return { key: block.dataset.block ?? '', ...box, rows, after, lead: rows.length ? rows[0].top - box.top - head : 0, breakBefore: block.dataset.break !== undefined };
     });
-    const next = paginate(blocks);
+    const next = writingPages(paginate(blocks), writing);
     setPages((current) => (samePages(current, next) ? current : next));
   }, []);
   // After every change, before it is painted; and again when a font or a picture arrives and the flow grows.
@@ -950,6 +1107,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
   useEffect(() => { onPageCount?.(count); }, [count, onPageCount]);
 
   // Until the flow is measured, the whole paper on one sheet.
+  const assigned = new Set(pages?.flat().map((key) => readKey(key).key));
   const sheets = pages?.map((keys) => new Map(keys.map((key) => { const { key: block, range } = readKey(key); return [block, range]; }))) ?? [null];
   return (
     <>
@@ -959,7 +1117,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
           <div key={index} className={className} dir={dir} lang={language} {...sheetLayout}>
             <div className="frame" aria-hidden />
             <PaperEditing value={props.edit ?? null}>
-              <PaperBody {...props} pick={keys ? (key) => keys.get(key) ?? null : everything} />
+              <PaperBody {...props} assigned={assigned} pick={keys ? (key) => keys.get(key) ?? null : everything} />
             </PaperEditing>
             {sheets.length > 1 && <span className="page-no" dir="ltr" aria-hidden>{index + 1} / {sheets.length}</span>}
           </div>

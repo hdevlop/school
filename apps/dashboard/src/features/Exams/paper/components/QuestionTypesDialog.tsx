@@ -250,13 +250,14 @@ function TextCard({ text, onClick }: { text: Text; onClick: () => void }) {
  * first card at the top right. With `bank`, a second tab offers the
  * questions saved to the bank (BankBrowser).
  */
-export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onType, onText, bank }: {
+export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onCancel, onType, onText, bank }: {
   open: boolean;
   /** The part the question goes into, as the teacher named it. */
   partName: string;
   types: readonly ExamQuestionType[];
   otherTypes: readonly ExamQuestionType[];
   onClose: () => void;
+  onCancel?: () => void;
   onType: (type: ExamQuestionType) => void;
   /** Given while the paper has no reading text: its card comes first, and adds it above the questions. */
   onText?: () => void;
@@ -268,7 +269,7 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
   const choose = (type: ExamQuestionType) => { onClose(); onType(type); };
   const [tab, setTab] = useState<'types' | 'bank'>('types');
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) { onClose(); onCancel?.(); } }}>
       {/* A set height, not only a maximum: the cards' scroll area sizes itself from
           the dialog's height, and under a maximum alone it grows to all its cards
           and the dialog cuts off those below its edge. */}

@@ -17,11 +17,14 @@ import {
   EXAM_PAPER_SHAPE_SIDE_VALUES,
   EXAM_PAPER_SHAPE_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
+  EXAM_PAPER_MEDIA_PLACE_VALUES,
   EXAM_PAPER_RULING_VALUES,
   EXAM_PAPER_SPACING_VALUES,
   EXAM_PAPER_TEXT_SIZE_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
   questionItemPictures,
+  freeTextFits,
+  paperRequestFits,
   tidyBold,
 } from '@sms/contracts';
 
@@ -70,6 +73,9 @@ export const examPaperQuestionDto = z.object({
   // Added with matching, tables and transforms: a paper saved before has none.
   pairs: z.array(z.object({
     id, left: text(limits.pairText), right: text(limits.pairText), leftPicture: itemPicture, rightPicture: itemPicture,
+    // A problem's answer box among its questions, and its own height.
+    box: z.literal(true).optional(),
+    lines: z.number().int().min(1).max(limits.lines).optional(),
   }).strict())
     .max(limits.pairs)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
@@ -142,17 +148,36 @@ export const examPaperQuestionDto = z.object({
   perLine: z.number().int().min(1).max(limits.perLine).optional(),
   linePictures: z.array(linePicture).max(limits.linePictures).optional(),
   ruling: z.enum(EXAM_PAPER_RULING_VALUES).optional(),
+  mediaPlace: z.enum(EXAM_PAPER_MEDIA_PLACE_VALUES).optional(),
   pageBreak: z.boolean().optional(),
 }).strict()
   .transform(({ underline, bold, italic, ...rest }) =>
     tidyRuns(tidyRuns(tidyRuns(rest, 'underline', rest.prompt, underline), 'bold', rest.prompt, bold), 'italic', rest.prompt, italic));
 
-const partDto = z.object({
+/** A part as a paper keeps it; the question bank keeps an exercise's the same way. */
+export const examPaperPartDto = z.object({
   id,
   title: text(limits.partTitle),
   planned: halfPoints(limits.totalPoints),
   questions: z.array(examPaperQuestionDto),
 }).strict();
+
+/** The reading text as a paper keeps it; the question bank keeps an exercise's the same way. */
+export const examPaperTextDto = z.object({
+  none: z.boolean(),
+  title: text(limits.textTitle),
+  body: text(limits.textBody),
+  source: text(limits.textSource).default(''),
+  bold: runs(limits.textBody),
+  underline: runs(limits.textBody),
+  italic: runs(limits.textBody),
+  lineNumbers: z.boolean().optional(),
+}).strict()
+  // Runs are stored on whole characters of the text they belong to, in order and merged,
+  // whatever offsets arrive: a run never ends between an Arabic letter and its diacritics.
+  // The text itself is stored as typed, never normalized.
+  .transform(({ bold, underline, italic, ...rest }) =>
+    tidyRuns(tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline), 'italic', rest.body, italic));
 
 /**
  * The whole paper, as the builder saves it. Incomplete questions and points
@@ -180,22 +205,17 @@ export const examPaperDto = z.object({
     textSize: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
     spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
   }).strict(),
-  text: z.object({
-    none: z.boolean(),
-    title: text(limits.textTitle),
-    body: text(limits.textBody),
-    source: text(limits.textSource).default(''),
-    bold: runs(limits.textBody),
-    underline: runs(limits.textBody),
-    italic: runs(limits.textBody),
-    lineNumbers: z.boolean().optional(),
-  }).strict()
-    // Runs are stored on whole characters of the text they belong to, in order and merged,
-    // whatever offsets arrive: a run never ends between an Arabic letter and its diacritics.
-    // The text itself is stored as typed, never normalized.
-    .transform(({ bold, underline, italic, ...rest }) =>
-      tidyRuns(tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline), 'italic', rest.body, italic)),
-  parts: z.array(partDto)
+  text: examPaperTextDto,
+  freeBlocks: z.array(z.object({
+    id: id.regex(/^[a-zA-Z0-9_-]+$/),
+    kind: z.literal('text'),
+    partId: id.nullable(),
+    beforeQuestionId: id.nullable(),
+    paragraphs: z.array(text(limits.freeCharacters).regex(/^[^\r\u0000\u2028\u2029]*$/u)).min(1).max(limits.freeLines),
+  }).strict()).max(limits.freeBlocks)
+    .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
+    .refine(freeTextFits, { message: 'validationMessages.examPaperFreeText' }).optional(),
+  parts: z.array(examPaperPartDto)
     .max(limits.parts)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
     .refine((parts) => parts.reduce((sum, part) => sum + part.questions.length, 0) <= limits.questions, {
@@ -210,7 +230,15 @@ export const examPaperDto = z.object({
     .refine((parts) => parts.flatMap((part) => part.questions).reduce((sum, question) => sum + questionItemPictures(question).length, 0) <= limits.itemPictures, {
       message: 'validationMessages.examPaperTooManyImages',
     }),
-}).strict();
+}).strict().refine(({ freeBlocks, parts }) => !freeBlocks || freeBlocks.every((block) => {
+  if (block.partId === null) return block.beforeQuestionId === null;
+  const part = parts.find((item) => item.id === block.partId);
+  return part && (block.beforeQuestionId === null || part.questions.some((q) => q.id === block.beforeQuestionId));
+}), { message: 'validationMessages.examPaperFreeText' })
+  .refine((paper) => !paper.freeBlocks?.length || paperRequestFits(paper), { message: 'validationMessages.examPaperFreeText' });
+
+export const publishExamPaperDto = z.object({ supportsFreeText: z.boolean().optional() }).strict().nullish();
+export type PublishExamPaperDto = z.infer<typeof publishExamPaperDto>;
 
 export const saveExamPaperDto = z.object({ paper: examPaperDto }).strict();
 

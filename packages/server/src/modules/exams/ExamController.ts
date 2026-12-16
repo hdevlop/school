@@ -4,7 +4,7 @@ import { ExamService } from './ExamService';
 import { Exam, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './ExamGuards';
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { ExamPaperService } from './ExamPaperService';
-import { saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
+import { publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
 import { ExamSpellcheckService } from './ExamSpellcheckService';
 import { examSpellcheckDto, type ExamSpellcheckDto } from './ExamSpellcheckDto';
 import { ExamPaperImportService } from './ExamPaperImportService';
@@ -143,10 +143,10 @@ export class ExamController {
   // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.
   @Post('/:id/paper/publish')
   @Can('update:exam-papers')
-  @Validate({ params: examIdParam })
+  @Validate({ params: examIdParam, body: publishExamPaperDto })
   @ResMsg('exams.success.paperPublished')
-  async publishPaper(@Params('id') id: string) {
-    return this.examPaperService.publish(id);
+  async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto) {
+    return this.examPaperService.publish(id, body?.supportsFreeText);
   }
 
   @Post()

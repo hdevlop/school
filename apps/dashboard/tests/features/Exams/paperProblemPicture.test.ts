@@ -25,14 +25,16 @@ const render = (paper: ExamPaper, showKey = false) => renderToStaticMarkup(creat
 describe('a problem', () => {
   it('starts with one question to its box and five lines, and is a mathematics type', () => {
     const question = createQuestion('problem');
-    expect(question.pairs).toHaveLength(1);
+    // A question and its box.
+    expect(question.pairs.map((pair) => pair.box ?? false)).toEqual([false, true]);
     expect(question.lines).toBe(5);
     expect(MATH_QUESTION_TYPES).toContain('problem');
   });
 
   it('prints one box with no question of its own when the statement asks it, lettered boxes for several', () => {
     const alone = createQuestion('problem', { prompt: 'Résous :\nAli achète 3 cahiers à 12 DH.' });
-    expect(problemRows(alone)).toHaveLength(1);
+    // Its question left empty prints nothing: the box alone, unlettered.
+    expect(problemRows(alone).map((row) => row.box ?? false)).toEqual([false, true]);
     expect(problemLettered(problemRows(alone))).toBe(false);
     const several = { ...alone, pairs: [{ id: 'a', left: 'Combien paie-t-il ?', right: '36 DH' }, { id: 'b', left: '', right: '' }, { id: 'c', left: 'Combien lui reste-t-il ?', right: '14 DH' }] };
     expect(problemRows(several).map((row) => row.id)).toEqual(['a', 'c']);

@@ -1,27 +1,50 @@
 import { z } from 'zod';
 import {
+  EXAM_BANK_KIND_VALUES,
   EXAM_BANK_LIMITS as bank,
+  EXAM_BANK_SORT_VALUES,
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
   EXAM_QUESTION_TYPE_VALUES,
   questionItemPictures,
+  type ExamPaperQuestion,
 } from '@sms/contracts';
-import { examPaperQuestionDto } from '../exams/ExamPaperDto';
+import { examPaperPartDto, examPaperQuestionDto, examPaperTextDto } from '../exams/ExamPaperDto';
 
 const id = z.string().trim().min(1).max(limits.id);
 const title = z.string().trim().min(1).max(bank.title);
 
-/** A question saved from a paper: checked as a paper checks its questions, pictures included. */
-export const saveBankQuestionDto = z.object({
-  question: examPaperQuestionDto.refine((question) => questionItemPictures(question).length <= limits.itemPictures, {
+/** The pictures a paper allows, counted over the questions it would take. */
+const withinPictureLimits = (questions: ExamPaperQuestion[]) =>
+  questions.filter((question) => question.image).length <= limits.images
+  && questions.reduce((sum, question) => sum + questionItemPictures(question).length, 0) <= limits.itemPictures;
+
+/** A part saved whole, and its reading text: checked as a paper checks them, pictures included. */
+const exerciseDto = z.object({
+  part: examPaperPartDto.refine((part) => part.questions.length > 0 && part.questions.length <= limits.questions, {
+    message: 'validationMessages.questionBankExerciseSize',
+  }).refine((part) => new Set(part.questions.map((question) => question.id)).size === part.questions.length, {
+    message: 'validationMessages.examPaperDuplicateId',
+  }).refine((part) => withinPictureLimits(part.questions as ExamPaperQuestion[]), {
     message: 'validationMessages.examPaperTooManyImages',
   }),
+  text: examPaperTextDto.nullable(),
+}).strict();
+
+/** A question or an exercise saved from a paper: one of the two. */
+export const saveBankQuestionDto = z.object({
+  question: examPaperQuestionDto.refine((question) => withinPictureLimits([question as ExamPaperQuestion]), {
+    message: 'validationMessages.examPaperTooManyImages',
+  }).optional(),
+  exercise: exerciseDto.optional(),
   title,
   subjectId: id.nullable(),
   level: z.string().trim().max(bank.level),
   language: z.enum(EXAM_PAPER_LANGUAGE_VALUES),
   shared: z.boolean(),
-}).strict();
+}).strict().refine((body) => (body.question === undefined) !== (body.exercise === undefined), {
+  message: 'validationMessages.questionBankOneContent',
+});
 
 /** A saved question renamed, or shared otherwise: one or both. */
 export const changeBankQuestionDto = z.object({
@@ -31,14 +54,16 @@ export const changeBankQuestionDto = z.object({
   message: 'validationMessages.questionBankNothingToChange',
 });
 
-/** The list's filters, from the query string. */
+/** The list's filters and order, from the query string. */
 export const bankFiltersDto = z.object({
   subjectId: id.optional(),
   level: z.string().trim().max(bank.level).optional(),
   language: z.enum(EXAM_PAPER_LANGUAGE_VALUES).optional(),
   type: z.enum(EXAM_QUESTION_TYPE_VALUES).optional(),
+  kind: z.enum(EXAM_BANK_KIND_VALUES).optional(),
   q: z.string().trim().max(bank.search).optional(),
   mine: z.enum(['true', 'false']).optional(),
+  sort: z.enum(EXAM_BANK_SORT_VALUES).optional(),
 }).strict();
 
 export const bankQuestionIdParam = z.object({ id }).strict();

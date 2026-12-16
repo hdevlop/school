@@ -4,15 +4,15 @@ import { useRef, type ReactNode } from 'react';
 import { Lightbulb, X } from 'lucide-react';
 import { cn, NajmScroll, NButton, Sheet, SheetContent, SheetTitle, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import type { ExamPaperHeader, ExamPaperQuestion } from '@sms/contracts';
-import { PaperLayoutChoices, QuestionFormatChoices, type PaperLayout, type QuestionLayout } from './PaperFormat';
+import type { ExamPaperHeader } from '@sms/contracts';
+import { PaperLayoutChoices, type PaperLayout } from './PaperFormat';
 import { PartLanguage, usePartTranslation, type PartLanguageCode } from './partLanguage';
 
 /**
  * What opens beside the paper (in a sheet on a phone): the open question's
  * form, the format of what is chosen, the exam's details, or the paper's plan.
  */
-export type BuilderPanelKind = 'question' | 'format' | 'details' | 'plan';
+export type BuilderPanelKind = 'question' | 'format' | 'details' | 'plan' | 'text' | 'image' | 'shape';
 
 /** One view of the panel: its title, its tabs if it has some, and what it holds. */
 export type PanelView = {
@@ -29,9 +29,10 @@ export type PanelView = {
 };
 
 /**
- * The panel's frame: beside the paper on a wide screen, so the paper stays in
- * view as the form changes it; a sheet from the bottom on a narrower one,
- * closed with Done. Kept on screen while a sheet slides away.
+ * The panel's frame: on a wide screen a sheet sliding over the paper's edge
+ * (PreviewPanel places it), the paper keeping its size and place and
+ * answering clicks and typing while it is open; on a narrower one a sheet from
+ * the bottom, closed with Done. Kept on screen while a sheet slides away.
  */
 export function BuilderPanel({ docked, view, onClose }: { docked: boolean; view: PanelView | null; onClose: () => void }) {
   const { t } = useTranslation();
@@ -68,8 +69,8 @@ export function BuilderPanel({ docked, view, onClose }: { docked: boolean; view:
   if (docked) {
     if (!view) return null;
     return (
-      <aside className={cn('flex min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border bg-card', view.wide ? 'w-[34rem]' : 'w-[23rem] xl:w-[25rem]')}
-        aria-label={view.title}>
+      <aside aria-label={view.title}
+        className="flex h-full min-h-0 w-full flex-col overflow-hidden border-s bg-card shadow-2xl duration-200 animate-in slide-in-from-right rtl:slide-in-from-left">
         {head(<h2 className={titleClass}>{view.title}</h2>)}
         {body}
       </aside>
@@ -118,32 +119,13 @@ export function InPartLanguage({ language, children }: { language: PartLanguageC
   return <PartLanguage language={language}><InPart>{children}</InPart></PartLanguage>;
 }
 
-/**
- * Size and room: the open question's own, then the whole paper's. Both in
- * one place, as a phone's Format sheet and the question's Format tab show them.
- */
-export function FormatChoices({ question, number, header, language, onQuestion, onPaper }: {
-  question: ExamPaperQuestion | null;
-  number: number | undefined;
-  header: ExamPaperHeader;
-  /** The question's part's language, when it is not the interface's. */
-  language: PartLanguageCode;
-  onQuestion: (patch: QuestionLayout) => void;
-  onPaper: (patch: PaperLayout) => void;
-}) {
+/** Size and room, the whole paper's, as a phone's Format sheet shows them: a format is the paper's, never one question's. */
+export function FormatChoices({ header, onPaper }: { header: ExamPaperHeader; onPaper: (patch: PaperLayout) => void }) {
   const { t } = useTranslation();
   const heading = 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
   return (
     <div className="grid gap-5">
-      {question && (
-        <section className="grid gap-3">
-          <h3 className={heading}>{t('examPaper.panel.thisQuestion', { number: number ?? '' })}</h3>
-          <InPartLanguage language={language}>
-            <QuestionFormatChoices question={question} header={header} onLayout={onQuestion} />
-          </InPartLanguage>
-        </section>
-      )}
-      <section className={cn('grid gap-3', question && 'border-t pt-4')}>
+      <section className="grid gap-3">
         <h3 className={heading}>{t('examPaper.panel.wholePaper')}</h3>
         <PaperLayoutChoices header={header} onLayout={onPaper} />
       </section>

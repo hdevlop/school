@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { writingAt, type FreeSelection } from '../config/paperFreeText';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import {
   closestCenter,
   DndContext,
@@ -50,6 +51,7 @@ export type QuestionsTabActions = {
   /** Questions numbered across the paper or from 1 in each part. */
   setNumbering: (numbering: ExamPaperNumbering) => void;
   /** A question or part dropped somewhere else: one undoable change. */
+  openWriting?: (at: FreeSelection) => void;
   move: (next: ExamPaper, kind: 'question' | 'part') => void;
   toggleFold: (partId: string, folded?: boolean) => void;
 };
@@ -64,6 +66,8 @@ type Props = {
   actions: QuestionsTabActions;
   /** The reading text changed; `none` adds or removes it. */
   onText: (patch: Partial<ExamPaper['text']>) => void;
+  /** The question bank's tab in a part's add-question dialog; `close` closes the dialog. */
+  bankFor?: (part: ExamPaperPart, close: () => void) => ReactNode;
 };
 
 type Drag = { kind: 'question' | 'part'; id: string; start: ExamPaper; paper: ExamPaper };
@@ -91,7 +95,21 @@ function SortableQuestion(props: Omit<React.ComponentProps<typeof QuestionRow>, 
   );
 }
 
+function WritingRows({ paper, partId, before = null, actions }: {
+  paper: ExamPaper; partId: string | null; before?: string | null; actions: QuestionsTabActions;
+}) {
+  const { t } = usePartTranslation();
+  return writingAt(paper, partId, before).map((block) => (
+    <button type="button" key={block.id} className="flex min-w-0 items-center gap-2 rounded-md border-s-2 px-3 py-2 text-start text-sm hover:bg-muted"
+      onClick={() => actions.openWriting?.({ ...block, start: 0, end: 0 })}>
+      <span className="shrink-0 text-xs text-muted-foreground">{t('examPaper.writing.label')}</span>
+      <span dir="auto" className="truncate">{block.paragraphs.join(' ')}</span>
+    </button>
+  ));
+}
+
 type PartCardProps = {
+  paper: ExamPaper;
   part: ExamPaperPart;
   /** A mathematics paper offers every type; another keeps operations, figures and charts under "more". */
   mathPaper: boolean;
@@ -109,6 +127,7 @@ type PartCardProps = {
   actions: QuestionsTabActions;
   /** Offered among the question cards while the paper has no reading text. */
   onAddText?: () => void;
+  bankFor?: Props['bankFor'];
 };
 
 /** The language a part's editor speaks: its own when it is not the interface's (an Arabic part in a French interface). */
@@ -124,7 +143,7 @@ function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: 
   return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} language={partLanguage(props.part, paperLanguage)} /></PartLanguage>;
 }
 
-function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, canAddItemPicture, actions, onAddText, language }: PartCardProps & { language: ExamPaper['language'] }) {
+function PartCardBody({ paper, part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, canAddItemPicture, actions, onAddText, bankFor, language }: PartCardProps & { language: ExamPaper['language'] }) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partPoints(part);
@@ -210,26 +229,29 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
         <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5 p-1.5 max-sm:px-0">
           <SortableContext items={part.questions.map((question) => question.id)} strategy={verticalListSortingStrategy}>
             {part.questions.map((question) => (
-              <SortableQuestion
-                key={question.id}
-                partId={part.id}
-                question={question}
-                number={numbers.get(question.id) ?? 0}
-                open={openQuestionId === question.id}
-                focusPrompt={focusQuestionId === question.id}
-                issues={issues.get(question.id) ?? []}
-                canAddImage={canAddImage}
-                canAddItemPicture={canAddItemPicture}
-                mathPaper={mathPaper}
-                language={language}
-                onToggle={() => actions.openQuestion(openQuestionId === question.id ? null : question.id)}
-                onChange={(change, options) => actions.changeQuestion(question.id, change, options)}
-                onDuplicate={() => actions.duplicateQuestion(question.id)}
-                onDelete={() => actions.deleteQuestion(question.id)}
-              />
+              <Fragment key={question.id}>
+                <WritingRows paper={paper} partId={part.id} before={question.id} actions={actions} />
+                <SortableQuestion
+                  partId={part.id}
+                  question={question}
+                  number={numbers.get(question.id) ?? 0}
+                  open={openQuestionId === question.id}
+                  focusPrompt={focusQuestionId === question.id}
+                  issues={issues.get(question.id) ?? []}
+                  canAddImage={canAddImage}
+                  canAddItemPicture={canAddItemPicture}
+                  mathPaper={mathPaper}
+                  language={language}
+                  onToggle={() => actions.openQuestion(openQuestionId === question.id ? null : question.id)}
+                  onChange={(change, options) => actions.changeQuestion(question.id, change, options)}
+                  onDuplicate={() => actions.duplicateQuestion(question.id)}
+                  onDelete={() => actions.deleteQuestion(question.id)}
+                />
+              </Fragment>
             ))}
           </SortableContext>
-          {!part.questions.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('examPaper.part.empty')}</p>}
+          <WritingRows paper={paper} partId={part.id} actions={actions} />
+          {!part.questions.length && !writingAt(paper, part.id).length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('examPaper.part.empty')}</p>}
           {/* One button: the types open as cards showing each on the paper, not a row repeated under every part. */}
           <button type="button" aria-haspopup="dialog" onClick={() => setChoosing(true)}
             className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-muted-foreground/40 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary max-sm:mx-2 max-sm:mt-2">
@@ -237,7 +259,8 @@ function PartCardBody({ part, index, numbers, issues, openQuestionId, focusQuest
           </button>
           {choosing && (
             <QuestionTypesDialog open partName={part.title.trim() || t('examPaper.part.untitled', { number: index + 1 })}
-              types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} onText={onAddText} />
+              types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} onText={onAddText}
+              bank={bankFor?.(part, () => setChoosing(false))} />
           )}
         </div>
       )}
@@ -278,7 +301,7 @@ export function QuestionsTab(props: Props) {
   );
 }
 
-function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions, onText }: Props) {
+function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions, onText, bankFor }: Props) {
   const { t, words } = usePartTranslation();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const dragRef = useRef<Drag | null>(null);
@@ -356,12 +379,14 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
         <ReadingTextCard paper={paper} folded={drag?.kind === 'part' || folded.has(TEXT_FOLD)} onToggle={() => actions.toggleFold(TEXT_FOLD)}
           onText={onText} onRemove={() => onText({ none: true })} />
       )}
+      <WritingRows paper={shown} partId={null} actions={actions} />
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
         onDragCancel={() => { setDrag(null); setDropPart(null); }}>
         <SortableContext items={shown.parts.map((part) => partKey(part.id))} strategy={verticalListSortingStrategy}>
           {shown.parts.map((part, index) => (
             <PartCard
               key={part.id}
+              paper={shown}
               mathPaper={mathPaper}
               part={part}
               paperLanguage={paper.language}
@@ -377,6 +402,7 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
               canAddItemPicture={canAddItemPicture}
               actions={actions}
               onAddText={paper.text.none ? () => onText({ none: false }) : undefined}
+              bankFor={bankFor}
             />
           ))}
         </SortableContext>

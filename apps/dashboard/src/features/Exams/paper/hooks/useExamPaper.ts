@@ -46,7 +46,7 @@ export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams
 
   const save = useMutation({
     scope: { id: `${owner}-paper:${examId}` },
-    mutationFn: (paper: ExamPaper) => withAcademicYear(scope.academicYear, () => savePaper({ id: examId, paper })),
+    mutationFn: (paper: ExamPaper) => withAcademicYear(scope.academicYear, () => savePaper({ id: examId, paper: { ...paper, freeBlocks: paper.freeBlocks ?? [] } })),
     onSuccess: () => { void refreshList(); },
   });
   const publish = useMutation({

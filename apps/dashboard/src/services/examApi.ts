@@ -96,6 +96,6 @@ export const importExamPaperApi = async (body: ExamPaperImportRequest) => {
 };
 
 export const publishExamPaperApi = async (id: string) => {
-  const res = await api.post(`/exams/${id}/paper/publish`);
+  const res = await api.post(`/exams/${id}/paper/publish`, { supportsFreeText: true });
   return res.data;
 };

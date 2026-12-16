@@ -4,27 +4,26 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type Com
 import { AlertTriangle, BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Calculator, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, ImagePlus, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
-import { EXAM_PAPER_CHART_VALUES, EXAM_PAPER_FIGURE_AXIS_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES, EXAM_PAPER_TEXT_STYLES, styledPiecesAt, type ExamPaperBold, type ExamPaperStyles, type ExamPaperTextStyle, type ExamPaperFigureAxis, type ExamPaperLanguage, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_CHART_VALUES, EXAM_PAPER_FIGURE_AXIS_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_MEDIA_PLACE_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES, EXAM_PAPER_TEXT_STYLES, styledPiecesAt, type ExamPaperBold, type ExamPaperStyles, type ExamPaperTextStyle, type ExamPaperFigureAxis, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
-  blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, MATH_QUESTION_TYPES, newPaperId, PAIRED_TYPES,
+  blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, MATH_QUESTION_TYPES, newPaperId, PAIRED_TYPES, problemBox, problemFlows, problemRows,
   toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, withLinePicture, type QuestionIssue,
 } from '../config/examPaperModel';
 import { isBoldAt, toggleBold } from '../config/paperBold';
 import { correctedKey, keyStatus, operationChecks, promptCalculations, readCalculation, resultText } from '../config/paperCalc';
 import { PAPER_LABELS } from '../config/paperLabels';
 import { axisRange, figureAxis, figureSizeLimits, figureSquare, middleAxis } from '../config/paperMath';
-import { emptyShape } from '../config/paperShapes';
 import { FigureCanvas, type FigureLayer } from './FigureCanvas';
 import { MathKeys, type TextInput } from './MathKeys';
+import { PerLineChoice } from './PaperFormat';
 import { ItemPicture } from './ItemPicture';
 import { mirrorStyle, STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
 import { refreshStyleTarget, useFieldStyleTarget } from './styleTarget';
 import { PictureEditor } from './PictureEditor';
-import { ShapeEditor } from './ShapeEditor';
 import { AreaField, Field, fieldDirection, NumberField, SelectField, TextField } from './paperFields';
 
 export type QuestionChange = Partial<ExamPaperQuestion> | ((question: ExamPaperQuestion) => ExamPaperQuestion);
-/** `undoable`: a change that takes away what was made (a drawing cleared, a shape or picture removed, the type changed), which Undo brings back. */
+/** `undoable`: a step of its own for Undo (a drawing cleared, a shape or picture removed, the type changed); without it, a change made while typing goes on joins the typing's step. */
 export type QuestionChangeOptions = { undoable?: boolean };
 export type OnQuestionChange = (change: QuestionChange, options?: QuestionChangeOptions) => void;
 
@@ -728,9 +727,16 @@ function ReviewNotice({ question, onChange }: Pick<Props, 'question' | 'onChange
  * A question's form: its type and points, its words, and what its type asks for. Under its row in the
  * paper's plan, or alone (`bare`) in the builder's side panel and a phone's sheet, which frame it.
  */
-export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = true, canAddItemPicture = true, mathPaper = false, language = 'fr', bare = false }: Pick<Props, 'question' | 'onChange' | 'focusPrompt' | 'canAddImage' | 'canAddItemPicture' | 'mathPaper' | 'language'> & { bare?: boolean }) {
+export function QuestionEditor({ question, onChange, focusPrompt, focusIssue, onShowKey, canAddImage = true, canAddItemPicture = true, mathPaper = false, language = 'fr', bare = false }: Pick<Props, 'question' | 'onChange' | 'focusPrompt' | 'canAddImage' | 'canAddItemPicture' | 'mathPaper' | 'language'> & {
+  bare?: boolean;
+  /** With `focusPrompt`, what the form opens on instead of the question's words: the field a warning is about, or the answer key's (`key`). */
+  focusIssue?: QuestionIssue | 'key' | null;
+  /** Shows the answer key on the paper, where a problem's answers and solution are typed. */
+  onShowKey?: () => void;
+}) {
   const { t } = usePartTranslation();
   const prompt = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLDivElement>(null);
   // The text field the cursor was last in, where the signs are typed: the question's words until another is chosen.
   const lastField = useRef<TextInput | null>(null);
   const rememberField = (event: FocusEvent<HTMLDivElement>) => {
@@ -739,42 +745,64 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
   };
   const signTarget = () => (lastField.current?.isConnected ? lastField.current : prompt.current);
   const remainder = PAPER_LABELS[language].remainder;
+  // Opened to mend something: on the field it is about (each marked data-issue), its first empty one for the key; else on its words.
   useEffect(() => {
     if (!focusPrompt) return;
+    const area = focusIssue ? form.current?.querySelector<HTMLElement>(`[data-issue~="${focusIssue}"]`) : null;
+    if (area) {
+      const fields = Array.from(area.querySelectorAll<HTMLElement>('input:not([type="hidden"]), textarea, button, [role="radio"]'));
+      const empty = fields.find((field) => (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && !field.value.trim());
+      area.scrollIntoView({ block: 'center' });
+      (focusIssue === 'key' && empty ? empty : fields[0])?.focus({ preventScroll: true });
+      return;
+    }
     prompt.current?.focus();
+    // Its words to write: a new question's instruction comes selected, what is typed takes its place.
+    if (focusIssue === 'prompt') prompt.current?.select();
     prompt.current?.scrollIntoView({ block: 'nearest' });
-  }, [focusPrompt]);
+  }, [focusPrompt, focusIssue]);
   const typeOptions = EXAM_QUESTION_TYPE_VALUES.map((type) => ({ value: type, label: t(`examPaper.types.${type}`) }));
-  // Any question may print a picture under its instruction: shown once it has one, the import asks for one, or the teacher adds one.
-  const [addingPicture, setAddingPicture] = useState(false);
-  const showsPicture = question.type !== 'label' && (Boolean(question.image) || question.review === 'picture' || addingPicture);
+  // A picture is put in from the bar's Insert menu and set in its own panel; here only the one the import asks for, until it is added.
+  const showsPicture = question.type !== 'label' && !question.image && question.review === 'picture';
   const setChoices = (change: (choices: ExamPaperQuestion['choices']) => ExamPaperQuestion['choices'], options?: QuestionChangeOptions) =>
     onChange((current) => ({ ...current, choices: change(current.choices) }), options);
   const setSentences = (change: (sentences: string[]) => string[]) =>
     onChange((current) => ({ ...current, sentences: change(current.sentences) }));
   const setPairs = (change: (pairs: ExamPaperQuestion['pairs']) => ExamPaperQuestion['pairs'], options?: QuestionChangeOptions) =>
     onChange((current) => ({ ...current, pairs: change(current.pairs) }), options);
+  // Answered on ruled lines: their count beside their ruling, at the form's end. A calculation or a chart has a height
+  // in lines and no ruling: its count beside the points. A problem's boxes each have theirs, on their row.
+  const ruled = (['short_answer', 'writing', 'label'] as ExamQuestionType[]).includes(question.type);
+  const takesLines = (['operations', 'chart'] as ExamQuestionType[]).includes(question.type);
   // A picture taken away is one step Undo brings back.
   const pictureChange = (picture: string | undefined): QuestionChangeOptions | undefined => (picture ? undefined : { undoable: true });
 
   return (
-    <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3', !bare && 'border-t px-3 pb-3 pt-3 max-sm:px-2')} onClick={(event) => event.stopPropagation()} onFocus={rememberField}>
+    <div ref={form} className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3', !bare && 'border-t px-3 pb-3 pt-3 max-sm:px-2')} onClick={(event) => event.stopPropagation()} onFocus={rememberField}>
       <ReviewNotice question={question} onChange={onChange} />
-      <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+      <div className={cn('grid items-end gap-3', takesLines ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem]' : 'grid-cols-[minmax(0,1fr)_7rem]')}>
         <Field label={t('examPaper.question.type')}>
           {(id) => <SelectField id={id} value={question.type} options={typeOptions}
             onValue={(type: ExamQuestionType) => onChange((current) => changeQuestionType(current, type), { undoable: true })} />}
         </Field>
-        <Field label={t('examPaper.question.points')}>
-          {(id) => <NumberField id={id} value={question.points} step={0.5} max={100} onValue={(points) => onChange({ points })} />}
-        </Field>
+        <div data-issue="points" className="grid">
+          <Field label={t('examPaper.question.points')}>
+            {(id) => <NumberField id={id} value={question.points} step={0.5} max={100} onValue={(points) => onChange({ points })} />}
+          </Field>
+        </div>
+        {/* Its lines (to answer on, to work out, a problem's box) beside its points: two numbers set together. */}
+        {takesLines && (
+          <Field label={question.type === 'operations' ? t('examPaper.question.workingLines') : question.type === 'problem' ? t('examPaper.question.boxLines') : t('examPaper.question.lines')}>
+            {(id) => <NumberField id={id} value={question.lines} max={30} onValue={(lines) => onChange({ lines: Math.round(lines) })} />}
+          </Field>
+        )}
       </div>
 
       <PromptField question={question} onChange={onChange} field={prompt} canAddItemPicture={canAddItemPicture}
         keys={(mathPaper || MATH_QUESTION_TYPES.includes(question.type)) && <MathKeys target={signTarget} />} />
 
       {question.type === 'mcq' && (
-        <RadioGroup value={question.correctChoiceId ?? ''} onValueChange={(correctChoiceId) => onChange({ correctChoiceId })} className="grid gap-1.5">
+        <RadioGroup data-issue="choices correct" value={question.correctChoiceId ?? ''} onValueChange={(correctChoiceId) => onChange({ correctChoiceId })} className="grid gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.choices')}</span>
           {question.choices.map((choice, index) => (
             <div key={choice.id} className="flex items-center gap-2">
@@ -802,7 +830,7 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
       )}
 
       {question.type === 'true_false' && (question.pairs.length === 0 ? (
-        <div className="grid gap-1.5">
+        <div data-issue="key" className="grid gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.correctAnswer')}</span>
           <TrueFalse value={question.answer} onValue={(answer) => onChange({ answer })} />
           <button type="button" className="w-fit text-xs font-medium text-primary hover:underline"
@@ -811,7 +839,7 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
           </button>
         </div>
       ) : (
-        <div className="grid gap-1.5">
+        <div data-issue="key" className="grid gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.statements')}</span>
           {question.pairs.map((pair, index) => (
             <div key={pair.id} className="flex items-center gap-2">
@@ -836,7 +864,7 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
       ))}
 
       {question.type === 'reorder' && (
-        <div className="grid gap-1.5">
+        <div data-issue="sentences" className="grid gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.sentences')}</span>
           {question.sentences.map((sentence, index) => (
             <div key={index} className="flex items-center gap-2">
@@ -853,7 +881,9 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
         </div>
       )}
 
-      {PAIRED_TYPES.includes(question.type) && (() => {
+      {question.type === 'problem' && <ProblemRows question={question} onChange={onChange} onShowKey={onShowKey} />}
+
+      {PAIRED_TYPES.includes(question.type) && question.type !== 'problem' && (() => {
         const words = PAIR_WORDS[question.type];
         // An operation's result, worked out: filled in where none is typed, and a typed one that differs is shown.
         const checks = question.type === 'operations' ? new Map(operationChecks(question).map((check) => [check.id, check])) : null;
@@ -864,7 +894,7 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
           return result ? { ...pair, right: result } : pair;
         }));
         return (
-          <div className="grid gap-1.5">
+          <div data-issue="pairs operations bars result key" className="grid gap-1.5">
             {question.type === 'transform' && (
               <label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
                 <Checkbox checked={question.example} onCheckedChange={(checked) => onChange({ example: checked === true })} />
@@ -931,20 +961,16 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
         );
       })()}
 
-      {question.type === 'figure' && <FigureEditor question={question} onChange={onChange} />}
+      {question.type === 'figure' && <div data-issue="shapes key" className="grid"><FigureEditor question={question} onChange={onChange} /></div>}
 
-      {(question.type === 'operations' || question.type === 'chart' || question.type === 'problem') && (
-        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
-          <Field label={question.type === 'problem' ? t('examPaper.question.solution') : t('examPaper.question.expected')}>
-            {(id) => <AreaField id={id} value={question.expected} rows={question.type === 'problem' ? 3 : 2} onChange={(event) => onChange({ expected: event.target.value })} />}
-          </Field>
-          <Field label={question.type === 'operations' ? t('examPaper.question.workingLines') : question.type === 'problem' ? t('examPaper.question.boxLines') : t('examPaper.question.lines')}>
-            {(id) => <NumberField id={id} value={question.lines} max={30} onValue={(lines) => onChange({ lines: Math.round(lines) })} />}
-          </Field>
-        </div>
+      {/* An operation's result is its own answer, beside it: only a chart takes one for the whole question. */}
+      {question.type === 'chart' && (
+        <Field label={t('examPaper.question.expected')}>
+          {(id) => <AreaField id={id} value={question.expected} rows={2} onChange={(event) => onChange({ expected: event.target.value })} />}
+        </Field>
       )}
 
-      {question.type === 'table' && <TableEditor question={question} onChange={onChange} />}
+      {question.type === 'table' && <div data-issue="table key" className="grid"><TableEditor question={question} onChange={onChange} /></div>}
 
       {question.type === 'mark' && (
         <div className="grid gap-1.5">
@@ -999,35 +1025,27 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
         </div>
       )}
 
-      {question.type === 'classify' && <TableEditor question={question} onChange={onChange} />}
+      {question.type === 'classify' && <div data-issue="classify" className="grid"><TableEditor question={question} onChange={onChange} /></div>}
 
-      {question.type === 'label' && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} />}
+      {question.type === 'label' && <div data-issue="image labels" className="grid"><PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} /></div>}
 
-      {showsPicture && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} points={false} />}
-      {question.type !== 'label' && !showsPicture && canAddImage && (
-        <AddLineButton onClick={() => setAddingPicture(true)}>{t('examPaper.question.pictureUnder')}</AddLineButton>
-      )}
-
-      {/* A shape from the bank under the instruction, drawn by the paper: clean lines in place of a picture. */}
-      {question.type !== 'label' && (question.shape
-        ? <ShapeEditor question={question} onChange={onChange} />
-        : <AddLineButton onClick={() => onChange({ shape: emptyShape() })}>{t('examPaper.shape.add')}</AddLineButton>)}
+      {/* How many of its answers go on a line: what the paper shows of them, so here with them, not a format of its own. */}
+      <PerLineChoice question={question} onChange={(patch) => onChange(patch)} />
 
       {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && (
-        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
-          <Field label={question.type === 'writing' ? t('examPaper.question.criteria') : t('examPaper.question.expected')}
-            hint={question.type === 'short_answer' && <CalculatedKey question={question} remainder={remainder} onChange={onChange} />}>
-            {(id) => <AreaField id={id} value={question.expected} rows={question.type === 'writing' ? 3 : 2} onChange={(event) => onChange({ expected: event.target.value })} />}
-          </Field>
-          <Field label={t('examPaper.question.lines')}>
-            {(id) => <NumberField id={id} value={question.lines} max={30} onValue={(lines) => onChange({ lines: Math.round(lines) })} />}
-          </Field>
-        </div>
+        <Field label={question.type === 'writing' ? t('examPaper.question.criteria') : t('examPaper.question.expected')}
+          hint={question.type === 'short_answer' && <CalculatedKey question={question} remainder={remainder} onChange={onChange} />}>
+          {(id) => <AreaField id={id} value={question.expected} rows={question.type === 'writing' ? 3 : 2} onChange={(event) => onChange({ expected: event.target.value })} />}
+        </Field>
       )}
       {/* Dotted lines, or a Seyès ruling as in the pupils' exercise books, for handwriting, copying and dictation. */}
-      {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && question.lines > 0 && (
+      {/* How many lines and which: their count and their ruling on one row, as one thing set. */}
+      {ruled && (
         <div className="grid gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.ruling')}</span>
+          <div className="flex flex-wrap items-center gap-2">
+          <NumberField className="w-20" aria-label={t('examPaper.question.lines')} value={question.lines} max={30} onValue={(lines) => onChange({ lines: Math.round(lines) })} />
+          {question.lines > 0 && (
           <div className="inline-flex w-fit overflow-hidden rounded-md border" role="radiogroup" aria-label={t('examPaper.question.ruling')}>
             {EXAM_PAPER_RULING_VALUES.map((ruling) => {
               const on = (question.ruling ?? 'dotted') === ruling;
@@ -1039,8 +1057,101 @@ export function QuestionEditor({ question, onChange, focusPrompt, canAddImage = 
               );
             })}
           </div>
+          )}
+          </div>
         </div>
       )}
+
+      {/* A picture the AI import could not copy, to add here; once there, it has its own panel (a click on it on the paper). */}
+      {showsPicture && <PictureEditor question={question} onChange={onChange} canAddImage={canAddImage} points={false} />}
+    </div>
+  );
+}
+
+/**
+ * A problem as its teacher builds it: its questions and its answer boxes
+ * (Opérations beside Réponse) in the order they print, one question then one
+ * box or two, then the next. Each question is typed here or on the paper; its
+ * answer and the solution on the paper, the answer key shown.
+ */
+function ProblemRows({ question, onChange, onShowKey }: Pick<Props, 'question' | 'onChange'> & { onShowKey?: () => void }) {
+  const { t } = usePartTranslation();
+  // A problem saved before boxes were rows: a box under each of its questions, as it printed, now rows of their own.
+  const rows = problemFlows(question)
+    ? question.pairs
+    : problemRows(question).flatMap((row) => [row.id.endsWith(':only') ? { ...row, id: newPaperId() } : row, problemBox()]);
+  const set = (next: ExamPaperPair[], options?: QuestionChangeOptions) => onChange((current) => ({ ...current, pairs: next }), options);
+  // Each question's number among the questions alone.
+  const numbers = rows.map((_, at) => rows.slice(0, at + 1).filter((row) => !row.box).length);
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.problemRows')}</span>
+      {rows.map((row) => {
+        const remove = (
+          <IconButton label={t('examPaper.question.removeRow')} onClick={() => set(rows.filter((item) => item.id !== row.id), { undoable: true })}>
+            <X className="size-3.5" aria-hidden />
+          </IconButton>
+        );
+        if (row.box) {
+          return (
+            <div key={row.id} className="flex items-center gap-2">
+              <span className="w-5 shrink-0" />
+              <div className="flex h-9 min-w-0 flex-1 overflow-hidden rounded-md border border-dashed text-xs text-muted-foreground">
+                <span className="flex flex-1 items-center justify-center border-e border-dashed">{t('examPaper.question.problemBoxWorking')}</span>
+                <span className="flex flex-1 items-center justify-center">{t('examPaper.question.problemBoxAnswer')}</span>
+              </div>
+              {/* Its height, on it: each box as tall as its working needs. */}
+              <SimpleTooltip content={t('examPaper.question.boxLines')}>
+                <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                  <NumberField className="h-9 w-16" aria-label={t('examPaper.question.boxLines')} value={row.lines ?? question.lines} min={1} max={EXAM_PAPER_LIMITS.lines}
+                    onValue={(value) => set(rows.map((item) => (item.id === row.id ? { ...item, lines: Math.min(EXAM_PAPER_LIMITS.lines, Math.max(1, Math.round(value))) } : item)))} />
+                  {t('examPaper.question.boxLinesShort')}
+                </span>
+              </SimpleTooltip>
+              {remove}
+            </div>
+          );
+        }
+        return (
+          <div key={row.id} className="flex items-center gap-2">
+            <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">{numbers[rows.indexOf(row)]}</span>
+            <TextField className="min-w-0 flex-1" value={row.left} placeholder={t('examPaper.question.problemQuestion')}
+              onChange={(event) => set(rows.map((item) => (item.id === row.id ? { ...item, left: event.target.value } : item)))} />
+            {remove}
+          </div>
+        );
+      })}
+      {rows.length < EXAM_PAPER_LIMITS.pairs && (
+        <div className="grid grid-cols-2 gap-2">
+          <AddLineButton onClick={() => set([...rows, { id: newPaperId(), left: '', right: '' }], { undoable: true })}>{t('examPaper.question.problemAddQuestion')}</AddLineButton>
+          <AddLineButton onClick={() => set([...rows, problemBox()], { undoable: true })}>{t('examPaper.question.problemAddBox')}</AddLineButton>
+        </div>
+      )}
+      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        {t('examPaper.question.problemKeyHint')}
+        {onShowKey && <button type="button" onClick={onShowKey} className="font-semibold text-primary hover:underline">{t('examPaper.question.showKey')}</button>}
+      </p>
+    </div>
+  );
+}
+
+/** Where a question's picture and shape print, before or after its answer: in their own panels, as one setting of the two. */
+export function MediaPlaceChoice({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
+  const { t } = usePartTranslation();
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.mediaPlace')}</span>
+      <div className="inline-flex w-fit overflow-hidden rounded-md border" role="radiogroup" aria-label={t('examPaper.question.mediaPlace')}>
+        {EXAM_PAPER_MEDIA_PLACE_VALUES.map((place) => {
+          const on = (question.mediaPlace ?? 'before') === place;
+          return (
+            <button key={place} type="button" role="radio" aria-checked={on} onClick={() => onChange({ mediaPlace: place === 'before' ? undefined : place })}
+              className={cn('px-3 py-1.5 text-sm', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+              {t(`examPaper.question.mediaPlaces.${place}`)}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

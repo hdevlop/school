@@ -5,7 +5,7 @@ import type { AssessmentActor } from './AssessmentValidator';
 import { Assessment, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './AssessmentGuards';
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { AssessmentPaperService } from './AssessmentPaperService';
-import { saveExamPaperDto, type SaveExamPaperDto } from '../exams/ExamPaperDto';
+import { publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from '../exams/ExamPaperDto';
 import type { ExamPaper } from '@sms/contracts';
 import {
   assessmentIdParam,
@@ -140,10 +140,10 @@ export class AssessmentController {
   // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.
   @Post('/:id/paper/publish')
   @Can('update:exam-papers')
-  @Validate({ params: assessmentIdParam })
+  @Validate({ params: assessmentIdParam, body: publishExamPaperDto })
   @ResMsg('assessments.success.paperPublished')
-  async publishPaper(@Params('id') id: string) {
-    return this.assessmentPaperService.publish(id);
+  async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto) {
+    return this.assessmentPaperService.publish(id, body?.supportsFreeText);
   }
 
   @Post()

@@ -4293,6 +4293,7 @@
       "passingMarksExceedsTotal": "La note de passage ne peut pas dépasser la note totale",
       "outsideSelectedYear": "Les sections de l'évaluation doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Une évaluation ne peut pas changer d'année scolaire",
+      "paperReload": "Rechargez la copie pour accéder au texte libre.",
       "paperEmpty": "Cette évaluation n’a pas encore de copie à publier"
     },
     "mobile": {
@@ -4749,6 +4750,7 @@
       "endTimeBeforeStart": "L'heure de fin doit être après l'heure de début",
       "outsideSelectedYear": "Les sections de l'examen doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Un examen ne peut pas changer d'année scolaire",
+      "paperReload": "Rechargez la copie pour accéder au texte libre.",
       "paperEmpty": "Cet examen n’a pas encore de copie à publier",
       "spellcheckOff": "La vérification de l’orthographe n’est pas configurée sur ce serveur",
       "spellcheckFailed": "Le serveur de vérification de l’orthographe n’a pas répondu. Réessayez dans un instant.",
@@ -7656,6 +7658,7 @@
     "cycleHoursOrder": "Indiquez les deux heures, le départ après l’arrivée.",
     "excusedStaffOnly": "Une absence justifiée ne s’enregistre que pour le personnel.",
     "examPaperHalfPoints": "Les points vont par demi-point",
+    "examPaperFreeText": "Vérifiez le texte libre et sa position dans la copie.",
     "examPaperDuplicateId": "La copie répète un identifiant",
     "examPaperTooManyQuestions": "La copie contient trop de questions",
     "examPaperImage": "Une image de la copie n’est pas au format PNG, JPEG ou WebP",
@@ -7669,7 +7672,9 @@
     "examImportFile": "Ce fichier n’a pas pu être lu",
     "examImportOnePdf": "Envoyez un PDF, ou des photos des pages, pas les deux",
     "examImportNothing": "Choisissez d’abord un fichier ou collez le texte de l’épreuve",
-    "questionBankNothingToChange": "Donnez un nouveau titre ou indiquez si la question est partagée"
+    "questionBankNothingToChange": "Donnez un nouveau titre ou indiquez si la question est partagée",
+    "questionBankOneContent": "Envoyez une question ou un exercice, pas les deux",
+    "questionBankExerciseSize": "Un exercice compte d’une question à autant qu’une copie en prend"
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",
@@ -8902,6 +8907,14 @@
     }
   },
   "examPaper": {
+    "writing": {
+      "label": "Texte libre",
+      "hint": "Écrivez ici ou collez votre texte…",
+      "limit": "Ce texte dépasse les limites de la copie. Réduisez sa taille puis réessayez.",
+      "remove": "Supprimer cette partie et son texte libre ?",
+      "replace": "Remplacer le contenu actuel par ce modèle ?",
+      "bank": "Seule cette question sera enregistrée. La banque ne conserve pas le texte libre de la partie."
+    },
     "column": "Copie",
     "prepare": "Préparer",
     "name": "Nom de l’examen",
@@ -9011,7 +9024,7 @@
       "ce6Ar": "نموذج CE6 – اللغة العربية",
       "ce6ArDescription": "Structure en arabe : lecture, structures, conjugaison et transformation, orthographe, expression.",
       "blank": "Examen vide",
-      "blankDescription": "Une partie vide, à remplir vous-même.",
+      "blankDescription": "Une copie vide : ajoutez vous-même parties, questions et texte.",
       "classTests": "Niveau 3 – contrôles continus (arabe)",
       "descriptions": {
         "ce3-ar-reading": "Texte, relier, titre, pluriel/singulier, questions.",
@@ -9071,7 +9084,8 @@
       "remove": "Retirer le texte support",
       "cardHint": "Un texte à lire, imprimé avant les questions.",
       "italic": "Italique",
-      "italicShortcut": "Italique (Ctrl+I)"
+      "italicShortcut": "Italique (Ctrl+I)",
+      "removeShort": "Retirer"
     },
     "part": {
       "title": "Titre de la partie",
@@ -9332,7 +9346,20 @@
       "toCheckEmpty": "sans texte : {{count}}",
       "nextToCheck": "Aller à la question {{number}}",
       "boldShortcut": "Gras sur la copie (Ctrl+B)",
-      "italicShortcut": "Italique sur la copie (Ctrl+I)"
+      "italicShortcut": "Italique sur la copie (Ctrl+I)",
+      "mediaPlace": "Place de l’image et de la forme",
+      "mediaPlaces": {
+        "before": "Avant la réponse",
+        "after": "Après la réponse"
+      },
+      "problemRows": "Questions et cadres, dans leur ordre",
+      "problemBoxWorking": "Opérations",
+      "problemBoxAnswer": "Réponse",
+      "problemAddQuestion": "Question",
+      "problemAddBox": "Cadre",
+      "problemKeyHint": "Les réponses et la solution s’écrivent sur la copie, corrigé affiché.",
+      "showKey": "Afficher le corrigé",
+      "boxLinesShort": "lignes"
     },
     "shape": {
       "add": "Ajouter une forme (dessinée par la copie)",
@@ -9445,12 +9472,15 @@
       "zoomIn": "Agrandir",
       "zoomOut": "Réduire",
       "print": "Imprimer",
-      "empty": "Ajoutez une question avec le bouton Question : elle apparaît ici.",
+      "empty": "Écrivez ici ou collez votre texte…",
       "pages": "Pages : {{count}}",
       "fit": "Ajuster à la largeur",
       "printChoices": "Choisir : copie ou corrigé",
       "keyMissing": "Corrigé : {{keyed}}/{{total}} questions ont une réponse. Ajoutez les autres dans chaque question.",
-      "emptyRead": "Cette copie n’a pas encore de question."
+      "emptyRead": "Cette copie n’a pas encore de question.",
+      "keyMissingPartial": "Corrigé : {{keyed}}/{{total}} questions ont toutes leurs réponses ; incomplètes : {{partial}}. Complétez-les dans chaque question.",
+      "textPlaceholder": "Tapez ou collez ici le texte support",
+      "partPlaceholder": "Titre de la partie (facultatif)"
     },
     "publish": {
       "issuesTitle": "À vérifier avant de publier : {{count}}",
@@ -9462,10 +9492,11 @@
       "confirm": "Publier pour {{targets}}",
       "issues": {
         "text": "Le texte support est vide",
-        "empty": "L’examen n’a aucune question",
+        "empty": "Écrivez du texte ou ajoutez une question.",
         "total": "Total : {{points}} / {{expected}} points",
         "part": "« {{name}} » : {{points}} / {{planned}} p",
-        "question": "Question {{number}} : {{missing}}"
+        "question": "Question {{number}} : {{missing}}",
+        "key": "Question {{number}} : corrigé incomplet ({{answered}}/{{rows}} réponses)"
       },
       "allGood": "Tout est prêt : rien à vérifier.",
       "summary": {
@@ -9475,7 +9506,8 @@
         "marksValue": "{{points}} / {{total}} pts",
         "questions": "Questions",
         "pages": "Pages",
-        "keyValue": "{{keyed}} / {{total}} questions avec réponse"
+        "keyValue": "{{keyed}} / {{total}} questions avec réponse",
+        "keyValuePartial": "{{keyed}} / {{total}} questions avec réponse · incomplètes : {{partial}}"
       }
     },
     "printCheck": {
@@ -9532,6 +9564,7 @@
       "print": "Imprimer la copie",
       "close": "Fermer la question, la fenêtre ou le menu",
       "help": "Afficher les raccourcis",
+      "softBreak": "Saut de ligne dans le texte libre",
       "enterKey": "Entrée",
       "escapeKey": "Échap",
       "redo": "Rétablir",
@@ -9637,7 +9670,6 @@
     "toolbar": {
       "label": "Outils de la copie",
       "question": "Question",
-      "part": "Partie",
       "insert": "Insérer",
       "addText": "Ajouter un texte support",
       "scopeQuestion": "Question {{number}}",
@@ -9653,8 +9685,7 @@
       "styleHint": "Cliquez dans le texte d’une question ou dans le texte support, sélectionnez des mots, puis B, I ou U.",
       "pageBreak": "Commencer cette question sur une nouvelle page",
       "pageBreakHint": "Choisissez d’abord une question sur la copie : elle commencera une nouvelle page.",
-      "sizeValue": "Texte : {{value}}",
-      "spacingValue": "Espacement : {{value}}"
+      "summary": "La copie en bref"
     },
     "panel": {
       "question": "Question {{number}} · {{type}}",
@@ -9708,7 +9739,41 @@
       "noMatch": "Aucune question ne correspond. Retirez un filtre pour chercher plus large.",
       "widen": "Voir toute la banque",
       "limit": "Les {{count}} plus récentes : précisez la recherche.",
-      "pick": "Choisissez une question pour la voir telle qu’elle s’imprime."
+      "pick": "Choisissez une question pour la voir telle qu’elle s’imprime.",
+      "scope": "Ce qu’il faut enregistrer",
+      "scopeQuestion": "Cette question",
+      "scopeExercise": "Toute la partie ({{count}} questions)",
+      "withText": "Avec le texte support",
+      "withTextHint": "Ses questions portent sur le texte : une copie qui reprend cette partie prend aussi le texte, sauf si elle en a déjà un.",
+      "partCount": "Partie · {{count}} questions",
+      "withTextBadge": "Avec son texte support",
+      "usedTimes": "Utilisations : {{count}}",
+      "insertExercise": "Ajouter en nouvelle partie",
+      "exerciseInserted": "Partie ajoutée depuis la banque",
+      "textKeptNote": "la copie garde son propre texte support",
+      "picturesDroppedNote": "sans les images pour lesquelles la copie n’a plus de place",
+      "noRoom": "La copie n’a plus de place pour une partie de plus ou pour ses questions",
+      "mostUsed": "Les plus utilisées",
+      "textClash": "Cette partie a son propre texte support, et ses questions portent sur lui. La copie a déjà un texte : lequel garder ?",
+      "insertWithText": "Ajouter avec son texte (remplace celui de la copie)",
+      "insertKeepText": "Ajouter sans son texte (garder celui de la copie)",
+      "textReplacedNote": "son texte support remplace celui de la copie"
+    },
+    "check": {
+      "fix": "À corriger",
+      "reread": "À relire après l’import IA",
+      "key": "Corrigé incomplet",
+      "question": "Question {{number}} : {{what}}"
+    },
+    "insert": {
+      "menu": "Insérer",
+      "picture": "Image",
+      "shape": "Forme",
+      "pageBreak": "Saut de page avant",
+      "pageBreakOff": "Retirer le saut de page avant",
+      "inQuestion": "Dans la question {{number}}",
+      "chooseQuestion": "Choisissez d’abord une question sur la copie",
+      "noRoom": "La copie a déjà autant d’images qu’elle peut en contenir."
     }
   },
   "connection": {
@@ -10046,7 +10111,8 @@
       "retrieved": "Banque de questions récupérée",
       "saved": "Question enregistrée dans la banque",
       "changed": "Question de la banque modifiée",
-      "removed": "Question retirée de la banque"
+      "removed": "Question retirée de la banque",
+      "used": "Utilisation comptée"
     },
     "errors": {
       "notFound": "Cette question n’est pas dans la banque, ou elle n’est pas partagée avec vous",

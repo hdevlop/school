@@ -4,7 +4,7 @@ import { Fragment } from 'react';
 import { AlertTriangle, CheckCircle2, FileCheck2, Files, Keyboard, ListOrdered, Printer, Scale, Send, Users } from 'lucide-react';
 import { cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import type { PaperIssue } from '../config/examPaperModel';
+import type { PaperIssue, QuestionIssue } from '../config/examPaperModel';
 
 function DialogIcon({ tone, children }: { tone: 'primary' | 'warning' | 'success'; children: React.ReactNode }) {
   const tones = { primary: 'bg-primary/10 text-primary', warning: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300', success: 'bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-300' };
@@ -23,25 +23,33 @@ type PublishProps = {
   targets: string;
   questions: number;
   pages: number;
-  /** The questions the answer key has an answer for. */
+  /** The questions the answer key answers whole, and in part. */
   keyed: number;
+  partialKey: number;
   publishing: boolean;
   onFix: (issue: PaperIssue) => void;
   onPublish: () => void;
 };
 
-/** What is left to check, a line each, with the way to it. */
-function IssueList({ issues, onFix }: { issues: PaperIssue[]; onFix: (issue: PaperIssue) => void }) {
+/** A warning in words; a question's with `codes` only, when given (the checklist's groups part them). */
+export function useIssueLine() {
   const { t } = useTranslation();
-  const line = (issue: PaperIssue) => {
+  return (issue: PaperIssue, codes?: readonly QuestionIssue[]) => {
     switch (issue.kind) {
       case 'text': return t('examPaper.publish.issues.text');
       case 'empty': return t('examPaper.publish.issues.empty');
       case 'total': return t('examPaper.publish.issues.total', { points: issue.points, expected: issue.expected });
       case 'part': return t('examPaper.publish.issues.part', { name: issue.title.trim() || t('examPaper.part.untitled', { number: issue.index + 1 }), points: issue.points, planned: issue.planned });
-      case 'question': return t('examPaper.publish.issues.question', { number: issue.number, missing: issue.issues.map((code) => t(`examPaper.issues.${code}`)).join(', ') });
+      case 'question': return t('examPaper.publish.issues.question', { number: issue.number, missing: (codes ?? issue.issues).map((code) => t(`examPaper.issues.${code}`)).join(', ') });
+      case 'key': return t('examPaper.publish.issues.key', { number: issue.number, answered: issue.answered, rows: issue.rows });
     }
   };
+}
+
+/** What is left to check, a line each, with the way to it. */
+function IssueList({ issues, onFix }: { issues: PaperIssue[]; onFix: (issue: PaperIssue) => void }) {
+  const { t } = useTranslation();
+  const line = useIssueLine();
   return (
     <ul className="grid gap-1.5">
       {issues.map((issue, index) => (
@@ -62,16 +70,19 @@ function IssueList({ issues, onFix }: { issues: PaperIssue[]; onFix: (issue: Pap
  * the exam's total, its questions and pages (the team prints them for each
  * pupil), and how much of it the answer key answers.
  */
-function PublishSummary({ issues, points, total, targets, questions, pages, keyed }:
-  Pick<PublishProps, 'issues' | 'points' | 'total' | 'targets' | 'questions' | 'pages' | 'keyed'>) {
+function PublishSummary({ issues, points, total, targets, questions, pages, keyed, partialKey }:
+  Pick<PublishProps, 'issues' | 'points' | 'total' | 'targets' | 'questions' | 'pages' | 'keyed' | 'partialKey'>) {
   const { t } = useTranslation();
   const rows = [
     { Icon: Users, label: t('examPaper.publish.summary.classes'), value: targets.trim() || '—' },
-    { Icon: Scale, label: t('examPaper.publish.summary.marks'), value: t('examPaper.publish.summary.marksValue', { points, total }),
-      warn: issues.some((issue) => issue.kind === 'total') },
+    ...(questions ? [{ Icon: Scale, label: t('examPaper.publish.summary.marks'), value: t('examPaper.publish.summary.marksValue', { points, total }),
+      warn: issues.some((issue) => issue.kind === 'total') }] : []),
     { Icon: ListOrdered, label: t('examPaper.publish.summary.questions'), value: String(questions) },
     { Icon: Files, label: t('examPaper.publish.summary.pages'), value: String(pages) },
-    { Icon: FileCheck2, label: t('examPaper.preview.answerKey'), value: t('examPaper.publish.summary.keyValue', { keyed, total: questions }) },
+    ...(questions ? [{ Icon: FileCheck2, label: t('examPaper.preview.answerKey'), warn: partialKey > 0,
+      value: partialKey > 0
+        ? t('examPaper.publish.summary.keyValuePartial', { keyed, partial: partialKey, total: questions })
+        : t('examPaper.publish.summary.keyValue', { keyed, total: questions }) }] : []),
   ];
   return (
     <dl aria-label={t('examPaper.publish.summary.label')} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm">
@@ -86,7 +97,7 @@ function PublishSummary({ issues, points, total, targets, questions, pages, keye
 }
 
 /** Publishing always asks first: what goes out and to whom, then what is left to check, or that everything is ready. */
-export function PublishDialog({ open, onClose, issues, points, total, targets, questions, pages, keyed, publishing, onFix, onPublish }: PublishProps) {
+export function PublishDialog({ open, onClose, issues, points, total, targets, questions, pages, keyed, partialKey, publishing, onFix, onPublish }: PublishProps) {
   const { t } = useTranslation();
   const ready = issues.length === 0;
 
@@ -102,7 +113,7 @@ export function PublishDialog({ open, onClose, issues, points, total, targets, q
             <DialogDescription>{t('examPaper.publish.description')}</DialogDescription>
           </div>
         </DialogHeader>
-        <PublishSummary issues={issues} points={points} total={total} targets={targets} questions={questions} pages={pages} keyed={keyed} />
+        <PublishSummary issues={issues} points={points} total={total} targets={targets} questions={questions} pages={pages} keyed={keyed} partialKey={partialKey} />
         {ready ? (
           <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
             {t('examPaper.publish.allGood')}
@@ -161,6 +172,7 @@ export function PrintCheckDialog({ open, onClose, issues, answerKey, onFix, onPr
 const SHORTCUTS = [
   ['Ctrl S', 'save'],
   ['Ctrl Enter', 'newQuestion'],
+  ['Shift Enter', 'softBreak'],
   ['Alt ↑ / Alt ↓', 'move'],
   ['Ctrl Z', 'undo'],
   ['Ctrl Y', 'redo'],

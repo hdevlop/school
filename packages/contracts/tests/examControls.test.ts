@@ -163,12 +163,17 @@ describe("the Contrôle an exam's paper prints", () => {
     expect(examControlOf(yearExamControls([], plans), { classId: 'cp', subjectId: null, date: '2026-12-28' })).toEqual({ term: 1, number: 2 });
   });
 
-  it('is written in Arabic for a subject or a part named in Arabic, or « Arabe »', () => {
+  it('is written in Arabic for a subject or a part named in Arabic, or one taught in Arabic', () => {
     expect(subjectPaperLanguage('العربية')).toBe('ar');
     expect(subjectPaperLanguage('الإملاء')).toBe('ar');
     expect(subjectPaperLanguage('Arabe')).toBe('ar');
     expect(subjectPaperLanguage('Français')).toBe('fr');
     expect(subjectPaperLanguage(null)).toBe('fr');
+    // Taught in Arabic whatever they are called.
+    for (const name of ['Éducation islamique', 'Education Islamique', 'Histoire-Géographie', 'Histoire géo', 'HG', 'H.G', 'Géographie', 'Éducation civique']) {
+      expect(subjectPaperLanguage(name)).toBe('ar');
+    }
+    for (const name of ['Mathématiques', 'Anglais', 'Sciences', 'Éveil scientifique', 'Highlights']) expect(subjectPaperLanguage(name)).toBe('fr');
   });
 
   it("prints as the school's papers write it", () => {

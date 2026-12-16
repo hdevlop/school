@@ -2,26 +2,30 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { BookmarkPlus } from 'lucide-react';
+import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery, useNSidebar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperQuestion, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
-  addPart, addQuestion, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES,
+  addPart, addPartAfter, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES,
   nextQuestionPoints, partLanguage, pointsLeft, scalePaperPoints, spreadPartPoints,
-  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperTakesText, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion, tabIssueCounts,
+  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, paperPoints, questionCount, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type QuestionIssue,
 } from '../config/examPaperModel';
+import { writingRequestFits, writeFreeText, writingAt, type FreeSelection } from '../config/paperFreeText';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
-import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
+import { isPictureFile, paperImageCount, paperImageData, paperItemPictureCount } from '../config/paperImage';
+import { emptyShape } from '../config/paperShapes';
 import { withImportedPaper } from '../config/paperImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import { PAPER_LABELS, assessmentKind } from '../config/paperLabels';
 import { MINISTRY_EMBLEM, paperPrintHtml } from '../config/paperDocument';
+import { BLOCK } from '../config/paperPages';
+import { defaultPrompt } from '../config/paperPrompts';
 import { useExamPaper, useExamPaperMutations, useExamSave } from '../hooks/useExamPaper';
 import { useExams } from '../../hooks/useExams';
 import { examTypeForPaperKind } from '../../config/examOptions';
@@ -42,11 +46,15 @@ import { PreviewPanel, type PrintKind } from './PreviewPanel';
 import { PartLanguage } from './partLanguage';
 import { InsertHere, QuestionTools, type PaperEdit } from './PaperEditing';
 import type { PaperLayout, QuestionLayout } from './PaperFormat';
-import { BuilderPanel, FormatChoices, InPartLanguage, PanelTabs, PanelTip, type BuilderPanelKind, type PanelView } from './BuilderPanel';
-import { QuestionEditor } from './QuestionRow';
+import { BuilderPanel, FormatChoices, InPartLanguage, PanelTip, type BuilderPanelKind, type PanelView } from './BuilderPanel';
+import { MediaPlaceChoice, QuestionEditor } from './QuestionRow';
+import { PictureEditor } from './PictureEditor';
+import { ShapeEditor } from './ShapeEditor';
 import { QuestionsTab } from './QuestionsTab';
+import { ReadingTextFields } from './ReadingTextCard';
 import { QuestionTypesDialog } from './QuestionTypesDialog';
-import { BankBrowser, SaveToBankDialog } from './QuestionBank';
+import { BankBrowser, SaveToBankDialog, type BankTextChoice } from './QuestionBank';
+import { useBankMutations } from '../hooks/useQuestionBank';
 
 /** A subject read as Arabic: its name in Arabic letters, or named "Arabe". */
 const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperLanguage => subjectPaperLanguage(subject?.name);
@@ -68,9 +76,8 @@ function startingPaper(state: ExamPaperState, school: { name: string; nameAr?: s
       school: (language === 'ar' ? school.nameAr : null) || school.name,
     },
   });
-  // A dictation, a writing or a mathematics paper starts without a reading text.
-  const takesText = paperTakesText({ component: state.exam.title, subject: state.exam.subject?.nameAr || state.exam.subject?.name || '' });
-  return takesText ? paper : { ...paper, text: { ...paper.text, none: true } };
+  // Nothing on it: no reading text, no part. The bar adds what the paper needs, each shown at once to type in.
+  return clearedPaper(paper);
 }
 
 /**
@@ -169,9 +176,19 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const canSpellcheck = canEdit && state.spellcheck;
   const canReadPaper = canEdit && state.paperImport;
   const [status, setStatus] = useState<ExamPaperStatus>(state.status);
-  const startLanguage = state.draft?.language ?? subjectLanguage(state.exam.subject);
+  // A paper with nothing written in it yet starts again as a new one: empty, in its subject's language.
+  const draftBlank = state.draft ? isPaperBlank(state.draft) : false;
+  const startLanguage = state.draft && !draftBlank ? state.draft.language : subjectLanguage(state.exam.subject);
   const { school } = useSchoolPrintBranding(startLanguage);
-  const [initial] = useState(() => (state.draft ? normalizePaper(state.draft) : startingPaper(state, school, start, owner)));
+  const [initial] = useState(() => {
+    if (!state.draft) return startingPaper(state, school, start, owner);
+    const draft = normalizePaper(state.draft);
+    if (!draftBlank) return draft;
+    const cleared = clearedPaper(draft);
+    // Its school's name as that language writes it, when it still has the one written in the other.
+    const schoolName = startLanguage === 'ar' && cleared.header.school === school.name && school.nameAr ? school.nameAr : cleared.header.school;
+    return { ...cleared, language: startLanguage, header: { ...cleared.header, school: schoolName } };
+  });
   const editor = useExamPaperEditor({
     initial,
     save: canEdit ? savePaper : null,
@@ -208,15 +225,21 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   // What is open beside the paper, or in a sheet on a phone; nothing at first: the paper is the page.
   const [panel, setPanel] = useState<BuilderPanelKind | null>(null);
-  const [questionTab, setQuestionTab] = useState<'content' | 'format'>('content');
   const [openQuestionId, setOpenQuestionId] = useState<string | null>(null);
   const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
+  // What the open question's form opens on, when it opens to mend a warning: that warning's field, or the answer key's.
+  const [focusIssue, setFocusIssue] = useState<QuestionIssue | 'key' | null>(null);
+  // A text on the paper to type in at once (a part or a reading text just added), by its block.
+  const [paperFocus, setPaperFocus] = useState<string | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [showKey, setShowKey] = useState(false);
   // Templates open from their button only, never by themselves.
   const [dialog, setDialog] = useState<'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(null);
   // The types offered for a new question, and where it goes: after the open question, or at its part's end.
-  const [inserting, setInserting] = useState<{ partId: string; afterId?: string } | null>(null);
+  // An empty paper's `partId` is null: its part is made with the question chosen, so closing the types adds nothing.
+  const selection = useRef<FreeSelection | null>(null);
+  const [writingFocus, setWritingFocus] = useState<FreeSelection | null>(null);
+  const [inserting, setInserting] = useState<{ partId: string | null; afterId?: string; at?: FreeSelection } | null>(null);
   // The question being saved to the bank, its dialog open.
   const [bankSaving, setBankSaving] = useState<string | null>(null);
   // The print asked for while the paper still has something to check.
@@ -227,13 +250,17 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   const numbers = useMemo(() => questionNumbers(paper), [paper]);
   const issues = useMemo(() => paperIssues(paper), [paper]);
-  const counts = useMemo(() => tabIssueCounts(issues), [issues]);
+  // The checklist: the warnings, then the answer key's questions answered in part. Printing the pupils' paper asks about the warnings only.
+  const keyIssues = useMemo(() => paperKeyIssues(paper), [paper]);
+  const checks = useMemo(() => [...issues, ...keyIssues], [issues, keyIssues]);
   const questionIssueMap = useMemo(() => new Map<string, QuestionIssue[]>(
     issues.flatMap((issue) => (issue.kind === 'question' ? [[issue.questionId, issue.issues] as const] : [])),
   ), [issues]);
   const points = paperPoints(paper);
   const count = questionCount(paper);
   const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
+  // A part from the bank with its own reading text asks which one stays, when the paper has one.
+  const paperHasText = !paper.text.none && Boolean(paper.text.body.trim());
   // As the paper lays its pages out: the publish summary says how many the team prints.
   const [pageCount, setPageCount] = useState(1);
   const targetsLabel = useMemo(() => {
@@ -267,30 +294,68 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
    * the paper, or in a sheet on a phone. A click on the paper only chooses it
    * on a phone, where its tools' Edit opens the form. None closes the form.
    */
-  const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean } = {}) => {
+  const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean; issue?: QuestionIssue | 'key' } = {}) => {
+    selection.current = null;
     setOpenQuestionId(questionId);
     setFocusQuestionId(options.focus ? questionId : null);
+    setFocusIssue(options.focus ? options.issue ?? null : null);
     if (!questionId) { setPanel((current) => (current === 'question' ? null : current)); return; }
     if (options.panel ?? true) setPanel('question');
     const place = findQuestion(editor.latest(), questionId);
     if (place) setFolded((current) => (current.has(place.part.id) ? new Set([...current].filter((id) => id !== place.part.id)) : current));
   }, [editor]);
 
-  const addQuestionOf = useCallback((partId: string, type: ExamQuestionType, afterId?: string, points?: number) => {
-    const question = createQuestion(type, points !== undefined ? { points } : {});
-    change((current) => addQuestion(current, partId, question, afterId));
-    setQuestionTab('content');
-    openQuestion(question.id, { focus: true });
-  }, [change, openQuestion]);
+  // A new question starts with its type's usual instruction, in its part's language: words on the paper, never a line
+  // of dots. Its form opens on them selected, so what the teacher types takes their place.
+  const addQuestionOf = useCallback((partId: string | null, type: ExamQuestionType, afterId?: string, points?: number, at?: FreeSelection) => {
+    const latest = editor.latest();
+    const part = partId ? latest.parts.find((item) => item.id === partId) : undefined;
+    const language = part ? partLanguage(part, latest.language) : latest.language;
+    const prompt = defaultPrompt(type, language);
+    const question = createQuestion(type, { prompt, ...(points !== undefined ? { points } : {}) });
+    const next = insertPaperQuestion(latest, partId, question, afterId, at);
+    if (next.parts.length > EXAM_PAPER_LIMITS.parts || questionCount(next) > EXAM_PAPER_LIMITS.questions || !freeTextFits(next.freeBlocks ?? [])) {
+      toast.error(t('examPaper.bank.noRoom'));
+      return;
+    }
+    change(() => next, { undoable: true });
+    openQuestion(question.id, { focus: true, issue: 'prompt' });
+  }, [change, editor, openQuestion, t]);
 
-  // A question from the bank: a copy after the open question or at its part's end, chosen on the paper; undone from its toast.
-  const insertFromBank = useCallback((partId: string, saved: ExamPaperQuestion, afterId?: string) => {
-    const { question, lostPictures } = copySavedQuestion(editor.latest(), saved);
-    if (!change((current) => addQuestion(current, partId, question, afterId), { undoable: true })) return;
-    setQuestionTab('content');
+  // From the bank: a question after the open question or at its part's end, a part (an exercise) after the part
+  // it was taken into, with its reading text when the paper has none. Chosen on the paper; undone from its toast.
+  const { mutate: countBankUse } = useBankMutations().countUse;
+  const insertFromBank = useCallback((partId: string | null, entry: ExamBankEntry, afterId?: string, text?: BankTextChoice, at?: FreeSelection) => {
+    if (entry.exercise) {
+      const copy = copySavedExercise(editor.latest(), entry.exercise, { text });
+      if (!copy) { toast.error(t('examPaper.bank.noRoom')); return; }
+      const placed = change((current) => {
+        const added = addPartAfter(current, copy.part, partId ?? undefined);
+        return copy.text ? { ...added, text: copy.text } : added;
+      }, { undoable: true });
+      if (!placed) return;
+      countBankUse(entry.id);
+      if (copy.part.questions[0]) openQuestion(copy.part.questions[0].id, { panel: docked });
+      notify([
+        t('examPaper.bank.exerciseInserted'),
+        copy.textKept ? t('examPaper.bank.textKeptNote') : null,
+        copy.textReplaced ? t('examPaper.bank.textReplacedNote') : null,
+        copy.lostPictures ? t('examPaper.bank.picturesDroppedNote') : null,
+      ].filter(Boolean).join(' · '), undo);
+      return;
+    }
+    if (!entry.question) return;
+    const { question, lostPictures } = copySavedQuestion(editor.latest(), entry.question);
+    const next = insertPaperQuestion(editor.latest(), partId, question, afterId, at);
+    if (next.parts.length > EXAM_PAPER_LIMITS.parts || questionCount(next) > EXAM_PAPER_LIMITS.questions || !freeTextFits(next.freeBlocks ?? [])) {
+      toast.error(t('examPaper.bank.noRoom'));
+      return;
+    }
+    if (!change(() => next, { undoable: true })) return;
+    countBankUse(entry.id);
     openQuestion(question.id, { panel: docked });
     notify(t(lostPictures ? 'examPaper.bank.insertedWithoutPicture' : 'examPaper.bank.inserted'), undo);
-  }, [change, docked, editor, notify, openQuestion, t, undo]);
+  }, [change, countBankUse, docked, editor, notify, openQuestion, t, undo]);
 
   const deleteQuestion = useCallback((questionId: string) => {
     const number = numbers.get(questionId);
@@ -302,6 +367,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   const loadTemplate = useCallback((template: ExamPaperTemplate) => {
     const replacing = !isPaperBlank(editor.latest());
+    if (replacing && !window.confirm(t('examPaper.writing.replace'))) return;
+    selection.current = null;
     change((current) => applyTemplate(current, template), { undoable: true });
     setOpenQuestionId(null);
     setFolded(new Set());
@@ -311,13 +378,17 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   }, [change, docked, editor, notify, t, undo]);
 
   const actions = useMemo(() => ({
+    openWriting: (at: FreeSelection) => {
+      setPanel(null);
+      setWritingFocus(at);
+    },
     openQuestion: (questionId: string | null, options?: { focus?: boolean }) => openQuestion(questionId, options),
     changeQuestion: (questionId: string, update: Parameters<typeof updateQuestion>[2], options?: { undoable?: boolean }) => {
       change((current) => updateQuestion(current, questionId, update), options);
     },
     duplicateQuestion: (questionId: string) => {
       let copy: string | null = null;
-      change((current) => { const result = duplicateQuestion(current, questionId); copy = result.id; return result.paper; });
+      change((current) => { const result = duplicateQuestion(current, questionId); copy = result.id; return result.paper; }, { undoable: true });
       if (copy) openQuestion(copy, { focus: true, panel: docked });
     },
     deleteQuestion,
@@ -339,18 +410,19 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     changePart: (partId: string, patch: Parameters<typeof updatePart>[2]) => change((current) => updatePart(current, partId, patch)),
     deletePart: (partId: string) => {
       const part = editor.latest().parts.find((item) => item.id === partId);
+      if (editor.latest().freeBlocks?.some((b) => b.partId === partId) && !window.confirm(t('examPaper.writing.remove'))) return;
       if (change((current) => removePart(current, partId), { undoable: true })) {
         notify(t('examPaper.toast.partDeleted', { name: part?.title.trim() || t('examPaper.part.untitledShort') }), undo);
       }
     },
-    addPart: () => change((current) => addPart(current)),
+    addPart: () => change((current) => addPart(current), { undoable: true }),
     duplicatePart: (partId: string) => {
       let copy: string | null = null;
       change((current) => { const result = duplicatePart(current, partId); copy = result.id; return result.paper; }, { undoable: true });
       if (copy) notify(t('examPaper.toast.partDuplicated'), undo);
       else toast.error(t('examPaper.toast.partNotDuplicated'));
     },
-    setNumbering: (numbering: ExamPaperNumbering) => change((current) => ({ ...current, header: { ...current.header, numbering } })),
+    setNumbering: (numbering: ExamPaperNumbering) => change((current) => ({ ...current, header: { ...current.header, numbering } }), { undoable: true }),
     move: (next: ExamPaper, kind: 'question' | 'part') => {
       change(() => next, { undoable: true });
       notify(kind === 'part' ? t('examPaper.toast.partMoved') : t('examPaper.toast.questionMoved'), undo);
@@ -367,12 +439,25 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     const latest = editor.latest();
     const place = openQuestionId ? findQuestion(latest, openQuestionId) : null;
     if (place) { setInserting({ partId: place.part.id, afterId: place.question.id }); return; }
-    const last = latest.parts.at(-1);
-    if (last) { setInserting({ partId: last.id }); return; }
-    let partId: string | undefined;
-    change((current) => { const next = addPart(current); partId = next.parts.at(-1)?.id; return next; });
-    if (partId) setInserting({ partId });
-  }, [change, editor, openQuestionId]);
+    const at = selection.current;
+    const part = latest.parts.find((item) => item.id === at?.partId);
+    const validGap = at && (at.partId === null || (part && (!at.beforeQuestionId || part.questions.some((q) => q.id === at.beforeQuestionId))));
+    if (at && validGap && (!at.id || writingAt(latest, at.partId, at.beforeQuestionId).some((block) => block.id === at.id))) {
+      setInserting({ partId: at.partId, at });
+      return;
+    }
+    setInserting({ partId: latest.parts.at(-1)?.id ?? null });
+  }, [editor, openQuestionId]);
+
+  const addWriting = () => {
+    const place = openQuestionId ? findQuestion(paper, openQuestionId) : null;
+    const partId = place?.part.id ?? paper.parts.at(-1)?.id ?? null;
+    const beforeQuestionId = place?.part.questions[place.index + 1]?.id ?? null;
+    const last = writingAt(paper, partId, beforeQuestionId).at(-1);
+    const end = last?.paragraphs.join('\n').length ?? 0;
+    openQuestion(null);
+    setWritingFocus({ partId, beforeQuestionId, id: last?.id, start: end, end });
+  };
 
   // A paper the AI import read: added as one change to undo, to check before saving.
   const importRead = (read: ExamPaperImport) => {
@@ -390,7 +475,10 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     notify(message, undo);
   };
 
-  const print = useCallback(async () => {
+  const printNow = useCallback(async (kind: PrintKind) => {
+    if (!(await editor.flush())) { toast.error(t('examPaper.save.failed')); return; }
+    // A teacher can switch views during a slow save. Select the requested copy immediately before cloning it.
+    flushSync(() => setShowKey(kind === 'key'));
     if (!paperRef.current) return;
     const origin = window.location.origin;
     try {
@@ -398,23 +486,17 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     } catch {
       toast.error(t('examPaper.toast.printFailed'));
     }
-  }, [paper.language, paper.title, suggestedTitle, t]);
+  }, [editor, paper.language, paper.title, suggestedTitle, t]);
 
-  // The pupils' paper or its answer key, as asked, never as it happens to be shown: the preview turns to what is printed.
-  const printNow = useCallback((kind: PrintKind) => {
-    flushSync(() => setShowKey(kind === 'key'));
-    void print();
-  }, [print]);
-
-  // A writer is told first what is left to check: an empty question is printed for the whole class.
+  // A writer is told first what is left to check: an empty question is printed for the whole class; the key's gaps, with the key.
   const requestPrint = useCallback((kind: PrintKind) => {
-    if (canEdit && issues.length) {
+    if (canEdit && (kind === 'key' ? checks : issues).length) {
       setPendingPrint(kind);
       setDialog('print');
       return;
     }
-    printNow(kind);
-  }, [canEdit, issues.length, printNow]);
+    void printNow(kind);
+  }, [canEdit, checks, issues, printNow]);
 
   // The questions' points brought to the exam's total, by their weight; undone from its toast.
   const fitPoints = useCallback(() => {
@@ -442,11 +524,70 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     }
   };
 
-  // Adding or removing the reading text is one change to undo; typing in it is not.
+  // Adding or removing the reading text is a step of its own to undo; typing in it, one while it goes on.
   const changeText = (patch: Partial<ExamPaper['text']>) => {
     change((current) => ({ ...current, text: patchText(current.text, patch) }), patch.none === undefined ? undefined : { undoable: true });
     if (patch.none === false) unfold(TEXT_FOLD);
     if (patch.none === true) notify(t('examPaper.toast.textRemoved'), undo);
+  };
+
+  // From the bar: a new part or reading text shows on the paper at once, open to type its title or its words.
+  const addPartOnPaper = () => {
+    let partId: string | undefined;
+    if (change((current) => { const next = addPart(current); partId = next.parts.at(-1)?.id; return next; }, { undoable: true }) && partId) {
+      openQuestion(null);
+      setPaperFocus(BLOCK.part(partId));
+    }
+  };
+  const addTextOnPaper = () => {
+    changeText({ none: false });
+    openQuestion(null);
+    // Beside the paper, its panel too: its line numbers, and the way to take it off again.
+    if (docked) setPanel('text');
+    setPaperFocus(BLOCK.text);
+  };
+  // The Insert menu's picture: chosen from the files, put under the chosen question's instruction, its settings
+  // (width, cut from the paper) then in its form. One step to undo.
+  const insertPicture = () => {
+    const questionId = openQuestionId;
+    if (!questionId) return;
+    const had = Boolean(findQuestion(editor.latest(), questionId)?.question.image);
+    if (!had && paperImageCount(editor.latest()) >= EXAM_PAPER_LIMITS.images) { toast.error(t('examPaper.insert.noRoom')); return; }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!isPictureFile(file)) { toast.error(t('examPaper.question.pictureNotPicture')); return; }
+      try {
+        const src = await paperImageData(file);
+        actions.changeQuestion(questionId, (current) => ({ ...current, image: { src, width: current.image?.width ?? DEFAULT_IMAGE_WIDTH } }), { undoable: true });
+        showMedia(questionId, 'image');
+      } catch {
+        toast.error(t('examPaper.question.pictureUnreadable'));
+      }
+    };
+    input.click();
+  };
+  // The Insert menu's shape: an empty one under the chosen question's instruction, chosen and sized in its form.
+  const insertShape = () => {
+    const questionId = openQuestionId;
+    const question = questionId ? findQuestion(editor.latest(), questionId)?.question : null;
+    if (!questionId || !question || question.type === 'label') return;
+    if (!question.shape) actions.changeQuestion(questionId, { shape: emptyShape() }, { undoable: true });
+    showMedia(questionId, 'shape');
+  };
+  // A question's picture or shape has a panel of its own, apart from the question's form: a click on it on the paper,
+  // or the Insert menu. Its question stays chosen, its tools over it.
+  const showMedia = (questionId: string, kind: 'image' | 'shape') => {
+    openQuestion(questionId, { panel: false });
+    setPanel(kind);
+  };
+  // A click on the reading text, where the panel has room beside the paper: the text's panel. A phone types on the paper.
+  const showTextPanel = () => {
+    openQuestion(null);
+    setPanel('text');
   };
 
   // The plan holds what is not typed on the paper: a part's planned points, the reading text's options, the order.
@@ -456,20 +597,28 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     setPanel('plan');
   };
 
-  // Each warning opens where it is mended: the question's form, the exam's details (its total), the plan.
-  const fix = (issue: PaperIssue) => {
+  // Each warning opens where it is mended: the question's form on its content, at the field it is about (`code`, else
+  // its first), or at the answer key's; the exam's details (its total); the plan.
+  const fix = (issue: PaperIssue, code?: QuestionIssue) => {
     setDialog(null);
-    if (issue.kind === 'question') { openQuestion(issue.questionId, { focus: true }); return; }
+    // A problem's answers are typed on the paper, its key shown.
+    if (issue.kind === 'key' && findQuestion(editor.latest(), issue.questionId)?.question.type === 'problem') setShowKey(true);
+    if (issue.kind === 'question' || issue.kind === 'key') {
+      openQuestion(issue.questionId, { focus: true, issue: issue.kind === 'key' ? 'key' : code ?? issue.issues[0] });
+      return;
+    }
     if (issue.kind === 'total') { openQuestion(null); setPanel('details'); return; }
-    if (issue.kind === 'empty') { startInsert(); return; }
+    if (issue.kind === 'empty') { addWriting(); return; }
     showPlan(issue.kind === 'text' ? TEXT_FOLD : issue.partId);
   };
 
   // The next warning after the open question's, or after the last one gone to (nextPaperIssue), round to the first.
   const lastIssue = useRef<IssuePlace | null>(null);
   const nextIssue = () => {
-    const open = openQuestionId ? issues.findIndex((issue) => issue.kind === 'question' && issue.questionId === openQuestionId) : -1;
-    const next = nextPaperIssue(issues, open >= 0 ? { key: paperIssueKey(issues[open]), index: open } : lastIssue.current);
+    // The open question's last line in the list: its warning, then its answer key's, before the next question.
+    let open = -1;
+    checks.forEach((issue, index) => { if ((issue.kind === 'question' || issue.kind === 'key') && issue.questionId === openQuestionId) open = index; });
+    const next = nextPaperIssue(checks, open >= 0 ? { key: paperIssueKey(checks[open]), index: open } : lastIssue.current);
     if (!next) return;
     lastIssue.current = next.place;
     fix(next.issue);
@@ -502,13 +651,32 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   // A text typed on the paper is one change, taken back whole by Ctrl+Z: its field is gone by then.
   const onPaper = useMemo<PaperEdit>(() => ({
+    writing: {
+      label: t('examPaper.writing.label'),
+      hint: t('examPaper.writing.hint'),
+      enter: () => openQuestion(null),
+      select: (at) => { selection.current = at; },
+      history: (forward) => { if (forward) redo(); else undo(); },
+      focus: writingFocus,
+      focused: () => setWritingFocus(null),
+      write: (gap, id, value, separate) => {
+        const next = writeFreeText(editor.latest(), gap, id, value);
+        if (!next || value.includes('\0') || !writingRequestFits(next)) {
+          toast.error(t('examPaper.writing.limit'));
+          return false;
+        }
+        return change(() => next, { undoable: separate, typingId: id });
+      },
+    },
+    focus: paperFocus,
+    onFocused: () => setPaperFocus(null),
     question: (questionId, update) => { change((current) => updateQuestion(current, questionId, update), { undoable: true }); },
     part: (partId, patch) => { change((current) => updatePart(current, partId, patch), { undoable: true }); },
     text: (body) => { change((current) => ({ ...current, text: patchText(current.text, { body }) }), { undoable: true }); },
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [change]);
+  }), [change, editor, openQuestion, paperFocus, redo, t, undo, writingFocus]);
 
   const onPaperLayout = (patch: PaperLayout) => { change((current) => ({ ...current, header: { ...current.header, ...patch } }), { undoable: true }); };
   // A size or a room set by a click, taken back by Ctrl+Z one click at a time.
@@ -521,12 +689,10 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     <PartLanguage language={openLanguage}>
       <QuestionTools
         question={open.question}
-        header={paper.header}
         number={numbers.get(open.question.id)}
         canMoveUp={moveQuestionBy(paper, open.question.id, -1) !== paper}
         canMoveDown={moveQuestionBy(paper, open.question.id, 1) !== paper}
         onPoints={(value) => actions.changeQuestion(open.question.id, { points: value })}
-        onLayout={onQuestionLayout}
         onMove={(delta) => {
           const before = editor.latest();
           const moved = moveQuestionBy(before, open.question.id, delta);
@@ -535,7 +701,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         onDuplicate={() => actions.duplicateQuestion(open.question.id)}
         onSaveToBank={() => setBankSaving(open.question.id)}
         onDelete={() => actions.deleteQuestion(open.question.id)}
-        onEdit={() => { setQuestionTab('content'); setPanel('question'); }}
+        onEdit={() => setPanel('question')}
         onClose={() => openQuestion(null)}
       />
     </PartLanguage>
@@ -554,7 +720,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     const onKey = (event: KeyboardEvent) => {
       const k = keys.current;
       const mod = event.ctrlKey || event.metaKey;
-      if (k.dialog || k.inserting || k.bankSaving) return;
+      if (event.isComposing || k.dialog || k.inserting || k.bankSaving) return;
       if (mod && event.key.toLowerCase() === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
       // The pupils' paper, even with the answer key shown: the key is printed from its own menu entry only.
       if (mod && event.key.toLowerCase() === 'p') { event.preventDefault(); k.requestPrint('pupil'); return; }
@@ -620,36 +786,22 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
           <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
             questionIssueMap.has(open.question.id) ? 'bg-amber-500 text-white' : 'bg-primary text-primary-foreground')}>{openNumber}</span>
         ),
-        tabs: (
-          <PanelTabs<'content' | 'format'> value={questionTab} onValue={setQuestionTab}
-            options={[{ value: 'content', label: t('examPaper.panel.content') }, { value: 'format', label: t('examPaper.panel.format') }]} />
-        ),
-        body: questionTab === 'content' ? (
+        // Its content only: the format is the whole paper's (the bar's Format), the bank and the checklist are on the paper's bars.
+        body: (
           <InPartLanguage language={openLanguage}>
-            <QuestionEditor key={open.question.id} bare question={open.question} focusPrompt={focusQuestionId === open.question.id}
+            <QuestionEditor key={open.question.id} bare question={open.question} focusPrompt={focusQuestionId === open.question.id} focusIssue={focusIssue}
+              onShowKey={() => setShowKey(true)}
               onChange={(update, options) => actions.changeQuestion(open.question.id, update, options)}
               canAddImage={canAddImage} canAddItemPicture={canAddItemPicture} mathPaper={mathPaper} language={partLanguage(open.part, paper.language)} />
           </InPartLanguage>
-        ) : (
-          <FormatChoices question={open.question} number={openNumber} header={paper.header} language={openLanguage}
-            onQuestion={onQuestionLayout} onPaper={onPaperLayout} />
         ),
         footer: <PanelTip />,
-        actions: (
-          <SimpleTooltip content={t('examPaper.bank.save')}>
-            <button type="button" onClick={() => setBankSaving(open.question.id)}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-              <BookmarkPlus className="size-4" aria-hidden />{t('examPaper.bank.saveShort')}
-            </button>
-          </SimpleTooltip>
-        ),
       };
     }
     if (panel === 'format') {
       return {
         title: t('examPaper.panel.format'),
-        body: <FormatChoices question={open?.question ?? null} number={openNumber} header={paper.header} language={openLanguage}
-          onQuestion={onQuestionLayout} onPaper={onPaperLayout} />,
+        body: <FormatChoices header={paper.header} onPaper={onPaperLayout} />,
       };
     }
     if (panel === 'details') return { title: t('examPaper.tabs.infos'), body: examForm, wide: true };
@@ -658,7 +810,44 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         title: t('examPaper.panel.plan'),
         body: (
           <QuestionsTab paper={paper} numbers={numbers} issues={questionIssueMap} openQuestionId={null} focusQuestionId={null}
-            folded={folded} actions={actions} onText={changeText} />
+            folded={folded} actions={actions} onText={changeText}
+            bankFor={(part, close) => (
+              <BankBrowser context={{ ...bankFiling, language: partLanguage(part, paper.language) }} paperHasText={paperHasText}
+                onInsert={(entry, text) => { close(); insertFromBank(part.id, entry, undefined, text); }} />
+            )} />
+        ),
+      };
+    }
+    // A question's picture or shape: where it prints (before or after the answer) and its own settings, apart from the question.
+    if ((panel === 'image' || panel === 'shape') && open && open.question.type !== 'label' && (panel === 'image' ? open.question.image : open.question.shape)) {
+      const onMediaChange = (update: Parameters<typeof updateQuestion>[2], options?: { undoable?: boolean }) => actions.changeQuestion(open.question.id, update, options);
+      return {
+        title: `${t(panel === 'image' ? 'examPaper.insert.picture' : 'examPaper.insert.shape')} · ${t('examPaper.insert.inQuestion', { number: openNumber ?? '' })}`,
+        body: (
+          <InPartLanguage language={openLanguage}>
+            <div className="grid gap-4">
+              <MediaPlaceChoice question={open.question} onChange={onMediaChange} />
+              {panel === 'image'
+                ? <PictureEditor question={open.question} onChange={onMediaChange} canAddImage={canAddImage} points={false} />
+                : <ShapeEditor question={open.question} onChange={onMediaChange} />}
+            </div>
+          </InPartLanguage>
+        ),
+      };
+    }
+    // The reading text: its words and line numbers, and its removal, which the toast's Undo brings back.
+    if (panel === 'text' && !paper.text.none) {
+      return {
+        title: t('examPaper.text.title'),
+        lead: <BookOpenText className="size-5 shrink-0 text-primary" aria-hidden />,
+        body: <ReadingTextFields paper={paper} onText={changeText} />,
+        actions: (
+          <SimpleTooltip content={t('examPaper.text.remove')}>
+            <button type="button" onClick={() => changeText({ none: true })} aria-label={t('examPaper.text.remove')}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
+              <Trash2 className="size-4" aria-hidden />{t('examPaper.text.removeShort')}
+            </button>
+          </SimpleTooltip>
         ),
       };
     }
@@ -668,11 +857,12 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const closePanel = () => { if (panel === 'question' && docked) openQuestion(null); else setPanel(null); };
 
   const preview = (
-    <PreviewPanel paper={paper} numbers={numbers} activeQuestionId={openQuestionId} showKey={showKey} onShowKeyChange={setShowKey}
+    <PreviewPanel paper={paper} numbers={numbers} activeQuestionId={openQuestionId} showKey={showKey} onShowKeyChange={(next) => { void editor.flush(); setShowKey(next); }}
       onSelectQuestion={selectFromPaper} onPrint={requestPrint} onPageCount={setPageCount} paperRef={paperRef} logo={logo} ministry={ministry}
       onShortcuts={() => setDialog('shortcuts')} summary={summary}
+      aside={canEdit && docked && panelView ? { wide: panelView.wide === true, node: <BuilderPanel docked view={panelView} onClose={closePanel} />, onClose: closePanel } : null}
       edit={canEdit ? {
-        canUndo: editor.canUndo, canRedo: editor.canRedo, onSave: () => void save(),
+        canUndo: editor.canUndo, canRedo: editor.canRedo,
         onSpellcheck: canSpellcheck ? () => setDialog('spelling') : undefined,
         onUndo: () => { if (undo()) notify(t('examPaper.toast.undone')); },
         onRedo: () => { if (redo()) notify(t('examPaper.toast.redone')); },
@@ -680,20 +870,29 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         onLayout: onPaperLayout,
         onQuestionLayout,
         onInsert: startInsert,
-        onAddPart: actions.addPart,
-        onAddText: paper.text.none ? () => changeText({ none: false }) : undefined,
+        onWriting: addWriting,
+        onAddPart: addPartOnPaper,
+        onAddText: paper.text.none ? addTextOnPaper : undefined,
+        onInsertPicture: insertPicture,
+        onMedia: (questionId, kind) => showMedia(questionId, kind),
+        onInsertShape: insertShape,
         onDetails: () => { openQuestion(null); setPanel((current) => (current === 'details' && docked ? null : 'details')); },
-        detailsToFix: counts.infos,
+        onText: docked ? showTextPanel : undefined,
         onPlan: () => { openQuestion(null); setPanel((current) => (current === 'plan' && docked ? null : 'plan')); },
         onFormat: () => setPanel('format'),
-        review: issues.length ? { count: issues.length, onNext: nextIssue } : null,
+        review: checks.length ? { checks, onNext: nextIssue, onGo: fix } : null,
         panel,
         tools: questionTools,
         insertHere,
       } : undefined} />
   );
 
-  const insertPart = inserting ? paper.parts.find((part) => part.id === inserting.partId) : undefined;
+  const insertPart = inserting?.partId ? paper.parts.find((part) => part.id === inserting.partId) : undefined;
+  // With no part yet, the paper's language and the name its first part will have.
+  const insertLanguage = insertPart ? partLanguage(insertPart, paper.language) : paper.language;
+  const insertPartName = insertPart
+    ? insertPart.title.trim() || t('examPaper.part.untitled', { number: paper.parts.indexOf(insertPart) + 1 })
+    : t('examPaper.part.untitled', { number: paper.parts.length + 1 });
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
@@ -710,21 +909,21 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         onPublish={() => setDialog('publish')}
       />
 
-      {/* The paper is the page, as in a word processor; what changes it opens beside it. */}
-      <div className="flex min-h-0 flex-1 gap-2">
-        <div className="min-h-0 min-w-0 flex-1">{preview}</div>
-        {canEdit && <BuilderPanel docked={docked} view={panelView} onClose={closePanel} />}
-      </div>
+      {/* The paper is the page, as in a word processor; what changes it floats over its edge (a sheet from the bottom on a phone). */}
+      <div className="min-h-0 flex-1">{preview}</div>
+      {canEdit && !docked && <BuilderPanel docked={false} view={panelView} onClose={closePanel} />}
 
-      {inserting && insertPart && (
-        <PartLanguage language={partCode(insertPart)}>
-          <QuestionTypesDialog open partName={insertPart.title.trim() || t('examPaper.part.untitled', { number: paper.parts.indexOf(insertPart) + 1 })}
+      {inserting && (inserting.partId === null || insertPart) && (
+        <PartLanguage language={insertLanguage === interfaceLanguage ? null : insertLanguage}>
+          <QuestionTypesDialog open partName={insertPartName}
             types={types} otherTypes={otherTypes} onClose={() => setInserting(null)}
-            onType={(type) => addQuestionOf(insertPart.id, type, inserting.afterId, nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), facts), insertPart.id)))}
-            onText={paper.text.none ? () => changeText({ none: false }) : undefined}
+            onCancel={() => { if (inserting.at) setWritingFocus(inserting.at); }}
+            onType={(type) => addQuestionOf(insertPart?.id ?? null, type, inserting.afterId,
+              nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), facts), insertPart?.id ?? null)), inserting.at)}
+            onText={paper.text.none ? addTextOnPaper : undefined}
             bank={(
-              <BankBrowser context={{ ...bankFiling, language: partLanguage(insertPart, paper.language) }}
-                onInsert={(saved) => { setInserting(null); insertFromBank(insertPart.id, saved, inserting.afterId); }} />
+              <BankBrowser context={{ ...bankFiling, language: insertLanguage }} paperHasText={paperHasText}
+                onInsert={(entry, text) => { setInserting(null); insertFromBank(insertPart?.id ?? null, entry, inserting.afterId, text, inserting.at); }} />
             )} />
         </PartLanguage>
       )}
@@ -734,15 +933,16 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         const language = partLanguage(place.part, paper.language);
         return (
           <PartLanguage language={partCode(place.part)}>
-            <SaveToBankDialog question={place.question} context={{ ...bankFiling, language }} onClose={() => setBankSaving(null)} />
+            <SaveToBankDialog hasWriting={paper.freeBlocks?.some((b) => b.partId === place.part.id)} question={place.question} part={place.part} paperText={paper.text} context={{ ...bankFiling, language }}
+              onClose={() => setBankSaving(null)} />
           </PartLanguage>
         );
       })()}
-      <PublishDialog open={dialog === 'publish'} onClose={() => setDialog(null)} issues={issues} points={points} total={paper.header.totalPoints}
-        targets={targetsLabel} questions={count} pages={pageCount} keyed={keyCount.keyed}
+      <PublishDialog open={dialog === 'publish'} onClose={() => setDialog(null)} issues={checks} points={points} total={paper.header.totalPoints}
+        targets={targetsLabel} questions={count} pages={pageCount} keyed={keyCount.keyed} partialKey={keyCount.partial}
         publishing={isPublishing} onFix={fix} onPublish={() => void publish()} />
-      <PrintCheckDialog open={dialog === 'print'} onClose={() => setDialog(null)} issues={issues} answerKey={pendingPrint === 'key'}
-        onFix={fix} onPrint={() => { setDialog(null); printNow(pendingPrint); }} />
+      <PrintCheckDialog open={dialog === 'print'} onClose={() => setDialog(null)} issues={pendingPrint === 'key' ? checks : issues} answerKey={pendingPrint === 'key'}
+        onFix={fix} onPrint={() => { setDialog(null); void printNow(pendingPrint); }} />
       {canReadPaper && (
         <ImportPaperDialog open={dialog === 'import'} onClose={() => setDialog(null)} language={paper.language} read={readPaper} onRead={importRead} />
       )}

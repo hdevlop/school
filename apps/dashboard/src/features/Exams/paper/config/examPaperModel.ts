@@ -1,4 +1,5 @@
 import {
+  freeTextFits,
   EXAM_PAPER_LIMITS,
   EXAM_PAPER_REVIEW_VALUES,
   EXAM_PAPER_TEXT_STYLES,
@@ -12,10 +13,12 @@ import {
   type ExamPaperPair,
   type ExamPaperPart,
   type ExamPaperQuestion,
+  type ExamBankExercise,
   type ExamPaperReview,
   type ExamPaperState,
   type ExamQuestionType,
 } from '@sms/contracts';
+import { hasWriting, leaveWriting, splitWriting, type FreeSelection } from './paperFreeText';
 import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
@@ -87,7 +90,8 @@ export function createQuestion(type: ExamQuestionType, init: Partial<ExamPaperQu
     expected: '',
     lines: DEFAULT_LINES[type],
     sentences: type === 'reorder' ? ['', '', ''] : [],
-    pairs: emptyPairs(PAIRS_OF[type] ?? 0),
+    // A problem starts as a question and its answer box; more of each are added in the order they print.
+    pairs: type === 'problem' ? [...emptyPairs(1), problemBox()] : emptyPairs(PAIRS_OF[type] ?? 0),
     table: tableOf(type),
     // A worked example is the teacher's choice: most transforms are set without one.
     example: false,
@@ -105,7 +109,10 @@ export function changeQuestionType(question: ExamPaperQuestion, type: ExamQuesti
     choices: type === 'mcq' && question.choices.length === 0 ? emptyChoices(2) : question.choices,
     sentences: type === 'reorder' && question.sentences.length === 0 ? ['', '', ''] : question.sentences,
     lines: LINED_TYPES.includes(type) && question.lines === 0 ? DEFAULT_LINES[type] : question.lines,
-    pairs: PAIRED_TYPES.includes(type) && question.pairs.length === 0 ? emptyPairs(PAIRS_OF[type] ?? 3) : question.pairs,
+    // A problem's boxes are its own: another type keeps its rows without them.
+    pairs: PAIRED_TYPES.includes(type) && question.pairs.length === 0
+      ? (type === 'problem' ? [...emptyPairs(1), problemBox()] : emptyPairs(PAIRS_OF[type] ?? 3))
+      : type === 'problem' ? question.pairs : question.pairs.filter((pair) => !pair.box),
     table: (type === 'table' || type === 'classify') && question.table.columns.length === 0 ? tableOf(type) : question.table,
   };
 }
@@ -183,9 +190,21 @@ export const showsPoints = (paper: ExamPaper) => examPaperShowsPoints(paper.head
 
 /** Whether nothing was written yet: a template may replace it without asking. */
 export function isPaperBlank(paper: ExamPaper) {
-  return !paper.text.body.trim()
+  return !hasWriting(paper) && !paper.text.body.trim()
     && paper.parts.every((part) => !part.title.trim() && part.questions.length === 0);
 }
+
+/**
+ * A paper with nothing on it: no reading text, no part, its header kept. The
+ * builder starts from it (a new paper, one saved before anything was written
+ * in it, the blank template); what the teacher then adds shows at once.
+ */
+export function clearedPaper(paper: ExamPaper): ExamPaper {
+  return { ...paper, ...(paper.freeBlocks && { freeBlocks: [] }), text: { ...paper.text, none: true }, parts: [] };
+}
+
+/** A paper as the builder opens it: one with nothing written in it yet starts cleared, as a new one does. */
+export const openedPaper = (paper: ExamPaper) => (isPaperBlank(paper) ? clearedPaper(paper) : paper);
 
 // ---------------------------------------------------------------------------
 // Points, numbers and words
@@ -629,12 +648,21 @@ export function orderKey(order: number[], language: ExamPaperLanguage) {
 // Problems and pictures
 // ---------------------------------------------------------------------------
 
+/** An answer box among a problem's questions (Opérations beside Réponse). */
+export const problemBox = (): ExamPaperPair => ({ id: newPaperId(), left: '', right: '', box: true });
+
+/** Whether a problem is set as its teacher built it, questions and boxes in their order, rather than a box under each question. */
+export const problemFlows = (question: Pick<ExamPaperQuestion, 'pairs'>) => question.pairs.some((pair) => pair.box);
+
 /**
- * A problem's questions as the paper prints them, each above its own box: the
- * rows with something written, or one box with no question of its own when
- * the statement asks it.
+ * A problem's rows as the paper prints them. Built of questions and boxes
+ * (problemFlows): all of them, in their order, a question still to type
+ * included. Saved before boxes were rows: its questions, each above its own
+ * box, the rows with something written, or one box with no question of its
+ * own when the statement asks it.
  */
 export function problemRows(question: Pick<ExamPaperQuestion, 'id' | 'pairs'>): ExamPaperPair[] {
+  if (problemFlows(question)) return question.pairs;
   const rows = question.pairs.filter((pair) => pair.left.trim() || pair.right.trim());
   return rows.length ? rows : [{ id: `${question.id}:only`, left: '', right: '' }];
 }
@@ -652,8 +680,8 @@ export const matchRowShown = (pair: ExamPaperPair) => matchSide(pair, 'left') ||
 /** Whether a transform row or a true/false statement prints: its words, or its picture alone. */
 export const rowShown = (pair: ExamPaperPair) => matchSide(pair, 'left');
 
-/** Whether a problem's questions are numbered a), b)…: when it has more than one. */
-export const problemLettered = (rows: readonly ExamPaperPair[]) => rows.length > 1;
+/** Whether a problem's questions are numbered a), b)…: when it has more than one written (its boxes are not questions). */
+export const problemLettered = (rows: readonly ExamPaperPair[]) => rows.filter((row) => !row.box && row.left.trim()).length > 1;
 
 /** A picture's width when it is added, in per cent of the writing width. */
 export const DEFAULT_IMAGE_WIDTH = 70;
@@ -715,26 +743,56 @@ export function questionIssues(question: ExamPaperQuestion, options: { points?: 
 }
 
 /**
- * Whether the answer key prints an answer for the question: the expected
- * answer typed in its form, or the one its type holds (the right choice,
+ * How much of the question the answer key answers: all of it, a part (two of
+ * three operations, some blanks), or nothing. The expected answer typed in its
+ * form answers it all, as does the one its type holds (the right choice,
  * a table's {answers}, the results of its operations...). Matching,
  * ordering, sorting, marking and labelling questions always do: the paper
  * is printed from their answer.
  */
-export function questionHasKey(question: ExamPaperQuestion): boolean {
-  if (question.expected.trim()) return true;
+export type KeyState = 'complete' | 'partial' | 'missing';
+
+/** How much of a question's answer key is written: `answered` of its `rows` (operations, statements, blanks). */
+export type KeyCount = { state: KeyState; answered: number; rows: number };
+
+const byRows = (answered: number, rows: number): KeyCount => ({
+  state: rows > 0 && answered >= rows ? 'complete' : answered > 0 ? 'partial' : 'missing',
+  answered,
+  rows,
+});
+const whole = (answered: boolean): KeyCount => byRows(answered ? 1 : 0, 1);
+
+export function questionKey(question: ExamPaperQuestion): KeyCount {
+  // A fill-in question's expected answer is its blanks' answers, one a line: each blank counts.
+  if (question.type === 'fill_blank') {
+    const blanks = countBlanks(question.prompt);
+    return blanks > 0 ? byRows(blankAnswers(question).filter((answer) => answer.trim()).length, blanks) : whole(Boolean(question.expected.trim()));
+  }
+  // A solution or an expected answer typed for the whole question answers all of it.
+  if (question.expected.trim()) return whole(true);
+  const rowsOf = (rows: ExamPaperQuestion['pairs'], answered: (pair: ExamPaperPair) => boolean) => {
+    const shown = rows.filter(rowShown);
+    return byRows(shown.filter(answered).length, shown.length);
+  };
   switch (question.type) {
-    case 'mcq': return question.choices.some((choice) => choice.id === question.correctChoiceId);
-    case 'true_false': return question.answer !== null || question.pairs.some((pair) => pair.right === 'true' || pair.right === 'false');
-    case 'matching': case 'reorder': case 'classify': case 'mark': case 'label': return true;
-    case 'chart': return question.chart === 'draw';
-    case 'table': return [...question.table.columns, ...question.table.rows.flat()].some((cell) => /\{[^}]*\S[^}]*\}/u.test(cell));
-    case 'operations': case 'problem': return question.pairs.some((pair) => pair.right.trim());
-    case 'transform': return question.pairs.slice(question.example ? 1 : 0).some((pair) => pair.right.trim());
-    case 'figure': return Boolean(question.figure.mirror) || figureShapes(question.figure).keyShapes.length > 0;
-    default: return false;
+    case 'mcq': return whole(question.choices.some((choice) => choice.id === question.correctChoiceId));
+    case 'true_false': return question.pairs.length === 0
+      ? whole(question.answer !== null)
+      : rowsOf(question.pairs, (pair) => pair.right === 'true' || pair.right === 'false');
+    case 'matching': case 'reorder': case 'classify': case 'mark': case 'label': return whole(true);
+    case 'chart': return whole(question.chart === 'draw');
+    case 'table': {
+      const { count, filled } = tableBlanks(question.table);
+      return byRows(filled, count);
+    }
+    case 'operations': case 'problem': return rowsOf(question.pairs, (pair) => Boolean(pair.right.trim()));
+    case 'transform': return rowsOf(question.pairs.slice(question.example ? 1 : 0), (pair) => Boolean(pair.right.trim()));
+    case 'figure': return whole(Boolean(question.figure.mirror) || figureShapes(question.figure).keyShapes.length > 0);
+    default: return whole(false);
   }
 }
+
+export const questionKeyState = (question: ExamPaperQuestion): KeyState => questionKey(question).state;
 
 /**
  * The exam a paper is for, as the builder's header names it: its subject (in
@@ -750,10 +808,14 @@ export function paperExamLabel(exam: Pick<ExamPaperState['exam'], 'title' | 'sub
   return [subject, titleSaysMore ? title : '', targets.trim()].filter(Boolean).join(' · ');
 }
 
-/** How many of the paper's questions the answer key has an answer for, of all of them. */
-export function paperKeyCount(paper: Pick<ExamPaper, 'parts'>): { keyed: number; total: number } {
-  const questions = paper.parts.flatMap((part) => part.questions);
-  return { keyed: questions.filter(questionHasKey).length, total: questions.length };
+/** How many of the paper's questions the answer key answers whole (`keyed`), and in part, of all of them. */
+export function paperKeyCount(paper: Pick<ExamPaper, 'parts'>): { keyed: number; partial: number; total: number } {
+  const states = paper.parts.flatMap((part) => part.questions.map(questionKeyState));
+  return {
+    keyed: states.filter((state) => state === 'complete').length,
+    partial: states.filter((state) => state === 'partial').length,
+    total: states.length,
+  };
 }
 
 export type PaperIssue =
@@ -761,11 +823,14 @@ export type PaperIssue =
   | { kind: 'empty' }
   | { kind: 'total'; points: number; expected: number }
   | { kind: 'part'; partId: string; title: string; index: number; points: number; planned: number }
-  | { kind: 'question'; partId: string; questionId: string; number: number; issues: QuestionIssue[] };
+  | { kind: 'question'; partId: string; questionId: string; number: number; issues: QuestionIssue[] }
+  /** A question the answer key answers in part only: `answered` of its `rows`. */
+  | { kind: 'key'; partId: string; questionId: string; number: number; answered: number; rows: number };
 
 /** What a warning is about, the same while it lasts: its question, its part, or its kind. */
 export function paperIssueKey(issue: PaperIssue): string {
   if (issue.kind === 'question') return `question:${issue.questionId}`;
+  if (issue.kind === 'key') return `key:${issue.questionId}`;
   if (issue.kind === 'part') return `part:${issue.partId}`;
   return issue.kind;
 }
@@ -792,7 +857,6 @@ export function nextPaperIssue(issues: readonly PaperIssue[], from: IssuePlace |
   return { issue, place: { key: paperIssueKey(issue), index } };
 }
 
-/** Everything the builder warns about, in the order of the paper. */
 /**
  * Papers set without a reading text: dictation, writing, handwriting and
  * mathematics. Read from the paper's component (its exam's name on a class
@@ -810,12 +874,13 @@ export const paperTakesText = (header: Pick<ExamPaperHeader, 'subject' | 'compon
   return LANGUAGE_PAPER.test(names) && !WITHOUT_TEXT.test(names);
 };
 
+/** Everything the builder warns about, in the order of the paper. */
 export function paperIssues(paper: ExamPaper): PaperIssue[] {
   const issues: PaperIssue[] = [];
   // A missing reading text is a problem only on a paper that is set with one.
   if (!paper.text.none && !paper.text.body.trim() && paperTakesText(paper.header)) issues.push({ kind: 'text' });
   const count = questionCount(paper);
-  if (!count) issues.push({ kind: 'empty' });
+  if (!count && !hasWriting(paper)) issues.push({ kind: 'empty' });
   const pointed = showsPoints(paper);
   const points = paperPoints(paper);
   // The questions' points add up to the exam's total marks, which the paper prints (« / 100 »): also on a
@@ -832,6 +897,44 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
     }
   });
   return issues;
+}
+
+/**
+ * The questions the answer key answers in part only (one operation of three
+ * answered): an answer forgotten, which the key would print blank. A question
+ * with no answer at all is not one: many papers have no key.
+ */
+export function paperKeyIssues(paper: ExamPaper): PaperIssue[] {
+  const numbers = questionNumbers(paper);
+  return paper.parts.flatMap((part) => part.questions.flatMap((question) => {
+    const key = questionKey(question);
+    return key.state === 'partial'
+      ? [{ kind: 'key' as const, partId: part.id, questionId: question.id, number: numbers.get(question.id) ?? 0, answered: key.answered, rows: key.rows }]
+      : [];
+  }));
+}
+
+/** A line of the checklist: a warning, with the codes of a question's that its group shows. */
+export type CheckRow = { issue: PaperIssue; codes?: QuestionIssue[] };
+
+/**
+ * The checklist's groups: what to correct, what the AI import read and the
+ * teacher has yet to read again, and the answer key's questions answered in
+ * part. A question both incomplete and read by the AI is in both groups, each
+ * with its own codes.
+ */
+export function checkGroups(checks: readonly PaperIssue[]) {
+  const fix: CheckRow[] = [];
+  const reread: CheckRow[] = [];
+  const key: CheckRow[] = [];
+  for (const issue of checks) {
+    if (issue.kind === 'key') { key.push({ issue }); continue; }
+    if (issue.kind !== 'question') { fix.push({ issue }); continue; }
+    const others = issue.issues.filter((code) => code !== 'review');
+    if (others.length) fix.push({ issue, codes: others });
+    if (others.length < issue.issues.length) reread.push({ issue, codes: ['review'] });
+  }
+  return { fix, reread, key };
 }
 
 /** The editor's tabs: the reading text is a card among the questions, not a tab of its own. */
@@ -907,7 +1010,7 @@ export function nextQuestionPoints(left?: number): number {
  * without one, what the paper's total leaves. Undefined on a paper that
  * prints no points.
  */
-export function pointsLeft(paper: ExamPaper, partId: string): number | undefined {
+export function pointsLeft(paper: ExamPaper, partId: string | null): number | undefined {
   if (!showsPoints(paper)) return undefined;
   const part = paper.parts.find((item) => item.id === partId);
   if (part && part.planned > 0) return roundHalf(part.planned - partPoints(part));
@@ -928,8 +1031,27 @@ export function addPart(paper: ExamPaper, part: ExamPaperPart = createPart()) {
   return withParts(paper, [...paper.parts, part]);
 }
 
+/**
+ * The paper with the part a question goes into: `partId`'s, or a new one at its end when there is
+ * none (an empty paper's first question brings its part with it, never before it is chosen).
+ */
+export function ensurePart(paper: ExamPaper, partId: string | null): { paper: ExamPaper; partId: string } {
+  if (partId && paper.parts.some((part) => part.id === partId)) return { paper, partId };
+  const next = addPart(paper);
+  return { paper: next, partId: next.parts[next.parts.length - 1].id };
+}
+
+/** A part put after another, or at the paper's end. */
+export function addPartAfter(paper: ExamPaper, part: ExamPaperPart, afterPartId?: string) {
+  const parts = [...paper.parts];
+  const after = afterPartId ? parts.findIndex((item) => item.id === afterPartId) : -1;
+  parts.splice(after >= 0 ? after + 1 : parts.length, 0, part);
+  return withParts(paper, parts);
+}
+
 export function removePart(paper: ExamPaper, partId: string) {
-  return withParts(paper, paper.parts.filter((part) => part.id !== partId));
+  const next = withParts(paper, paper.parts.filter((part) => part.id !== partId));
+  return paper.freeBlocks ? { ...next, freeBlocks: paper.freeBlocks.filter((block) => block.partId !== partId) } : next;
 }
 
 export function movePart(paper: ExamPaper, partId: string, toIndex: number) {
@@ -949,6 +1071,23 @@ export function addQuestion(paper: ExamPaper, partId: string, question: ExamPape
     questions.splice(after >= 0 ? after + 1 : questions.length, 0, question);
     return { ...part, questions };
   });
+}
+
+/** The chooser commits the new part, question and any split text as one history step. */
+export function insertPaperQuestion(paper: ExamPaper, partId: string | null, question: ExamPaperQuestion, afterId?: string, at?: FreeSelection) {
+  if (!at) {
+    const into = ensurePart(paper, partId);
+    return addQuestion(into.paper, into.partId, question, afterId);
+  }
+  const part = paper.parts.find((item) => item.id === at.partId) ?? createPart();
+  const base = at.partId === null ? withParts(paper, [part, ...paper.parts]) : paper;
+  const next = mapPart(base, part.id, (item) => {
+    const questions = [...item.questions];
+    const index = questions.findIndex((q) => q.id === at.beforeQuestionId);
+    questions.splice(index < 0 ? questions.length : index, 0, question);
+    return { ...item, questions };
+  });
+  return splitWriting(next, at, part.id, question.id, newPaperId());
 }
 
 export function addQuestions(paper: ExamPaper, partId: string, added: ExamPaperQuestion[]) {
@@ -1113,13 +1252,23 @@ export function duplicatePart(paper: ExamPaper, partId: string): { paper: ExamPa
   const copy: ExamPaperPart = { ...part, id: newPaperId(), questions: withinImageRoom(part.questions.map(copyQuestion), imageRoom(paper)) };
   const parts = [...paper.parts];
   parts.splice(index + 1, 0, copy);
-  return { paper: withParts(paper, parts), id: copy.id };
+  const next = withParts(paper, parts);
+  const writing = paper.freeBlocks?.filter((b) => b.partId === partId);
+  if (writing?.length) {
+    const ids = new Map(part.questions.map((q, i) => [q.id, copy.questions[i].id]));
+    next.freeBlocks = [...(paper.freeBlocks ?? []), ...writing.map((b) => ({
+      ...b, id: newPaperId(), partId: copy.id, beforeQuestionId: ids.get(b.beforeQuestionId ?? '') ?? null,
+    }))];
+    if (!freeTextFits(next.freeBlocks)) return { paper, id: null };
+  }
+  return { paper: next, id: copy.id };
 }
 
 export function removeQuestion(paper: ExamPaper, questionId: string) {
   const place = findQuestion(paper, questionId);
   if (!place) return paper;
-  return mapPart(paper, place.part.id, (part) => ({ ...part, questions: part.questions.filter((question) => question.id !== questionId) }));
+  const next = leaveWriting(paper, place.part.id, questionId, place.part.questions[place.index + 1]?.id ?? null);
+  return mapPart(next, place.part.id, (part) => ({ ...part, questions: part.questions.filter((question) => question.id !== questionId) }));
 }
 
 /** A copy right after the question, with new ids for itself and its answers. */
@@ -1141,6 +1290,38 @@ export function copySavedQuestion(paper: ExamPaper, saved: ExamPaperQuestion) {
   const [kept] = withinImageRoom([copy], imageRoom(paper));
   const lostPictures = Boolean(copy.image && !kept.image) || questionItemPictures(kept).length < questionItemPictures(copy).length;
   return { question: kept, lostPictures };
+}
+
+/** Whether an exercise from the bank brings a reading text the paper has one of already: the teacher chooses which stays. */
+export function exerciseTextClash(paper: Pick<ExamPaper, 'text'>, exercise: ExamBankExercise | null) {
+  return Boolean(exercise?.text?.body.trim()) && !paper.text.none && Boolean(paper.text.body.trim());
+}
+
+/**
+ * An exercise from the bank, ready for this paper: its part, copied with new
+ * ids, its pictures kept while the paper has room for them; and its reading
+ * text, which the paper takes when it has none. A paper that has one keeps
+ * it (`textKept`), unless the teacher chose the exercise's (`text: 'replace'`),
+ * which then takes its place. Null when the paper has no room for another part
+ * or for its questions. The part goes on the paper with addPartAfter.
+ */
+export function copySavedExercise(paper: ExamPaper, exercise: ExamBankExercise, options: { text?: 'keep' | 'replace' } = {}) {
+  const saved = exercise.part;
+  if (paper.parts.length >= EXAM_PAPER_LIMITS.parts || questionCount(paper) + saved.questions.length > EXAM_PAPER_LIMITS.questions) return null;
+  const copies = saved.questions.map((question) => copyQuestion(normalizeQuestion(question)));
+  const kept = withinImageRoom(copies, imageRoom(paper));
+  const lostPictures = kept.some((question, index) => Boolean(copies[index].image && !question.image)
+    || questionItemPictures(question).length < questionItemPictures(copies[index]).length);
+  const brings = Boolean(exercise.text?.body.trim());
+  const clash = exerciseTextClash(paper, exercise);
+  const takes = brings && (!clash || options.text === 'replace');
+  return {
+    part: { ...saved, id: newPaperId(), questions: kept },
+    text: takes ? { ...exercise.text!, none: false } : null,
+    textKept: clash && !takes,
+    textReplaced: clash && takes,
+    lostPictures,
+  };
 }
 
 /** Moves a question to a place in a part (that part's index, counted without the question). */

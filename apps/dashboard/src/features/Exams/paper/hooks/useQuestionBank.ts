@@ -42,5 +42,10 @@ export function useBankMutations() {
     mutationFn: async (id: string) => (await bankApi.removeBankQuestionApi(id)).data,
     onSuccess: () => { void refresh(); },
   });
-  return { save, change, remove };
+  // Counted after the question is on the paper; a count that fails takes nothing off the paper.
+  const countUse = useMutation({
+    mutationFn: async (id: string) => (await bankApi.countBankUseApi(id)).data,
+    onSuccess: () => { void refresh(); },
+  });
+  return { save, change, remove, countUse };
 }

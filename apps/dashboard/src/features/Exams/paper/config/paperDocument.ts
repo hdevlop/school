@@ -80,6 +80,9 @@ ${TEXT_SIZE_CSS}
 .exam-paper .bank{display:flex;flex-wrap:wrap;justify-content:center;gap:1.5mm 2.5mm;margin:1.5mm 0 0}
 .exam-paper .bank span{border:0.9pt solid #374151;border-radius:1mm;padding:0.4mm 2.5mm}
 
+.exam-paper .free-writing{position:relative;margin:0 0 var(--q-gap);min-height:1lh}
+.exam-paper .free-copy,.exam-paper textarea[data-writing]{font:inherit;line-height:inherit;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;tab-size:4}
+.exam-paper .free-copy{min-height:1lh}
 .exam-paper .part{margin-top:3.5mm}
 .exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:calc(11.5pt * var(--k))}
 .exam-paper .part h4.topic{background:none;border:0;padding:0;text-align:center;text-decoration:underline;font-size:calc(13pt * var(--k));margin:2mm 0}
@@ -154,6 +157,7 @@ ${TEXT_SIZE_CSS}
 .exam-paper .chart-data{width:auto;margin:2mm auto 0;table-layout:auto}
 .exam-paper .chart-data th,.exam-paper .chart-data td{height:7mm;padding:1mm 4mm}
 .exam-paper .q-pic{display:flex;justify-content:center;margin:2mm 0 1mm;white-space:normal}
+.exam-paper .q-media-after{padding-inline-start:7mm}
 .exam-paper .q-pic > span{display:block;max-width:100%}
 .exam-paper .q-pic img{display:block;width:100%;height:auto}
 .exam-paper .q-pic > .shape-figure{display:block;max-width:100%;height:auto;overflow:visible}
@@ -263,6 +267,8 @@ export function paperPrintHtml(paper: HTMLElement, options: { title: string; lan
   copy.querySelectorAll('.is-active').forEach((element) => element.classList.remove('is-active'));
   // A field still open on the paper prints as its text.
   copy.querySelectorAll('[contenteditable]').forEach((element) => element.removeAttribute('contenteditable'));
+  // What the screen shows only to type it in (a reading text added empty, a new part's title) is not printed.
+  copy.querySelectorAll('[data-screen-only]').forEach((element) => element.remove());
   copy.removeAttribute('style');
   const dir = options.language === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html><html lang="${options.language}" dir="${dir}"><head><meta charset="utf-8"><title>${escapePrintHtml(options.title)}</title><style>

@@ -1,10 +1,25 @@
-import type { ExamPaperLanguage, ExamPaperQuestion, ExamQuestionType } from './examPaper';
+import type { ExamPaperLanguage, ExamPaperPart, ExamPaperQuestion, ExamPaperText, ExamQuestionType } from './examPaper';
 
 /**
- * The question bank: exercises a teacher saved from a paper, to put on
- * another paper, this year or the next. One question each, as the paper had
+ * The question bank: what a teacher saved from a paper, to put on another
+ * paper, this year or the next: one question, or a whole exercise (a part,
+ * its questions, and the reading text they are about). Kept as the paper had
  * it, its pictures with it. A teacher's own, and the ones colleagues shared.
  */
+
+/** A question alone, or a part saved whole. */
+export const EXAM_BANK_KIND_VALUES = ['question', 'exercise'] as const;
+export type ExamBankKind = (typeof EXAM_BANK_KIND_VALUES)[number];
+
+/** The list newest first, or the most put on papers first. */
+export const EXAM_BANK_SORT_VALUES = ['recent', 'used'] as const;
+export type ExamBankSort = (typeof EXAM_BANK_SORT_VALUES)[number];
+
+/** A part saved whole: its title, planned points and questions, and the reading text it is about, if it is. */
+export interface ExamBankExercise {
+  part: ExamPaperPart;
+  text: ExamPaperText | null;
+}
 
 /** Limits of the bank's own fields; the question keeps the paper's. */
 export const EXAM_BANK_LIMITS = {
@@ -26,14 +41,22 @@ export interface ExamBankSubject {
 /** A saved question as the bank's list shows it: what finds and recognises it, without its pictures. */
 export interface ExamBankSummary {
   id: string;
+  kind: ExamBankKind;
   title: string;
+  /** The question's type; an exercise's first question's. */
   type: ExamQuestionType;
+  /** 1 for a question; an exercise's questions. */
+  questionCount: number;
+  /** An exercise that brings its reading text. */
+  withText: boolean;
+  /** How many times it was put on a paper. */
+  uses: number;
   language: ExamPaperLanguage;
   subject: ExamBankSubject | null;
   /** The class it was written for, by name (« CE1 »): it holds from one year to the next. */
   level: string;
   points: number;
-  /** The words it prints first. */
+  /** The words it prints first: an exercise's first question's. */
   excerpt: string;
   /** A picture or a drawn shape goes with it. */
   hasPicture: boolean;
@@ -48,14 +71,16 @@ export interface ExamBankSummary {
   updatedAt: string;
 }
 
-/** A saved question, whole: what goes on a paper. */
+/** A saved question or exercise, whole: what goes on a paper. The one its kind names is set. */
 export interface ExamBankEntry extends ExamBankSummary {
-  question: ExamPaperQuestion;
+  question: ExamPaperQuestion | null;
+  exercise: ExamBankExercise | null;
 }
 
-/** What the builder sends to save a question. */
+/** What the builder sends to save a question, or an exercise: one of the two. */
 export interface ExamBankSave {
-  question: ExamPaperQuestion;
+  question?: ExamPaperQuestion;
+  exercise?: ExamBankExercise;
   title: string;
   subjectId: string | null;
   level: string;
@@ -79,6 +104,8 @@ export interface ExamBankFilters {
   q?: string;
   /** Only the reader's own. */
   mine?: boolean;
+  kind?: ExamBankKind;
+  sort?: ExamBankSort;
 }
 
 /** A saved question's title, from its words: their first line, cut at a word. */
