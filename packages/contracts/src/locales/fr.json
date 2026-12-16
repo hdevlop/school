@@ -9863,6 +9863,17 @@
       "remove": "Supprimer les lignes de réponse",
       "paragraphUp": "Monter le paragraphe",
       "paragraphDown": "Descendre le paragraphe"
+    },
+    "marks": {
+      "add": "Points",
+      "addHint": "Donner des points à cette consigne, sans en faire une question",
+      "label": "Points",
+      "value": "Points de la consigne",
+      "fewer": "Un demi-point de moins",
+      "more": "Un demi-point de plus",
+      "remove": "Retirer les points de la consigne",
+      "convert": "Convertir {{text}}",
+      "convertHint": "Faire de « {{text}} » les points de la consigne, et retirer ce texte"
     }
   },
   "connection": {

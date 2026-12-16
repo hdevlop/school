@@ -20,9 +20,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, ArrowDown, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partPoints, roundHalf, TEXT_FOLD, type QuestionIssue,
+  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partTotal, roundHalf, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
 import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
@@ -112,6 +112,9 @@ function WritingRows({ paper, partId, before = null, actions }: {
         : block.kind === 'lines'
           ? <span className="truncate">{t('examPaper.answer.summary', { count: block.count })} · {t(block.ruling === 'box' ? 'examPaper.answer.box' : `examPaper.question.rulings.${block.ruling}`)}</span>
           : <span dir="auto" className="truncate">{block.kind === 'table' ? block.rows[0].join(' · ') : block.paragraphs.join(' ')}</span>}
+      {block.kind === 'text' && writingPoints([block]) > 0 && (
+        <span className="ms-auto shrink-0 text-xs font-semibold tabular-nums">{writingPoints([block])} {t('examPaper.pointsShort')}</span>
+      )}
     </button>
   ));
 }
@@ -154,7 +157,7 @@ function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: 
 function PartCardBody({ paper, part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, canAddItemPicture, actions, onAddText, bankFor, language }: PartCardProps & { language: ExamPaper['language'] }) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
-  const points = partPoints(part);
+  const points = partTotal(paper, part);
   const planned = roundHalf(part.planned);
   const difference = planned > 0 ? roundHalf(points - planned) : 0;
   // Another subject's paper lists operations, figures and charts last, under "Other types".

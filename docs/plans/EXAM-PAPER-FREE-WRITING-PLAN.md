@@ -17,7 +17,7 @@ Revised 2026-12-16 · **Écriture libre · الكتابة الحرة** · Step 3
 | 3 | Paste from Word with supported formatting preserved | **Ready for your check** |
 | 4 | Insert and edit ordinary tables and pictures | **Ready for your check** |
 | 5 | Add and resize spaces for pupil answers | **Ready for your check** |
-| 6 | Give an instruction points without creating a guided question | Planned |
+| 6 | Give an instruction points without creating a guided question | **Ready for your check** |
 | 7 | Turn selected text into a guided question when useful | Planned |
 | 8 | Fine-tune page breaks and navigate long papers | Planned |
 
@@ -155,7 +155,7 @@ The formatting row follows the cursor in **Texte libre**. A blank paper on deskt
 
 **Validation feedback.** The formatting exercise, shortcuts after refocusing, autosave and reload, question insertion and undo, two-page PDF and phone controls passed. The desktop row initially disappeared in development because Strict Mode released the toolbar registration while the field still had focus. Setup now restores registration for the focused field.
 
-**Open decisions.** Typing at the beginning of enlarged text inherits its size. Splitting a numbered item with a guided question restarts numbering in the following block. Both behaviors are unchanged pending a decision.
+**Decisions.** Both follow Word. Text typed inside a paragraph takes the style of the character before it, and at the start of a paragraph the style of the character after it. So typing at the start of enlarged text keeps its size, as it already did. A numbered list cut by a guided question, answer lines, a picture or a table now goes on counting after it, as Word continues a list past what interrupts it. A paragraph that is not numbered, or the end of a part, still starts the next list at 1. The [list tests](../../apps/dashboard/tests/features/Exams/freeLists.test.ts) pin both cases. Earlier, the list started again at 1 after the interruption.
 
 ### Step 3. Paste formatted Word content
 
@@ -176,7 +176,7 @@ Use **Coller sans mise en forme** in the selection toolbar or **Ctrl/Cmd+Shift+V
 
 **Validation feedback.** The initial desktop Word paste underlined the space before “ordre décroissant”. The reader now keeps the space’s original style. Word supplied left alignment for the right-to-left Arabic paragraph and no centring for “Bon courage !” in this selection. Both remain unchanged.
 
-**Developer checks.** The [browser check](../../apps/dashboard/scripts/test-exam-writing-focus.mjs) replays the [captured Word clipboard](../../apps/dashboard/tests/features/Exams/fixtures/) in development and production. It checks all seven paragraphs, the exact underline, heading, Arabic direction and alignment, automatic and typed numbers, emphasis, size and single-step undo. Separate synthetic preview checks covered touch input, autosave, reopening, undo, redo and a two-page PDF with 70 ordered items. A fresh paste directly from desktop Word after the fix remains unverified.
+**Developer checks.** The [browser check](../../apps/dashboard/scripts/test-exam-writing-focus.mjs) replays the [captured Word clipboard](../../apps/dashboard/tests/features/Exams/fixtures/) in development and production. It checks all seven paragraphs, the exact underline, heading, Arabic direction and alignment, automatic and typed numbers, emphasis, size and single-step undo. Separate synthetic preview checks covered touch input, autosave, reopening, undo, redo and a two-page PDF with 70 ordered items. After the fix, a signed-in check pasted a fresh copy from desktop Word into the running dashboard. All seven paragraphs and both list numbers arrived, and the underline starts at “ordre”, not on the space before it.
 
 ### Step 4. Ordinary tables and images
 
@@ -230,7 +230,23 @@ Use **Coller sans mise en forme** in the selection toolbar or **Ctrl/Cmd+Shift+V
 
 **Implementation.** Store one explicit mark allocation per selected instruction. Use the existing half-point and score-visibility rules. Sum guided question points and explicit free-writing points exactly once. The exam supplies the denominator. Typed text such as “(2 pts)” stays literal unless the author chooses to convert it. Do not automatically redistribute or infer marks. Update section totals, remaining points, summary, review and publish views together.
 
-**Your check.** Add 2 points to free text and a guided question worth 3 points. Confirm the total is 5. Change the 2 to 1.5, then remove it. Check the pupil and key versions with per-question points hidden and shown.
+**Your check**
+
+- [ ] On a paper with one question worth 3 points, type an instruction below it. Click **+ Points** in the writing row, then **+** once: the instruction shows **(2p)** at the end of its first line.
+- [ ] Hover **La copie en bref**: 5 points are counted, against the exam's total.
+- [ ] Use **−** to make it 1.5, then **X** to remove it. The count shows 4.5, then 3, and the label disappears.
+- [ ] Give it 2 points again and print the copy and the answer key. Both show **(2p)** and **(3p)**. Hide per-question points and print both again: neither shows, and the count still says 5.
+- [ ] Type “(2 pts)” at the end of another instruction. Nothing is counted. Click **Convertir (2 pts)**: the typed text goes, the instruction shows **(2p)**, and one undo brings the text back.
+
+**What is added.** **+ Points** sits after **Lignes de réponse** in the writing row. It gives 1 point to the paragraph that holds the caret, or to the last paragraph of a selection. The button then becomes a points group: **−**, the value, **+** and **X**. The value moves by half a point, from 0.5 to the paper's point limit, and can be typed. The value is printed at the end of the paragraph's first line, in the part's language, wherever questions show their points. It is hidden wherever theirs are hidden. The Plan shows it on the text's row. The part heading, the summary, remaining points and the review all count it with the questions.
+
+**Implementation.** Points are stored on the paragraph's layout entry, next to its alignment and indent, so they follow the paragraph. They stay with it when it is moved or when text is pasted into it. They stay with it when Enter is pressed at its start, and they are not copied to a new paragraph. The total adds question points and instruction points once each, rounded to half a point. Fitting a paper to its total and spreading a part's points change question points only. An instruction's points are subtracted first and never rescaled. A paper with no points anywhere is still a valid worksheet. The server takes the same rule: above 0, whole halves, at most the point limit, and only on text.
+
+**Typed points.** Points typed as text, such as “(2 pts)”, “(1,5 point)”, “(2p)” or “(2 ن)”, count for nothing. When the cursor's instruction has such a mark and no points, **Convertir (2 pts)** appears beside **+ Points**. It removes the typed mark and the space before it, and gives the instruction those points. This is one undo step, and the cursor stays by the same words. Only a whole number of halves above 0 and within the limit is offered. When an instruction has two marks, the last one is offered.
+
+**Limits.** A paragraph has one value; a selection over several paragraphs gives it to the last one.
+
+**Developer checks.** The [points tests](../../apps/dashboard/tests/features/Exams/freePoints.test.ts) cover the caret paragraph, 2 + 3 = 5, then 1.5, then removal, a valid unscored worksheet, Enter, paste and moves, fitting and spreading without redistribution, the limits and typed marks in French and Arabic. The [server tests](../../packages/server/tests/exams/ExamPaperWriting.test.ts) accept half points on text and refuse 0, quarters and values over the limit. The [browser check](../../apps/dashboard/scripts/test-exam-free-points.mjs) adds, changes, types around, removes, undoes, converts typed points, hides, reopens and prints. A signed-in check in the running dashboard used the visible buttons for the plan's scenario. It printed the copy and the key with points shown and hidden, and converted a typed “(2 pts)”.
 
 ### Step 7. Convert selected text into a guided question
 
@@ -303,10 +319,10 @@ The project owner validates the work personally. Leave acceptance entries open u
 | Step | Developer checks | Your decision | Feedback or follow-up |
 | --- | --- | --- | --- |
 | 1 · Free writing | 639 tests passed. Browser checks, translations, workspace boundaries, type checks, lint and the production build passed. | Continue to Step 2 | No separate acceptance result recorded. |
-| 2 · Formatting | Initial checks passed. The new first-focus regression passed in development and production, along with 354 exam tests. | Continue to Step 3 | Owner recheck of initial focus remains open. |
-| 3 · Word paste | Initial checks passed. After the spacing fix, 357 exam tests and the captured Word replay passed in development and production. | Awaiting owner decision | Live paste after the fix remains unchecked. |
+| 2 · Formatting | Initial checks passed. The new first-focus regression passed in development and production, along with 354 exam tests. A signed-in check on a blank paper typed, selected and used Ctrl+B, I and U with no click. | Continue to Step 3 | Owner recheck of initial focus remains open. The two open decisions follow Word; lists now go on counting past an interruption. |
+| 3 · Word paste | Initial checks passed. After the spacing fix, 357 exam tests and the captured Word replay passed in development and production. A signed-in paste from desktop Word after the fix passed. | Awaiting owner decision | — |
 | 4 · Tables and images | 483 exam tests, both browser checks and the signed-in Word table and picture check passed, after the resize-corner fix. | Awaiting owner decision | — |
 | 5 · Answer space | 492 exam tests, the four browser checks and the signed-in check passed. Two existing caret and page bugs were fixed on the way. | Awaiting owner decision | — |
-| 6 · Points | Pending | — | — |
+| 6 · Points | 505 exam tests, the five browser checks and the signed-in checks passed, with points shown and hidden in the copy and the key, and a typed “(2 pts)” converted. | Awaiting owner decision | — |
 | 7 · Question conversion | Pending | — | — |
 | 8 · Page layout | Pending | — | — |

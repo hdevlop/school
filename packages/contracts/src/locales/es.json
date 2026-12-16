@@ -9762,6 +9762,17 @@
       "remove": "Eliminar las líneas de respuesta",
       "paragraphUp": "Subir el párrafo",
       "paragraphDown": "Bajar el párrafo"
+    },
+    "marks": {
+      "add": "Puntos",
+      "addHint": "Dar puntos a esta consigna sin convertirla en pregunta",
+      "label": "Puntos",
+      "value": "Puntos de la consigna",
+      "fewer": "Medio punto menos",
+      "more": "Medio punto más",
+      "remove": "Quitar los puntos de la consigna",
+      "convert": "Convertir {{text}}",
+      "convertHint": "Convertir «{{text}}» en los puntos de la consigna y quitar este texto"
     }
   },
   "connection": {

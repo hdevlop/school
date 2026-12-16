@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import {
-  Table2, Trash2, ArrowDown, ImageIcon, MoveUp, MoveDown, NotebookPen, Minus, AlignLeft, AlignCenter, AlignRight, AlignJustify, List, ListOrdered, PilcrowLeft, PilcrowRight, Languages,
+  Table2, Trash2, ArrowDown, ImageIcon, MoveUp, MoveDown, NotebookPen, Minus, X, AlignLeft, AlignCenter, AlignRight, AlignJustify, List, ListOrdered, PilcrowLeft, PilcrowRight, Languages,
   AArrowDown, AArrowUp, ALargeSmall, AlertTriangle, ArrowRight, BookOpenText, ChevronDown, ClipboardList, ClipboardPaste, FileCheck2, FileText, FoldVertical, ImagePlus, Info, Keyboard, ListTree,
   MoreHorizontal, MousePointerClick, Plus, Pointer, Printer, Redo2, Rows3, SeparatorHorizontal, Shapes, SlidersHorizontal, Sparkles, SpellCheck2, Undo2, UnfoldVertical, ZoomIn, ZoomOut,
   type LucideIcon,
@@ -303,6 +303,34 @@ function WritingTools() {
       <Tool keepFocus label={t('examPaper.answer.add')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.answerLines?.()}>
         <NotebookPen className="size-4" aria-hidden />{t('examPaper.answer.label')}
       </Tool>
+      {/* The instruction's own points, without making it a guided question. */}
+      {writing.points === undefined ? (<>
+        <Tool keepFocus label={t('examPaper.marks.addHint')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.format?.({ points: 1 })}>
+          <Plus className="size-4" aria-hidden />{t('examPaper.marks.add')}
+        </Tool>
+        {/* Points the author typed, « (2 pts) », stay text until they choose to make them the instruction's points. */}
+        {writing.typed && (
+          <Tool keepFocus label={t('examPaper.marks.convertHint', { text: writing.typed.text })} className="gap-1 px-2 font-medium text-foreground"
+            onClick={() => target.format?.({ typedPoints: true })}>
+            {t('examPaper.marks.convert', { text: writing.typed.text })}
+          </Tool>
+        )}
+      </>) : (
+        <div role="group" aria-label={t('examPaper.marks.label')} className="flex items-center gap-0.5">
+          <span className={label}>{t('examPaper.marks.label')}</span>
+          <Tool keepFocus label={t('examPaper.marks.fewer')} disabled={writing.points <= 0.5} onClick={() => target.format?.({ points: writing.points! - 0.5 })}>
+            <Minus className="size-4" aria-hidden />
+          </Tool>
+          <NumberField className="h-8 w-14 px-1 text-center tabular-nums" aria-label={t('examPaper.marks.value')} value={writing.points} step={0.5}
+            min={0.5} max={EXAM_PAPER_LIMITS.points} onValue={(value) => { const half = Math.round(value * 2) / 2; if (half > 0) target.format?.({ points: half }); }} />
+          <Tool keepFocus label={t('examPaper.marks.more')} disabled={writing.points >= EXAM_PAPER_LIMITS.points} onClick={() => target.format?.({ points: writing.points! + 0.5 })}>
+            <Plus className="size-4" aria-hidden />
+          </Tool>
+          <Tool keepFocus label={t('examPaper.marks.remove')} onClick={() => target.format?.({ points: null })}>
+            <X className="size-4" aria-hidden />
+          </Tool>
+        </div>
+      )}
       <Separator />
       <span className={label}>{t('examPaper.writing.selection')}</span>
       <StyleTools />

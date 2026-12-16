@@ -1,4 +1,4 @@
-import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
 
 import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
 
@@ -29,6 +29,42 @@ export const hasWriting = (paper: ExamPaper) => paper.freeBlocks?.some((b) => b.
 
 export function writingAt(paper: ExamPaper, partId: string | null, beforeQuestionId: string | null = null) {
   return paper.freeBlocks?.filter((b) => b.partId === partId && b.beforeQuestionId === beforeQuestionId) ?? [];
+}
+
+/** Every place free writing can stand, in reading order: the opening, then each part's gaps before its questions and at its end. */
+export function gaps(paper: ExamPaper) {
+  const list: Pick<FreeBlock, 'partId' | 'beforeQuestionId'>[] = [{ partId: null, beforeQuestionId: null }];
+  for (const part of paper.parts) {
+    for (const question of part.questions) list.push({ partId: part.id, beforeQuestionId: question.id });
+    list.push({ partId: part.id, beforeQuestionId: null });
+  }
+  return list;
+}
+
+/**
+ * The number each text block's first numbered paragraph takes, when it is not
+ * 1. A numbered list cut by a question, answer lines, a picture or a table goes
+ * on counting after it, as Word's lists continue past what interrupts them. A
+ * paragraph that is not numbered ends the list, and so does a part's end.
+ */
+const starts = new WeakMap<ExamPaper, Map<string, number>>();
+export function listStarts(paper: ExamPaper) {
+  const known = starts.get(paper);
+  if (known) return known;
+  const found = new Map<string, number>();
+  let counted = 0;
+  let part: string | null | undefined;
+  for (const gap of gaps(paper)) {
+    if (gap.partId !== part) { counted = 0; part = gap.partId; }
+    for (const block of writingAt(paper, gap.partId, gap.beforeQuestionId)) {
+      if (block.kind !== 'text') continue;
+      const numbered = new Set(block.layout?.filter((item) => item.list === 'number').map((item) => item.index));
+      if (counted && numbered.has(0)) found.set(block.id, counted);
+      block.paragraphs.forEach((_, index) => { counted = numbered.has(index) ? counted + 1 : 0; });
+    }
+  }
+  starts.set(paper, found);
+  return found;
 }
 
 // A question can contain megabytes of inline images. The immutable parts array

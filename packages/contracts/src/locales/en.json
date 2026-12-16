@@ -10469,6 +10469,17 @@
       "remove": "Delete the answer lines",
       "paragraphUp": "Move paragraph up",
       "paragraphDown": "Move paragraph down"
+    },
+    "marks": {
+      "add": "Points",
+      "addHint": "Give this instruction points without making it a question",
+      "label": "Points",
+      "value": "Points of the instruction",
+      "fewer": "Half a point less",
+      "more": "Half a point more",
+      "remove": "Remove the instruction's points",
+      "convert": "Convert {{text}}",
+      "convertHint": "Make “{{text}}” the instruction's points, and remove this text"
     }
   },
   "connection": {

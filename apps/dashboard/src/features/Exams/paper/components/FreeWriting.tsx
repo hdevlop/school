@@ -5,7 +5,7 @@ import { graphemeBounds, type FreeTextBlock, type WritingStyle } from '@sms/cont
 import { newPaperId } from '../config/examPaperModel';
 import { displayWriting, freeGapKey, freeValue, type FreeGap, type FreeSelection } from '../config/paperFreeText';
 import {
-  changeStyle, fitWritingFragment, formatWriting, replaceWriting, writingState, type TextRange, type WritingCommand, type WritingFragment,
+  changeStyle, fitWritingFragment, formatWriting, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment,
 } from '../config/writingFormat';
 import { pastedPicture, plainWriting, readWritingPaste, type PasteWarning } from '../config/writingPaste';
 import { BLOCK, type RowRange } from '../config/paperPages';
@@ -35,20 +35,24 @@ const collapsed = (offset: number) => ({ start: offset, end: offset });
 
 /** The editable copy keeps the entire selection across page breaks. The measured
  * and printed copies contain only their own paragraphs and visible text runs. */
-export function FreeWriting({ block, gap, range, edit, initial }: {
+export function FreeWriting({ block, gap, range, edit, initial, points, listFrom }: {
   block?: FreeTextBlock; gap: FreeGap; range: RowRange; edit?: FreeWritingEdit; initial?: boolean;
+  points?: (value: number) => string | undefined;
+  listFrom?: number;
 }) {
   return (
     <div className={block ? 'free-writing' : initial ? 'free-start' : 'free-gap'} data-block={block && BLOCK.free(block.id)}
       data-screen-only={block ? undefined : ''}>
-      {block && <div className="free-copy" aria-hidden={edit ? true : undefined}><WritingText block={block} range={range} /></div>}
-      {edit && <WritingField block={block} gap={gap} range={range} edit={edit} initial={initial} />}
+      {block && <div className="free-copy" aria-hidden={edit ? true : undefined}><WritingText block={block} range={range} points={points} listFrom={listFrom} /></div>}
+      {edit && <WritingField block={block} gap={gap} range={range} edit={edit} initial={initial} points={points} listFrom={listFrom} />}
     </div>
   );
 }
 
-function WritingField({ block, gap, range, edit, initial }: {
+function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
   block?: FreeTextBlock; gap: FreeGap; range: RowRange; edit: FreeWritingEdit; initial?: boolean;
+  points?: (value: number) => string | undefined;
+  listFrom?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [emptyId] = useState(newPaperId);
@@ -83,12 +87,22 @@ function WritingField({ block, gap, range, edit, initial }: {
     const field = ref.current;
     if (!field || composing.current) return;
     const at = selection();
-    if (document.activeElement !== field) {
+    // Points typed in the row's number field leave the focus there, digit after digit.
+    if (document.activeElement !== field && !('points' in command) && !('typedPoints' in command)) {
       field.focus({ preventScroll: true });
       placeWritingRange(field, at);
     }
     remember(at);
-    if (!('paragraph' in command) && at.start === at.end) {
+    if ('typedPoints' in command) {
+      // « (2 pts) » becomes the instruction's points: the caret stays by the same words.
+      const mark = typedPoints(current, at);
+      if (!mark || !edit.commit(formatWriting(current, at, command), true, gap.beforeBlockId)) return;
+      const cut = mark.end - mark.start;
+      const moved = (offset: number) => offset <= mark.start ? offset : Math.max(mark.start, offset - cut);
+      remember({ start: moved(at.start), end: moved(at.end) });
+      return;
+    }
+    if (!('paragraph' in command) && !('points' in command) && at.start === at.end) {
       pending.current = changeStyle(details().style, command);
       refreshStyleTarget();
       return;
@@ -189,6 +203,8 @@ function WritingField({ block, gap, range, edit, initial }: {
     const asked = request && (request.id ? request.id === block?.id : !block && freeGapKey(request) === freeGapKey(gap));
     const changed = previous.current !== block;
     previous.current = block;
+    // A change made from the row while the text is not focused (its points) shows there too.
+    if (changed && mounted.current) refreshStyleTarget();
     if (asked && containsOffset(field, Math.min(request.start, value.length))) {
       field.focus({ preventScroll: true });
       caret.current = request;
@@ -331,7 +347,7 @@ function WritingField({ block, gap, range, edit, initial }: {
           placeWritingRange(next, collapsed(up ? Number.MAX_SAFE_INTEGER : 0));
         } else next.click();
       }}>
-      <WritingText key={revision} block={current} />
+      <WritingText key={revision} block={current} points={points} listFrom={listFrom} />
     </div>
   );
 }

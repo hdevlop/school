@@ -4,10 +4,16 @@ import type { RowRange } from '../config/paperPages';
 
 /** All three surfaces (typing, measurement, print) render the same paragraph
  * and span styles. Offsets include one unit for each paragraph separator. */
-export function WritingText({ block, range }: { block: FreeTextBlock; range?: RowRange }) {
+export function WritingText({ block, range, points, listFrom = 0 }: {
+  block: FreeTextBlock; range?: RowRange;
+  /** The number of the list item before this block, when its list goes on from one cut by a question or a block (`listStarts`). */
+  listFrom?: number;
+  /** An instruction's points as the paper prints them; nothing where the paper hides points. Drawn by CSS, outside the text and its offsets. */
+  points?: (value: number) => string | undefined;
+}) {
   const layouts = new Map(block.layout?.map(({ index, ...props }) => [index, props]));
   let next = 0;
-  let number = 0;
+  let number = listFrom;
   return block.paragraphs.map((paragraph, index) => {
     const attrs = layouts.get(index) ?? {};
     const base = next;
@@ -22,6 +28,7 @@ export function WritingText({ block, range }: { block: FreeTextBlock; range?: Ro
     const trailingBreak = end === limit && paragraph.endsWith('\n') && (range?.to == null || range.to > end);
     return (
       <div key={index} data-paragraph={start} data-marker={marker} data-list={attrs.list} dir={attrs.direction ?? 'auto'}
+        data-points={attrs.points && start === base ? points?.(attrs.points) : undefined}
         style={{ textAlign: attrs.align, lineHeight: spacing, fontWeight: attrs.title ? 700 : undefined, fontSize: attrs.title ? '1.35em' : undefined }}>
         {writingPieces(block, { start, end }).map((run) => (
           <span key={run.start} data-offset={run.start} style={{

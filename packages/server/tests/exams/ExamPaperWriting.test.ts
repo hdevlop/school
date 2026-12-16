@@ -161,3 +161,16 @@ describe('answer lines in the paper', () => {
     expect(save(many(fit + 1)).success).toBe(false);
   });
 });
+
+describe('points on a free-writing instruction', () => {
+  const instruction = (points: unknown) => ({ ...opening, layout: [{ index: 1, points }] });
+
+  it('accepts half points above 0 on a paragraph, and none', () => {
+    for (const points of [0.5, 2, 2.5, EXAM_PAPER_LIMITS.points]) expect(save([instruction(points)]).success).toBe(true);
+    expect(save([opening]).success).toBe(true);
+  });
+
+  it('refuses no points, negative, unhalved, oversized or written points', () => {
+    for (const points of [0, -1, 0.3, EXAM_PAPER_LIMITS.points + 1, '2', null]) expect(save([instruction(points)]).success).toBe(false);
+  });
+});

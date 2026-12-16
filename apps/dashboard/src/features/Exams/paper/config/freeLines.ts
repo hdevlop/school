@@ -3,8 +3,8 @@ import {
 } from '@sms/contracts';
 import { newPaperId } from './examPaperModel';
 import { insertFreeBlock } from './freeTable';
-import { gaps, mergeText } from './freeImage';
-import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
+import { mergeText } from './freeImage';
+import { gaps, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { freeValue, joinWriting, sliceWriting } from './writingFormat';
 
 /**

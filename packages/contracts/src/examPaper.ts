@@ -755,6 +755,13 @@ export interface WritingLayout {
   spacing?: ExamPaperSpacing;
   direction?: 'ltr' | 'rtl';
   list?: 'bullet' | 'number';
+  /**
+   * The paragraph is an instruction worth marks without being a guided
+   * question: half points, more than 0, at most `EXAM_PAPER_LIMITS.points`.
+   * Counted once in the paper's total and printed beside it when the paper
+   * shows points. Text such as « (2 pts) » typed in it stays text.
+   */
+  points?: number;
 }
 
 export interface FreeTextBlock {
@@ -829,6 +836,16 @@ export function paperPictureCount(paper: { parts: readonly { questions: readonly
     + (paper.freeBlocks?.filter((block) => block.kind === 'image').length ?? 0);
 }
 
+/** The marks given to free-writing paragraphs: in one part's gaps (`null` before the parts), or on the whole paper. */
+export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?: string | null) {
+  let total = 0;
+  for (const block of blocks ?? []) {
+    if (block.kind !== 'text' || (partId !== undefined && block.partId !== partId)) continue;
+    for (const item of block.layout ?? []) total += item.points ?? 0;
+  }
+  return Math.round(total * 2) / 2;
+}
+
 /** Keep the repeated header and a body row together even in narrow columns. */
 export const freeCellLength = (columns: number) => Math.min(240, Math.floor(720 / columns));
 
@@ -874,6 +891,8 @@ export function freeTextFits(blocks: readonly FreeContent[]) {
     runs += block.runs?.length ?? 0;
     if (runs > EXAM_PAPER_LIMITS.freeRuns) return false;
     if (block.layout?.some((item, i, all) => item.index >= block.paragraphs.length || (i > 0 && item.index <= all[i - 1].index))) return false;
+    if (block.layout?.some(({ points }) => points !== undefined
+      && !(points > 0 && points <= EXAM_PAPER_LIMITS.points && Number.isInteger(points * 2)))) return false;
     if (block.runs?.length) {
       const length = block.paragraphs.join('\n').length;
       if (block.runs.some((run, i, all) => run.start >= run.end || run.end > length || (i > 0 && run.start < all[i - 1].end))) return false;

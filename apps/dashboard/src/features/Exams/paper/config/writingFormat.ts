@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_TEXT_SIZE_VALUES, graphemeBounds,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SIZE_VALUES, graphemeBounds,
   type ExamPaperTextStyle, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock, type WritingLayout, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
 
@@ -7,8 +7,47 @@ export type TextRange = { start: number; end: number };
 export type WritingCommand =
   | { toggle: ExamPaperTextStyle }
   | { size: -1 | 1 }
-  | { paragraph: WritingLayout };
-export type WritingState = { style: WritingStyle; paragraph: WritingLayout };
+  | { paragraph: WritingLayout }
+  /** The instruction's points, or none: on the last paragraph the selection reaches, never on several. */
+  | { points: number | null }
+  /** The points typed in that instruction, « (2 pts) », made its points: the typed text goes. */
+  | { typedPoints: true };
+/** `points`: those of the instruction the selection ends in; `typed`, points typed in it while it has none. */
+export type WritingState = { style: WritingStyle; paragraph: WritingLayout; points?: number; typed?: TypedPoints };
+export type TypedPoints = { start: number; end: number; text: string; value: number };
+
+// « (2 pts) », « (1,5 point) », « (2p) », « (2 ن) », « (1.5 نقطة) »: a number and a word for points, in brackets.
+const TYPED_POINTS = /[(（]\s*([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\s*(?:pts?|points?|p|ن|نقط(?:ة|تان|ات)?)\s*\.?\s*[)）]/giu;
+
+/**
+ * Points typed in the instruction the selection ends in, which the author may
+ * turn into its points: the last such mark, when it is a whole number of
+ * halves above 0 and the paragraph has no points yet. With it goes the space
+ * that separates it from the words.
+ */
+export function typedPoints(block: FreeTextBlock, range: TextRange): TypedPoints | undefined {
+  const text = freeValue(block);
+  const index = paragraphAt(text, Math.max(range.start, range.end - 1));
+  if (paragraphStyle(block, index).points) return undefined;
+  const base = index ? nthBreak(text, index) + 1 : 0;
+  const paragraph = text.slice(base, text.indexOf('\n', base) < 0 ? text.length : text.indexOf('\n', base));
+  const mark = [...paragraph.matchAll(TYPED_POINTS)].at(-1);
+  if (!mark) return undefined;
+  const value = Number(mark[1].replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[,٫]/, '.'));
+  if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) return undefined;
+  let start = mark.index;
+  let end = start + mark[0].length;
+  if (/\s/u.test(paragraph[start - 1] ?? '')) start--;
+  else if (/\s/u.test(paragraph[end] ?? '')) end++;
+  return { start: base + start, end: base + end, text: mark[0], value };
+}
+
+/** Where the paragraph before `index` ends. */
+function nthBreak(text: string, index: number) {
+  let at = -1;
+  for (let count = 0; count < index; count++) at = text.indexOf('\n', at + 1);
+  return at;
+}
 
 export type WritingFragment = Pick<FreeTextBlock, 'paragraphs' | 'runs' | 'layout'>;
 /** A block's text: a table's cells by row, nothing for a picture or an answer area. */
@@ -68,19 +107,20 @@ export function writingState(block: FreeTextBlock, range: TextRange): WritingSta
   const text = freeValue(block);
   const { start, end } = range;
   const paragraph = paragraphStyle(block, paragraphAt(text, start));
+  const points = paragraphStyle(block, paragraphAt(text, Math.max(start, end - 1))).points;
   if (start === end) {
     const pos = start && text[start - 1] !== '\n' ? start - 1 : start;
-    return { paragraph, style: inline(block.runs?.find((run) => run.start <= pos && run.end > pos)) };
+    return clean({ paragraph, points, typed: typedPoints(block, range), style: inline(block.runs?.find((run) => run.start <= pos && run.end > pos)) });
   }
   const pieces = writingPieces(block, range).filter((run) => /[^\n\u2028]/u.test(text.slice(run.start, run.end)));
   const style = inline(pieces[0]);
   for (const run of pieces) {
     for (const key of ['bold', 'italic', 'underline', 'size'] as const) if (run[key] !== style[key]) delete style[key];
   }
-  return { paragraph, style };
+  return clean({ paragraph, points, typed: typedPoints(block, range), style });
 }
 
-export function changeStyle(style: WritingStyle, command: Exclude<WritingCommand, { paragraph: WritingLayout }>): WritingStyle {
+export function changeStyle(style: WritingStyle, command: Exclude<WritingCommand, { paragraph: WritingLayout } | { points: number | null } | { typedPoints: true }>): WritingStyle {
   if ('toggle' in command) return clean({ ...style, [command.toggle]: style[command.toggle] ? undefined : true });
   const sizes = EXAM_PAPER_TEXT_SIZE_VALUES;
   const index = Math.max(0, Math.min(sizes.length - 1, sizes.indexOf(style.size ?? 'normal') + command.size));
@@ -98,6 +138,19 @@ export function wholeCharacters(value: string, range: TextRange) {
 export function formatWriting(block: FreeTextBlock, selection: TextRange, command: WritingCommand): FreeTextBlock {
   const text = freeValue(block);
   const { start, end } = wholeCharacters(text, selection);
+  if ('typedPoints' in command) {
+    const mark = typedPoints(block, { start, end });
+    if (!mark) return block;
+    const removed = replaceWriting(block, mark, '');
+    return formatWriting(removed, { start: mark.start, end: mark.start }, { points: mark.value });
+  }
+  if ('points' in command) {
+    const index = paragraphAt(text, Math.max(start, end - 1));
+    const others = (block.layout ?? []).filter((item) => item.index !== index);
+    const attrs = clean({ ...paragraphStyle(block, index), points: command.points ?? undefined });
+    const layout = Object.keys(attrs).length ? [...others, { ...attrs, index }].sort((a, b) => a.index - b.index) : others;
+    return withFormatting(block, block.runs ?? [], layout);
+  }
   if ('paragraph' in command) {
     const first = paragraphAt(text, start);
     const last = paragraphAt(text, Math.max(start, end - 1));
@@ -158,18 +211,36 @@ export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, 
   if (typeof input !== 'string') {
     // Keep the host paragraph's layout wherever unselected text survives.
     const styles = new Map(input.layout?.map(({ index, ...props }) => [index, props]));
-    if (old[end] && old[end] !== '\n') styles.set(added, paragraphStyle(block, last));
-    if (start && old[start - 1] !== '\n') styles.set(0, paragraphStyle(block, first));
+    const keepsBefore = Boolean(start && old[start - 1] !== '\n');
+    if (old[end] && old[end] !== '\n') {
+      // An instruction cut in two by a paste keeps its points once, on the half before.
+      const { points, ...props } = paragraphStyle(block, last);
+      styles.set(added, keepsBefore && first === last && added > 0 ? props : clean({ ...props, points }));
+    }
+    if (keepsBefore) styles.set(0, paragraphStyle(block, first));
     for (const [index, props] of styles) {
       if (Object.keys(props).length) layout.push({ ...props, index: first + index });
     }
     layout.sort((a, b) => a.index - b.index);
   } else if (added) {
-    const { title: _title, ...attrs } = paragraphStyle(block, first);
+    // A new paragraph takes its alignment and list, never its heading or its points.
+    const { title: _title, points, ...attrs } = paragraphStyle(block, first);
     if (Object.keys(attrs).length) {
       for (let i = 1; i <= added; i++) layout.push({ ...attrs, index: first + i });
-      layout.sort((a, b) => a.index - b.index);
     }
+    // Enter at the very start of an instruction: its points go down with its words.
+    const paragraphStart = start ? old.lastIndexOf('\n', start - 1) + 1 : 0;
+    if (points && start === paragraphStart) {
+      // Copies: the block's own layout is the undo history's too.
+      const at = (index: number) => layout.findIndex((item) => item.index === index);
+      const host = at(first);
+      if (host >= 0) { const { points: _gone, ...rest } = layout[host]; layout[host] = rest; }
+      const below = at(first + added);
+      if (below >= 0) layout[below] = { ...layout[below], points };
+      else layout.push({ index: first + added, points });
+    }
+    layout.sort((a, b) => a.index - b.index);
+    for (let i = layout.length - 1; i >= 0; i--) if (Object.keys(layout[i]).length === 1) layout.splice(i, 1);
   }
   return withFormatting({ ...block, paragraphs: value.split('\n').map((p) => p.replaceAll('\u2028', '\n')) }, runs, layout);
 }

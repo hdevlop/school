@@ -225,6 +225,7 @@ export const examPaperDto = z.object({
       spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
       direction: z.enum(['ltr', 'rtl']).optional(),
       list: z.enum(['bullet', 'number']).optional(),
+      points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
     }).strict()).max(limits.freeLines).optional(),
     paragraphs: z.array(text(limits.freeCharacters).regex(/^[^\r\u0000\u2028\u2029]*$/u)).min(1).max(limits.freeLines),
   }).strict(), z.object({

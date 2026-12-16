@@ -3,7 +3,7 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, rowShown, partLanguage, partPoints,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, rowShown, partLanguage, partTotal as partMarks,
   problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
@@ -11,7 +11,7 @@ import { FreeTable } from './FreeTable';
 import { FreeImage } from './FreeImage';
 import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
-import { writingAt } from '../config/paperFreeText';
+import { listStarts, writingAt } from '../config/paperFreeText';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
@@ -985,6 +985,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
     const blocks = writingAt(paper, partId, beforeQuestionId);
     const gap = { partId, beforeQuestionId };
     const initial = !partId && !paper.parts.length && !hasText && !textToType;
+    // An instruction's points as its part's questions print theirs: « (2p) », hidden where the paper hides points.
+    const part = paper.parts.find((item) => item.id === partId);
+    const marks = pointed ? (value: number) => `(${points(value, part ? partLanguage(part, language) : language)})` : undefined;
     const items: (typeof blocks[number] | undefined)[] = [];
     for (const block of blocks) {
       if (block.kind !== 'text' && items.at(-1)?.kind !== 'text') items.push(undefined);
@@ -1014,7 +1017,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
       if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} />;
       if (block.kind === 'image') return <FreeImage key={key} block={block} edit={writing?.image} />;
       if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} />;
-      return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} />;
+      return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} points={marks} listFrom={listStarts(paper).get(block.id)} />;
     });
   };
   // A class test of one part named as its header already names it prints that name once, in the header.
@@ -1062,7 +1065,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
             const last = part.questions.at(-1);
             const tail = free(part.id, null, last ? pick(BLOCK.question(last.id))?.to === null : headed);
             if (!headed && shown.length === 0 && !tail.some(Boolean)) return null;
-            const partTotal = part.planned > 0 ? part.planned : partPoints(part);
+            const partTotal = part.planned > 0 ? part.planned : partMarks(paper, part);
             const title = part.title.trim();
             // A mixed paper: each part, and each question in it, lays out in the language it is written in.
             const partLang = partLanguage(part, language);

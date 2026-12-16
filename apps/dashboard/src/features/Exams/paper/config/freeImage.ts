@@ -4,7 +4,7 @@ import {
 } from '@sms/contracts';
 import { DEFAULT_IMAGE_WIDTH, newPaperId } from './examPaperModel';
 import { insertFreeBlock } from './freeTable';
-import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
+import { gaps, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { freeValue, joinWriting, sliceWriting } from './writingFormat';
 
 /**
@@ -54,15 +54,6 @@ export function updateFreeImage(paper: ExamPaper, id: string, next: FreeImageBlo
 }
 
 /** The paper's gaps in reading order: before the first part, then before each question and at each part's end. */
-export function gaps(paper: ExamPaper) {
-  const list: Pick<FreeBlock, 'partId' | 'beforeQuestionId'>[] = [{ partId: null, beforeQuestionId: null }];
-  for (const part of paper.parts) {
-    for (const question of part.questions) list.push({ partId: part.id, beforeQuestionId: question.id });
-    list.push({ partId: part.id, beforeQuestionId: null });
-  }
-  return list;
-}
-
 /** Text blocks left side by side by a move become one, so the caret moves through them as one text. */
 export function mergeText(blocks: FreeBlock[]) {
   const merged: FreeBlock[] = [];

@@ -125,6 +125,9 @@ ${TEXT_SIZE_CSS}
 .exam-paper .q[dir="rtl"] .srow-lines{transform:scaleX(-1)}
 /* An answer area under free writing: the writing's width, no question number to stand past; mirrored on an Arabic paper. */
 .exam-paper .free-lines{margin:0 0 var(--q-gap)}
+/* An instruction worth points: its points at the line's end, as a question's, outside the typed text. */
+.exam-paper [data-points]{position:relative;padding-inline-end:14mm}
+.exam-paper [data-points]::after{content:attr(data-points);position:absolute;top:0;inset-inline-end:0;font-weight:700;font-style:normal;white-space:nowrap}
 .exam-paper .free-lines .lines,.exam-paper .free-lines .seyes{padding-inline-start:0}
 .exam-paper[dir="rtl"] .free-lines .srow-lines{transform:scaleX(-1)}
 .exam-paper .free-box{box-sizing:border-box;margin-top:1.5mm;border:0.9pt solid #374151;border-radius:1.5mm}
