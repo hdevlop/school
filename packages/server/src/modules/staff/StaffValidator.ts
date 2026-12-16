@@ -59,6 +59,11 @@ export class StaffValidator {
     if (!accessRoleId) Err(409, this.t('removeLoginFirst'));
   }
 
+  /** The same choice made in one step (StaffService.changeJobTitle): the caller says the login goes. */
+  ensureLoginRemovalConfirmed(removeLogin?: boolean) {
+    if (!removeLogin) Err(409, this.t('confirmLoginRemoval'));
+  }
+
   ensureDriverProfile(profile?: Record<string, any>, partial = false) {
     if (!profile) {
       if (partial) return;

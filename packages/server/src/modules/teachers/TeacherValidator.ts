@@ -64,6 +64,20 @@ export class TeacherValidator {
     if (await this.teacherRepository.hasAnyAssignments(id)) Err(409, this.tt('hasAssignmentHistory'));
   }
 
+  /** Changing a teacher's job title moves them to the Staff page; "teacher" would move them nowhere. */
+  ensureLeavesTeaching(role: string) {
+    if (role === 'teacher') Err(400, this.tt('alreadyTeacher'));
+  }
+
+  /**
+   * A job title change is for someone added as a teacher by mistake. Classes,
+   * in any year, or attendance they took belong to a real teacher, who is
+   * deleted (with that history, after its count) rather than moved.
+   */
+  async ensureNeverTaught(id: string) {
+    if (await this.teacherRepository.hasTaught(id)) Err(409, this.tt('taughtKeepsTeacher'));
+  }
+
   /**
    * An administrator may delete any teacher: what the teacher recorded is
    * erased with them (TeacherService.delete), after a confirmation that counts

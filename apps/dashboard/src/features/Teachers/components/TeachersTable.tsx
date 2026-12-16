@@ -8,14 +8,16 @@ import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
 import { NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
-import { Eye, Pencil, Trash2, Plus } from 'lucide-react';
+import { Briefcase, Eye, Pencil, Trash2, Plus } from 'lucide-react';
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { announceInvitation } from '@/shared/invitationNotice';
 import TeacherForm from './TeacherForm';
+import ChangeJobTitleForm, { JOB_TITLE_FORM_ID } from './ChangeJobTitleForm';
 import { DeskCardsButton } from './DeskCardsButton';
 import { TeacherRequestsButton } from './TeacherRequests';
-import { useTeachers } from '../hooks/useTeachers';
+import { useChangeTeacherJobTitle, useTeachers } from '../hooks/useTeachers';
+import type { JobTitleChangeData } from '../config/teacherSchemas';
 import { useTranslation } from 'najm-i18n/react';
 import TeacherCard from './TeacherCard';
 import { TeacherCardSkeleton } from '@/shared/PersonCardSkeleton';
@@ -60,6 +62,7 @@ function TeachersTable() {
   const { subjects } = useSubjects();
 
   const { openDialog, confirmDelete } = useDialog();
+  const changeJobTitle = useChangeTeacherJobTitle();
 
   const createAndInviteTeacher = async (data) => {
     const response = await createTeacher(data);
@@ -151,11 +154,30 @@ function TeachersTable() {
     });
   };
 
+  // For someone added as a teacher by mistake: they move to the Staff page.
+  // Only the admin may change a job title, as on the Staff page.
+  const handleChangeJobTitle = (teacher) => {
+    openDialog({
+      title: `${t('teachers.jobTitle.action')} - ${teacher.name}`,
+      children: <ChangeJobTitleForm teacher={teacher} />,
+      primaryButton: {
+        form: JOB_TITLE_FORM_ID,
+        text: t('teachers.jobTitle.action'),
+        onClick: async (values: JobTitleChangeData) => {
+          await changeJobTitle.mutateAsync({ id: teacher.id, ...values });
+        },
+      },
+    });
+  };
+
   // NTable's built-in View/Edit/Delete exist only while no `menu.row` is
   // supplied, so they are restated when the access reset joins them.
   const rowMenu = (teacher) => [
     { label: t('common.view'), icon: Eye, onSelect: () => handleView(teacher) },
     { label: t('common.edit'), permission: 'update:teachers', icon: Pencil, onSelect: () => handleEdit(teacher) },
+    ...(role === 'admin'
+      ? [{ label: t('teachers.jobTitle.action'), permission: 'delete:teachers', icon: Briefcase, onSelect: () => handleChangeJobTitle(teacher) }]
+      : []),
     ...resetItems(teacher.userId, { invitationApproval: teacher.loginStatus === 'pending', name: teacher.name }),
     { label: t('common.delete'), permission: 'delete:teachers', icon: Trash2, danger: true, separatorBefore: true, onSelect: () => handleDelete(teacher) },
   ];

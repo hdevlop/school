@@ -3040,7 +3040,8 @@
       "assignSubject": "¿Asignar esta materia al profesor?",
       "unassignSubject": "¿Desasignar esta materia del profesor?",
       "assignClass": "¿Asignar este profesor a la clase?",
-      "unassignClass": "¿Desasignar este profesor de la clase?"
+      "unassignClass": "¿Desasignar este profesor de la clase?",
+      "changeJobTitle": "¿Cambiar el puesto de este profesor? Se elimina la ficha de profesor y la persona pasa a la página Personal con su historial. Si el puesto no da acceso a la aplicación, se elimina su cuenta."
     },
     "staff": {
       "create": "¿Crear este miembro del personal?",
@@ -4789,7 +4790,8 @@
       "hasHistory": "No se puede eliminar a personal con nóminas, asistencia o turnos en el horario; indique en su lugar una fecha de fin y un estado",
       "driverKeepsRole": "Un conductor con historial de asignación de vehículos conserva su rol; finalice en su lugar la asignación y el empleo",
       "driverOneVehicle": "Un conductor tiene un solo vehículo a la vez",
-      "emailExists": "Ya existe un miembro del personal con este correo electrónico"
+      "emailExists": "Ya existe un miembro del personal con este correo electrónico",
+      "confirmLoginRemoval": "Este puesto no da acceso a la aplicación: confirme que se elimina la cuenta de esta persona"
     },
     "stats": {
       "total": "Total Personal",
@@ -5859,7 +5861,9 @@
       "notInSection": "El docente no imparte clase en esta sección",
       "idExists": "Este docente ya existe",
       "cinExists": "Ya existe un docente con este DNI",
-      "emailExists": "Ya existe un docente con este correo electrónico"
+      "emailExists": "Ya existe un docente con este correo electrónico",
+      "alreadyTeacher": "Elija un puesto distinto de Profesor",
+      "taughtKeepsTeacher": "Este profesor tiene clases o asistencia registrada en un curso escolar, así que sigue siendo profesor. Quite primero sus clases, o elimine al profesor"
     },
     "subtitle": {
       "count": "Total: {{count}}"
@@ -6024,7 +6028,8 @@
       "retrieved": "Profesor obtenido correctamente",
       "seeded": "Profesor inicializado correctamente",
       "unassigned": "Profesor desasignado correctamente",
-      "updated": "Profesor actualizado correctamente"
+      "updated": "Profesor actualizado correctamente",
+      "jobTitleChanged": "Puesto cambiado. Esta persona está ahora en la página Personal"
     },
     "invitation": {
       "sent": "Correo de invitación enviado a {{email}}. El profesor activa la cuenta desde el enlace.",
@@ -6091,6 +6096,13 @@
     "teacherType": {
       "monthly": "Fijo",
       "hourly": "Por horas"
+    },
+    "jobTitle": {
+      "action": "Cambiar de puesto",
+      "description": "{{name}} saldrá de la página Profesores y aparecerá en la página Personal con el nuevo puesto. Se conservan sus datos, nóminas y asistencia del personal.",
+      "noAccess": "Este puesto no da acceso a la aplicación. Se eliminará su cuenta y ya no podrá iniciar sesión.",
+      "removeLogin": "Eliminar su cuenta",
+      "removeLoginRequired": "Marque esta casilla para confirmar"
     }
   },
   "vehicleAssignments": {

@@ -148,3 +148,32 @@ export const createTeacherRequestSchema = (t: T) => {
   });
 };
 export type TeacherRequestFormValues = z.input<ReturnType<typeof createTeacherRequestSchema>>;
+
+type JobTitleChange = {
+  /** The teacher has a login (pending or active). */
+  hasLogin: boolean;
+  /** The job title codes that give no app access. */
+  withoutAccess: ReadonlySet<string>;
+};
+
+/** Moving to a title with no app access deletes a teacher's login. */
+export const jobTitleDeletesLogin = (role: string | undefined, { hasLogin, withoutAccess }: JobTitleChange) =>
+  hasLogin && !!role && withoutAccess.has(role);
+
+/**
+ * Moving someone added as a teacher by mistake to their real job title. When
+ * that deletes their login the admin ticks a box saying so, as the server
+ * requires (`removeLogin`); the box is sent only then.
+ */
+export const createJobTitleSchema = (t: T, change: JobTitleChange) => z.object({
+  role: z.string().min(1, t('staff.validation.roleRequired')),
+  removeLogin: z.boolean().optional(),
+}).refine(
+  (values) => !jobTitleDeletesLogin(values.role, change) || values.removeLogin === true,
+  { path: ['removeLogin'], message: t('teachers.jobTitle.removeLoginRequired') },
+).transform((values) => ({
+  role: values.role,
+  ...(jobTitleDeletesLogin(values.role, change) ? { removeLogin: true } : {}),
+}));
+export type JobTitleFormValues = z.input<ReturnType<typeof createJobTitleSchema>>;
+export type JobTitleChangeData = z.output<ReturnType<typeof createJobTitleSchema>>;

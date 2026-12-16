@@ -48,6 +48,12 @@ export const updateTeacherApi = async (data) => {
   return res.data;
 };
 
+/** Moves someone added as a teacher by mistake to another staff job title. */
+export const changeTeacherJobTitleApi = async (id: string, data: { role: string; removeLogin?: boolean }) => {
+  const res = await api.put(`/teachers/${id}/job-title`, data)
+  return res.data
+}
+
 export const deleteTeacherApi = async (id) => {
   const res = await api.delete(`/teachers/${id}`)
   return res.data

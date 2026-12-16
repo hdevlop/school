@@ -3249,7 +3249,8 @@
       "hasHistory": "Staff with payslips, attendance or timetable duties cannot be deleted; set an end date and status instead",
       "driverKeepsRole": "A driver with vehicle assignment history keeps the driver role; end the assignment and the employment instead",
       "driverOneVehicle": "A driver has one current vehicle",
-      "emailExists": "A staff member with this email already exists"
+      "emailExists": "A staff member with this email already exists",
+      "confirmLoginRemoval": "This job title does not grant app access: confirm that this person's login is deleted"
     },
     "stats": {
       "total": "Total Staff",
@@ -3544,7 +3545,8 @@
       "seeded": "Teachers seeded successfully",
       "assigned": "Teacher assigned successfully",
       "bulkDeleted": "Teacher records deleted successfully",
-      "unassigned": "Teacher unassigned successfully"
+      "unassigned": "Teacher unassigned successfully",
+      "jobTitleChanged": "Job title changed. This person is now on the Staff page"
     },
     "errors": {
       "idExists": "Teacher ID already exists",
@@ -3559,7 +3561,9 @@
       "assignmentNotFound": "Assignment not found",
       "classHasNoSections": "Class has no sections",
       "phoneExists": "A teacher with this phone number already exists",
-      "notInSection": "Teacher does not teach this section"
+      "notInSection": "Teacher does not teach this section",
+      "alreadyTeacher": "Choose a job title other than Teacher",
+      "taughtKeepsTeacher": "This teacher has classes or recorded attendance in a school year, so they stay a teacher. Remove their classes first, or delete the teacher"
     },
     "validation": {
       "cinMinLength": "CIN must be at least 8 characters long",
@@ -3859,6 +3863,13 @@
     "teacherType": {
       "monthly": "Permanent",
       "hourly": "Vacataire"
+    },
+    "jobTitle": {
+      "action": "Change job title",
+      "description": "{{name}} will leave the Teachers page and appear on the Staff page with the new job title. Their details, payslips and staff attendance are kept.",
+      "noAccess": "This job title does not give access to the app. Their login will be deleted and they will no longer be able to sign in.",
+      "removeLogin": "Delete their login",
+      "removeLoginRequired": "Tick this box to confirm"
     }
   },
   "drivers": {
@@ -6854,7 +6865,8 @@
       "assignSubject": "Assign this subject to the teacher?",
       "unassignSubject": "Unassign this subject from the teacher?",
       "assignClass": "Assign this teacher to the class?",
-      "unassignClass": "Unassign this teacher from the class?"
+      "unassignClass": "Unassign this teacher from the class?",
+      "changeJobTitle": "Change this teacher's job title? The teacher record is removed and the person moves to the Staff page with their staff history. For a job title with no app access, their login is deleted."
     },
     "parents": {
       "create": "Create this parent?",

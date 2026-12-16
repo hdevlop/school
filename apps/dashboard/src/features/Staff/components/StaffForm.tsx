@@ -18,6 +18,7 @@ import { useCycles } from '@/features/Cycles/hooks/useCycles';
 import { useZones } from '../hooks/useZones';
 import { useVehicles } from '../hooks/useVehicles';
 import { createStaffSchemas } from '../config/staffSchemas';
+import { jobTitleOptions } from '../config/staffOptions';
 import { useBusinessDate } from '@/features/Settings/hooks/useSettings';
 import { useVehicles as useManageVehicles } from '@/features/Vehicles/hooks/useVehicles';
 import VehicleForm from '@/features/Vehicles/components/VehicleForm';
@@ -49,7 +50,6 @@ type StaffWizardFormProps = Omit<ComponentProps<typeof WizardForm>, 'submitLabel
 
 const StaffWizardForm = WizardForm as ComponentType<StaffWizardFormProps>;
 
-const STAFF_FORM_EXCLUDED_ROLES = new Set(['teacher']);
 const STAFF_ASSIGNMENT_ROLES = new Set(['assistant', 'supervisor', 'monitor', 'cleaner', 'accountant', 'security', 'driver', 'busAssistant']);
 
 const staffRoleHasAssignments = (role?: string) => !role || STAFF_ASSIGNMENT_ROLES.has(role);
@@ -315,19 +315,7 @@ const PersonalStep = ({ form, isEditing, staffUserId, onRoleChange }) => {
     form.setValue('cycleIds', isStoredRole ? stored.cycleIds : []);
   };
 
-  const roleOptions = useMemo(() => {
-    return (activeStaffRoles || [])
-      .filter((role) => !STAFF_FORM_EXCLUDED_ROLES.has(role.code))
-      .map((role) => ({
-        value: role.code,
-        label: role?.labels?.[language] || role.label || role.code,
-      }))
-      .sort((a, b) => {
-        if (a.value === 'other') return b.value === 'other' ? 0 : 1;
-        if (b.value === 'other') return -1;
-        return a.label.localeCompare(b.label);
-      });
-  }, [activeStaffRoles, language]);
+  const roleOptions = useMemo(() => jobTitleOptions(activeStaffRoles, language), [activeStaffRoles, language]);
 
   const genderOptions = [
     { value: 'M', label: t('common.male') },

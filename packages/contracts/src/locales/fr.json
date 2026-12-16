@@ -1039,7 +1039,8 @@
       "hasHistory": "Un membre du personnel ayant des bulletins de paie, des présences ou des créneaux ne peut pas être supprimé ; indiquez plutôt une date de fin et un statut",
       "driverKeepsRole": "Un chauffeur ayant un historique d'affectation de véhicule garde son rôle ; terminez plutôt l'affectation et l'emploi",
       "driverOneVehicle": "Un chauffeur n'a qu'un véhicule à la fois",
-      "emailExists": "Un membre du personnel avec cet e-mail existe déjà"
+      "emailExists": "Un membre du personnel avec cet e-mail existe déjà",
+      "confirmLoginRemoval": "Ce poste ne donne pas accès à l'application : confirmez la suppression du compte de cette personne"
     },
     "stats": {
       "total": "Total du personnel",
@@ -3900,7 +3901,8 @@
       "assignSubject": "Attribuer cette matière à l'enseignant ?",
       "unassignSubject": "Retirer cette matière à l'enseignant ?",
       "assignClass": "Attribuer cet enseignant à la classe ?",
-      "unassignClass": "Retirer cet enseignant de la classe ?"
+      "unassignClass": "Retirer cet enseignant de la classe ?",
+      "changeJobTitle": "Changer le poste de cet enseignant ? La fiche enseignant est supprimée et la personne passe sur la page Personnel avec son historique. Pour un poste sans accès à l'application, son compte est supprimé."
     },
     "staff": {
       "create": "Créer ce membre du personnel ?",
@@ -5960,7 +5962,9 @@
       "notInSection": "L'enseignant n'enseigne pas dans cette section",
       "idExists": "Cet enseignant existe déjà",
       "cinExists": "Un enseignant avec cette CIN existe déjà",
-      "emailExists": "Un enseignant avec cet e-mail existe déjà"
+      "emailExists": "Un enseignant avec cet e-mail existe déjà",
+      "alreadyTeacher": "Choisissez un poste autre qu'Enseignant",
+      "taughtKeepsTeacher": "Cet enseignant a des classes ou des présences enregistrées dans une année scolaire : il reste enseignant. Retirez d'abord ses classes, ou supprimez l'enseignant"
     },
     "subtitle": {
       "count": "Total : {{count}}"
@@ -6125,7 +6129,8 @@
       "retrieved": "Enseignant récupéré avec succès",
       "seeded": "Enseignant initialisé avec succès",
       "unassigned": "Enseignant désaffecté avec succès",
-      "updated": "Enseignant mis à jour avec succès"
+      "updated": "Enseignant mis à jour avec succès",
+      "jobTitleChanged": "Poste modifié. Cette personne figure maintenant sur la page Personnel"
     },
     "invitation": {
       "sent": "E-mail d'invitation envoyé à {{email}}. L'enseignant active son compte depuis le lien.",
@@ -6192,6 +6197,13 @@
     "teacherType": {
       "monthly": "Permanent",
       "hourly": "Vacataire"
+    },
+    "jobTitle": {
+      "action": "Changer de poste",
+      "description": "{{name}} quittera la page Enseignants et apparaîtra sur la page Personnel avec le nouveau poste. Ses informations, bulletins de paie et présences du personnel sont conservés.",
+      "noAccess": "Ce poste ne donne pas accès à l'application. Son compte sera supprimé et cette personne ne pourra plus se connecter.",
+      "removeLogin": "Supprimer son compte",
+      "removeLoginRequired": "Cochez cette case pour confirmer"
     }
   },
   "vehicleAssignments": {

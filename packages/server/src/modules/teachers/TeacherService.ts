@@ -9,6 +9,7 @@ import { resolveUserPassword, isSeeding } from '../../shared/userPassword';
 import { loginIdentity, loginIdentityUpdate } from '../../shared/loginIdentity';
 import { nanoid } from 'nanoid';
 import { StaffService } from '../staff/StaffService';
+import type { StaffActor } from '../staff/StaffValidator';
 import type { ResolvedAcademicYear } from '../academicYears/AcademicYearValidator';
 import { Year } from '../academicYears/requestYear';
 import { eq } from 'drizzle-orm';
@@ -16,6 +17,7 @@ import { teachers as teachersTable, staff as staffTable } from '../../database/s
 import { db } from '../../database/db';
 import type {
   AssignClassDto,
+  ChangeTeacherJobTitleDto,
   CreateTeacherDto,
   CreateTeachersBulkDto,
   DeleteBulkTeacherDto,
@@ -326,6 +328,23 @@ export class TeacherService {
     if (teacher.staffId) await this.staffService.delete(teacher.staffId);
     this.storage.delete('teachers', `${id}_avatar.png`).catch(() => {});
     return deletedTeacher;
+  }
+
+  /**
+   * Moves someone added as a teacher by mistake to their real job title: the
+   * teacher profile goes and the staff member stays, with their employee code,
+   * payslips, staff attendance and duties, now on the Staff page. The staff
+   * side decides who may and what becomes of the login
+   * (StaffService.changeJobTitle), so its refusals come before any write.
+   */
+  @Transaction()
+  async changeJobTitle(id: string, data: ChangeTeacherJobTitleDto, actor?: StaffActor) {
+    const teacher = await this.teacherValidator.ensureExists(id);
+    this.teacherValidator.ensureLeavesTeaching(data.role);
+    await this.teacherValidator.ensureNeverTaught(id);
+    const staffMember = await this.staffService.changeJobTitle(teacher.staffId, data.role, actor, { removeLogin: data.removeLogin });
+    await this.teacherRepository.delete(id);
+    return staffMember;
   }
 
   /** What deleting this teacher erases with them, in every year, for the confirmation to state. */

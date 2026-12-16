@@ -402,6 +402,27 @@ export class StaffService {
     return { ...row, ...login };
   }
 
+  /**
+   * A new job title, for a caller taking the person out of the old one
+   * (TeacherService.changeJobTitle drops the teacher profile in the same
+   * transaction). A title with no app access keeps no login: on the Staff page
+   * the admin deletes it on the Users page first, here `removeLogin` is that
+   * same deliberate choice, and without it the change is refused.
+   */
+  @Transaction()
+  async changeJobTitle(id: string, role: string, actor: StaffActor | undefined, { removeLogin = false } = {}) {
+    const existing = await this.staffValidator.ensureExists(id);
+    this.staffValidator.ensureCanChangeJobTitle(actor, existing.userId);
+    const { accessRoleId } = await this.staffValidator.ensureRoleExists(role);
+    if (existing.userId && !accessRoleId) {
+      this.staffValidator.ensureLoginRemovalConfirmed(removeLogin);
+      await this.staffValidator.ensureCanManageLogin(actor, await this.loginRoleId(existing.userId));
+      // staff.user_id is `set null`: the update below reads a staff member with no login.
+      await this.userService.delete(existing.userId);
+    }
+    return this.update(id, { role }, actor);
+  }
+
   @Transaction()
   async delete(id: string, options: { allowLinked?: boolean } = {}, actor?: StaffActor) {
     const staffMember = await this.staffValidator.ensureExists(id);

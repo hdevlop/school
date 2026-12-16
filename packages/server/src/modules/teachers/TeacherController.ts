@@ -6,6 +6,7 @@ import { isAdmin, CanSchoolWide } from '../../auth';
 import {
   assignClassDto,
   assignSubjectDto,
+  changeTeacherJobTitleDto,
   createTeacherDto,
   createTeachersBulkDto,
   deleteBulkTeacherDto,
@@ -18,6 +19,7 @@ import {
   unassignSubjectDto,
   updateTeacherDto,
   type AssignClassDto,
+  type ChangeTeacherJobTitleDto,
   type CreateTeachersBulkDto,
   type CreateTeacherDto,
   type DeleteBulkTeacherDto,
@@ -175,6 +177,26 @@ export class TeacherController {
   async update(@Params('id') id: string, @Body() body: UpdateTeacherDto, @User() user: { role?: string }) {
     // An administrator may take a subject on which records were kept; see replaceTeacherAssignments.
     return this.teacherService.update(id, body, user?.role);
+  }
+
+  // Removes the teacher record, hence the delete permission. The staff side is
+  // the admin's alone and never on their own record (StaffValidator.ensureCanChangeJobTitle).
+  @Put('/:id/job-title')
+  @CanDelete()
+  @Validate({ params: teacherIdParam, body: changeTeacherJobTitleDto })
+  @McpTool({
+    description: 'Move someone added as a teacher by mistake to another staff job title (role code). Removes the teacher record and keeps the staff member with their history, on the Staff page. Refused for a teacher who has classes or took attendance in any school year. A job title with no app access needs removeLogin: true, which deletes their login.',
+    confirm: { level: 'danger', message: 'confirm.teachers.changeJobTitle' },
+  })
+  @ResMsg('teachers.success.jobTitleChanged')
+  async changeJobTitle(
+    @Params('id') id: string,
+    @Body() body: ChangeTeacherJobTitleDto,
+    @User('permissions') permissions?: string[],
+    @User('role') role?: string,
+    @User('id') actorId?: string,
+  ) {
+    return this.teacherService.changeJobTitle(id, body, { permissions: permissions ?? [], role, id: actorId });
   }
 
   @Get('/:id/deletion-impact')

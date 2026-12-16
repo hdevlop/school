@@ -75,6 +75,14 @@ export const updateTeacherDto = createTeacherDto
   });
 
 export const teacherIdParam = z.object({ id: z.string().min(1) });
+/**
+ * A staff job title code. `removeLogin` matters only for a title with no app
+ * access: the teacher's login is deleted, and without it the change is refused.
+ */
+export const changeTeacherJobTitleDto = z.object({
+  role: z.string().trim().min(1),
+  removeLogin: z.boolean().optional(),
+});
 export const teacherCinParam = z.object({ cin: cinField });
 export const teacherEmailParam = z.object({ email: z.string().email('Invalid email format') });
 export const teacherPhoneParam = z.object({ phone: phoneField });
@@ -114,5 +122,6 @@ export type UpdateTeacherDto = z.input<typeof updateTeacherDto>;
 export type TeacherAssignmentDto = z.input<typeof assignmentSchema>;
 export type CreateTeachersBulkDto = z.input<typeof createTeachersBulkDto>;
 export type DeleteBulkTeacherDto = z.infer<typeof deleteBulkTeacherDto>;
+export type ChangeTeacherJobTitleDto = z.infer<typeof changeTeacherJobTitleDto>;
 export type AssignClassDto = z.input<typeof assignClassDto>;
 export type UnassignClassDto = z.input<typeof unassignClassDto>;

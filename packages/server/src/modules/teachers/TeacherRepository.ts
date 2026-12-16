@@ -582,6 +582,14 @@ export class TeacherRepository {
     return !!row;
   }
 
+  /** Whether this teacher taught in any year: a class assignment, or attendance they took. */
+  async hasTaught(id: string) {
+    if (await this.hasAnyAssignments(id)) return true;
+    const [taken] = await this.db.select({ id: attendance.id }).from(attendance)
+      .where(eq(attendance.teacherId, id)).limit(1);
+    return !!taken;
+  }
+
   /**
    * The records a teacher's assignments hold in every year: what deleting the
    * teacher erases with them. Shared identity deletion affects every year, so
