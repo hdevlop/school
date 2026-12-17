@@ -7,6 +7,7 @@ import {
 import {
   buildBehaviorRewardCategoryOptions,
   buildBehaviorRewardTypeOptions,
+  buildRewardAwarderFilterOptions,
   buildRewardSubjectFilterOptions,
   buildRewardSubjectOptions,
   NO_REWARD_SUBJECT,
@@ -64,5 +65,19 @@ describe('the reward subject', () => {
     ]);
     expect(buildRewardSubjectFilterOptions([{ subject: { id: 'ar', name: 'Arabe' } }], echo).map((o) => o.value)).toEqual(['ar']);
     expect(rewards.map(rewardSubjectValue)).toEqual(['maths', NO_REWARD_SUBJECT, 'ar', NO_REWARD_SUBJECT]);
+  });
+
+  it('filters by who gave the rewards, each teacher once, by name', () => {
+    const rewards = [
+      { awardedByUser: { id: 'u2', name: 'Mme Zahra' } },
+      { awardedByUser: { id: 'u1', name: 'M. Amine' } },
+      { awardedByUser: { id: 'u2', name: 'Mme Zahra' } },
+      { awardedByUser: null },
+    ];
+    expect(buildRewardAwarderFilterOptions(rewards, 'fr')).toEqual([
+      { value: 'u1', label: 'M. Amine' },
+      { value: 'u2', label: 'Mme Zahra' },
+    ]);
+    expect(buildRewardAwarderFilterOptions([])).toEqual([]);
   });
 });

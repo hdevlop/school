@@ -3,13 +3,17 @@ import { useTranslation } from 'najm-i18n/react';
 import {
   buildBehaviorRewardCategoryOptions,
   buildBehaviorRewardTypeOptions,
+  buildRewardAwarderFilterOptions,
   buildRewardSubjectFilterOptions,
+  type RewardWithAwarder,
+  type RewardWithSubject,
 } from '../config/behaviorRewardOptions';
 
-/** `rewards` lists the subjects the subject filter offers: those the rewards name. */
-export const useBehaviorRewardsTableFilters = (rewards: Parameters<typeof buildRewardSubjectFilterOptions>[0] = []) => {
+/** `rewards` lists what the subject and "awarded by" filters offer: the subjects the rewards name, and who gave them. */
+export const useBehaviorRewardsTableFilters = (rewards: readonly (RewardWithSubject & RewardWithAwarder)[] = []) => {
   const { t, language } = useTranslation();
   const subjectOptions = useMemo(() => buildRewardSubjectFilterOptions(rewards, t, language), [rewards, t, language]);
+  const awarderOptions = useMemo(() => buildRewardAwarderFilterOptions(rewards, language), [rewards, language]);
 
   return useMemo(() => [
     {
@@ -39,5 +43,13 @@ export const useBehaviorRewardsTableFilters = (rewards: Parameters<typeof buildR
       showIcon: false,
       options: subjectOptions,
     },
-  ], [t, subjectOptions]);
+    {
+      // The teacher (or staff member) who gave the reward.
+      name: 'awardedByUser',
+      placeholder: t('behaviorRewards.table.awardedBy'),
+      type: 'select',
+      showIcon: false,
+      options: awarderOptions,
+    },
+  ], [t, subjectOptions, awarderOptions]);
 };

@@ -97,6 +97,9 @@ export const useBehaviorRewardsTableColumns = () => {
     },
     {
       accessorKey: 'awardedByUser',
+      // The "awarded by" filter matches the giver itself.
+      filterFn: (row: { original: { awardedByUser?: { id?: string | null } | null } }, _id: string, value: unknown) =>
+        !value || row.original.awardedByUser?.id === value,
       header: t('behaviorRewards.table.awardedBy'),
       cell: ({ row }) => <span className="block max-w-44 truncate text-sm font-medium">{row.original.awardedByUser?.name || '—'}</span>,
     },

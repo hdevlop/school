@@ -87,7 +87,8 @@ export function buildRewardSubjectOptions(
   ];
 }
 
-type RewardWithSubject = { subject?: { id?: string | null; name?: string | null } | null };
+export type RewardWithSubject = { subject?: { id?: string | null; name?: string | null } | null };
+export type RewardWithAwarder = { awardedByUser?: { id?: string | null; name?: string | null } | null };
 
 /** What the subject filter matches a reward on: its subject, or "none". */
 export const rewardSubjectValue = (reward: RewardWithSubject) => reward.subject?.id || NO_REWARD_SUBJECT;
@@ -108,6 +109,19 @@ export function buildRewardSubjectFilterOptions(rewards: readonly RewardWithSubj
     ...Array.from(names, ([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, language)),
     ...(hasNone ? [{ value: NO_REWARD_SUBJECT, label: t('behaviorRewards.filters.noSubject') }] : []),
   ];
+}
+
+/**
+ * The "awarded by" filter offers the people who gave the list's rewards, by
+ * name: the teachers, and any other staff member who gave one.
+ */
+export function buildRewardAwarderFilterOptions(rewards: readonly RewardWithAwarder[], language?: string) {
+  const names = new Map<string, string>();
+  for (const reward of rewards) {
+    const giver = reward.awardedByUser;
+    if (giver?.id) names.set(giver.id, giver.name || giver.id);
+  }
+  return Array.from(names, ([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, language));
 }
 
 /**

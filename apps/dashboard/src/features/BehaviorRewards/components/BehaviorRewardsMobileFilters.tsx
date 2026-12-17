@@ -20,7 +20,7 @@ export default function BehaviorRewardsMobileFilters({ columnFilters, rewardFilt
   const bordered = useTableStore.use.bordered();
   const [open, setOpen] = useState(false);
   const all = { value: '', label: t('common.table.allOption') };
-  const filters = [...scopeFilters, ...rewardFilters.flatMap((filter) => {
+  const bound = rewardFilters.flatMap((filter) => {
     if (!filter.options) return [];
     const value = columnFilters.find(({ id }) => id === filter.name)?.value;
     return [{
@@ -29,7 +29,11 @@ export default function BehaviorRewardsMobileFilters({ columnFilters, rewardFilt
       value: typeof value === 'string' ? value : '',
       onChange: (next: string) => table?.getColumn(filter.name)?.setFilterValue(next || undefined),
     }];
-  })].map(({ options: listed, ...filter }) => {
+  });
+  // Who gave it, then class and section lead, as on the desktop filter row.
+  const awarder = bound.filter((filter) => filter.name === 'awardedByUser');
+  const rest = bound.filter((filter) => filter.name !== 'awardedByUser');
+  const filters = [...awarder, ...scopeFilters, ...rest].map(({ options: listed, ...filter }) => {
     const options = withoutScopeAllOption(listed);
     const sectionNames = filter.name === 'sectionScope'
       ? options.map((option) => option.label).join(', ')
@@ -55,7 +59,7 @@ export default function BehaviorRewardsMobileFilters({ columnFilters, rewardFilt
             const Input = type === 'combobox' ? ComboboxInput : SelectInput;
             // Class and section share a row; each reward filter takes its own.
             return (
-              <div key={name} className={name === 'category' || name === 'rewardType' || name === 'subject' ? 'col-span-2' : undefined}>
+              <div key={name} className={name === 'category' || name === 'rewardType' || name === 'subject' || name === 'awardedByUser' ? 'col-span-2' : undefined}>
                 <MobileFilterField label={placeholder}>
                   <Input value={value} onChange={onChange} items={items} placeholder={placeholder} ariaLabel={placeholder}
                     disabled={disabled || items.length === 1} showIcon={false} bordered={bordered} className="w-full min-w-0" />
