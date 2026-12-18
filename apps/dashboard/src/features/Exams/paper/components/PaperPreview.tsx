@@ -13,7 +13,7 @@ import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
 import { writeWhereClicked } from './clickToWrite';
 import { listStarts, writingAt } from '../config/paperFreeText';
-import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange } from '../config/paperPages';
+import { BLOCK, measureWriting, PAGE_BODY_PX, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange, type RowSpan } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
 import {
@@ -108,6 +108,8 @@ type Props = {
   flags?: ReadonlyMap<string, 'fix' | 'key'>;
   /** Told how many sheets the paper takes. */
   onPageCount?: (count: number) => void;
+  /** Each page's blocks, as `readKey` reads them, once the paper is measured: where the Plan's headings are. */
+  onPages?: (pages: string[][]) => void;
   style?: CSSProperties;
 };
 
@@ -202,7 +204,7 @@ function FreeAnswer({ block, range, edit }: { block: FreeLinesBlock; range: RowR
     }
   }, [selected, first, block.partId, block.beforeQuestionId]);
   return (
-    <div ref={frame} className="free-lines" data-block={BLOCK.lines(block.id)} data-selected={selected ? '' : undefined}
+    <div ref={frame} className="free-lines" data-block={BLOCK.lines(block.id)} data-selected={selected ? '' : undefined} data-keep={block.keep ? '' : undefined}
       tabIndex={edit ? 0 : undefined} role={edit ? 'button' : undefined} aria-pressed={edit ? selected : undefined}
       aria-label={edit ? `${edit.label} · ${block.count}` : undefined}
       onClick={edit ? (event) => { event.stopPropagation(); if (!selected) edit.choose(block.id); } : undefined}
@@ -945,13 +947,14 @@ const SHEETS_CSS = `
 @media (pointer:coarse){.exam-pages .free-pic-handle{width:24px;height:24px;bottom:-12px}}
 /* Written on like a page in Word: the blinking caret alone shows where, no box around the text. */
 .exam-pages > .exam-paper[data-write]{cursor:text}
+/* A paragraph after a page break begins its sheet: the break is told in the margin above it, on screen only. */
+.exam-pages > .exam-paper[data-write] .free-copy [data-page-break]{position:relative}
+.exam-pages > .exam-paper[data-write] .free-copy [data-page-break]::before{content:var(--page-break-label,'');position:absolute;inset-inline:0;bottom:100%;margin-bottom:1.5mm;border-bottom:1px dashed #7c99bf;color:#4675a9;font:600 7.5pt/1.5 system-ui,sans-serif;text-align:center;pointer-events:none}
 .exam-pages .free-start{position:relative;height:2lh}
 .exam-pages .free-gap{position:relative;height:0;z-index:1}
 .exam-pages [data-writing]{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;outline:0;cursor:text;opacity:0;border-radius:2px}
 .exam-pages .free-start [data-writing],.exam-pages [data-writing]:focus{opacity:1;background:#fff}
-.exam-pages [data-placeholder]::before{content:attr(data-placeholder);position:absolute;color:#64748b;pointer-events:none}
 .exam-pages .free-gap [data-writing]{height:10px;top:-6px}
-.exam-pages .free-gap [data-writing]:not(:focus)::before{content:none}
 .exam-pages .free-gap:focus-within{height:1.5lh}
 .exam-pages .free-gap [data-writing]:focus{height:1.5lh;top:0}
 .exam-pages{display:flex;flex-direction:column;align-items:center;gap:6mm}
@@ -1186,7 +1189,7 @@ const afterStyle = (lines = 0) => (lines > 0 ? ({ '--q-after': `${lines * 7.5}mm
  * opens it in the editor. `ref` holds the sheets, for the print frame.
  */
 export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPreview(props, ref) {
-  const { paper, style, onPageCount } = props;
+  const { paper, style, onPageCount, onPages } = props;
   const { language, header } = paper;
   const classTest = header.kind === 'continuous';
   const className = classTest ? 'exam-paper class-test' : 'exam-paper';
@@ -1212,7 +1215,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
     const writing = new Map<string, ReturnType<typeof measureWriting>>();
     const blocks: MeasuredBlock[] = Array.from(element.querySelectorAll<HTMLElement>('[data-block]'), (block) => {
       const box = span(block);
-      const rows = Array.from(block.querySelectorAll('[data-row]'), span);
+      const rows: RowSpan[] = Array.from(block.querySelectorAll('[data-row]'), span);
       if (block.dataset.block?.startsWith('free:')) {
         const lines = measureWriting(block, top);
         writing.set(block.dataset.block, lines);
@@ -1220,12 +1223,20 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
       }
       const head = block.querySelector('.q-head')?.getBoundingClientRect().height ?? 0;
       const after = parseFloat(getComputedStyle(block).marginBottom) || 0;
-      return { key: block.dataset.block ?? '', ...box, rows, after, lead: rows.length ? rows[0].top - box.top - head : 0, breakBefore: block.dataset.break !== undefined };
+      return {
+        key: block.dataset.block ?? '', ...box, rows, after, lead: rows.length ? rows[0].top - box.top - head : 0,
+        // A question's page break, or a page break before the writing's first paragraph.
+        breakBefore: block.dataset.break !== undefined || rows[0]?.breakBefore === true,
+        whole: block.dataset.keep !== undefined && box.bottom - box.top <= PAGE_BODY_PX - 1,
+      };
     });
-    // An instruction keeps the first line of the answer area under it on its page.
+    // An instruction keeps the first line of the answer area under it on its page, the whole area when it is kept whole and both fit a page.
     blocks.forEach((block, index) => {
       const next = blocks[index + 1];
-      if (block.key.startsWith('free:') && next?.key.startsWith('ans:')) block.keep = next.rows?.[0]?.bottom ?? next.bottom;
+      if (!block.key.startsWith('free:') || !next?.key.startsWith('ans:')) return;
+      const last = block.rows?.at(-1)?.top ?? block.top;
+      const whole = next.whole && next.bottom + (next.after ?? 0) - last <= PAGE_BODY_PX - 1;
+      block.keep = whole ? next.bottom + (next.after ?? 0) : next.rows?.[0]?.bottom ?? next.bottom;
     });
     const next = writingPages(paginate(blocks), writing);
     setPages((current) => (samePages(current, next) ? current : next));
@@ -1243,6 +1254,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
 
   const count = pages?.length ?? 1;
   useEffect(() => { onPageCount?.(count); }, [count, onPageCount]);
+  useEffect(() => { if (pages) onPages?.(pages); }, [pages, onPages]);
 
   // Until the flow is measured, the whole paper on one sheet.
   const assigned = new Set(pages?.flat().map((key) => readKey(key).key));
@@ -1254,6 +1266,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
         {sheets.map((keys, index) => (
           // Where the paper takes writing, a click on its empty space writes there (writeWhereClicked).
           <div key={index} className={className} dir={dir} lang={language} {...sheetLayout}
+            style={props.edit?.writing?.pageBreakLabel ? { '--page-break-label': JSON.stringify(props.edit.writing.pageBreakLabel) } as CSSProperties : undefined}
             data-write={props.edit?.writing ? '' : undefined} onMouseDown={props.edit?.writing ? writeWhereClicked : undefined}>
             <div className="frame" aria-hidden />
             <PaperEditing value={props.edit ?? null}>

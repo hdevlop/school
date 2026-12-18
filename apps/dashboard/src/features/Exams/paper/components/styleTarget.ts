@@ -18,6 +18,10 @@ export type StyleTarget = {
   answerLines?: () => void;
   /** Free writing: the selected paragraphs up or down, their answer lines along. */
   move?: (direction: 'up' | 'down') => void;
+  /** Free writing: the selection, or the caret's paragraph, turned into a question. */
+  toQuestion?: () => void;
+  /** Free writing: `text` typed over the selection, the caret then `caret` characters into it (else after it). */
+  insert?: (text: string, caret?: number) => void;
   /** Which styles every word of the selection (or the word at the cursor) has. */
   active: () => Record<ExamPaperTextStyle, boolean>;
   /** The style on or off for the selection's words, the field keeping the focus. */
@@ -90,6 +94,8 @@ export function useFieldStyleTarget(current: StyleTarget) {
     format: (command) => latest.current.format?.(command),
     answerLines: () => latest.current.answerLines?.(),
     move: (direction) => latest.current.move?.(direction),
+    toQuestion: () => latest.current.toQuestion?.(),
+    insert: (text, caret) => latest.current.insert?.(text, caret),
     toggle: (style) => latest.current.toggle(style),
   }));
   useEffect(() => {

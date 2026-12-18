@@ -49,7 +49,7 @@ function Fixture({ language }: { language: 'fr' | 'ar' }) {
         showKey={false} emptyText="" edit={{
           question() {}, part() {}, text() {}, textStyle() {},
           writing: {
-            lines, label: 'Text', hint: 'Write', history, focus, focused: () => setFocus(null),
+            lines, label: 'Text', history, focus, focused: () => setFocus(null),
             confirmPaste: (reason) => window.confirm(reason), pasteError: (error) => { throw Error(error); },
             enter: () => choose(null), select: (selection) => { at.current = selection; },
             commit: (block, separate, before) => editor.change((paper) => withWritingBlock(paper, block, before) ?? paper,

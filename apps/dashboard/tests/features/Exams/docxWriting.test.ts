@@ -1,0 +1,451 @@
+import { describe, expect, it } from 'bun:test';
+import { strToU8, zipSync } from 'fflate';
+import { createQuestion, clearedPaper, emptyPaper, insertPaperQuestion, questionCount } from '@/features/Exams/paper/config/examPaperModel';
+import { DocxRefused, docxWritingFrom, groupDocxNotes, readDocxWriting, type PictureLookup } from '@/features/Exams/paper/config/docxWriting';
+import { withWritingBlock } from '@/features/Exams/paper/config/paperFreeText';
+import { placeWordItems, resolveDocxPictures, wordCaret, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { freeValue } from '@/features/Exams/paper/config/writingFormat';
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const doc = (body: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body}<w:sectPr/></w:body></w:document>`;
+const r = (text: string, rPr = '') => `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+const p = (runs: string, pPr = '') => `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${runs}</w:p>`;
+const list = (id: string, level = 0) => `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${id}"/></w:numPr>`;
+
+const STYLES = `<w:styles ${W}>
+  <w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/><w:szCs w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+  <w:style w:type="paragraph" w:styleId="Titre1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Consigne"><w:name w:val="Consigne"/><w:basedOn w:val="Normal"/><w:pPr><w:bidi/><w:jc w:val="left"/></w:pPr></w:style>
+</w:styles>`;
+
+const NUMBERING = `<w:numbering ${W}>
+  <w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+    <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%2)"/></w:lvl></w:abstractNum>
+  <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="&#61623;"/></w:lvl></w:abstractNum>
+  <w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="arabicAbjad"/><w:lvlText w:val="%1-"/></w:lvl></w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+  <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
+  <w:num w:numId="3"><w:abstractNumId w:val="2"/></w:num>
+  <w:num w:numId="4"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="3"/></w:lvlOverride></w:num>
+</w:numbering>`;
+
+/** The owner's check: an introduction, a heading, an Arabic instruction, two list items, a typed « 3. », an underline and a closing line. */
+const EXERCISE = doc([
+  p(r('Lis attentivement chaque exercice.')),
+  p(r('Exercice 1'), '<w:pStyle w:val="Titre1"/>'),
+  p(r('رتب الأعداد التالية', '<w:bCs/>')),
+  p(r('Range les nombres dans l’'), ''),
+  p(r('12 – 7 – 30'), list('1')),
+  p(r('45 – 9 – 18'), list('1')),
+  p(r('3. Écris le plus grand.')),
+  p(r('par ') + r('ordre décroissant', '<w:u w:val="single"/>') + r(' (2 pts)')),
+  p(''),
+  p(r('Bon courage !', '<w:i/>'), '<w:jc w:val="center"/>'),
+].join(''));
+
+const text = (fragment: { paragraphs: string[] }) => fragment.paragraphs.join('\n');
+/** A file of words only, read as one text. */
+const readText = (...args: Parameters<typeof docxWritingFrom>) => {
+  const result = docxWritingFrom(...args);
+  const [only] = result.items;
+  if (result.items.length !== 1 || only.kind !== 'text') throw new Error(`Expected one text, got ${result.items.map((item) => item.kind)}`);
+  return { ...result, fragment: only.fragment };
+};
+const drawing = (id: string, extent = '<wp:extent cx="3600000" cy="1800000"/>', wrap = 'wp:inline') =>
+  `<w:r><w:drawing><${wrap}>${extent}<a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></${wrap}></w:drawing></w:r>`;
+const tc = (body: string, tcPr = '') => `<w:tc>${tcPr ? `<w:tcPr>${tcPr}</w:tcPr>` : ''}${body}</w:tc>`;
+const tr = (cells: string, trPr = '') => `<w:tr>${trPr ? `<w:trPr>${trPr}</w:trPr>` : ''}${cells}</w:tr>`;
+const tbl = (rows: string, tblPr = '') => `<w:tbl><w:tblPr>${tblPr}</w:tblPr>${rows}</w:tbl>`;
+
+describe('a Word file read as free writing, without AI', () => {
+  it('keeps the words, their order, the blank line and the typed numbers', () => {
+    const { fragment, notes } = readText(EXERCISE, STYLES, NUMBERING);
+    expect(fragment.paragraphs).toEqual([
+      'Lis attentivement chaque exercice.', 'Exercice 1', 'رتب الأعداد التالية', 'Range les nombres dans l’',
+      '12 – 7 – 30', '45 – 9 – 18', '3. Écris le plus grand.', 'par ordre décroissant (2 pts)', '', 'Bon courage !',
+    ]);
+    expect(notes).toEqual([]);
+    // The points typed stay words: never an instruction's points.
+    expect(fragment.layout?.some((item) => item.points)).toBe(false);
+  });
+
+  it('keeps headings, automatic numbering, alignment, underline, italic and Arabic bold', () => {
+    const { fragment } = readText(EXERCISE, STYLES, NUMBERING);
+    const layout = new Map(fragment.layout?.map(({ index, ...rest }) => [index, rest]));
+    expect(layout.get(1)).toEqual({ title: true });
+    expect(layout.get(4)).toEqual({ list: 'number' });
+    expect(layout.get(5)).toEqual({ list: 'number' });
+    expect(layout.get(6)).toBeUndefined();
+    expect(layout.get(9)).toEqual({ align: 'center' });
+    const value = text(fragment);
+    const styled = (words: string) => fragment.runs?.find((run) => value.slice(run.start, run.end) === words);
+    expect(styled('ordre décroissant')).toMatchObject({ underline: true });
+    expect(styled('Bon courage !')).toMatchObject({ italic: true });
+    // Arabic at 14 pt beside French at 12 pt is the same usual size, each in its script.
+    expect(styled('رتب الأعداد التالية')).toEqual({ bold: true, start: value.indexOf('رتب'), end: value.indexOf('رتب') + 'رتب الأعداد التالية'.length });
+    // A heading is drawn bold and large by the paper: its words carry no size of their own.
+    expect(fragment.runs?.some((run) => run.start < value.indexOf('Exercice 1') + 10 && run.end > value.indexOf('Exercice 1'))).toBe(false);
+  });
+
+  it('reads Word’s left and right as a right-to-left paragraph’s start and end', () => {
+    const { fragment } = readText(doc(
+      p(r('أكمل'), '<w:pStyle w:val="Consigne"/>')
+      + p(r('أكتب'), '<w:bidi/><w:jc w:val="right"/>')
+      + p(r('Écris'), '<w:jc w:val="right"/>'),
+    ), STYLES);
+    expect(fragment.layout).toEqual([
+      { index: 0, direction: 'rtl' },
+      { index: 1, direction: 'rtl', align: 'left' },
+      { index: 2, align: 'right' },
+    ]);
+  });
+
+  it('writes the labels the paper cannot number itself, and bullets as bullets', () => {
+    const { fragment } = readText(doc(
+      p(r('Question'), list('1'))
+      + p(r('les parents'), list('1', 1)) + p(r('l’école'), list('1', 1))
+      + p(r('Suite'), list('1'))
+      + p(r('أكمل'), list('3')) + p(r('أتمم'), list('3'))
+      + p(r('point'), list('2'))
+      + p(r('reprise'), list('4')),
+    ), STYLES, NUMBERING);
+    expect(fragment.paragraphs).toEqual(['Question', 'a) les parents', 'b) l’école', '2. Suite', 'أ- أكمل', 'ب- أتمم', 'point', '3. reprise']);
+    expect(fragment.layout).toEqual([{ index: 0, list: 'number' }, { index: 6, list: 'bullet' }]);
+  });
+
+  it('keeps soft breaks and tabs, leaves deleted and hidden words and field codes out', () => {
+    const { fragment } = readText(doc(p(
+      r('Nom :') + '<w:r><w:tab/></w:r>' + r('Classe') + '<w:r><w:br/></w:r>' + r('Date')
+      + '<w:del><w:r><w:delText>supprimé</w:delText></w:r></w:del>'
+      + r('caché', '<w:vanish/>')
+      + '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+      + r(' 1') + '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+    )));
+    expect(fragment.paragraphs).toEqual(['Nom :\tClasse\nDate 1']);
+  });
+
+  it('sizes words against the document’s usual size', () => {
+    const { fragment } = readText(doc(
+      p(r('Un texte ordinaire assez long pour être le corps du document.', '<w:sz w:val="28"/>'))
+      + p(r('Petit', '<w:sz w:val="20"/>') + r(' Grand', '<w:sz w:val="48"/>')),
+    ));
+    const value = text(fragment);
+    expect(fragment.runs?.map((run) => [value.slice(run.start, run.end), run.size])).toEqual([['Petit', 'small'], [' Grand', 'xxlarge']]);
+  });
+
+  it('tells what it leaves out, where it stands', () => {
+    const { items, notes } = docxWritingFrom(doc(
+      p(r('Observe la figure') + drawing('rId5'))
+      + p(r('Calcule ') + '<m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath>')
+      + p('<w:r><w:br w:type="page"/></w:r>' + r('Exercice 2')),
+    ));
+    // The page break is kept (Step 3): « Exercice 2 » begins a page.
+    // The equation is written as the paper's maths (Step 4).
+    expect(items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Observe la figure', 'Calcule 1/2', 'Exercice 2'], layout: [{ index: 2, pageBreak: true }] } }]);
+    expect(groupDocxNotes(notes)).toEqual([
+      { kind: 'picture', count: 1, near: ['Observe la figure'] },
+      { kind: 'mathConverted', count: 1, near: ['Calcule 1/2'] },
+    ]);
+  });
+
+  it('reads a text box’s words after its paragraph, once', () => {
+    const box = '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx><w:txbxContent>'
+      + p(r('Dans la boîte')) + '</w:txbxContent></wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:pict><v:textbox><w:txbxContent>'
+      + p(r('Dans la boîte')) + '</w:txbxContent></v:textbox></w:pict></mc:Fallback></mc:AlternateContent></w:r>';
+    const { fragment, notes } = readText(doc(p(r('Avant') + box) + p(r('Après'))));
+    expect(fragment.paragraphs).toEqual(['Avant', 'Dans la boîte', 'Après']);
+    expect(notes.map((note) => note.kind)).toEqual(['textBox']);
+  });
+});
+
+describe('the Word file itself', () => {
+  const file = (entries: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(entries).map(([name, value]) => [name, strToU8(value)])));
+  const refusal = (bytes: Uint8Array) => { try { readDocxWriting(bytes); return null; } catch (error) { return error instanceof DocxRefused ? error.reason : String(error); } };
+
+  it('reads a package with its styles, lists and a page header it tells about', () => {
+    const read = readDocxWriting(file({
+      '[Content_Types].xml': '<Types/>',
+      'word/document.xml': EXERCISE,
+      'word/styles.xml': STYLES,
+      'word/numbering.xml': NUMBERING,
+      'word/header1.xml': `<w:hdr ${W}>${p(r('Ministère de l’Éducation'))}</w:hdr>`,
+    }));
+    expect(read.items.length === 1 && read.items[0].kind === 'text' && read.items[0].fragment.paragraphs).toHaveLength(10);
+    expect(read.notes).toEqual([{ kind: 'header', near: '' }]);
+  });
+
+  it('refuses what it cannot read, saying why', () => {
+    expect(refusal(strToU8('pas un zip'))).toBe('notDocx');
+    expect(refusal(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0]))).toBe('protected');
+    expect(refusal(file({ 'other.txt': 'x' }))).toBe('notDocx');
+    expect(refusal(file({ 'word/document.xml': EXERCISE, 'word/vbaProject.bin': 'macro' }))).toBe('macro');
+    expect(refusal(file({ 'word/document.xml': doc(p('') + p(r('   '))) }))).toBe('empty');
+    expect(refusal(file({ 'word/document.xml': doc(Array.from({ length: 1300 }, () => p(r('ligne'))).join('')) }))).toBe('tooLong');
+    expect(refusal(file({ 'word/document.xml': '<!DOCTYPE x [<!ENTITY a "b">]><w:document/>' }))).toBe('notDocx');
+  });
+});
+
+describe('placing the Word file’s writing on the paper', () => {
+  const fragment = readText(EXERCISE, STYLES, NUMBERING).fragment;
+  const words: WordItem[] = [{ kind: 'text', fragment }];
+  let ids = 0;
+  const newId = () => `new${ids++ || ''}`;
+  const withQuestion = () => {
+    const paper = clearedPaper(emptyPaper());
+    const question = createQuestion('short_answer', { prompt: 'Question existante', points: 2 });
+    return insertPaperQuestion(paper, null, question);
+  };
+
+  it('inserts at the caret between two paragraphs, the caret after the last word imported', () => {
+    const base = withWritingBlock(clearedPaper(emptyPaper()), { kind: 'text', id: 'w1', partId: null, beforeQuestionId: null, paragraphs: ['Avant', 'Après'] })!;
+    const at = { partId: null, beforeQuestionId: null, id: 'w1', start: 6, end: 6 };
+    ids = 0;
+    const placed = placeWordItems(base, words, 'caret', at, newId);
+    if (placed.outcome !== 'placed') throw new Error(placed.outcome);
+    const block = placed.paper.freeBlocks![0];
+    expect(block.kind === 'text' && block.paragraphs.slice(0, 2)).toEqual(['Avant', 'Lis attentivement chaque exercice.']);
+    expect(block.kind === 'text' && block.paragraphs.at(-1)).toBe('Bon courage !Après');
+    expect(freeValue(block).slice(0, placed.focus.start).endsWith('Bon courage !')).toBe(true);
+  });
+
+  it('adds at the end, keeping the questions and their points; replaces only when asked', () => {
+    const paper = withQuestion();
+    ids = 0;
+    const end = placeWordItems(paper, words, 'end', null, newId);
+    if (end.outcome !== 'placed') throw new Error(end.outcome);
+    expect(questionCount(end.paper)).toBe(1);
+    expect(end.paper.freeBlocks?.at(-1)).toMatchObject({ id: 'new', partId: paper.parts[0].id, beforeQuestionId: null });
+    ids = 0;
+    const replaced = placeWordItems(paper, words, 'replace', null, newId);
+    if (replaced.outcome !== 'placed') throw new Error(replaced.outcome);
+    expect(questionCount(replaced.paper)).toBe(0);
+    expect(replaced.paper.header).toEqual(paper.header);
+    expect(replaced.paper.freeBlocks).toHaveLength(1);
+  });
+
+  it('refuses a caret that is no longer on the paper', () => {
+    const paper = withQuestion();
+    expect(wordCaret(paper, { partId: 'gone', beforeQuestionId: null, start: 0, end: 0 })).toBeNull();
+    expect(placeWordItems(paper, words, 'caret', { partId: null, beforeQuestionId: null, id: 'gone', start: 0, end: 0 }, newId)).toEqual({ outcome: 'caret' });
+  });
+});
+
+describe('tables and pictures in reading order', () => {
+  const lookup: PictureLookup = (id) => (id === 'rIdPng' ? 0 : id === 'rIdLogo' ? 1 : id === 'rIdLink' ? 'linkedPicture' : id === 'rIdEmf' ? 'pictureFormat' : 'picture');
+
+  it('keeps a table as editable cells, its header and its columns’ alignment, with the words around it', () => {
+    const { items, notes } = docxWritingFrom(doc(
+      p(r('Complète le tableau :'))
+      + tbl(
+        tr(tc(p(r('Nombre', '<w:b/>'))) + tc(p(r('Divisible par 2', '<w:b/>'))))
+        + tr(tc(p(r('14'), '<w:jc w:val="center"/>')) + tc(p('')))
+        + tr(tc(p(r('25'), '<w:jc w:val="center"/>')) + tc(p(r('non'))))
+      )
+      + p(r('Bon courage !')),
+    ));
+    expect(items).toEqual([
+      { kind: 'text', fragment: { paragraphs: ['Complète le tableau :'] } },
+      { kind: 'table', rows: [['Nombre', 'Divisible par 2'], ['14', ''], ['25', 'non']], align: ['center', 'left'], header: true, rightToLeft: false },
+      { kind: 'text', fragment: { paragraphs: ['Bon courage !'] } },
+    ]);
+    expect(notes).toEqual([]);
+  });
+
+  it('marks the header Word repeats, and keeps a cell’s lines up to four', () => {
+    const { items } = docxWritingFrom(doc(tbl(
+      tr(tc(p(r('A'))) + tc(p(r('B'))), '<w:tblHeader/>')
+      + tr(tc(p(r('un')) + p(r('deux'))) + tc(p(r('x') + '<w:r><w:br/></w:r>' + r('y')))),
+    )));
+    expect(items[0]).toMatchObject({ kind: 'table', header: true, rows: [['A', 'B'], ['un\ndeux', 'x\ny']] });
+  });
+
+  it('splits merged cells, writes a nested table in its cell, and joins a cell of more than four lines', () => {
+    const { items, notes } = docxWritingFrom(doc(tbl(
+      tr(tc(p(r('Titre')), '<w:gridSpan w:val="2"/>') + tc(p(r('C'))))
+      + tr(tc(p(r('a')), '<w:vMerge w:val="restart"/>') + tc(tbl(tr(tc(p(r('in1'))) + tc(p(r('in2')))) + tr(tc(p(r('in3'))) + tc(p(''))))) + tc(p(r('1')) + p(r('2')) + p(r('3')) + p(r('4')) + p(r('5'))))
+      + tr(tc(p(''), '<w:vMerge/>') + tc(p(r('b'))) + tc(p(r('c')))),
+    )));
+    expect(items[0]).toMatchObject({ kind: 'table', rows: [['Titre', '', 'C'], ['a', 'in1 in2\nin3', '1 2 3 4 5'], ['', 'b', 'c']] });
+    expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([
+      ['mergedCells', ['Titre | C']], ['nestedTable', ['in1 | in2']], ['cellLines', ['Titre | C']],
+    ]);
+  });
+
+  it('reads a one-cell frame as its words, their formatting kept', () => {
+    const { items, notes } = docxWritingFrom(doc(tbl(tr(tc(p(r('Lis bien la consigne', '<w:b/>')) + p(r('puis réponds.')))))));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'text', fragment: { paragraphs: ['Lis bien la consigne', 'puis réponds.'], runs: [{ start: 0, end: 20, bold: true }] } });
+    expect(notes).toEqual([{ kind: 'tableFrame', near: 'Lis bien la consigne' }]);
+  });
+
+  it('writes a table too wide for the paper as text, a row to a line', () => {
+    const wide = tbl(tr(Array.from({ length: 13 }, (_, index) => tc(p(r(String(index))))).join('')) + tr(Array.from({ length: 13 }, () => tc(p(''))).join('')));
+    const { items, notes } = docxWritingFrom(doc(wide));
+    expect(items).toEqual([{ kind: 'text', fragment: { paragraphs: [Array.from({ length: 13 }, (_, index) => index).join('\t')] } }]);
+    expect(notes.map((note) => note.kind)).toEqual(['tableAsText']);
+  });
+
+  it('places pictures after their words, at their width and shape, and tells what it cannot bring', () => {
+    const { items, notes } = docxWritingFrom(doc(
+      p(r('Observe la figure :') + drawing('rIdPng'))
+      + p(drawing('rIdLogo', '<wp:extent cx="1800000" cy="1800000"/>'), '<w:jc w:val="center"/>')
+      + p(r('encore') + drawing('rIdPng', '<wp:extent cx="3600000" cy="1800000"/>', 'wp:anchor'))
+      + p(drawing('rIdLink') + drawing('rIdEmf') + r('Fin'))
+      + tbl(tr(tc(p(drawing('rIdPng'))) + tc(p(r('x'))))),
+    ), undefined, undefined, lookup);
+    expect(items.map((item) => item.kind === 'picture' ? [item.picture, Math.round(item.width!), item.ratio, item.align] : item.kind)).toEqual([
+      'text', [0, 100, 2, 'left'], [1, 50, 1, 'center'], 'text', [0, 100, 2, 'left'], 'text', 'table',
+    ]);
+    expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([
+      ['picture', ['x']], ['linkedPicture', ['Fin']], ['pictureFormat', ['Fin']], ['floatingPicture', ['encore']],
+    ]);
+  });
+
+  it('keeps a picture among words where it stands, on its own line, and tells it', () => {
+    const { items, notes } = docxWritingFrom(doc(p(r('A') + drawing('rIdPng') + r('B') + drawing('rIdLogo') + r('C'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>')
+      + p(drawing('rIdLogo') + r('Légende'))), undefined, undefined, lookup);
+    expect(items.map((item) => item.kind === 'picture' ? item.picture : item.kind === 'text' ? item.fragment.paragraphs : item.kind))
+      .toEqual([['A'], 0, ['B'], 1, ['C'], 1, ['Légende']]);
+    expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([['inlinePicture', ['A', 'B']]]);
+  });
+
+  it('reads a cropped picture at its own shape, and a right-to-left paragraph’s picture on the right', () => {
+    const cropped = '<w:r><w:drawing><wp:inline><wp:extent cx="3600000" cy="900000"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rIdPng"/><a:srcRect l="10000"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+    const { items, notes } = docxWritingFrom(doc(p(cropped, '<w:bidi/>')), undefined, undefined, lookup);
+    expect(items).toEqual([{ kind: 'picture', picture: 0, width: 100, ratio: null, align: 'right', near: '' }]);
+    expect(notes).toEqual([{ kind: 'croppedPicture', near: '' }]);
+  });
+
+  it('prepares each picture once, sized as Word placed it; one the browser cannot draw is left out and told', async () => {
+    const read = docxWritingFrom(doc(p(drawing('rIdPng')) + p(drawing('rIdLogo')) + p(drawing('rIdPng', '<wp:extent cx="9000000" cy="1000000"/>'))), undefined, undefined, lookup);
+    read.pictures = [{ mediaType: 'image/png', bytes: new Uint8Array([1]) }, { mediaType: 'image/gif', bytes: new Uint8Array([2]) }];
+    let prepared = 0;
+    const { items, notes } = await resolveDocxPictures(read, async (picture) => {
+      prepared += 1;
+      if (picture.mediaType === 'image/gif') throw new Error('unreadable');
+      return { src: 'data:image/png;base64,AA==', ratio: 4 };
+    });
+    expect(prepared).toBe(2);
+    // 100 mm of a 192 mm writing width; a picture wider than the page stops at the page.
+    expect(items).toEqual([
+      { kind: 'image', src: 'data:image/png;base64,AA==', width: 52, ratio: 2, align: 'left' },
+      { kind: 'image', src: 'data:image/png;base64,AA==', width: 100, ratio: 9, align: 'left' },
+    ]);
+    expect(notes).toEqual([{ kind: 'picture', near: '' }]);
+  });
+});
+
+describe('a Word package’s pictures', () => {
+  const png = (width: number, height: number) => {
+    const bytes = new Uint8Array(32);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, 0x89504e47);
+    view.setUint32(16, width);
+    view.setUint32(20, height);
+    return bytes;
+  };
+  const rels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+    <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>
+    <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.emf"/>
+    <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="https://example.org/a.png" TargetMode="External"/>
+    <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/huge.png"/>
+  </Relationships>`;
+
+  it('finds each picture by its relationship, once, and leaves out linked, unsupported and oversized ones', () => {
+    const read = readDocxWriting(zipSync({
+      'word/document.xml': strToU8(doc(p(r('Figure') + drawing('rId1')) + p(drawing('rId1')) + p(drawing('rId2') + drawing('rId3') + drawing('rId4') + r('fin')))),
+      'word/_rels/document.xml.rels': strToU8(rels),
+      'word/media/image1.png': png(400, 200),
+      'word/media/image2.emf': new Uint8Array([1, 2, 3]),
+      'word/media/huge.png': png(20_000, 100),
+    }));
+    expect(read.pictures).toHaveLength(1);
+    expect(read.items.filter((item) => item.kind === 'picture').map((item) => item.kind === 'picture' && item.picture)).toEqual([0, 0]);
+    expect(read.notes.map((note) => note.kind)).toEqual(['pictureFormat', 'linkedPicture', 'picture']);
+  });
+});
+
+describe('placing tables and pictures', () => {
+  let ids = 0;
+  const newId = () => `b${ids++}`;
+  const table = (rightToLeft = false): WordItem => ({ kind: 'table', rows: [['A', 'B'], ['1', '2']], align: ['left', 'center'], header: true, rightToLeft });
+  const image: WordItem = { kind: 'image', src: 'data:image/png;base64,AA==', width: 50, ratio: 2, align: 'center' };
+  const words = (...paragraphs: string[]): WordItem => ({ kind: 'text', fragment: { paragraphs } });
+
+  it('cuts the words at the caret and puts the file between, in order, the caret after its last words', () => {
+    const base = withWritingBlock(clearedPaper(emptyPaper()), { kind: 'text', id: 'w1', partId: null, beforeQuestionId: null, paragraphs: ['Avant', 'Après'] })!;
+    const placed = placeWordItems(base, [words('Intro'), table(), image, words('Fin')], 'caret', { partId: null, beforeQuestionId: null, id: 'w1', start: 6, end: 6 }, newId);
+    if (placed.outcome !== 'placed') throw new Error(placed.outcome);
+    const blocks = placed.paper.freeBlocks!;
+    expect(blocks.map((block) => block.kind === 'text' ? block.paragraphs : block.kind)).toEqual([['Avant', 'Intro'], 'table', 'image', ['Fin', 'Après']]);
+    expect(placed.focus).toMatchObject({ id: blocks[3].id, start: 3, end: 3 });
+  });
+
+  it('turns a table’s columns to the direction the paper writes in', () => {
+    const arabic = clearedPaper(emptyPaper({ language: 'ar' }));
+    const placed = placeWordItems(arabic, [table(false)], 'end', null, newId);
+    const french = placeWordItems(clearedPaper(emptyPaper({ language: 'fr' })), [table(true)], 'end', null, newId);
+    const same = placeWordItems(arabic, [table(true)], 'end', null, newId);
+    const rowsOf = (result: typeof placed) => result.outcome === 'placed' && result.paper.freeBlocks?.[0].kind === 'table' ? [result.paper.freeBlocks[0].rows[0], result.paper.freeBlocks[0].align] : null;
+    expect(rowsOf(placed)).toEqual([['B', 'A'], ['center', 'left']]);
+    expect(rowsOf(french)).toEqual([['B', 'A'], ['center', 'left']]);
+    expect(rowsOf(same)).toEqual([['A', 'B'], ['left', 'center']]);
+  });
+
+  it('puts the caret after a last table, and refuses more pictures than the paper has room for', () => {
+    const placed = placeWordItems(clearedPaper(emptyPaper()), [words('Tableau'), table()], 'end', null, newId);
+    expect(placed.outcome === 'placed' && placed.focus).toEqual({ partId: null, beforeQuestionId: null, start: 0, end: 0 });
+    const many = Array.from({ length: 13 }, () => image);
+    expect(placeWordItems(clearedPaper(emptyPaper()), many, 'end', null, newId)).toEqual({ outcome: 'pictures', count: 13, room: 12 });
+  });
+});
+
+describe('a Word file’s pages', () => {
+  const pageBreak = '<w:r><w:br w:type="page"/></w:r>';
+  const layoutOf = (items: ReturnType<typeof docxWritingFrom>['items']) =>
+    items.map((item) => item.kind === 'text' ? [item.fragment.paragraphs, item.fragment.layout ?? []] : item.kind);
+
+  it('keeps Word’s page breaks: the next words begin a page, blank lines before them left out', () => {
+    const { items } = docxWritingFrom(doc(
+      p(r('Exercice 1') + pageBreak + r('Exercice 2'))
+      + p(r('Fin de la page 2') + pageBreak)
+      + p('') + p('')
+      + p(r('Exercice 3'))
+      + p(r('Exercice 4'), '<w:pageBreakBefore/>'),
+    ));
+    expect(layoutOf(items)).toEqual([[
+      ['Exercice 1', 'Exercice 2', 'Fin de la page 2', 'Exercice 3', 'Exercice 4'],
+      [{ index: 1, pageBreak: true }, { index: 3, pageBreak: true }, { index: 4, pageBreak: true }],
+    ]]);
+  });
+
+  it('holds a break before a table on an empty line, and tells one inside a cell', () => {
+    const { items, notes } = docxWritingFrom(doc(
+      p(r('Avant') + pageBreak)
+      + tbl(tr(tc(p(r('A'))) + tc(p(r('B') + pageBreak)))),
+    ));
+    expect(layoutOf(items)).toEqual([[['Avant', ''], [{ index: 1, pageBreak: true }]], 'table']);
+    expect(notes.map((note) => note.kind)).toEqual(['pageBreak']);
+  });
+
+  it('names the fonts the paper replaces, tells a page in landscape, and lines like the school’s header', () => {
+    const landscape = `<?xml version="1.0" encoding="UTF-8"?><w:document ${W}><w:body>`
+      + p(r('المملكة المغربية', '<w:rFonts w:cs="Traditional Arabic"/><w:rtl/>'))
+      + p(r('Nom et prénom : ……', '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'))
+      + p(r('Exercice 1', '<w:rFonts w:ascii="Wingdings"/>'))
+      + '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:body></w:document>';
+    const { notes } = docxWritingFrom(landscape);
+    expect(groupDocxNotes(notes)).toEqual([
+      { kind: 'pageLayout', count: 1, near: [''] },
+      { kind: 'fonts', count: 2, near: ['Times New Roman', 'Traditional Arabic'] },
+      { kind: 'headerLike', count: 2, near: ['المملكة المغربية', 'Nom et prénom : ……'] },
+      // Words in Wingdings are its pictures, not letters: a gap a word (see wordImportReview).
+      { kind: 'symbol', count: 2, near: ['… …'] },
+    ]);
+  });
+
+  it('says nothing of a portrait page in one column without header words', () => {
+    expect(docxWritingFrom(doc(p(r('Calcule.')))).notes).toEqual([]);
+  });
+});

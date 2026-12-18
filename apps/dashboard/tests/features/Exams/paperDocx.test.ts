@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'bun:test';
+import { strFromU8, unzipSync } from 'fflate';
+import type { ExamPaper, FreeBlock } from '@sms/contracts';
+import { parseXml, readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
+import { createPart, createQuestion, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
+import { exportDrawnId, groupExportNotes, paperDocx, paperExportSources, type ExportPicture } from '@/features/Exams/paper/config/paperDocx';
+
+/** The smallest PNG there is: one white pixel. */
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+hc2rNAAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+const picture = (width = 400, height = 200): ExportPicture => ({ bytes: PNG, type: 'png', width, height });
+const DATA_URL = 'data:image/png;base64,AAAA';
+
+/** Every text part of the file, read as one string. */
+const allText = (bytes: Uint8Array) => Object.entries(unzipSync(bytes))
+  .filter(([name]) => /\.(xml|rels)$/u.test(name)).map(([, data]) => strFromU8(data)).join('\n');
+
+/** A paper with every kind of answer the key holds, each with words found nowhere else. */
+function keyedPaper(): ExamPaper {
+  const paper = emptyPaper({ title: 'Contrôle', header: { kind: 'continuous', subject: 'Français', showPoints: true, totalPoints: 20, finalScale: 20 } });
+  const mcq = createQuestion('mcq', { prompt: 'Choisis', choices: [{ id: 'a', text: 'chat' }, { id: 'b', text: 'chien' }], correctChoiceId: 'b' });
+  const tf = createQuestion('true_false', { prompt: 'Vrai ou faux', pairs: [{ id: 'p', left: 'Le ciel est bleu', right: 'true' }] });
+  const short = createQuestion('short_answer', { prompt: 'Réponds', expected: 'SECRET-SHORT', lines: 2 });
+  const writing = createQuestion('writing', { prompt: 'Rédige', expected: 'SECRET-CRITERIA', lines: 3 });
+  const fill = createQuestion('fill_blank', { prompt: 'Le chat ____ la souris.', expected: 'SECRET-BLANK' });
+  const mark = createQuestion('mark', { prompt: 'Souligne : le {SECRETMARK} dort.', mark: 'underline' });
+  const transform = createQuestion('transform', { prompt: 'Transforme', pairs: [{ id: 't', left: 'je mange', right: 'SECRET-TRANSFORM' }] });
+  const table = createQuestion('table', { prompt: 'Complète', table: { columns: ['Mot', 'Pluriel'], rows: [['cheval', '{SECRET-CELL}']] } });
+  const reorder = createQuestion('reorder', { prompt: 'Range', sentences: ['Premier pas', 'Deuxième pas', 'Troisième pas'] });
+  const problem = createQuestion('problem', { prompt: 'Problème', pairs: [{ id: 'q', left: 'Combien ?', right: 'SECRET-PROBLEM' }], expected: 'SECRET-SOLUTION' });
+  const operations = createQuestion('operations', { prompt: 'Calcule', pairs: [{ id: 'o', left: '437 + 48', right: 'SECRET-485' }] });
+  const matching = createQuestion('matching', { prompt: 'Relie', pairs: [{ id: 'm1', left: 'SECRETLEFT', right: 'droite' }] });
+  paper.parts = [createPart('Lecture', 0, [mcq, tf, short, writing, fill, mark, transform, table, reorder, problem, operations, matching])];
+  return paper;
+}
+
+describe('the pupils’ copy holds nothing of the key', () => {
+  const secrets = ['SECRET-SHORT', 'SECRET-CRITERIA', 'SECRET-BLANK', 'SECRET-TRANSFORM', 'SECRET-CELL', 'SECRET-PROBLEM', 'SECRET-SOLUTION', 'SECRET-485', '☑'];
+
+  it('writes no answer, criteria, correct choice or order in any part of the file', () => {
+    const paper = keyedPaper();
+    const pupil = allText(paperDocx(paper, { key: false, pictures: new Map(), title: 'Contrôle' }).bytes);
+    for (const secret of secrets) expect(pupil).not.toContain(secret);
+    // The word to mark is printed plain, never marked.
+    expect(pupil).toContain('SECRETMARK');
+    expect(pupil).not.toMatch(/<w:color w:val="15803D"\/>/u);
+    // Matching: the left word is printed, its key arrow is not.
+    expect(pupil).not.toContain('← SECRETLEFT');
+  });
+
+  it('writes them all in the answer key, in green', () => {
+    const key = allText(paperDocx(keyedPaper(), { key: true, pictures: new Map(), title: 'Contrôle' }).bytes);
+    for (const secret of secrets) expect(key).toContain(secret);
+    expect(key).toContain('← SECRETLEFT');
+    expect(key).toContain('<w:color w:val="15803D"/>');
+  });
+
+  it('names no author, and every part is well-formed XML Word can read', () => {
+    const files = unzipSync(paperDocx(keyedPaper(), { key: false, pictures: new Map(), title: 'Contrôle <1>' }).bytes);
+    expect(Object.keys(files).sort()).toEqual([
+      '[Content_Types].xml', '_rels/.rels', 'docProps/core.xml', 'word/_rels/document.xml.rels', 'word/document.xml', 'word/numbering.xml', 'word/settings.xml', 'word/styles.xml',
+    ]);
+    for (const [name, data] of Object.entries(files)) expect(() => parseXml(strFromU8(data)), name).not.toThrow();
+    const core = strFromU8(files['docProps/core.xml']);
+    expect(core).toContain('<dc:title>Contrôle &lt;1&gt;</dc:title>');
+    expect(core).not.toMatch(/creator|lastModifiedBy/u);
+  });
+});
+
+describe('free writing comes back from Word as it went', () => {
+  const blocks: FreeBlock[] = [
+    { id: 'w', kind: 'text', partId: null, beforeQuestionId: null,
+      paragraphs: ['Exercice 1', 'Calcule (3)/(4) + x^2 et √(16).', 'Premier', 'Deuxième', 'Nouvelle page'],
+      runs: [{ start: 11, end: 18, bold: true }],
+      layout: [{ index: 0, title: true }, { index: 2, list: 'number' }, { index: 3, list: 'number' }, { index: 4, pageBreak: true, align: 'center' }] },
+    { id: 't', kind: 'table', partId: null, beforeQuestionId: null, rows: [['Nombre', 'Double'], ['4', '8']], align: ['center', 'left'], header: true },
+    { id: 'i', kind: 'image', partId: null, beforeQuestionId: null, src: DATA_URL, width: 50, ratio: 2, align: 'center' },
+    { id: 'l', kind: 'lines', partId: null, beforeQuestionId: null, count: 3, ruling: 'dotted' },
+  ];
+  const paper: ExamPaper = { ...emptyPaper({ header: { kind: 'continuous' } }), parts: [], freeBlocks: blocks };
+
+  it('keeps words, title, list, page break, table and picture in their order', () => {
+    const { bytes, notes } = paperDocx(paper, { key: false, pictures: new Map([[DATA_URL, picture()]]), title: 'Papier' });
+    expect(notes).toEqual([]);
+    const read = readDocxWriting(bytes);
+    const texts = read.items.flatMap((item) => (item.kind === 'text' ? [item.fragment] : []));
+    const writing = texts.find((fragment) => fragment.paragraphs.includes('Exercice 1'))!;
+    expect(writing.paragraphs.slice(writing.paragraphs.indexOf('Exercice 1'), writing.paragraphs.indexOf('Exercice 1') + 5))
+      .toEqual(['Exercice 1', 'Calcule 3/4 + x² et √16.', 'Premier', 'Deuxième', 'Nouvelle page']);
+    const at = writing.paragraphs.indexOf('Exercice 1');
+    const layout = (index: number) => writing.layout?.find((item) => item.index === at + index);
+    expect(layout(0)).toMatchObject({ title: true });
+    expect(layout(2)).toMatchObject({ list: 'number' });
+    expect(layout(4)).toMatchObject({ pageBreak: true, align: 'center' });
+    expect(writing.runs?.some((run) => run.bold && writing.paragraphs.join('\n').slice(run.start, run.end) === 'Calcule')).toBe(true);
+    const kinds = read.items.map((item) => item.kind);
+    expect(kinds.indexOf('picture')).toBeGreaterThan(kinds.lastIndexOf('table'));
+    expect(read.items.find((item) => item.kind === 'table' && item.rows[0][0] === 'Nombre')).toMatchObject({ rows: [['Nombre', 'Double'], ['4', '8']], header: true });
+    expect(read.items.find((item) => item.kind === 'picture')).toMatchObject({ width: 96, ratio: 2 });
+  });
+
+  it('tells a picture it could not prepare, a Seyès ruling and a drawing made a picture', () => {
+    const figure = createQuestion('figure', { prompt: 'Trace le symétrique' });
+    const lined = createQuestion('short_answer', { prompt: 'Écris', lines: 2, ruling: 'seyes' });
+    const drawn: ExamPaper = { ...paper, parts: [createPart('', 0, [figure, lined])] };
+    expect(paperExportSources(drawn, false).map((source) => source.id)).toEqual([DATA_URL, exportDrawnId('figure', figure, false)]);
+    // The key draws a figure's answer shapes: its own picture.
+    expect(exportDrawnId('figure', figure, true)).not.toBe(exportDrawnId('figure', figure, false));
+    const { notes } = paperDocx(drawn, { key: false, pictures: new Map([[exportDrawnId('figure', figure, false), picture(1600, 600)]]), title: 'Papier' });
+    expect(groupExportNotes(notes).map((note) => [note.kind, note.count])).toEqual([['drawn', 1], ['seyes', 1], ['missingPicture', 1]]);
+  });
+});
+
+describe('an Arabic paper', () => {
+  it('writes its paragraphs and tables right to left, its Arabic words as such', () => {
+    const paper = emptyPaper({ language: 'ar', header: { kind: 'continuous', subject: 'اللغة العربية' } });
+    paper.parts = [createPart('', 0, [createQuestion('short_answer', { prompt: 'أجب عن السؤال', lines: 1 })])];
+    const document = strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map(), title: 'فرض' }).bytes)['word/document.xml']);
+    expect(document).toContain('<w:bidiVisual/>');
+    expect(document).toMatch(/<w:bidi\/>[\s\S]*أجب عن السؤال/u);
+    expect(document).toMatch(/<w:rtl\/><\/w:rPr><w:t xml:space="preserve">أجب عن السؤال/u);
+    expect(document).toContain('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>');
+  });
+});

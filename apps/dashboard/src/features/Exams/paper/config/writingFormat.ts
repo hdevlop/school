@@ -17,7 +17,7 @@ export type WritingState = { style: WritingStyle; paragraph: WritingLayout; poin
 export type TypedPoints = { start: number; end: number; text: string; value: number };
 
 // « (2 pts) », « (1,5 point) », « (2p) », « (2 ن) », « (1.5 نقطة) »: a number and a word for points, in brackets.
-const TYPED_POINTS = /[(（]\s*([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\s*(?:pts?|points?|p|ن|نقط(?:ة|تان|ات)?)\s*\.?\s*[)）]/giu;
+export const TYPED_POINTS = /[(（]\s*([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\s*(?:pts?|points?|p|ن|نقط(?:ة|تان|ات)?)\s*\.?\s*[)）]/giu;
 
 /**
  * Points typed in the instruction the selection ends in, which the author may
@@ -213,18 +213,21 @@ export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, 
     const styles = new Map(input.layout?.map(({ index, ...props }) => [index, props]));
     const keepsBefore = Boolean(start && old[start - 1] !== '\n');
     if (old[end] && old[end] !== '\n') {
-      // An instruction cut in two by a paste keeps its points once, on the half before.
-      const { points, ...props } = paragraphStyle(block, last);
-      styles.set(added, keepsBefore && first === last && added > 0 ? props : clean({ ...props, points }));
+      // An instruction cut in two by a paste keeps its points once, on the half before; a page break stays before the first.
+      const { points, pageBreak: _break, ...props } = paragraphStyle(block, last);
+      const kept = keepsBefore && first === last && added > 0 ? props : clean({ ...props, points });
+      // A page break the pasted text starts its last paragraph with stays: the host's words after the caret go to that page.
+      styles.set(added, added > 0 && styles.get(added)?.pageBreak ? { ...kept, pageBreak: true } : kept);
     }
     if (keepsBefore) styles.set(0, paragraphStyle(block, first));
+    else if (paragraphStyle(block, first).pageBreak) styles.set(0, { ...styles.get(0), pageBreak: true });
     for (const [index, props] of styles) {
       if (Object.keys(props).length) layout.push({ ...props, index: first + index });
     }
     layout.sort((a, b) => a.index - b.index);
   } else if (added) {
-    // A new paragraph takes its alignment and list, never its heading or its points.
-    const { title: _title, points, ...attrs } = paragraphStyle(block, first);
+    // A new paragraph takes its alignment and list, never its heading, its points or its page break.
+    const { title: _title, points, pageBreak: _break, ...attrs } = paragraphStyle(block, first);
     if (Object.keys(attrs).length) {
       for (let i = 1; i <= added; i++) layout.push({ ...attrs, index: first + i });
     }
@@ -263,4 +266,24 @@ export function sliceWriting(block: FreeTextBlock, start: number, end: number): 
   const runs: WritingRun[] = [];
   for (const run of writingPieces(block, { start, end })) appendWritingRun(runs, run.start - start, run.end - start, inline(run));
   return withFormatting({ ...block, paragraphs }, runs, layout);
+}
+
+/**
+ * Word's Ctrl+Enter: the words after the caret begin a new page. At a
+ * paragraph's start it marks that paragraph, or takes its page break away
+ * when it has one; elsewhere it cuts the paragraph there, the selection
+ * replaced. `caret`: where the cursor goes, the new page's first word.
+ */
+export function breakPage(block: FreeTextBlock, at: TextRange): { block: FreeTextBlock; caret: number } {
+  const value = freeValue(block);
+  const start = Math.min(at.start, at.end);
+  const end = Math.max(at.start, at.end);
+  const index = paragraphAt(value, start);
+  const paragraphStart = start ? value.lastIndexOf('\n', start - 1) + 1 : 0;
+  if (start === end && start === paragraphStart) {
+    const on = paragraphStyle(block, index).pageBreak;
+    return { block: formatWriting(block, { start, end }, { paragraph: { pageBreak: on ? undefined : true } }), caret: start };
+  }
+  const split = replaceWriting(block, { start, end }, '\n');
+  return { block: formatWriting(split, { start: start + 1, end: start + 1 }, { paragraph: { pageBreak: true } }), caret: start + 1 };
 }

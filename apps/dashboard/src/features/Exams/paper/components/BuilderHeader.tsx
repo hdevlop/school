@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, ArrowLeft, Check, ChevronRight, Clock, LayoutTemplate, ListOrdered, Scale, Send, Sparkles,
+  AlertTriangle, ArrowLeft, Check, ChevronRight, Clock, FileText, FileUp, LayoutTemplate, ListOrdered, Scale, Send,
 } from 'lucide-react';
 import { cn, NBadge, NButton, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -28,6 +28,8 @@ type Props = {
   onTemplates: () => void;
   /** Opens the AI import; absent when the server reads no papers. */
   onImport?: () => void;
+  /** Chooses a Word file to import on this device, without AI. */
+  onWordImport?: () => void;
   onPublish: () => void;
 };
 
@@ -152,10 +154,20 @@ export function BuilderHeader(props: Props) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {/* One import: this Word-only button stands in for it when the AI cannot read. A phone finds it in Insérer, beside the paper. */}
+        {props.canEdit && props.onWordImport && (
+          <SimpleTooltip content={t('examPaper.word.open')}>
+            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onWordImport} aria-label={t('examPaper.word.open')}
+              className="max-sm:hidden">
+              <FileText className="size-4 text-primary" aria-hidden /><span className={iconLabel}>{t('examPaper.word.import')}</span>
+            </NButton>
+          </SimpleTooltip>
+        )}
+
         {props.canEdit && props.onImport && (
           <SimpleTooltip content={t('examPaper.paste.open')}>
             <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onImport} aria-label={t('examPaper.paste.open')}>
-              <Sparkles className="size-4 text-primary" aria-hidden /><span className={iconLabel}>{t('examPaper.paste.import')}</span>
+              <FileUp className="size-4 text-primary" aria-hidden /><span className={iconLabel}>{t('examPaper.paste.button')}</span>
             </NButton>
           </SimpleTooltip>
         )}

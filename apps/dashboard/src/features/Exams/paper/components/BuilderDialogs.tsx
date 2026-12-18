@@ -173,6 +173,7 @@ export function PrintCheckDialog({ open, onClose, issues, answerKey, onFix, onPr
 const SHORTCUTS = [
   ['Ctrl S', 'save'],
   ['Ctrl Enter', 'newQuestion'],
+  ['Ctrl Enter', 'pageBreak'],
   ['Shift Enter', 'softBreak'],
   ['Ctrl Shift V', 'pastePlain'],
   ['Alt ↑ / Alt ↓', 'move'],

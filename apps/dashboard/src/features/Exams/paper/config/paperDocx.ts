@@ -1,0 +1,835 @@
+import {
+  EXAM_PAPER_TEXT_SCALE, styledPiecesAt,
+  type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
+  type FreeBlock, type FreeTextBlock,
+} from '@sms/contracts';
+import { DocxWriter, mathRun, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
+import {
+  blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
+  isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partTotal, printOrder, problemFlows,
+  problemLettered, problemRows, questionCount, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
+} from './examPaperModel';
+import { printedSentences } from './paperEdits';
+import { listStarts, writingAt } from './paperFreeText';
+import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from './paperLabels';
+import { mathPieces } from './paperMath';
+import { printedSigns } from './paperCalc';
+import { writingPieces } from './writingFormat';
+import { mathTokens, type MathPart } from './writingMath';
+
+/**
+ * The paper as an editable Word file: the pupil's copy, or the answer key.
+ * Written from the paper as it is now, the way the paper prints it: its
+ * header, reading text, writing, tables, pictures and answer lines, and its
+ * questions, each in the order and the words the paper gives them. What Word
+ * cannot hold as the paper draws it (a figure on squares, a chart, a shape,
+ * a picture's numbered points) goes in as a picture, and is told. The pupil's
+ * copy holds nothing of the key: no answer, no criteria, no correct choice.
+ */
+
+/** A picture the browser prepared for the file: its bytes and its size in pixels, for its shape. */
+export type ExportPicture = { bytes: Uint8Array; type: 'png' | 'jpeg'; width: number; height: number };
+
+/** What the paper draws itself, made a picture for Word: a figure on squares, a chart, a shape, a picture with its numbered points. */
+export type DrawnKind = 'figure' | 'chart' | 'shape' | 'label';
+
+/** A picture the file needs: one of the paper's (a data: URL, the school's logo), or one of its drawings. */
+export type ExportSource =
+  | { id: string; src: string }
+  | { id: string; drawn: DrawnKind; questionId: string };
+
+export const EXPORT_NOTE_KINDS = ['drawn', 'seyes', 'lineNumbers', 'missingPicture'] as const;
+export type ExportNoteKind = (typeof EXPORT_NOTE_KINDS)[number];
+export type ExportNote = { kind: ExportNoteKind; near: string };
+
+export type PaperExportOptions = {
+  /** The answer key: answers, criteria and correct choices written in, in green. */
+  key: boolean;
+  pictures: ReadonlyMap<string, ExportPicture>;
+  title: string;
+  /** The school's logo and the Ministry's emblem, as the paper's header prints them. */
+  logo?: string | null;
+  ministry?: string | null;
+};
+
+/** Pixels a drawing is prepared at, per millimetre of its printed size (paperDocxPictures). */
+export const DRAWN_PX_MM = 8;
+
+/** The paper's writing width and an answer line's height, in millimetres; its text size, in points. */
+const WIDTH = 192;
+const LINE_MM = 7.5;
+const SEYES_LARGE_MM = 12;
+const BASE_PT = 11.5;
+/** What a power raises, just before its « ^ »: a number, a letter, a bracketed group, or else the one character there. */
+const POWER_BASE = /(?:\d+(?:[.,]\d+)?|\p{L}|\([^()\n]{1,40}\)|\S)$/u;
+const KEY_COLOR = '15803D';
+const GREY = 'F3F4F6';
+const DOTS = '……';
+const LONG_DOTS = '……………………';
+const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/u;
+const STRONG = /[A-Za-zÀ-ɏ؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/u;
+
+const drawnId = (kind: DrawnKind, questionId: string, key: boolean) => `${kind}:${questionId}${key && (kind === 'figure' || kind === 'chart') ? ':key' : ''}`;
+
+/** Whether a figure or a chart is drawn differently on the key: its answer shapes, its bars drawn in. */
+const drawsKey = (question: ExamPaperQuestion) => question.type === 'figure' || (question.type === 'chart' && question.chart === 'draw');
+
+/**
+ * Every picture the file of this paper needs, for the browser to prepare
+ * before writing it: the paper's own pictures once each, and its drawings.
+ */
+export function paperExportSources(paper: ExamPaper, key: boolean, extra: { logo?: string | null; ministry?: string | null } = {}): ExportSource[] {
+  const sources = new Map<string, ExportSource>();
+  const src = (value: string | null | undefined) => { if (value) sources.set(value, { id: value, src: value }); };
+  src(extra.ministry);
+  src(extra.logo);
+  for (const block of paper.freeBlocks ?? []) if (block.kind === 'image') src(block.src);
+  for (const part of paper.parts) {
+    for (const question of part.questions) {
+      const drawn = (kind: DrawnKind) => { const id = drawnId(kind, question.id, key && drawsKey(question)); sources.set(id, { id, drawn: kind, questionId: question.id }); };
+      if (question.type === 'label' && question.image) drawn('label');
+      else src(question.image?.src);
+      if (question.shape) drawn('shape');
+      if (question.type === 'figure') drawn('figure');
+      if (question.type === 'chart' && question.pairs.some((pair) => pair.left.trim())) drawn('chart');
+      for (const picture of question.linePictures ?? []) src(picture);
+      for (const choice of question.choices) src(choice.picture);
+      for (const pair of question.pairs) { src(pair.leftPicture); src(pair.rightPicture); }
+    }
+  }
+  return [...sources.values()];
+}
+
+/** Where a drawing's picture is found among the prepared ones. */
+export const exportDrawnId = (kind: DrawnKind, question: ExamPaperQuestion, key: boolean) => drawnId(kind, question.id, key && drawsKey(question));
+
+type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels; size: number; near: string };
+
+const excerpt = (text: string) => {
+  const line = text.replace(/\s+/gu, ' ').trim();
+  return line.length > 60 ? `${line.slice(0, 57)}…` : line;
+};
+/** A paragraph's direction where the paper lets its words decide: its first letter's. */
+const startsRtl = (text: string, fallback: boolean) => {
+  const first = STRONG.exec(text)?.[0];
+  return first ? ARABIC.test(first) : fallback;
+};
+const run = (text: string, style: DocxRunStyle = {}): DocxRun => ({ text, ...style, ...(ARABIC.test(text) ? { rtl: true } : {}) });
+
+class PaperExport {
+  private readonly writer = new DocxWriter();
+  readonly notes: ExportNote[] = [];
+  private readonly placed = new Map<string, number>();
+  private readonly paper: ExamPaper;
+  private readonly key: boolean;
+  private readonly options: PaperExportOptions;
+  private readonly pointed: boolean;
+  private bullets = 0;
+
+  constructor(paper: ExamPaper, options: PaperExportOptions) {
+    this.paper = paper;
+    this.key = options.key;
+    this.options = options;
+    this.pointed = showsPoints(paper);
+  }
+
+  private note(kind: ExportNoteKind, near: string) {
+    this.notes.push({ kind, near });
+  }
+
+  // ---- Pictures --------------------------------------------------------------------------
+
+  /** A prepared picture, `width` mm wide (at most `height` mm high); null, and told, when it could not be prepared. */
+  private picture(id: string, width: number, near: string, height?: number): DocxRun | null {
+    const found = this.options.pictures.get(id);
+    if (!found || !found.width || !found.height) { this.note('missingPicture', near); return null; }
+    let shown = Math.min(width, WIDTH);
+    let tall = (shown * found.height) / found.width;
+    if (height && tall > height) { shown = (shown * height) / tall; tall = height; }
+    let index = this.placed.get(id);
+    if (index === undefined) { index = this.writer.picture({ bytes: found.bytes, type: found.type }); this.placed.set(id, index); }
+    return { picture: index, width: shown, height: tall };
+  }
+
+  private pictureParagraph(id: string, width: number, align: DocxAlign, context: Context): DocxParagraph[] {
+    const picture = this.picture(id, width, context.near);
+    return picture ? [{ kind: 'p', runs: [picture], align, rtl: context.rtl, after: 3 }] : [];
+  }
+
+  /** A drawing of the paper's as a picture, at its own size: told, since Word holds it as a picture only. */
+  private drawn(kind: DrawnKind, question: ExamPaperQuestion, context: Context, width = WIDTH): DocxParagraph[] {
+    const id = exportDrawnId(kind, question, this.key);
+    const found = this.options.pictures.get(id);
+    if (found) this.note('drawn', context.near);
+    // Drawings come at their printed size: millimetres from their pixels at the scale they were drawn.
+    const size = found ? Math.min(width, found.width / DRAWN_PX_MM) : width;
+    return this.pictureParagraph(id, size, 'center', context);
+  }
+
+  // ---- Words -------------------------------------------------------------------------------
+
+  /** Words as the paper prints a question's: fractions stacked (one of Word's equations), m², dm³ raised, × between numbers. */
+  private mathText(text: string, style: DocxRunStyle, operation = false): DocxRun[] {
+    return mathPieces(printedSigns(text, operation)).flatMap((piece): DocxRun[] => {
+      if (typeof piece === 'string') return piece ? [run(piece, style)] : [];
+      if ('fraction' in piece) return [{ math: `<m:f><m:num>${mathRun(piece.fraction[0], style)}</m:num><m:den>${mathRun(piece.fraction[1], style)}</m:den></m:f>` }];
+      return [run(piece.unit, style), run(piece.power, { ...style, vertAlign: 'superscript' })];
+    });
+  }
+
+  /** A question's words with their bold, italic and underlined pieces. */
+  private styled(text: string, from: number, styles: ExamPaperStyles, style: DocxRunStyle): DocxRun[] {
+    return styledPiecesAt(text, from, styles).flatMap((piece) => this.mathText(piece.text, {
+      ...style,
+      ...(piece.bold ? { bold: true } : {}),
+      ...(piece.italic ? { italic: true } : {}),
+      ...(piece.underline ? { underline: 'single' as const } : {}),
+    }));
+  }
+
+  private keyRun = (text: string, context: Context): DocxRun => run(text, { color: KEY_COLOR, bold: true, size: context.size });
+
+  private paragraph(runs: DocxRun[], context: Context, extra: Partial<DocxParagraph> = {}): DocxParagraph {
+    return { kind: 'p', runs, rtl: context.rtl, ...extra };
+  }
+
+  private points(value: number, language: ExamPaperLanguage) {
+    return `(${PAPER_LABELS[language].points(formatPoints(value, language))})`;
+  }
+
+  /** Lines to write on: dotted, or ruled for a Seyès ruling (told: Word draws its lines, not its squares). The key's words on the first. */
+  private lines(count: number, ruling: ExamPaperRuling | undefined, context: Context, first?: string): DocxParagraph[] {
+    if (count <= 0) return [];
+    const seyes = ruling === 'seyes' || ruling === 'seyes_large';
+    if (seyes) this.note('seyes', context.near);
+    return Array.from({ length: count }, (_, index) => this.paragraph(index === 0 && first?.trim() ? [this.keyRun(first.trim(), context)] : [], context, {
+      exact: ruling === 'seyes_large' ? SEYES_LARGE_MM : LINE_MM, ruled: seyes ? 'single' : 'dotted', after: 0,
+    }));
+  }
+
+  /** Items several to a line: a table without borders, `columns` wide, read row by row. */
+  private grid(items: DocxBlock[][], columns: number, context: Context, indent = 0): DocxBlock[] {
+    if (!items.length) return [];
+    const width = (WIDTH - indent) / columns;
+    const rows: DocxCell[][] = [];
+    for (let at = 0; at < items.length; at += columns) {
+      const row = items.slice(at, at + columns).map((blocks) => ({ blocks }));
+      while (row.length < columns) row.push({ blocks: [] });
+      rows.push(row);
+    }
+    return [{ kind: 'table', rows, widths: Array.from({ length: columns }, () => width), borders: 'none', rtl: context.rtl, cantSplit: true }];
+  }
+
+  // ---- The header --------------------------------------------------------------------------
+
+  private header(context: Context): DocxBlock[] {
+    const { header, language } = this.paper;
+    const { labels } = context;
+    const classTest = header.kind === 'continuous';
+    const chips = classTest ? [] : [
+      header.level,
+      header.session && `${labels.session} : ${header.session}`,
+      header.duration && `${labels.duration} : ${header.duration}`,
+      header.coefficient?.trim() && `${labels.coefficient} : ${header.coefficient.trim()}`,
+    ].filter((chip): chip is string => Boolean(chip?.trim()));
+    const line = classTest
+      ? header.session.trim() || labels.kinds.continuous
+      : header.kind === 'provincial' ? `${labels.kinds.provincial} ${labels.certificate}` : labels.kinds[header.kind];
+    const side = (image: string | null | undefined, note: string): DocxBlock[] => {
+      const picture = image ? this.picture(image, 26, '', 24) : null;
+      return [
+        ...(picture ? [this.paragraph([picture], context, { align: 'center' })] : []),
+        ...(note.trim() ? [this.paragraph([run(note, { size: 8.5 })], context, { align: 'center' })] : []),
+      ];
+    };
+    const middle: DocxBlock[] = [
+      this.paragraph([run(classTest && header.level.trim() ? `${line} – ${header.level.trim()}` : line, { bold: true, size: 9.5 })], context, { align: 'center' }),
+      this.paragraph([run(header.subject.trim() || DOTS, { bold: true, size: 17 })], context, { align: 'center', after: 0 }),
+      ...(classTest && header.component.trim() ? [this.paragraph([run(header.component, { bold: true, size: 12.5 })], context, { align: 'center' })] : []),
+      ...(chips.length ? [this.paragraph([run(chips.join('   ·   '), { size: 8.5 })], context, { align: 'center' })] : []),
+    ];
+    const top: DocxBlock = {
+      kind: 'table', widths: [44, WIDTH - 88, 44], borders: 'none', rtl: context.rtl, rows: [[
+        { blocks: side(this.options.ministry, !classTest && header.direction.trim() ? `${labels.direction} : ${header.direction}` : ''), align: 'center' },
+        { blocks: middle, align: 'center' },
+        { blocks: side(this.options.logo, this.options.logo ? '' : header.school), align: 'center' },
+      ]],
+    };
+    const blank = (label: string) => run(`${label} : ${LONG_DOTS}${DOTS}`, { size: 10 });
+    const strip: DocxBlock = {
+      kind: 'table', widths: [WIDTH - 46, 46], borders: 'all', rtl: context.rtl, rows: [[
+        { blocks: [this.paragraph(classTest
+          ? [blank(labels.name), run('    '), blank(labels.classroom)]
+          : [blank(labels.pupil), run('    '), blank(labels.examNumber)], context, { before: 6 })], align: 'bottom' },
+        { blocks: [
+          this.paragraph([run(labels.mark, { bold: true, size: 10 })], context, { align: 'center' }),
+          this.paragraph([run(`${DOTS} / ${formatPoints(header.totalPoints, language)}`, { bold: true, size: 11 })], context, { align: 'center' }),
+        ], align: 'center' },
+      ]],
+    };
+    return [top, this.paragraph([], context, { after: 0 }), strip, this.paragraph([], context)];
+  }
+
+  // ---- The reading text --------------------------------------------------------------------
+
+  private readingText(context: Context): DocxBlock[] {
+    const { text } = this.paper;
+    if (text.none || !text.body.trim()) return [];
+    if (text.lineNumbers) this.note('lineNumbers', excerpt(text.body));
+    const styles: ExamPaperStyles = { bold: text.bold, italic: text.italic, underline: text.underline };
+    let from = 0;
+    const body = text.body.split('\n').map((line) => {
+      const runs = styledPiecesAt(line, from, styles).map((piece) => run(piece.text, {
+        size: context.size, ...(piece.bold ? { bold: true } : {}), ...(piece.italic ? { italic: true } : {}), ...(piece.underline ? { underline: 'single' as const } : {}),
+      }));
+      from += line.length + 1;
+      return this.paragraph(runs, { ...context, rtl: startsRtl(line, context.rtl) }, { align: 'justify', line: 1.4 });
+    });
+    return [
+      this.paragraph([run(context.labels.instruction, { italic: true, size: 10.5, color: '374151' })], context),
+      { kind: 'table', widths: [WIDTH], borders: 'all', rtl: context.rtl, rows: [[{ blocks: body, shading: 'FAFAFA' }]] },
+      this.paragraph([], context),
+    ];
+  }
+
+  // ---- Free writing ------------------------------------------------------------------------
+
+  private free(partId: string | null, beforeQuestionId: string | null, context: Context): DocxBlock[] {
+    const part = this.paper.parts.find((item) => item.id === partId);
+    const language = part ? partLanguage(part, this.paper.language) : this.paper.language;
+    return writingAt(this.paper, partId, beforeQuestionId).flatMap((block) => this.freeBlock(block, { ...context, language, rtl: languageDirection(language) === 'rtl' }));
+  }
+
+  private freeBlock(block: FreeBlock, context: Context): DocxBlock[] {
+    if (block.kind === 'image') return this.pictureParagraph(block.src, (block.width / 100) * WIDTH, block.align, context);
+    if (block.kind === 'lines') {
+      if (block.ruling !== 'box') return this.lines(block.count, block.ruling, context);
+      return [{ kind: 'table', widths: [WIDTH], borders: 'all', rtl: context.rtl, rowHeight: block.count * LINE_MM, rows: [[{ blocks: [] }]] }, this.paragraph([], context, { after: 0 })];
+    }
+    if (block.kind === 'table') {
+      const columns = block.align.length;
+      return [{
+        kind: 'table', widths: Array.from({ length: columns }, () => WIDTH / columns), borders: 'all', rtl: context.rtl, header: block.header,
+        rows: block.rows.map((row, index) => row.map((cell, column) => ({
+          shading: block.header && index === 0 ? GREY : undefined,
+          blocks: [this.paragraph(cell ? [run(cell, { size: 10.5, ...(block.header && index === 0 ? { bold: true } : {}) })] : [], { ...context, rtl: startsRtl(cell, context.rtl) }, { align: block.align[column], after: 0 })],
+        }))),
+      }, this.paragraph([], context, { after: 0 })];
+    }
+    return this.writing(block, context);
+  }
+
+  /** Writing as typed: its paragraphs' formatting, lists, page breaks and points, its mathematics as Word's own. */
+  private writing(block: FreeTextBlock, context: Context): DocxParagraph[] {
+    const layouts = new Map(block.layout?.map(({ index, ...layout }) => [index, layout]));
+    let number = listStarts(this.paper).get(block.id) ?? 0;
+    let list = 0;
+    let next = 0;
+    return block.paragraphs.map((paragraph, index) => {
+      const layout = layouts.get(index) ?? {};
+      const start = next;
+      next += paragraph.length + 1;
+      if (layout.list === 'number') {
+        if (number === 0 || !list) list = this.writer.list(false, number + 1);
+        number += 1;
+      } else {
+        number = 0;
+        list = 0;
+      }
+      if (layout.list === 'bullet' && !this.bullets) this.bullets = this.writer.list(true);
+      const scale = layout.title ? 1.35 : 1;
+      const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title));
+      if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true }));
+      const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
+      return this.paragraph(runs, { ...context, rtl }, {
+        ...(layout.title ? { title: true } : {}),
+        ...(layout.align ? { align: layout.align } : {}),
+        ...(layout.pageBreak ? { pageBreakBefore: true } : {}),
+        ...(layout.list === 'number' ? { list } : layout.list === 'bullet' ? { list: this.bullets } : {}),
+        ...(layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : {}),
+      });
+    });
+  }
+
+  /** A paragraph's words in their formatting, its fractions and roots as Word's equations, its powers raised. */
+  private writingRuns(block: FreeTextBlock, paragraph: string, start: number, size: number, title: boolean): DocxRun[] {
+    const pieces = writingPieces(block, { start, end: start + paragraph.length });
+    const styleAt = (at: number): DocxRunStyle => {
+      const piece = pieces.find((item) => item.start <= start + at && start + at < item.end);
+      return {
+        size: piece?.size ? size * EXAM_PAPER_TEXT_SCALE[piece.size] : size,
+        ...(piece?.bold || title ? { bold: true } : {}),
+        ...(piece?.italic ? { italic: true } : {}),
+        ...(piece?.underline ? { underline: 'single' as const } : {}),
+      };
+    };
+    // The characters `from` to `to`, a run for each formatting.
+    const plain = (from: number, to: number, extra: DocxRunStyle = {}): DocxRun[] => {
+      const out: DocxRun[] = [];
+      let at = from;
+      while (at < to) {
+        const piece = pieces.find((item) => item.end > start + at);
+        const end = Math.min(to, piece ? piece.end - start : to);
+        out.push(run(paragraph.slice(at, end), { ...styleAt(at), ...extra }));
+        at = end;
+      }
+      return out;
+    };
+    // An operand's characters in an equation, each in its own formatting: a bold last digit of « x^12 » stays bold.
+    const mathRuns = (from: number, to: number) => {
+      let out = '';
+      let at = from;
+      while (at < to) {
+        const piece = pieces.find((item) => item.end > start + at);
+        const end = Math.min(to, piece ? piece.end - start : to);
+        out += mathRun(paragraph.slice(at, end), styleAt(at));
+        at = end;
+      }
+      return out;
+    };
+    const operand = (part: MathPart) => (part.grouped ? mathRuns(part.start + 1, part.end - 1) : mathRuns(part.start, part.end));
+    const runs: DocxRun[] = [];
+    let last = 0;
+    for (const token of mathTokens(paragraph)) {
+      if (token.kind === 'power') {
+        // Word's own power, its base and exponent kept apart: read back as typed (« 2^x » never « 2x »).
+        const sup = `<m:sup>${operand(token.exponent)}</m:sup>`;
+        const previous = runs.at(-1);
+        if (last === token.start && previous && 'math' in previous) {
+          // Right after a fraction or a root: the power raises it whole, as the paper draws it.
+          runs[runs.length - 1] = { math: `<m:sSup><m:e>${previous.math}</m:e>${sup}</m:sSup>` };
+        } else {
+          const base = POWER_BASE.exec(paragraph.slice(last, token.start))?.[0] ?? '';
+          const baseFrom = token.start - base.length;
+          runs.push(...plain(last, baseFrom));
+          runs.push(base
+            ? { math: `<m:sSup><m:e>${mathRuns(baseFrom, token.start)}</m:e>${sup}</m:sSup>` }
+            : run(paragraph.slice(token.exponent.start, token.exponent.end), { ...styleAt(token.exponent.start), vertAlign: 'superscript' }));
+        }
+        last = token.end;
+        continue;
+      }
+      runs.push(...plain(last, token.start));
+      if (token.kind === 'fraction') {
+        runs.push({ math: `<m:f><m:num>${operand(token.num)}</m:num><m:den>${operand(token.den)}</m:den></m:f>` });
+      } else {
+        const sign = paragraph[token.start];
+        const degree = sign === '∛' ? '3' : sign === '∜' ? '4' : '';
+        runs.push({ math: `<m:rad><m:radPr>${degree ? '' : '<m:degHide m:val="1"/>'}</m:radPr><m:deg>${degree ? mathRun(degree, styleAt(token.start)) : ''}</m:deg><m:e>${operand(token.radicand)}</m:e></m:rad>` });
+      }
+      last = token.end;
+    }
+    runs.push(...plain(last, paragraph.length));
+    return runs;
+  }
+
+  // ---- Questions ---------------------------------------------------------------------------
+
+  private question(question: ExamPaperQuestion, number: number | undefined, partContext: Context): DocxBlock[] {
+    const language = questionLanguage(question, partContext.language);
+    const scale = EXAM_PAPER_TEXT_SCALE[question.textSize ?? this.paper.header.textSize ?? 'normal'];
+    const context: Context = {
+      language, rtl: languageDirection(language) === 'rtl', labels: PAPER_LABELS[language], size: BASE_PT * scale,
+      near: `${number ?? ''}. ${excerpt(question.prompt.split('\n')[0] ?? '')}`.trim(),
+    };
+    const media = (): DocxBlock[] => (question.type === 'label' ? [] : [
+      ...(question.image ? this.pictureParagraph(question.image.src, (question.image.width / 100) * WIDTH, 'center', context) : []),
+      ...(question.shape ? this.drawn('shape', question, context) : []),
+    ]);
+    const blocks: DocxBlock[] = [
+      ...this.prompt(question, number, context),
+      ...(question.mediaPlace !== 'after' ? media() : []),
+      ...this.answer(question, context),
+      ...(question.mediaPlace === 'after' ? media() : []),
+      ...Array.from({ length: question.spaceAfter ?? 0 }, () => this.paragraph([], context, { exact: LINE_MM, after: 0 })),
+    ];
+    const first = blocks[0];
+    if (question.pageBreak && first?.kind === 'p') first.pageBreakBefore = true;
+    return blocks;
+  }
+
+  /** The instruction, its first line bold (and underlined on a class test), its number before it and its points after it. */
+  private prompt(question: ExamPaperQuestion, number: number | undefined, context: Context): DocxBlock[] {
+    const classTest = this.paper.header.kind === 'continuous';
+    const styles: ExamPaperStyles = { bold: question.bold, italic: question.italic, underline: question.underline };
+    const lines = question.prompt.split('\n');
+    const answers = this.key && question.type === 'fill_blank' ? blankAnswers(question) : [];
+    const points = this.pointed ? run(` ${this.points(question.points, context.language)}`, { bold: true, size: context.size }) : null;
+    const lead = number !== undefined ? [run(`${number}. `, { bold: true, size: context.size })] : [];
+    if (!question.prompt.trim()) return [this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];
+    let from = 0;
+    let blank = 0;
+    const printed = lines.map((line, index) => {
+      const lineFrom = from;
+      from += line.length + 1;
+      const base: DocxRunStyle = { size: context.size, ...(index === 0 ? { bold: true, ...(classTest ? { underline: 'single' as const } : {}) } : {}) };
+      const runs: DocxRun[] = [];
+      if (question.type === 'mark') {
+        // Each word to mark prints plain; on the key, marked in green: underlined, or circled (a double line here).
+        let at = lineFrom;
+        markPieces(line).forEach((piece, position) => {
+          const marked = position % 2 === 1;
+          if (marked) at += 1;
+          const style = marked && this.key && piece.trim() ? { ...base, color: KEY_COLOR, underline: question.mark === 'circle' ? 'double' as const : 'single' as const } : base;
+          runs.push(...this.styled(piece, at, styles, style));
+          at += piece.length + (marked ? 1 : 0);
+        });
+      } else if (question.type === 'fill_blank') {
+        const pieces = splitBlanks(line);
+        const marks = blankMarks(line);
+        let at = lineFrom;
+        pieces.forEach((piece, position) => {
+          runs.push(...this.styled(piece, at, styles, base));
+          at += piece.length + (marks[position]?.length ?? 0);
+          if (position < pieces.length - 1) {
+            const answer = answers[blank]?.trim();
+            blank += 1;
+            const box = marks[position] === BOX_BLANK;
+            runs.push(answer ? run(` ${answer} `, { color: KEY_COLOR, bold: true, underline: 'dotted', size: context.size }) : run(box ? ' ☐ ' : ` ${LONG_DOTS} `, { size: context.size }));
+          }
+        });
+      } else {
+        runs.push(...this.styled(line, lineFrom, styles, base));
+      }
+      const picture = question.linePictures?.[index];
+      if (picture) {
+        const shown = this.picture(picture, 32, context.near, 14);
+        if (shown) runs.push(run(' '), shown);
+      }
+      return { runs, index };
+    });
+    const paragraphs = printed.map(({ runs, index }) => this.paragraph(index === 0 ? [...lead, ...runs, ...(points ? [points] : [])] : runs, context, {
+      ...(index === 0 ? { keepNext: true, before: 4 } : { indent: 7.6 }),
+    }));
+    if (question.perLine && (question.type === 'fill_blank' || question.type === 'mark') && paragraphs.length > 2) {
+      return [paragraphs[0], ...this.grid(paragraphs.slice(1).map((paragraph) => [{ ...paragraph, indent: undefined }]), question.perLine, context, 7.6)];
+    }
+    return paragraphs;
+  }
+
+  private answer(question: ExamPaperQuestion, context: Context): DocxBlock[] {
+    const { labels } = context;
+    const size = context.size;
+    const box = (ticked: boolean) => (ticked ? run('☑ ', { color: KEY_COLOR, bold: true, size }) : run('☐ ', { size }));
+    const keyLine = (label: string, text: string) => (this.key && text.trim() ? [this.paragraph([run(`${label} : `, { color: KEY_COLOR, bold: true, size }), run(text.trim(), { color: KEY_COLOR, size })], context)] : []);
+    switch (question.type) {
+      case 'mcq': {
+        const choices = question.choices.filter(choiceShown);
+        const pictured = choices.some((choice) => choice.picture);
+        const item = (choice: (typeof choices)[number]): DocxBlock[] => {
+          const picture = choice.picture ? this.picture(choice.picture, 40, context.near, 24) : null;
+          return [
+            ...(picture ? [this.paragraph([picture], context, { align: 'center', after: 0 })] : []),
+            this.paragraph([box(this.key && choice.id === question.correctChoiceId), ...this.mathText(choice.text, { size })], context, pictured ? { align: 'center' } : {}),
+          ];
+        };
+        if (pictured || question.perLine) return this.grid(choices.map(item), question.perLine ?? Math.min(4, choices.length), context, 7.6);
+        // Answers in a row, as the paper sets them.
+        return [this.paragraph(choices.flatMap((choice, index) => [...(index ? [run('\t')] : []), box(this.key && choice.id === question.correctChoiceId), ...this.mathText(choice.text, { size })]), context, { indent: 7.6 })];
+      }
+      case 'true_false': {
+        const statements = question.pairs.filter(rowShown);
+        const boxes = (answer: boolean | null | 'true' | 'false' | string) => [
+          box(this.key && (answer === true || answer === 'true')), run(`${labels.true}    `, { size }),
+          box(this.key && (answer === false || answer === 'false')), run(labels.false, { size }),
+        ];
+        if (!statements.length) return [this.paragraph(boxes(question.answer), context, { indent: 7.6 })];
+        return [{
+          kind: 'table', widths: [WIDTH - 52, 52], borders: 'none', rtl: context.rtl, cantSplit: true,
+          rows: statements.map((pair) => {
+            const picture = pair.leftPicture ? this.picture(pair.leftPicture, 20, context.near, 12) : null;
+            return [
+              { blocks: [this.paragraph([run('– ', { size }), ...this.mathText(pair.left, { size }), ...(picture ? [run(' '), picture] : [])], context)] },
+              { blocks: [this.paragraph(boxes(pair.right), context)] },
+            ];
+          }),
+        }];
+      }
+      case 'short_answer':
+        return [...this.lines(question.lines, question.ruling, context, this.key ? question.expected : undefined), ...(question.lines === 0 ? keyLine(labels.answer, question.expected) : [])];
+      case 'writing':
+        return [...this.lines(question.lines, question.ruling, context), ...keyLine(labels.criteria, question.expected)];
+      case 'fill_blank':
+      case 'mark':
+        return [];
+      case 'reorder': {
+        const stored = printedSentences(question);
+        const sentences = stored.map((index) => question.sentences[index]);
+        const order = printOrder(question, question.id, sentences.length);
+        const items = order.map((sentence): DocxBlock[] => [this.paragraph([
+          this.key ? run(`[ ${sentence + 1} ]  `, { color: KEY_COLOR, bold: true, size }) : run('[ …… ]  ', { size }),
+          ...this.mathText(sentences[sentence], { size }),
+        ], context, question.perLine ? {} : { indent: 7.6 })]);
+        return question.perLine ? this.grid(items, question.perLine, context, 7.6) : items.flat();
+      }
+      case 'matching':
+        return this.matching(question, context);
+      case 'table':
+        return [...this.fillTable(question, context), ...keyLine(labels.answer, question.expected)];
+      case 'transform': {
+        const rows = question.pairs.filter(rowShown);
+        const wide = !question.perLine && rows.some((pair) => pair.left.trim().length > 18);
+        const arrow = context.language === 'ar' ? ' ← ' : ' → ';
+        const items = rows.map((pair, index): DocxBlock[] => {
+          const example = question.example && index === 0;
+          const picture = pair.leftPicture ? this.picture(pair.leftPicture, 20, context.near, 12) : null;
+          return [this.paragraph([
+            ...(example ? [run(`${labels.example} : `, { bold: true, size })] : []),
+            ...this.mathText(pair.left, { size }),
+            ...(picture ? [run(' '), picture] : []),
+            run(arrow, { size }),
+            example ? run(pair.right, { size }) : this.key && pair.right.trim() ? run(pair.right, { color: KEY_COLOR, bold: true, size }) : run(LONG_DOTS, { size }),
+          ], context)];
+        });
+        return this.grid(items, question.perLine ?? (wide ? 1 : 2), context, 7.6);
+      }
+      case 'classify':
+        return this.classify(question, context);
+      case 'label':
+        return this.label(question, context);
+      case 'problem':
+        return this.problem(question, context);
+      case 'operations':
+        return this.operations(question, context);
+      case 'figure':
+        return [...this.drawn('figure', question, context), ...keyLine(labels.criteria, question.expected)];
+      case 'chart': {
+        const bars = question.pairs.filter((pair) => pair.left.trim() && pair.right.trim());
+        const data: DocxBlock[] = question.chart === 'draw' && bars.length ? [{
+          kind: 'table', widths: bars.map(() => Math.min(30, WIDTH / bars.length)), borders: 'all', rtl: context.rtl, align: 'center',
+          rows: [
+            bars.map((pair) => ({ shading: GREY, blocks: [this.paragraph([run(pair.left.trim(), { bold: true, size })], context, { align: 'center', after: 0 })] })),
+            bars.map((pair) => ({ blocks: [this.paragraph([run(pair.right.trim(), { size })], context, { align: 'center', after: 0 })] })),
+          ],
+        }] : [];
+        return [
+          ...data,
+          ...(bars.length ? this.drawn('chart', question, context, 120) : []),
+          ...this.lines(question.lines, question.ruling, context, this.key ? question.expected : undefined),
+          ...(question.lines === 0 ? keyLine(labels.answer, question.expected) : []),
+        ];
+      }
+    }
+  }
+
+  private matching(question: ExamPaperQuestion, context: Context): DocxBlock[] {
+    const size = context.size;
+    const pairs = question.pairs.filter(matchRowShown);
+    const order = printOrder(question, `${question.id}:match`, pairs.length);
+    const side = (pair: ExamPaperPair, which: 'left' | 'right'): DocxBlock[] => {
+      const source = which === 'left' ? pair.leftPicture : pair.rightPicture;
+      const picture = source ? this.picture(source, 30, context.near, 20) : null;
+      // The key beside a right-hand item: the left one it goes with, its words or else a small copy of its picture, as the print shows it.
+      const keyPicture = which === 'right' && this.key && !pair.left.trim() && pair.leftPicture ? this.picture(pair.leftPicture, 12, context.near, 10) : null;
+      const key = which === 'right' && this.key
+        ? (pair.left.trim() ? [run(` ← ${pair.left.trim()}`, { color: KEY_COLOR, bold: true, size })] : keyPicture ? [run(' ← ', { color: KEY_COLOR, bold: true, size }), keyPicture] : [])
+        : [];
+      return [
+        ...(picture ? [this.paragraph([picture], context, { align: 'center', after: 0 })] : []),
+        ...(pair[which].trim() || key.length ? [this.paragraph([run(pair[which], { bold: true, size }), ...key], context, picture ? { align: 'center' } : {})] : []),
+      ];
+    };
+    if (question.match === 'color') {
+      return [{ kind: 'table', widths: [WIDTH / 2, WIDTH / 2], borders: 'all', rtl: context.rtl, cantSplit: true, rows: pairs.map((pair, row) => [{ blocks: side(pair, 'left') }, { blocks: side(pairs[order[row]], 'right') }]) }];
+    }
+    // Two columns to join with a line, a dot at each inner end.
+    const dot = (align: DocxAlign): DocxBlock[] => [this.paragraph([run('•', { bold: true, size })], context, { align })];
+    return [{
+      kind: 'table', widths: [WIDTH * 0.4, WIDTH * 0.1, WIDTH * 0.1, WIDTH * 0.4], borders: 'none', rtl: context.rtl, cantSplit: true,
+      rows: pairs.map((pair, row) => [
+        { blocks: side(pair, 'left'), align: 'center' as const },
+        { blocks: dot(context.rtl ? 'left' : 'right'), align: 'center' as const },
+        { blocks: dot(context.rtl ? 'right' : 'left'), align: 'center' as const },
+        { blocks: side(pairs[order[row]], 'right'), align: 'center' as const },
+      ]),
+    }];
+  }
+
+  /** A table to fill in: a cell to fill dotted, a blank inside a word a short line; the key's answers in their places. */
+  private fillTable(question: ExamPaperQuestion, context: Context): DocxBlock[] {
+    const { columns, rows } = question.table;
+    if (!columns.length) return [];
+    const size = context.size;
+    const cell = (text: string): DocxRun[] => {
+      const pieces = cellPieces(text.trim());
+      if (isBlankCell(text)) {
+        const answer = pieces[1]?.trim();
+        return [this.key && answer ? this.keyRun(answer, context) : run(LONG_DOTS, { size })];
+      }
+      return pieces.flatMap((piece, index): DocxRun[] => {
+        if (index % 2 === 0) return piece ? this.mathText(piece, { size }) : [];
+        if (this.key && piece.trim()) return [run(piece.trim(), { color: KEY_COLOR, bold: true, underline: 'dotted', size })];
+        return [run(isBoxAnswer(piece) ? '☐' : DOTS, { size })];
+      });
+    };
+    const headed = columns.some((column) => column.trim());
+    const paragraph = (runs: DocxRun[], text: string) => this.paragraph(runs, { ...context, rtl: startsRtl(text, context.rtl) }, { align: 'center', after: 0 });
+    return [{
+      kind: 'table', widths: columns.map(() => WIDTH / columns.length), borders: 'all', rtl: context.rtl, header: headed, rowHeight: 8,
+      rows: [
+        ...(headed ? [columns.map((column) => ({ shading: GREY, align: 'center' as const, blocks: [paragraph(this.mathText(column, { size, bold: true }), column)] }))] : []),
+        ...rows.map((row) => columns.map((_, index) => ({ align: 'center' as const, blocks: [paragraph(cell(row[index] ?? ''), row[index] ?? '')] }))),
+      ],
+    }];
+  }
+
+  private classify(question: ExamPaperQuestion, context: Context): DocxBlock[] {
+    const columns = classifyColumns(question.table);
+    if (!columns.length) return [];
+    const size = context.size;
+    const bank = classifyBank(question);
+    const height = Math.max(1, ...columns.map((column) => column.words.length));
+    return [
+      ...(bank.length ? [this.paragraph([run(bank.join('   –   '), { size, bold: true })], context, { align: 'center', shading: GREY, after: 4 })] : []),
+      {
+        kind: 'table', widths: columns.map(() => WIDTH / columns.length), borders: 'all', rtl: context.rtl, header: true, rowHeight: LINE_MM,
+        rows: [
+          columns.map((column) => ({ shading: GREY, blocks: [this.paragraph([run(column.title, { bold: true, size })], context, { align: 'center', after: 0 })] })),
+          ...Array.from({ length: height }, (_, row) => columns.map((column) => ({
+            blocks: [this.paragraph(this.key && column.words[row] ? [this.keyRun(column.words[row], context)] : [], context, { align: 'center', after: 0 })],
+          }))),
+        ],
+      },
+    ];
+  }
+
+  /** A picture with its numbered points (drawn on it, as a picture), a line to name each, then lines for questions about it. */
+  private label(question: ExamPaperQuestion, context: Context): DocxBlock[] {
+    const size = context.size;
+    const points = question.labels ?? [];
+    const names = points.map((point, index): DocxBlock[] => [this.paragraph([
+      run(`${index + 1}. `, { bold: true, size }),
+      this.key && point.text.trim() ? this.keyRun(point.text.trim(), context) : run(LONG_DOTS, { size }),
+    ], context)]);
+    return [
+      ...(question.image ? this.drawn('label', question, context, (question.image.width / 100) * WIDTH) : []),
+      ...this.grid(names, 2, context),
+      ...this.lines(question.lines, question.ruling, context, this.key ? question.expected : undefined),
+      ...(question.lines === 0 && this.key && question.expected.trim() ? [this.paragraph([this.keyRun(`${context.labels.answer} : ${question.expected.trim()}`, context)], context)] : []),
+    ];
+  }
+
+  /** A word problem: its questions, each with a box of working beside its answer, as the paper sets them. */
+  private problem(question: ExamPaperQuestion, context: Context): DocxBlock[] {
+    const { labels, size } = { labels: context.labels, size: context.size };
+    const rows = problemRows(question);
+    const lettered = problemLettered(rows);
+    const letter = (index: number) => ORDER_LETTERS[context.language][index] ?? String(index + 1);
+    const asked = (row: ExamPaperPair, index: number): DocxBlock => this.paragraph([
+      ...(lettered ? [run(`${letter(index)}) `, { bold: true, size })] : []),
+      ...(row.left.trim() ? this.mathText(row.left, { size }) : [run(DOTS, { size })]),
+    ], context);
+    const box = (slots: string[], own?: number): DocxBlock => {
+      const tall = own && own > 0 ? own : Math.max(1, question.lines);
+      const count = this.key ? Math.max(tall, slots.length) : tall;
+      const column = (head: string, filled: (line: number) => string | null) => [
+        this.paragraph([run(head, { bold: true, size: 9.5, color: '374151' })], context, { align: 'center', after: 0 }),
+        ...Array.from({ length: count }, (_, line) => {
+          const slot = filled(line);
+          return this.paragraph(slot ? [this.keyRun(slot, context)] : [], context, { exact: LINE_MM, ruled: 'dotted', after: 0 });
+        }),
+      ];
+      return {
+        kind: 'table', widths: [WIDTH * 0.55, WIDTH * 0.45], borders: 'all', rtl: context.rtl,
+        rows: [[{ blocks: column(labels.working, () => null) }, { blocks: column(labels.answer, (line) => (this.key ? slots[line] ?? null : null)) }]],
+      };
+    };
+    const solution = this.key && question.expected.trim() ? [this.paragraph([this.keyRun(`${labels.solution} : ${question.expected.trim()}`, context)], context)] : [];
+    const spacer = this.paragraph([], context, { after: 0 });
+    if (problemFlows(question)) {
+      const numbers = rows.map((_, at) => rows.slice(0, at).filter((row) => !row.box && row.left.trim()).length);
+      const blocks = rows.flatMap((row, at): DocxBlock[] => {
+        if (!row.box) return row.left.trim() ? [asked(row, numbers[at])] : [];
+        let start = at;
+        while (start > 0 && !rows[start - 1].box) start -= 1;
+        const slots = rows.slice(start, at).flatMap((asking, offset) => {
+          const answer = asking.right.trim();
+          return answer ? [`${lettered ? `${letter(numbers[start + offset])}) ` : ''}${answer}`] : [];
+        });
+        return [box(slots, row.lines), spacer];
+      });
+      return [...blocks, ...solution];
+    }
+    return [...rows.flatMap((row, index): DocxBlock[] => [
+      ...(lettered || row.left.trim() ? [asked(row, index)] : []),
+      box(row.right.trim() ? [row.right.trim()] : []),
+      spacer,
+    ]), ...solution];
+  }
+
+  /** Operations to set out, side by side: each its own column, its operation on top, room below. */
+  private operations(question: ExamPaperQuestion, context: Context): DocxBlock[] {
+    const operations = question.pairs.filter((pair) => pair.left.trim());
+    if (!operations.length) return [];
+    const columns = Math.min(3, operations.length);
+    const size = context.size;
+    const ltr = { ...context, rtl: false };
+    const items = operations.map((pair): DocxBlock[] => [
+      this.paragraph([
+        ...this.mathText(pair.left.trim(), { size, bold: true }, true),
+        ...(!/=\s*$/u.test(pair.left) ? [run(' =', { size, bold: true })] : []),
+        ...(this.key && pair.right.trim() ? [run(` ${pair.right.trim()}`, { color: KEY_COLOR, bold: true, size })] : []),
+      ], ltr, { align: 'center' }),
+      ...Array.from({ length: Math.max(1, question.lines) }, () => this.paragraph([], ltr, { exact: LINE_MM, after: 0 })),
+    ]);
+    const rows: DocxCell[][] = [];
+    for (let at = 0; at < items.length; at += columns) {
+      const row = items.slice(at, at + columns).map((blocks) => ({ blocks }));
+      while (row.length < columns) row.push({ blocks: [] });
+      rows.push(row);
+    }
+    return [{ kind: 'table', widths: Array.from({ length: columns }, () => WIDTH / columns), borders: 'all', rtl: context.rtl, cantSplit: true, rows }];
+  }
+
+  // ---- The paper ---------------------------------------------------------------------------
+
+  build(): Uint8Array {
+    const { paper } = this;
+    const { language, header } = paper;
+    const rtl = languageDirection(language) === 'rtl';
+    const scale = EXAM_PAPER_TEXT_SCALE[header.textSize ?? 'normal'];
+    const context: Context = { language, rtl, labels: PAPER_LABELS[language], size: BASE_PT * scale, near: '' };
+    const classTest = header.kind === 'continuous';
+    const numbers = questionNumbers(paper);
+    const blocks: DocxBlock[] = [...this.header(context), ...this.readingText(context), ...this.free(null, null, context)];
+    const same = (a: string, b: string) => {
+      const bare = (text: string) => text.normalize('NFKD').replace(/\p{M}|ـ/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+      return Boolean(bare(a)) && bare(a) === bare(b);
+    };
+    paper.parts.forEach((part, index) => {
+      const partLang = partLanguage(part, language);
+      const partContext: Context = { ...context, language: partLang, rtl: languageDirection(partLang) === 'rtl', labels: PAPER_LABELS[partLang] };
+      const title = part.title.trim();
+      const total = part.planned > 0 ? part.planned : partTotal(paper, part);
+      const repeats = classTest && paper.parts.length === 1 && [header.component, header.subject].some((line) => same(line, title));
+      if (classTest) {
+        if (title && !repeats) {
+          blocks.push(this.paragraph([run(title, { bold: true, underline: 'single', size: 13 * scale }), ...(this.pointed ? [run(` ${this.points(total, partLang)}`, { bold: true, size: 13 * scale })] : [])], partContext, { align: 'center', keepNext: true, before: 6 }));
+        }
+      } else {
+        blocks.push(this.paragraph([run(`${PART_NUMERALS[partLang][index] ?? index + 1}. ${title || DOTS} ${this.points(total, partLang)}`, { bold: true, size: 11.5 * scale })], partContext, { shading: GREY, keepNext: true, before: 6 }));
+      }
+      for (const question of part.questions) {
+        blocks.push(...this.free(part.id, question.id, partContext), ...this.question(question, numbers.get(question.id), partContext));
+      }
+      blocks.push(...this.free(part.id, null, partContext));
+    });
+    if (questionCount(paper) > 0) blocks.push(this.paragraph([run(context.labels.closing, { bold: true, size: 12.5 * scale })], context, { align: 'center', before: 18 }));
+    return this.writer.build(blocks, { rtl, title: this.options.title, language });
+  }
+}
+
+/** The paper as a Word file, and what changed on the way: drawings made pictures, rulings drawn as lines, pictures left out. */
+export function paperDocx(paper: ExamPaper, options: PaperExportOptions): { bytes: Uint8Array; notes: ExportNote[] } {
+  const exporter = new PaperExport(paper, options);
+  const bytes = exporter.build();
+  return { bytes, notes: exporter.notes };
+}
+
+/** The notes grouped by kind, in the order the export lists them, each with where it stands. */
+export function groupExportNotes(notes: readonly ExportNote[]) {
+  return EXPORT_NOTE_KINDS.flatMap((kind) => {
+    const of = notes.filter((note) => note.kind === kind);
+    return of.length ? [{ kind, count: of.length, near: [...new Set(of.map((note) => note.near).filter(Boolean))] }] : [];
+  });
+}

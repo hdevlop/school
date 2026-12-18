@@ -1,0 +1,318 @@
+import { strToU8, zipSync } from 'fflate';
+
+/**
+ * A Word file (.docx) written from blocks: paragraphs with their runs,
+ * tables, pictures and Word's own equations, lists and page breaks. Only
+ * what the blocks hold is written: no author, no comments, no hidden text,
+ * no part of the app's own data.
+ */
+
+/** Millimetres in Word's units. */
+const TWIP_MM = 1440 / 25.4;
+const EMU_MM = 36000;
+export const twips = (mm: number) => Math.round(mm * TWIP_MM);
+
+export type DocxRunStyle = {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: 'single' | 'dotted' | 'double';
+  /** In points. */
+  size?: number;
+  /** Six hexadecimal digits. */
+  color?: string;
+  vertAlign?: 'superscript' | 'subscript';
+  /** Words written right to left (Arabic): Word then orders and shapes them as such. */
+  rtl?: boolean;
+};
+
+export type DocxRun =
+  | ({ text: string } & DocxRunStyle)
+  /** One of Word's equations, as OMML inside `m:oMath`. */
+  | { math: string }
+  /** A picture of the file's (`DocxWriter.picture`), in millimetres. */
+  | { picture: number; width: number; height: number };
+
+export type DocxAlign = 'left' | 'center' | 'right' | 'justify';
+
+export type DocxParagraph = {
+  kind: 'p';
+  runs: DocxRun[];
+  /** As it shows on the page, whatever the paragraph's direction. */
+  align?: DocxAlign;
+  rtl?: boolean;
+  /** A heading Word lists in its navigation pane (outline level 1). */
+  title?: boolean;
+  pageBreakBefore?: boolean;
+  keepNext?: boolean;
+  /** Line spacing, as a multiple of a line. */
+  line?: number;
+  /** An exact line height, in millimetres: an answer line. */
+  exact?: number;
+  /** Room before and after, in points. */
+  before?: number;
+  after?: number;
+  /** A line under each line of the paragraph: lines to write on. */
+  ruled?: 'dotted' | 'single';
+  /** A list's number or bullet (`DocxWriter.list`). */
+  list?: number;
+  /** Indented from the start of the line, in millimetres. */
+  indent?: number;
+  shading?: string;
+};
+
+export type DocxCell = {
+  blocks: DocxBlock[];
+  shading?: string;
+  /** Columns this cell spans. */
+  span?: number;
+  align?: 'top' | 'center' | 'bottom';
+};
+
+export type DocxTable = {
+  kind: 'table';
+  rows: DocxCell[][];
+  /** Each column's width, in millimetres. */
+  widths: number[];
+  borders: 'all' | 'none' | 'outside';
+  /** The first row repeats on each page the table goes on to. */
+  header?: boolean;
+  /** Columns from the right, as a right-to-left paper sets them. */
+  rtl?: boolean;
+  /** A row's least height, in millimetres. */
+  rowHeight?: number;
+  /** Rows are kept whole on a page. */
+  cantSplit?: boolean;
+  align?: 'left' | 'center' | 'right';
+};
+
+export type DocxBlock = DocxParagraph | DocxTable;
+
+export type DocxImage = { bytes: Uint8Array; type: 'png' | 'jpeg' };
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+
+/** Text as XML: escaped, and without the characters XML cannot hold. */
+export function xmlText(text: string) {
+  return text
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/gu, '')
+    .replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;');
+}
+
+export const FONTS = { latin: 'Times New Roman', arabic: 'Simplified Arabic' } as const;
+
+function runProperties(style: DocxRunStyle) {
+  let out = '';
+  if (style.bold) out += '<w:b/><w:bCs/>';
+  if (style.italic) out += '<w:i/><w:iCs/>';
+  if (style.color) out += `<w:color w:val="${style.color}"/>`;
+  if (style.size) {
+    const half = Math.round(style.size * 2);
+    out += `<w:sz w:val="${half}"/><w:szCs w:val="${half + 3}"/>`;
+  }
+  if (style.underline) out += `<w:u w:val="${style.underline}"/>`;
+  if (style.vertAlign) out += `<w:vertAlign w:val="${style.vertAlign}"/>`;
+  if (style.rtl) out += '<w:rtl/>';
+  return out ? `<w:rPr>${out}</w:rPr>` : '';
+}
+
+/** A run's words: a line feed a line break in the paragraph, a tab Word's tab. */
+function textRun(run: { text: string } & DocxRunStyle) {
+  const props = runProperties(run);
+  return run.text.split('\n').map((line, index) => {
+    const parts = line.split('\t').map((part, at) => (at ? '<w:tab/>' : '') + (part ? `<w:t xml:space="preserve">${xmlText(part)}</w:t>` : '')).join('');
+    return `<w:r>${props}${index ? '<w:br/>' : ''}${parts}</w:r>`;
+  }).join('');
+}
+
+/**
+ * Neighbouring words in the same formatting as one run, as Word writes them:
+ * where the paper split its words (a word to mark, a blank's answer) leaves no
+ * trace in the pupils' copy.
+ */
+function mergedRuns(runs: readonly DocxRun[]): DocxRun[] {
+  const out: DocxRun[] = [];
+  for (const run of runs) {
+    const previous = out.at(-1);
+    if (previous && 'text' in previous && 'text' in run && runProperties(previous) === runProperties(run)) {
+      out[out.length - 1] = { ...previous, text: previous.text + run.text };
+    } else {
+      out.push(run);
+    }
+  }
+  return out;
+}
+
+/** Words in an equation: a run of OMML. */
+export const mathRun = (text: string, style: DocxRunStyle = {}) =>
+  `<m:r>${runProperties({ ...style, size: style.size })}<m:t xml:space="preserve">${xmlText(text)}</m:t></m:r>`;
+
+export class DocxWriter {
+  private readonly images: DocxImage[] = [];
+  private readonly lists: { bullet: boolean; start: number }[] = [];
+  private drawings = 0;
+
+  /** A picture the file holds, to place with a picture run. */
+  picture(image: DocxImage) {
+    return this.images.push(image) - 1;
+  }
+
+  /** A list: numbered from `start`, or bulleted. Its id, for its paragraphs (Word's start at 1). */
+  list(bullet: boolean, start = 1) {
+    return this.lists.push({ bullet, start });
+  }
+
+  private drawing(index: number, width: number, height: number) {
+    const id = ++this.drawings;
+    const cx = Math.max(1, Math.round(width * EMU_MM));
+    const cy = Math.max(1, Math.round(height * EMU_MM));
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>`
+      + `<wp:docPr id="${id}" name="Image ${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>`
+      + `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="image${index + 1}"/><pic:cNvPicPr/></pic:nvPicPr>`
+      + `<pic:blipFill><a:blip r:embed="rIdImage${index + 1}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+      + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`
+      + '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  }
+
+  private paragraph(paragraph: DocxParagraph) {
+    let props = '';
+    if (paragraph.title) props += '<w:pStyle w:val="PaperTitle"/>';
+    if (paragraph.keepNext) props += '<w:keepNext/>';
+    if (paragraph.pageBreakBefore) props += '<w:pageBreakBefore/>';
+    if (paragraph.list) props += `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${paragraph.list}"/></w:numPr>`;
+    if (paragraph.ruled) {
+      const line = `w:val="${paragraph.ruled}" w:sz="6" w:space="1" w:color="000000"`;
+      props += `<w:pBdr><w:bottom ${line}/><w:between ${line}/></w:pBdr>`;
+    }
+    if (paragraph.shading) props += `<w:shd w:val="clear" w:color="auto" w:fill="${paragraph.shading}"/>`;
+    if (paragraph.rtl) props += '<w:bidi/>';
+    const spacing = [
+      paragraph.before !== undefined ? `w:before="${Math.round(paragraph.before * 20)}"` : '',
+      paragraph.after !== undefined ? `w:after="${Math.round(paragraph.after * 20)}"` : '',
+      paragraph.exact ? `w:line="${twips(paragraph.exact)}" w:lineRule="exact"` : paragraph.line ? `w:line="${Math.round(paragraph.line * 240)}" w:lineRule="auto"` : '',
+    ].filter(Boolean).join(' ');
+    if (spacing) props += `<w:spacing ${spacing}/>`;
+    if (paragraph.indent) props += `<w:ind w:left="${twips(paragraph.indent)}"/>`;
+    if (paragraph.align) {
+      // In a right-to-left paragraph Word's « left » is its start, the right of the page.
+      const flip = { left: 'right', right: 'left' } as const;
+      const side = paragraph.align === 'justify' ? 'both' : paragraph.rtl && paragraph.align !== 'center' ? flip[paragraph.align] : paragraph.align;
+      props += `<w:jc w:val="${side}"/>`;
+    }
+    const runs = mergedRuns(paragraph.runs).map((run) => {
+      if ('math' in run) return `<m:oMath>${run.math}</m:oMath>`;
+      if ('picture' in run) return this.drawing(run.picture, run.width, run.height);
+      return textRun(run);
+    }).join('');
+    return `<w:p>${props ? `<w:pPr>${props}</w:pPr>` : ''}${runs}</w:p>`;
+  }
+
+  private table(table: DocxTable) {
+    const width = table.widths.reduce((sum, column) => sum + column, 0);
+    const line = 'w:val="single" w:sz="6" w:space="0" w:color="000000"';
+    const none = 'w:val="nil"';
+    const edge = table.borders === 'none' ? none : line;
+    const inner = table.borders === 'all' ? line : none;
+    let props = '';
+    if (table.rtl) props += '<w:bidiVisual/>';
+    props += `<w:tblW w:w="${twips(width)}" w:type="dxa"/>`;
+    if (table.align) props += `<w:jc w:val="${table.align}"/>`;
+    props += `<w:tblBorders><w:top ${edge}/><w:left ${edge}/><w:bottom ${edge}/><w:right ${edge}/><w:insideH ${inner}/><w:insideV ${inner}/></w:tblBorders>`;
+    props += '<w:tblLayout w:type="fixed"/>';
+    props += `<w:tblCellMar><w:left w:w="${twips(1.5)}" w:type="dxa"/><w:right w:w="${twips(1.5)}" w:type="dxa"/></w:tblCellMar>`;
+    const grid = table.widths.map((column) => `<w:gridCol w:w="${twips(column)}"/>`).join('');
+    const rows = table.rows.map((row, index) => {
+      let rowProps = '';
+      if (table.cantSplit) rowProps += '<w:cantSplit/>';
+      if (table.rowHeight) rowProps += `<w:trHeight w:val="${twips(table.rowHeight)}" w:hRule="atLeast"/>`;
+      if (table.header && index === 0) rowProps += '<w:tblHeader/>';
+      let column = 0;
+      const cells = row.map((cell) => {
+        const span = cell.span ?? 1;
+        const cellWidth = table.widths.slice(column, column + span).reduce((sum, value) => sum + value, 0);
+        column += span;
+        let cellProps = `<w:tcW w:w="${twips(cellWidth)}" w:type="dxa"/>`;
+        if (span > 1) cellProps += `<w:gridSpan w:val="${span}"/>`;
+        if (cell.shading) cellProps += `<w:shd w:val="clear" w:color="auto" w:fill="${cell.shading}"/>`;
+        if (cell.align) cellProps += `<w:vAlign w:val="${cell.align}"/>`;
+        // A cell ends with a paragraph, as Word requires.
+        const blocks = cell.blocks.at(-1)?.kind === 'p' ? cell.blocks : [...cell.blocks, { kind: 'p', runs: [] } as DocxParagraph];
+        return `<w:tc><w:tcPr>${cellProps}</w:tcPr>${this.blocks(blocks)}</w:tc>`;
+      }).join('');
+      return `<w:tr>${rowProps ? `<w:trPr>${rowProps}</w:trPr>` : ''}${cells}</w:tr>`;
+    }).join('');
+    return `<w:tbl><w:tblPr>${props}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl>`;
+  }
+
+  private blocks(blocks: readonly DocxBlock[]): string {
+    return blocks.map((block) => (block.kind === 'p' ? this.paragraph(block) : this.table(block))).join('');
+  }
+
+  /**
+   * The file: an A4 page, portrait, with the paper's margins; `rtl`, a page
+   * written right to left. `title` is the file's own, as Word shows it.
+   */
+  build(blocks: readonly DocxBlock[], { rtl, title, language }: { rtl: boolean; title: string; language: string }): Uint8Array {
+    const body = this.blocks(blocks.length ? blocks : [{ kind: 'p', runs: [] }]);
+    const section = `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${twips(10)}" w:right="${twips(9)}" w:bottom="${twips(11)}" w:left="${twips(9)}" w:header="${twips(5)}" w:footer="${twips(5)}" w:gutter="0"/>${rtl ? '<w:bidi/>' : ''}</w:sectPr>`;
+    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:m="${M}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}"><w:body>${body}${section}</w:body></w:document>`;
+    const lang = language === 'ar' ? 'ar-MA' : 'fr-FR';
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles xmlns:w="${W}">`
+      + `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${FONTS.latin}" w:hAnsi="${FONTS.latin}" w:eastAsia="${FONTS.latin}" w:cs="${FONTS.arabic}"/>`
+      + `<w:sz w:val="23"/><w:szCs w:val="26"/><w:lang w:val="${lang}" w:bidi="ar-MA"/></w:rPr></w:rPrDefault>`
+      + '<w:pPrDefault><w:pPr><w:spacing w:after="40" w:line="300" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+      + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
+      + '<w:style w:type="paragraph" w:styleId="PaperTitle"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
+      + '<w:pPr><w:keepNext/><w:spacing w:before="120" w:after="80"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="31"/><w:szCs w:val="34"/></w:rPr></w:style>'
+      + '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/>'
+      + '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'
+      + '</w:styles>';
+    const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:numbering xmlns:w="${W}">`
+      + [false, true].map((bullet, index) => `<w:abstractNum w:abstractNumId="${index}"><w:multiLevelType w:val="singleLevel"/>`
+        + `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${bullet ? 'bullet' : 'decimal'}"/><w:lvlText w:val="${bullet ? '•' : '%1.'}"/><w:lvlJc w:val="left"/>`
+        + `<w:pPr><w:ind w:left="${twips(7)}" w:hanging="${twips(5)}"/></w:pPr></w:lvl></w:abstractNum>`).join('')
+      + this.lists.map((list, index) => `<w:num w:numId="${index + 1}"><w:abstractNumId w:val="${list.bullet ? 1 : 0}"/>`
+        + (list.bullet ? '' : `<w:lvlOverride w:ilvl="0"><w:startOverride w:val="${list.start}"/></w:lvlOverride>`) + '</w:num>').join('')
+      + '</w:numbering>';
+    const settings = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings xmlns:w="${W}"><w:defaultTabStop w:val="709"/>`
+      + '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>';
+    const media = this.images.map((image, index) => ({ name: `media/image${index + 1}.${image.type === 'png' ? 'png' : 'jpeg'}`, image }));
+    const documentRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
+      + `<Relationship Id="rIdStyles" Type="${R}/styles" Target="styles.xml"/>`
+      + `<Relationship Id="rIdNumbering" Type="${R}/numbering" Target="numbering.xml"/>`
+      + `<Relationship Id="rIdSettings" Type="${R}/settings" Target="settings.xml"/>`
+      + media.map(({ name }, index) => `<Relationship Id="rIdImage${index + 1}" Type="${R}/image" Target="${name}"/>`).join('')
+      + '</Relationships>';
+    const types = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      + '<Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>'
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+      + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+      + '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
+      + '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
+      + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+      + '</Types>';
+    const rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + `<Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/>`
+      + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+      + '</Relationships>';
+    // The file's title, and nothing about who wrote it.
+    const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+      + `<dc:title>${xmlText(title)}</dc:title></cp:coreProperties>`;
+    return zipSync({
+      '[Content_Types].xml': strToU8(types),
+      '_rels/.rels': strToU8(rootRels),
+      'docProps/core.xml': strToU8(core),
+      'word/document.xml': strToU8(document),
+      'word/styles.xml': strToU8(styles),
+      'word/numbering.xml': strToU8(numbering),
+      'word/settings.xml': strToU8(settings),
+      'word/_rels/document.xml.rels': strToU8(documentRels),
+      ...Object.fromEntries(media.map(({ name, image }) => [`word/${name}`, image.bytes])),
+    }, { level: 6 });
+  }
+}

@@ -28,6 +28,8 @@ export const BLOCK = {
 
 /** A stretch of a block, from its top to its bottom in the flow. */
 export type Span = { top: number; bottom: number };
+/** A row of a block; `breakBefore`: it begins a new page (a paragraph after Word's page break). */
+export type RowSpan = Span & { breakBefore?: boolean };
 
 /**
  * A block's place in the flow, its border box measured from the flow's top.
@@ -37,9 +39,12 @@ export type Span = { top: number; bottom: number };
  * block of a page still takes inside the sheet. `breakBefore`: a page break
  * before it, as a Word paper's. `keep`: how far down the flow the page must
  * reach for the block's last line to stay on it, the first line of the answer
- * area under it going along.
+ * area under it going along. `whole`: an answer area kept in one piece on a
+ * page, when it fits one.
  */
-export type MeasuredBlock = Span & { key: string; rows?: readonly Span[]; lead?: number; after?: number; breakBefore?: boolean; keep?: number };
+export type MeasuredBlock = Span & {
+  key: string; rows?: readonly RowSpan[]; lead?: number; after?: number; breakBefore?: boolean; keep?: number; whole?: boolean;
+};
 
 /** The rows of a question a page shows: from the first, to the end when `to` is null. */
 export type RowRange = { from: number; to: number | null };
@@ -57,7 +62,7 @@ export function readKey(key: string): { key: string; range: RowRange } {
 
 /** Browser line boxes include the actual font sizes, list indents and paragraph spacing.
  * Only a line at a page boundary needs a character lookup. */
-export type WritingLine = Span & { offset: () => number };
+export type WritingLine = RowSpan & { offset: () => number };
 
 export function measureWriting(block: HTMLElement, origin: number): WritingLine[] {
   const rows: WritingLine[] = [];
@@ -65,7 +70,8 @@ export function measureWriting(block: HTMLElement, origin: number): WritingLine[
     const box = paragraph.getBoundingClientRect();
     const lines: { top: number; bottom: number; node: HTMLElement }[] = [];
     for (const node of paragraph.querySelectorAll<HTMLElement>('[data-offset]')) {
-      for (const rect of node.getClientRects()) {
+      // A stacked fraction is one box on its line, its terms above and below the others' middle.
+      for (const rect of (node.closest('.frac') ?? node).getClientRects()) {
         if (!rect.height) continue;
         const last = lines.at(-1);
         // Adjacent runs and bidi fragments on the same baseline share a line.
@@ -81,7 +87,7 @@ export function measureWriting(block: HTMLElement, origin: number): WritingLine[
       const next = lines[i + 1];
       const bottom = next ? (line.bottom + next.top) / 2 : box.bottom;
       const y = top;
-      rows.push({ top: top - origin, bottom: bottom - origin, offset: () => {
+      rows.push({ top: top - origin, bottom: bottom - origin, breakBefore: !i && paragraph.dataset.pageBreak !== undefined, offset: () => {
         if (!i) return Number(paragraph.dataset.paragraph);
         const text = line.node.firstChild;
         const base = Number(line.node.dataset.offset);
@@ -128,7 +134,8 @@ type Entry = { key: string; top: number };
  * is taller than a page and has rows: then it fills the page and continues on
  * the next, row by row, its table header repeated. A block taller than a page
  * without rows has a page to itself. A block with a page break before it
- * begins a page, its part's heading with it.
+ * begins a page, its part's heading with it; so does a paragraph of free
+ * writing with one, the paragraphs before it ending the page.
  */
 export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX): string[][] {
   const pages: Entry[][] = [];
@@ -149,8 +156,8 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
     if (block.breakBefore && page.some((entry) => !isPart(entry.key))) turn(block.key);
     const rows = block.rows ?? [];
     const after = block.after ?? 0;
-    // Free writing and answer lines break between any two lines; anything else that fits a page stays whole.
-    const flows = block.key.startsWith('free:') || block.key.startsWith('ans:');
+    // Free writing and answer lines break between any two lines, unless kept whole; anything else that fits a page stays whole.
+    const flows = block.key.startsWith('free:') || (block.key.startsWith('ans:') && !block.whole);
     if (rows.length === 0 || (!flows && block.bottom + after - block.top <= limit)) {
       if (page.length > 0 && !fits(block.bottom + after, block.top)) turn(block.key);
       page.push({ key: block.key, top: block.top });
@@ -165,7 +172,7 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
     let top = block.top;
     for (;;) {
       let to = from;
-      while (to < rows.length && fits(to === rows.length - 1 ? ending(rows[to].bottom + tail) : rows[to].bottom + tail, top)) to += 1;
+      while (to < rows.length && !(to > from && rows[to].breakBefore) && fits(to === rows.length - 1 ? ending(rows[to].bottom + tail) : rows[to].bottom + tail, top)) to += 1;
       const rest = to === rows.length && fits(ending(block.bottom + after), top);
       if (rest) { page.push({ key: sliceKey(block.key, from, null), top }); break; }
       // What follows the rows (an expected answer) must go with the last of them.

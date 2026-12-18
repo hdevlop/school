@@ -2720,10 +2720,10 @@
     },
     "goals": {
       "button": "Objetivos de clase",
-      "help": "Fije una vez el objetivo de sus clases: se imprime en el cuadro de estrellas, sea quien sea quien lo imprima. Sin objetivo fijado, se imprime el sugerido.",
+      "help": "Fije una vez el objetivo de sus clases: se imprime en el cuadro de estrellas, sea quien sea quien lo imprima. Sin objetivo fijado, se imprime el sugerido; sin recompensa, ver una película.",
       "empty": "Ninguna sección que mostrar con los filtros de la tabla.",
       "pupils": "{{count}} alumnos",
-      "byDefault": "Por defecto: {{goal}} ★, sin recompensa (objetivo sugerido)",
+      "byDefault": "Por defecto: {{goal}} ★ → {{prize}} (sugerido)",
       "set": "Fijar el objetivo",
       "edit": "Editar",
       "remove": "Quitar el objetivo",
@@ -8818,6 +8818,89 @@
     }
   },
   "examPaper": {
+    "word": {
+      "open": "Importar un archivo Word (.docx), sin IA",
+      "import": "Importar Word",
+      "menu": "Archivo Word (.docx)",
+      "title": "Importar un archivo Word",
+      "local": "Se lee en este dispositivo, sin IA: no se envía nada hasta guardar la hoja.",
+      "place": "Dónde colocar el texto",
+      "caret": "En el cursor",
+      "caretHint": "Donde estaba escribiendo en la hoja",
+      "noCaret": "Haga clic primero en la hoja para elegir el lugar",
+      "end": "Al final de la hoja",
+      "endHint": "Después de todo lo ya escrito",
+      "replace": "Reemplazar todo el contenido",
+      "replaceHint": "Se quitan preguntas, partes, texto y escritura libre; se conserva el encabezado.",
+      "replaceConfirm": "¿Reemplazar todo el contenido de la hoja por este archivo Word? Ctrl+Z lo restablece.",
+      "changes": "Antes de importar",
+      "note": {
+        "picture": "Imágenes no importadas",
+        "equation": "Ecuaciones no reconocidas (suma, integral, matriz, acento…)",
+        "textBox": "Cuadros de texto importados como párrafos",
+        "object": "Objetos incrustados no importados",
+        "symbol": "Símbolos de una fuente desconocida no importados",
+        "pageBreak": "Saltos de página dentro de una tabla no conservados",
+        "footnote": "Notas al pie no importadas",
+        "header": "Encabezado de página de Word no importado: se conserva el del centro",
+        "tableAsText": "Tablas demasiado grandes importadas como texto, una línea por fila",
+        "tableFrame": "Marcos (tablas de una celda) importados como texto",
+        "mergedCells": "Celdas combinadas separadas: el texto queda en la primera",
+        "nestedTable": "Tablas anidadas escritas en su celda",
+        "cellLines": "Celdas de más de 4 líneas escritas en una línea",
+        "linkedPicture": "Imágenes vinculadas a un archivo externo no importadas",
+        "pictureFormat": "Imágenes en un formato no compatible (EMF, WMF, TIFF) no importadas",
+        "floatingPicture": "Imágenes flotantes colocadas tras su párrafo",
+        "inlinePicture": "Imágenes entre palabras: cada una pasa a su propia línea, en su sitio",
+        "croppedPicture": "Imágenes recortadas importadas enteras",
+        "pageLayout": "Diseño de página de Word no reproducido (horizontal, columnas): la hoja sigue en A4 vertical, a una columna",
+        "fonts": "Fuentes sustituidas por las de la hoja",
+        "headerLike": "Líneas que parecen el encabezado del centro: compruebe que no se imprimen dos veces",
+        "mathConverted": "Ecuaciones convertidas a la escritura matemática de la hoja: revíselas",
+        "equationPicture": "Ecuaciones de un editor antiguo importadas como imagen",
+        "chart": "Gráficos no importados",
+        "shapes": "Formas y dibujos hechos en Word no importados: no tienen imagen que conservar",
+        "objectPicture": "Objetos incrustados importados como imagen"
+      },
+      "near": "cerca de «{{text}}»",
+      "atStart": "al principio del documento",
+      "more": "y {{count}} más",
+      "preview": "Vista previa del resultado",
+      "noPreview": "Sin vista previa: el lugar elegido ya no existe.",
+      "submit": "Importar",
+      "submitSimplified": "Importar versión simplificada",
+      "cancel": "Cancelar",
+      "done": "Archivo Word importado.",
+      "caretGone": "El lugar elegido ya no existe: elija «Al final de la hoja».",
+      "refused": {
+        "notDocx": "Este archivo no es un documento Word (.docx).",
+        "protected": "Archivo protegido con contraseña o en formato Word 97-2003 (.doc): guárdelo como .docx sin contraseña.",
+        "macro": "Archivo Word con macros (.docm): guárdelo como .docx.",
+        "tooLarge": "Este archivo Word es demasiado grande.",
+        "empty": "Este archivo Word no contiene texto para importar.",
+        "tooLong": "Este texto supera los límites de la hoja: importe una parte del documento.",
+        "damaged": "Este archivo de Word está dañado: ábralo en Word, guárdelo de nuevo y vuelva a intentarlo."
+      },
+      "tooManyPictures": "Este archivo coloca {{count}} imágenes; la hoja puede recibir {{room}} más.",
+      "withoutPictures": "Importar sin las imágenes",
+      "picturesLeft": "Las imágenes del archivo no se importarán.",
+      "picturesFirst": "Demasiadas imágenes para la hoja: importe sin ellas o quite algunas de la hoja.",
+      "gaps": "Lo que no se pudo importar",
+      "gapsHint": "Cada elemento aparece abajo, con su lugar.",
+      "gapsMark": "Escribir «[… por rehacer]» en su lugar, para encontrarlo",
+      "gapsRemove": "No escribir nada en su lugar",
+      "gap": {
+        "equation": "[ecuación por rehacer]",
+        "chart": "[gráfico por rehacer]",
+        "shapes": "[figura por rehacer]",
+        "object": "[objeto por rehacer]",
+        "symbol": "[símbolo por rehacer]"
+      },
+      "nothingLeft": "No queda nada que importar con estas opciones: la hoja se queda como está.",
+      "header": "Encabezado del centro",
+      "headerSkip": "No importar el encabezado del archivo",
+      "headerSkipHint": "La hoja ya imprime su propio encabezado (centro, nombre, clase). Se omite:"
+    },
     "grid": {
       "label": "Tabla",
       "insert": "Insertar tabla",
@@ -8857,7 +8940,6 @@
       "rtl": "De derecha a izquierda",
       "spacing": "Interlineado",
       "label": "Texto libre",
-      "hint": "Escriba o pegue su texto aquí…",
       "limit": "El texto supera los límites de la hoja. Redúzcalo y vuelva a intentarlo.",
       "remove": "¿Eliminar esta parte y su texto libre?",
       "replace": "¿Reemplazar el contenido actual con esta plantilla?",
@@ -8865,7 +8947,10 @@
       "align": "Alineación",
       "direction": "Dirección",
       "move": "Mover",
-      "paste": "Pegar"
+      "paste": "Pegar",
+      "pageBreak": "Salto de página",
+      "pageBreakWhere": "En el texto, en el cursor (Ctrl+Intro)",
+      "pageBreakNoCaret": "Coloque primero el cursor en un texto de la hoja"
     },
     "column": "Examen escrito",
     "prepare": "Preparar",
@@ -9403,7 +9488,12 @@
       "putInKey": "Poner en la clave",
       "keyWrong": "El cálculo da {{result}}",
       "keyWrongPlain": "La clave no coincide con el cálculo",
-      "keyRight": "La clave coincide con el cálculo"
+      "keyRight": "La clave coincide con el cálculo",
+      "writing": "Matemáticas",
+      "fraction": "Fracción",
+      "power": "Potencia",
+      "root": "Raíz cuadrada",
+      "writingHint": "Escriba 3/4, (x+1)/(x−1), x^2 o √(16): la hoja imprime una fracción, una potencia o una raíz."
     },
     "issues": {
       "prompt": "la pregunta no tiene texto",
@@ -9476,9 +9566,9 @@
       "anywayKey": "Imprimir la corrección de todos modos"
     },
     "paste": {
-      "open": "Importar un examen con IA",
-      "title": "Importar un examen con IA",
-      "description": "Sube el examen: sus partes, preguntas, puntos y texto de lectura se reconocen y se añaden a la hoja, para revisarlos antes de guardar.",
+      "open": "Importar un examen: Word, PDF, fotos o texto",
+      "title": "Importar un examen",
+      "description": "Suba el examen. Con IA, sus partes, preguntas, puntos y texto de lectura se reconocen y se añaden al examen, para revisar antes de guardar.",
       "modes": {
         "files": "Subir archivos",
         "text": "Pegar texto"
@@ -9512,7 +9602,11 @@
         "tooOften": "Demasiados exámenes leídos en la última hora. Inténtalo más tarde.",
         "off": "La lectura de exámenes con IA no está configurada en este servidor.",
         "failed": "La IA no pudo leer este examen. Inténtalo de nuevo en un momento."
-      }
+      },
+      "button": "Importar",
+      "menu": "Importar un examen…",
+      "withoutAi": "Importar sin IA",
+      "wordChoice": "Archivo Word: sin IA llega tal cual, gratis, y no se envía nada; usted lo convierte en preguntas. Con IA las preguntas se reconocen, y lo que la IA deja fuera se recupera del archivo."
     },
     "shortcuts": {
       "title": "Atajos de teclado",
@@ -9530,7 +9624,8 @@
       "redo": "Rehacer",
       "bold": "Negrita",
       "underline": "Subrayado",
-      "italic": "Cursiva"
+      "italic": "Cursiva",
+      "pageBreak": "En un texto: salto de página"
     },
     "toast": {
       "questionDeleted": "Pregunta {{number}} eliminada",
@@ -9566,7 +9661,13 @@
       "importCheck": "revisa cada pregunta",
       "importPoints": "{{points}} p repartidos entre las {{count}} preguntas sin puntos impresos",
       "importReview": "{{count}} marcadas «Por revisar»",
-      "textRemoved": "Texto de lectura quitado"
+      "textRemoved": "Texto de lectura quitado",
+      "importKept": "Conservado del archivo Word, que la IA había omitido: {{list}}",
+      "importKeptParagraphs": "párrafos: {{count}}",
+      "importKeptTables": "tablas: {{count}}",
+      "importKeptPictures": "imágenes: {{count}}",
+      "importMissing": "{{count}} preguntas que comparar con el archivo (faltan palabras)",
+      "importFull": "El examen no tiene sitio para todo lo que la IA había omitido"
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
     "assessmentSaveFailed": "La evaluación no se guardó. Revise los campos e inténtelo de nuevo.",
@@ -9624,7 +9725,8 @@
         "cropped": "Imagen recortada del examen: compruébela",
         "shape": "Figura redibujada a partir del examen: compárela con el examen",
         "signs": "Puede que falten signos de operación (+, −, ×, :): compáralo con el examen",
-        "mistake": "Un error en el examen original, copiado tal cual (palabra que falta, concordancia, signo): corrígelo"
+        "mistake": "Un error en el examen original, copiado tal cual (palabra que falta, concordancia, signo): corrígelo",
+        "missing": "Faltan aquí palabras del archivo Word: compáralo con el archivo"
       }
     },
     "toolbar": {
@@ -9765,7 +9867,9 @@
       "exit": "Escribir después",
       "remove": "Eliminar las líneas de respuesta",
       "paragraphUp": "Subir el párrafo",
-      "paragraphDown": "Bajar el párrafo"
+      "paragraphDown": "Bajar el párrafo",
+      "keep": "Mantener juntas",
+      "keepHint": "Mantener todas las líneas en la página de su consigna"
     },
     "marks": {
       "add": "Puntos",
@@ -9777,6 +9881,68 @@
       "remove": "Quitar los puntos de la consigna",
       "convert": "Convertir {{text}}",
       "convertHint": "Convertir «{{text}}» en los puntos de la consigna y quitar este texto"
+    },
+    "outline": {
+      "label": "Índice de la hoja",
+      "pages": "Páginas",
+      "goTo": "Ir a la página {{page}}",
+      "page": "p. {{page}}",
+      "none": "Aún no hay títulos: un título o una línea como «Ejercicio 1» aparece aquí."
+    },
+    "export": {
+      "word": "Exportar a Word (.docx)",
+      "key": "Exportar las respuestas a Word",
+      "keySuffix": "respuestas",
+      "preparing": "Preparando el archivo Word…",
+      "done": "Archivo Word descargado",
+      "keyDone": "Respuestas descargadas en Word",
+      "failed": "No se pudo crear el archivo Word.",
+      "changed": "Lo que el archivo Word tiene distinto de la hoja:",
+      "close": "Cerrar",
+      "note": {
+        "drawn": "Dibujos convertidos en imágenes (figuras, gráficos, formas, imágenes numeradas): se cambian aquí, no en Word",
+        "seyes": "Pautas Seyès escritas como líneas simples: Word no dibuja los cuadros",
+        "lineNumbers": "Los números de línea del texto no están en el archivo",
+        "missingPicture": "Imágenes que no se pudieron preparar: omitidas"
+      }
+    },
+    "convert": {
+      "action": "Convertir en pregunta (selección o párrafo)",
+      "short": "Pregunta",
+      "title": "Convertir en pregunta",
+      "local": "Se lee en este dispositivo, sin IA: no se envía nada. La pregunta sustituye el texto solo cuando confirmas.",
+      "selection": "Texto elegido",
+      "type": "Tipo de pregunta",
+      "recognise": "Reconocer en el texto las respuestas, las operaciones, los puntos y las líneas de respuesta",
+      "recogniseHint": "En este dispositivo. Las palabras no reconocidas se quedan en la consigna, en orden.",
+      "points": "Puntos",
+      "score": "Total del examen: {{before}} → {{after}}",
+      "changes": "Qué cambia",
+      "preview": "La pregunta en el examen",
+      "cancel": "Cancelar",
+      "confirm": "Sustituir por la pregunta",
+      "done": "Texto convertido en la pregunta {{number}}",
+      "noSelection": "Haz clic en un párrafo o selecciona el texto que quieres convertir en pregunta.",
+      "noRoom": "El examen no tiene sitio para otra pregunta.",
+      "refused": {
+        "tooLong": "Demasiado largo para una pregunta: elige menos texto.",
+        "tooMany": "Más respuestas u operaciones de las que caben en una pregunta (como máximo {{max}}).",
+        "points": "Elige una puntuación de 0,5 a {{max}} en incrementos de 0,5.",
+        "formatting": "Un estilo se aplica a más de {{max}} fragmentos. Selecciona menos texto.",
+        "answerMarks": "Incluye al menos dos opciones y marca como máximo una respuesta correcta con *."
+      },
+      "note": {
+        "pointsMoved": "Los {{points}} puntos del párrafo pasan a la pregunta.",
+        "typedPoints": "« {{text}} » se convierte en los puntos de la pregunta.",
+        "number": "Se quita el número « {{text}} »: la pregunta tiene el suyo.",
+        "area": "La zona de respuesta que sigue ({{count}} líneas) pasa a ser la de la pregunta.",
+        "answerLines": "{{count}} líneas de puntos pasan a ser las líneas de respuesta.",
+        "linearMath": "En una pregunta, {{text}} se escribe en una línea, con sus paréntesis.",
+        "noChoices": "No se reconoció ninguna respuesta « a) b) » ni casilla ☐: la consigna conserva todo el texto; añade las respuestas después.",
+        "noOperations": "No se reconoció ninguna operación: la consigna conserva todo el texto.",
+        "pageBreak": "El salto de página pasa a estar antes de la pregunta.",
+        "laterBreak": "Un salto de página en medio de la selección no puede quedarse en una pregunta."
+      }
     }
   },
   "connection": {

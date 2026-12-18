@@ -1,5 +1,7 @@
-import { EXAM_PAPER_TEXT_SCALE, type FreeTextBlock } from '@sms/contracts';
+import type { ReactNode } from 'react';
+import { EXAM_PAPER_TEXT_SCALE, type FreeTextBlock, type WritingRun } from '@sms/contracts';
 import { writingPieces } from '../config/writingFormat';
+import { mathTokens, type MathPart } from '../config/writingMath';
 import type { RowRange } from '../config/paperPages';
 
 /** All three surfaces (typing, measurement, print) render the same paragraph
@@ -28,17 +30,64 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
     const trailingBreak = end === limit && paragraph.endsWith('\n') && (range?.to == null || range.to > end);
     return (
       <div key={index} data-paragraph={start} data-marker={marker} data-list={attrs.list} dir={attrs.direction ?? 'auto'}
+        data-page-break={attrs.pageBreak && start === base ? '' : undefined}
         data-points={attrs.points && start === base ? points?.(attrs.points) : undefined}
         style={{ textAlign: attrs.align, lineHeight: spacing, fontWeight: attrs.title ? 700 : undefined, fontSize: attrs.title ? '1.35em' : undefined }}>
-        {writingPieces(block, { start, end }).map((run) => (
-          <span key={run.start} data-offset={run.start} style={{
-            fontWeight: run.bold ? 700 : undefined, fontStyle: run.italic ? 'italic' : undefined,
-            textDecoration: run.underline ? 'underline' : undefined,
-            fontSize: run.size ? EXAM_PAPER_TEXT_SCALE[run.size] + 'em' : undefined,
-          }}>{paragraph.slice(run.start - base, run.end - base)}</span>
-        ))}
+        <MathRun text={paragraph.slice(start - base, end - base)} from={start} runs={writingPieces(block, { start, end })} />
         {(start === end || trailingBreak) && <br data-offset={end} />}
       </div>
     );
   });
+}
+
+const runStyle = (run: WritingRun) => ({
+  fontWeight: run.bold ? 700 : undefined, fontStyle: run.italic ? 'italic' : undefined,
+  textDecoration: run.underline ? 'underline' : undefined,
+  fontSize: run.size ? EXAM_PAPER_TEXT_SCALE[run.size] + 'em' : undefined,
+} as const);
+
+/**
+ * A paragraph's words (or the part of it a page row shows) with its
+ * mathematics drawn (writingMath). The mathematics is found in the whole
+ * text first, then each piece of it takes the formatting of its characters:
+ * a bold last digit stays in « x^12 »'s exponent. Every character stays in
+ * the text, in order, each in a span that names its offset, so the caret and
+ * the selection map to the text as elsewhere; what only marks the notation
+ * (« / », « ^ », grouping brackets) is there but takes no room.
+ */
+function MathRun({ text, from, runs }: { text: string; from: number; runs: WritingRun[] }) {
+  const tokens = mathTokens(text);
+  // The characters `start` to `end` (from the text's start), a span for each formatting they hold.
+  const styled = (start: number, end: number, className?: string) => runs.flatMap((run) => {
+    const a = Math.max(start, run.start - from);
+    const b = Math.min(end, run.end - from);
+    // A mark of the notation takes no room: no size of its own over the class that hides it.
+    return a < b ? [<span key={`${className ?? 't'}${a}`} className={className} data-offset={from + a} style={className ? undefined : runStyle(run)}>{text.slice(a, b)}</span>] : [];
+  });
+  const plain = (start: number, end: number) => styled(start, end);
+  const hidden = (at: number) => styled(at, at + 1, 'm-hide');
+  const operand = ({ start, end, grouped }: MathPart) => grouped
+    ? [hidden(start), plain(start + 1, end - 1), hidden(end - 1)]
+    : [plain(start, end)];
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  for (const token of tokens) {
+    nodes.push(plain(last, token.start));
+    if (token.kind === 'fraction') {
+      nodes.push(
+        <span key={`f${token.start}`} className="frac" dir="ltr">
+          <span>{operand(token.num)}</span>
+          {hidden(token.num.end)}
+          <span>{operand(token.den)}</span>
+        </span>,
+      );
+    } else if (token.kind === 'power') {
+      nodes.push(hidden(token.start), <sup key={`p${token.start}`}>{operand(token.exponent)}</sup>);
+    } else {
+      nodes.push(plain(token.start, token.start + 1), <span key={`r${token.start}`} className="m-root">{operand(token.radicand)}</span>);
+    }
+    last = token.end;
+  }
+  nodes.push(plain(last, text.length));
+  return nodes;
 }

@@ -5,7 +5,7 @@ import { graphemeBounds, type FreeTextBlock, type WritingStyle } from '@sms/cont
 import { newPaperId } from '../config/examPaperModel';
 import { displayWriting, freeGapKey, freeValue, type FreeGap, type FreeSelection } from '../config/paperFreeText';
 import {
-  changeStyle, fitWritingFragment, formatWriting, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment,
+  breakPage, changeStyle, fitWritingFragment, formatWriting, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment,
 } from '../config/writingFormat';
 import { pastedPicture, plainWriting, readWritingPaste, type PasteWarning } from '../config/writingPaste';
 import { BLOCK, type RowRange } from '../config/paperPages';
@@ -19,8 +19,11 @@ export type FreeWritingEdit = {
   lines?: import('./FreeLines').LinesEditor;
   /** The selected paragraphs a paragraph up or down, the answer areas under them going along. */
   move?: (at: FreeSelection, direction: 'up' | 'down') => void;
+  /** The selection, or the caret's paragraph, turned into a guided question after a preview. */
+  toQuestion?: (at: FreeSelection) => void;
   label: string;
-  hint: string;
+  /** Shown above a paragraph that begins a new page, on screen only. */
+  pageBreakLabel?: string;
   confirmPaste: (warning: PasteWarning) => boolean;
   pasteError: (reason: 'pasteEmpty' | 'pasteDenied') => void;
   select: (at: FreeSelection) => void;
@@ -141,6 +144,14 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
     pastePlain,
     answerLines: () => { if (!composing.current) edit.lines?.insert(placed()); },
     move: (direction) => { if (block && !composing.current) edit.move?.(placed(), direction); },
+    toQuestion: () => { if (block && !composing.current) edit.toQuestion?.(placed()); },
+    insert: (text, inside) => {
+      const field = ref.current;
+      if (!field || composing.current) return;
+      const at = selection();
+      if (document.activeElement !== field) { field.focus({ preventScroll: true }); placeWritingRange(field, at); }
+      if (replace(at, text, true) && inside !== undefined) caret.current = collapsed(at.start + inside);
+    },
     writing: details,
     format,
     active: () => {
@@ -152,9 +163,10 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
 
   function replace(at: TextRange, text: string | WritingFragment, separate: boolean) {
     const next = replaceWriting(current, at, text, pending.current);
-    if (!edit.commit(next, separate, gap.beforeBlockId)) return;
+    if (!edit.commit(next, separate, gap.beforeBlockId)) return false;
     caret.current = collapsed(at.start + (typeof text === 'string' ? text.length : freeValue(text).length));
     if (typeof text !== 'string' || text.includes('\n')) pending.current = undefined;
+    return true;
   }
 
   // Capture the browser's intended replacement, including native word deletion
@@ -247,7 +259,7 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
 
   return (
     <div ref={ref} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={edit.label}
-      data-placeholder={value ? undefined : edit.hint} data-screen-only="" data-writing={block?.id ?? ''} data-start={from} data-end={to ?? ''}
+      data-screen-only="" data-writing={block?.id ?? ''} data-start={from} data-end={to ?? ''}
       onFocus={(event) => { edit.enter(); remember(caret.current); target.onFocus(event); }}
       onBlur={(event) => {
         plainShortcut.current = false;
@@ -318,10 +330,14 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
         plainShortcut.current = key === 'v' && (event.ctrlKey || event.metaKey) && event.shiftKey;
         const field = event.currentTarget;
         if (event.ctrlKey || event.metaKey) {
-          if (!['z', 'y', 'b', 'i', 'u', 'a'].includes(key) || event.altKey) return;
+          if (!['z', 'y', 'b', 'i', 'u', 'a', 'enter'].includes(key) || event.altKey) return;
           event.preventDefault();
           event.stopPropagation();
-          if (key === 'z' || key === 'y') { pending.current = undefined; edit.history(key === 'y' || event.shiftKey); }
+          // Word's Ctrl+Enter: what follows the caret begins a new page; at a paragraph's start, again, it takes the break away.
+          if (key === 'enter') {
+            const { block: next, caret: at } = breakPage(current, selection());
+            if (edit.commit(next, true, gap.beforeBlockId)) { pending.current = undefined; caret.current = collapsed(at); }
+          } else if (key === 'z' || key === 'y') { pending.current = undefined; edit.history(key === 'y' || event.shiftKey); }
           else if (key === 'a') placeWritingRange(field, { start: 0, end: value.length });
           else target.toggle(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline');
           return;

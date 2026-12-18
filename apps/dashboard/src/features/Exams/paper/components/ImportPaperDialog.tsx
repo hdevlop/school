@@ -8,7 +8,9 @@ import type { ExamPaperImport, ExamPaperImportRequest, ExamPaperLanguage } from 
 import { httpStatusOf } from '@/services/apiError';
 import { IMPORT_ACCEPT, IMPORT_STEPS, ImportFileError, importFiles, isDocx, isWholePaper, readingProgress, withChosenFiles, type ImportStep } from '../config/paperImport';
 import { keepImportPages, withCutPictures } from '../config/paperImportPictures';
-import { wordPaper, withWordPictures, type WordPaper } from '../config/paperImportWord';
+import { wordLeftovers, wordPaper, withWordPictures, type WordPaper } from '../config/paperImportWord';
+import { DOCX_GAPS, type DocxGap } from '../config/docxWriting';
+import type { WordItem } from '../config/paperWordImport';
 import { fieldDirection } from './paperFields';
 
 type Props = {
@@ -16,7 +18,10 @@ type Props = {
   onClose: () => void;
   language: ExamPaperLanguage;
   read: (body: ExamPaperImportRequest) => Promise<ExamPaperImport>;
-  onRead: (read: ExamPaperImport) => void;
+  /** `leftovers`: a Word file read word for word, for what the AI left out to be put back; null for any other paper. */
+  onRead: (read: ExamPaperImport, leftovers: WordItem[] | null) => void;
+  /** A Word file imported as it is, on this device, without AI: its preview opens instead. */
+  onWord?: (file: File) => void;
 };
 
 /** Why the import failed, as the teacher reads it. */
@@ -106,10 +111,11 @@ function ImportProgress({ step, startedAt, readAt }: { step: ImportStep; started
 }
 
 /**
- * A whole paper read by an AI model, from a PDF, photos of its pages, a Word
- * file or its pasted text, and added to the paper as one change to undo.
+ * The paper's one import: a whole paper read by an AI model, from a PDF,
+ * photos of its pages, a Word file or its pasted text, and added to the paper
+ * as one change to undo; or a Word file imported as it is, without AI.
  */
-export function ImportPaperDialog({ open, onClose, language, read, onRead }: Props) {
+export function ImportPaperDialog({ open, onClose, language, read, onRead, onWord }: Props) {
   const { t } = useTranslation();
   const hintId = useId();
   const [mode, setMode] = useState<'files' | 'text'>('files');
@@ -132,6 +138,8 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
   };
   const photos = files.length > 0 && !files.some(isWholePaper);
   const ready = mode === 'files' ? files.length > 0 : text.trim().length > 0;
+  // One Word file: imported as it is for free, or read by the AI. Anything else only the AI reads.
+  const wordFile = onWord && mode === 'files' && files.length === 1 && isDocx(files[0]) ? files[0] : null;
 
   const submit = async () => {
     if (!ready || reading) return;
@@ -159,9 +167,12 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
       keepImportPages(pages);
       const withPictures = pages ? await withCutPictures(result, pages).catch(() => result)
         : wordRead?.pictures.length ? await withWordPictures(result, wordRead).catch(() => result) : result;
+      // The file read again here word for word: what the AI left out is put back on the paper, never lost.
+      const labels = Object.fromEntries((Object.keys(DOCX_GAPS) as DocxGap[]).map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string>;
+      const leftovers = word && wordRead ? await wordLeftovers(new Uint8Array(await word.arrayBuffer()), result, wordRead, labels).catch(() => null) : null;
       // A moment on the full bar, so the end is seen before the paper changes.
       await new Promise((resolve) => setTimeout(resolve, 600));
-      onRead(withPictures);
+      onRead(withPictures, leftovers);
       setStep(null);
       close();
     } catch (error) {
@@ -198,7 +209,7 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
     <Dialog open={open} onOpenChange={(next) => { if (!next && !reading) close(); }}>
       <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-xl gap-5 overflow-y-auto rounded-xl p-5 sm:p-6" onEscapeKeyDown={(event) => { if (reading) event.preventDefault(); }}>
         <DialogHeader className="flex-row items-start gap-3 text-start">
-          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Sparkles className="size-5" /></span>
+          <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileUp className="size-5" /></span>
           <div className="grid min-w-0 gap-1">
             <DialogTitle>{t('examPaper.paste.title')}</DialogTitle>
             <DialogDescription>{t('examPaper.paste.description')}</DialogDescription>
@@ -234,6 +245,10 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
             className="min-h-48 w-full resize-y bg-background p-3 text-sm" />
         )}
 
+        {wordFile && !reading && (
+          <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">{t('examPaper.paste.wordChoice')}</p>
+        )}
+
         {step ? (
           <ImportProgress step={step} startedAt={times.startedAt} readAt={times.readAt} />
         ) : problem ? (
@@ -248,6 +263,11 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead }: Pro
 
         <DialogFooter className="gap-2">
           <NButton type="button" variant="outline" autoLoading={false} onClick={close} disabled={reading}>{t('examPaper.paste.cancel')}</NButton>
+          {wordFile && (
+            <NButton type="button" variant="outline" autoLoading={false} disabled={reading} onClick={() => { close(); onWord?.(wordFile); }}>
+              <FileText className="size-4" aria-hidden />{t('examPaper.paste.withoutAi')}
+            </NButton>
+          )}
           <NButton type="button" autoLoading={false} loading={reading} disabled={!ready} onClick={() => void submit()}>
             {!reading && <Sparkles className="size-4" aria-hidden />}{t('examPaper.paste.import')}
           </NButton>

@@ -1,0 +1,454 @@
+import {
+  EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperTextStyle,
+  type FreeBlock, type FreeLinesBlock, type FreeTextBlock,
+} from '@sms/contracts';
+import { createPart, createQuestion, DEFAULT_LINES, newPaperId, questionCount, roundHalf } from './examPaperModel';
+import { readCalculation } from './paperCalc';
+import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
+import { freeValue, paragraphStyle, sliceWriting, TYPED_POINTS } from './writingFormat';
+import { mathTokens, scriptCharacters } from './writingMath';
+
+/**
+ * Words written on the paper turned into a guided question, chosen by the
+ * teacher: the selection becomes a short answer, a multiple-choice question or
+ * operations to set out, in its place. Read on this device: nothing is sent.
+ *
+ * Nothing selected is lost. Without recognition the whole selection is the
+ * question's instruction, exactly as written. With it (asked for), answers
+ * « a) b) » or boxes ☐, operations, typed points « (2 pts) », a leading
+ * number and lines of dots are taken out of the words into the question's
+ * own fields; every word not recognised stays in the instruction, in order.
+ * The paragraphs' points, page break and the answer area right after them
+ * pass to the question once, so the paper's total does not change.
+ */
+
+export const CONVERT_TYPES = ['short_answer', 'mcq', 'operations'] as const;
+export type ConvertType = (typeof CONVERT_TYPES)[number];
+
+/** The selection a question is made of, and what it carries with it. */
+export type ConvertSource = {
+  at: FreeSelection & { id: string };
+  block: FreeTextBlock;
+  /** `block`'s text where the selection was read: the conversion is refused when it has changed since. */
+  value: string;
+  /** The words, start included, end excluded, in `value`: whole paragraphs when nothing was selected. */
+  start: number;
+  end: number;
+  text: string;
+  /** The points of the paragraphs that begin in the selection, if any have points. */
+  points?: number;
+  /** One of those paragraphs began a new page. */
+  pageBreak: boolean;
+  /** A page break on a paragraph after the selection's first: the question can begin a page only before it. */
+  laterBreak: boolean;
+  /** The answer area right after the selection, when it reaches its text's end. */
+  area?: FreeLinesBlock;
+};
+
+export type ConvertNote =
+  | { kind: 'pointsMoved'; points: number }
+  | { kind: 'typedPoints'; text: string }
+  | { kind: 'number'; text: string }
+  | { kind: 'area'; count: number }
+  | { kind: 'answerLines'; count: number }
+  | { kind: 'linearMath'; text: string }
+  | { kind: 'noChoices' }
+  | { kind: 'noOperations' }
+  | { kind: 'pageBreak' }
+  | { kind: 'laterBreak' };
+
+export type ConvertProposal = {
+  question: ExamPaperQuestion;
+  /** The answer area after the selection becomes the question's lines, and leaves the paper. */
+  takesArea: boolean;
+  notes: ConvertNote[];
+  /** Why it cannot be a question: never cut to fit. */
+  refused?: { reason: 'tooLong' | 'answerMarks' } | { reason: 'tooMany' | 'points' | 'formatting'; max: number };
+};
+
+const LINE_BREAK = /\n|\u2028/u;
+const ANSWER_LINE = /^[\s._…ـ-]*[._…]{4,}[\s._…ـ-]*$/u;
+/** « 2) Calcule », « 3- اكتب »: the number the writing gave its instruction; the question prints its own. */
+const LEADING_NUMBER = /^\s*\d{1,3}\s*(?:[).](?=\D)|[-–](?=\s*\p{L}))\s*/u;
+const CHOICE = /^\s*(?:[a-hA-H]|[أبجدهوزح])\s*[).\-]\s+/u;
+const CHECKBOX = /[☐□❑]/u;
+const CORRECT_MARK = /\s*\*\s*$/u;
+// A slash or minus between numbers belongs to the calculation, even with spaces.
+const OPERATION_NUMBER = /^\s*\d{1,2}\s*[).]\s+/u;
+/** Where operations written on one line part: a tab, a semicolon, a wide gap, or the next one's number. */
+const OPERATION_GAP = /\t|\s*;\s*|\s{3,}|\s+(?=\d{1,2}\s*[).]\s+\d)/u;
+const OPERATION_START = /[\d(√∛∜−-]/u;
+
+/** Where the paragraph holding `offset` starts and ends in `value`. */
+const paragraphStart = (value: string, offset: number) => (offset ? value.lastIndexOf('\n', offset - 1) + 1 : 0);
+const paragraphEnd = (value: string, offset: number) => {
+  const next = value.indexOf('\n', offset);
+  return next < 0 ? value.length : next;
+};
+const paragraphIndex = (value: string, offset: number) => value.slice(0, offset).split('\n').length - 1;
+
+/**
+ * The selection, read once when the teacher asks: whole paragraphs when only
+ * the caret is in one, and the spaces at its edges left out. Null when there
+ * is nothing to turn into a question there.
+ */
+export function convertSource(paper: ExamPaper, at: FreeSelection): ConvertSource | null {
+  if (!at.id) return null;
+  const siblings = writingAt(paper, at.partId, at.beforeQuestionId);
+  const index = siblings.findIndex((block) => block.id === at.id);
+  const block = siblings[index];
+  if (block?.kind !== 'text') return null;
+  const value = freeValue(block);
+  let start = Math.max(0, Math.min(at.start, at.end, value.length));
+  let end = Math.min(value.length, Math.max(at.start, at.end));
+  if (start === end) {
+    start = paragraphStart(value, start);
+    end = paragraphEnd(value, end);
+  }
+  while (start < end && /\s/u.test(value[start])) start++;
+  while (end > start && /\s/u.test(value[end - 1])) end--;
+  if (start === end) return null;
+  // Only spaces between the selection and its paragraph's edge: the paragraph is taken whole.
+  if (!value.slice(paragraphStart(value, start), start).trim()) start = paragraphStart(value, start);
+  if (!value.slice(end, paragraphEnd(value, end)).trim()) end = paragraphEnd(value, end);
+
+  // The paragraphs the selection begins: what they have once goes with them.
+  let points = 0;
+  let pageBreak = false;
+  let laterBreak = false;
+  const first = paragraphIndex(value, start);
+  const last = paragraphIndex(value, end - 1);
+  for (let paragraph = first; paragraph <= last; paragraph++) {
+    if (paragraph === first && paragraphStart(value, start) !== start) continue;
+    const style = paragraphStyle(block, paragraph);
+    points += style.points ?? 0;
+    if (style.pageBreak) {
+      if (paragraph === first) pageBreak = true;
+      else laterBreak = true;
+    }
+  }
+  const next = siblings[index + 1];
+  const area = !value.slice(end).trim() && next?.kind === 'lines' ? next : undefined;
+  return {
+    at: { ...at, id: block.id, start, end }, block, value, start, end, text: value.slice(start, end),
+    points: points ? roundHalf(points) : undefined, pageBreak, laterBreak, area,
+  };
+}
+
+/** A text with, for each of its characters, the place in the writing it was read from (-1: none). */
+type Traced = { text: string; origin: number[] };
+const traced = (text: string, from: number): Traced => ({ text, origin: Array.from(text, (_, i) => from + i) });
+const joinTraced = (pieces: Traced[], separator: string): Traced => {
+  const out: Traced = { text: '', origin: [] };
+  pieces.forEach((piece, index) => {
+    if (index) { out.text += separator; out.origin.push(...Array.from(separator, () => -1)); }
+    out.text += piece.text;
+    out.origin.push(...piece.origin);
+  });
+  return out;
+};
+const sliceTraced = (piece: Traced, start: number, end = piece.text.length): Traced =>
+  ({ text: piece.text.slice(start, end), origin: piece.origin.slice(start, end) });
+const trimTraced = (piece: Traced): Traced => {
+  let start = 0;
+  let end = piece.text.length;
+  while (start < end && /\s/u.test(piece.text[start])) start++;
+  while (end > start && /\s/u.test(piece.text[end - 1])) end--;
+  return sliceTraced(piece, start, end);
+};
+
+/**
+ * The writing's mathematics as a question prints it. A question's text sets
+ * « 3/4 » stacked and « m2 » as m², and nothing else: « x^2 » is written x²
+ * there, raised characters reading the same; a fraction of brackets, a root
+ * of a bracket or a power Unicode cannot raise stay as typed, in line, their
+ * brackets printed, so they keep their meaning. Those are reported.
+ */
+function questionMath(piece: Traced): { piece: Traced; linear: string[] } {
+  const linear: string[] = [];
+  let text = '';
+  const origin: number[] = [];
+  let cursor = 0;
+  for (const token of mathTokens(piece.text)) {
+    text += piece.text.slice(cursor, token.start);
+    origin.push(...piece.origin.slice(cursor, token.start));
+    cursor = token.start;
+    if (token.kind === 'power') {
+      const { exponent } = token;
+      const inner = exponent.grouped ? piece.text.slice(exponent.start + 1, exponent.end - 1) : piece.text.slice(exponent.start, exponent.end);
+      const raised = scriptCharacters(inner, true);
+      if (raised) {
+        text += raised;
+        origin.push(...Array.from(raised, () => piece.origin[exponent.start] ?? -1));
+        cursor = token.end;
+        continue;
+      }
+    } else if (token.kind === 'fraction') {
+      const plain = (part: { start: number; end: number; grouped: boolean }) => {
+        const inner = piece.text.slice(part.start + (part.grouped ? 1 : 0), part.end - (part.grouped ? 1 : 0));
+        return /^\d+$/u.test(inner) ? { inner, at: part.start + (part.grouped ? 1 : 0) } : null;
+      };
+      const num = plain(token.num);
+      const den = plain(token.den);
+      // « (3)/(4) » is 3/4: stacked in a question too.
+      if (num && den) {
+        text += `${num.inner}/${den.inner}`;
+        origin.push(...piece.origin.slice(num.at, num.at + num.inner.length), piece.origin[token.num.end] ?? -1, ...piece.origin.slice(den.at, den.at + den.inner.length));
+        cursor = token.end;
+        continue;
+      }
+    } else if (!token.radicand.grouped) {
+      continue;
+    }
+    linear.push(piece.text.slice(token.start, token.end));
+  }
+  text += piece.text.slice(cursor);
+  origin.push(...piece.origin.slice(cursor));
+  return { piece: { text, origin }, linear };
+}
+
+/** Bold, italic and underline of the writing, on the question's words that came from it. */
+function promptStyles(block: FreeTextBlock, prompt: Traced) {
+  const styles: Partial<Record<ExamPaperTextStyle, ExamPaperBold[]>> = {};
+  for (const style of ['bold', 'italic', 'underline'] as const) {
+    const runs: ExamPaperBold[] = [];
+    for (let i = 0; i < prompt.text.length; i++) {
+      const from = prompt.origin[i];
+      const on = from >= 0 && /\S/u.test(prompt.text[i]) && Boolean(block.runs?.some((run) => run.start <= from && run.end > from && run[style]));
+      if (!on) continue;
+      const lastRun = runs.at(-1);
+      // Spaces between two styled words keep the run whole.
+      if (lastRun && !prompt.text.slice(lastRun.end, i).trim()) lastRun.end = i + 1;
+      else runs.push({ start: i, end: i + 1 });
+    }
+    if (runs.length) styles[style] = runs;
+  }
+  return styles;
+}
+
+/** Check the arithmetic syntax without evaluating powers or radicals. A lone number stays part of the prompt. */
+function isOperation(part: string) {
+  const arithmetic = part.replace(/[√∛∜](?=\d)/gu, '').replace(/\^([-−]?\d+(?:[.,]\d+)?)/gu, '×1');
+  return /[\d)%\]]\s*[+\-–−×xX*·÷:/]/u.test(arithmetic) && readCalculation(arithmetic) !== null;
+}
+
+/** « Calcule : 245 + 378 = …… » as its words and its operations; null when the line has none. */
+function lineOperations(line: Traced): { words: Traced | null; operations: string[] } | null {
+  const text = line.text;
+  for (let i = 0; i < text.length; i++) {
+    if (!OPERATION_START.test(text[i]) || (i > 0 && !/[\s:：]/u.test(text[i - 1]))) continue;
+    const operations = text.slice(i).split(OPERATION_GAP)
+      .map((part) => part.replace(OPERATION_NUMBER, '').replace(/\s*=[\s._…]*$/u, '').trim())
+      .filter(Boolean);
+    if (!operations.length || !operations.every(isOperation)) continue;
+    const words = trimTraced(sliceTraced(line, 0, i));
+    return { words: words.text ? words : null, operations };
+  }
+  return null;
+}
+
+type Read = {
+  prompt: Traced;
+  choices: { text: string; correct: boolean }[];
+  operations: string[];
+  answerLines: number;
+  typed?: { text: string; value: number };
+  number?: string;
+};
+
+/** The selection's lines, with what recognition finds for `type` taken out of them. */
+function recognise(source: ConvertSource, type: ConvertType): Read {
+  let lines: Traced[] = [];
+  let offset = 0;
+  for (const line of source.text.split(LINE_BREAK)) {
+    lines.push(traced(line, source.start + offset));
+    offset += line.length + 1;
+  }
+  const read: Read = { prompt: { text: '', origin: [] }, choices: [], operations: [], answerLines: 0 };
+
+  // The last points typed in brackets, with the space before them.
+  for (let index = lines.length - 1; index >= 0 && !read.typed; index--) {
+    const mark = [...lines[index].text.matchAll(TYPED_POINTS)].at(-1);
+    if (!mark) continue;
+    const value = Number(mark[1].replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[,٫]/u, '.'));
+    if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) continue;
+    read.typed = { text: mark[0], value };
+    const line = lines[index];
+    let before = mark.index;
+    while (before > 0 && /\s/u.test(line.text[before - 1])) before--;
+    const rest = trimTraced(sliceTraced(line, mark.index + mark[0].length));
+    lines[index] = joinTraced([sliceTraced(line, 0, before), rest].filter((piece) => piece.text), ' ');
+  }
+  // Lines of dots alone are where the pupil writes.
+  read.answerLines = lines.filter((line) => ANSWER_LINE.test(line.text)).length;
+  lines = lines.filter((line) => !ANSWER_LINE.test(line.text));
+  // The instruction's own number.
+  const firstIndex = lines.findIndex((line) => line.text.trim());
+  const number = firstIndex >= 0 ? lines[firstIndex].text.match(LEADING_NUMBER) : null;
+  if (number) {
+    read.number = number[0].trim();
+    lines[firstIndex] = sliceTraced(lines[firstIndex], number[0].length);
+  }
+
+  const kept: Traced[] = [];
+  const addChoice = (text: string, continuation = false) => {
+    const value = text.trim();
+    if (!value) return;
+    const choice = { text: value.replace(CORRECT_MARK, '').trim(), correct: CORRECT_MARK.test(value) };
+    const last = continuation && read.choices.at(-1);
+    if (!last) read.choices.push(choice);
+    else {
+      last.text = [last.text, choice.text].filter(Boolean).join(' ');
+      last.correct ||= choice.correct;
+    }
+  };
+  for (const line of lines) {
+    if (type === 'mcq') {
+      if (CHECKBOX.test(line.text)) {
+        const [prefix, ...choices] = line.text.split(CHECKBOX);
+        if (prefix.trim()) kept.push(trimTraced(sliceTraced(line, 0, prefix.length)));
+        for (const answer of choices) addChoice(answer);
+        continue;
+      }
+      const choice = line.text.match(CHOICE);
+      if (choice) {
+        addChoice(line.text.slice(choice[0].length));
+        continue;
+      }
+      // A line after the answers continues the last one, so no word changes place.
+      if (read.choices.length && line.text.trim()) { addChoice(line.text, true); continue; }
+    } else if (type === 'operations') {
+      const found = lineOperations(line);
+      if (found) {
+        read.operations.push(...found.operations);
+        if (found.words) kept.push(found.words);
+        continue;
+      }
+    }
+    kept.push(line);
+  }
+  // Commit the split only when it can form a question. Otherwise keep the original lines and style offsets.
+  read.prompt = trimTraced(joinTraced(type === 'mcq' && read.choices.length < 2 ? lines : kept, '\n'));
+  return read;
+}
+
+/** The question the selection makes as `type`: recognised when asked, else the words as written. */
+export function proposeQuestion(source: ConvertSource, type: ConvertType, options: { recognise: boolean; points?: number }): ConvertProposal {
+  const notes: ConvertNote[] = [];
+  const read: Read = options.recognise ? recognise(source, type)
+    : { prompt: trimTraced(traced(source.text.replaceAll('\u2028', '\n'), source.start)), choices: [], operations: [], answerLines: 0 };
+  const { piece: prompt, linear } = questionMath(read.prompt);
+  const adapted = (text: string) => {
+    const done = questionMath(traced(text, -1));
+    linear.push(...done.linear);
+    return done.piece.text;
+  };
+  const choices = read.choices.map((choice) => ({ ...choice, text: adapted(choice.text) }));
+  const operations = read.operations.map(adapted);
+
+  if (source.points) notes.push({ kind: 'pointsMoved', points: source.points });
+  else if (read.typed) notes.push({ kind: 'typedPoints', text: read.typed.text });
+  const points = options.points ?? source.points ?? read.typed?.value ?? 1;
+  if (read.number) notes.push({ kind: 'number', text: read.number });
+
+  const takesArea = type === 'short_answer' && Boolean(source.area) && source.area!.ruling !== 'box';
+  const writtenLines = !options.recognise && source.text.split(LINE_BREAK).some((line) => ANSWER_LINE.test(line));
+  const lines = takesArea ? source.area!.count
+    : read.answerLines ? Math.min(read.answerLines, EXAM_PAPER_LIMITS.lines)
+    : writtenLines ? 0 : DEFAULT_LINES.short_answer;
+  if (type === 'short_answer') {
+    if (takesArea) notes.push({ kind: 'area', count: source.area!.count });
+    else if (read.answerLines) notes.push({ kind: 'answerLines', count: read.answerLines });
+  }
+
+  const styled = promptStyles(source.block, prompt);
+  const base = { prompt: prompt.text, points, ...styled, ...(source.pageBreak ? { pageBreak: true } : {}) };
+  let question: ExamPaperQuestion;
+  if (type === 'mcq' && choices.length >= 2) {
+    const built = choices.map((choice) => ({ id: newPaperId(), ...choice }));
+    question = createQuestion('mcq', {
+      ...base,
+      choices: built.map(({ id, text }) => ({ id, text })),
+      correctChoiceId: built.find((choice) => choice.correct)?.id ?? null,
+    });
+  } else if (type === 'operations' && operations.length) {
+    question = createQuestion('operations', { ...base, pairs: operations.map((left) => ({ id: newPaperId(), left, right: '' })) });
+  } else {
+    // Nothing of the type recognised: every word stays in the instruction, the answers or operations to add.
+    if (type === 'mcq') notes.push({ kind: 'noChoices' });
+    if (type === 'operations') notes.push({ kind: 'noOperations' });
+    question = createQuestion(type, type === 'short_answer'
+      ? { ...base, lines, ...(takesArea && source.area!.ruling !== 'dotted' ? { ruling: source.area!.ruling as ExamPaperQuestion['ruling'] } : {}) }
+      : base);
+  }
+  for (const text of new Set(linear)) notes.push({ kind: 'linearMath', text });
+  if (source.pageBreak) notes.push({ kind: 'pageBreak' });
+  if (source.laterBreak) notes.push({ kind: 'laterBreak' });
+
+  const limits = EXAM_PAPER_LIMITS;
+  let refused: ConvertProposal['refused'];
+  const marked = choices.filter((choice) => choice.correct).length;
+  if (marked > 1 || (marked && choices.length < 2)) refused = { reason: 'answerMarks' };
+  else if (!(points > 0 && points <= limits.points && Number.isInteger(points * 2))) refused = { reason: 'points', max: limits.points };
+  else if (Object.values(styled).some((ranges) => ranges.length > EXAM_PAPER_BOLD_LIMIT)) refused = { reason: 'formatting', max: EXAM_PAPER_BOLD_LIMIT };
+  else if (question.prompt.length > limits.prompt || question.choices.some((choice) => choice.text.length > limits.choiceText)
+    || question.pairs.some((pair) => pair.left.length > limits.pairText)) refused = { reason: 'tooLong' };
+  else if (question.choices.length > limits.choices) refused = { reason: 'tooMany', max: limits.choices };
+  else if (question.pairs.length > limits.pairs) refused = { reason: 'tooMany', max: limits.pairs };
+  return { question, takesArea, notes, ...(refused ? { refused } : {}) };
+}
+
+/** What recognition would make of the selection: answers, else operations, else a short answer. */
+export function guessConvertType(source: ConvertSource): ConvertType {
+  if (recognise(source, 'mcq').choices.length >= 2) return 'mcq';
+  return recognise(source, 'operations').operations.length ? 'operations' : 'short_answer';
+}
+
+/**
+ * The paper with the question in the selection's place, as one change: the
+ * words before it stay where they were, those after it follow the question,
+ * and the answer area it took is gone. A selection in the opening writing
+ * brings the question a part of its own, first, as inserting one there does.
+ * Null when the writing changed since it was read, or the paper has no room.
+ */
+export function convertWriting(paper: ExamPaper, source: ConvertSource, proposal: ConvertProposal): ExamPaper | null {
+  if (proposal.refused) return null;
+  const { at } = source;
+  const siblings = writingAt(paper, at.partId, at.beforeQuestionId);
+  const index = siblings.findIndex((block) => block.id === at.id);
+  const block = siblings[index];
+  if (block?.kind !== 'text' || freeValue(block) !== source.value) return null;
+  const { value, start, end } = source;
+  const length = value.length;
+  // The line breaks at the selection's edges go with it: the question stands between paragraphs.
+  const head = start > 0 ? sliceWriting(block, 0, value[start - 1] === '\n' ? start - 1 : start) : null;
+  let tail = end < length ? sliceWriting(block, value[end] === '\n' ? end + 1 : end, length) : null;
+  // A paragraph cut by the selection's end: what it had once is the question's, or stayed before it.
+  if (tail && value[end] !== '\n') tail = withoutOnce(tail, 0);
+  let after = siblings.slice(index + 1);
+  if (proposal.takesArea && source.area && after[0]?.id === source.area.id) after = after.slice(1);
+
+  const part = paper.parts.find((item) => item.id === at.partId) ?? createPart();
+  const parts = at.partId === null ? [part, ...paper.parts] : paper.parts;
+  const { question } = proposal;
+  const placed = parts.map((item) => {
+    if (item.id !== part.id) return item;
+    const questions = [...item.questions];
+    const before = questions.findIndex((q) => q.id === at.beforeQuestionId);
+    questions.splice(before < 0 ? questions.length : before, 0, question);
+    return { ...item, questions };
+  });
+  const beforeGap = at.partId === null ? { partId: null, beforeQuestionId: null } : { partId: part.id, beforeQuestionId: question.id };
+  const afterGap = { partId: part.id, beforeQuestionId: at.beforeQuestionId };
+  const left: FreeBlock[] = [...siblings.slice(0, index), ...(head ? [head] : [])];
+  const right: FreeBlock[] = [...(tail ? [{ ...tail, id: head ? newPaperId() : block.id }] : []), ...after];
+  const freeBlocks = [
+    ...left.map((item) => ({ ...item, ...beforeGap })),
+    ...right.map((item) => ({ ...item, ...afterGap })),
+    ...(paper.freeBlocks ?? []).filter((item) => !siblings.includes(item)),
+  ];
+  const next: ExamPaper = { ...paper, parts: placed, freeBlocks };
+  if (next.parts.length > EXAM_PAPER_LIMITS.parts || questionCount(next) > EXAM_PAPER_LIMITS.questions
+    || !freeTextFits(freeBlocks) || !writingRequestFits(next)) return null;
+  return next;
+}

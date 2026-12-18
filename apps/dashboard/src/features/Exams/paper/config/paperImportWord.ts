@@ -6,8 +6,11 @@ import {
   type ImportedQuestion,
 } from '@sms/contracts';
 import { docxPaper, renumberPictures } from './docxText';
+import { readDocxWriting, type DocxGap } from './docxWriting';
+import { pictureRatio } from './freeImage';
 import { itemPictureData, paperImageData } from './paperImage';
 import type { CutQuestion } from './paperImportPictures';
+import { fillDocxGaps, resolveDocxPictures, withoutWordHeader, type WordItem } from './paperWordImport';
 
 /**
  * A Word file's pictures in the AI import. The model is shown each one small,
@@ -21,6 +24,8 @@ import type { CutQuestion } from './paperImportPictures';
 export interface WordPicture {
   blob: Blob;
   width: number | null;
+  /** As the file stores it: how the same picture is found again in the file read word for word. */
+  bytes: Uint8Array;
 }
 
 /** A Word file as the import sends it: its text, the pictures it marks (the first is « [picture 1] »), and each as the model sees it. */
@@ -53,7 +58,7 @@ export async function wordPaper(bytes: Uint8Array): Promise<WordPaper> {
       const [, mediaType, data] = /^data:([^;]+);base64,(.*)$/u.exec(url) ?? [];
       if (!data) continue;
       seen.push({ mediaType: mediaType as ExamPaperImportPictureMedia, data });
-      pictures.push({ blob, width: picture.width });
+      pictures.push({ blob, width: picture.width, bytes: picture.bytes });
       numbers.set(index + 1, pictures.length);
     } catch {
       // A picture the browser cannot draw: its mark stays, without a number.
@@ -113,4 +118,40 @@ export async function withWordPictures(read: ExamPaperImport, word: WordPaper): 
     parts.push({ ...part, questions });
   }
   return { ...read, parts };
+}
+
+/** The pictures the reading placed: its items' and lines', and each question's own (a second of its own has no place). */
+function placedRefs(read: ExamPaperImport) {
+  const refs = new Set<number>();
+  for (const question of read.parts.flatMap((part) => part.questions)) {
+    for (const ref of itemRefs(question)) refs.add(ref);
+    if (question.pictures?.[0]) refs.add(question.pictures[0]);
+  }
+  return refs;
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((value, index) => value === b[index]);
+
+/**
+ * The Word file read here word for word, as the free Word import reads it,
+ * for what the AI's reading left out to be put back (withWordLeftovers):
+ * without the school's header, what cannot be drawn marked with `labels`,
+ * and without the pictures the reading already placed. Null when the file
+ * cannot be read that way: the AI's reading is then added alone.
+ */
+export async function wordLeftovers(bytes: Uint8Array, read: ExamPaperImport, word: WordPaper, labels: Record<DocxGap, string>): Promise<WordItem[] | null> {
+  let local: ReturnType<typeof readDocxWriting>;
+  try {
+    local = readDocxWriting(bytes);
+  } catch {
+    return null;
+  }
+  const placed = [...placedRefs(read)].map((ref) => word.pictures[ref - 1]?.bytes).filter((found): found is Uint8Array => Boolean(found));
+  const { items } = await resolveDocxPictures(local, async (picture) => {
+    if (placed.some((found) => sameBytes(found, picture.bytes))) throw new Error('placed');
+    const src = await paperImageData(new Blob([picture.bytes.slice().buffer], { type: picture.mediaType }));
+    return { src, ratio: await pictureRatio(src) };
+  });
+  const filled = fillDocxGaps(items, labels);
+  return withoutWordHeader(filled)?.items ?? filled;
 }

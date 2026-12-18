@@ -139,9 +139,32 @@ export function splitBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: 
   const current = siblings[index];
   const right = siblings.slice(index + 1);
   if (current.kind !== 'text') return { left: [...left, current], right };
-  const length = freeValue(current).length;
+  const value = freeValue(current);
+  const length = value.length;
   if (at.start < 0 || at.end > length || at.end < at.start) return null;
-  if (at.start) left.push(sliceWriting(current, 0, at.start));
-  if (at.end < length) right.unshift({ ...sliceWriting(current, at.end, length), id: at.start ? newId : current.id });
+  let head = at.start ? sliceWriting(current, 0, at.start) : null;
+  let tail = at.end < length ? sliceWriting(current, at.end, length) : null;
+  // One paragraph cut in two: what it has once (its points, its page break, its list number) stays with the half holding its start.
+  const first = value.slice(0, at.start).split('\n').length - 1;
+  if (head && tail && first === value.slice(0, at.end).split('\n').length - 1) {
+    const paragraphStart = at.start ? value.lastIndexOf('\n', at.start - 1) + 1 : 0;
+    if (at.start > paragraphStart) tail = withoutOnce(tail, 0);
+    else head = withoutOnce(head, head.paragraphs.length - 1);
+  }
+  if (head) left.push(head);
+  if (tail) right.unshift({ ...tail, id: at.start ? newId : current.id });
   return { left, right };
+}
+
+/** A paragraph's points, page break and list marker taken away: what a cut paragraph's other half must not repeat. */
+export function withoutOnce(block: FreeTextBlock, index: number): FreeTextBlock {
+  const layout = (block.layout ?? [])
+    .map((item) => {
+      if (item.index !== index) return item;
+      const { points: _points, pageBreak: _break, list: _list, ...rest } = item;
+      return rest;
+    })
+    .filter((item) => Object.keys(item).length > 1);
+  const { layout: _layout, ...rest } = block;
+  return layout.length ? { ...rest, layout } : rest;
 }

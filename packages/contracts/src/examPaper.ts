@@ -107,9 +107,11 @@ export type ExamPaperStatus = (typeof EXAM_PAPER_STATUS_VALUES)[number];
  * where the AI placed it, or a shape it drew from the bank in place of the
  * paper's drawing, a calculation that seems to have lost its operation
  * signs (« 8,24 km 3,17 dam = ….. m »), or a mistake the AI saw in the
- * paper itself and copied as printed (« Les diviseurs commun »).
+ * paper itself and copied as printed (« Les diviseurs commun »), or words
+ * of a Word file the AI left out of a question, found by checking the
+ * reading against the file itself.
  */
-export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped', 'shape', 'signs', 'mistake'] as const;
+export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped', 'shape', 'signs', 'mistake', 'missing'] as const;
 export type ExamPaperReview = (typeof EXAM_PAPER_REVIEW_VALUES)[number];
 
 export const EXAM_PAPER_LIMITS = {
@@ -762,6 +764,11 @@ export interface WritingLayout {
    * shows points. Text such as « (2 pts) » typed in it stays text.
    */
   points?: number;
+  /**
+   * The paragraph begins a new page, as after Word's page break: on screen and
+   * in print. Never carried to the paragraph Enter makes after it.
+   */
+  pageBreak?: true;
 }
 
 export interface FreeTextBlock {
@@ -816,6 +823,12 @@ export type FreeLinesBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   kind: 'lines';
   count: number;
   ruling: FreeLinesRuling;
+  /**
+   * The whole area stays on the page of its instruction's last line, both
+   * moving to the next page together when they do not fit. Without it, the
+   * area may continue on the next page after its first line.
+   */
+  keep?: true;
 };
 
 export type FreeBlock = FreeTextBlock | FreeTableBlock | FreeImageBlock | FreeLinesBlock;

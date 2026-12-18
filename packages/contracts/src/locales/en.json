@@ -6545,10 +6545,10 @@
     },
     "goals": {
       "button": "Class goals",
-      "help": "Set your classes’ goals once: they print on the star chart, whoever prints it. Without one, the suggested goal prints.",
+      "help": "Set your classes’ goals once: they print on the star chart, whoever prints it. Without one, the suggested goal prints; without a prize, watching a film.",
       "empty": "No section to show with the table’s filters.",
       "pupils": "{{count}} pupils",
-      "byDefault": "By default: {{goal}} ★, no prize (suggested goal)",
+      "byDefault": "By default: {{goal}} ★ → {{prize}} (suggested)",
       "set": "Set the goal",
       "edit": "Edit",
       "remove": "Remove the goal",
@@ -9525,6 +9525,89 @@
     }
   },
   "examPaper": {
+    "word": {
+      "open": "Import a Word file (.docx), without AI",
+      "import": "Import Word",
+      "menu": "Word file (.docx)",
+      "title": "Import a Word file",
+      "local": "Read on this device, without AI: nothing is sent until the paper is saved.",
+      "place": "Where to put the text",
+      "caret": "At the cursor",
+      "caretHint": "Where you were writing on the paper",
+      "noCaret": "Click in the paper first to choose the place",
+      "end": "At the end of the paper",
+      "endHint": "After everything already written",
+      "replace": "Replace all the content",
+      "replaceHint": "Questions, parts, text and free writing are removed; the header is kept.",
+      "replaceConfirm": "Replace all the paper’s content with this Word file? Ctrl+Z restores it.",
+      "changes": "Before you import",
+      "note": {
+        "picture": "Pictures not imported",
+        "equation": "Equations not recognised (sum, integral, matrix, accent…)",
+        "textBox": "Text boxes imported as paragraphs",
+        "object": "Embedded objects not imported",
+        "symbol": "Symbols from an unknown font not imported",
+        "pageBreak": "Page breaks inside a table not kept",
+        "footnote": "Footnotes not imported",
+        "header": "Word page header not imported: the school’s header is kept",
+        "tableAsText": "Tables too large imported as text, one line per row",
+        "tableFrame": "Frames (one-cell tables) imported as text",
+        "mergedCells": "Merged cells split: the text stays in the first",
+        "nestedTable": "Nested tables written in their cell",
+        "cellLines": "Cells of more than 4 lines written on one line",
+        "linkedPicture": "Pictures linked to an outside file not imported",
+        "pictureFormat": "Pictures in an unsupported format (EMF, WMF, TIFF) not imported",
+        "floatingPicture": "Floating pictures placed after their paragraph",
+        "inlinePicture": "Pictures between words: each now stands on its own line, where it was",
+        "croppedPicture": "Cropped pictures imported whole",
+        "pageLayout": "Word page layout not reproduced (landscape, columns): the paper stays A4 portrait, one column",
+        "fonts": "Fonts replaced by the paper’s own",
+        "headerLike": "Lines that look like the school header: check they do not print twice",
+        "mathConverted": "Equations converted to the paper’s maths: check them",
+        "equationPicture": "Equations from an older editor imported as a picture",
+        "chart": "Charts not imported",
+        "shapes": "Shapes and drawings made in Word not imported: they have no picture to keep",
+        "objectPicture": "Embedded objects imported as their picture"
+      },
+      "near": "near “{{text}}”",
+      "atStart": "at the start of the document",
+      "more": "and {{count}} more",
+      "preview": "Preview of the result",
+      "noPreview": "No preview: the chosen place no longer exists.",
+      "submit": "Import",
+      "submitSimplified": "Import simplified version",
+      "cancel": "Cancel",
+      "done": "Word file imported.",
+      "caretGone": "The chosen place no longer exists: choose “At the end of the paper”.",
+      "refused": {
+        "notDocx": "This file is not a Word document (.docx).",
+        "protected": "Password-protected or Word 97-2003 (.doc) file: save it as .docx without a password.",
+        "macro": "Word file with macros (.docm): save it as .docx.",
+        "tooLarge": "This Word file is too large.",
+        "empty": "This Word file has no text to import.",
+        "tooLong": "This text is beyond the paper’s limits: import part of the document.",
+        "damaged": "This Word file is damaged: open it in Word, save it again, then try once more."
+      },
+      "tooManyPictures": "This file places {{count}} pictures; the paper can take {{room}} more.",
+      "withoutPictures": "Import without the pictures",
+      "picturesLeft": "The file’s pictures will not be imported.",
+      "picturesFirst": "Too many pictures for the paper: import without them or remove some from the paper.",
+      "gaps": "What could not be imported",
+      "gapsHint": "Each one is listed below, with where it stands.",
+      "gapsMark": "Write “[… to redo]” in its place, to find it again",
+      "gapsRemove": "Write nothing in its place",
+      "gap": {
+        "equation": "[equation to redo]",
+        "chart": "[chart to redo]",
+        "shapes": "[figure to redo]",
+        "object": "[object to redo]",
+        "symbol": "[symbol to redo]"
+      },
+      "nothingLeft": "Nothing is left to import with these choices: the paper stays as it is.",
+      "header": "School header",
+      "headerSkip": "Leave out the file’s header",
+      "headerSkipHint": "The paper prints its own header (school, name, class). Left out:"
+    },
     "grid": {
       "label": "Table",
       "insert": "Insert table",
@@ -9564,7 +9647,6 @@
       "rtl": "Right to left",
       "spacing": "Line spacing",
       "label": "Free text",
-      "hint": "Type or paste your text here…",
       "limit": "This text exceeds the paper limits. Shorten it and try again.",
       "remove": "Delete this part and its free text?",
       "replace": "Replace the current content with this template?",
@@ -9572,7 +9654,10 @@
       "align": "Alignment",
       "direction": "Direction",
       "move": "Move",
-      "paste": "Paste"
+      "paste": "Paste",
+      "pageBreak": "Page break",
+      "pageBreakWhere": "In the text, at the cursor (Ctrl+Enter)",
+      "pageBreakNoCaret": "Place the cursor in a text on the paper first"
     },
     "column": "Paper",
     "prepare": "Prepare",
@@ -10110,7 +10195,12 @@
       "putInKey": "Put in the key",
       "keyWrong": "The calculation gives {{result}}",
       "keyWrongPlain": "The key does not match the calculation",
-      "keyRight": "The key matches the calculation"
+      "keyRight": "The key matches the calculation",
+      "writing": "Maths",
+      "fraction": "Fraction",
+      "power": "Power",
+      "root": "Square root",
+      "writingHint": "Type 3/4, (x+1)/(x−1), x^2 or √(16): the paper prints a stacked fraction, a raised power or a root."
     },
     "issues": {
       "prompt": "the question has no text",
@@ -10183,9 +10273,9 @@
       "anywayKey": "Print the answer key anyway"
     },
     "paste": {
-      "open": "Import a paper with AI",
-      "title": "Import a paper with AI",
-      "description": "Upload the exam paper: its parts, questions, points and reading text are recognised and added to the paper, to check before saving.",
+      "open": "Import a paper: Word, PDF, photos or text",
+      "title": "Import a paper",
+      "description": "Upload the exam paper. With AI, its parts, questions, points and reading text are recognised and added to the paper, to check before saving.",
       "modes": {
         "files": "Upload files",
         "text": "Paste text"
@@ -10219,7 +10309,11 @@
         "tooOften": "Too many papers read in the last hour. Try again later.",
         "off": "Reading papers with AI is not set up on this server.",
         "failed": "The AI could not read this paper. Try again in a moment."
-      }
+      },
+      "button": "Import",
+      "menu": "Import a paper…",
+      "withoutAi": "Import without AI",
+      "wordChoice": "Word file: without AI it comes in as it is, free of charge, and nothing is sent; you turn it into questions yourself. With AI the questions are recognised, and whatever the AI leaves out is taken back from the file."
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -10237,7 +10331,8 @@
       "redo": "Redo",
       "bold": "Bold",
       "underline": "Underline",
-      "italic": "Italic"
+      "italic": "Italic",
+      "pageBreak": "In a text: page break"
     },
     "toast": {
       "questionDeleted": "Question {{number}} deleted",
@@ -10273,7 +10368,13 @@
       "importCheck": "check each question",
       "importPoints": "{{points}} p shared among the {{count}} questions without printed points",
       "importReview": "{{count}} marked “To check”",
-      "textRemoved": "Reading text removed"
+      "textRemoved": "Reading text removed",
+      "importKept": "Kept from the Word file, which the AI had left out: {{list}}",
+      "importKeptParagraphs": "paragraphs: {{count}}",
+      "importKeptTables": "tables: {{count}}",
+      "importKeptPictures": "pictures: {{count}}",
+      "importMissing": "{{count}} questions to compare with the file (words missing)",
+      "importFull": "The paper has no room left for everything the AI left out"
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
     "assessmentSaveFailed": "The assessment was not saved. Check the fields and try again.",
@@ -10331,7 +10432,8 @@
         "cropped": "Picture cut from the paper: check it",
         "shape": "Shape drawn from the paper: compare it with the paper",
         "signs": "Operation signs may be missing (+, −, ×, :): compare with the paper",
-        "mistake": "A mistake in the original paper, copied as printed (missing word, agreement, sign): correct it"
+        "mistake": "A mistake in the original paper, copied as printed (missing word, agreement, sign): correct it",
+        "missing": "Words of the Word file are missing here: compare with the file"
       }
     },
     "toolbar": {
@@ -10472,7 +10574,9 @@
       "exit": "Write after",
       "remove": "Delete the answer lines",
       "paragraphUp": "Move paragraph up",
-      "paragraphDown": "Move paragraph down"
+      "paragraphDown": "Move paragraph down",
+      "keep": "Keep together",
+      "keepHint": "Keep all the lines on the page of their instruction"
     },
     "marks": {
       "add": "Points",
@@ -10484,6 +10588,68 @@
       "remove": "Remove the instruction's points",
       "convert": "Convert {{text}}",
       "convertHint": "Make “{{text}}” the instruction's points, and remove this text"
+    },
+    "outline": {
+      "label": "Paper outline",
+      "pages": "Pages",
+      "goTo": "Go to page {{page}}",
+      "page": "p. {{page}}",
+      "none": "No headings yet: a heading or a line such as “Exercise 1” appears here."
+    },
+    "export": {
+      "word": "Export to Word (.docx)",
+      "key": "Export the answer key to Word",
+      "keySuffix": "answer key",
+      "preparing": "Preparing the Word file…",
+      "done": "Word file downloaded",
+      "keyDone": "Answer key downloaded as a Word file",
+      "failed": "The Word file could not be made.",
+      "changed": "What the Word file holds differently from the paper:",
+      "close": "Close",
+      "note": {
+        "drawn": "Drawings made pictures (figures, charts, shapes, numbered pictures): change them here, not in Word",
+        "seyes": "Seyès rulings written as plain lines: Word does not draw the squares",
+        "lineNumbers": "The reading text’s line numbers are not in the file",
+        "missingPicture": "Pictures that could not be prepared: left out"
+      }
+    },
+    "convert": {
+      "action": "Turn into a question (selection or paragraph)",
+      "short": "Question",
+      "title": "Turn into a question",
+      "local": "Read on this device, without AI: nothing is sent. The question replaces the words only when you confirm.",
+      "selection": "Words chosen",
+      "type": "Question type",
+      "recognise": "Recognise answers, operations, points and answer lines in the words",
+      "recogniseHint": "On this device. Words that are not recognised stay in the instruction, in order.",
+      "points": "Points",
+      "score": "Paper total: {{before}} → {{after}}",
+      "changes": "What changes",
+      "preview": "The question on the paper",
+      "cancel": "Cancel",
+      "confirm": "Replace with the question",
+      "done": "Words turned into question {{number}}",
+      "noSelection": "Click in a paragraph, or select the words to turn into a question.",
+      "noRoom": "The paper has no room for another question.",
+      "refused": {
+        "tooLong": "Too long for one question: choose fewer words.",
+        "tooMany": "More answers or operations than one question holds (at most {{max}}).",
+        "points": "Choose a score from 0.5 to {{max}} in steps of 0.5.",
+        "formatting": "A style applies to more than {{max}} separate passages. Select less text.",
+        "answerMarks": "Include at least two choices and mark at most one correct answer with *."
+      },
+      "note": {
+        "pointsMoved": "The paragraph’s {{points}} points go to the question.",
+        "typedPoints": "« {{text}} » becomes the question’s points.",
+        "number": "The number « {{text}} » is left out: the question has its own.",
+        "area": "The answer area after it ({{count}} lines) becomes the question’s.",
+        "answerLines": "{{count}} lines of dots become the answer lines.",
+        "linearMath": "In a question, {{text}} is written on one line, its brackets printed.",
+        "noChoices": "No answer « a) b) » or box ☐ recognised: the instruction keeps every word; add the answers afterwards.",
+        "noOperations": "No operation recognised: the instruction keeps every word.",
+        "pageBreak": "The page break now comes before the question.",
+        "laterBreak": "A page break inside the selection cannot be kept in a question."
+      }
     }
   },
   "connection": {

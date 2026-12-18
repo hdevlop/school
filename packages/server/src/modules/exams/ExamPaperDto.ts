@@ -226,6 +226,7 @@ export const examPaperDto = z.object({
       direction: z.enum(['ltr', 'rtl']).optional(),
       list: z.enum(['bullet', 'number']).optional(),
       points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
+      pageBreak: z.literal(true).optional(),
     }).strict()).max(limits.freeLines).optional(),
     paragraphs: z.array(text(limits.freeCharacters).regex(/^[^\r\u0000\u2028\u2029]*$/u)).min(1).max(limits.freeLines),
   }).strict(), z.object({
@@ -252,6 +253,7 @@ export const examPaperDto = z.object({
     beforeQuestionId: id.nullable(),
     count: z.number().int().min(FREE_LINES.min).max(FREE_LINES.max),
     ruling: z.enum(FREE_LINES_RULING_VALUES),
+    keep: z.literal(true).optional(),
   }).strict()])).max(limits.freeBlocks)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
     .refine(freeTextFits, { message: 'validationMessages.examPaperFreeText' }).optional(),

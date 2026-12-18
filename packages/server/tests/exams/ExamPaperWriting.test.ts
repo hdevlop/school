@@ -174,3 +174,17 @@ describe('points on a free-writing instruction', () => {
     for (const points of [0, -1, 0.3, EXAM_PAPER_LIMITS.points + 1, '2', null]) expect(save([instruction(points)]).success).toBe(false);
   });
 });
+
+describe('page layout in free writing', () => {
+  const lines = { kind: 'lines', id: 'ans', partId: null, beforeQuestionId: null, count: 3, ruling: 'dotted' };
+
+  it('accepts a paragraph that begins a page, and an answer area kept whole', () => {
+    expect(save([{ ...opening, layout: [{ index: 2, pageBreak: true }] }]).success).toBe(true);
+    expect(save([opening, { ...lines, keep: true }]).success).toBe(true);
+  });
+
+  it('refuses any other value for either', () => {
+    for (const pageBreak of [false, 'yes', 1]) expect(save([{ ...opening, layout: [{ index: 0, pageBreak }] }]).success).toBe(false);
+    for (const keep of [false, 'yes', 1]) expect(save([opening, { ...lines, keep }]).success).toBe(false);
+  });
+});

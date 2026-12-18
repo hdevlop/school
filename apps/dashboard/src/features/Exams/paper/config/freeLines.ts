@@ -12,7 +12,8 @@ import { freeValue, joinWriting, sliceWriting } from './writingFormat';
  * under an instruction. The instruction is the paragraph just before the
  * area; moving paragraphs carries the areas under them.
  */
-export type LinesAction = 'more' | 'fewer' | FreeLinesRuling;
+/** `keep`: the whole area kept on its instruction's page, or let flow again. */
+export type LinesAction = 'more' | 'fewer' | 'keep' | FreeLinesRuling;
 type Gap = Pick<FreeBlock, 'partId' | 'beforeQuestionId'>;
 
 const fits = (paper: ExamPaper) => (freeTextFits(paper.freeBlocks ?? []) && writingRequestFits(paper) ? paper : null);
@@ -40,8 +41,12 @@ export function insertFreeLines(paper: ExamPaper, at: FreeSelection, lines = new
   return next && fits(next);
 }
 
-export function editLines<T extends Pick<FreeLinesBlock, 'count' | 'ruling'>>(lines: T, action: LinesAction): T {
+export function editLines<T extends Pick<FreeLinesBlock, 'count' | 'ruling' | 'keep'>>(lines: T, action: LinesAction): T {
   if (action === 'more' || action === 'fewer') return { ...lines, count: clampLines(lines.count + (action === 'more' ? 1 : -1)) };
+  if (action === 'keep') {
+    const { keep, ...rest } = lines;
+    return (keep ? rest : { ...rest, keep: true }) as T;
+  }
   return { ...lines, ruling: action };
 }
 

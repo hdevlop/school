@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FocusEvent, type ReactNode, type RefObject } from 'react';
 import {
   Table2, Trash2, ArrowDown, ImageIcon, MoveUp, MoveDown, NotebookPen, Minus, X, AlignLeft, AlignCenter, AlignRight, AlignJustify, List, ListOrdered, PilcrowLeft, PilcrowRight, Languages,
-  AArrowDown, AArrowUp, ALargeSmall, AlertTriangle, ArrowRight, BookOpenText, ChevronDown, ClipboardList, ClipboardPaste, FileCheck2, FileText, FoldVertical, ImagePlus, Info, Keyboard, ListTree,
-  MoreHorizontal, MousePointerClick, Pilcrow, Plus, Pointer, Printer, Redo2, Rows3, SeparatorHorizontal, Shapes, SlidersHorizontal, Sparkles, SpellCheck2, Undo2, UnfoldVertical, ZoomIn, ZoomOut,
+  AArrowDown, AArrowUp, ALargeSmall, AlertTriangle, ArrowRight, BookOpenText, ChevronDown, ClipboardList, ClipboardPaste, FileCheck2, FileDown, FileText, FileUp, FoldVertical, ImagePlus, Info, Keyboard, Link2, ListChecks, ListTree,
+  MoreHorizontal, MousePointerClick, Pilcrow, Plus, Pointer, Printer, Redo2, Rows3, SeparatorHorizontal, Shapes, Sigma, SlidersHorizontal, Sparkles, SpellCheck2, Undo2, UnfoldVertical, ZoomIn, ZoomOut,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -60,9 +60,15 @@ export type PaperEditBar = {
   onImage: () => void;
   /** Lignes de réponse under the instruction at the caret. */
   onLines: () => void;
+  /** Free writing: a page break at the caret, or taken away at a paragraph's start. */
+  onWritingPageBreak?: () => void;
   onAddPart: () => void;
   /** Given while the paper has no reading text. */
   onAddText?: () => void;
+  /** A Word file read on this device, placed at the caret or elsewhere after a preview. */
+  onWord?: () => void;
+  /** The import's name: every kind of file, or a Word file alone when the AI cannot read. */
+  wordLabel?: string;
   /** A picture, then a shape, under the chosen question's instruction (the Insert menu). */
   onInsertPicture: () => void;
   onInsertShape: () => void;
@@ -94,8 +100,12 @@ type Props = {
   onShowKeyChange: (show: boolean) => void;
   onSelectQuestion: (questionId: string) => void;
   onPrint: (kind: PrintKind) => void;
+  /** The paper as a Word file to edit: the pupils' copy, and the answer key where `exportKey`. */
+  onExport?: (kind: PrintKind) => void;
+  exportKey?: boolean;
   /** The pages the paper takes, each time they change. */
   onPageCount?: (count: number) => void;
+  onPages?: (pages: string[][]) => void;
   paperRef: RefObject<HTMLDivElement | null>;
   logo?: string | null;
   ministry?: string | null;
@@ -338,6 +348,40 @@ const keepWriting = (target?: Target | null) => (event: FocusEvent<HTMLElement>)
 
 const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight, justify: AlignJustify } as const;
 
+/** What the maths tool writes: a template, its caret inside the first box; then signs a keyboard lacks. */
+const MATH_TEMPLATES = [
+  ['fraction', '()/()', 1, 'a/b'],
+  ['power', '^()', 2, 'xⁿ'],
+  ['root', '√()', 2, '√x'],
+] as const;
+const MATH_SIGNS = ['×', '÷', '−', '±', '=', '≠', '≈', '<', '>', '≤', '≥', '%', '°', 'π', '²', '³', '∠', '⊥', '∥', '∈'] as const;
+
+/**
+ * Free writing's mathematics, written as text the paper prints stacked or
+ * raised (writingMath): « (3)/(4) », « x^(2) », « √(16) ». Each key keeps the
+ * caret in the text, so several can be typed in a row.
+ */
+function MathTools({ target, disabled }: { target?: Target | null; disabled?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <HoverTool keepFocus disabled={disabled} label={t('examPaper.math.writing')} trigger={<Sigma className="size-4" aria-hidden />}>
+      <div className="grid gap-1.5">
+        <div className="flex items-center gap-0.5">
+          {MATH_TEMPLATES.map(([name, text, caret, shown]) => (
+            <Tool key={name} keepFocus label={t(`examPaper.math.${name}`)} className="px-2 font-serif" onClick={() => target?.insert?.(text, caret)}>{shown}</Tool>
+          ))}
+        </div>
+        <div dir="ltr" className="grid grid-cols-10 gap-0.5">
+          {MATH_SIGNS.map((sign) => (
+            <Tool key={sign} keepFocus label={t('examPaper.math.insert', { symbol: sign })} onClick={() => target?.insert?.(sign)}>{sign}</Tool>
+          ))}
+        </div>
+        <p className="max-w-64 px-1 text-xs text-muted-foreground">{t('examPaper.math.writingHint')}</p>
+      </div>
+    </HoverTool>
+  );
+}
+
 /**
  * The writing tools in the editor's one bar, as Word's: always there, greyed
  * while the caret is not in a text, so the bar never moves. B, I and U serve
@@ -382,6 +426,7 @@ function WritingBar() {
       {([['bullet', List], ['number', ListOrdered]] as const).map(([list, Icon]) =>
         <Tool key={list} keepFocus disabled={!on} label={t(`examPaper.writing.${list}`)} pressed={on && paragraph.list === list}
           onClick={() => apply({ list: paragraph.list === list ? undefined : list })}><Icon className="size-4" aria-hidden /></Tool>)}
+      <MathTools target={target} disabled={!on} />
       <HoverTool keepFocus disabled={!on} label={t('examPaper.writing.paragraph')} trigger={<Pilcrow className="size-4" aria-hidden />}>
         <div className="grid gap-1.5">
           <div className="flex items-center gap-0.5">
@@ -419,6 +464,9 @@ function WritingBar() {
       </HoverTool>
       <Separator />
       <PointsTools target={target} writing={writing} />
+      <Tool keepFocus label={t('examPaper.convert.action')} disabled={!on} onClick={() => target?.toQuestion?.()}>
+        <ListChecks className="size-4" aria-hidden />
+      </Tool>
     </div>
   );
 }
@@ -441,6 +489,9 @@ function WritingTools() {
         <NotebookPen className="size-4" aria-hidden />{t('examPaper.answer.label')}
       </Tool>
       <PointsTools target={target} writing={writing} />
+      <Tool keepFocus label={t('examPaper.convert.action')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.toQuestion?.()}>
+        <ListChecks className="size-4" aria-hidden />{t('examPaper.convert.short')}
+      </Tool>
       <Separator />
       <span className={label}>{t('examPaper.writing.selection')}</span>
       <StyleTools />
@@ -472,6 +523,7 @@ function WritingTools() {
       {([['bullet', List], ['number', ListOrdered]] as const).map(([list, Icon]) =>
         <Tool key={list} keepFocus label={t(`examPaper.writing.${list}`)} pressed={paragraph.list === list}
           onClick={() => apply({ list: paragraph.list === list ? undefined : list })}><Icon className="size-4" aria-hidden /></Tool>)}
+      <MathTools target={target} />
       <Separator />
       <span className={label}>{t('examPaper.writing.spacing')}</span>
       {([['compact', '1.2'], ['normal', '1.5'], ['airy', '2']] as const).map(([spacing, lines]) =>
@@ -596,6 +648,10 @@ function LinesTools({ paper, edit }: { paper: ExamPaper; edit: PaperEdit }) {
         ))}
       </div>
       <Separator />
+      <Tool keepFocus label={t('examPaper.answer.keepHint')} pressed={area.keep === true} className="gap-1 px-2 text-xs" onClick={act('keep')}>
+        <Link2 className="size-4" aria-hidden />{t('examPaper.answer.keep')}
+      </Tool>
+      <Separator />
       <Tool keepFocus label={t('examPaper.answer.up')} shortcut="Alt ↑" disabled={!moveFreeLines(paper, id, 'up')} onClick={act('up')}>
         <MoveUp className="size-4" aria-hidden />
       </Tool>
@@ -652,8 +708,18 @@ function InsertMenu({ paper, questionId, number, edit, items }: {
           <span className="truncate text-xs text-muted-foreground">{t('examPaper.answer.where')}</span>
         </span>
       </DropdownMenuItem>
+      {edit.onWritingPageBreak && (
+        <DropdownMenuItem onSelect={edit.onWritingPageBreak}>
+          <SeparatorHorizontal className="size-4" aria-hidden />
+          <span className="grid min-w-0 flex-1">
+            <span>{t('examPaper.writing.pageBreak')}</span>
+            <span className="truncate text-xs text-muted-foreground">{t('examPaper.writing.pageBreakWhere')}</span>
+          </span>
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onSelect={edit.onAddPart}><Rows3 className="size-4" aria-hidden />{t('examPaper.part.addPart')}</DropdownMenuItem>
       {edit.onAddText && <DropdownMenuItem onSelect={edit.onAddText}><BookOpenText className="size-4" aria-hidden />{t('examPaper.toolbar.addText')}</DropdownMenuItem>}
+      {edit.onWord && <DropdownMenuItem onSelect={edit.onWord}><FileUp className="size-4" aria-hidden />{edit.wordLabel ?? t('examPaper.word.menu')}</DropdownMenuItem>}
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={!question} onSelect={edit.onInsertPicture}><ImagePlus className="size-4" aria-hidden />{inQuestion(t('examPaper.insert.picture'))}</DropdownMenuItem>
       <DropdownMenuItem disabled={!question || question.type === 'label'} onSelect={edit.onInsertShape}><Shapes className="size-4" aria-hidden />{inQuestion(t('examPaper.insert.shape'))}</DropdownMenuItem>
@@ -751,7 +817,7 @@ function DockButton({ label, accent, className, children, ...props }: ComponentP
  * print.
  */
 export function PreviewPanel({
-  paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, onPageCount, paperRef, logo, ministry, onShortcuts, summary, edit, aside,
+  paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, onExport, exportKey, onPageCount, onPages, paperRef, logo, ministry, onShortcuts, summary, edit, aside,
 }: Props) {
   const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
@@ -840,6 +906,8 @@ export function PreviewPanel({
     <DropdownMenuContent align="end" className="w-60">
       <DropdownMenuItem onSelect={() => onPrint('pupil')}><FileText className="size-4" aria-hidden />{t('examPaper.menu.print')}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onPrint('key')}><FileCheck2 className="size-4" aria-hidden />{t('examPaper.menu.printKey')}</DropdownMenuItem>
+      {onExport && <DropdownMenuItem onSelect={() => onExport('pupil')}><FileDown className="size-4" aria-hidden />{t('examPaper.export.word')}</DropdownMenuItem>}
+      {onExport && exportKey && <DropdownMenuItem onSelect={() => onExport('key')}><FileDown className="size-4" aria-hidden />{t('examPaper.export.key')}</DropdownMenuItem>}
     </DropdownMenuContent>
   );
   // A click prints the pupils' copy; on hover, it and the answer key.
@@ -848,6 +916,8 @@ export function PreviewPanel({
       <div className="grid w-60">
         <PopoverItem icon={FileText} label={t('examPaper.menu.print')} keys="Ctrl P" onClick={() => onPrint('pupil')} />
         <PopoverItem icon={FileCheck2} label={t('examPaper.menu.printKey')} onClick={() => onPrint('key')} />
+        {onExport && <PopoverItem icon={FileDown} label={t('examPaper.export.word')} onClick={() => onExport('pupil')} />}
+        {onExport && exportKey && <PopoverItem icon={FileDown} label={t('examPaper.export.key')} onClick={() => onExport('key')} />}
       </div>
     </HoverTool>
   );
@@ -1020,6 +1090,7 @@ export function PreviewPanel({
                 flags={edit ? flags : undefined}
                 placeholders={edit ? { text: t('examPaper.preview.textPlaceholder'), part: t('examPaper.preview.partPlaceholder') } : undefined}
                 onPageCount={reportPages}
+                onPages={onPages}
                 style={{ zoom }}
               />
               {edit?.tools && (
