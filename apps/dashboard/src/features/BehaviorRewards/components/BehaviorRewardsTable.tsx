@@ -56,7 +56,12 @@ const BehaviorRewardsTable = () => {
     isDeleting,
   } = useBehaviorRewards();
   const rewardFilters = useBehaviorRewardsTableFilters(behaviorRewards);
-  const filters = useMemo(() => [...rewardFilters, ...scope.filters], [rewardFilters, scope.filters]);
+  // Who gave it, then class and section lead the row; the search and the reward's own filters follow.
+  const filters = useMemo(() => {
+    const awarder = rewardFilters.filter((filter) => filter.name === 'awardedByUser');
+    const rest = rewardFilters.filter((filter) => filter.name !== 'awardedByUser');
+    return [...awarder, ...scope.filters, ...rest];
+  }, [rewardFilters, scope.filters]);
   const canPrint = !isFamily && can('read:behavior-rewards') && !isAuthorizationError(error);
 
   const tableData = useMemo(() => (behaviorRewards || [])

@@ -474,12 +474,15 @@ describe('class goals set by teachers', () => {
     expect(goalPrizeText(goals[1], 'ar')).toBe('Une sortie au parc');
   });
 
-  it('prints the goal a teacher set, else the suggested goal with no prize', () => {
+  it('prints the goal a teacher set, else the suggested goal, with a film when no prize is named', () => {
+    const film = translations.fr.behaviorRewards.chart.prizeIdea.film;
     const november2026 = { kind: 'month', month: '2026-11' } as const;
     expect(printedGoal(goals, { id: 's-1', pupils: 25 }, november2026, YEAR, 'fr'))
       .toEqual({ goal: 90, prize: translations.fr.behaviorRewards.chart.prizeIdea.craft });
-    expect(printedGoal(goals, { id: 's-9', pupils: 25 }, november2026, YEAR, 'fr')).toEqual({ goal: 100, prize: null });
-    expect(printedGoal(goals, { id: 's-9', pupils: 25 }, { kind: 'semester', semester: 1 }, YEAR, 'fr')).toEqual({ goal: 500, prize: null });
+    expect(printedGoal(goals, { id: 's-9', pupils: 25 }, november2026, YEAR, 'fr')).toEqual({ goal: 100, prize: film });
+    expect(printedGoal(goals, { id: 's-9', pupils: 25 }, { kind: 'semester', semester: 1 }, YEAR, 'fr')).toEqual({ goal: 500, prize: film });
+    expect(printedGoal([{ ...goals[0], prize: null, prizeIdea: null }], { id: 's-1', pupils: 25 }, november2026, YEAR, 'ar'))
+      .toEqual({ goal: 90, prize: translations.ar.behaviorRewards.chart.prizeIdea.film });
     expect(printedGoal(goals, undefined, november2026, YEAR, 'fr')).toBeNull();
   });
 

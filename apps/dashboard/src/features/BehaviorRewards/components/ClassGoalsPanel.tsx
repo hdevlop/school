@@ -10,7 +10,7 @@ import type { Language } from '@sms/contracts';
 import { useDialog } from '@/shared/useDialog';
 import { buildChartPeriodOptions } from '../config/behaviorRewardOptions';
 import type { ClassGoalValues } from '../config/behaviorRewardSchemas';
-import { goalFor, goalPeriods, goalPrizeText, prizeToSave, type GoalSection } from '../config/classGoals';
+import { defaultPrizeText, goalFor, goalPeriods, goalPrizeOrDefault, prizeToSave, type GoalSection } from '../config/classGoals';
 import { parsePeriodKey, periodKey, suggestedGoal, type ChartPeriod } from '../config/rewardChart';
 import { useClassGoals } from '../hooks/useClassGoals';
 import ClassGoalForm, { CLASS_GOAL_FORM_ID } from './ClassGoalForm';
@@ -43,7 +43,7 @@ function GoalRows({ sections, yearMonths, language }: Omit<Props, 'initialPeriod
       title: t('behaviorRewards.goals.formTitle', { section: label }),
       children: (
         <ClassGoalForm language={language} period={period} pupils={section.pupils} suggested={suggested}
-          defaults={{ goal: current?.goal ?? suggested, prize: current ? goalPrizeText(current, language) ?? '' : '' }} />
+          defaults={{ goal: current?.goal ?? suggested, prize: goalPrizeOrDefault(current, language) }} />
       ),
       primaryButton: {
         form: CLASS_GOAL_FORM_ID,
@@ -59,7 +59,7 @@ function GoalRows({ sections, yearMonths, language }: Omit<Props, 'initialPeriod
     <ul className="divide-y rounded-md border">
       {sections.map((section) => {
         const current = goalFor(classGoals, section.id, key);
-        const prize = current ? goalPrizeText(current, language) : null;
+        const prize = goalPrizeOrDefault(current, language);
         return (
           <li key={section.id} className="flex flex-wrap items-center gap-3 p-3">
             <div className="min-w-0 flex-1 space-y-0.5">
@@ -70,12 +70,12 @@ function GoalRows({ sections, yearMonths, language }: Omit<Props, 'initialPeriod
               {current ? (
                 <>
                   <p className="text-sm"><Target aria-hidden className="me-1 inline size-3.5 text-primary" />
-                    <b>{current.goal} ★</b>{prize ? <> → <bdi>{prize}</bdi></> : null}</p>
+                    <b>{current.goal} ★</b> → <bdi>{prize}</bdi></p>
                   {current.setByUser?.name && <p className="text-xs text-muted-foreground">{t('behaviorRewards.goals.setBy', { name: current.setByUser.name })}</p>}
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {isClassGoalsLoading ? '…' : t('behaviorRewards.goals.byDefault', { goal: suggestedGoal(section.pupils, period, yearMonths) })}
+                  {isClassGoalsLoading ? '…' : t('behaviorRewards.goals.byDefault', { goal: suggestedGoal(section.pupils, period, yearMonths), prize: defaultPrizeText(language) })}
                 </p>
               )}
             </div>

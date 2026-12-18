@@ -47,10 +47,21 @@ export const goalFor = (goals: readonly ClassGoal[], sectionId: string, period: 
 export const goalPrizeText = (goal: Pick<ClassGoal, 'prize' | 'prizeIdea'>, lang: Language) =>
   (goal.prizeIdea ? translateIn(lang)(`behaviorRewards.chart.prizeIdea.${goal.prizeIdea}`) : goal.prize?.trim()) || null;
 
+/** The prize a class works for when its teacher names none: watching a film. */
+export const DEFAULT_PRIZE_IDEA: ClassGoalPrizeIdea = 'film';
+
+/** The default prize in the sheet's language. */
+export const defaultPrizeText = (lang: Language) => translateIn(lang)(`behaviorRewards.chart.prizeIdea.${DEFAULT_PRIZE_IDEA}`);
+
+/** The prize a goal prints: the one its teacher named, else the default prize. */
+export const goalPrizeOrDefault = (goal: Pick<ClassGoal, 'prize' | 'prizeIdea'> | null, lang: Language) =>
+  (goal && goalPrizeText(goal, lang)) || defaultPrizeText(lang);
+
 /**
  * The goal a section's chart prints: the one its teacher set for the period,
- * else the suggested goal for its pupils (about four stars each a month), with
- * no prize. Every chart thus carries a goal, set or not.
+ * else the suggested goal for its pupils (about four stars each a month). The
+ * prize is the one the teacher named, else the default prize. Every chart thus
+ * carries a goal and a prize, set or not.
  */
 export function printedGoal(
   goals: readonly ClassGoal[], section: { id: string; pupils: number } | undefined,
@@ -58,8 +69,8 @@ export function printedGoal(
 ) {
   if (!section) return null;
   const set = goalFor(goals, section.id, periodKey(period));
-  if (set) return { goal: set.goal, prize: goalPrizeText(set, lang) };
-  return section.pupils > 0 ? { goal: suggestedGoal(section.pupils, period, yearMonths), prize: null } : null;
+  if (set) return { goal: set.goal, prize: goalPrizeOrDefault(set, lang) };
+  return section.pupils > 0 ? { goal: suggestedGoal(section.pupils, period, yearMonths), prize: defaultPrizeText(lang) } : null;
 }
 
 /** The prize as saved: the idea by name when the words are one (in any language), else the words. */
