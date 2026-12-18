@@ -3,13 +3,13 @@
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
-import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState } from 'najm-kit';
-import { Clock4, Fingerprint } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState } from 'najm-kit';
+import { Clock4, Fingerprint, Settings } from 'lucide-react';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 
 import { useCallback, useMemo, useState } from 'react';
-import RosterHeader, { RosterStats } from './RosterHeader';
+import RosterHeader from './RosterHeader';
 import { HeaderActionsMenu } from '@/components/HeaderActionsMenu';
 import RosterMobileSubmit from './RosterMobileSubmit';
 import RosterPrintMenu from './RosterPrintMenu';
@@ -26,7 +26,6 @@ import { useStaffRosterFilters } from '../hooks/useAttendanceTableFilters';
 import { useStaff } from '@/features/Staff/hooks/useStaff';
 import { useStaffRoles } from '@/features/Staff/hooks/useStaffRoles';
 import { useTranslation } from 'najm-i18n/react';
-import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { hasFailedToLoad, isCountUnknown, isAuthorizationError } from '@/services/apiError';
 import { getStaffAvatar } from '@/features/Staff/utils/staffAvatar';
 import { useViewingYearDate } from '@/features/AcademicYears/hooks/useViewingAcademicYear';
@@ -42,7 +41,9 @@ import styles from './StudentAttendanceTable.module.css';
 
 function StaffAttendanceTable() {
   const { t, language } = useTranslation();
-  const { can } = useViewerRole();
+  const { can, role } = useViewerRole();
+  // The time clock and the working hours are set up by the admin alone.
+  const isAdmin = role === 'admin';
   const canEdit = can('update:staff-attendance');
   // The supervisor writes a justification on a mark, nothing else.
   const notesOnly = !canEdit && can('note:staff-attendance');
@@ -225,18 +226,47 @@ function StaffAttendanceTable() {
         title={t('navigation.staffAttendance')}
         subtitle={isCountUnknown(staffError, staffRows, isStaffLoading || isAttendanceLoading || isStaffRolesLoading) ? undefined : t('attendance.subtitle.staffCount', { count: total })}
         compactActions={(
-          <HeaderActionsMenu contentClassName="md:hidden" hasOwnActions={false}><PageHeaderGlobalActions /></HeaderActionsMenu>
+          <HeaderActionsMenu contentClassName="md:hidden" hasOwnActions={false}>{null}</HeaderActionsMenu>
         )}
       >
+        {/* The counts, print and save sit in the header; the year, alerts,
+            language and theme stay in the sidebar and settings. */}
         <NPageHeaderActions>
-          <RosterStats stats={roster.stats} loading={isRosterLoading} className="lg:hidden" />
-          <NButton type="button" variant="outline" size="sm" onClick={openDevices} leftIcon={<Fingerprint className="h-4 w-4" />}>
-            {t('attendanceDevices.open')}
-          </NButton>
-          <NButton type="button" variant="outline" size="sm" onClick={openHours} leftIcon={<Clock4 className="h-4 w-4" />}>
-            {t('attendanceDevices.hours.open')}
-          </NButton>
-          <PageHeaderGlobalActions />
+          <RosterHeader
+            loading={isRosterLoading}
+            showMobileSubmit={false}
+            print={(
+              <RosterPrintMenu
+                counts={roster.stats}
+                onPrint={printRoster}
+                disabled={total === 0 || isStaffLoading || isAttendanceLoading || !!attendanceError || !!staffError}
+              />
+            )}
+            hasChanges={roster.hasChanges}
+            isSubmitting={isSubmittingRoster}
+            stats={roster.stats}
+            onSubmit={roster.handleSubmit}
+            canSubmit={canSubmit}
+          />
+          {isAdmin && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <NButton type="button" variant="outline" aria-label={t('navigation.settings')} title={t('navigation.settings')} className="h-10 w-10 shrink-0 cursor-pointer p-0">
+                  <Settings className="h-4 w-4" aria-hidden />
+                </NButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="bottom" sideOffset={8} className="w-56 rounded-xl">
+                <DropdownMenuItem onSelect={openDevices} className="min-h-11 cursor-pointer gap-3 rounded-lg px-3 py-2">
+                  <Fingerprint className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  {t('attendanceDevices.open')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openHours} className="min-h-11 cursor-pointer gap-3 rounded-lg px-3 py-2">
+                  <Clock4 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  {t('attendanceDevices.hours.open')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </NPageHeaderActions>
       </NPageHeader>
 
@@ -244,23 +274,7 @@ function StaffAttendanceTable() {
         loading={isRosterLoading}
         filters={filters}
       >
-        <RosterHeader
-          loading={isRosterLoading}
-          showMobileSubmit={false}
-          showStats={false}
-          print={(
-            <RosterPrintMenu
-              counts={roster.stats}
-              onPrint={printRoster}
-              disabled={total === 0 || isStaffLoading || isAttendanceLoading || !!attendanceError || !!staffError}
-            />
-          )}
-          hasChanges={roster.hasChanges}
-          isSubmitting={isSubmittingRoster}
-          stats={roster.stats}
-          onSubmit={roster.handleSubmit}
-          canSubmit={canSubmit}
-        />
+        {null}
       </RosterFilters>
 
       <NTable
