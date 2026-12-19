@@ -40,7 +40,7 @@ function Fixture() {
           question() {}, part() {}, text() {}, textStyle() {},
           writing: {
             label: 'Text', history, focus, focused: () => setFocus(null),
-            confirmPaste: (reason) => window.confirm(reason), pasteError: (error) => { throw Error(error); },
+            pasteWord() {}, confirmPaste: (reason) => window.confirm(reason), pasteError: (error) => { throw Error(error); },
             enter: () => {}, select: () => {},
             commit: (block, separate, before) => editor.change((paper) => withWritingBlock(paper, block, before) ?? paper,
               { undoable: separate, typingId: block.id }),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { ExamPaper, ExamPaperLanguage, FreeTextBlock } from '@sms/contracts';
 import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
 import { createPart, createQuestion, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
@@ -35,6 +35,72 @@ async function roundTrip(paper: ExamPaper) {
 }
 /** What each power in `text` raises: its exponent's characters. */
 const exponents = (text: string) => mathTokens(text).flatMap((token) => (token.kind === 'power' ? [text.slice(token.exponent.start, token.exponent.end).replace(/^\(|\)$/gu, '')] : []));
+
+/** The same, its formatting too: each character's, by paragraph. */
+function formattedTrip(block: Parameters<typeof writingPaper>[0]) {
+  const { items } = readDocxWriting(paperDocx(writingPaper(block), { key: false, pictures, title: 'Contrôle' }).bytes);
+  const { fragment } = items.filter((item) => item.kind === 'text').at(-1)!;
+  const text = fragment.paragraphs.join('\n');
+  const at = (index: number) => { const run = fragment.runs?.find((item) => item.start <= index && index < item.end); if (!run) return {}; const { start: _start, end: _end, ...style } = run; return style; };
+  return { text, layout: fragment.layout ?? [], styles: text.split('').map((_, index) => at(index)) };
+}
+
+describe('formatting on the Word copy, read back', () => {
+  const look = { pt: 18, color: 'c00000', highlight: 'yellow', font: 'arial', italic: true, bold: true } as const;
+  for (const [written, read] of [['12/34', '12/34'], ['√169', '√169'], ['x^12', 'x¹²'], ['2^x', '2^x'], ['(x+1)/3', '(x+1)/3'], ['√(x+1)', '√(x+1)'], ['∛27', '∛27']] as const) {
+    it(`keeps every formatting of ${written}`, () => {
+      const trip = formattedTrip({ paragraphs: [`Calcule ${written} ici.`], runs: [{ start: 8, end: 8 + written.length, ...look }] });
+      expect(trip.text).toBe(`Calcule ${read} ici.`);
+      trip.styles.forEach((style, index) => expect(style).toEqual(index >= 8 && index < 8 + read.length ? look : {}));
+    });
+  }
+
+  it('keeps two formattings in one fraction, and the fraction whole', () => {
+    const trip = formattedTrip({ paragraphs: ['a 12/34 b'], runs: [{ start: 2, end: 4, color: 'c00000' }, { start: 5, end: 6, bold: true }] });
+    expect(trip.text).toBe('a 12/34 b');
+    expect([2, 3, 5, 6, 8].map((index) => trip.styles[index])).toEqual([{ color: 'c00000' }, { color: 'c00000' }, { bold: true }, {}, {}]);
+  });
+
+  it('keeps a direction the words do not have, with its alignment, Word having left out what is usual or not', () => {
+    const layout = [
+      { index: 0, direction: 'ltr' as const, align: 'left' as const }, { index: 1, direction: 'ltr' as const }, { index: 2, direction: 'ltr' as const, align: 'right' as const },
+      { index: 3, direction: 'rtl' as const, align: 'right' as const }, { index: 4, direction: 'rtl' as const, align: 'left' as const }, { index: 5, direction: 'rtl' as const },
+    ];
+    const paragraphs = ['مرحبا ABC', 'مرحبا', 'مرحبا ABC', 'Bonjour', 'مرحبا', 'ABC'];
+    const { bytes } = paperDocx(writingPaper({ paragraphs, layout }), { key: false, pictures, title: 'Contrôle' });
+    const layoutOf = (file: Uint8Array) => { const item = readDocxWriting(file).items.filter((found) => found.kind === 'text').at(-1)!; return item.fragment.layout; };
+    expect(layoutOf(bytes)).toEqual(layout);
+    const files = unzipSync(bytes);
+    files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replaceAll('<w:bidi w:val="0"/>', ''));
+    expect(layoutOf(zipSync(files))).toEqual(layout);
+  });
+
+  it('marks only the Arabic words of a mixed line right to left, so Word orders them as the paper does', () => {
+    const marked = (paragraph: string, direction: 'ltr' | 'rtl', runs?: FreeTextBlock['runs']) => {
+      const xml = documentXml(paperDocx(writingPaper({ paragraphs: [paragraph], layout: [{ index: 0, direction }], runs }), { key: false, pictures, title: 'x' }).bytes);
+      const body = xml.slice(0, xml.lastIndexOf('<w:sectPr')).split('<w:p>').findLast((item) => item.includes('<w:t'))!;
+      return [...body.matchAll(/<w:r>([\s\S]*?)<\/w:r>/gu)].map(([, run]) => `${run.includes('<w:rtl/>') ? 'R' : 'L'}:${run.replace(/<[^>]+>/gu, '')}`);
+    };
+    expect(marked('مرحبا ABC', 'ltr')).toEqual(['R:مرحبا', 'L: ABC']);
+    expect(marked('مرحبا ABC', 'rtl')).toEqual(['R:مرحبا ', 'L:ABC']);
+    // Spaces and signs between two words of one side go with them, a number with the word before it; at the edges, with the paragraph.
+    expect(marked('احسب العدد 12 ثم Word Excel.', 'rtl')).toEqual(['R:احسب العدد 12 ثم ', 'L:Word Excel', 'R:.']);
+    expect(marked('Lis « كتاب » 3 fois', 'ltr')).toEqual(['L:Lis « ', 'R:كتاب » 3', 'L: fois']);
+    expect(marked('درس جديد', 'ltr')).toEqual(['R:درس جديد']);
+    const trip = formattedTrip({ paragraphs: ['مرحبا ABC 12'], runs: [{ start: 2, end: 8, color: 'c00000', pt: 18 }] });
+    expect(trip.text).toBe('مرحبا ABC 12');
+    trip.styles.forEach((style, index) => expect(style).toEqual(index >= 2 && index < 8 ? { color: 'c00000', pt: 18 } : {}));
+  });
+
+  it('keeps every line spacing, and room set to as much as Word’s usual', () => {
+    const layout = [
+      { index: 0, spacing: 'compact' as const }, { index: 1, spacing: 'normal' as const }, { index: 2, spacing: 'airy' as const },
+      { index: 3, after: 2 }, { index: 4, title: true as const, before: 6, after: 4 }, { index: 5, before: 0.5, after: 12 },
+    ];
+    const trip = formattedTrip({ paragraphs: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], layout });
+    expect(trip.layout).toEqual(layout);
+  });
+});
 
 describe('questions from free writing', () => {
   it('keeps the pupil document identical when the correct checkbox moves', () => {

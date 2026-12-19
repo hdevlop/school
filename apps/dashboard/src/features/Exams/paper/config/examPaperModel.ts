@@ -16,9 +16,9 @@ import {
   type ExamBankExercise,
   type ExamPaperReview,
   type ExamPaperState,
-  type ExamQuestionType,
+  type ExamQuestionType, type FreeBlock,
 } from '@sms/contracts';
-import { hasWriting, leaveWriting, splitWriting, type FreeSelection } from './paperFreeText';
+import { hasMarkedParagraph, hasWriting, leaveWriting, splitWriting, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
@@ -188,10 +188,15 @@ function withTableKeyInCells(question: ExamPaperQuestion): ExamPaperQuestion {
 /** Whether the paper prints and checks points. */
 export const showsPoints = (paper: ExamPaper) => examPaperShowsPoints(paper.header);
 
-/** Whether nothing was written yet: a template may replace it without asking. */
+/**
+ * Whether the teacher put nothing on it yet: a template may replace it without
+ * asking, and it opens cleared. Points given before any words are theirs too,
+ * a paragraph's or a part's.
+ */
 export function isPaperBlank(paper: ExamPaper) {
-  return !hasWriting(paper) && !paper.text.body.trim()
-    && paper.parts.every((part) => !part.title.trim() && part.questions.length === 0);
+  return !hasWriting(paper) && !hasMarkedParagraph(paper)
+    && !paper.text.body.trim() && (paper.text.none || !paper.text.title.trim())
+    && paper.parts.every((part) => !part.title.trim() && !part.planned && part.questions.length === 0);
 }
 
 /**
@@ -230,13 +235,51 @@ export const questionCount = (paper: ExamPaper) => paper.parts.reduce((total, pa
  * than half points the total is passed, and the checker says so. A part whose
  * planned points matched its questions keeps matching them. Points the
  * teacher gave free-writing instructions stay as they are: the questions
- * share what the total leaves.
+ * share what the total leaves. All of it or none: where a question or a part
+ * would pass the most it may carry, every point stays as written
+ * (`scalingLimit`).
  */
 export function scalePaperPoints(paper: ExamPaper, total: number): ExamPaper {
+  const scaled = scaledPaper(paper, total);
+  return limitPassed(scaled) ? paper : scaled;
+}
+
+/** What would pass the most points it may carry, and keeps a paper from being brought to another total. */
+export type PointsLimit = 'question' | 'part';
+
+/** What keeps the paper's points from being brought to `total`; null when nothing does. */
+export const scalingLimit = (paper: ExamPaper, total: number): PointsLimit | null => limitPassed(scaledPaper(paper, total));
+
+/** The server refuses a paper past either: a question's points, or the points planned for a part. */
+function limitPassed(paper: ExamPaper): PointsLimit | null {
+  if (paper.parts.some((part) => part.questions.some((question) => question.points > EXAM_PAPER_LIMITS.points))) return 'question';
+  return paper.parts.some((part) => part.planned > EXAM_PAPER_LIMITS.totalPoints) ? 'part' : null;
+}
+
+/** The paper with its points in proportion, whatever they come to. */
+function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
+  const points = scaledPoints(paper, total);
+  if (!points) return paper;
+  const before = paperPoints(paper);
+  return {
+    ...paper,
+    parts: paper.parts.map((part) => {
+      const questions = part.questions.map((question) => ({ ...question, points: points.get(question.id) ?? question.points }));
+      const scaled = { ...part, questions };
+      const planned = part.planned > 0
+        ? (part.planned === partTotal(paper, part) ? partTotal(paper, scaled) : roundHalf(part.planned * (total / before)))
+        : part.planned;
+      return { ...scaled, planned };
+    }),
+  };
+}
+
+/** Each question's points once the paper's are brought to `total`; null when there is nothing to bring. */
+function scaledPoints(paper: ExamPaper, total: number): Map<string, number> | null {
   const fixed = writingPoints(paper.freeBlocks);
   const from = roundHalf(paperPoints(paper) - fixed);
   const to = roundHalf(total - fixed);
-  if (!(from > 0) || !(to > 0) || from === to) return paper;
+  if (!(from > 0) || !(to > 0) || from === to) return null;
   const weighted = paper.parts.flatMap((part) => part.questions).filter((question) => question.points > 0);
   const units = Math.round(to * 2);
   const shares = weighted.map((question) => {
@@ -252,18 +295,7 @@ export function scalePaperPoints(paper: ExamPaper, total: number): ExamPaper {
       if (byRemainder[index].units > 1) { byRemainder[index].units--; left++; }
     }
   }
-  const points = new Map(shares.map((share) => [share.id, share.units / 2]));
-  return {
-    ...paper,
-    parts: paper.parts.map((part) => {
-      const questions = part.questions.map((question) => ({ ...question, points: points.get(question.id) ?? question.points }));
-      const scaled = { ...part, questions };
-      const planned = part.planned > 0
-        ? (part.planned === partTotal(paper, part) ? partTotal(paper, scaled) : roundHalf(part.planned * (total / (from + fixed))))
-        : part.planned;
-      return { ...scaled, planned };
-    }),
-  };
+  return new Map(shares.map((share) => [share.id, share.units / 2]));
 }
 
 /**
@@ -276,9 +308,66 @@ export function questionNumbers(paper: ExamPaper) {
   let next = 1;
   for (const part of paper.parts) {
     if (restart) next = 1;
-    for (const question of part.questions) numbers.set(question.id, next++);
+    // A sub-question takes its head's number: a), b) print under it.
+    part.questions.forEach((question, index) => numbers.set(question.id, isSubQuestion(part, index) ? next - 1 : next++));
   }
   return numbers;
+}
+
+// ---------------------------------------------------------------------------
+// Sub-questions: « 3) Observe l'image. a) … b) … »
+// ---------------------------------------------------------------------------
+
+/** Whether the question at `index` of its part is a sub-question: marked so, and not the part's first. */
+export const isSubQuestion = (part: ExamPaperPart, index: number) => index > 0 && part.questions[index]?.sub === true;
+
+/** Where the group of the question at `index` starts: its head's index (its own when it is no sub-question). */
+export function groupStart(part: ExamPaperPart, index: number) {
+  let at = index;
+  while (isSubQuestion(part, at)) at -= 1;
+  return at;
+}
+
+/** Where the group of the question at `index` ends: its last sub-question's index (its own when it has none). */
+export function groupEnd(part: ExamPaperPart, index: number) {
+  let at = groupStart(part, index);
+  while (isSubQuestion(part, at + 1)) at += 1;
+  return at;
+}
+
+/** The sub-questions under the question at `index`: none when it has none, or is itself one. */
+export function subQuestionsOf(part: ExamPaperPart, index: number) {
+  if (isSubQuestion(part, index)) return [];
+  return part.questions.slice(index + 1, groupEnd(part, index) + 1);
+}
+
+/** Every sub-question's letter, a b c… or أ ب ج… in its part's language, from a for each head. */
+export function questionLetters(paper: ExamPaper) {
+  const letters = new Map<string, string>();
+  for (const part of paper.parts) {
+    const alphabet = ORDER_LETTERS[partLanguage(part, paper.language)];
+    let count = 0;
+    part.questions.forEach((question, index) => {
+      if (!isSubQuestion(part, index)) { count = 0; return; }
+      letters.set(question.id, alphabet[count] ?? String(count + 1));
+      count += 1;
+    });
+  }
+  return letters;
+}
+
+/** Each question as the editor names it: « 2 », or « 2b » for a sub-question. */
+export function questionNames(paper: ExamPaper) {
+  const numbers = questionNumbers(paper);
+  const letters = questionLetters(paper);
+  return new Map([...numbers].map(([id, number]) => [id, `${number}${letters.get(id) ?? ''}`]));
+}
+
+/** A head's points with its sub-questions', printed beside its number; a question's own otherwise. */
+export function groupPoints(part: ExamPaperPart, index: number) {
+  const question = part.questions[index];
+  if (!question) return 0;
+  return roundHalf(subQuestionsOf(part, index).reduce((total, sub) => total + sub.points, question.points));
 }
 
 /** "1,5" on a French paper, "1.5" on an Arabic one. */
@@ -901,8 +990,9 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
     const planned = roundHalf(part.planned);
     const actual = partTotal(paper, part);
     if (pointed && planned > 0 && actual !== planned) issues.push({ kind: 'part', partId: part.id, title: part.title, index, points: actual, planned });
-    for (const question of part.questions) {
-      const missing = questionIssues(question, { points: pointed });
+    for (const [at, question] of part.questions.entries()) {
+      // A head over sub-questions may carry none of its own: its points are theirs.
+      const missing = questionIssues(question, { points: pointed && !subQuestionsOf(part, at).length });
       if (missing.length) issues.push({ kind: 'question', partId: part.id, questionId: question.id, number: numbers.get(question.id) ?? 0, issues: missing });
     }
   });
@@ -983,12 +1073,12 @@ const mapPart = (paper: ExamPaper, partId: string, change: (part: ExamPaperPart)
 /**
  * A total shared evenly among questions on half points, adding up to it
  * exactly: 10 among 3 is 3, 3.5, 3.5. The half points left over go to the last
- * questions, one each. Null when there are no questions or fewer half points
- * than questions (a question would get nothing).
+ * questions, one each. Null when there are no questions, fewer half points
+ * than questions (a question would get nothing), or more than they may carry.
  */
 export function spreadPoints(total: number, count: number): number[] | null {
   const units = Math.round(total * 2);
-  if (count <= 0 || units < count) return null;
+  if (count <= 0 || units < count || total > count * EXAM_PAPER_LIMITS.points) return null;
   const base = Math.floor(units / count);
   const extra = units - base * count;
   return Array.from({ length: count }, (_, index) => (base + (index >= count - extra ? 1 : 0)) / 2);
@@ -1088,8 +1178,15 @@ export function addQuestion(paper: ExamPaper, partId: string, question: ExamPape
 export function insertPaperQuestion(paper: ExamPaper, partId: string | null, question: ExamPaperQuestion, afterId?: string, at?: FreeSelection) {
   if (!at) {
     const into = ensurePart(paper, partId);
-    return addQuestion(into.paper, into.partId, question, afterId);
+    const part = into.paper.parts.find((item) => item.id === into.partId);
+    const after = afterId && part ? part.questions.findIndex((item) => item.id === afterId) : -1;
+    // Put between a head and its sub-questions, or between two of them, it is one of them.
+    const joins = part !== undefined && after >= 0 && isSubQuestion(part, after + 1);
+    return addQuestion(into.paper, into.partId, joins ? { ...question, sub: true } : question, afterId);
   }
+  const before = paper.parts.find((item) => item.id === at.partId);
+  const beforeIndex = before ? before.questions.findIndex((item) => item.id === at.beforeQuestionId) : -1;
+  if (before && beforeIndex > 0 && isSubQuestion(before, beforeIndex)) question = { ...question, sub: true };
   const part = paper.parts.find((item) => item.id === at.partId) ?? createPart();
   const base = at.partId === null ? withParts(paper, [part, ...paper.parts]) : paper;
   const next = mapPart(base, part.id, (item) => {
@@ -1278,8 +1375,19 @@ export function duplicatePart(paper: ExamPaper, partId: string): { paper: ExamPa
 export function removeQuestion(paper: ExamPaper, questionId: string) {
   const place = findQuestion(paper, questionId);
   if (!place) return paper;
+  // A head taken away: its first sub-question heads the others, never joining the question before.
+  const heir = subQuestionsOf(place.part, place.index)[0];
   const next = leaveWriting(paper, place.part.id, questionId, place.part.questions[place.index + 1]?.id ?? null);
-  return mapPart(next, place.part.id, (part) => ({ ...part, questions: part.questions.filter((question) => question.id !== questionId) }));
+  return mapPart(next, place.part.id, (part) => ({
+    ...part,
+    questions: part.questions.filter((question) => question.id !== questionId).map((question) => (question.id === heir?.id ? withoutSub(question) : question)),
+  }));
+}
+
+/** A question no longer a sub-question. */
+export function withoutSub(question: ExamPaperQuestion): ExamPaperQuestion {
+  const { sub: _sub, ...rest } = question;
+  return rest;
 }
 
 /** A copy right after the question, with new ids for itself and its answers. */
@@ -1287,7 +1395,9 @@ export function duplicateQuestion(paper: ExamPaper, questionId: string): { paper
   const place = findQuestion(paper, questionId);
   if (!place) return { paper, id: null };
   const [copy] = withinImageRoom([copyQuestion(place.question)], imageRoom(paper));
-  return { paper: addQuestion(paper, place.part.id, copy, questionId), id: copy.id };
+  // A head's copy goes after its sub-questions, which stay its own.
+  const after = subQuestionsOf(place.part, place.index).at(-1)?.id ?? questionId;
+  return { paper: addQuestion(paper, place.part.id, copy, after), id: copy.id };
 }
 
 /**
@@ -1308,54 +1418,111 @@ export function exerciseTextClash(paper: Pick<ExamPaper, 'text'>, exercise: Exam
   return Boolean(exercise?.text?.body.trim()) && !paper.text.none && Boolean(paper.text.body.trim());
 }
 
+/** Free writing copied with new ids, each block in the same place among the copies `parts` made of `from`'s. */
+function copyWriting(blocks: readonly FreeBlock[], from: readonly ExamPaperPart[], parts: readonly ExamPaperPart[]): FreeBlock[] {
+  const partIds = new Map(from.map((part, index) => [part.id, parts[index].id]));
+  const questionIds = new Map(from.flatMap((part, at) => part.questions.map((question, index) => [question.id, parts[at].questions[index].id] as const)));
+  return blocks.map((block) => ({
+    ...structuredClone(block), id: newPaperId(),
+    partId: block.partId === null ? null : partIds.get(block.partId) ?? null,
+    beforeQuestionId: block.beforeQuestionId === null ? null : questionIds.get(block.beforeQuestionId) ?? null,
+  }));
+}
+
+/** What a saved paper holds, copied with new ids: its parts, their questions and the free writing in its places. */
+export function copySavedContent(saved: ExamPaper): Pick<ExamPaper, 'text' | 'parts' | 'freeBlocks'> {
+  const { text, parts, freeBlocks } = normalizePaper(saved);
+  const copies = parts.map((part) => ({ ...part, id: newPaperId(), questions: part.questions.map(copyQuestion) }));
+  return { text: structuredClone(text), parts: copies, ...(freeBlocks?.length ? { freeBlocks: copyWriting(freeBlocks, parts, copies) } : {}) };
+}
+
 /**
- * An exercise from the bank, ready for this paper: its part, copied with new
- * ids, its pictures kept while the paper has room for them; and its reading
- * text, which the paper takes when it has none. A paper that has one keeps
- * it (`textKept`), unless the teacher chose the exercise's (`text: 'replace'`),
- * which then takes its place. Null when the paper has no room for another part
- * or for its questions. The part goes on the paper with addPartAfter.
+ * The pictures an exercise from the bank brings, when the paper has no room
+ * for all of them: « Observe la figure » is nothing without its figure, so the
+ * exercise is then refused whole. Null when they fit.
+ */
+export function exercisePictureExcess(paper: ExamPaper, { part, blocks }: ExamBankExercise): { count: number; room: number } | null {
+  const room = imageRoom(paper);
+  const brought = { parts: [part], freeBlocks: blocks };
+  const images = paperImageCount(brought);
+  if (images > room.images) return { count: images, room: room.images };
+  const items = paperItemPictureCount(brought);
+  return items > room.items ? { count: items, room: room.items } : null;
+}
+
+/**
+ * An exercise from the bank, ready for this paper: its part and the part's
+ * free writing, copied with new ids; and its reading text, which the paper
+ * takes when it has none. A paper that has one keeps it (`textKept`), unless the teacher
+ * chose the exercise's (`text: 'replace'`), which then takes its place. Null
+ * when the paper has no room for another part, for its questions, or for all
+ * its pictures. It goes on the paper with addSavedExercise.
  */
 export function copySavedExercise(paper: ExamPaper, exercise: ExamBankExercise, options: { text?: 'keep' | 'replace' } = {}) {
   const saved = exercise.part;
   if (paper.parts.length >= EXAM_PAPER_LIMITS.parts || questionCount(paper) + saved.questions.length > EXAM_PAPER_LIMITS.questions) return null;
-  const copies = saved.questions.map((question) => copyQuestion(normalizeQuestion(question)));
-  const kept = withinImageRoom(copies, imageRoom(paper));
-  const lostPictures = kept.some((question, index) => Boolean(copies[index].image && !question.image)
-    || questionItemPictures(question).length < questionItemPictures(copies[index]).length);
+  if (exercisePictureExcess(paper, exercise)) return null;
   const brings = Boolean(exercise.text?.body.trim());
   const clash = exerciseTextClash(paper, exercise);
   const takes = brings && (!clash || options.text === 'replace');
+  const part = { ...saved, id: newPaperId(), questions: saved.questions.map((question) => copyQuestion(normalizeQuestion(question))) };
   return {
-    part: { ...saved, id: newPaperId(), questions: kept },
+    part,
+    blocks: copyWriting(exercise.blocks ?? [], [saved], [part]),
     text: takes ? { ...exercise.text!, none: false } : null,
     textKept: clash && !takes,
     textReplaced: clash && takes,
-    lostPictures,
   };
+}
+
+/** The paper with a copied exercise after `afterPartId`, or at its end; null when its writing is more than a paper holds. */
+export function addSavedExercise(paper: ExamPaper, copy: NonNullable<ReturnType<typeof copySavedExercise>>, afterPartId?: string): ExamPaper | null {
+  const added = addPartAfter(paper, copy.part, afterPartId);
+  const next: ExamPaper = {
+    ...added,
+    ...(copy.text ? { text: copy.text } : {}),
+    ...(copy.blocks.length ? { freeBlocks: [...(paper.freeBlocks ?? []), ...copy.blocks] } : {}),
+  };
+  return !copy.blocks.length || (freeTextFits(next.freeBlocks ?? []) && writingRequestFits(next)) ? next : null;
 }
 
 /** Moves a question to a place in a part (that part's index, counted without the question). */
 export function moveQuestion(paper: ExamPaper, questionId: string, toPartId: string, toIndex: number) {
   const place = findQuestion(paper, questionId);
   if (!place || !paper.parts.some((part) => part.id === toPartId)) return paper;
-  const without = removeQuestion(paper, questionId);
+  // A head takes its sub-questions along; a sub-question goes alone.
+  const sub = isSubQuestion(place.part, place.index);
+  const moving = sub ? [place.question] : place.part.questions.slice(place.index, groupEnd(place.part, place.index) + 1);
+  const without = moving.reduce((current, question) => removeQuestion(current, question.id), paper);
   return mapPart(without, toPartId, (part) => {
     const questions = [...part.questions];
-    questions.splice(Math.max(0, Math.min(toIndex, questions.length)), 0, place.question);
+    let at = Math.max(0, Math.min(toIndex, questions.length));
+    // A question or a group never lands between a head and its sub-questions: it goes after them.
+    if (!sub && isSubQuestion(part, at)) at = groupEnd(part, at) + 1;
+    questions.splice(at, 0, ...moving);
     return { ...part, questions };
   });
 }
 
 /**
  * One step up or down (Alt + ↑ / ↓). Past a part's first or last question it
- * goes to the end of the part before or the start of the part after.
+ * goes to the end of the part before or the start of the part after. A head
+ * moves with its sub-questions, past a whole group at a time; a sub-question
+ * moves among its group's sub-questions only.
  */
 export function moveQuestionBy(paper: ExamPaper, questionId: string, delta: -1 | 1) {
   const place = findQuestion(paper, questionId);
   if (!place) return paper;
-  const target = place.index + delta;
-  if (target >= 0 && target < place.part.questions.length) return moveQuestion(paper, questionId, place.part.id, target);
+  const { part, index } = place;
+  if (isSubQuestion(part, index)) {
+    const target = index + delta;
+    if (target <= groupStart(part, index) || target > groupEnd(part, index)) return paper;
+    return moveQuestion(paper, questionId, part.id, target);
+  }
+  const end = groupEnd(part, index);
+  if (delta < 0 && index > 0) return moveQuestion(paper, questionId, part.id, groupStart(part, index - 1));
+  // Past the next group: where its end falls once this group is taken out.
+  if (delta > 0 && end + 1 < part.questions.length) return moveQuestion(paper, questionId, part.id, groupEnd(part, end + 1) - (end - index));
   const neighbour = paper.parts[place.partIndex + delta];
   if (!neighbour) return paper;
   return moveQuestion(paper, questionId, neighbour.id, delta < 0 ? neighbour.questions.length : 0);

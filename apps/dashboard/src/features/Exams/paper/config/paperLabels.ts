@@ -39,8 +39,6 @@ export interface PaperLabels {
   example: string;
   /** After a division's quotient on the answer key, before its remainder: « 36 (reste 5) ». */
   remainder: string;
-  /** The class test's last line. */
-  closing: string;
   /** "(2p)" or "(2 ن)". */
   points: (value: string) => string;
 }
@@ -82,7 +80,6 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     classroom: 'Classe',
     example: 'Exemple',
     remainder: 'reste',
-    closing: 'Bon courage',
     points: (value) => `${value}p`,
   },
   ar: {
@@ -121,7 +118,6 @@ export const PAPER_LABELS: Record<ExamPaperLanguage, PaperLabels> = {
     classroom: 'القسم',
     example: 'مثال',
     remainder: 'الباقي',
-    closing: 'بالتوفيق',
     points: (value) => `${value} ن`,
   },
 };

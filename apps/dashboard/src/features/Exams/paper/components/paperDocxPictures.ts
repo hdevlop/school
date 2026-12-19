@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ExamPaper, ExamPaperQuestion } from '@sms/contracts';
 import { PAPER_CSS } from '../config/paperDocument';
 import { DRAWN_PX_MM, type ExportPicture, type ExportSource } from '../config/paperDocx';
+import { pageSetup, type PageSetup } from '../config/paperPage';
 import { Chart, Figure, ShapeFigure } from './PaperMath';
 
 /**
@@ -15,7 +16,6 @@ import { Chart, Figure, ShapeFigure } from './PaperMath';
  * A picture that cannot be prepared is left out; the export tells it.
  */
 
-const WRITING_MM = 192;
 /** The widest a picture is redrawn, in pixels: enough for print, small enough for the file. */
 const MAX_PX = 2000;
 
@@ -121,11 +121,11 @@ async function svgPicture(markup: string): Promise<ExportPicture | null> {
 }
 
 /** A « label » question's picture with its numbered points drawn on it, as the paper prints them. */
-async function labelPicture(question: ExamPaperQuestion): Promise<ExportPicture | null> {
+async function labelPicture(question: ExamPaperQuestion, setup: PageSetup): Promise<ExportPicture | null> {
   const image = question.image;
   if (!image) return null;
   const loaded = await loadImage(image.src);
-  const printed = (image.width / 100) * WRITING_MM;
+  const printed = Math.min((image.width / 100) * setup.textWidth, (setup.pictureHeight * loaded.naturalWidth) / loaded.naturalHeight);
   const width = Math.min(MAX_PX, printed * DRAWN_PX_MM);
   const height = (width * loaded.naturalHeight) / loaded.naturalWidth;
   const { canvas, context } = sheet(width, height);
@@ -163,7 +163,7 @@ export async function prepareExportPictures(paper: ExamPaper, sources: readonly 
       else {
         const question = questions.get(source.questionId);
         if (!question) return;
-        if (source.drawn === 'label') picture = await labelPicture(question);
+        if (source.drawn === 'label') picture = await labelPicture(question, pageSetup(paper.header));
         else if (source.drawn === 'shape') picture = question.shape ? await svgPicture(renderToStaticMarkup(createElement(ShapeFigure, { shape: question.shape }))) : null;
         else if (source.drawn === 'figure') picture = await svgPicture(renderToStaticMarkup(createElement(Figure, { question, showKey: key })));
         else picture = await svgPicture(renderToStaticMarkup(createElement(Chart, { question, showKey: key })));

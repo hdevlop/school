@@ -1,10 +1,15 @@
 import { strFromU8, unzipSync } from 'fflate';
 import {
-  EXAM_PAPER_LIMITS, freeCellLength, freeTextFits, type WritingLayout, type WritingRun, type WritingStyle,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_IMAGE_CROP_MAX, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageCrop, type FreeTableBlock, type FreeTableBorders, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
+import { EXACT_SIZE_STYLE, PAPER_STYLE, twips } from './docxPackage';
+import { normalWidths } from './freeTable';
 import { appendWritingRun, type WritingFragment } from './writingFormat';
-import { equationText, symbolCharacter } from './docxMath';
+import { writingFontOf } from './writingFonts';
+import { INDENT_MM, writingColorOf } from './writingColors';
+import { equationRuns, equationText, symbolCharacter } from './docxMath';
 import { EXPONENT, joinMath, scriptCharacters } from './writingMath';
+import { clampMargin } from './paperPage';
 
 /**
  * A Word file (.docx) read in the browser, with no AI and nothing sent, as
@@ -24,7 +29,7 @@ export class DocxRefused extends Error {
 
 /** What the import changes or leaves out, each where it stands, in the order the preview lists them. */
 export const DOCX_NOTE_KINDS = [
-  'header', 'pageLayout', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'cellLines',
+  'header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'cellLines',
   'picture', 'linkedPicture', 'pictureFormat', 'floatingPicture', 'inlinePicture', 'croppedPicture',
   'mathConverted', 'equation', 'equationPicture', 'chart', 'shapes', 'object', 'objectPicture', 'symbol',
   'textBox', 'pageBreak', 'footnote',
@@ -56,11 +61,21 @@ export type DocxAlign = 'left' | 'center' | 'right';
  */
 export type DocxItem =
   | { kind: 'text'; fragment: WritingFragment }
-  | { kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean }
-  | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string };
+  | ({ kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean } & Pick<FreeTableBlock, 'widths' | 'heights' | 'merges' | 'borders' | 'shading'>)
+  | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string; crop?: FreeImageCrop; wrap?: true };
 /** A picture of the file, as stored: drawn and made small by the browser before it is placed. */
 export type DocxPicture = { mediaType: string; bytes: Uint8Array };
-export type DocxWriting = { items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[] };
+/**
+ * Word's page, as the paper could take it: offered, never applied by itself.
+ * `header` and `footer` are its running lines (not a school's header, which
+ * the paper prints its own way), its page number apart. `clamped`: a margin
+ * brought to what a paper may have.
+ */
+export type DocxPage = {
+  orientation: ExamPaperOrientation; margins: ExamPaperMargins; clamped: boolean;
+  header?: string; footer?: string; numbers?: 'total' | 'number';
+};
+export type DocxWriting = { items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[]; page?: DocxPage };
 
 /** Where the picture a drawing names is: one of the file's, by number, or why it cannot be imported. */
 export type PictureLookup = (id: string) => number | 'linkedPicture' | 'pictureFormat' | 'picture';
@@ -181,15 +196,50 @@ type RunProps = {
   bold?: boolean; boldCs?: boolean; italic?: boolean; italicCs?: boolean; underline?: boolean;
   /** Half points, as Word stores sizes; the complex-script size for Arabic. */
   size?: number; sizeCs?: number;
+  /** Marked by the paper's own Word copy: this size was set by the teacher. */
+  exact?: true;
   hidden?: boolean; rtl?: boolean;
   /** Raised or lowered, as Word sets a power or an index. */
   script?: 'superscript' | 'subscript';
   /** The font named for Latin text and for Arabic, when named (a theme's font is not). */
   font?: string; fontCs?: string;
+  /** Word's colour (six digits, or « auto ») and highlight, by its names. */
+  color?: string; highlight?: string;
 };
 type NumberRef = { id: string; level: number };
-type ParaProps = { jc?: string; bidi?: boolean; line?: number; title?: boolean; num?: NumberRef; pageBreakBefore?: boolean };
-type Style = { type: string; basedOn?: string; title: boolean; para: ParaProps; run: RunProps };
+type ParaProps = {
+  /** From the line's start, and how far before it the first line begins; in twips. */
+  left?: number; hanging?: number;
+  /** Room before and after, in twips, when Word states it. */
+  before?: number; after?: number;
+  jc?: string; bidi?: boolean; line?: number; title?: boolean; num?: NumberRef; pageBreakBefore?: boolean;
+};
+type Style = { type: string; basedOn?: string; title: boolean; para: ParaProps; run: RunProps; borders?: XmlNode };
+
+/** The side a floating picture stands at when Word runs the words beside it; none for one over, under or between them. */
+function besideOf(anchor: XmlNode, width: number): 'left' | 'right' | undefined {
+  const wrap = ['wp:wrapSquare', 'wp:wrapTight', 'wp:wrapThrough'].map((name) => child(anchor, name)).find(Boolean);
+  if (!wrap) return undefined;
+  if (wrap.attrs.wrapText === 'right') return 'left';
+  if (wrap.attrs.wrapText === 'left') return 'right';
+  const place = child(anchor, 'wp:positionH');
+  const text = (name: string) => child(place, name)?.children.filter((item) => typeof item === 'string').join('').trim() ?? '';
+  const align = text('wp:align');
+  if (align) return align === 'left' || align === 'inside' ? 'left' : align === 'right' || align === 'outside' ? 'right' : undefined;
+  // From the page's edge, or from its margin: the half its middle falls in.
+  const middle = (Number(text('wp:posOffset')) || 0) * EMU_MM + width / 2;
+  return middle < (place?.attrs.relativeFrom === 'page' ? 105 : 85) ? 'left' : 'right';
+}
+
+const drawnLine = (line: XmlNode) => !/^(nil|none)$/u.test(val(line) ?? 'none');
+
+/** A cell's colour, none for white and for one too dark to read the paper's black words on. */
+function cellShade(shd: XmlNode | undefined) {
+  const fill = shd?.attrs['w:fill']?.toLowerCase();
+  if (!fill || !/^[0-9a-f]{6}$/u.test(fill) || fill === 'ffffff') return undefined;
+  const [red, green, blue] = [0, 2, 4].map((at) => parseInt(fill.slice(at, at + 2), 16));
+  return red * 0.299 + green * 0.587 + blue * 0.114 >= 110 ? fill : undefined;
+}
 
 const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 
@@ -207,6 +257,8 @@ function runProps(rPr: XmlNode | undefined): RunProps {
     script: ['superscript', 'subscript'].includes(val(child(rPr, 'w:vertAlign')) ?? '') ? val(child(rPr, 'w:vertAlign')) as 'superscript' | 'subscript' : undefined,
     font: child(rPr, 'w:rFonts')?.attrs['w:ascii'] || child(rPr, 'w:rFonts')?.attrs['w:hAnsi'] || undefined,
     fontCs: child(rPr, 'w:rFonts')?.attrs['w:cs'] || undefined,
+    color: val(child(rPr, 'w:color')) || undefined,
+    highlight: val(child(rPr, 'w:highlight')) || undefined,
   });
 }
 
@@ -217,7 +269,12 @@ function paraProps(pPr: XmlNode | undefined): ParaProps {
   const line = Number(spacing?.attrs['w:line']);
   const numPr = child(pPr, 'w:numPr');
   const numId = val(child(numPr, 'w:numId'));
+  const ind = child(pPr, 'w:ind');
+  const amount = (value: string | undefined) => (value !== undefined && Number.isFinite(Number(value)) ? Number(value) : undefined);
+  const room = (side: 'before' | 'after') => (onOff({ name: '', attrs: { 'w:val': spacing?.attrs[`w:${side}Autospacing`] ?? '0' }, children: [] }) ? undefined : amount(spacing?.attrs[`w:${side}`]));
   return defined({
+    left: amount(ind?.attrs['w:start'] ?? ind?.attrs['w:left']), hanging: amount(ind?.attrs['w:hanging']) ?? (ind?.attrs['w:firstLine'] !== undefined ? 0 : undefined),
+    before: room('before'), after: room('after'),
     jc: val(child(pPr, 'w:jc')),
     bidi: onOff(child(pPr, 'w:bidi')),
     line: line > 0 && (!rule || rule === 'auto') ? line / 240 : undefined,
@@ -256,6 +313,7 @@ function readStyles(xml: string | undefined): Styles {
       title: HEADING_NAME.test(name.trim()) || /^(heading|titre)\d$/iu.test(id) || (Number.isInteger(outline) && outline >= 0 && outline < 9),
       para: paraProps(pPr),
       run: runProps(child(node, 'w:rPr')),
+      borders: child(child(node, 'w:tblPr'), 'w:tblBorders'),
     });
     if (type === 'paragraph' && /^(1|true|on)$/iu.test(node.attrs['w:default'] ?? '')) styles.paragraphDefault = id;
   }
@@ -279,7 +337,8 @@ function styleChain(styles: Styles, id: string | undefined): Style[] {
 // and where they start; a list may start a level again elsewhere.
 // ---------------------------------------------------------------------------
 
-type Level = { format: string; text: string; start: number };
+/** `left`: where its words begin, in twips. */
+type Level = { format: string; text: string; start: number; left?: number };
 type Lists = Map<string, Map<number, Level>>;
 
 function readLists(xml: string | undefined): Lists {
@@ -291,6 +350,7 @@ function readLists(xml: string | undefined): Lists {
     format: val(child(node, 'w:numFmt')) ?? 'decimal',
     text: val(child(node, 'w:lvlText')) ?? '',
     start: Number(val(child(node, 'w:start')) ?? 1) || 0,
+    left: paraProps(child(node, 'w:pPr')).left,
   });
   for (const node of elements(root)) {
     if (node.name !== 'w:abstractNum') continue;
@@ -356,15 +416,22 @@ function formatNumber(format: string, value: number) {
 // The document read as paragraphs, tables and pictures, in reading order.
 // ---------------------------------------------------------------------------
 
-/** `math`: an equation converted, kept apart from the words beside it where they would change it. */
-type Piece = { text: string; props: RunProps; math?: true };
+/** `clear`: a break that only sends what follows under a picture beside. `math`: an equation converted, kept apart from the words beside it where they would change it, `parts` its formatting. */
+type Piece = { text: string; props: RunProps; math?: true; clear?: true; parts?: { text: string; props: RunProps }[] };
+/** An equation's piece as the pieces its formatting cuts it into; a space put before it goes with the first. */
+const formatted = ({ parts, ...piece }: Piece): Piece[] => {
+  if (!parts?.length) return [piece];
+  const added = piece.text.slice(0, piece.text.length - parts.reduce((sum, part) => sum + part.text.length, 0));
+  return parts.map((part, index) => ({ text: index ? part.text : added + part.text, props: part.props }));
+};
 type Marker = { bullet: true } | { label: string; value: number; plain: boolean };
-type Paragraph = { type: 'paragraph'; pieces: Piece[]; layout: WritingLayout; marker?: Marker };
+/** `base`: the formatting its style gives, what its words have over it being their own. */
+type Paragraph = { type: 'paragraph'; pieces: Piece[]; layout: WritingLayout; base?: RunProps; marker?: Marker };
 type TableItem = Extract<DocxItem, { kind: 'table' }>;
 type PictureItem = Extract<DocxItem, { kind: 'picture' }>;
 type Entry = Paragraph | (TableItem & { type: 'table' }) | (PictureItem & { type: 'picture' });
 /** `at`: how many of its paragraph's pieces come before an inline picture; a floating one has none. */
-type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio'> & { at?: number };
+type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right' };
 
 /** Where a page break stands among a paragraph's pieces while it is read. */
 const PAGE_BREAK = '\f';
@@ -379,6 +446,15 @@ function complexScript(text: string, props: RunProps) {
   const arabic = text.match(ARABIC_LETTERS)?.length ?? 0;
   return arabic > 0 && arabic >= (text.match(LATIN_LETTER)?.length ?? 0);
 }
+
+/** The first letter that has a direction: what the paper goes by where a paragraph says none. */
+const startsRtl = (text: string) => {
+  const first = /[A-Za-zÀ-ɏ]/u.exec(text);
+  const arabic = ARABIC.exec(text);
+  return arabic !== null && (first === null || arabic.index < first.index);
+};
+/** Every word under a node, in order. */
+const spoken = (node: XmlNode): string => node.children.map((item) => (typeof item !== 'string' ? spoken(item) : node.name === 'w:t' || node.name === 'm:t' ? item : '')).join('');
 
 function excerpt(text: string) {
   // Where something was left out, the excerpt shows « … ».
@@ -402,6 +478,7 @@ const sideOf = (layout: WritingLayout): DocxAlign =>
 /** One English Metric Unit, Word's measure of a drawing, in millimetres; a point in millimetres. */
 const EMU_MM = 1 / 36_000;
 const POINT_MM = 25.4 / 72;
+const INDENT_TWIPS = twips(INDENT_MM);
 
 class DocumentReader {
   readonly entries: Entry[] = [];
@@ -422,6 +499,11 @@ class DocumentReader {
 
   /** `inCell`: reading a table's cell, which holds words only. */
   constructor(private styles: Styles, private lists: Lists, private pictures: PictureLookup, private inCell = false) {}
+
+  /** The usual sizes of a file the paper itself was copied to; none for any other. */
+  paperCopy() {
+    return this.styles.byId.has(PAPER_STYLE) ? this.styles.defaults.run : undefined;
+  }
 
   /** The words of the last paragraph read. */
   private near() {
@@ -456,6 +538,20 @@ class DocumentReader {
   }
 
   // ---- tables ------------------------------------------------------------
+
+  /** The lines a table draws, its own or its style's, the nearest winning; undefined: every one, or not said. */
+  private tableBorders(tblPr: XmlNode | undefined): FreeTableBorders | undefined {
+    const said = [...styleChain(this.styles, val(child(tblPr, 'w:tblStyle'))).map((style) => style.borders), child(tblPr, 'w:tblBorders')].filter((node) => node !== undefined);
+    if (!said.length) return undefined;
+    const drawn = (...names: string[]) => {
+      const line = said.map((node) => elements(node).find((item) => names.includes(item.name))).findLast((item) => item !== undefined);
+      return line !== undefined && drawnLine(line);
+    };
+    const [across, down] = [drawn('w:insideH'), drawn('w:insideV')];
+    if (down) return undefined;
+    if (across) return drawn('w:left', 'w:start') && drawn('w:right', 'w:end') ? undefined : 'rows';
+    return drawn('w:top') || drawn('w:bottom') || drawn('w:left', 'w:start') || drawn('w:right', 'w:end') ? 'outside' : 'none';
+  }
 
   private rowsOf(node: XmlNode): XmlNode[] {
     return elements(node).flatMap((item) => item.name === 'w:tr' ? [item]
@@ -500,7 +596,10 @@ class DocumentReader {
 
     type Cell = { lines: string[]; bold: boolean; align?: DocxAlign };
     const blank: Cell = { lines: [], bold: false };
-    let merged = false;
+    const merges: NonNullable<FreeTableBlock['merges']> = [];
+    const shading: NonNullable<FreeTableBlock['shading']> = [];
+    const heights: (number | null)[] = [];
+    let cellLines = false;
     let header = false;
     const grid: Cell[][] = rows.map((row, index) => {
       const trPr = child(row, 'w:trPr');
@@ -508,6 +607,8 @@ class DocumentReader {
       const before = Number(val(child(trPr, 'w:gridBefore'))) || 0;
       const after = Number(val(child(trPr, 'w:gridAfter'))) || 0;
       const cells: Cell[] = Array.from({ length: before }, () => blank);
+      const height = Number(val(child(trPr, 'w:trHeight'))) / twips(1);
+      heights.push(height >= FREE_TABLE_SIZE.rowMin ? Math.min(FREE_TABLE_SIZE.rowMax, Math.round(height * 2) / 2) : null);
       for (const tc of this.cellsOf(row)) {
         const tcPr = child(tc, 'w:tcPr');
         const span = Math.max(1, Math.min(64, Number(val(child(tcPr, 'w:gridSpan'))) || 1));
@@ -515,7 +616,13 @@ class DocumentReader {
         // A cell merged with the one above holds nothing of its own: the words stay in the first.
         const below = Boolean(vMerge) && (val(vMerge) ?? 'continue') !== 'restart';
         const read = this.readCell(tc);
-        if (below || span > 1) merged = true;
+        const column = cells.length;
+        const above = below ? merges.find((merge) => merge.column === column && merge.columns === span && merge.row + merge.rows === index) : undefined;
+        if (above) above.rows += 1;
+        else if (span > 1 || vMerge) merges.push({ row: index, column, rows: 1, columns: span });
+        const fill = above ? undefined : cellShade(child(tcPr, 'w:shd'));
+        if (fill) shading.push({ row: index, column, color: fill });
+        if (elements(child(tcPr, 'w:tcBorders')).some(drawnLine)) cellLines = true;
         cells.push(below ? blank : read, ...Array.from({ length: span - 1 }, () => blank));
       }
       cells.push(...Array.from({ length: after }, () => blank));
@@ -568,15 +675,37 @@ class DocumentReader {
       const best = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
       return best ?? (header ? firstRow[column].align : undefined) ?? 'center';
     });
-    this.entries.push({
-      type: 'table', kind: 'table', rows: values, align, header,
-      rightToLeft: onOff(child(child(node, 'w:tblPr'), 'w:bidiVisual')) === true,
-    });
-    if (merged) this.note('mergedCells', near);
+    const joins = merges.filter((merge) => merge.rows * merge.columns > 1).sort((a, b) => a.row - b.row || a.column - b.column);
+    // A heading merged down over the rows under it cannot repeat on each page: the merge is kept, as Word showed it.
+    if (joins.some((merge) => merge.row === 0 && merge.rows > 1)) header = false;
+    const tblPr = child(node, 'w:tblPr');
+    const gridColumns = elements(child(node, 'w:tblGrid')).filter((item) => item.name === 'w:gridCol').map((item) => Number(item.attrs['w:w']));
+    const widths = gridColumns.length === width && gridColumns.every((value) => value > 0) ? normalWidths(gridColumns) : undefined;
+    const borders = cellLines ? undefined : this.tableBorders(tblPr);
+    const table = {
+      kind: 'table' as const, rows: values, align, header,
+      // Columns a little off from equal are equal columns.
+      ...(widths?.some((value) => Math.abs(value - 100 / width) > 1) ? { widths } : {}),
+      ...(heights.some((value) => value !== null) ? { heights } : {}),
+      ...(borders ? { borders } : {}), ...(shading.length ? { shading } : {}),
+    };
+    const shaped = joins.length ? { ...table, merges: joins } : table;
+    const fitsMerged = freeTableShapeFits(shaped);
+    this.entries.push({ type: 'table', ...(fitsMerged ? shaped : table), rightToLeft: onOff(child(tblPr, 'w:bidiVisual')) === true });
+    if (!fitsMerged) this.note('mergedCells', near);
     if (joined) this.note('cellLines', near);
   }
 
   // ---- paragraphs --------------------------------------------------------
+
+  /** How many of the paper's steps a paragraph is set in: from the margin, or, a list's, from where its first level stands. */
+  private indentSteps(para: ParaProps, direct: ParaProps, inherited: ParaProps) {
+    const levels = para.num && para.num.id !== '0' ? this.lists.get(para.num.id) : undefined;
+    const from = levels
+      ? (direct.left ?? levels.get(para.num!.level)?.left ?? inherited.left ?? 0) - (levels.get(0)?.left ?? 720)
+      : (para.left ?? 0) - (para.hanging ?? 0);
+    return Math.min(WRITING_LIMITS.indent, Math.max(0, Math.round(from / INDENT_TWIPS)));
+  }
 
   private paragraph(node: XmlNode) {
     const pPr = child(node, 'w:pPr');
@@ -590,20 +719,34 @@ class DocumentReader {
 
     const layout: WritingLayout = {};
     if (title) layout.title = true;
+    // A paragraph told to go left to right keeps it. In the paper's own copy, one that says nothing goes so too (those
+    // that go right to left say it, and Word leaves the usual out when it saves): said here where its words alone would not.
+    const own = Boolean(this.paperCopy());
     if (para.bidi) layout.direction = 'rtl';
+    else if (para.bidi === false || (own && startsRtl(spoken(node)))) layout.direction = 'ltr';
     // Word's « left » and « right » are a right-to-left paragraph's start and end.
     const jc = para.jc;
     if (jc === 'center') layout.align = 'center';
     else if (jc === 'both' || jc === 'distribute' || jc?.endsWith('Kashida')) layout.align = 'justify';
     else if (jc === 'right' || jc === 'end') layout.align = para.bidi ? 'left' : 'right';
-    else if ((jc === 'left' || jc === 'start') && para.bidi === false) layout.align = 'left';
+    else if ((jc === 'left' || jc === 'start') && (own || para.bidi === false)) layout.align = para.bidi ? 'right' : 'left';
+    const inherited: ParaProps = Object.assign({}, this.styles.defaults.para, ...chain.map((style) => style.para));
     if (para.line !== undefined) {
       if (para.line >= 1.8) layout.spacing = 'airy';
       else if (para.line >= 1.4) layout.spacing = 'normal';
-      else if (para.line <= 1.05) layout.spacing = 'compact';
+      // Tight, or tightened by the paragraph itself to what the paper's compact is (1.2): a file's usual 1.15 is not.
+      else if (para.line <= 1.05 || (direct.line !== undefined && direct.line <= 1.22 && direct.line < (inherited.line ?? 1))) layout.spacing = 'compact';
+    }
+    const steps = this.indentSteps(para, direct, inherited);
+    if (steps) layout.indent = steps;
+    // Room the paragraph sets itself; a style's, which every paragraph of the file has, is the paper's own spacing here.
+    for (const side of ['before', 'after'] as const) {
+      const room = direct[side];
+      const points = Math.min(WRITING_LIMITS.space, Math.round((room ?? 0) / 10) / 2);
+      if (points > 0 && room !== inherited[side]) layout[side] = points;
     }
 
-    const paragraph: Paragraph = { type: 'paragraph', pieces: [], layout };
+    const paragraph: Paragraph = { type: 'paragraph', pieces: [], layout, base: runBase };
     const hiddenMark = runProps(child(pPr, 'w:rPr')).hidden;
     this.current = paragraph;
     this.boxes = [];
@@ -615,8 +758,12 @@ class DocumentReader {
     // An equation on its own line is centred, as Word shows it, where the paragraph sets no alignment of its own.
     if (this.displayMath === 'center' && !layout.align && para.jc === undefined) layout.align = 'center';
     this.current = null;
-    const pictures = this.pending;
+    // One picture has the paragraph's words beside it, and goes before them; any other comes after, told.
+    const [beside, ...more] = this.pending.filter((item) => item.beside);
+    for (const _ of more) this.note('floatingPicture');
+    const pictures = this.pending.filter((item) => item !== beside);
     this.pending = [];
+    if (paragraph.pieces.at(-1)?.clear) paragraph.pieces.pop();
 
     // An equation beside words or another equation keeps its meaning: « 2 » then the equation « 1/3 » is not 21/3.
     paragraph.pieces.forEach((piece, index) => {
@@ -671,19 +818,20 @@ class DocumentReader {
     const hasWords = (part: Part) => 'pieces' in part && part.pieces.some((piece) => piece.text.trim());
     const lead = Math.max(0, parts.findIndex(hasWords));
     const picture = (item: PendingPicture) => {
-      const { at: _at, ...shown } = item;
+      const { at: _at, beside: side, ...shown } = item;
       this.breakHere();
-      this.entries.push({ type: 'picture', kind: 'picture', ...shown, align: sideOf(layout), near });
+      this.entries.push({ type: 'picture', kind: 'picture', ...shown, near, ...(item === beside && side ? { align: side, wrap: true as const } : { align: sideOf(layout) }) });
     };
+    if (beside) picture(beside);
     parts.forEach((part, index) => {
       if (!('pieces' in part)) { picture(part.picture); return; }
       if (part.pageBreak) this.breakNext = true;
       if (hidden) return;
       if (index === lead) {
         paragraph.pieces = part.pieces;
-        if (hasWords(part) || marker || (!pictures.length && parts.length === 1)) this.add(paragraph);
+        if (hasWords(part) || marker || (!pictures.length && !beside && parts.length === 1)) this.add(paragraph);
       } else if (hasWords(part)) {
-        this.add({ type: 'paragraph', pieces: part.pieces, layout: { ...layout } });
+        this.add({ type: 'paragraph', pieces: part.pieces, layout: { ...layout }, base: runBase });
       }
     });
     // A picture at the end of its words, or floating, comes after them, placed as its paragraph is.
@@ -693,6 +841,7 @@ class DocumentReader {
 
   /** A paragraph read: after a page break, the first with words begins the page, blank lines before it left out. */
   private add(paragraph: Paragraph) {
+    paragraph.pieces = paragraph.pieces.flatMap(formatted);
     if (this.breakNext) {
       if (!paragraph.marker && !wordsOf(paragraph).trim()) return;
       paragraph.layout = { ...paragraph.layout, pageBreak: true };
@@ -760,7 +909,18 @@ class DocumentReader {
   private equation(node: XmlNode, base: RunProps) {
     const text = equationText(node);
     if (text === null) { this.gap('equation'); return; }
-    this.current?.pieces.push({ text, props: base, math: true });
+    const parts = equationRuns(node, text).map((part) => {
+      const run = part.run as XmlNode | undefined;
+      const { hidden: _hidden, script: _script, ...props } = this.runStyle(child(run, 'w:rPr'), base);
+      const style = child(child(run, 'm:rPr'), 'm:sty')?.attrs['m:val'];
+      // Word slants an equation unless told otherwise: that is the teacher's italic only in the paper's own copy,
+      // which says it of every run (Word leaves out the usual one when it saves).
+      const italic = this.paperCopy() ? !style || style === 'i' || style === 'bi' : base.italic;
+      Object.assign(props, { italic, italicCs: italic });
+      if (style === 'b' || style === 'bi') Object.assign(props, { bold: true, boldCs: true });
+      return { text: part.text, props };
+    });
+    this.current?.pieces.push({ text, props: base, math: true, parts });
     this.note('mathConverted');
   }
 
@@ -770,10 +930,15 @@ class DocumentReader {
     this.current?.pieces.push({ text: DOCX_GAPS[kind], props: {} });
   }
 
-  private run(node: XmlNode, base: RunProps) {
-    const rPr = child(node, 'w:rPr');
+  private runStyle(rPr: XmlNode | undefined, base: RunProps): RunProps {
     const characterStyle = styleChain(this.styles, val(child(rPr, 'w:rStyle')));
     const props: RunProps = Object.assign({}, base, ...characterStyle.map((style) => style.run), runProps(rPr));
+    if (val(child(rPr, 'w:rStyle')) === EXACT_SIZE_STYLE) props.exact = true;
+    return props;
+  }
+
+  private run(node: XmlNode, base: RunProps) {
+    const props = this.runStyle(child(node, 'w:rPr'), base);
     if (props.hidden) return;
     const add = (written: string) => {
       if (!written || this.inField) return;
@@ -821,7 +986,8 @@ class DocumentReader {
           if (item.attrs['w:type'] === 'page') {
             if (this.inCell) this.note('pageBreak');
             else if (!this.inField) this.current?.pieces.push({ text: PAGE_BREAK, props });
-          } else add('\n');
+          } else if (/^(all|left|right)$/u.test(item.attrs['w:clear'] ?? '') && !this.inField) this.current?.pieces.push({ text: '\n', props, clear: true });
+          else add('\n');
           break;
         case 'w:cr': add('\n'); break;
         case 'w:noBreakHyphen': add('‑'); break;
@@ -922,12 +1088,17 @@ class DocumentReader {
       if (shown.width > 0) width = shown.width;
       if (shown.width > 0 && shown.height > 0) ratio = shown.width / shown.height;
     }
-    // A picture cut in Word comes whole: its shape is then the picture's own.
-    const crop = find(node, 'a:srcRect');
-    if (crop && ['l', 't', 'r', 'b'].some((side) => Number(crop.attrs[side]) > 0)) { this.note('croppedPicture'); ratio = null; }
-    const floating = Boolean(find(node, 'wp:anchor')) || /position\s*:\s*absolute/iu.test(shapeStyle);
-    if (floating) this.note('floatingPicture');
-    this.pending.push({ picture: found, width, ratio, ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
+    // A picture cut in Word is cut as much here; one cut to almost nothing comes whole, its shape then its own.
+    const cut = find(node, 'a:srcRect');
+    const side = (name: string) => Math.max(0, Math.round((Number(cut?.attrs[name]) || 0) / 100) / 10);
+    let crop: FreeImageCrop | undefined = { left: side('l'), top: side('t'), right: side('r'), bottom: side('b') };
+    if (!Object.values(crop).some((value) => value > 0)) crop = undefined;
+    else if (crop.left + crop.right > FREE_IMAGE_CROP_MAX || crop.top + crop.bottom > FREE_IMAGE_CROP_MAX) { this.note('croppedPicture'); ratio = null; crop = undefined; }
+    const anchor = node.name === 'wp:anchor' ? node : find(node, 'wp:anchor');
+    const beside = anchor && besideOf(anchor, width ?? 0);
+    const floating = Boolean(anchor) || /position\s*:\s*absolute/iu.test(shapeStyle);
+    if (floating && !beside) this.note('floatingPicture');
+    this.pending.push({ picture: found, width, ratio, ...(crop ? { crop } : {}), ...(beside ? { beside } : {}), ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
   }
 }
 
@@ -944,7 +1115,31 @@ function sizeClass(ratio: number): WritingStyle['size'] {
   return 'xxlarge';
 }
 
-function toItems(entries: readonly Entry[]): DocxItem[] {
+/** The paper's usual size, for Latin and Arabic words, in points. */
+const PAPER_PT = { latin: 11.5, cs: 12.5 } as const;
+
+/**
+ * A size read from Word, both in half points: the exact one, unless it is the
+ * file's usual. Where the file's usual size is far from the paper's, an exact
+ * size could show small words larger than those around them: it is then kept
+ * as smaller or larger only. `own`: the paper's own Word copy, whose sizes
+ * that are not marked exact follow the paper's.
+ */
+function sizeStyle(half: number, usual: number, script: 'cs' | 'latin', own?: { exact: boolean }): Pick<WritingStyle, 'size' | 'pt'> {
+  const exact = { pt: Math.min(WRITING_LIMITS.pt.max, Math.max(WRITING_LIMITS.pt.min, Math.round(half) / 2)) };
+  if (own?.exact) return exact;
+  if (Math.abs(half - usual) < 1) return {};
+  if (own) {
+    const more = script === 'cs' ? 3 : 0;
+    const named = EXAM_PAPER_TEXT_SIZE_VALUES.find((size) => Math.abs((usual - more) * EXAM_PAPER_TEXT_SCALE[size] + more - half) <= 1);
+    return named ? { size: named } : exact;
+  }
+  const paper = PAPER_PT[script] * 2;
+  return half > usual ? (half > paper ? exact : { size: sizeClass(half / usual) }) : half < paper ? exact : { size: sizeClass(half / usual) };
+}
+
+/** `own`: the usual sizes of the paper's own Word copy. */
+function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeCs'>): DocxItem[] {
   // The document's usual size, for each script: Word sizes Arabic apart (14 pt beside 12 pt French reads
   // the same), and so does the paper. Each piece is measured against its own script's.
   const sizes = { cs: new Map<number, number>(), latin: new Map<number, number>() };
@@ -960,7 +1155,8 @@ function toItems(entries: readonly Entry[]): DocxItem[] {
   const mostUsed = (of: Map<number, number>) => [...of].filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
   const usualLatin = mostUsed(sizes.latin);
   const usualCs = mostUsed(sizes.cs);
-  const usual = (piece: Piece) => (script(piece) === 'cs' ? usualCs ?? usualLatin : usualLatin ?? usualCs) ?? 22;
+  const usual = (piece: Piece) => (own ? script(piece) === 'cs' ? own.sizeCs : own.size : script(piece) === 'cs' ? usualCs ?? usualLatin : usualLatin ?? usualCs) ?? 22;
+  const sized = (piece: Piece, from: number) => sizeStyle(sizeOf(piece), from, script(piece), own && { exact: Boolean(piece.props.exact) });
 
   const items: DocxItem[] = [];
   // The number the paper gives the next numbered paragraph: its lists go on counting past a table or a picture, as Word's do.
@@ -994,14 +1190,19 @@ function toItems(entries: readonly Entry[]): DocxItem[] {
 
       let value = prefix;
       for (const piece of paragraph.pieces) {
-        const style: WritingStyle = props.title ? {} : defined({
-          bold: isBold(piece) ? true as const : undefined,
-          italic: (complexScript(piece.text, piece.props) ? piece.props.italicCs : piece.props.italic) ? true as const : undefined,
+        // A heading's own look is the paper's; what its words have over their style is kept.
+        const base: Piece = { text: piece.text, props: paragraph.base ?? {} };
+        const ownOf = <T,>(read: (from: Piece) => T) => (props.title && read(piece) === read(base) ? undefined : read(piece));
+        const style: WritingStyle = defined({
+          bold: !props.title && isBold(piece) ? true as const : undefined,
+          italic: ownOf((from) => (complexScript(piece.text, piece.props) ? from.props.italicCs : from.props.italic)) ? true as const : undefined,
           underline: piece.props.underline ? true as const : undefined,
-          size: sizeClass(sizeOf(piece) / usual(piece)),
+          ...sized(piece, props.title ? sizeOf(base) : usual(piece)),
+          // A font the paper offers is kept (the Word copy writes it); any other is the paper's own, and said.
+          font: writingFontOf(ownOf((from) => (complexScript(piece.text, piece.props) ? from.props.fontCs ?? from.props.font : from.props.font))),
+          color: writingColorOf(ownOf((from) => from.props.color)),
+          highlight: (WRITING_HIGHLIGHT_VALUES as readonly string[]).includes(piece.props.highlight ?? '') ? piece.props.highlight as WritingHighlight : undefined,
         });
-        // A heading keeps its underline: the paper draws it bold and large already.
-        if (props.title && piece.props.underline) style.underline = true;
         appendWritingRun(runs, offset + value.length, offset + value.length + piece.text.length, style);
         value += piece.text;
       }
@@ -1047,6 +1248,7 @@ function toItems(entries: readonly Entry[]): DocxItem[] {
 
 const PARTS = new Set(['[Content_Types].xml', 'word/document.xml', 'word/styles.xml', 'word/numbering.xml', 'word/_rels/document.xml.rels']);
 const HEADER = /^word\/header\d*\.xml$/u;
+const FOOTER = /^word\/footer\d*\.xml$/u;
 const MEDIA = /^word\/media\//u;
 const MACRO = /^word\/vbaProject\.bin$|macroEnabled/iu;
 
@@ -1073,6 +1275,13 @@ export function pictureSize(bytes: Uint8Array): { width: number; height: number 
   return null;
 }
 
+/** A picture of more pixels than a device should be asked to draw. */
+export function pictureTooLarge(bytes: Uint8Array): boolean {
+  const size = pictureSize(bytes);
+  return size !== null && (size.width > DOCX_LIMITS.pictureSide || size.height > DOCX_LIMITS.pictureSide
+    || size.width * size.height > DOCX_LIMITS.picturePixels);
+}
+
 /** The file's pictures by relationship id: each target read once, numbered in the order first placed. */
 function pictureLookup(rels: string | undefined, files: Record<string, Uint8Array>) {
   const pictures: DocxPicture[] = [];
@@ -1094,10 +1303,7 @@ function pictureLookup(rels: string | undefined, files: Record<string, Uint8Arra
     if (known !== undefined) return known;
     const mediaType = PICTURE_TYPES[found.target.split('.').pop()?.toLowerCase() ?? ''];
     const bytes = files[found.target];
-    const size = bytes ? pictureSize(bytes) : null;
-    const tooLarge = size !== null && (size.width > DOCX_LIMITS.pictureSide || size.height > DOCX_LIMITS.pictureSide
-      || size.width * size.height > DOCX_LIMITS.picturePixels);
-    const result = !mediaType ? 'pictureFormat' : !bytes || tooLarge ? 'picture' : pictures.push({ mediaType, bytes }) - 1;
+    const result = !mediaType ? 'pictureFormat' : !bytes || pictureTooLarge(bytes) ? 'picture' : pictures.push({ mediaType, bytes }) - 1;
     numbers.set(found.target, result);
     return result;
   };
@@ -1124,7 +1330,7 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
         if (MACRO.test(file.name)) macro = true;
         // A picture past its size is left out, and told where it stands.
         if (MEDIA.test(file.name)) return file.originalSize <= DOCX_LIMITS.pictureBytes;
-        const wanted = PARTS.has(file.name) || HEADER.test(file.name);
+        const wanted = PARTS.has(file.name) || HEADER.test(file.name) || FOOTER.test(file.name);
         if (wanted && file.originalSize > DOCX_LIMITS.partBytes) throw new DocxRefused('tooLarge');
         return wanted;
       },
@@ -1140,10 +1346,11 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
 
   const { pictures, lookup } = pictureLookup(text('word/_rels/document.xml.rels'), files);
   const result = docxWritingFrom(document, text('word/styles.xml'), text('word/numbering.xml'), lookup);
-  // The paper's own header (the school, the exam) stays: a Word page header is told, not imported.
+  // The paper's own header (the school, the exam) stays: a Word page header is told, and offered with Word's page.
   const headers = Object.keys(files).filter((name) => HEADER.test(name)).map(text);
   if (headers.some((xml) => xml && /<w:t\b[^>]*>[^<]*\S/u.test(xml))) result.notes.unshift({ kind: 'header', near: '' });
-  return { ...result, pictures };
+  const page = wordPage(document, text('word/_rels/document.xml.rels'), text);
+  return { ...result, pictures, ...(page ? { page } : {}) };
 }
 
 /**
@@ -1157,7 +1364,7 @@ export function docxWritingFrom(document: string, styles?: string, numbering?: s
   if (!body) throw new DocxRefused('notDocx');
   reader.body(body);
   const layoutNotes = pageNotes(body, reader);
-  const items = toItems(reader.entries);
+  const items = toItems(reader.entries, reader.paperCopy());
   const written = items.some((item) => item.kind !== 'text' || item.fragment.paragraphs.some((paragraph) => paragraph.trim()));
   if (!written) throw new DocxRefused('empty');
   const blocks: Parameters<typeof freeTextFits>[0][number][] = items.flatMap((item): Parameters<typeof freeTextFits>[0][number][] => item.kind === 'text' ? [{ kind: 'text' as const, ...item.fragment }]
@@ -1179,13 +1386,8 @@ export const HEADER_WORDS = /(المملكة المغربية|وزارة الت�
 /** How far into the file such words are looked for: the top of its first page. */
 const HEADER_ENTRIES = 12;
 
-/**
- * What of Word's page the paper does not take: its fonts (the paper prints in
- * its own), a page turned or in columns (the paper is A4 portrait, one
- * column), and lines at the top that look like the school's header.
- */
-function pageNotes(body: XmlNode, reader: DocumentReader): DocxNote[] {
-  const notes: DocxNote[] = [];
+/** The file's sections, each with its own page, in reading order. */
+function pageSections(body: XmlNode) {
   const sections: XmlNode[] = [];
   const walk = (node: XmlNode) => {
     for (const item of elements(node)) {
@@ -1194,16 +1396,115 @@ function pageNotes(body: XmlNode, reader: DocumentReader): DocxNote[] {
     }
   };
   walk(body);
-  const turned = sections.some((section) => {
-    const size = child(section, 'w:pgSz');
-    const width = Number(size?.attrs['w:w']);
-    const height = Number(size?.attrs['w:h']);
-    return size?.attrs['w:orient'] === 'landscape' || (width > 0 && height > 0 && width > height);
-  });
+  return sections;
+}
+
+function isTurned(section: XmlNode) {
+  const size = child(section, 'w:pgSz');
+  const width = Number(size?.attrs['w:w']);
+  const height = Number(size?.attrs['w:h']);
+  return size?.attrs['w:orient'] === 'landscape' || (width > 0 && height > 0 && width > height);
+}
+
+/** A page's number in a running line, with the words that go with it: « Page 1 sur 3 », « 1 / 3 », « صفحة 1 من 3 ». */
+const PAGE_FIELD = '\uE010';
+const PAGES_FIELD = '\uE011';
+const PAGE_WORDS = /(?:\b(?:page|pág(?:ina)?\.?|pagina|p\.)|الصفحة|صفحة)?\s*\uE010(?:\s*(?:\/|-|–|\b(?:sur|of|de)\b|من)\s*\uE011)?/giu;
+
+/** A header's or a footer's words on one line, and the number it gives its pages. A field's last result is not its words. */
+function runningLine(xml: string | undefined): { text: string; numbers?: 'total' | 'number' } {
+  if (!xml) return { text: '' };
+  const lines: string[] = [];
+  const codes = { page: false, pages: false };
+  const field = (code: string) => {
+    if (/^\s*PAGE\b/iu.test(code)) { codes.page = true; return PAGE_FIELD; }
+    if (/^\s*(NUMPAGES|SECTIONPAGES)\b/iu.test(code)) { codes.pages = true; return PAGES_FIELD; }
+    return null;
+  };
+  // A complex field: its code, then its result, kept unless it is a page's number.
+  const open: { code: string; result: boolean; dropped: boolean }[] = [];
+  const walk = (node: XmlNode) => {
+    for (const item of elements(node)) {
+      if (item.name === 'mc:Fallback' || item.name === 'w:pPr' || item.name === 'w:rPr' || item.name === 'w:del') continue;
+      if (item.name === 'w:p') lines.push('');
+      const add = (words: string) => { if (lines.length && !open.some((one) => !one.result || one.dropped)) lines[lines.length - 1] += words; };
+      if (item.name === 'w:fldSimple') {
+        const mark = field(item.attrs['w:instr'] ?? '');
+        if (mark) { add(mark); continue; }
+      } else if (item.name === 'w:fldChar') {
+        const type = item.attrs['w:fldCharType'];
+        const top = open.at(-1);
+        if (type === 'begin') open.push({ code: '', result: false, dropped: false });
+        else if (type === 'separate' && top) top.result = true;
+        else if (type === 'end' && top) {
+          open.pop();
+          const mark = field(top.code);
+          if (mark) add(mark);
+        }
+        if (type === 'separate' && top) top.dropped = /^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/iu.test(top.code);
+        continue;
+      } else if (item.name === 'w:instrText') {
+        const top = open.at(-1);
+        if (top) top.code += item.children.filter((piece) => typeof piece === 'string').join('');
+        continue;
+      } else if (item.name === 'w:t') { add(item.children.filter((piece) => typeof piece === 'string').join('')); continue; }
+      else if (item.name === 'w:tab' || item.name === 'w:br' || item.name === 'w:ptab') { add(' '); continue; }
+      walk(item);
+    }
+  };
+  walk(parseXml(xml));
+  const text = lines.map((line) => line.replace(PAGE_WORDS, ' ').replace(/[\uE010\uE011]/gu, ' ').replace(/\s+/gu, ' ').replace(/^[\s|–—-]+|[\s|–—-]+$/gu, ''))
+    .filter(Boolean).join(' – ');
+  return { text, ...(codes.page ? { numbers: codes.pages ? 'total' as const : 'number' as const } : {}) };
+}
+
+/**
+ * The page of the file's first section, as the paper could take it: a paper
+ * has one for all its pages. A running line longer than a paper's, or the
+ * school's own header, is not offered. Null when Word says no page size.
+ */
+function wordPage(document: string, rels: string | undefined, part: (name: string) => string | undefined): DocxPage | null {
+  const body = find(parseXml(document), 'w:body');
+  const section = body && pageSections(body)[0];
+  const set = child(section, 'w:pgMar');
+  if (!section || !set || !child(section, 'w:pgSz')) return null;
+  const mm = (side: string) => (Math.abs(Number(set.attrs[`w:${side}`] ?? 0)) * 25.4) / 1440;
+  const asked = { top: mm('top'), right: mm('right'), bottom: mm('bottom'), left: mm('left') };
+  if (Object.values(asked).some((value) => !Number.isFinite(value))) return null;
+  const margins = { top: clampMargin(asked.top), right: clampMargin(asked.right), bottom: clampMargin(asked.bottom), left: clampMargin(asked.left) };
+  const clamped = (Object.keys(asked) as (keyof typeof asked)[]).some((side) => Math.abs(asked[side] - margins[side]) > 0.1);
+  const targets = new Map((rels ? elements(find(parseXml(rels), 'Relationships')) : [])
+    .filter((node) => node.attrs.TargetMode !== 'External').map((node) => [node.attrs.Id, node.attrs.Target ?? '']));
+  const running = (kind: 'header' | 'footer') => {
+    const reference = elements(section).find((node) => node.name === `w:${kind}Reference` && (node.attrs['w:type'] ?? 'default') === 'default');
+    const target = reference && targets.get(reference.attrs['r:id']);
+    return runningLine(target ? part(target.startsWith('/') ? target.slice(1) : `word/${target}`) : undefined);
+  };
+  const header = running('header');
+  const footer = running('footer');
+  const fits = ({ text }: { text: string }) => Boolean(text) && text.length <= EXAM_PAPER_PAGE.running && !HEADER_WORDS.test(text);
+  const numbers = footer.numbers ?? header.numbers;
+  return {
+    orientation: isTurned(section) ? 'landscape' : 'portrait', margins, clamped,
+    ...(fits(header) ? { header: header.text } : {}), ...(fits(footer) ? { footer: footer.text } : {}), ...(numbers ? { numbers } : {}),
+  };
+}
+
+/**
+ * What of Word's page the paper does not take: its fonts (the paper prints in
+ * its own), a page on its side unless the teacher takes Word's page, some
+ * pages turned and others not, columns, and lines at the top that look like
+ * the school's header.
+ */
+function pageNotes(body: XmlNode, reader: DocumentReader): DocxNote[] {
+  const notes: DocxNote[] = [];
+  const sections = pageSections(body);
+  const turned = sections.filter(isTurned).length;
   const columns = sections.some((section) => Number(child(section, 'w:cols')?.attrs['w:num']) > 1);
-  if (turned || columns) notes.push({ kind: 'pageLayout', near: '' });
+  if (turned) notes.push({ kind: turned < sections.length ? 'pageMixed' : 'pageLayout', near: '' });
+  if (columns) notes.push({ kind: 'pageColumns', near: '' });
   for (const font of [...reader.fonts].sort((a, b) => a.localeCompare(b))) {
-    if (!SYMBOL_FONT.test(font)) notes.push({ kind: 'fonts', near: font });
+    if (!SYMBOL_FONT.test(font) && !writingFontOf(font)) notes.push({ kind: 'fonts', near: font });
   }
   let told = 0;
   for (const entry of reader.entries.slice(0, HEADER_ENTRIES)) {

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { EXAM_PAPER_TEXT_SCALE, type FreeTextBlock, type WritingRun } from '@sms/contracts';
+import { WRITING_FONTS } from '../config/writingFonts';
+import { HIGHLIGHT_CSS, INDENT_MM } from '../config/writingColors';
 import { writingPieces } from '../config/writingFormat';
 import { mathTokens, type MathPart } from '../config/writingMath';
 import type { RowRange } from '../config/paperPages';
@@ -32,7 +34,13 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
       <div key={index} data-paragraph={start} data-marker={marker} data-list={attrs.list} dir={attrs.direction ?? 'auto'}
         data-page-break={attrs.pageBreak && start === base ? '' : undefined}
         data-points={attrs.points && start === base ? points?.(attrs.points) : undefined}
-        style={{ textAlign: attrs.align, lineHeight: spacing, fontWeight: attrs.title ? 700 : undefined, fontSize: attrs.title ? '1.35em' : undefined }}>
+        style={{
+          textAlign: attrs.align, lineHeight: spacing, fontWeight: attrs.title ? 700 : undefined, fontSize: attrs.title ? '1.35em' : undefined,
+          marginInlineStart: attrs.indent ? `${attrs.indent * INDENT_MM}mm` : undefined,
+          // A paragraph a page cuts keeps its room before on the first page, its room after on the last.
+          marginBlockStart: attrs.before && start === base ? `${attrs.before}pt` : undefined,
+          marginBlockEnd: attrs.after && end === limit ? `${attrs.after}pt` : undefined,
+        }}>
         <MathRun text={paragraph.slice(start - base, end - base)} from={start} runs={writingPieces(block, { start, end })} />
         {(start === end || trailingBreak) && <br data-offset={end} />}
       </div>
@@ -43,7 +51,10 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
 const runStyle = (run: WritingRun) => ({
   fontWeight: run.bold ? 700 : undefined, fontStyle: run.italic ? 'italic' : undefined,
   textDecoration: run.underline ? 'underline' : undefined,
-  fontSize: run.size ? EXAM_PAPER_TEXT_SCALE[run.size] + 'em' : undefined,
+  fontSize: run.pt ? `${run.pt}pt` : run.size ? EXAM_PAPER_TEXT_SCALE[run.size] + 'em' : undefined,
+  fontFamily: run.font ? WRITING_FONTS[run.font].stack : undefined,
+  color: run.color ? `#${run.color}` : undefined,
+  backgroundColor: run.highlight ? HIGHLIGHT_CSS[run.highlight] : undefined,
 } as const);
 
 /**

@@ -121,9 +121,83 @@ try {
   await paste(true);
   assert.deepEqual(dialogs, ['pasteObjects']);
   assert.equal(await pictures.count(), 3);
+  assert.deepEqual(await page.evaluate(() => window.refused.splice(0)), []);
+
+  await page.waitForSelector('main[data-status=saved]');
+
+  // Copied in Word: the HTML names a file the page may not open, the picture itself is in the RTF copied with it.
+  const pasteWord = (body, rtf, text = '', shift = false) => page.locator('.exam-pages [data-writing]').first().evaluate(async (node, { body, rtf, text, shift }) => {
+    const hex = async (w, h) => [...new Uint8Array(await (await window.drawn(w, h)).arrayBuffer())].map((byte) => byte.toString(16).padStart(2, '0')).join('').replace(/(.{128})/g, '$1\r\n');
+    for (const [, w, h] of rtf.matchAll(/<(\d+)x(\d+)>/g)) rtf = rtf.replace('<' + w + 'x' + h + '>', await hex(Number(w), Number(h)));
+    const data = new DataTransfer();
+    data.setData('text/html', '<html><body>' + body + '</body></html>');
+    data.setData('text/rtf', '{\\rtf1 ' + rtf + '}');
+    data.setData('text/plain', text);
+    node.focus();
+    if (shift) node.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, shiftKey: true, bubbles: true }));
+    node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, { body, rtf, text, shift });
+  const inline = (id, kind, size, goal = '\\picwgoal3000\\pichgoal1500') => '{\\*\\shppict{\\pict{\\*\\picprop\\shplid' + id + '{\\sp{\\sn shapeType}{\\sv 75}}}\\picscalex100\\picscaley100\\piccropr0\\piccropt0\\piccropb0'
+    + goal + '\\' + kind + '\\bliptag-12{\\*\\blipuid 00ff00ff}' + size + '}}{\\nonshppict{\\pict' + goal + '\\wmetafile8 0100}}';
+  const file = (name, extra = '') => '<img width=200 height=100 src="file:///C:/Users/t/AppData/Local/Temp/' + name + '" v:shapes="_x0000_' + extra + '">';
+  const blocks = () => page.evaluate(() => (window.latest().freeBlocks ?? []).map((block) => block.kind === 'text' ? block.paragraphs.join('|')
+    : block.kind === 'image' ? [block.kind, Math.round(block.ratio * 100) / 100, block.align, block.wrap ? 'beside' : '', block.crop ? Object.values(block.crop).join(' ') : ''].join(':') : block.kind + ':' + block.rows.map((row) => row.join('/')).join('|')));
+  const fresh = async () => { await page.evaluate(() => window.empty()); await page.waitForFunction(() => !window.latest().freeBlocks?.length); await input.waitFor(); };
+  dialogs.length = 0;
+  accept = true;
+
+  // With its paragraph alone, no picture file on the clipboard: it is inserted, at the size and shape Word gives it.
+  await fresh();
+  await pasteWord('<p class=MsoNormal>' + file('clip_image001.png', 'i1030') + '<o:p></o:p></p>', inline(1030, 'pngblip', '<200x100>'), '\r\n');
+  await pictures.first().waitFor();
+  assert.deepEqual(await blocks(), ['image:2:left::']);
+  assert.equal(await page.evaluate(() => window.latest().freeBlocks[0].width), 28);
+
+  // Among words, in Word's own order on each side, matched by number: each where it stood, one change to undo.
+  await fresh();
+  await pasteWord('<p>Observe :</p><p align=center style="text-align:center">' + file('a.png', 'i1031') + '</p><p>puis ' + file('b.gif', 'i1032') + ' compare.</p>',
+    inline(1032, 'jpegblip', '<100x100>', '\\picwgoal1500\\pichgoal1500') + inline(1031, 'pngblip', '<200x100>', '\\picwgoal3000\\pichgoal1500\\piccropl300'), 'Observe :\r\n\r\npuis  compare.');
+  await pictures.nth(1).waitFor();
+  assert.deepEqual(await blocks(), ['Observe :', 'image:2:center::10 0 0 0', 'puis', 'image:2:left::', 'compare.']);
+  await press('Control+z');
+  await page.waitForFunction(() => !window.latest().freeBlocks?.length);
+
+  // Word's other way of writing one (no <img>), floating, its words beside it; a drawing it only describes is told.
+  const vector = '<v:shapetype id="_x0000_t75"><v:stroke/></v:shapetype><v:shape id="Image_x0020_1" o:spid="_x0000_s1040" style="position:absolute;margin-left:300pt;width:150pt;height:75pt">'
+    + '<v:imagedata src="file:///C:/c.png"/><w:wrap type="square"/></v:shape>';
+  const floating = '{\\shp{\\*\\shpinst\\shpleft0\\shplid1040{\\sp{\\sn shapeType}{\\sv 75}}{\\sp{\\sn pib}{\\sv {\\pict\\picwgoal3000\\pichgoal1500\\pngblip\\bliptag5 <200x100>}}}}{\\shprslt{\\pict\\wmetafile8 0100}}}';
+  await fresh();
+  await pasteWord('<p>' + vector + 'Autour de la plante.</p>', floating, 'Autour de la plante.');
+  await pictures.first().waitFor();
+  assert.deepEqual(await blocks(), ['image:2:right:beside:', 'Autour de la plante.']);
+  assert.deepEqual(dialogs, []);
+  await fresh();
+  await pasteWord('<p>Un ' + file('a.png', 'i1030') + '</p><p>Deux ' + file('arrow.gif', 's1050') + '</p>', inline(1030, 'pngblip', '<200x100>'), 'Un \r\nDeux ');
+  await pictures.first().waitFor();
+  assert.deepEqual(dialogs.splice(0), ['pastePartial']);
+  assert.deepEqual(await blocks(), ['Un', 'image:2:left::', 'Deux']);
+
+  // In a table's cell, which holds words: after the table. Lists go on counting. Without formatting: the words alone.
+  await fresh();
+  await pasteWord('<p>Avant</p><table><tr><td><p>A' + file('a.png', 'i1030') + '</p></td><td><p>B</p></td></tr></table><p>Fin</p>', inline(1030, 'pngblip', '<200x100>'), 'Avant\r\nA\tB\r\nFin');
+  await pictures.first().waitFor();
+  assert.deepEqual(await blocks(), ['Avant', 'table:A/B', 'image:2:left::', 'Fin']);
+  await fresh();
+  await pasteWord('<p>Seul ' + file('a.png', 'i1030') + '</p>', inline(1030, 'pngblip', '<200x100>'), 'Seul ', true);
+  await page.waitForFunction(() => window.latest().freeBlocks?.length);
+  assert.deepEqual(await blocks(), ['Seul ']);
+  assert.deepEqual(dialogs, []);
+
+  // A picture no browser draws, alone: told, nothing changed.
+  await fresh();
+  await pasteWord('<p>' + file('old.wmz', 'i1030') + '</p>', '{\\pict\\wmetafile8 0100}');
+  await page.waitForFunction(() => window.refused.length);
+  assert.deepEqual(await page.evaluate(() => window.refused.splice(0)), ['pastePicture']);
+  assert.deepEqual(await blocks(), []);
+  await page.evaluate(() => window.restore());
+  await pictures.nth(2).waitFor();
 
   // Printed: the pictures, never the outline's corner or an editable field; one PDF page per sheet.
-  await page.waitForSelector('main[data-status=saved]');
   await pictures.first().click();
   const output = await page.evaluate(() => window.printed());
   const print = await browser.newPage();

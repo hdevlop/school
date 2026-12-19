@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { EXAM_BANK_LIMITS, examBankTitle } from '@sms/contracts';
+import { EXAM_BANK_LIMITS, EXAM_PAPER_LIMITS, examBankTitle } from '@sms/contracts';
 import { SCHOOL_WIDE_ROLES } from '../../src/auth';
 import { bankFiltersDto, changeBankQuestionDto, saveBankQuestionDto } from '../../src/modules/questionBank/QuestionBankDto';
 import { canChangeBankQuestion } from '../../src/modules/questionBank/QuestionBankValidator';
@@ -46,6 +46,47 @@ describe('the question bank', () => {
     // An empty part, or one whose questions share an id.
     expect(saveBankQuestionDto.safeParse(save({ question: undefined, exercise: { ...exercise, part: { ...exercise.part, questions: [] } } })).success).toBe(false);
     expect(saveBankQuestionDto.safeParse(save({ question: undefined, exercise: { ...exercise, part: { ...exercise.part, questions: [question, question] } } })).success).toBe(false);
+  });
+
+  it('saves an exercise with its free writing, each block at a place of its part', () => {
+    const block = { id: 'b1', kind: 'text', partId: 'p1', beforeQuestionId: 'q1', paragraphs: ['Observe le tableau.'], layout: [{ index: 0, points: 2 }] };
+    const area = { id: 'b2', kind: 'lines', partId: 'p1', beforeQuestionId: null, count: 4, ruling: 'dotted' };
+    const part = { id: 'p1', title: 'Exercice 1', planned: 0, questions: [question] };
+    const exercise = (change: Record<string, unknown> = {}) => save({ question: undefined, exercise: { part, text: null, blocks: [block, area], ...change } });
+    expect(saveBankQuestionDto.parse(exercise()).exercise?.blocks).toHaveLength(2);
+    // Writing alone is an exercise too; nothing at all is not.
+    expect(saveBankQuestionDto.safeParse(exercise({ part: { ...part, questions: [] }, blocks: [area] })).success).toBe(true);
+    expect(saveBankQuestionDto.safeParse(exercise({ part: { ...part, questions: [] }, blocks: [] })).success).toBe(false);
+    // Of another part, before the paper's parts, or before a question it does not have.
+    for (const partId of ['p2', null]) expect(saveBankQuestionDto.safeParse(exercise({ blocks: [{ ...area, partId }] })).success).toBe(false);
+    expect(saveBankQuestionDto.safeParse(exercise({ blocks: [{ ...block, beforeQuestionId: 'q9' }] })).success).toBe(false);
+  });
+
+  it('saves a selection of writing of no part, as a paper keeps its own', () => {
+    const block = { id: 'b1', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Écris la date.'], runs: [{ start: 0, end: 5, bold: true }] };
+    const selection = (blocks: unknown[]) => saveBankQuestionDto.safeParse(save({ question: undefined, selection: { blocks } }));
+    expect(selection([block]).success).toBe(true);
+    expect(selection([]).success).toBe(false);
+    expect(selection([block, block]).success).toBe(false);
+    expect(selection([{ ...block, partId: 'p1' }]).success).toBe(false);
+    expect(selection([{ ...block, runs: [{ start: 0, end: 500, bold: true }] }]).success).toBe(false);
+    // More pictures than a paper takes: refused, never cut.
+    const picture = { kind: 'image', partId: null, beforeQuestionId: null, src: 'data:image/png;base64,AAAA', width: 50, ratio: 1, align: 'center' };
+    const pictures = (count: number) => Array.from({ length: count }, (_, index) => ({ ...picture, id: `i${index}` }));
+    expect(selection(pictures(EXAM_PAPER_LIMITS.images)).success).toBe(true);
+    expect(selection(pictures(EXAM_PAPER_LIMITS.images + 1)).success).toBe(false);
+  });
+
+  it('saves a paper as a template, checked as a paper is, and one content at a time', () => {
+    const template = {
+      version: 1, title: '', language: 'fr',
+      header: { kind: 'local', subject: '', level: '', session: '', duration: '', direction: '', school: '', totalPoints: 20, finalScale: 20, page: { orientation: 'landscape' } },
+      text: { none: true, title: '', body: '' }, parts: [],
+    };
+    const parsed = saveBankQuestionDto.parse(save({ question: undefined, template }));
+    expect(parsed.template?.header.page).toEqual({ orientation: 'landscape' });
+    expect(saveBankQuestionDto.safeParse(save({ question: undefined, template: { ...template, version: 2 } })).success).toBe(false);
+    expect(saveBankQuestionDto.safeParse(save({ template })).success).toBe(false);
   });
 
   it('changes a title or sharing, never nothing', () => {

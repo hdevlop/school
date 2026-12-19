@@ -21,7 +21,7 @@ import { isMathLine } from './paperMath';
  * - lines of dots alone are answer lines (a short answer); `___` or `....`
  *   inside a sentence makes a fill-in question; anything else is a short answer;
  * - long paragraphs are the reading text, which goes to the text tab;
- * - a closing line ("بالتوفيق", "Bon courage") is left out: the paper prints its own;
+ * - a closing line ("بالتوفيق", "Bon courage") is left out: it is no question;
  * - a line without a number continues the question before it.
  */
 

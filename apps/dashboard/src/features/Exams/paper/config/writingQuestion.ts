@@ -49,6 +49,8 @@ export type ConvertNote =
   | { kind: 'pointsMoved'; points: number }
   | { kind: 'typedPoints'; text: string }
   | { kind: 'number'; text: string }
+  /** « b) » before the words: a sub-question of the question before, its letter printed by the paper. */
+  | { kind: 'subLetter'; text: string }
   | { kind: 'area'; count: number }
   | { kind: 'answerLines'; count: number }
   | { kind: 'linearMath'; text: string }
@@ -71,6 +73,18 @@ const ANSWER_LINE = /^[\s._…ـ-]*[._…]{4,}[\s._…ـ-]*$/u;
 /** « 2) Calcule », « 3- اكتب »: the number the writing gave its instruction; the question prints its own. */
 const LEADING_NUMBER = /^\s*\d{1,3}\s*(?:[).](?=\D)|[-–](?=\s*\p{L}))\s*/u;
 const CHOICE = /^\s*(?:[a-hA-H]|[أبجدهوزح])\s*[).\-]\s+/u;
+/** « b) Explique », « ب- اكتب »: a sub-question's letter before its words. */
+const SUB_LETTER = /^\s*([a-h]|[أابجدهوزح]|هـ)\s*[).\-–]\s*(?=\S)/u;
+const SUB_LETTERS: readonly (readonly string[])[] = [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح']];
+/** The letter after `letter` in its alphabet: « b » after « a », « ب » after « أ ». */
+const nextLetter = (letter: string) => {
+  const found = letter === 'ا' ? 'أ' : letter.toLowerCase();
+  for (const letters of SUB_LETTERS) {
+    const index = letters.indexOf(found);
+    if (index >= 0) return letters[index + 1];
+  }
+  return undefined;
+};
 const CHECKBOX = /[☐□❑]/u;
 const CORRECT_MARK = /\s*\*\s*$/u;
 // A slash or minus between numbers belongs to the calculation, even with spaces.
@@ -254,6 +268,7 @@ type Read = {
   answerLines: number;
   typed?: { text: string; value: number };
   number?: string;
+  subLetter?: string;
 };
 
 /** The selection's lines, with what recognition finds for `type` taken out of them. */
@@ -288,6 +303,16 @@ function recognise(source: ConvertSource, type: ConvertType): Read {
   if (number) {
     read.number = number[0].trim();
     lines[firstIndex] = sliceTraced(lines[firstIndex], number[0].length);
+  }
+  // Else a letter: a sub-question's, unless the next line goes on with the next letter (answers a), b) to choose).
+  const letter = !number && firstIndex >= 0 ? lines[firstIndex].text.match(SUB_LETTER) : null;
+  if (letter) {
+    const next = lines.slice(firstIndex + 1).find((line) => line.text.trim());
+    const following = next?.text.match(SUB_LETTER);
+    if (!following || following[1].toLowerCase() !== nextLetter(letter[1])) {
+      read.subLetter = letter[0].trim();
+      lines[firstIndex] = sliceTraced(lines[firstIndex], letter[0].length);
+    }
   }
 
   const kept: Traced[] = [];
@@ -350,6 +375,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   else if (read.typed) notes.push({ kind: 'typedPoints', text: read.typed.text });
   const points = options.points ?? source.points ?? read.typed?.value ?? 1;
   if (read.number) notes.push({ kind: 'number', text: read.number });
+  if (read.subLetter) notes.push({ kind: 'subLetter', text: read.subLetter });
 
   const takesArea = type === 'short_answer' && Boolean(source.area) && source.area!.ruling !== 'box';
   const writtenLines = !options.recognise && source.text.split(LINE_BREAK).some((line) => ANSWER_LINE.test(line));
@@ -362,7 +388,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   }
 
   const styled = promptStyles(source.block, prompt);
-  const base = { prompt: prompt.text, points, ...styled, ...(source.pageBreak ? { pageBreak: true } : {}) };
+  const base = { prompt: prompt.text, points, ...styled, ...(source.pageBreak ? { pageBreak: true } : {}), ...(read.subLetter ? { sub: true } : {}) };
   let question: ExamPaperQuestion;
   if (type === 'mcq' && choices.length >= 2) {
     const built = choices.map((choice) => ({ id: newPaperId(), ...choice }));

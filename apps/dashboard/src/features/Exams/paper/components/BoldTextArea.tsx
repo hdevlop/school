@@ -6,6 +6,7 @@ import { cn } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import { styledPieces, type ExamPaperBold, type ExamPaperStyles, type ExamPaperTextStyle, type StyledPiece } from '@sms/contracts';
 import { isBoldAt, toggleBold } from '../config/paperBold';
+import { shortcutKey } from '../config/shortcutKey';
 import { AreaField } from './paperFields';
 import { refreshStyleTarget, useFieldStyleTarget } from './styleTarget';
 
@@ -111,7 +112,7 @@ export function BoldTextArea({ id, value, styles, onValue, onStyle, className }:
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-    const style = STYLE_KEYS[event.key.toLowerCase()];
+    const style = STYLE_KEYS[shortcutKey(event)];
     if (!style) return;
     // Firefox opens its bookmarks on Ctrl+B, and every browser the page's source on Ctrl+U.
     event.preventDefault();

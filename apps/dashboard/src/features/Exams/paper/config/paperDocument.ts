@@ -1,5 +1,7 @@
 import { EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, type ExamPaperLanguage } from '@sms/contracts';
 import { escapePrintHtml } from '@/shared/schoolPrintDocument';
+import { RUNNING_MM } from './paperPage';
+import { writingFontFaces } from './writingFonts';
 
 /**
  * The pupil's paper, styled once for the live preview and the print frame:
@@ -20,7 +22,7 @@ const TEXT_SIZE_CSS = EXAM_PAPER_TEXT_SIZE_VALUES
   .join('\n');
 
 export const PAPER_CSS = `
-.exam-paper{--k:1;--fs:11.5pt;--q-gap:1.5mm;position:relative;width:210mm;min-height:297mm;padding:10mm 9mm 11mm;background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:calc(var(--fs) * var(--k));line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.exam-paper{--k:1;--fs:11.5pt;--q-gap:1.5mm;position:relative;width:var(--page-w,210mm);min-height:var(--page-h,297mm);padding:var(--page-top,10mm) var(--page-right,9mm) var(--page-bottom,11mm) var(--page-left,9mm);background:#fff;color:#111;font-family:var(--paper-font,serif);font-size:calc(var(--fs) * var(--k));line-height:1.5;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .exam-paper[dir="rtl"]{--fs:12.5pt}
 /* A mixed paper: an Arabic part reads at the Arabic size on a French paper, and the other way round. */
 .exam-paper[dir="ltr"] .part[lang="ar"]{--fs:12.5pt;font-size:calc(var(--fs) * var(--k))}
@@ -83,14 +85,31 @@ ${TEXT_SIZE_CSS}
 .exam-paper .free-table{margin-bottom:var(--q-gap)}
 .exam-paper .free-image{margin:0 0 var(--q-gap);line-height:0}
 .exam-paper .free-pic{position:relative;display:inline-block;max-width:100%;vertical-align:top}
-.exam-paper .free-pic img{display:block;width:100%;height:auto;max-height:250mm;object-fit:contain}
+.exam-paper .free-pic img{display:block;width:100%;height:auto;max-height:var(--picture-h,250mm);object-fit:contain}
+.exam-paper .free-crop{display:block;position:relative;width:100%;overflow:hidden}
+/* A picture with the text after it beside it: that text alone, which is at least as tall. */
+.exam-paper .free-image[data-wrap]{position:relative;z-index:1;width:var(--wrap-w);margin-bottom:1mm}
+.exam-paper .free-image[data-wrap=left]{float:left;margin-right:4mm}
+.exam-paper .free-image[data-wrap=right]{float:right;margin-left:4mm}
+.exam-paper .free-writing[data-wraps]{min-height:calc(var(--wrap-h) + 1mm)}
+.exam-paper .free-writing[data-beside] :is([data-list],[data-points]){display:flow-root}
 .exam-paper .free-table table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5pt;line-height:1.4}
 .exam-paper .free-table :is(td,th){position:relative;vertical-align:top;padding:1.5mm;height:9mm;border:1px solid #475569;white-space:pre-wrap;overflow-wrap:anywhere}
 .exam-paper .free-table th{background:#f1f5f9;font-weight:700}
 .exam-paper .free-table span{display:block;min-height:1lh}
-.exam-paper .free-table textarea{position:absolute;inset:0;display:block;box-sizing:border-box;width:100%;height:100%;background:transparent;resize:none;border:none;padding:1.5mm;margin:0;text-align:inherit;font:inherit;color:transparent;overflow-wrap:anywhere;white-space:pre-wrap;overflow:hidden}
+.exam-paper .free-table textarea{position:absolute;inset:0;display:block;box-sizing:border-box;width:100%;height:100%;background:transparent;resize:none;border:none;padding:1.5mm;margin:0;scroll-margin-block:60px;text-align:inherit;font:inherit;color:transparent;overflow-wrap:anywhere;white-space:pre-wrap;overflow:hidden}
+.exam-paper .free-table [data-continued]{cursor:text}
 .exam-paper .free-table textarea:hover{outline:1px solid #7c99bf}
-.exam-paper .free-table textarea:focus{background:#fff;color:inherit;outline:2px solid #4675a9;outline-offset:-1px}
+.exam-paper .free-table textarea:focus{background:var(--cell,#fff);color:inherit;outline:2px solid #4675a9;outline-offset:-1px}
+/* A row given a height has it, below the usual one too. */
+.exam-paper .free-table tr[data-height] :is(td,th){height:auto}
+/* The lines a table draws: its outside only, those between rows only, or none. */
+.exam-paper .free-table table[data-borders=outside]{border:1px solid #475569}
+.exam-paper .free-table table:is([data-borders=outside],[data-borders=none]) :is(td,th){border:0}
+.exam-paper .free-table table[data-borders=rows] :is(td,th){border-inline:0}
+.exam-paper .free-table :is(td,th)[data-selected]{box-shadow:inset 0 0 0 9999px rgb(70 117 169 / 0.16)}
+.exam-paper .free-table .col-grip{position:absolute;top:0;bottom:0;inset-inline-end:-3px;width:6px;cursor:col-resize;z-index:2;touch-action:none}
+.exam-paper .free-table .col-grip:hover,.exam-paper .free-table .col-grip[data-dragging]{background:#4675a9}
 .exam-paper .free-writing{position:relative;margin:0 0 var(--q-gap);min-height:1lh}
 .exam-paper .free-copy,.exam-paper [data-writing]{font:inherit;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
 .exam-paper [data-paragraph]{position:relative;min-height:1lh}
@@ -109,6 +128,9 @@ ${TEXT_SIZE_CSS}
 .exam-paper .num{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:calc(5.6mm * var(--k));height:calc(5.6mm * var(--k));padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:calc(9pt * var(--k));font-weight:700;line-height:1}
 .exam-paper .prompt{white-space:pre-wrap;flex:1;min-width:0;overflow-wrap:anywhere}
 .exam-paper .q-head .prompt::first-line{font-weight:700}
+/* A sub-question: under its head, set in by the number's width, its letter in place of the number. */
+.exam-paper .q.sub{margin-inline-start:calc(7.6mm * var(--k) - 1.5mm)}
+.exam-paper .num.letter{min-width:0;padding:0;background:none;color:inherit;font-size:inherit;margin-top:0}
 .exam-paper.class-test .q-head .prompt::first-line{text-decoration:underline}
 /* Inline-block: a class test's underlined first line leaves its points plain. */
 .exam-paper .pts{display:inline-block;margin-inline-start:1.5mm;font-weight:700;white-space:nowrap}
@@ -163,7 +185,7 @@ ${TEXT_SIZE_CSS}
 .exam-paper .op-head{padding:1.6mm 0;border-bottom:0.9pt solid #6b7280;margin:0 -2.5mm;padding-inline:2.5mm;font-weight:700;font-size:calc(11pt * var(--k));text-align:left;white-space:nowrap;overflow:hidden}
 .exam-paper .op-line{height:6.5mm;border-bottom:0.8pt dotted #6b7280}
 .exam-paper .figure,.exam-paper .chart{display:flex;justify-content:center;margin:2mm 0;break-inside:avoid}
-.exam-paper .figure svg,.exam-paper .chart svg{max-width:100%;height:auto;overflow:visible}
+.exam-paper .figure svg,.exam-paper .chart svg{max-width:100%;max-height:var(--picture-h,250mm);height:auto;overflow:visible}
 .exam-paper .figure .edge{fill:none;stroke:#374151;stroke-width:0.06}
 .exam-paper .figure .sq{stroke:#b8bec8;stroke-width:0.035}
 .exam-paper .figure .axis{stroke:#111;stroke-width:0.13}
@@ -184,7 +206,7 @@ ${TEXT_SIZE_CSS}
 .exam-paper .q-media-after{padding-inline-start:7mm}
 .exam-paper .q-pic > span{display:block;max-width:100%}
 .exam-paper .q-pic img{display:block;width:100%;height:auto}
-.exam-paper .q-pic > .shape-figure{display:block;max-width:100%;height:auto;overflow:visible}
+.exam-paper .q-pic > .shape-figure{display:block;max-width:100%;max-height:var(--picture-h,250mm);height:auto;overflow:visible}
 .exam-paper .chart .value{font:3px Arial,sans-serif;fill:#374151}
 .exam-paper .chart .name{font:700 3.2px Arial,sans-serif;fill:#111}
 .exam-paper .dots{color:#4b5563;letter-spacing:0.5pt}
@@ -267,9 +289,14 @@ ${TEXT_SIZE_CSS}
 .exam-paper .row-pic{display:inline-block;height:12mm;width:auto;max-width:28mm;object-fit:contain;vertical-align:middle;margin-inline:2mm}
 .exam-paper .transform .tr:has(.row-pic){align-items:center}
 .exam-paper .tf-boxes{display:flex;gap:5mm;white-space:nowrap;flex-shrink:0}
-.exam-paper .closing{margin:8mm 0 0;text-align:center;font-weight:700;font-size:calc(12.5pt * var(--k))}
 .exam-paper > .frame + .part,.exam-paper > .frame + .part > :first-child{margin-top:0}
 .exam-paper .page-no{position:absolute;inset-inline:0;bottom:6mm;text-align:center;font-size:8.5pt;line-height:1;color:#4b5563}
+/* The lines that run on the pages, in the margins: at the top after the first page, which has the school's header, and at the foot. */
+.exam-paper :is(.run-head,.run-foot){position:absolute;left:var(--page-left,9mm);right:var(--page-right,9mm);font-size:8.5pt;line-height:1.25;color:#4b5563;overflow-wrap:anywhere;pointer-events:none}
+.exam-paper .run-head{top:${RUNNING_MM.top}mm;text-align:center}
+.exam-paper .run-foot{bottom:${RUNNING_MM.bottom}mm;display:flex;align-items:flex-end;justify-content:space-between;gap:4mm}
+.exam-paper .run-foot > :first-child{min-width:0}
+.exam-paper .run-foot .run-no{flex-shrink:0}
 `;
 
 /** The app's fonts, from the copies in public/fonts/app the print frame can reach. */
@@ -299,10 +326,12 @@ export function paperPrintHtml(paper: HTMLElement, options: { title: string; lan
   copy.querySelectorAll('[data-screen-only]').forEach((element) => element.remove());
   copy.removeAttribute('style');
   const dir = options.language === 'ar' ? 'rtl' : 'ltr';
+  const orientation = copy.querySelector('.exam-paper[data-orientation="landscape"]') ? 'landscape' : 'portrait';
   return `<!doctype html><html lang="${options.language}" dir="${dir}"><head><meta charset="utf-8"><title>${escapePrintHtml(options.title)}</title><style>
 ${paperFontFaces(options.origin)}
+${writingFontFaces(options.origin)}
 html,body{margin:0;background:#fff}
-@page{size:A4 portrait;margin:0}
+@page{size:A4 ${orientation};margin:0}
 ${PAPER_CSS}
 .exam-paper{break-after:page}
 .exam-paper:last-child{break-after:auto}

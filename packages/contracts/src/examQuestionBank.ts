@@ -1,24 +1,36 @@
-import type { ExamPaperLanguage, ExamPaperPart, ExamPaperQuestion, ExamPaperText, ExamQuestionType } from './examPaper';
+import type { ExamPaper, ExamPaperLanguage, ExamPaperPart, ExamPaperQuestion, ExamPaperText, ExamQuestionType, FreeBlock } from './examPaper';
 
 /**
  * The question bank: what a teacher saved from a paper, to put on another
- * paper, this year or the next: one question, or a whole exercise (a part,
- * its questions, and the reading text they are about). Kept as the paper had
- * it, its pictures with it. A teacher's own, and the ones colleagues shared.
+ * paper, this year or the next: one question, a whole exercise (a part, its
+ * questions, its free writing and the reading text they are about), a
+ * selection of free writing, or a whole paper to start others from (a
+ * template). Kept as the paper had it, its pictures with it. A teacher's own,
+ * and the ones colleagues shared.
  */
 
-/** A question alone, or a part saved whole. */
-export const EXAM_BANK_KIND_VALUES = ['question', 'exercise'] as const;
+/** A question alone, a part saved whole, free writing (words, pictures, tables, answer areas), or a paper's template. */
+export const EXAM_BANK_KIND_VALUES = ['question', 'exercise', 'selection', 'template'] as const;
 export type ExamBankKind = (typeof EXAM_BANK_KIND_VALUES)[number];
 
 /** The list newest first, or the most put on papers first. */
 export const EXAM_BANK_SORT_VALUES = ['recent', 'used'] as const;
 export type ExamBankSort = (typeof EXAM_BANK_SORT_VALUES)[number];
 
-/** A part saved whole: its title, planned points and questions, and the reading text it is about, if it is. */
+/**
+ * A part saved whole: its title, planned points and questions, and the reading
+ * text it is about, if it is. `blocks`, its free writing, each in its place
+ * among the part's own questions; none for a part saved before they were kept.
+ */
 export interface ExamBankExercise {
   part: ExamPaperPart;
   text: ExamPaperText | null;
+  blocks?: FreeBlock[];
+}
+
+/** Free writing saved from one place of a paper, in order: it belongs to no part until it is put on a paper. */
+export interface ExamBankSelection {
+  blocks: FreeBlock[];
 }
 
 /** Limits of the bank's own fields; the question keeps the paper's. */
@@ -43,11 +55,11 @@ export interface ExamBankSummary {
   id: string;
   kind: ExamBankKind;
   title: string;
-  /** The question's type; an exercise's first question's. */
-  type: ExamQuestionType;
-  /** 1 for a question; an exercise's questions. */
+  /** The question's type; the first question's of an exercise or a template; null without questions. */
+  type: ExamQuestionType | null;
+  /** 1 for a question; an exercise's or a template's questions; 0 for a selection of writing. */
   questionCount: number;
-  /** An exercise that brings its reading text. */
+  /** An exercise or a template that brings its reading text. */
   withText: boolean;
   /** How many times it was put on a paper. */
   uses: number;
@@ -55,8 +67,9 @@ export interface ExamBankSummary {
   subject: ExamBankSubject | null;
   /** The class it was written for, by name (« CE1 »): it holds from one year to the next. */
   level: string;
+  /** The questions' points and the ones its free writing carries, each once. */
   points: number;
-  /** The words it prints first: an exercise's first question's. */
+  /** The words it prints first: the first question's, else the free writing's. */
   excerpt: string;
   /** A picture or a drawn shape goes with it. */
   hasPicture: boolean;
@@ -71,16 +84,20 @@ export interface ExamBankSummary {
   updatedAt: string;
 }
 
-/** A saved question or exercise, whole: what goes on a paper. The one its kind names is set. */
+/** What was saved, whole: what goes on a paper. The one its kind names is set. */
 export interface ExamBankEntry extends ExamBankSummary {
   question: ExamPaperQuestion | null;
   exercise: ExamBankExercise | null;
+  selection: ExamBankSelection | null;
+  template: ExamPaper | null;
 }
 
-/** What the builder sends to save a question, or an exercise: one of the two. */
+/** What the builder sends to save: a question, an exercise, a selection or a template, one of them. */
 export interface ExamBankSave {
   question?: ExamPaperQuestion;
   exercise?: ExamBankExercise;
+  selection?: ExamBankSelection;
+  template?: ExamPaper;
   title: string;
   subjectId: string | null;
   level: string;
@@ -104,6 +121,7 @@ export interface ExamBankFilters {
   q?: string;
   /** Only the reader's own. */
   mine?: boolean;
+  /** One kind alone. Without it, everything but the templates, which have their own list. */
   kind?: ExamBankKind;
   sort?: ExamBankSort;
 }

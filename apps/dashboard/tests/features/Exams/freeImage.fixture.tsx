@@ -4,13 +4,18 @@ import type { ExamPaper, ExamPaperState } from '@sms/contracts';
 import { PaperPreview } from '../../../src/features/Exams/paper/components/PaperPreview';
 import { imageEditor, type ImageCommand } from '../../../src/features/Exams/paper/components/FreeImage';
 import { withWritingBlock, type FreeSelection } from '../../../src/features/Exams/paper/config/paperFreeText';
-import { clearedPaper, emptyPaper, questionNumbers } from '../../../src/features/Exams/paper/config/examPaperModel';
+import { pictureRatio } from '../../../src/features/Exams/paper/config/freeImage';
+import { paperImageData } from '../../../src/features/Exams/paper/config/paperImage';
+import { placeWordItems, resolveDocxPictures } from '../../../src/features/Exams/paper/config/paperWordImport';
+import { clearedPaper, emptyPaper, newPaperId, questionNumbers } from '../../../src/features/Exams/paper/config/examPaperModel';
 import { paperPrintHtml } from '../../../src/features/Exams/paper/config/paperDocument';
 import { useExamPaperEditor } from '../../../src/features/Exams/paper/hooks/useExamPaperEditor';
 
 const root = createRoot(document.getElementById('app')!);
 let saved: ExamPaper | undefined;
 let revision = 0;
+let kept: ExamPaper | undefined;
+let latest: () => ExamPaper;
 const refused: string[] = [];
 
 /** A picture drawn in the page, as a teacher's file would be. */
@@ -46,6 +51,7 @@ function Fixture() {
     confirmReduced: (width) => window.confirm('reduced:' + width),
   });
   useEffect(() => {
+    latest = editor.latest;
     Object.assign(window, { insert: async (width: number, height: number) => image.insert(at.current, await drawn(width, height)) });
   });
 
@@ -63,7 +69,17 @@ function Fixture() {
           question() {}, part() {}, text() {}, textStyle() {},
           writing: {
             image, label: 'Text', history, focus, focused: () => setFocus(null),
-            confirmPaste: (reason) => window.confirm(reason), pasteError: (error) => { throw Error(error); },
+            confirmPaste: (reason) => window.confirm(reason), pasteError: (error) => { refused.push(error); },
+            pasteWord: async (at, read) => {
+              const { items } = await resolveDocxPictures(read, async (picture) => {
+                const src = await paperImageData(new Blob([picture.bytes.slice().buffer], { type: picture.mediaType }));
+                return { src, ratio: await pictureRatio(src) };
+              });
+              const placed = placeWordItems(editor.latest(), items, 'caret', at, newPaperId);
+              if (placed.outcome !== 'placed') { refused.push(placed.outcome); return; }
+              editor.change(() => placed.paper, { undoable: true });
+              setFocus(placed.focus);
+            },
             enter: () => choose(null), select: (selection) => { at.current = selection; },
             commit: (block, separate, before) => editor.change((paper) => withWritingBlock(paper, block, before) ?? paper,
               { undoable: separate, typingId: block.id }),
@@ -79,7 +95,11 @@ function open() {
 Object.assign(window, {
   refused, drawn,
   reopen: () => open(),
+  /** A blank paper, what was on it kept aside, and that paper back. */
+  empty: () => { kept ??= structuredClone(latest()); saved = undefined; open(); },
+  restore: () => { saved = kept; open(); },
   stored: () => saved,
+  latest: () => latest(),
   printed: () => paperPrintHtml(document.querySelector('.exam-pages')!, { title: 'Test', language: 'fr', origin: 'https://example.invalid' }),
 });
 open();

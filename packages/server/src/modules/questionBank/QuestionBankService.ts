@@ -1,9 +1,18 @@
 import { Service } from '../../najm';
-import type { ExamBankEntry, ExamBankExercise, ExamBankSummary, ExamPaperQuestion } from '@sms/contracts';
+import type { ExamBankEntry, ExamBankExercise, ExamBankSelection, ExamBankSummary, ExamPaper, ExamPaperQuestion } from '@sms/contracts';
 import { SubjectValidator } from '../subjects/SubjectValidator';
 import { QuestionBankRepository, type BankSummaryRow } from './QuestionBankRepository';
 import { QuestionBankValidator, canChangeBankQuestion, type BankActor } from './QuestionBankValidator';
+import type { NewExamQuestionBankRow } from './questionBankSchema';
 import type { BankFiltersDto, ChangeBankQuestionDto, SaveBankQuestionDto } from './QuestionBankDto';
+
+/** What a save brings, under its kind. The DTO checked it as a paper checks its own content; the server's non-strict nulls only widen it. */
+function content(body: SaveBankQuestionDto): Pick<NewExamQuestionBankRow, 'kind' | 'question' | 'exercise' | 'selection' | 'template'> {
+  if (body.exercise) return { kind: 'exercise', exercise: body.exercise as ExamBankExercise };
+  if (body.selection) return { kind: 'selection', selection: body.selection as ExamBankSelection };
+  if (body.template) return { kind: 'template', template: body.template as ExamPaper };
+  return { kind: 'question', question: body.question as ExamPaperQuestion };
+}
 
 /** A row as the list shows it to `actor`: theirs or a colleague's, and whether they may change it. */
 function summary(row: BankSummaryRow, actor: BankActor): ExamBankSummary {
@@ -12,7 +21,7 @@ function summary(row: BankSummaryRow, actor: BankActor): ExamBankSummary {
     id: row.id,
     kind: row.kind,
     title: row.title,
-    type: row.type,
+    type: row.type ?? null,
     questionCount: Number(row.questionCount),
     withText: row.withText,
     uses: row.uses,
@@ -45,7 +54,10 @@ export class QuestionBankService {
 
   async get(id: string, actor: BankActor): Promise<ExamBankEntry> {
     const row = await this.validator.ensureVisible(id, actor);
-    return { ...summary(row, actor), question: row.question ?? null, exercise: row.exercise ?? null };
+    return {
+      ...summary(row, actor),
+      question: row.question ?? null, exercise: row.exercise ?? null, selection: row.selection ?? null, template: row.template ?? null,
+    };
   }
 
   /** Put on a paper once more: what « most used » counts. */
@@ -57,17 +69,13 @@ export class QuestionBankService {
 
   async save(body: SaveBankQuestionDto, actor: BankActor): Promise<ExamBankEntry> {
     if (body.subjectId) await this.subjectValidator.ensureExists(body.subjectId);
-    // The DTO checked them as a paper checks its questions and text; the server's non-strict nulls only widen them.
-    const content = body.exercise
-      ? { kind: 'exercise' as const, question: null, exercise: body.exercise as ExamBankExercise }
-      : { kind: 'question' as const, question: body.question as ExamPaperQuestion, exercise: null };
     const { id } = await this.repository.create({
       authorId: actor.id,
       title: body.title,
       subjectId: body.subjectId,
       level: body.level,
       language: body.language,
-      ...content,
+      ...content(body),
       shared: body.shared,
     });
     return this.get(id, actor);

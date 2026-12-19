@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperQuestion, type FreeTextBlock } from '@sms/contracts';
 import { examPaperStatus, withExamScale } from '@sms/contracts';
 import {
   addPartAfter, addQuestion, changeQuestionType, checkGroups, ensurePart, openedPaper, copySavedExercise, copySavedQuestion, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, exerciseTextClash, formatPoints, isPaperBlank,
   moveQuestion, moveQuestionBy, movePart, nextPaperIssue, normalizePaper, orderKey, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, paperPoints, partPoints, questionCount, questionIssues, questionNumbers,
-  problemFlows, problemLettered, problemRows, questionKey, questionKeyState, removePart, scalePaperPoints, shuffledOrder, splitBlanks, tabIssueCounts, wordCount, ADVISED_WORDS,
+  problemFlows, problemLettered, problemRows, questionKey, questionKeyState, removePart, scalePaperPoints, scalingLimit, shuffledOrder, splitBlanks, tabIssueCounts, wordCount, ADVISED_WORDS,
 } from '@/features/Exams/paper/config/examPaperModel';
 import { applyTemplate, CLASS_TEST_TEMPLATES, classTestTitle, SUGGESTED_TITLE } from '@/features/Exams/paper/config/examPaperTemplates';
 import { parsePastedPaper, parsePastedQuestions } from '@/features/Exams/paper/config/pasteQuestions';
@@ -253,6 +253,20 @@ describe('the CE6 templates', () => {
     const scaled = scalePaperPoints(paper, 10);
     expect(paperPoints(scaled)).toBe(10);
     expect(scalePaperPoints(paper, 3)).toBe(paper);
+    // All or none: never a question past what one may carry, which the server refuses.
+    expect(scalePaperPoints(paper, 3 * EXAM_PAPER_LIMITS.points + 1)).toBe(paper);
+    expect([scalingLimit(paper, 300), scalingLimit(paper, 301)]).toEqual([null, 'question']);
+    const planned = { ...paper, parts: [{ ...paper.parts[0], planned: 900 }] };
+    expect(scalePaperPoints(planned, 300)).toBe(planned);
+    expect([scalingLimit(planned, 3), scalingLimit(planned, 300)]).toEqual([null, 'part']);
+  });
+
+  it('never brings a part past the most points the server lets it plan, its questions all within theirs', () => {
+    const part = createPart('Calcul', 22, Array.from({ length: 11 }, () => createQuestion('short_answer', { prompt: 'Calcule', points: 2 })));
+    const paper = { ...emptyPaper(), parts: [part] };
+    expect(scalePaperPoints(paper, 1000).parts[0].planned).toBe(1000);
+    expect(scalePaperPoints(paper, 1100)).toBe(paper);
+    expect(scalingLimit(paper, 1100)).toBe('part');
   });
 
   it('drops a class test’s line from the session when an exam template replaces it', () => {
@@ -301,6 +315,23 @@ describe('the CE6 templates', () => {
     expect(openedPaper(titled)).toBe(titled);
     const withText = { ...saved, text: { ...saved.text, body: 'Le chat dort.' } };
     expect(openedPaper(withText)).toBe(withText);
+    const textTitle = { ...saved, text: { ...saved.text, title: 'Le chat' } };
+    expect(openedPaper(textTitle)).toBe(textTitle);
+    const planned = { ...saved, parts: [{ ...saved.parts[0], planned: 5 }] };
+    expect(openedPaper(planned)).toBe(planned);
+  });
+
+  it('opens a paper with its points, or its page break, when no words were typed yet', () => {
+    const paper = (layout?: NonNullable<FreeTextBlock['layout']>): ExamPaper => ({
+      ...openedPaper(emptyPaper()), freeBlocks: [{ kind: 'text', id: 'w', partId: null, beforeQuestionId: null, paragraphs: ['', ''], ...(layout && { layout }) }],
+    });
+    for (const layout of [[{ index: 0, points: 2 }], [{ index: 1, pageBreak: true as const }]]) {
+      const kept = paper(layout);
+      expect(isPaperBlank(kept)).toBe(false);
+      expect(openedPaper(kept)).toBe(kept);
+    }
+    expect(isPaperBlank(paper())).toBe(true);
+    expect(isPaperBlank(paper([{ index: 0, align: 'center' }]))).toBe(true);
   });
 });
 

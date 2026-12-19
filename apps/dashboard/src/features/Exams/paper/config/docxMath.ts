@@ -26,6 +26,40 @@ export function equationText(node: MathXml): string | null {
   return text !== null && text.trim() ? text.replace(/\s+/gu, ' ').trim() : null;
 }
 
+/** Word's run each character of an equation was written in, in reading order. */
+function written(node: MathXml, out: { character: string; run: MathXml }[] = []) {
+  if (SILENT.has(node.name)) return out;
+  if (node.name !== 'm:r' && node.name !== 'w:r') { for (const item of elements(node)) written(item, out); return out; }
+  const text = elements(node).filter((item) => item.name === 'm:t' || item.name === 'w:t').map(textOf).join('');
+  for (const character of text.split('')) if (character.trim()) out.push({ character, run: node });
+  return out;
+}
+
+/** Whether the paper writes this character of Word's so: itself, raised or lowered, or a root's degree in its sign. */
+const sameCharacter = (paper: string, word: string) => paper === word || (paper === '∛' && word === '3') || (paper === '∜' && word === '4')
+  || scriptCharacters(word, true) === paper || scriptCharacters(word, false) === paper;
+
+/**
+ * An equation's `text` (equationText) cut where Word's formatting changes,
+ * each piece with the run it was written in. What the paper adds (a
+ * fraction's bar, a root, brackets, « ^ ») goes with the characters beside it.
+ */
+export function equationRuns(node: MathXml, text: string): { text: string; run?: MathXml }[] {
+  const source = written(node);
+  let next = 0;
+  let previous: MathXml | undefined;
+  const pieces: { text: string; run?: MathXml }[] = [];
+  for (const character of text.split('')) {
+    const found = next < source.length && sameCharacter(character, source[next].character);
+    const run = found ? source[next++].run : /[(√]/u.test(character) || !previous ? source[next]?.run ?? previous : previous;
+    previous = run;
+    const last = pieces.at(-1);
+    if (last && last.run === run) last.text += character;
+    else pieces.push({ text: character, run });
+  }
+  return pieces;
+}
+
 function sequence(node: MathXml | undefined): string | null {
   if (!node) return null;
   let out = '';

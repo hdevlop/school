@@ -26,6 +26,9 @@ export function reconcileWriting(previous: string, input: string, caret: number)
 export const freeParagraphs = (value: string) => value.split('\n').map((p) => p.replaceAll('\u2028', '\n'));
 export const freeGapKey = (gap: FreeGap) => JSON.stringify([gap.partId, gap.beforeQuestionId, gap.beforeBlockId]);
 export const hasWriting = (paper: ExamPaper) => paper.freeBlocks?.some((b) => b.kind !== 'text' || b.paragraphs.some((p) => p.trim())) ?? false;
+/** Whether an empty paragraph says something of its own: points it carries, or the page it begins. Nothing to read, and the teacher's work all the same. */
+export const hasMarkedParagraph = (paper: ExamPaper) =>
+  paper.freeBlocks?.some((b) => b.kind === 'text' && b.layout?.some((item) => item.points || item.pageBreak)) ?? false;
 
 export function writingAt(paper: ExamPaper, partId: string | null, beforeQuestionId: string | null = null) {
   return paper.freeBlocks?.filter((b) => b.partId === partId && b.beforeQuestionId === beforeQuestionId) ?? [];
@@ -154,6 +157,40 @@ export function splitBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: 
   if (head) left.push(head);
   if (tail) right.unshift({ ...tail, id: at.start ? newId : current.id });
   return { left, right };
+}
+
+/**
+ * The place opened at the caret for a table, a picture or saved writing. At a
+ * paragraph's edge it takes the place of that break, as in Word: no blank line
+ * beside it. An empty paragraph is taken the same way, unless it carries
+ * points: they are the teacher's, so it stays as it is, what is added after it.
+ */
+export function openBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: FreeSelection, newId: string) {
+  const index = siblings.findIndex((block) => block.id === at.id);
+  const host = siblings[index];
+  if (host?.kind !== 'text') return splitBlocks(siblings, at, newId);
+  const value = freeValue(host);
+  const paragraph = value.slice(0, at.start).split('\n').length - 1;
+  if (at.start === at.end && host.paragraphs[paragraph] === '' && host.layout?.some((item) => item.index === paragraph && item.points)) {
+    const last = at.end === value.length;
+    return {
+      left: [...siblings.slice(0, index), last ? host : sliceWriting(host, 0, at.end)],
+      right: [...(last ? [] : [{ ...sliceWriting(host, at.end + 1, value.length), id: newId }]), ...siblings.slice(index + 1)],
+    };
+  }
+  const split = splitBlocks(siblings, at, newId);
+  if (!split) return null;
+  const edge = (piece: FreeBlock | undefined, end: boolean): FreeBlock[] => {
+    if (piece?.kind !== 'text') return piece ? [piece] : [];
+    const words = freeValue(piece);
+    if (words[end ? words.length - 1 : 0] !== '\n') return [piece];
+    const rest = sliceWriting(piece, end ? 0 : 1, end ? words.length - 1 : words.length);
+    return rest.paragraphs.length === 1 && !rest.paragraphs[0] && !rest.layout?.length ? [] : [rest];
+  };
+  return {
+    left: at.start > 0 ? [...split.left.slice(0, -1), ...edge(split.left.at(-1), true)] : split.left,
+    right: at.end < value.length ? [...edge(split.right[0], false), ...split.right.slice(1)] : split.right,
+  };
 }
 
 /** A paragraph's points, page break and list marker taken away: what a cut paragraph's other half must not repeat. */

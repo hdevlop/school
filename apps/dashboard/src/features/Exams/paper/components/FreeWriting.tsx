@@ -1,15 +1,18 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { graphemeBounds, type FreeTextBlock, type WritingStyle } from '@sms/contracts';
+import { EXAM_PAPER_TEXT_SCALE, graphemeBounds, type ExamPaperTextSize, type FreeImageBlock, type FreeTextBlock, type WritingStyle } from '@sms/contracts';
 import { newPaperId } from '../config/examPaperModel';
 import { displayWriting, freeGapKey, freeValue, type FreeGap, type FreeSelection } from '../config/paperFreeText';
 import {
-  breakPage, changeStyle, fitWritingFragment, formatWriting, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment,
+  breakPage, changeStyle, fitWritingFragment, formatWriting, isCharacterCommand, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment,
 } from '../config/writingFormat';
-import { pastedPicture, plainWriting, readWritingPaste, type PasteWarning } from '../config/writingPaste';
+import { pastedPicture, plainWriting, readClipboard, readWritingPaste, type PasteWarning } from '../config/writingPaste';
+import type { DocxWriting } from '../config/docxWriting';
 import { BLOCK, type RowRange } from '../config/paperPages';
-import { refreshStyleTarget, useFieldStyleTarget } from './styleTarget';
+import { shortcutKey } from '../config/shortcutKey';
+import { wrapStyle } from './FreeImage';
+import { openWritingMenu, refreshStyleTarget, takePainter, useFieldStyleTarget } from './styleTarget';
 import { containsOffset, moveToSheet, placeWritingRange, readWritingRange, writingFields } from './writingSelection';
 import { WritingText } from './WritingText';
 
@@ -21,11 +24,17 @@ export type FreeWritingEdit = {
   move?: (at: FreeSelection, direction: 'up' | 'down') => void;
   /** The selection, or the caret's paragraph, turned into a guided question after a preview. */
   toQuestion?: (at: FreeSelection) => void;
+  /** The selection, or the exercise the caret is in, kept in the bank after the teacher says what goes. */
+  toBank?: (at: FreeSelection) => void;
+  /** The bank opened, for the caret's place. */
+  fromBank?: (at: FreeSelection) => void;
   label: string;
   /** Shown above a paragraph that begins a new page, on screen only. */
   pageBreakLabel?: string;
   confirmPaste: (warning: PasteWarning) => boolean;
-  pasteError: (reason: 'pasteEmpty' | 'pasteDenied') => void;
+  /** Words and pictures copied together, placed at the caret as one change. */
+  pasteWord: (at: FreeSelection, read: DocxWriting) => void;
+  pasteError: (reason: 'pasteEmpty' | 'pasteDenied' | 'pasteKeys' | 'pastePicture') => void;
   select: (at: FreeSelection) => void;
   enter: () => void;
   commit: (block: FreeTextBlock, separate: boolean, beforeBlockId?: string) => boolean;
@@ -38,13 +47,16 @@ const collapsed = (offset: number) => ({ start: offset, end: offset });
 
 /** The editable copy keeps the entire selection across page breaks. The measured
  * and printed copies contain only their own paragraphs and visible text runs. */
-export function FreeWriting({ block, gap, range, edit, initial, points, listFrom }: {
+export function FreeWriting({ block, gap, range, edit, initial, points, listFrom, beside }: {
   block?: FreeTextBlock; gap: FreeGap; range: RowRange; edit?: FreeWritingEdit; initial?: boolean;
   points?: (value: number) => string | undefined;
   listFrom?: number;
+  /** The picture this text runs beside, on its first sheet. A later sheet's field, which holds the whole text moved up, keeps its room too: the lines break alike. */
+  beside?: FreeImageBlock;
 }) {
   return (
     <div className={block ? 'free-writing' : initial ? 'free-start' : 'free-gap'} data-block={block && BLOCK.free(block.id)}
+      data-wraps={range.from ? undefined : beside?.align} data-beside={beside?.align} style={beside && wrapStyle(beside)}
       data-screen-only={block ? undefined : ''}>
       {block && <div className="free-copy" aria-hidden={edit ? true : undefined}><WritingText block={block} range={range} points={points} listFrom={listFrom} /></div>}
       {edit && <WritingField block={block} gap={gap} range={range} edit={edit} initial={initial} points={points} listFrom={listFrom} />}
@@ -83,7 +95,8 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
 
   function details() {
     const state = writingState(current, selection());
-    return pending.current ? { ...state, style: pending.current } : state;
+    const style = pending.current ?? state.style;
+    return { ...state, style, shownPt: shownPoints(ref.current, style.size) };
   }
 
   function format(command: WritingCommand) {
@@ -105,15 +118,43 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       remember({ start: moved(at.start), end: moved(at.end) });
       return;
     }
-    if (!('paragraph' in command) && !('points' in command) && at.start === at.end) {
+    if (isCharacterCommand(command) && at.start === at.end) {
       pending.current = changeStyle(details().style, command);
+      // Clear formatting at the caret: its paragraph's look goes too.
+      if ('clear' in command) edit.commit(formatWriting(current, at, command), true, gap.beforeBlockId);
       refreshStyleTarget();
       return;
     }
     edit.commit(formatWriting(current, at, command), true, gap.beforeBlockId);
   }
 
-  async function pastePlain() {
+  function paste(data: DataTransfer, at: TextRange, plainOnly: boolean, fromMenu = false) {
+    const place = { ...gap, id: block?.id, ...at };
+    const { content, warning: found, grid, word } = readWritingPaste(data, plainOnly);
+    if (!word && !plainOnly && edit.image) {
+      const picture = pastedPicture(data);
+      if (picture) { void edit.image.insert(place, picture); return; }
+    }
+    // A page that reads the clipboard itself is not given Word's pictures: only Ctrl+V brings them.
+    const warning = fromMenu && (found === 'pasteObjects' || found === 'pastePartial') ? 'pasteMenu' : found;
+    if (word) {
+      if (!warning || edit.confirmPaste(warning)) edit.pasteWord(place, word);
+      return;
+    }
+    if (grid && edit.table) {
+      if (!warning || edit.confirmPaste(warning)) edit.table.paste(place, grid);
+      return;
+    }
+    if (!content || (typeof content === 'string' && warning && !content.trim())) {
+      edit.pasteError(warning === 'pasteMenu' ? 'pasteKeys' : found === 'pasteObjects' ? 'pastePicture' : 'pasteEmpty');
+      return;
+    }
+    if (warning && !edit.confirmPaste(warning)) return;
+    replace(at, typeof content === 'string' ? content : fitWritingFragment(value, at, content), true);
+  }
+
+  /** The menu's two pastes: as Ctrl+V does, or the words alone. */
+  async function pasteFromMenu(plainOnly: boolean) {
     const field = ref.current;
     if (!field || composing.current) return;
     const at = selection();
@@ -121,19 +162,32 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       field.focus({ preventScroll: true });
       placeWritingRange(field, at);
     }
-    let text: string;
+    let text = '';
+    let data: DataTransfer | null = null;
     try {
-      text = plainWriting(await navigator.clipboard.readText());
+      if (plainOnly) text = plainWriting(await navigator.clipboard.readText());
+      else data = await readClipboard();
     } catch {
-      edit.pasteError('pasteDenied');
+      edit.pasteError(plainOnly ? 'pasteDenied' : 'pasteKeys');
       return;
     }
     // The clipboard permission prompt can outlive a selection or the paper.
     const now = selection();
     if (document.activeElement !== field || previous.current !== block || composing.current ||
         now.start !== at.start || now.end !== at.end) return;
+    if (data) { paste(data, at, false, true); return; }
     if (!text) { edit.pasteError('pasteEmpty'); return; }
     replace(at, text, true);
+  }
+
+  /** The format painter's formatting for the words just selected, if it holds one. */
+  function paint() {
+    const field = ref.current;
+    if (!field || composing.current || document.activeElement !== field) return;
+    const at = readWritingRange(field);
+    if (!at || at.start === at.end) return;
+    const style = takePainter();
+    if (style) format({ apply: style });
   }
 
   function placed(): FreeSelection {
@@ -141,10 +195,13 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
   }
 
   const target = useFieldStyleTarget({
-    pastePlain,
+    paste: () => pasteFromMenu(false),
+    pastePlain: () => pasteFromMenu(true),
     answerLines: () => { if (!composing.current) edit.lines?.insert(placed()); },
     move: (direction) => { if (block && !composing.current) edit.move?.(placed(), direction); },
     toQuestion: () => { if (block && !composing.current) edit.toQuestion?.(placed()); },
+    toBank: () => { if (!composing.current) edit.toBank?.(placed()); },
+    fromBank: () => { if (!composing.current) edit.fromBank?.(placed()); },
     insert: (text, inside) => {
       const field = ref.current;
       if (!field || composing.current) return;
@@ -154,6 +211,14 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
     },
     writing: details,
     format,
+    restore: () => {
+      const field = ref.current;
+      if (!field || composing.current || document.activeElement === field) return;
+      const at = caret.current;
+      field.focus({ preventScroll: true });
+      placeWritingRange(field, at);
+      remember(at);
+    },
     active: () => {
       const { style } = details();
       return { bold: !!style.bold, italic: !!style.italic, underline: !!style.underline };
@@ -240,6 +305,31 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       .reduce((height, item) => height + parseFloat(getComputedStyle(item).height), 0) : 0;
   });
 
+  // The focus back with no click is at the field's start: the caret returns to where the words were being typed. The
+  // scrollbar, once ready, moves the whole paper into its box so, and hides that from all but the document.
+  useLayoutEffect(() => {
+    const field = ref.current;
+    if (!field) return;
+    const doc = field.ownerDocument;
+    let pressed = false;
+    const down = () => { pressed = true; };
+    const up = () => { pressed = false; };
+    const back = (event: FocusEvent) => {
+      if (event.target !== field || pressed || composing.current) return;
+      const { start, end } = caret.current;
+      const at = readWritingRange(field);
+      if ((at?.start !== start || at.end !== end) && containsOffset(field, start) && containsOffset(field, end)) placeWritingRange(field, caret.current);
+    };
+    doc.addEventListener('mousedown', down, true);
+    doc.addEventListener('mouseup', up, true);
+    doc.addEventListener('focusin', back, true);
+    return () => {
+      doc.removeEventListener('mousedown', down, true);
+      doc.removeEventListener('mouseup', up, true);
+      doc.removeEventListener('focusin', back, true);
+    };
+  }, []);
+
   // Restore the cursor when a new page layout moves its block to another sheet.
   useLayoutEffect(() => {
     const field = ref.current;
@@ -292,24 +382,9 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       onPaste={(event) => {
         event.preventDefault();
         if (composing.current) return;
-        const at = selection();
-        const picture = plainShortcut.current ? null : pastedPicture(event.clipboardData);
-        if (picture && edit.image) {
-          void edit.image.insert({ ...gap, id: block?.id, ...at }, picture);
-          return;
-        }
-        const { content, warning, grid } = readWritingPaste(event.clipboardData, plainShortcut.current);
+        const plainOnly = plainShortcut.current;
         plainShortcut.current = false;
-        if (grid && edit.table) {
-          if (!warning || edit.confirmPaste(warning)) edit.table.paste({ ...gap, id: block?.id, ...at }, grid);
-          return;
-        }
-        if (!content || (typeof content === 'string' && warning && !content.trim())) {
-          edit.pasteError('pasteEmpty');
-          return;
-        }
-        if (warning && !edit.confirmPaste(warning)) return;
-        replace(at, typeof content === 'string' ? content : fitWritingFragment(value, at, content), true);
+        paste(event.clipboardData, selection(), plainOnly);
       }}
       onCopy={(event) => {
         const at = selection();
@@ -323,13 +398,30 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
         event.clipboardData.setData('text/plain', displayWriting(value.slice(at.start, at.end)));
         replace(at, '', true);
       }}
-      onKeyUp={() => { plainShortcut.current = false; }}
+      onKeyUp={(event) => {
+        plainShortcut.current = false;
+        if (event.shiftKey) paint();
+      }}
+      onPointerUp={paint}
+      onContextMenu={(event) => {
+        // Ctrl with the right click, or a finger's long press: the browser's own menu and its spelling.
+        if (event.ctrlKey || event.metaKey || (event.nativeEvent as PointerEvent).pointerType === 'touch') return;
+        event.preventDefault();
+        openWritingMenu({ x: event.clientX, y: event.clientY });
+      }}
       onKeyDown={(event) => {
         if (composing.current || event.nativeEvent.isComposing) return;
-        const key = event.key.toLowerCase();
+        const key = shortcutKey(event);
         plainShortcut.current = key === 'v' && (event.ctrlKey || event.metaKey) && event.shiftKey;
         const field = event.currentTarget;
         if (event.ctrlKey || event.metaKey) {
+          // Word's Ctrl+] and Ctrl+[ (size; Ctrl+> and Ctrl+< too, as a French keyboard has no bracket of its own), Ctrl+M (indent, with Shift back) and Ctrl+Space (clear formatting) too.
+          if (!event.altKey && ([']', '[', '>', '<'].includes(event.key) || key === 'm' || key === ' ')) {
+            event.preventDefault();
+            event.stopPropagation();
+            format(key === ' ' ? { clear: true } : key === 'm' ? { indent: event.shiftKey ? -1 : 1 } : { size: event.key === ']' || event.key === '>' ? 1 : -1 });
+            return;
+          }
           if (!['z', 'y', 'b', 'i', 'u', 'a', 'enter'].includes(key) || event.altKey) return;
           event.preventDefault();
           event.stopPropagation();
@@ -366,4 +458,18 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       <WritingText key={revision} block={current} points={points} listFrom={listFrom} />
     </div>
   );
+}
+
+/**
+ * The size words of the paper's size `size` show at in the caret's
+ * paragraph, in points (to a half): the paragraph's own size (a heading's is
+ * larger) times the size's share. The paper's zoom is not in it, as Word
+ * shows a size whatever its zoom: a computed size is the one before zoom.
+ */
+function shownPoints(field: HTMLElement | null, size: ExamPaperTextSize | undefined): number | undefined {
+  const node = field && document.activeElement === field ? window.getSelection()?.focusNode : null;
+  const element = (node instanceof Element ? node : node?.parentElement)?.closest('[data-paragraph]');
+  if (!field || !element || !field.contains(element)) return undefined;
+  const px = parseFloat(getComputedStyle(element).fontSize) * EXAM_PAPER_TEXT_SCALE[size ?? 'normal'];
+  return Number.isFinite(px) && px > 0 ? Math.round(px * 0.75 * 2) / 2 : undefined;
 }

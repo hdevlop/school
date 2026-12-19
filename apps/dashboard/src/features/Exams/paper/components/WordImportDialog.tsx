@@ -1,20 +1,22 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import { AlertTriangle, FileText, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
-import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxNote } from '../config/docxWriting';
+import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxNote, type DocxNoteKind, type DocxPage } from '../config/docxWriting';
 import { questionNumbers } from '../config/examPaperModel';
 import type { FreeSelection } from '../config/paperFreeText';
-import { fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordHeader, wordCaret, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { sheetWidthPx } from '../config/paperPage';
+import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordHeader, withWordPage, wordCaret, type WordItem, type WordPlacement } from '../config/paperWordImport';
 
 const DOCX_GAP_KINDS = Object.keys(DOCX_GAPS) as DocxGap[];
+import { inCm } from './PageSetup';
 import { PaperPreview } from './PaperPreview';
 
 /** A Word file read on this device, its pictures prepared, waiting for the teacher to place it. */
-export type WordRead = { name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null };
+export type WordRead = { name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage };
 
 type Props = {
   word: WordRead | null;
@@ -25,13 +27,16 @@ type Props = {
   logo?: string | null;
   ministry?: string | null;
   onClose: () => void;
-  /** `items`: the file as the teacher chose to take it (without its pictures, what cannot be drawn marked or not). */
-  onImport: (placement: WordPlacement, items: WordItem[]) => void;
+  /** `items`: the file as the teacher chose to take it (without its pictures, what cannot be drawn marked or not); `page`: Word's page, taken too. */
+  onImport: (placement: WordPlacement, items: WordItem[], page: DocxPage | null) => void;
 };
 
 let previewIds = 0;
 const previewId = () => `word-preview-${++previewIds}`;
 const SHOWN_PLACES = 3;
+const MARGIN_ORDER = ['top', 'bottom', 'left', 'right'] as const;
+/** Told of the whole file, not of a place in it. */
+const PLACELESS = new Set<DocxNoteKind>(['header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts']);
 /** How much of the header left out is shown: enough to recognise it. */
 const HEADER_SHOWN = 90;
 
@@ -39,8 +44,7 @@ const HEADER_SHOWN = 90;
  * The Word file before it is imported: where it goes, what changes or is left
  * out and where, and the paper as it would be. Cancelling changes nothing.
  */
-/** The page's width on screen (210 mm), the preview's largest zoom, and the box's padding around the page. */
-const PAPER_WIDTH_PX = 794;
+/** The preview's largest zoom, and the box's padding around the page. */
 const PREVIEW_ZOOM = 0.55;
 const PREVIEW_PADDING_PX = 26;
 
@@ -53,7 +57,7 @@ export function WordImportDialog({ word, ...props }: Props) {
 }
 
 function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImport }: Props & { word: WordRead }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const caretValid = Boolean(wordCaret(paper, word.caret));
   const [placement, setPlacement] = useState<WordPlacement>(!blank && caretValid ? 'caret' : 'end');
   const chosen: WordPlacement = blank ? 'end' : placement;
@@ -61,24 +65,31 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   // The school's header that opens the file: the paper prints its own, so it is left out unless the teacher keeps it.
   const header = useMemo(() => withoutWordHeader(word.items), [word.items]);
   const [skipHeader, setSkipHeader] = useState(true);
+  // Word's page (its orientation, margins and running lines), taken only when the teacher says so, and seen first in the preview.
+  const wordPage = word.page && changesPage(paper, word.page) ? word.page : null;
+  const [takePage, setTakePage] = useState(false);
+  const page = takePage ? wordPage : null;
   // The preview's page fits its box: smaller on a phone, never above the desktop's size.
   const [zoom, setZoom] = useState(PREVIEW_ZOOM);
+  const sheetWidth = sheetWidthPx(page ? withWordPage(paper, page).header : paper.header);
   const previewBox = useCallback((box: HTMLDivElement | null) => {
     if (!box) return;
-    const fit = () => setZoom(Math.min(PREVIEW_ZOOM, Math.max(0.2, (box.clientWidth - PREVIEW_PADDING_PX) / PAPER_WIDTH_PX)));
+    const fit = () => setZoom(Math.min(PREVIEW_ZOOM, Math.max(0.2, (box.clientWidth - PREVIEW_PADDING_PX) / sheetWidth)));
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(box);
     return () => observer.disconnect();
-  }, []);
+  }, [sheetWidth]);
   const notes = useMemo(() => {
-    if (!header) return groupDocxNotes(word.notes);
+    // Word's page taken, what it would have lost is not told.
+    const told = word.notes.filter((note) => !(page && (note.kind === 'pageLayout' || (note.kind === 'header' && page.header))));
+    if (!header) return groupDocxNotes(told);
     // What stood in the header left out (its logo, the emblem) is not imported anyway: not told.
     const fold = (text: string) => text.replace(/…$/u, '').replace(/[|\s]+/gu, ' ').trim();
     const lines = header.header.map(fold);
     const inHeader = (near: string) => skipHeader && Boolean(fold(near)) && lines.some((line) => line.includes(fold(near)));
-    return groupDocxNotes(word.notes.filter((note) => note.kind !== 'headerLike' && !inHeader(note.near)));
-  }, [word.notes, header, skipHeader]);
+    return groupDocxNotes(told.filter((note) => note.kind !== 'headerLike' && !inHeader(note.near)));
+  }, [word.notes, header, skipHeader, page]);
   // What the paper cannot draw: a word saying what to redo where it stood, or nothing.
   const gaps = useMemo(() => hasDocxGaps(word.items), [word.items]);
   const [markGaps, setMarkGaps] = useState(true);
@@ -87,7 +98,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
     const kept = withoutPictures ? taken.filter((item) => item.kind !== 'image') : taken;
     return fillDocxGaps(kept, markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
   }, [word.items, header, skipHeader, withoutPictures, markGaps, t]);
-  const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId), [paper, items, chosen, word.caret]);
+  const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page), [paper, items, chosen, word.caret, page]);
   // Nothing left once the teacher's choices are applied: there is nothing to import, and nothing to replace the paper with.
   const empty = !hasWordContent(items);
   const candidate = placed.outcome === 'placed' ? placed.paper : null;
@@ -96,7 +107,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const submit = () => {
     if (empty) return;
     if (chosen === 'replace' && !window.confirm(t('examPaper.word.replaceConfirm'))) return;
-    onImport(chosen, items);
+    onImport(chosen, items, page);
   };
 
   const options: { value: WordPlacement; label: string; hint: string; disabled?: boolean }[] = [
@@ -174,6 +185,33 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
             </fieldset>
           )}
 
+          {wordPage && (
+            <fieldset className="min-w-0 space-y-2 rounded-md border p-3 text-sm">
+              <legend className="px-1 text-sm font-semibold">{t('examPaper.word.page')}</legend>
+              <label className="flex cursor-pointer items-start gap-2">
+                <input type="checkbox" className="mt-0.5 accent-primary" checked={takePage} onChange={(event) => setTakePage(event.target.checked)} />
+                <span className="grid min-w-0 gap-0.5">
+                  <span>{t('examPaper.word.pageTake')}</span>
+                  <span className="text-xs text-muted-foreground">{t('examPaper.word.pageTakeHint')}</span>
+                </span>
+              </label>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                {([
+                  ['orientation', t(`examPaper.page.${wordPage.orientation}`)],
+                  ['margins', `${MARGIN_ORDER.map((side) => `${t(`examPaper.page.sides.${side}`)}\u00a0${inCm(wordPage.margins[side], language)}`).join(' · ')} cm${wordPage.clamped ? ` (${t('examPaper.word.pageClamped')})` : ''}`],
+                  ['header', wordPage.header],
+                  ['footer', wordPage.footer],
+                  ['numbers', wordPage.numbers && t(`examPaper.page.numberChoices.${wordPage.numbers}`)],
+                ] as const).map(([name, value]) => value && (
+                  <Fragment key={name}>
+                    <dt className="font-medium">{t(`examPaper.page.${name}`)}</dt>
+                    <dd className="min-w-0 break-words" dir="auto">{value}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </fieldset>
+          )}
+
           {gaps && (
             <fieldset className="min-w-0 space-y-2 rounded-md border p-3 text-sm">
               <legend className="px-1 text-sm font-semibold">{t('examPaper.word.gaps')}</legend>
@@ -198,7 +236,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
                     <span className="font-medium">{t(`examPaper.word.note.${note.kind}`)}{note.count > 1 && note.kind !== 'fonts' ? ` (${note.count})` : ''}</span>
                     {/* The fonts the paper prints in instead, named; the page's own layout has no place in it. */}
                     {note.kind === 'fonts' && <p className="mt-0.5 text-xs opacity-90" dir="auto">{note.near.join(', ')}</p>}
-                    {note.kind !== 'header' && note.kind !== 'pageLayout' && note.kind !== 'fonts' && (
+                    {!PLACELESS.has(note.kind) && (
                       <ul className="mt-0.5 space-y-0.5 text-xs opacity-90">
                         {note.near.slice(0, SHOWN_PLACES).map((near) => (
                           <li key={near} dir="auto">{near ? t('examPaper.word.near', { text: near }) : t('examPaper.word.atStart')}</li>

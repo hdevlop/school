@@ -7,7 +7,7 @@ import {
   type ExamPaperImportMedia,
   type ExamPaperQuestion,
 } from '@sms/contracts';
-import { createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints } from './examPaperModel';
+import { createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints, subQuestionsOf } from './examPaperModel';
 import { paperImageCount, paperImageData, paperItemPictureCount } from './paperImage';
 import { takesPerLine } from './paperLayout';
 import type { CutQuestion } from './paperImportPictures';
@@ -56,6 +56,7 @@ export function importedQuestion(question: CutQuestion): ExamPaperQuestion {
     ...(question.review !== null ? { review: question.review } : {}),
     ...(linePictures.length ? { linePictures } : {}),
     ...(question.ruling ? { ruling: question.ruling } : {}),
+    ...(question.sub ? { sub: true } : {}),
   });
   // Items side by side only where it has two or more to set so.
   return question.perLine && takesPerLine(created) ? { ...created, perLine: question.perLine } : created;
@@ -87,13 +88,14 @@ export interface ImportOutcome {
  * exam's total leaves after the paper's own and the printed ones, shared in
  * half points (`spreadPoints`); 1 each when nothing is left to share.
  */
-function withPoints(questions: ExamPaperQuestion[], left: number): { questions: ExamPaperQuestion[]; spread: ImportOutcome['spread'] } {
-  const unpriced = questions.filter((question) => !(question.points > 0));
+function withPoints(questions: ExamPaperQuestion[], left: number, heads: ReadonlySet<string> = new Set()): { questions: ExamPaperQuestion[]; spread: ImportOutcome['spread'] } {
+  // A head over sub-questions takes none: its points are theirs.
+  const unpriced = questions.filter((question) => !(question.points > 0) && !heads.has(question.id));
   if (!unpriced.length) return { questions, spread: null };
   const share = left > 0 ? spreadPoints(left, unpriced.length) : null;
   let next = 0;
   return {
-    questions: questions.map((question) => (question.points > 0 ? question : { ...question, points: share ? share[next++] : 1 })),
+    questions: questions.map((question) => (question.points > 0 || heads.has(question.id) ? question : { ...question, points: share ? share[next++] : 1 })),
     spread: share ? { points: left, count: unpriced.length } : null,
   };
 }
@@ -133,7 +135,8 @@ export function withImportedPaper(paper: ExamPaper, read: ExamPaperImport): Impo
   }
   const imported = added.flatMap((part) => part.questions);
   const printed = imported.reduce((sum, question) => sum + (question.points > 0 ? question.points : 0), 0);
-  const priced = withPoints(imported, roundHalf(paper.header.totalPoints - paperPoints({ ...paper, parts: kept }) - printed));
+  const heads = new Set(added.flatMap((part) => part.questions.filter((_, index) => subQuestionsOf(part, index).length > 0).map((question) => question.id)));
+  const priced = withPoints(imported, roundHalf(paper.header.totalPoints - paperPoints({ ...paper, parts: kept }) - printed), heads);
   let at = 0;
   const sharedParts = added.map((part) => ({ ...part, questions: part.questions.map(() => priced.questions[at++]) }));
   const takesText = Boolean(read.text) && !paper.text.body.trim();

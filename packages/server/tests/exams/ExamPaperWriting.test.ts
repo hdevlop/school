@@ -40,6 +40,20 @@ describe('paper writing', () => {
     expect(mixed('p2').success).toBe(false);
   });
 
+  it('keeps a font, an exact size, a colour, a highlight, an indent and room, and refuses any other value', () => {
+    const runs = [{ start: 0, end: 4, pt: 14.5, font: 'comic', color: 'c00000', highlight: 'yellow' }];
+    const layout = [{ index: 0, indent: 2, before: 12, after: 6 }];
+    const kept = save([{ ...opening, runs, layout }]);
+    expect(kept.success).toBe(true);
+    expect(kept.data?.paper.freeBlocks?.[0]).toMatchObject({ runs, layout });
+    for (const run of [{ pt: 5 }, { pt: 73 }, { pt: 12.3 }, { font: 'Papyrus' }, { color: 'red' }, { color: 'C00000' }, { highlight: 'orange' }]) {
+      expect(save([{ ...opening, runs: [{ start: 0, end: 4, ...run }] }]).success).toBe(false);
+    }
+    for (const item of [{ indent: 0 }, { indent: 7 }, { indent: 1.5 }, { before: -1 }, { after: 73 }]) {
+      expect(save([{ ...opening, layout: [{ index: 0, ...item }] }]).success).toBe(false);
+    }
+  });
+
   it('accepts structured styling and rejects invalid, overlapping or out-of-bounds formatting', () => {
     const runs = [{ start: 0, end: 4, bold: true, size: 'large' }];
     const layout = [{ index: 2, direction: 'rtl', list: 'bullet', align: 'right', spacing: 'airy' }];
@@ -50,6 +64,34 @@ describe('paper writing', () => {
       { layout: [...layout, ...layout] }, { layout: [{ index: 3 }] }, { layout: [{ index: 0, css: 'color: red' }] },
       { layout: [{ index: 0, direction: 'sideways' }] },
     ]) expect(save([{ ...opening, ...patch }]).success).toBe(false);
+  });
+
+  it('keeps a table’s merges, sizes, lines and colours, and refuses what does not fit its cells', () => {
+    const grid = {
+      kind: 'table', id: 'grid', partId: null, beforeQuestionId: null, header: true, align: ['left', 'center', 'right'],
+      rows: [['Titre', '', ''], ['a', 'b', 'c'], ['', 'd', 'e']], widths: [50, 30, 20], heights: [null, 20.5, null], borders: 'outside',
+      merges: [{ row: 0, column: 0, rows: 1, columns: 3 }, { row: 1, column: 0, rows: 2, columns: 1 }], shading: [{ row: 0, column: 0, color: 'fde68a' }],
+    };
+    const saved = save([grid]);
+    expect(saved.success && saved.data.paper.freeBlocks).toEqual([grid] as never);
+    for (const bad of [
+      { widths: [50, 50] }, { widths: [50, 30, 30] }, { heights: [null] }, { heights: [null, 2, null] }, { borders: 'dotted' },
+      { merges: [{ row: 0, column: 0, rows: 2, columns: 1 }] }, { merges: [{ row: 1, column: 1, rows: 1, columns: 2 }] }, { merges: [{ row: 0, column: 2, rows: 1, columns: 2 }] },
+      { shading: [{ row: 9, column: 0, color: 'fde68a' }] }, { shading: [{ row: 0, column: 0, color: 'red' }] },
+    ]) expect(save([{ ...grid, ...bad }]).success).toBe(false);
+  });
+
+  it('keeps a picture’s crop and the text beside it, and refuses a crop that leaves nothing or a picture too wide for text', () => {
+    const picture = { kind: 'image', id: 'pic', partId: null, beforeQuestionId: null, src: 'data:image/png;base64,AAAA', width: 40, ratio: 1.5, align: 'right', wrap: true, crop: { left: 10, top: 0, right: 12.5, bottom: 0 } };
+    const saved = save([picture, opening]);
+    expect(saved.success && saved.data.paper.freeBlocks?.[0]).toEqual(picture as never);
+    for (const bad of [
+      { align: 'center' }, { width: 70 }, { wrap: false }, { crop: { left: 60, top: 0, right: 40, bottom: 0 } }, { crop: { left: -1, top: 0, right: 0, bottom: 0 } },
+      { crop: { left: 0, top: 0, right: 0, bottom: 0 } }, { crop: { left: 10 } },
+      // A strip 384 mm tall: taller than a page.
+      { ratio: 0.1, width: 20, crop: { left: 45, top: 0, right: 45, bottom: 0 } },
+    ]) expect(save([{ ...picture, ...bad }, opening]).success).toBe(false);
+    expect(save([{ ...picture, ratio: 0.1, width: 6.25, crop: { left: 45, top: 0, right: 45, bottom: 0 } }, opening]).success).toBe(true);
   });
 
   it('preserves tables and rejects malformed, oversized and misanchored grids', () => {

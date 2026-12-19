@@ -1,7 +1,7 @@
 /**
  * The paper's A4 pages, as the preview shows them and the printer prints them.
  * The paper is laid out once as one flow; each block of it (the letterhead,
- * the reading text, a part's heading, a question, the closing line) is
+ * the reading text, a part's heading, a question) is
  * measured there, and the blocks are dealt onto pages in order. A block that
  * moves to a fresh page if needed. Free writing wraps across sheets by line,
  * and tall questions can continue on the next page by row.
@@ -9,7 +9,7 @@
 
 /** The sheet, and the room inside its padding, in millimetres: kept in step with `.exam-paper` in PAPER_CSS. */
 export const PAGE_MM = { height: 297, paddingTop: 10, paddingBottom: 11 } as const;
-/** The height a page's blocks may take, in CSS pixels (96 to the inch). */
+/** The height a usual page's blocks may take, in CSS pixels (96 to the inch); a page set up otherwise, pageRoom (paperPage). */
 export const PAGE_BODY_PX = ((PAGE_MM.height - PAGE_MM.paddingTop - PAGE_MM.paddingBottom) * 96) / 25.4;
 
 /** The blocks a paper is made of, as `data-block` names them. */
@@ -21,15 +21,18 @@ export const BLOCK = {
   image: (id: string) => 'pic:' + id,
   lines: (id: string) => 'ans:' + id,
   free: (id: string) => 'free:' + id,
-  closing: 'closing',
   part: (id: string) => `part:${id}`,
   question: (id: string) => `q:${id}`,
 } as const;
 
 /** A stretch of a block, from its top to its bottom in the flow. */
 export type Span = { top: number; bottom: number };
-/** A row of a block; `breakBefore`: it begins a new page (a paragraph after Word's page break). */
-export type RowSpan = Span & { breakBefore?: boolean };
+/**
+ * A row of a block; `breakBefore`: it begins a new page (a paragraph after
+ * Word's page break); `join`: a cell merged from the row above reaches it, so
+ * it begins one only when the rows joined are taller than a page.
+ */
+export type RowSpan = Span & { breakBefore?: boolean; join?: boolean };
 
 /**
  * A block's place in the flow, its border box measured from the flow's top.
@@ -129,23 +132,22 @@ type Entry = { key: string; top: number };
 /**
  * The blocks of each page. A page takes blocks while the span from its first
  * block's top to the last one's bottom fits `limit`. A part's heading goes
- * with its first question, and the closing line with the last question, so
- * neither is left alone at a page's edge. A question is kept whole, unless it
+ * with its first question, so it is not left alone at a page's edge. A question is kept whole, unless it
  * is taller than a page and has rows: then it fills the page and continues on
  * the next, row by row, its table header repeated. A block taller than a page
  * without rows has a page to itself. A block with a page break before it
  * begins a page, its part's heading with it; so does a paragraph of free
  * writing with one, the paragraphs before it ending the page.
+ * The first page may be taller than the others (`first`): it has no running
+ * header above its writing.
  */
-export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX): string[][] {
+export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX, first = limit): string[][] {
   const pages: Entry[][] = [];
   let page: Entry[] = [];
-  const fits = (bottom: number, top: number) => bottom - (page.length ? page[0].top : top) <= limit - 1;
-  // A new page; what must not stay behind moves along: a heading before this question, the question before the closing line.
-  const turn = (next: string) => {
-    let carried = 0;
-    if (page.length && isPart(page[page.length - 1].key)) carried = 1;
-    else if (next === BLOCK.closing && page.length > 1) carried = 1;
+  const fits = (bottom: number, top: number) => bottom - (page.length ? page[0].top : top) <= (pages.length ? limit : first) - 1;
+  // A new page; what must not stay behind moves along: a heading before this question.
+  const turn = () => {
+    const carried = page.length && isPart(page[page.length - 1].key) ? 1 : 0;
     const moved = carried && page.length > carried ? page.splice(page.length - carried) : [];
     pages.push(page);
     page = moved;
@@ -153,13 +155,13 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
 
   for (const block of blocks) {
     // A page break: a new page, unless this one holds nothing yet but a part's heading, which goes along.
-    if (block.breakBefore && page.some((entry) => !isPart(entry.key))) turn(block.key);
+    if (block.breakBefore && page.some((entry) => !isPart(entry.key))) turn();
     const rows = block.rows ?? [];
     const after = block.after ?? 0;
     // Free writing and answer lines break between any two lines, unless kept whole; anything else that fits a page stays whole.
     const flows = block.key.startsWith('free:') || (block.key.startsWith('ans:') && !block.whole);
     if (rows.length === 0 || (!flows && block.bottom + after - block.top <= limit)) {
-      if (page.length > 0 && !fits(block.bottom + after, block.top)) turn(block.key);
+      if (page.length > 0 && !fits(block.bottom + after, block.top)) turn();
       page.push({ key: block.key, top: block.top });
       continue;
     }
@@ -177,8 +179,16 @@ export function paginate(blocks: readonly MeasuredBlock[], limit = PAGE_BODY_PX)
       if (rest) { page.push({ key: sliceKey(block.key, from, null), top }); break; }
       // What follows the rows (an expected answer) must go with the last of them.
       if (to === rows.length) to -= 1;
+      // Rows a merged cell joins go to a page together, unless no page holds them all: those are cut between two rows.
+      if (rows[to]?.join) {
+        let start = to;
+        while (start > 0 && rows[start].join) start -= 1;
+        let end = to;
+        while (end + 1 < rows.length && rows[end + 1].join) end += 1;
+        if (rows[end].bottom + tail - rows[start].top + (block.lead ?? 0) <= limit - 1) while (to > from && rows[to].join) to -= 1;
+      }
       if (to <= from) {
-        if (page.length) { turn(block.key); continue; }
+        if (page.length) { turn(); continue; }
         // One row taller than a page has the page to itself; the last one keeps what follows it.
         to = from + 1;
         if (to >= rows.length) { page.push({ key: sliceKey(block.key, from, null), top }); break; }

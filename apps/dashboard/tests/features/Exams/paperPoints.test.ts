@@ -26,6 +26,9 @@ describe('spreadPoints', () => {
   it('refuses rather than giving a question nothing, and a part without questions', () => {
     expect(spreadPoints(1, 3)).toBeNull();
     expect(spreadPoints(10, 0)).toBeNull();
+    // Nor more than a question may carry: the paper could not be saved.
+    expect(spreadPoints(200, 2)).toEqual([100, 100]);
+    expect(spreadPoints(200, 1)).toBeNull();
   });
 });
 

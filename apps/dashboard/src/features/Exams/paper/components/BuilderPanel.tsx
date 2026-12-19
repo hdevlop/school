@@ -5,7 +5,8 @@ import { Lightbulb, X } from 'lucide-react';
 import { cn, NajmScroll, NButton, Sheet, SheetContent, SheetTitle, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperHeader } from '@sms/contracts';
-import { PaperLayoutChoices, type PaperLayout } from './PaperFormat';
+import { PageSetupChoices, type OnPage } from './PageSetup';
+import { PaperLayoutChoices } from './PaperFormat';
 import { PartLanguage, usePartTranslation, type PartLanguageCode } from './partLanguage';
 
 /**
@@ -119,8 +120,8 @@ export function InPartLanguage({ language, children }: { language: PartLanguageC
   return <PartLanguage language={language}><InPart>{children}</InPart></PartLanguage>;
 }
 
-/** Size and room, the whole paper's, as a phone's Format sheet shows them: a format is the paper's, never one question's. */
-export function FormatChoices({ header, onPaper }: { header: ExamPaperHeader; onPaper: (patch: PaperLayout) => void }) {
+/** Size, room and page, the whole paper's, as a phone's Format sheet shows them: a format is the paper's, never one question's. */
+export function FormatChoices({ header, onPaper }: { header: ExamPaperHeader; onPaper: OnPage }) {
   const { t } = useTranslation();
   const heading = 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
   return (
@@ -128,6 +129,10 @@ export function FormatChoices({ header, onPaper }: { header: ExamPaperHeader; on
       <section className="grid gap-3">
         <h3 className={heading}>{t('examPaper.panel.wholePaper')}</h3>
         <PaperLayoutChoices header={header} onLayout={onPaper} />
+      </section>
+      <section className="grid gap-3">
+        <h3 className={heading}>{t('examPaper.page.label')}</h3>
+        <PageSetupChoices header={header} onLayout={onPaper} />
       </section>
     </div>
   );

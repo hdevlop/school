@@ -115,7 +115,7 @@ async function testPaste(page, field) {
   await select();
   await paste('<img src="https://example.invalid/image">');
   assert.equal(await field.textContent(), 'A\tB');
-  assert.deepEqual(prompts.splice(0), ['pasteObjects', 'pasteEmpty']);
+  assert.deepEqual(prompts.splice(0), ['pasteObjects', 'pastePicture']);
   await paste('<p>H<sub>2</sub>O</p>', 'H2O');
   assert.deepEqual(prompts.splice(0), ['pasteSimplified']);
   await select();

@@ -6,10 +6,12 @@ import {
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
   EXAM_QUESTION_TYPE_VALUES,
+  paperPictureCount,
+  paperRequestFits,
   questionItemPictures,
   type ExamPaperQuestion,
 } from '@sms/contracts';
-import { examPaperPartDto, examPaperQuestionDto, examPaperTextDto } from '../exams/ExamPaperDto';
+import { examPaperDto, examPaperFreeBlocksDto, examPaperPartDto, examPaperQuestionDto, examPaperTextDto, freeBlocksPlaced } from '../exams/ExamPaperDto';
 
 const id = z.string().trim().min(1).max(limits.id);
 const title = z.string().trim().min(1).max(bank.title);
@@ -19,9 +21,9 @@ const withinPictureLimits = (questions: ExamPaperQuestion[]) =>
   questions.filter((question) => question.image).length <= limits.images
   && questions.reduce((sum, question) => sum + questionItemPictures(question).length, 0) <= limits.itemPictures;
 
-/** A part saved whole, and its reading text: checked as a paper checks them, pictures included. */
+/** A part saved whole, its free writing and its reading text: checked as a paper checks them, pictures included. */
 const exerciseDto = z.object({
-  part: examPaperPartDto.refine((part) => part.questions.length > 0 && part.questions.length <= limits.questions, {
+  part: examPaperPartDto.refine((part) => part.questions.length <= limits.questions, {
     message: 'validationMessages.questionBankExerciseSize',
   }).refine((part) => new Set(part.questions.map((question) => question.id)).size === part.questions.length, {
     message: 'validationMessages.examPaperDuplicateId',
@@ -29,20 +31,38 @@ const exerciseDto = z.object({
     message: 'validationMessages.examPaperTooManyImages',
   }),
   text: examPaperTextDto.nullable(),
-}).strict();
+  blocks: examPaperFreeBlocksDto.optional(),
+}).strict().refine(({ part, blocks }) => part.questions.length > 0 || Boolean(blocks?.length), {
+  message: 'validationMessages.questionBankExerciseSize',
+}).refine(({ part, blocks }) => !blocks || (blocks.every((block) => block.partId === part.id) && freeBlocksPlaced(blocks, [part])), {
+  message: 'validationMessages.examPaperFreeText',
+}).refine(({ part, blocks }) => paperPictureCount({ parts: [part], freeBlocks: blocks }) <= limits.images, {
+  message: 'validationMessages.examPaperTooManyImages',
+}).refine((exercise) => !exercise.blocks?.length || paperRequestFits(exercise), { message: 'validationMessages.examPaperFreeText' });
 
-/** A question or an exercise saved from a paper: one of the two. */
+/** Free writing saved from a paper: in no part, as it waits for one. */
+const selectionDto = z.object({
+  blocks: examPaperFreeBlocksDto.refine((blocks) => blocks.length > 0 && freeBlocksPlaced(blocks, []), {
+    message: 'validationMessages.examPaperFreeText',
+  }).refine((blocks) => paperPictureCount({ parts: [], freeBlocks: blocks }) <= limits.images, {
+    message: 'validationMessages.examPaperTooManyImages',
+  }),
+}).strict().refine(paperRequestFits, { message: 'validationMessages.examPaperFreeText' });
+
+/** What is saved from a paper: a question, an exercise, a selection of writing or the paper as a template, one of them. */
 export const saveBankQuestionDto = z.object({
   question: examPaperQuestionDto.refine((question) => withinPictureLimits([question as ExamPaperQuestion]), {
     message: 'validationMessages.examPaperTooManyImages',
   }).optional(),
   exercise: exerciseDto.optional(),
+  selection: selectionDto.optional(),
+  template: examPaperDto.optional(),
   title,
   subjectId: id.nullable(),
   level: z.string().trim().max(bank.level),
   language: z.enum(EXAM_PAPER_LANGUAGE_VALUES),
   shared: z.boolean(),
-}).strict().refine((body) => (body.question === undefined) !== (body.exercise === undefined), {
+}).strict().refine((body) => [body.question, body.exercise, body.selection, body.template].filter((content) => content !== undefined).length === 1, {
   message: 'validationMessages.questionBankOneContent',
 });
 

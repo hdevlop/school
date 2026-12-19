@@ -543,6 +543,14 @@ export interface ExamPaperQuestion {
    * the part's first, as a Word paper's page break before it. Optional.
    */
   pageBreak?: boolean;
+  /**
+   * A sub-question of the question before it: it prints a letter, a) b) c)
+   * (أ ب ج on an Arabic part), under that question's number instead of a
+   * number of its own, as « 3) Observe l'image. a) … b) … ». Keeps its own
+   * type, answer and points. Ignored on a part's first question. Optional:
+   * absent on a paper saved before.
+   */
+  sub?: boolean;
 }
 
 export interface ExamPaperPart {
@@ -551,6 +559,39 @@ export interface ExamPaperPart {
   /** The points this part should carry; the builder warns when its questions differ. */
   planned: number;
   questions: ExamPaperQuestion[];
+}
+
+/** How the A4 sheet is held. */
+export const EXAM_PAPER_ORIENTATION_VALUES = ['portrait', 'landscape'] as const;
+export type ExamPaperOrientation = (typeof EXAM_PAPER_ORIENTATION_VALUES)[number];
+
+/** A page's number at its foot: « 1 / 3 », « 1 », or none. */
+export const EXAM_PAPER_PAGE_NUMBER_VALUES = ['total', 'number', 'none'] as const;
+export type ExamPaperPageNumber = (typeof EXAM_PAPER_PAGE_NUMBER_VALUES)[number];
+
+/** The room around the writing, in millimetres to the tenth, each side as it is on the sheet whatever the paper's direction. */
+export interface ExamPaperMargins { top: number; right: number; bottom: number; left: number }
+
+/** An A4 sheet held upright and the margins a paper has unless told otherwise; how far each may go; how long a running line is. */
+export const EXAM_PAPER_PAGE = {
+  width: 210,
+  height: 297,
+  margins: { top: 10, right: 9, bottom: 11, left: 9 },
+  marginMin: 8,
+  marginMax: 40,
+  running: 120,
+} as const;
+
+/** The paper's page setup. Each optional: absent means as every paper was before it could be set. */
+export interface ExamPaperPage {
+  orientation?: ExamPaperOrientation;
+  margins?: ExamPaperMargins;
+  /** A line at the top of each page after the first, which has the school's own header. */
+  header?: string;
+  /** A line at the foot of every page. */
+  footer?: string;
+  /** Absent: « 1 / 3 » on a paper of several pages, nothing on a paper of one. */
+  numbers?: ExamPaperPageNumber;
 }
 
 export interface ExamPaperHeader {
@@ -584,6 +625,8 @@ export interface ExamPaperHeader {
   textSize?: ExamPaperTextSize;
   /** The room between questions and between lines. Optional: absent means normal, as before. */
   spacing?: ExamPaperSpacing;
+  /** The sheet, its margins and its running lines. Optional: absent means A4 upright with the usual margins, as before. */
+  page?: ExamPaperPage;
 }
 
 /** "1h30", "45 min" or "2h": an exam's duration as a paper prints it. */
@@ -742,12 +785,40 @@ export interface ExamPaperText {
   lineNumbers?: boolean;
 }
 
+/**
+ * A font chosen for some words of free writing, as Word names its fonts; none
+ * is the paper's own. Where a computer lacks one, a font the app sends of the
+ * same kind draws it (`writingFonts` in the dashboard), and the editor says so.
+ */
+export const WRITING_FONT_VALUES = ['times', 'arial', 'calibri', 'comic', 'handwriting', 'traditionalArabic', 'ruqaa'] as const;
+export type WritingFont = (typeof WRITING_FONT_VALUES)[number];
+
+/** Word's highlight colours, by its own names: the bar offers the first five, a Word file may bring any. */
+export const WRITING_HIGHLIGHT_VALUES = [
+  'yellow', 'green', 'cyan', 'magenta', 'lightGray',
+  'red', 'blue', 'darkYellow', 'darkGreen', 'darkCyan', 'darkMagenta', 'darkRed', 'darkBlue', 'darkGray', 'black',
+] as const;
+export type WritingHighlight = (typeof WRITING_HIGHLIGHT_VALUES)[number];
+
+/**
+ * Free writing's exact sizes and room: a size in points (in halves), the
+ * steps a paragraph is indented (1.27 cm each, Word's), and the room before or
+ * after a paragraph, in points.
+ */
+export const WRITING_LIMITS = { pt: { min: 6, max: 72 }, indent: 6, space: 72 } as const;
+
 /** Unscored writing. A null part precedes all parts, a null question ends its part. */
 export interface WritingStyle {
   bold?: true;
   italic?: true;
   underline?: true;
   size?: ExamPaperTextSize;
+  /** An exact size, in points (halves, `WRITING_LIMITS.pt`): over `size`, and never scaled with the paper's text size. */
+  pt?: number;
+  font?: WritingFont;
+  /** The words' colour, six hexadecimal digits in lower case; none is the paper's black. */
+  color?: string;
+  highlight?: WritingHighlight;
 }
 
 export type WritingRun = WritingStyle & { start: number; end: number };
@@ -757,6 +828,11 @@ export interface WritingLayout {
   spacing?: ExamPaperSpacing;
   direction?: 'ltr' | 'rtl';
   list?: 'bullet' | 'number';
+  /** Steps in from the line's start, 1 to `WRITING_LIMITS.indent`. */
+  indent?: number;
+  /** Room before and after the paragraph, in points (`WRITING_LIMITS.space`), over its lines' own. */
+  before?: number;
+  after?: number;
   /**
    * The paragraph is an instruction worth marks without being a guided
    * question: half points, more than 0, at most `EXAM_PAPER_LIMITS.points`.
@@ -784,12 +860,67 @@ export interface FreeTextBlock {
   paragraphs: string[];
 }
 
+/**
+ * Cells joined into one, as Word merges them: the first cell (its top row,
+ * its first column) and how many rows and columns it covers, two cells at
+ * least. The words are the first cell's; the cells it covers hold none.
+ */
+export type FreeTableMerge = { row: number; column: number; rows: number; columns: number };
+
+/** The lines a table draws: every one, its outside only, those between rows only, or none. */
+export const FREE_TABLE_BORDER_VALUES = ['all', 'outside', 'rows', 'none'] as const;
+export type FreeTableBorders = (typeof FREE_TABLE_BORDER_VALUES)[number];
+
+/** A column's narrowest share of the table (per cent), and a row's least and greatest set height (millimetres). */
+export const FREE_TABLE_SIZE = { column: 5, rowMin: 6, rowMax: 80 } as const;
+
 export type FreeTableBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuestionId'> & {
   kind: 'table';
   rows: string[][];
   align: ('left' | 'center' | 'right')[];
   header: boolean;
+  /** Each column's share of the width, in per cent, together 100; none: equal columns. */
+  widths?: number[];
+  /** Each row's least height, in millimetres; null: as its words need. None: every row as its words need. */
+  heights?: (number | null)[];
+  /** In reading order, never overlapping; a merge does not join the header row to the rows under it. */
+  merges?: FreeTableMerge[];
+  /** None: every line. */
+  borders?: FreeTableBorders;
+  /** Shaded cells, each once: six hexadecimal digits in lower case. A merge's colour is its first cell's. */
+  shading?: { row: number; column: number; color: string }[];
 };
+
+/** Whether a table's widths, heights, merges and shading fit its rows and columns. */
+export function freeTableShapeFits(table: Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading'>) {
+  const columns = table.align.length;
+  const rows = table.rows.length;
+  const { widths, heights, merges = [], shading = [] } = table;
+  if (widths && (widths.length !== columns || widths.some((width) => !(width >= FREE_TABLE_SIZE.column && width <= 100))
+    || Math.abs(widths.reduce((sum, width) => sum + width, 0) - 100) > 0.5)) return false;
+  if (heights && (heights.length !== rows || heights.some((height) => height !== null && !(height >= FREE_TABLE_SIZE.rowMin && height <= FREE_TABLE_SIZE.rowMax)))) return false;
+  const taken = new Set<number>();
+  for (const merge of merges) {
+    const { row, column } = merge;
+    if (![row, column, merge.rows, merge.columns].every(Number.isInteger) || row < 0 || column < 0 || merge.rows < 1 || merge.columns < 1
+      || merge.rows * merge.columns < 2 || row + merge.rows > rows || column + merge.columns > columns) return false;
+    if (table.header && row === 0 && merge.rows > 1) return false;
+    for (let r = row; r < row + merge.rows; r++) {
+      for (let c = column; c < column + merge.columns; c++) {
+        if (taken.has(r * columns + c)) return false;
+        taken.add(r * columns + c);
+        if ((r !== row || c !== column) && table.rows[r][c]) return false;
+      }
+    }
+  }
+  const shaded = new Set<number>();
+  for (const { row, column, color } of shading) {
+    if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row >= rows || column >= columns
+      || !/^[0-9a-f]{6}$/.test(color) || shaded.has(row * columns + column)) return false;
+    shaded.add(row * columns + column);
+  }
+  return true;
+}
 
 /**
  * An ordinary picture in the paper's flow (a geometry diagram, a map): no
@@ -802,10 +933,30 @@ export type FreeImageBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   src: string;
   /** Its width on the paper, in per cent of the writing width. */
   width: number;
-  /** Its width over its height, so its height is known before it loads and it never outgrows a page. */
+  /** Its width over its height, so its height is known before it loads and it never outgrows a page. A cropped picture's width goes to the hundredth, so it keeps its size. */
   ratio: number;
   align: 'left' | 'center' | 'right';
+  /** The text after it runs beside it, at its left or right side, no wider than `FREE_IMAGE_WRAP_MAX`. Without text after it, it stands alone. */
+  wrap?: true;
+  /** What is cut from each side, in per cent of the whole picture, which `src` keeps. `width` and `ratio` are the part shown. */
+  crop?: FreeImageCrop;
 };
+export type FreeImageCrop = { left: number; top: number; right: number; bottom: number };
+/** The most two facing sides are cut together, and the widest a picture with text beside it may be, in per cent. */
+export const FREE_IMAGE_CROP_MAX = 95;
+export const FREE_IMAGE_WRAP_MAX = 60;
+/** The narrowest a cropped picture may be: the least width cut to the least share. */
+export const FREE_IMAGE_CROPPED_MIN = 1;
+
+/** Whether a picture's crop leaves something to see, and the text beside it has room. */
+function freeImageLookFits({ width, ratio, align, wrap, crop }: Pick<FreeImageBlock, 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop'>>) {
+  if (wrap && (align === 'center' || width > FREE_IMAGE_WRAP_MAX)) return false;
+  const max = freeImageMaxWidth(ratio, wrap);
+  if (!crop && max < EXAM_PAPER_LIMITS.imageWidthMin) return width >= FREE_IMAGE_CROPPED_MIN && width <= max;
+  if (!crop) return Number.isInteger(width) && width >= EXAM_PAPER_LIMITS.imageWidthMin && width <= max;
+  return width >= FREE_IMAGE_CROPPED_MIN && width <= freeImageCroppedMaxWidth(ratio) && (Object.values(crop).every((side) => side >= 0) && Object.values(crop).some((side) => side > 0)
+    && crop.left + crop.right <= FREE_IMAGE_CROP_MAX && crop.top + crop.bottom <= FREE_IMAGE_CROP_MAX);
+}
 
 /** How an answer area is drawn: one of the paper's rulings, or an empty box to write in. */
 export const FREE_LINES_RULING_VALUES = [...EXAM_PAPER_RULING_VALUES, 'box'] as const;
@@ -837,10 +988,25 @@ export type FreeBlock = FreeTextBlock | FreeTableBlock | FreeImageBlock | FreeLi
 export const FREE_IMAGE_MM = { width: 192, height: 250 } as const;
 export const FREE_IMAGE_RATIO = { min: 0.05, max: 20 } as const;
 
-/** The widest a picture of this shape may print without being taller than `FREE_IMAGE_MM.height`, in per cent. */
-export function freeImageMaxWidth(ratio: number) {
+/**
+ * The widest a picture of this shape may print without being taller than
+ * `FREE_IMAGE_MM.height`, in per cent. One too tall for the least width is
+ * drawn smaller inside it; with text beside it (`wrap`), the room it takes is
+ * its own, and it is narrower than that width instead.
+ */
+export function freeImageMaxWidth(ratio: number, wrap = false) {
+  const cropped = freeImageCroppedMaxWidth(ratio);
+  if (wrap && cropped < EXAM_PAPER_LIMITS.imageWidthMin) return cropped;
   const fit = Math.floor((FREE_IMAGE_MM.height * ratio * 100) / FREE_IMAGE_MM.width);
   return Math.max(EXAM_PAPER_LIMITS.imageWidthMin, Math.min(EXAM_PAPER_LIMITS.imageWidthMax, fit));
+}
+
+/**
+ * The same for a cropped picture, to the hundredth: its frame is drawn as
+ * tall as its shape says, so nothing but this keeps it within a page.
+ */
+export function freeImageCroppedMaxWidth(ratio: number) {
+  return Math.min(EXAM_PAPER_LIMITS.imageWidthMax, Math.floor((FREE_IMAGE_MM.height * ratio * 10_000) / FREE_IMAGE_MM.width) / 100);
 }
 
 /** Question pictures and ordinary pictures share one budget per paper. */
@@ -862,8 +1028,9 @@ export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?:
 /** Keep the repeated header and a body row together even in narrow columns. */
 export const freeCellLength = (columns: number) => Math.min(240, Math.floor(720 / columns));
 
-type FreeContent = Pick<FreeTextBlock, 'kind' | 'paragraphs' | 'runs' | 'layout'> | Pick<FreeTableBlock, 'kind' | 'rows' | 'align'>
-  | Pick<FreeImageBlock, 'kind' | 'width' | 'ratio'>
+type FreeContent = Pick<FreeTextBlock, 'kind' | 'paragraphs' | 'runs' | 'layout'>
+  | Pick<FreeTableBlock, 'kind' | 'rows' | 'align'> | Pick<FreeTableBlock, 'kind' | 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading'>
+  | (Pick<FreeImageBlock, 'kind' | 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop'>>)
   | Pick<FreeLinesBlock, 'kind' | 'count'>;
 
 export function freeTextFits(blocks: readonly FreeContent[]) {
@@ -873,7 +1040,7 @@ export function freeTextFits(blocks: readonly FreeContent[]) {
   let runs = 0;
   for (const block of blocks) {
     if (block.kind === 'image') {
-      if (!(block.ratio >= FREE_IMAGE_RATIO.min && block.ratio <= FREE_IMAGE_RATIO.max) || block.width > freeImageMaxWidth(block.ratio)) return false;
+      if (!(block.ratio >= FREE_IMAGE_RATIO.min && block.ratio <= FREE_IMAGE_RATIO.max) || !freeImageLookFits(block)) return false;
       continue;
     }
     if (block.kind === 'lines') {
@@ -899,6 +1066,8 @@ export function freeTextFits(blocks: readonly FreeContent[]) {
         lines += height;
         if (characters > EXAM_PAPER_LIMITS.freeCharacters || lines > EXAM_PAPER_LIMITS.freeLines) return false;
       }
+      // A whole table (not only its words): its widths, heights, merges and shading too.
+      if ('header' in block && !freeTableShapeFits(block)) return false;
       continue;
     }
     runs += block.runs?.length ?? 0;

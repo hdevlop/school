@@ -273,7 +273,7 @@ const TEMPLATE_HEADER = {
  * direction, the session and the mark's scale.
  */
 export function applyTemplate(current: ExamPaper, template: ExamPaperTemplate): ExamPaper {
-  // The mark's scale is the exam's: the template's points are brought to it.
+  // The mark's scale is the exam's: the template's points are brought to it, or kept where a question would pass its most.
   return scalePaperPoints(templatePaper(current, template), current.header.totalPoints);
 }
 

@@ -1,6 +1,5 @@
 import { spellcheckLanguage, type ExamPaper, type ExamPaperQuestion, type SpellcheckIssue, type SpellcheckMatch, type SpellcheckText } from '@sms/contracts';
-import { questionNumbers, updatePart, updateQuestion } from './examPaperModel';
-import { patchText } from './paperBold';
+import { partTexts, readingText, type PaperText, type TextPlace } from './paperTexts';
 
 /**
  * The exam builder's spelling and grammar check: which of the paper's texts
@@ -8,22 +7,9 @@ import { patchText } from './paperBold';
  * the text it was found in. Pure functions; the server asks LanguageTool.
  */
 
-/** The part of a question a text is: its prompt, answer key, a choice, a sentence, a row, a table cell or a picture's point. */
-export type SpellQuestionField = 'prompt' | 'expected' | 'choice' | 'sentence' | 'pair' | 'table' | 'label';
-
-export type SpellPlace =
-  | { kind: 'text'; field: 'body' }
-  | { kind: 'part'; partId: string; index: number }
-  | { kind: 'question'; questionId: string; number: number; field: SpellQuestionField };
-
+export type SpellPlace = TextPlace;
 /** One text of the paper the teacher wrote, where it is, and how to write it back. */
-export interface SpellField {
-  /** Stable while the paper is edited: the same text has the same key. */
-  key: string;
-  place: SpellPlace;
-  text: string;
-  write: (paper: ExamPaper, text: string) => ExamPaper;
-}
+export type SpellField = Pick<PaperText, 'key' | 'place' | 'text' | 'write'>;
 
 /** One finding, placed in the paper. */
 export interface SpellFinding {
@@ -47,97 +33,18 @@ export const MIN_LETTERS = 3;
 
 /** Types whose pairs and answer key are numbers, labels and values: nothing to check there. */
 const NUMERIC_TYPES = new Set<ExamPaperQuestion['type']>(['operations', 'chart']);
-/** Types whose pairs are words on both sides. */
-const WORD_PAIR_TYPES = new Set<ExamPaperQuestion['type']>(['matching', 'transform', 'problem']);
 
-function questionFields(question: ExamPaperQuestion, number: number): SpellField[] {
-  const place = (field: SpellQuestionField) => ({ kind: 'question' as const, questionId: question.id, number, field });
-  const edit = (update: (current: ExamPaperQuestion, text: string) => ExamPaperQuestion) =>
-    (paper: ExamPaper, text: string) => updateQuestion(paper, question.id, (current) => update(current, text));
-  const fields: SpellField[] = [{
-    key: `q:${question.id}:prompt`, place: place('prompt'), text: question.prompt,
-    write: edit((current, text) => ({ ...current, prompt: text })),
-  }];
-  if (!NUMERIC_TYPES.has(question.type)) {
-    fields.push({
-      key: `q:${question.id}:expected`, place: place('expected'), text: question.expected,
-      write: edit((current, text) => ({ ...current, expected: text })),
-    });
-  }
-  if (question.type === 'mcq') {
-    for (const choice of question.choices) {
-      fields.push({
-        key: `q:${question.id}:choice:${choice.id}`, place: place('choice'), text: choice.text,
-        write: edit((current, text) => ({ ...current, choices: current.choices.map((item) => (item.id === choice.id ? { ...item, text } : item)) })),
-      });
-    }
-  }
-  if (question.type === 'reorder') {
-    question.sentences.forEach((sentence, index) => fields.push({
-      key: `q:${question.id}:sentence:${index}`, place: place('sentence'), text: sentence,
-      write: edit((current, text) => ({ ...current, sentences: current.sentences.map((item, at) => (at === index ? text : item)) })),
-    }));
-  }
-  if (question.type === 'true_false' || WORD_PAIR_TYPES.has(question.type)) {
-    // A true/false row's right side is "true" or "false", not words.
-    const sides = question.type === 'true_false' ? (['left'] as const) : (['left', 'right'] as const);
-    for (const pair of question.pairs) {
-      for (const side of sides) {
-        fields.push({
-          key: `q:${question.id}:pair:${pair.id}:${side}`, place: place('pair'), text: pair[side],
-          write: edit((current, text) => ({ ...current, pairs: current.pairs.map((item) => (item.id === pair.id ? { ...item, [side]: text } : item)) })),
-        });
-      }
-    }
-  }
-  if (question.type === 'label') {
-    for (const label of question.labels ?? []) {
-      fields.push({
-        key: `q:${question.id}:label:${label.id}`, place: place('label'), text: label.text,
-        write: edit((current, text) => ({ ...current, labels: (current.labels ?? []).map((item) => (item.id === label.id ? { ...item, text } : item)) })),
-      });
-    }
-  }
-  if (question.type === 'table') {
-    question.table.columns.forEach((column, index) => fields.push({
-      key: `q:${question.id}:column:${index}`, place: place('table'), text: column,
-      write: edit((current, text) => ({ ...current, table: { ...current.table, columns: current.table.columns.map((item, at) => (at === index ? text : item)) } })),
-    }));
-    question.table.rows.forEach((row, rowIndex) => row.forEach((cell, cellIndex) => fields.push({
-      key: `q:${question.id}:cell:${rowIndex}:${cellIndex}`, place: place('table'), text: cell,
-      write: edit((current, text) => ({
-        ...current,
-        table: { ...current.table, rows: current.table.rows.map((items, at) => (at === rowIndex ? items.map((item, column) => (column === cellIndex ? text : item)) : items)) },
-      })),
-    })));
-  }
-  return fields;
-}
+/** Whether a question's text is words to check: an instruction always, not a calculation, nor single words to sort. */
+const isChecked = ({ place, type }: PaperText) => place.kind !== 'question' || place.field === 'prompt'
+  || !(type && NUMERIC_TYPES.has(type)) && !(type === 'classify' && place.field === 'table');
 
 /**
  * Every text of the paper the teacher wrote and the paper prints, in paper
- * order, blank ones and fragments (`MIN_LETTERS`) left out. What the exam sets (its name, subject, level,
- * session) is the exam's and is not checked here.
+ * order, blank ones and fragments (`MIN_LETTERS`) left out.
  */
 export function spellFields(paper: ExamPaper): SpellField[] {
-  const fields: SpellField[] = [];
-  if (!paper.text.none) {
-    // The body alone: the paper prints no title or source for its text.
-    fields.push({
-      key: 'text:body', place: { kind: 'text', field: 'body' }, text: paper.text.body,
-      // A corrected reading text moves its bold runs with the words.
-      write: (current, text) => ({ ...current, text: patchText(current.text, { body: text }) }),
-    });
-  }
-  const numbers = questionNumbers(paper);
-  paper.parts.forEach((part, index) => {
-    fields.push({
-      key: `part:${part.id}:title`, place: { kind: 'part', partId: part.id, index }, text: part.title,
-      write: (current, text) => updatePart(current, part.id, { title: text }),
-    });
-    for (const question of part.questions) fields.push(...questionFields(question, numbers.get(question.id) ?? 0));
-  });
-  return fields.filter((field) => (field.text.match(/\p{L}/gu)?.length ?? 0) >= MIN_LETTERS);
+  const texts = [...readingText(paper), ...partTexts(paper).flatMap((part) => [part.title, ...part.questions.flatMap((question) => question.texts)])];
+  return texts.filter((field) => isChecked(field) && (field.text.match(/\p{L}/gu)?.length ?? 0) >= MIN_LETTERS);
 }
 
 /** An English paper's Latin text is checked in English; any other in French. */

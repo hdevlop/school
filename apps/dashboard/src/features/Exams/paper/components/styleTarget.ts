@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from 'react';
 import type { WritingCommand, WritingState } from '../config/writingFormat';
-import { EXAM_PAPER_TEXT_STYLES, type ExamPaperTextStyle } from '@sms/contracts';
+import { EXAM_PAPER_TEXT_STYLES, type ExamPaperTextStyle, type WritingStyle } from '@sms/contracts';
 
 /**
  * The text being typed in whose words can be bold, italic or underlined: a
@@ -12,6 +12,8 @@ import { EXAM_PAPER_TEXT_STYLES, type ExamPaperTextStyle } from '@sms/contracts'
  */
 export type StyleTarget = {
   writing?: () => WritingState | undefined;
+  /** Free writing: the clipboard pasted as Ctrl+V does, or its words alone. */
+  paste?: () => void;
   pastePlain?: () => void;
   format?: (command: WritingCommand) => void;
   /** Free writing: answer lines under the caret's paragraph. */
@@ -20,6 +22,12 @@ export type StyleTarget = {
   move?: (direction: 'up' | 'down') => void;
   /** Free writing: the selection, or the caret's paragraph, turned into a question. */
   toQuestion?: () => void;
+  /** Free writing: the selection, or the exercise the caret is in, kept in the bank for another paper. */
+  toBank?: () => void;
+  /** Free writing: something kept in the bank, put at the caret. */
+  fromBank?: () => void;
+  /** Free writing: the focus back in the text, its selection as it was when a tool took the focus. */
+  restore?: () => void;
   /** Free writing: `text` typed over the selection, the caret then `caret` characters into it (else after it). */
   insert?: (text: string, caret?: number) => void;
   /** Which styles every word of the selection (or the word at the cursor) has. */
@@ -49,6 +57,44 @@ function refresh() {
 export function setStyleTarget(target: StyleTarget) {
   state = { target, active: target.active(), writing: target.writing?.() };
   listeners.forEach((listener) => listener());
+}
+
+/**
+ * The format painter, as Word's: the formatting copied, given to the next
+ * words selected in a writing (`takePainter`), then put away. Escape, or the
+ * brush again, puts it away unused.
+ */
+let painter: WritingStyle | null = null;
+const painterListeners = new Set<() => void>();
+function setPainter(next: WritingStyle | null) {
+  painter = next;
+  document.documentElement.toggleAttribute('data-writing-painter', Boolean(next));
+  painterListeners.forEach((listener) => listener());
+}
+export const startPainter = (style: WritingStyle) => setPainter(style);
+export const stopPainter = () => { if (painter) setPainter(null); };
+/** The formatting to give the words just selected, if the brush holds one; it is used once. */
+export function takePainter(): WritingStyle | null {
+  const style = painter;
+  if (style) setPainter(null);
+  return style;
+}
+export function usePainter(): boolean {
+  return useSyncExternalStore((listener) => { painterListeners.add(listener); return () => { painterListeners.delete(listener); }; },
+    () => painter !== null, () => false);
+}
+
+/** A right click in a writing: where its menu opens, until it closes. */
+export type WritingMenu = { x: number; y: number } | null;
+let menu: WritingMenu = null;
+const menuListeners = new Set<() => void>();
+export function openWritingMenu(next: WritingMenu) {
+  menu = next;
+  menuListeners.forEach((listener) => listener());
+}
+export function useWritingMenu(): WritingMenu {
+  return useSyncExternalStore((listener) => { menuListeners.add(listener); return () => { menuListeners.delete(listener); }; },
+    () => menu, () => null);
 }
 
 /** A field losing the focus stops being the target; a field that already took its place stays. */
@@ -90,12 +136,16 @@ export function useFieldStyleTarget(current: StyleTarget) {
   const [target] = useState<StyleTarget>(() => ({
     active: () => latest.current.active(),
     writing: () => latest.current.writing?.(),
+    paste: () => latest.current.paste?.(),
     pastePlain: () => latest.current.pastePlain?.(),
     format: (command) => latest.current.format?.(command),
     answerLines: () => latest.current.answerLines?.(),
     move: (direction) => latest.current.move?.(direction),
     toQuestion: () => latest.current.toQuestion?.(),
+    toBank: () => latest.current.toBank?.(),
+    fromBank: () => latest.current.fromBank?.(),
     insert: (text, caret) => latest.current.insert?.(text, caret),
+    restore: () => latest.current.restore?.(),
     toggle: (style) => latest.current.toggle(style),
   }));
   useEffect(() => {

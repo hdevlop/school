@@ -13,8 +13,8 @@ const stack = (items: Array<[key: string, height: number]>, gap = 0): MeasuredBl
 
 describe('paginate', () => {
   it('keeps a paper that fits on one page', () => {
-    expect(paginate(stack([[BLOCK.header, 150], [BLOCK.question('a'), 300], [BLOCK.closing, 30]]), 1000)).toEqual([
-      [BLOCK.header, BLOCK.question('a'), BLOCK.closing],
+    expect(paginate(stack([[BLOCK.header, 150], [BLOCK.question('a'), 300], [BLOCK.question('b'), 30]]), 1000)).toEqual([
+      [BLOCK.header, BLOCK.question('a'), BLOCK.question('b')],
     ]);
   });
 
@@ -44,11 +44,6 @@ describe('paginate', () => {
     expect(paginate(first, 1000)).toEqual([[BLOCK.part('p1'), 'q:a']]);
   });
 
-  it('takes the last question along with the closing line', () => {
-    const pages = paginate(stack([['q:a', 500], ['q:b', 480], [BLOCK.closing, 40]]), 1000);
-    expect(pages).toEqual([['q:a'], ['q:b', BLOCK.closing]]);
-  });
-
   it('gives a block taller than a page a page of its own', () => {
     const pages = paginate(stack([['q:a', 100], [BLOCK.text, 1500], ['q:b', 100]]), 1000);
     expect(pages).toEqual([['q:a'], [BLOCK.text], ['q:b']]);
@@ -63,12 +58,12 @@ describe('paginate', () => {
     // A head 40 tall, then twenty rows of 100: 2040 in all, from 300.
     const rows = Array.from({ length: 20 }, (_, index) => ({ top: 340 + index * 100, bottom: 440 + index * 100 }));
     const table = { key: 'q:t', top: 300, bottom: 2340, rows, lead: 30 };
-    const pages = paginate([{ key: BLOCK.header, top: 0, bottom: 290 }, table, { key: BLOCK.closing, top: 2360, bottom: 2390 }], 1000);
+    const pages = paginate([{ key: BLOCK.header, top: 0, bottom: 290 }, table, { key: 'q:z', top: 2360, bottom: 2390 }], 1000);
     // Page 1 to 1000: rows 0–6 (bottom 1040 > 1000 stops at row 6). Then 30 of header and 9 rows a page.
     expect(pages).toEqual([
       [BLOCK.header, 'q:t@0-6'],
       ['q:t@6-15'],
-      ['q:t@15-', BLOCK.closing],
+      ['q:t@15-', 'q:z'],
     ]);
   });
 
@@ -77,6 +72,24 @@ describe('paginate', () => {
     const pages = paginate([{ key: 'q:a', top: 0, bottom: 950 }, { key: 'q:t', top: 960, bottom: 2490, rows, lead: 0 }], 1000);
     expect(pages[0]).toEqual(['q:a']);
     expect(pages[1][0]).toBe('q:t@0-9');
+  });
+
+  it('keeps rows a merged cell joins together, and cuts them between two rows when no page holds them all', () => {
+    const rows = (joined: (index: number) => boolean, top = 30) => Array.from({ length: 10 }, (_, index) => ({ top: top + index * 240, bottom: top + 240 + index * 240, ...(joined(index) ? { join: true } : {}) }));
+    const table = (list: ReturnType<typeof rows>) => ({ key: 'grid:t', top: list[0].top - 30, bottom: list[9].bottom, rows: list, lead: 30 });
+    // Rows 2 to 4 joined: 720 tall, whole on the second page.
+    expect(paginate([table(rows((index) => index === 3 || index === 4))], 1000)).toEqual([['grid:t@0-2'], ['grid:t@2-6'], ['grid:t@6-']]);
+    // Rows 0 to 7 joined, 1920 tall: no page ever holds more than its room.
+    const tall = rows((index) => index > 0 && index < 8);
+    expect(paginate([table(tall)], 1000)).toEqual([['grid:t@0-4'], ['grid:t@4-8'], ['grid:t@8-']]);
+    for (const [entry] of paginate([table(tall)], 1000)) {
+      const { range } = readKey(entry);
+      expect(tall[(range.to ?? 10) - 1].bottom - tall[range.from].top + 30).toBeLessThanOrEqual(1000);
+    }
+    // After other blocks it begins where there is room, as it is cut anyway; on the next page when not a row fits.
+    const after = (height: number) => paginate([{ key: 'q:a', top: 0, bottom: height }, table(rows((index) => index > 0, height + 30))], 1000);
+    expect(after(500)[0]).toEqual(['q:a', 'grid:t@0-1']);
+    expect(after(800).slice(0, 2)).toEqual([['q:a'], ['grid:t@0-4']]);
   });
 
   it('reads a page key back to its block and rows', () => {

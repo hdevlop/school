@@ -9,10 +9,10 @@ import {
 import { paperTextSize, PER_LINE_CHOICES, perLineChange, perLineChoice, takesPerLine } from '../config/paperLayout';
 import { usePartTranslation } from './partLanguage';
 
-/** What the paper's format sets: the size of its words and the room between its questions. */
-export type PaperLayout = Pick<ExamPaperHeader, 'textSize' | 'spacing'>;
-/** What the bar sets on the chosen question: whether it starts a new page. Its format is the paper's. */
-export type QuestionLayout = Pick<ExamPaperQuestion, 'pageBreak'>;
+/** What the paper's format sets: the size of its words, the room between its questions, its page. */
+export type PaperLayout = Pick<ExamPaperHeader, 'textSize' | 'spacing' | 'page'>;
+/** What the bar sets on the chosen question: whether it starts a new page, or is a sub-question. Its format is the paper's. */
+export type QuestionLayout = Pick<ExamPaperQuestion, 'pageBreak' | 'sub'>;
 
 const TITLE = 'text-xs font-medium text-muted-foreground';
 // Each choice a full share of the row, tall enough for a thumb.

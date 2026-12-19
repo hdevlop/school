@@ -250,7 +250,7 @@ function TextCard({ text, onClick }: { text: Text; onClick: () => void }) {
  * first card at the top right. With `bank`, a second tab offers the
  * questions saved to the bank (BankBrowser).
  */
-export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onCancel, onType, onText, bank }: {
+export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onCancel, onType, onText, bank, fromBank = false }: {
   open: boolean;
   /** The part the question goes into, as the teacher named it. */
   partName: string;
@@ -263,11 +263,13 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
   onText?: () => void;
   /** The question bank, as a second tab. */
   bank?: ReactNode;
+  /** Opened on the bank's tab. */
+  fromBank?: boolean;
 }) {
   // The dialog is a portal: it takes the part's direction from here, not from the page.
   const { t: text, words } = usePartTranslation();
   const choose = (type: ExamQuestionType) => { onClose(); onType(type); };
-  const [tab, setTab] = useState<'types' | 'bank'>('types');
+  const [tab, setTab] = useState<'types' | 'bank'>(fromBank ? 'bank' : 'types');
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) { onClose(); onCancel?.(); } }}>
       {/* A set height, not only a maximum: the cards' scroll area sizes itself from
@@ -276,11 +278,13 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
       <DialogContent {...words} className="flex h-[90dvh] max-w-3xl flex-col gap-3 overflow-hidden">
         <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-1 pe-8 text-start">
           <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ListPlus className="size-5" /></span>
-          <DialogTitle>{text('examPaper.part.addQuestion')}</DialogTitle>
+          <DialogTitle>{text(bank && tab === 'bank' ? 'examPaper.reuse.insert' : 'examPaper.part.addQuestion')}</DialogTitle>
           {/* The part's name keeps its own direction inside the sentence: an Arabic title in a French interface. */}
-          <DialogDescription className="ms-auto truncate font-medium text-foreground">
-            {text('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}
-          </DialogDescription>
+          {bank && tab === 'bank' ? <DialogDescription className="w-full">{text('examPaper.reuse.insertLead')}</DialogDescription> : (
+            <DialogDescription className="ms-auto truncate font-medium text-foreground">
+              {text('examPaper.typePicker.inPart', { part: `\u2068${partName}\u2069` })}
+            </DialogDescription>
+          )}
         </DialogHeader>
         {bank && (
           <PanelTabs<'types' | 'bank'> value={tab} onValue={setTab}

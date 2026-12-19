@@ -2,19 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  AlertTriangle, ArrowLeft, Check, ChevronRight, Clock, FileText, FileUp, LayoutTemplate, ListOrdered, Scale, Send,
-} from 'lucide-react';
-import { cn, NBadge, NButton, SimpleTooltip } from 'najm-kit';
+import { AlertTriangle, ArrowLeft, Check, Clock, ListOrdered, LoaderCircle, Scale } from 'lucide-react';
+import { cn, NBadge, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperStatus } from '@sms/contracts';
-import { FEATURE_ICONS } from '@/shared/featureIcons';
 import type { SaveStatus } from '../hooks/useExamPaperEditor';
 import { EXAM_PAPER_STATUS_COLORS } from '../../examBadgeColors';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
+import { TOOL } from './paperTools';
 
-type Props = {
-  /** What the paper is written for: the list the breadcrumb returns to. */
+/** What the strip over the paper says of it, and the file's actions its reader or writer has. */
+export type PaperFile = {
+  /** What the paper is written for: the list its back arrow returns to. */
   owner?: PaperOwner;
   /** The exam the paper is for (paperExamLabel): its subject, title, class and sections. */
   examLabel: string;
@@ -22,20 +21,74 @@ type Props = {
   onDetails?: () => void;
   status: ExamPaperStatus;
   save: { status: SaveStatus; at: Date | null; retry: () => void };
-  canEdit: boolean;
-  canPublish: boolean;
-  /** Opens the templates a paper starts from. */
-  onTemplates: () => void;
-  /** Opens the AI import; absent when the server reads no papers. */
+  /** Opens the templates a paper starts from; a writer's. */
+  onTemplates?: () => void;
+  /** The one import: every kind of file, or a Word file alone when the AI cannot read (`importLabel` says which); a writer's. */
   onImport?: () => void;
-  /** Chooses a Word file to import on this device, without AI. */
-  onWordImport?: () => void;
-  onPublish: () => void;
+  importLabel?: string;
+  /** Absent for whoever may not publish. */
+  onPublish?: () => void;
 };
 
+/** Back to the list the paper was opened from: the exams', or the assessments'. */
+export function BackLink({ owner = 'exams' }: Pick<PaperFile, 'owner'>) {
+  const { t } = useTranslation();
+  const { list, navigation } = PAPER_OWNERS[owner];
+  return (
+    <SimpleTooltip content={t(navigation)}>
+      <Link href={list} aria-label={t(navigation)} className={TOOL}><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden /></Link>
+    </SimpleTooltip>
+  );
+}
 
-/** "Saving…", "Saved just now", "Saved at 21:32", re-read every 20 seconds. */
-function SaveState({ status, at, retry }: Props['save']) {
+/** The exam the paper is for, so a teacher with several open knows which this is: cut short where there is no room, whole on hover or keyboard focus. */
+export function PaperTitle({ examLabel, onDetails, className }: Pick<PaperFile, 'examLabel' | 'onDetails'> & { className?: string }) {
+  const { t } = useTranslation();
+  const look = cn('min-w-0 truncate rounded text-start text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary', className);
+  if (!examLabel) return null;
+  return (
+    <SimpleTooltip content={<span dir="auto">{examLabel}{onDetails && <span className="block font-normal opacity-80">{t('examPaper.meta.openDetails')}</span>}</span>}>
+      {onDetails
+        ? <button type="button" onClick={onDetails} dir="auto" className={cn(look, 'hover:text-primary hover:underline')}>{examLabel}</button>
+        : <span tabIndex={0} dir="auto" className={look}>{examLabel}</span>}
+    </SimpleTooltip>
+  );
+}
+
+/** The paper's state, not the exam's: named as such, « Copie non publiée », so it never seems to contradict an exam « Terminé ». */
+export function PaperStatusBadge({ status }: Pick<PaperFile, 'status'>) {
+  const { t } = useTranslation();
+  const label = t(`examPaper.status.paper.${status === 'none' ? 'draft' : status}`);
+  return (
+    <SimpleTooltip content={t('examPaper.status.hint')}>
+      <span className="inline-flex shrink-0 whitespace-nowrap">
+        <NBadge color={EXAM_PAPER_STATUS_COLORS[status]} look="soft" label={status === 'published' ? `${label} ✓` : label} />
+      </span>
+    </SimpleTooltip>
+  );
+}
+
+/**
+ * "Saving…", "Saved just now", "Saved at 21:32", re-read every 20 seconds. `short`: a sign alone, its words on hover; a failed save always says so.
+ * A writer's keeps the room of its longest words from the start (`keepRoom`), so what stands beside it never moves.
+ */
+export function SaveState({ keepRoom, ...save }: PaperFile['save'] & { short?: boolean; keepRoom?: boolean }) {
+  const { t, language } = useTranslation();
+  if (!keepRoom) return <SaveWords {...save} />;
+  const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(save.at ?? new Date());
+  const longest = save.short ? [] : [t('examPaper.save.saving'), t('examPaper.save.savedNow'), t('examPaper.save.savedAt', { time }), t('examPaper.save.failed')];
+  return (
+    <span className="inline-grid min-w-3 shrink-0 items-center justify-items-start">
+      {/* Never read nor found: the words are drawn from an attribute, only to measure. */}
+      {longest.map((words) => (
+        <span key={words} aria-hidden data-words={words} className="invisible h-0 whitespace-nowrap ps-4 text-xs font-medium before:content-[attr(data-words)] [grid-area:1/1]" />
+      ))}
+      <span className="flex [grid-area:1/1]"><SaveWords {...save} /></span>
+    </span>
+  );
+}
+
+function SaveWords({ status, at, retry, short }: PaperFile['save'] & { short?: boolean }) {
   const { t, language } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -43,20 +96,22 @@ function SaveState({ status, at, retry }: Props['save']) {
     const timer = setInterval(() => setNow(Date.now()), 20_000);
     return () => clearInterval(timer);
   }, [status]);
-  if (status === 'saving') return <span className="text-muted-foreground">{t('examPaper.save.saving')}</span>;
   if (status === 'failed') {
     return (
-      <button type="button" onClick={retry} className="flex items-center gap-1 font-medium text-destructive hover:underline">
+      <button type="button" onClick={retry} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded text-xs font-medium text-destructive hover:underline focus-visible:outline-2 focus-visible:outline-primary">
         <AlertTriangle className="size-3" aria-hidden />{t('examPaper.save.failed')}
       </button>
     );
   }
-  if (status !== 'saved' || !at) return null;
-  const recent = now - at.getTime() < 60_000;
-  const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(at);
+  const saving = status === 'saving';
+  if (!saving && (status !== 'saved' || !at)) return null;
+  const recent = at && now - at.getTime() < 60_000;
+  const words = saving ? t('examPaper.save.saving') : recent ? t('examPaper.save.savedNow')
+    : t('examPaper.save.savedAt', { time: new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(at!) });
   return (
-    <span className="flex items-center gap-1 text-green-700 dark:text-green-400">
-      <Check className="size-3" aria-hidden />{recent ? t('examPaper.save.savedNow') : t('examPaper.save.savedAt', { time })}
+    <span title={short ? words : undefined} className={cn('flex shrink-0 items-center gap-1 whitespace-nowrap text-xs', saving ? 'text-muted-foreground' : 'text-green-700 dark:text-green-400')}>
+      {saving ? <LoaderCircle className="size-3 animate-spin" aria-hidden /> : <Check className="size-3" aria-hidden />}
+      <span className={cn(short && 'sr-only')}>{words}</span>
     </span>
   );
 }
@@ -102,94 +157,5 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
         </SimpleTooltip>
       )}
     </div>
-  );
-}
-
-/** The builder's header: the exam's name, the paper's status and save state, and its actions. */
-export function BuilderHeader(props: Props) {
-  const { t } = useTranslation();
-  const owner = PAPER_OWNERS[props.owner ?? 'exams'];
-  const PageIcon = FEATURE_ICONS[owner.icon];
-  // « Copie non publiée », never « Brouillon » alone: beside the exam's « Planifié » it reads as the paper's state, not the exam's.
-  const statusLabel = t(`examPaper.status.paper.${props.status === 'none' ? 'draft' : props.status}`);
-  const iconLabel = 'hidden min-[1300px]:inline';
-
-  return (
-    <header className="flex shrink-0 items-center gap-x-2 rounded-xl border bg-card px-2 py-1.5 sm:gap-x-3 lg:px-3 min-[861px]:flex-wrap min-[861px]:gap-y-1.5">
-      {/* On a phone, back to the list the paper was opened from, as every list page's own back arrow. */}
-      <NButton variant="ghost" size="icon" asChild autoLoading={false} className="shrink-0 md:hidden">
-        <Link href={owner.list} aria-label={t(owner.navigation)} title={t(owner.navigation)}>
-          <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden />
-        </Link>
-      </NButton>
-      <div className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 sm:flex">
-        <PageIcon className="size-4 text-primary" aria-hidden />
-      </div>
-
-      <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-1 sm:flex-wrap">
-        {/* The list, then the exam the paper is for, so a teacher with several open knows which this is. On a phone, its back arrow is the list. */}
-        <nav aria-label={t('examPaper.breadcrumb')} className="flex min-w-0 items-center gap-1 text-sm font-semibold">
-          <Link href={owner.list} className={cn('shrink-0 hover:text-primary hover:underline', props.examLabel && 'max-md:hidden')}>{t(owner.navigation)}</Link>
-          {props.examLabel && (
-            <>
-              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground max-md:hidden rtl:rotate-180" aria-hidden />
-              {props.onDetails ? (
-                <SimpleTooltip content={t('examPaper.meta.openDetails')}>
-                  <button type="button" onClick={props.onDetails} dir="auto"
-                    className="min-w-0 max-w-[26rem] truncate text-start hover:text-primary hover:underline">{props.examLabel}</button>
-                </SimpleTooltip>
-              ) : <span dir="auto" className="min-w-0 max-w-[26rem] truncate" title={props.examLabel}>{props.examLabel}</span>}
-            </>
-          )}
-        </nav>
-        {/* Hidden on a phone, where the row has no room. The paper's state, not the exam's: named as such, so « Brouillon » never seems to contradict an exam « Terminé ». */}
-        <SimpleTooltip content={t('examPaper.status.hint')}>
-          <span className="hidden sm:inline-flex">
-            <NBadge color={EXAM_PAPER_STATUS_COLORS[props.status]} look="soft"
-              label={props.status === 'published' ? `${statusLabel} ✓` : statusLabel} />
-          </span>
-        </SimpleTooltip>
-        {/* On a phone the row keeps only a failed save, which needs the user; the preview bar has Save. */}
-        <span className={cn('flex shrink-0 items-center text-xs', props.save.status !== 'failed' && 'max-sm:hidden')}><SaveState {...props.save} /></span>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        {/* One import: this Word-only button stands in for it when the AI cannot read. A phone finds it in Insérer, beside the paper. */}
-        {props.canEdit && props.onWordImport && (
-          <SimpleTooltip content={t('examPaper.word.open')}>
-            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onWordImport} aria-label={t('examPaper.word.open')}
-              className="max-sm:hidden">
-              <FileText className="size-4 text-primary" aria-hidden /><span className={iconLabel}>{t('examPaper.word.import')}</span>
-            </NButton>
-          </SimpleTooltip>
-        )}
-
-        {props.canEdit && props.onImport && (
-          <SimpleTooltip content={t('examPaper.paste.open')}>
-            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onImport} aria-label={t('examPaper.paste.open')}>
-              <FileUp className="size-4 text-primary" aria-hidden /><span className={iconLabel}>{t('examPaper.paste.button')}</span>
-            </NButton>
-          </SimpleTooltip>
-        )}
-
-        {/* A phone has room for one of the two: the AI import takes the templates' place. */}
-        {props.canEdit && (
-          <SimpleTooltip content={t('examPaper.templates.open')}>
-            <NButton type="button" variant="outline" size="sm" autoLoading={false} onClick={props.onTemplates} aria-label={t('examPaper.templates.open')}
-              className={props.onImport ? 'max-sm:hidden' : undefined}>
-              <LayoutTemplate className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.templates.open')}</span>
-            </NButton>
-          </SimpleTooltip>
-        )}
-
-        {props.canPublish && (
-          <SimpleTooltip content={t('examPaper.actions.publish')}>
-            <NButton type="button" size="sm" autoLoading={false} onClick={props.onPublish} aria-label={t('examPaper.actions.publish')}>
-              <Send className="size-4" aria-hidden /><span className={iconLabel}>{t('examPaper.actions.publish')}</span>
-            </NButton>
-          </SimpleTooltip>
-        )}
-      </div>
-    </header>
   );
 }

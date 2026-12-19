@@ -3,6 +3,7 @@ import {
   type ExamPaper, type ExamPaperQuestion, type FreeBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { newPaperId, partLanguage } from './examPaperModel';
+import { mirrorTable } from './freeTable';
 import { writingRequestFits } from './paperFreeText';
 import { PAPER_LABELS } from './paperLabels';
 import { freeValue, sliceWriting, TYPED_POINTS } from './writingFormat';
@@ -15,7 +16,8 @@ import type { WordItem } from './paperWordImport';
  * there as free writing, with its formatting, where it stood: before the
  * question that came after it in the file. A question whose paragraph lost
  * some of its words is marked to check (`missing`). The school's header is
- * left out before (the paper prints its own), and so is a closing wish.
+ * left out before (the paper prints its own), and so is a closing wish
+ * (« Bon courage »), which papers end without.
  */
 
 export type MergeOutcome = {
@@ -55,7 +57,7 @@ const LINES_PICTURE = { width: 70, ratio: 1.4 } as const;
  * « Solution » box. A Word table of those words alone is the answer room the
  * question already prints: put back, it would be printed twice.
  */
-const PRINTED_LABELS = (['true', 'false', 'order', 'answer', 'working', 'solution', 'example', 'remainder', 'closing'] as const)
+const PRINTED_LABELS = (['true', 'false', 'order', 'answer', 'working', 'solution', 'example', 'remainder'] as const)
   .flatMap((key) => Object.values(PAPER_LABELS).map((labels) => labels[key]));
 
 const CLOSING = /^\s*(?:بالتوفيق|وفقك(?:م)?\s+الله|حظ\s+سعيد|bon(?:ne)?\s+(?:courage|chance)|good\s+luck)\s*[.!]*\s*$/iu;
@@ -218,12 +220,7 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
       const part = paper.parts.find((entry) => entry.id === gap.partId);
       const rightToLeft = (part ? partLanguage(part, paper.language) : paper.language) === 'ar';
       const { rightToLeft: wordRightToLeft, ...table } = item;
-      const flip = wordRightToLeft !== rightToLeft;
-      blocks.push({
-        ...table, id: newPaperId(), ...gap,
-        rows: flip ? table.rows.map((row) => [...row].reverse()) : table.rows,
-        align: flip ? [...table.align].reverse() : table.align,
-      });
+      blocks.push({ ...(wordRightToLeft !== rightToLeft ? mirrorTable(table) : table), id: newPaperId(), ...gap });
     } else {
       blocks.push({ ...item, id: newPaperId(), ...gap });
     }

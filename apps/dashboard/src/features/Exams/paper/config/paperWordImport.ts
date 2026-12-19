@@ -1,11 +1,13 @@
 import {
-  EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, paperPictureCount,
+  EXAM_PAPER_LIMITS, FREE_IMAGE_MM, FREE_IMAGE_WRAP_MAX, freeTextFits, paperPictureCount,
   type ExamPaper, type FreeBlock, type FreeImageBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPicture, type DocxWriting } from './docxWriting';
+import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
 import { clearedPaper, DEFAULT_IMAGE_WIDTH, partLanguage } from './examPaperModel';
-import { clampRatio, fitImageWidth } from './freeImage';
-import { splitBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
+import { changePage, pageSetup } from './paperPage';
+import { clampRatio, shownShare, sizeImage } from './freeImage';
+import { mirrorTable } from './freeTable';
+import { openBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { fitWritingFragment, freeValue, joinWriting, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
 
 /**
@@ -45,18 +47,43 @@ export async function resolveDocxPictures(read: DocxWriting, prepare: (picture: 
     }
     const ready = await picture;
     if (!ready) { notes.push({ kind: 'picture', near: item.near }); continue; }
-    items.push(wordPicture(item, ready));
+    const placed = wordPicture(item, ready);
+    // Too wide to leave the words room beside it: on its own, told.
+    if (item.wrap && !placed.wrap) notes.push({ kind: 'floatingPicture', near: item.near });
+    items.push(placed);
   }
   return { items, notes };
 }
 
 export function wordPicture(item: Extract<DocxItem, { kind: 'picture' }>, ready: PreparedPicture): Placed<FreeImageBlock> {
-  const ratio = clampRatio(item.ratio ?? ready.ratio);
-  const width = fitImageWidth(item.width === null ? DEFAULT_IMAGE_WIDTH : (item.width / FREE_IMAGE_MM.width) * 100, ratio);
-  return { kind: 'image', src: ready.src, width, ratio, align: item.align };
+  const shown = shownShare(item.crop);
+  const ratio = clampRatio(item.ratio ?? (ready.ratio * shown.across) / shown.down);
+  const asked = item.width === null ? DEFAULT_IMAGE_WIDTH : (item.width / FREE_IMAGE_MM.width) * 100;
+  const wrap = item.wrap && sizeImage({ ratio, crop: item.crop }, asked) <= FREE_IMAGE_WRAP_MAX ? true as const : undefined;
+  const width = sizeImage({ ratio, crop: item.crop, wrap }, asked);
+  return {
+    kind: 'image', src: ready.src, width, ratio, align: item.align, ...(item.crop ? { crop: item.crop } : {}),
+    ...(wrap ? { wrap } : {}),
+  };
 }
 
-/** The caret, when it still stands in the paper: a gap that exists, and a text block of that gap or none. */
+/** The paper with Word's page: its sheet and margins, and the running lines it has; what Word leaves out stays the paper's. */
+export function withWordPage(paper: ExamPaper, { orientation, margins, header, footer, numbers }: DocxPage): ExamPaper {
+  const page = changePage(paper.header.page, {
+    orientation, margins, ...(header ? { header } : {}), ...(footer ? { footer } : {}), ...(numbers ? { numbers } : {}),
+  });
+  return { ...paper, header: { ...paper.header, page } };
+}
+
+/** Whether taking Word's page would change the paper's. */
+export const changesPage = (paper: ExamPaper, page: DocxPage) =>
+  JSON.stringify(withWordPage(paper, page).header.page) !== JSON.stringify(changePage(paper.header.page, {}));
+
+/**
+ * The caret, when it still stands in the paper: a gap that exists, and a text
+ * block of that gap or none. On a table, a picture or an answer area, which
+ * hold no caret of their own, it is the place right after it.
+ */
 export function wordCaret(paper: ExamPaper, at: FreeSelection | null): FreeSelection | null {
   if (!at) return null;
   const part = paper.parts.find((item) => item.id === at.partId);
@@ -65,8 +92,10 @@ export function wordCaret(paper: ExamPaper, at: FreeSelection | null): FreeSelec
   const blocks = writingAt(paper, at.partId, at.beforeQuestionId);
   if (at.beforeBlockId && !blocks.some((block) => block.id === at.beforeBlockId)) return null;
   if (!at.id) return at;
-  const block = blocks.find((item) => item.id === at.id);
-  if (block?.kind !== 'text') return null;
+  const index = blocks.findIndex((item) => item.id === at.id);
+  const block = blocks[index];
+  if (!block) return null;
+  if (block.kind !== 'text') return { partId: at.partId, beforeQuestionId: at.beforeQuestionId, beforeBlockId: blocks[index + 1]?.id, start: 0, end: 0 };
   const length = freeValue(block).length;
   return at.start >= 0 && at.end <= length && at.start <= at.end ? at : null;
 }
@@ -83,8 +112,14 @@ export type WordPlaced =
  * picture. Words alone at the caret join the words there, as a paste does;
  * a table or a picture cuts them, as Word's do.
  */
-export function placeWordItems(paper: ExamPaper, items: readonly WordItem[], placement: WordPlacement, at: FreeSelection | null, newId: () => string): WordPlaced {
-  const base = placement === 'replace' ? clearedPaper(paper) : paper;
+export function placeWordItems(
+  paper: ExamPaper, read: readonly WordItem[], placement: WordPlacement, at: FreeSelection | null, newId: () => string, page: DocxPage | null = null,
+): WordPlaced {
+  const taken = page ? withWordPage(paper, page) : paper;
+  const base = placement === 'replace' ? clearedPaper(taken) : taken;
+  // Pictures come at Word's size on a usual page: the same size on a page wider or narrower.
+  const scale = FREE_IMAGE_MM.width / pageSetup(base.header).textWidth;
+  const items = scale === 1 ? read : read.map((item) => (item.kind === 'image' ? { ...item, width: sizeImage(item, item.width * scale) } : item));
   const count = items.filter((item) => item.kind === 'image').length;
   const room = EXAM_PAPER_LIMITS.images - paperPictureCount(base);
   if (count > room) return { outcome: 'pictures', count, room: Math.max(0, room) };
@@ -106,26 +141,6 @@ export function placeWordItems(paper: ExamPaper, items: readonly WordItem[], pla
     return settle(withWritingBlock(base, block), { ...gap, id: block.id, start: end, end });
   }
 
-  // The words around the caret, cut there; at a paragraph's edge the break goes, the table or picture taking its place.
-  let left: FreeBlock[] = siblings;
-  let right: FreeBlock[] = [];
-  if (caret) {
-    const split = splitBlocks(siblings, caret, newId());
-    if (!split) return { outcome: 'caret' };
-    ({ left, right } = split);
-    if (host?.kind === 'text') {
-      const edge = (piece: FreeBlock | undefined, end: boolean): FreeBlock[] => {
-        if (piece?.kind !== 'text') return piece ? [piece] : [];
-        const value = freeValue(piece);
-        if (value[end ? value.length - 1 : 0] !== '\n') return [piece];
-        const rest = sliceWriting(piece, end ? 0 : 1, end ? value.length - 1 : value.length);
-        return rest.paragraphs.length === 1 && !rest.paragraphs[0] && !rest.layout?.length ? [] : [rest];
-      };
-      if (caret.start > 0) left = [...left.slice(0, -1), ...edge(left.at(-1), true)];
-      if (caret.end < freeValue(host).length) right = [...edge(right[0], false), ...right.slice(1)];
-    }
-  }
-
   // A table's columns as Word showed them, in the direction the paper writes this place.
   const part = base.parts.find((item) => item.id === gap.partId);
   const rightToLeft = (part ? partLanguage(part, base.language) : base.language) === 'ar';
@@ -134,13 +149,22 @@ export function placeWordItems(paper: ExamPaper, items: readonly WordItem[], pla
     if (item.kind === 'text') return { kind: 'text', id, ...gap, ...item.fragment };
     if (item.kind === 'image') return { ...item, id, ...gap };
     const { rightToLeft: wordRightToLeft, ...table } = item;
-    const flip = wordRightToLeft !== rightToLeft;
-    return {
-      ...table, id, ...gap,
-      rows: flip ? table.rows.map((row) => [...row].reverse()) : table.rows,
-      align: flip ? [...table.align].reverse() : table.align,
-    };
+    return { ...(wordRightToLeft !== rightToLeft ? mirrorTable(table) : table), id, ...gap };
   });
+  return placeBlocks(base, added, gap, caret, newId);
+}
+
+/**
+ * Blocks already made for `gap`, placed there as one change: at the caret,
+ * which cuts the words it stands in, or after everything in the gap.
+ */
+export function placeBlocks(
+  base: ExamPaper, added: FreeBlock[], gap: Pick<FreeBlock, 'partId' | 'beforeQuestionId'>, caret: FreeSelection | null, newId: () => string,
+): WordPlaced {
+  const siblings = writingAt(base, gap.partId, gap.beforeQuestionId);
+  const opened = caret ? openBlocks(siblings, caret, newId()) : { left: siblings, right: [] };
+  if (!opened) return { outcome: 'caret' };
+  const { left, right } = opened;
 
   // Text side by side becomes one text, so the caret goes through it as one; the caret's place is followed.
   const lastAdded = added.at(-1);

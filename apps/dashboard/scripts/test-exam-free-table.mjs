@@ -89,6 +89,35 @@ try {
   await paste('<table><tr><td colspan="2">Merged</td></tr></table>');
   assert.deepEqual(dialogs, ['pasteTable']);
   assert.equal(await cells.count(), 0);
+
+  // A merged cell over three pages, pressed on a later one: typing goes on after its words, whatever had the focus before.
+  await page.evaluate(() => window.place({
+    align: ['left', 'left'], header: true, rows: [['H1', 'H2'], ...Array.from({ length: 8 }, (_, i) => [i ? '' : 'Heading', 'r' + (i + 1)])],
+    heights: [null, ...Array(8).fill(64)], merges: [{ row: 1, column: 0, rows: 8, columns: 1 }],
+  }));
+  const rest = page.locator('.exam-pages [data-continued]');
+  await rest.nth(1).waitFor();
+  assert.equal(await rest.locator('textarea').count(), 0);
+  const merged = page.locator('.exam-pages textarea[data-cell="1:0"]');
+  assert.equal(await merged.count(), 1);
+  await rest.first().click();
+  await page.keyboard.type('X');
+  assert.equal(await merged.inputValue(), 'HeadingX');
+  // Already in that cell, its caret elsewhere; then from another cell.
+  await press('Home');
+  await rest.nth(1).click();
+  await page.keyboard.type('Y');
+  assert.equal(await merged.inputValue(), 'HeadingXY');
+  await page.locator('.exam-pages textarea[data-cell="3:1"]').click();
+  await rest.first().click();
+  await page.keyboard.type('Z');
+  assert.equal(await merged.inputValue(), 'HeadingXYZ');
+  assert.equal(await page.locator('.exam-pages textarea[data-cell="3:1"]').inputValue(), 'r3');
+  // A press inside the words themselves still puts the caret there.
+  await merged.click({ position: { x: 2, y: 8 } });
+  await press('Home');
+  await page.keyboard.type('>');
+  assert.equal(await merged.inputValue(), '>HeadingXYZ');
   assert.deepEqual(errors, []);
   console.log('Free table editing, autosave, Word paste, undo and Arabic print passed.');
 } finally {

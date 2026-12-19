@@ -6,6 +6,7 @@ import { cn, SimpleTooltip } from 'najm-kit';
 import { EXAM_PAPER_LIMITS, type ExamPaperImage, type ExamPaperQuestion } from '@sms/contracts';
 import { addLabel, DEFAULT_IMAGE_WIDTH, labelPlace } from '../config/examPaperModel';
 import { isPictureFile, paperImageData } from '../config/paperImage';
+import { copiedPictures } from '../config/writingPaste';
 import { CutFromPaperDialog, useImportPages } from './CutFromPaperDialog';
 import { usePartTranslation } from './partLanguage';
 import { Field, NumberField, TextField } from './paperFields';
@@ -85,7 +86,8 @@ export function PictureEditor({ question, onChange, canAddImage, points = true }
     }
   };
   const onPaste = (event: ClipboardEvent) => {
-    const file = Array.from(event.clipboardData.files).find(isPictureFile);
+    // A picture's name typed or pasted in a field here is text: only a picture is taken.
+    const file = Array.from(event.clipboardData.files).find(isPictureFile) ?? copiedPictures(event.clipboardData)[0];
     if (!file) return;
     event.preventDefault();
     void take(file);

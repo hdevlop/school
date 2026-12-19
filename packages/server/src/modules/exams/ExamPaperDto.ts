@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   EXAM_PAPER_BOLD_LIMIT,
+  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, FREE_IMAGE_CROP_MAX, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
   EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
@@ -19,6 +20,9 @@ import {
   EXAM_PAPER_SHAPE_SIDE_VALUES,
   EXAM_PAPER_SHAPE_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
+  EXAM_PAPER_ORIENTATION_VALUES,
+  EXAM_PAPER_PAGE,
+  EXAM_PAPER_PAGE_NUMBER_VALUES,
   EXAM_PAPER_MEDIA_PLACE_VALUES,
   EXAM_PAPER_RULING_VALUES,
   EXAM_PAPER_SPACING_VALUES,
@@ -47,8 +51,15 @@ const tidyRuns = <T extends object, K extends string>(value: T, key: K, text: st
   const tidy = tidyBold(text, sent);
   return tidy.length ? { ...value, [key]: tidy } : value;
 };
+/** A margin, in millimetres to the tenth. */
+const margin = z.number().min(EXAM_PAPER_PAGE.marginMin).max(EXAM_PAPER_PAGE.marginMax)
+  .refine((value) => Math.abs(value * 10 - Math.round(value * 10)) < 1e-6);
+/** A running header or footer: one line. */
+const runningLine = text(EXAM_PAPER_PAGE.running).regex(/^[^\r\n\u0000\u2028\u2029]*$/u);
 const unique = <T extends { id: string }>(items: T[]) => new Set(items.map((item) => item.id)).size === items.length;
 /** A picture as the paper keeps it: a data: URL, PNG, JPEG or WebP, at most `max` characters. */
+/** A side cut from a picture, in per cent of it. */
+const cut = z.number().min(0).max(FREE_IMAGE_CROP_MAX);
 const picture = (max: number) => z.string().max(max, { message: 'validationMessages.examPaperImageTooLarge' })
   .regex(EXAM_PAPER_IMAGE_PATTERN, { message: 'validationMessages.examPaperImage' });
 /** An answer choice's or a matching row's small picture. */
@@ -152,6 +163,7 @@ export const examPaperQuestionDto = z.object({
   ruling: z.enum(EXAM_PAPER_RULING_VALUES).optional(),
   mediaPlace: z.enum(EXAM_PAPER_MEDIA_PLACE_VALUES).optional(),
   pageBreak: z.boolean().optional(),
+  sub: z.boolean().optional(),
 }).strict()
   .transform(({ underline, bold, italic, ...rest }) =>
     tidyRuns(tidyRuns(tidyRuns(rest, 'underline', rest.prompt, underline), 'bold', rest.prompt, bold), 'italic', rest.prompt, italic));
@@ -181,6 +193,90 @@ export const examPaperTextDto = z.object({
   .transform(({ bold, underline, italic, ...rest }) =>
     tidyRuns(tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline), 'italic', rest.body, italic));
 
+/** Free writing as a paper keeps it, its words, tables, pictures and answer areas; the question bank keeps a selection's the same way. */
+export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.object({
+  id: id.regex(/^[a-zA-Z0-9_-]+$/),
+  kind: z.literal('text'),
+  partId: id.nullable(),
+  beforeQuestionId: id.nullable(),
+  runs: z.array(z.object({
+    start: z.number().int().nonnegative(), end: z.number().int().positive(),
+    bold: z.literal(true).optional(), italic: z.literal(true).optional(), underline: z.literal(true).optional(),
+    size: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
+    pt: z.number().min(WRITING_LIMITS.pt.min).max(WRITING_LIMITS.pt.max).multipleOf(0.5).optional(),
+    font: z.enum(WRITING_FONT_VALUES).optional(),
+    color: z.string().regex(/^[0-9a-f]{6}$/).optional(),
+    highlight: z.enum(WRITING_HIGHLIGHT_VALUES).optional(),
+  }).strict()).max(limits.freeRuns).optional(),
+  layout: z.array(z.object({
+    index: z.number().int().nonnegative(),
+    title: z.literal(true).optional(),
+    align: z.enum(['left', 'center', 'right', 'justify']).optional(),
+    spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
+    direction: z.enum(['ltr', 'rtl']).optional(),
+    list: z.enum(['bullet', 'number']).optional(),
+    indent: z.number().int().min(1).max(WRITING_LIMITS.indent).optional(),
+    before: z.number().min(0).max(WRITING_LIMITS.space).optional(),
+    after: z.number().min(0).max(WRITING_LIMITS.space).optional(),
+    points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
+    pageBreak: z.literal(true).optional(),
+  }).strict()).max(limits.freeLines).optional(),
+  paragraphs: z.array(text(limits.freeCharacters).regex(/^[^\r\u0000\u2028\u2029]*$/u)).min(1).max(limits.freeLines),
+}).strict(), z.object({
+  id: id.regex(/^[a-zA-Z0-9_-]+$/),
+  kind: z.literal('table'),
+  partId: id.nullable(),
+  beforeQuestionId: id.nullable(),
+  rows: z.array(z.array(text(240)).min(1).max(limits.freeTableColumns)).min(1).max(limits.freeTableRows),
+  align: z.array(z.enum(['left', 'center', 'right'])).min(1).max(limits.freeTableColumns),
+  header: z.boolean(),
+  // How they fit the rows and columns is checked with the rest of the free writing (freeTextFits).
+  widths: z.array(z.number().min(FREE_TABLE_SIZE.column).max(100)).max(limits.freeTableColumns).optional(),
+  heights: z.array(z.number().min(FREE_TABLE_SIZE.rowMin).max(FREE_TABLE_SIZE.rowMax).nullable()).max(limits.freeTableRows).optional(),
+  merges: z.array(z.object({
+    row: z.number().int().nonnegative(), column: z.number().int().nonnegative(),
+    rows: z.number().int().positive(), columns: z.number().int().positive(),
+  }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
+  borders: z.enum(FREE_TABLE_BORDER_VALUES).optional(),
+  shading: z.array(z.object({
+    row: z.number().int().nonnegative(), column: z.number().int().nonnegative(), color: z.string().regex(/^[0-9a-f]{6}$/),
+  }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
+}).strict(), z.object({
+  id: id.regex(/^[a-zA-Z0-9_-]+$/),
+  kind: z.literal('image'),
+  partId: id.nullable(),
+  beforeQuestionId: id.nullable(),
+  src: picture(limits.image),
+  // How narrow or wide its shape and its crop let it be: freeTextFits.
+  width: z.number().min(FREE_IMAGE_CROPPED_MIN).max(limits.imageWidthMax),
+  ratio: z.number().min(FREE_IMAGE_RATIO.min).max(FREE_IMAGE_RATIO.max),
+  align: z.enum(['left', 'center', 'right']),
+  // How the sides cut and the width beside text fit is checked with the rest of the free writing (freeTextFits).
+  wrap: z.literal(true).optional(),
+  crop: z.object({ left: cut, top: cut, right: cut, bottom: cut }).strict().optional(),
+}).strict(), z.object({
+  id: id.regex(/^[a-zA-Z0-9_-]+$/),
+  kind: z.literal('lines'),
+  partId: id.nullable(),
+  beforeQuestionId: id.nullable(),
+  count: z.number().int().min(FREE_LINES.min).max(FREE_LINES.max),
+  ruling: z.enum(FREE_LINES_RULING_VALUES),
+  keep: z.literal(true).optional(),
+}).strict()])).max(limits.freeBlocks)
+  .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
+  .refine(freeTextFits, { message: 'validationMessages.examPaperFreeText' });
+
+/** Whether every free block stands at a place its parts have: before everything, or before one of a part's questions, or at its end. */
+export const freeBlocksPlaced = (
+  // Optional to the compiler alone, whose nulls are not strict here: the schemas above always ask for both.
+  blocks: readonly { partId?: string | null; beforeQuestionId?: string | null }[],
+  parts: readonly { id: string; questions: readonly { id: string }[] }[],
+) => blocks.every((block) => {
+  if (block.partId === null) return block.beforeQuestionId === null;
+  const part = parts.find((item) => item.id === block.partId);
+  return part && (block.beforeQuestionId === null || part.questions.some((q) => q.id === block.beforeQuestionId));
+});
+
 /**
  * The whole paper, as the builder saves it. Incomplete questions and points
  * that do not add up are the builder's warnings, never refusals: a draft is
@@ -206,57 +302,16 @@ export const examPaperDto = z.object({
     numbering: z.enum(EXAM_PAPER_NUMBERING_VALUES).optional(),
     textSize: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
     spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
+    page: z.object({
+      orientation: z.enum(EXAM_PAPER_ORIENTATION_VALUES).optional(),
+      margins: z.object({ top: margin, right: margin, bottom: margin, left: margin }).strict().optional(),
+      header: runningLine.optional(),
+      footer: runningLine.optional(),
+      numbers: z.enum(EXAM_PAPER_PAGE_NUMBER_VALUES).optional(),
+    }).strict().optional(),
   }).strict(),
   text: examPaperTextDto,
-  freeBlocks: z.array(z.discriminatedUnion('kind', [z.object({
-    id: id.regex(/^[a-zA-Z0-9_-]+$/),
-    kind: z.literal('text'),
-    partId: id.nullable(),
-    beforeQuestionId: id.nullable(),
-    runs: z.array(z.object({
-      start: z.number().int().nonnegative(), end: z.number().int().positive(),
-      bold: z.literal(true).optional(), italic: z.literal(true).optional(), underline: z.literal(true).optional(),
-      size: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
-    }).strict()).max(limits.freeRuns).optional(),
-    layout: z.array(z.object({
-      index: z.number().int().nonnegative(),
-      title: z.literal(true).optional(),
-      align: z.enum(['left', 'center', 'right', 'justify']).optional(),
-      spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
-      direction: z.enum(['ltr', 'rtl']).optional(),
-      list: z.enum(['bullet', 'number']).optional(),
-      points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
-      pageBreak: z.literal(true).optional(),
-    }).strict()).max(limits.freeLines).optional(),
-    paragraphs: z.array(text(limits.freeCharacters).regex(/^[^\r\u0000\u2028\u2029]*$/u)).min(1).max(limits.freeLines),
-  }).strict(), z.object({
-    id: id.regex(/^[a-zA-Z0-9_-]+$/),
-    kind: z.literal('table'),
-    partId: id.nullable(),
-    beforeQuestionId: id.nullable(),
-    rows: z.array(z.array(text(240)).min(1).max(limits.freeTableColumns)).min(1).max(limits.freeTableRows),
-    align: z.array(z.enum(['left', 'center', 'right'])).min(1).max(limits.freeTableColumns),
-    header: z.boolean(),
-  }).strict(), z.object({
-    id: id.regex(/^[a-zA-Z0-9_-]+$/),
-    kind: z.literal('image'),
-    partId: id.nullable(),
-    beforeQuestionId: id.nullable(),
-    src: picture(limits.image),
-    width: z.number().int().min(limits.imageWidthMin).max(limits.imageWidthMax),
-    ratio: z.number().min(FREE_IMAGE_RATIO.min).max(FREE_IMAGE_RATIO.max),
-    align: z.enum(['left', 'center', 'right']),
-  }).strict(), z.object({
-    id: id.regex(/^[a-zA-Z0-9_-]+$/),
-    kind: z.literal('lines'),
-    partId: id.nullable(),
-    beforeQuestionId: id.nullable(),
-    count: z.number().int().min(FREE_LINES.min).max(FREE_LINES.max),
-    ruling: z.enum(FREE_LINES_RULING_VALUES),
-    keep: z.literal(true).optional(),
-  }).strict()])).max(limits.freeBlocks)
-    .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
-    .refine(freeTextFits, { message: 'validationMessages.examPaperFreeText' }).optional(),
+  freeBlocks: examPaperFreeBlocksDto.optional(),
   parts: z.array(examPaperPartDto)
     .max(limits.parts)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
@@ -272,11 +327,7 @@ export const examPaperDto = z.object({
     .refine((parts) => parts.flatMap((part) => part.questions).reduce((sum, question) => sum + questionItemPictures(question).length, 0) <= limits.itemPictures, {
       message: 'validationMessages.examPaperTooManyImages',
     }),
-}).strict().refine(({ freeBlocks, parts }) => !freeBlocks || freeBlocks.every((block) => {
-  if (block.partId === null) return block.beforeQuestionId === null;
-  const part = parts.find((item) => item.id === block.partId);
-  return part && (block.beforeQuestionId === null || part.questions.some((q) => q.id === block.beforeQuestionId));
-}), { message: 'validationMessages.examPaperFreeText' })
+}).strict().refine(({ freeBlocks, parts }) => !freeBlocks || freeBlocksPlaced(freeBlocks, parts), { message: 'validationMessages.examPaperFreeText' })
   .refine((paper) => !paper.freeBlocks?.length || paperRequestFits(paper), { message: 'validationMessages.examPaperFreeText' })
   .refine((paper) => paperPictureCount(paper) <= limits.images, { message: 'validationMessages.examPaperTooManyImages' });
 

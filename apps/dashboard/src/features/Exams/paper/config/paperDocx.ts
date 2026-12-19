@@ -1,20 +1,26 @@
 import {
   EXAM_PAPER_TEXT_SCALE, styledPiecesAt,
   type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
-  type FreeBlock, type FreeTextBlock,
+  type FreeBlock, type FreeImageBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { DocxWriter, mathRun, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
   isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partTotal, printOrder, problemFlows,
-  problemLettered, problemRows, questionCount, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
+  problemLettered, problemRows, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
+  groupPoints, isSubQuestion, questionLetters, subQuestionsOf,
 } from './examPaperModel';
 import { printedSentences } from './paperEdits';
+import { wrapsText } from './freeImage';
+import { mergeAt } from './freeTable';
 import { listStarts, writingAt } from './paperFreeText';
+import { pageSetup, printedImage, type PageSetup } from './paperPage';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from './paperLabels';
 import { mathPieces } from './paperMath';
 import { printedSigns } from './paperCalc';
 import { writingPieces } from './writingFormat';
+import { WRITING_FONTS } from './writingFonts';
+import { INDENT_MM } from './writingColors';
 import { mathTokens, type MathPart } from './writingMath';
 
 /**
@@ -38,7 +44,7 @@ export type ExportSource =
   | { id: string; src: string }
   | { id: string; drawn: DrawnKind; questionId: string };
 
-export const EXPORT_NOTE_KINDS = ['drawn', 'seyes', 'lineNumbers', 'missingPicture'] as const;
+export const EXPORT_NOTE_KINDS = ['drawn', 'seyes', 'lineNumbers', 'wrapped', 'missingPicture'] as const;
 export type ExportNoteKind = (typeof EXPORT_NOTE_KINDS)[number];
 export type ExportNote = { kind: ExportNoteKind; near: string };
 
@@ -55,11 +61,12 @@ export type PaperExportOptions = {
 /** Pixels a drawing is prepared at, per millimetre of its printed size (paperDocxPictures). */
 export const DRAWN_PX_MM = 8;
 
-/** The paper's writing width and an answer line's height, in millimetres; its text size, in points. */
-const WIDTH = 192;
+/** An answer line's height, in millimetres; the paper's text size, in points. */
 const LINE_MM = 7.5;
 const SEYES_LARGE_MM = 12;
 const BASE_PT = 11.5;
+/** A heading of the writing, over the usual size, as the paper draws it. */
+const TITLE_SCALE = 1.35;
 /** What a power raises, just before its « ^ »: a number, a letter, a bracketed group, or else the one character there. */
 const POWER_BASE = /(?:\d+(?:[.,]\d+)?|\p{L}|\([^()\n]{1,40}\)|\S)$/u;
 const KEY_COLOR = '15803D';
@@ -104,6 +111,10 @@ export function paperExportSources(paper: ExamPaper, key: boolean, extra: { logo
 export const exportDrawnId = (kind: DrawnKind, question: ExamPaperQuestion, key: boolean) => drawnId(kind, question.id, key && drawsKey(question));
 
 type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels; size: number; near: string };
+/** What goes before and after a question's instruction: its number or a sub-question's letter, and the points printed. */
+type QuestionMark = { number?: number; letter?: string; points: number; showPoints: boolean };
+/** How far a sub-question is set in under its head, in mm: the number's width. */
+const SUB_INDENT = 7.6;
 
 const excerpt = (text: string) => {
   const line = text.replace(/\s+/gu, ' ').trim();
@@ -125,12 +136,17 @@ class PaperExport {
   private readonly options: PaperExportOptions;
   private readonly pointed: boolean;
   private bullets = 0;
+  private readonly setup: PageSetup;
+  /** The writing's width on the paper's page, in millimetres. */
+  private readonly width: number;
 
   constructor(paper: ExamPaper, options: PaperExportOptions) {
     this.paper = paper;
     this.key = options.key;
     this.options = options;
     this.pointed = showsPoints(paper);
+    this.setup = pageSetup(paper.header);
+    this.width = this.setup.textWidth;
   }
 
   private note(kind: ExportNoteKind, near: string) {
@@ -143,7 +159,7 @@ class PaperExport {
   private picture(id: string, width: number, near: string, height?: number): DocxRun | null {
     const found = this.options.pictures.get(id);
     if (!found || !found.width || !found.height) { this.note('missingPicture', near); return null; }
-    let shown = Math.min(width, WIDTH);
+    let shown = Math.min(width, this.width);
     let tall = (shown * found.height) / found.width;
     if (height && tall > height) { shown = (shown * height) / tall; tall = height; }
     let index = this.placed.get(id);
@@ -152,12 +168,13 @@ class PaperExport {
   }
 
   private pictureParagraph(id: string, width: number, align: DocxAlign, context: Context): DocxParagraph[] {
-    const picture = this.picture(id, width, context.near);
+    // Never taller than a page holds, as an ordinary picture.
+    const picture = this.picture(id, width, context.near, this.setup.pictureHeight);
     return picture ? [{ kind: 'p', runs: [picture], align, rtl: context.rtl, after: 3 }] : [];
   }
 
   /** A drawing of the paper's as a picture, at its own size: told, since Word holds it as a picture only. */
-  private drawn(kind: DrawnKind, question: ExamPaperQuestion, context: Context, width = WIDTH): DocxParagraph[] {
+  private drawn(kind: DrawnKind, question: ExamPaperQuestion, context: Context, width = this.width): DocxParagraph[] {
     const id = exportDrawnId(kind, question, this.key);
     const found = this.options.pictures.get(id);
     if (found) this.note('drawn', context.near);
@@ -210,7 +227,7 @@ class PaperExport {
   /** Items several to a line: a table without borders, `columns` wide, read row by row. */
   private grid(items: DocxBlock[][], columns: number, context: Context, indent = 0): DocxBlock[] {
     if (!items.length) return [];
-    const width = (WIDTH - indent) / columns;
+    const width = (this.width - indent) / columns;
     const rows: DocxCell[][] = [];
     for (let at = 0; at < items.length; at += columns) {
       const row = items.slice(at, at + columns).map((blocks) => ({ blocks }));
@@ -249,7 +266,7 @@ class PaperExport {
       ...(chips.length ? [this.paragraph([run(chips.join('   ·   '), { size: 8.5 })], context, { align: 'center' })] : []),
     ];
     const top: DocxBlock = {
-      kind: 'table', widths: [44, WIDTH - 88, 44], borders: 'none', rtl: context.rtl, rows: [[
+      kind: 'table', widths: [44, this.width - 88, 44], borders: 'none', rtl: context.rtl, rows: [[
         { blocks: side(this.options.ministry, !classTest && header.direction.trim() ? `${labels.direction} : ${header.direction}` : ''), align: 'center' },
         { blocks: middle, align: 'center' },
         { blocks: side(this.options.logo, this.options.logo ? '' : header.school), align: 'center' },
@@ -257,7 +274,7 @@ class PaperExport {
     };
     const blank = (label: string) => run(`${label} : ${LONG_DOTS}${DOTS}`, { size: 10 });
     const strip: DocxBlock = {
-      kind: 'table', widths: [WIDTH - 46, 46], borders: 'all', rtl: context.rtl, rows: [[
+      kind: 'table', widths: [this.width - 46, 46], borders: 'all', rtl: context.rtl, rows: [[
         { blocks: [this.paragraph(classTest
           ? [blank(labels.name), run('    '), blank(labels.classroom)]
           : [blank(labels.pupil), run('    '), blank(labels.examNumber)], context, { before: 6 })], align: 'bottom' },
@@ -287,7 +304,7 @@ class PaperExport {
     });
     return [
       this.paragraph([run(context.labels.instruction, { italic: true, size: 10.5, color: '374151' })], context),
-      { kind: 'table', widths: [WIDTH], borders: 'all', rtl: context.rtl, rows: [[{ blocks: body, shading: 'FAFAFA' }]] },
+      { kind: 'table', widths: [this.width], borders: 'all', rtl: context.rtl, rows: [[{ blocks: body, shading: 'FAFAFA' }]] },
       this.paragraph([], context),
     ];
   }
@@ -297,23 +314,64 @@ class PaperExport {
   private free(partId: string | null, beforeQuestionId: string | null, context: Context): DocxBlock[] {
     const part = this.paper.parts.find((item) => item.id === partId);
     const language = part ? partLanguage(part, this.paper.language) : this.paper.language;
-    return writingAt(this.paper, partId, beforeQuestionId).flatMap((block) => this.freeBlock(block, { ...context, language, rtl: languageDirection(language) === 'rtl' }));
+    const own = { ...context, language, rtl: languageDirection(language) === 'rtl' };
+    return writingAt(this.paper, partId, beforeQuestionId).flatMap((block, index, all) => {
+      // A picture beside text is anchored in that text's first paragraph.
+      if (wrapsText(block, all[index + 1])) return [];
+      const before = all[index - 1];
+      return block.kind === 'text' && wrapsText(before, block) ? this.besidePicture(before, block, own) : this.freeBlock(block, own);
+    });
+  }
+
+  /** A picture of the writing, what is cut from it left out of sight, as on the paper. */
+  private freePicture(image: FreeImageBlock, near: string) {
+    const width = (printedImage(image, this.setup).width / 100) * this.width;
+    const found = this.picture(image.src, width, near, this.setup.pictureHeight);
+    if (!found || !('picture' in found)) return null;
+    return image.crop ? { ...found, width, height: width / image.ratio, crop: image.crop } : found;
+  }
+
+  private besidePicture(image: FreeImageBlock, text: FreeTextBlock, context: Context): DocxBlock[] {
+    const paragraphs = this.writing(text, context);
+    const near = excerpt(text.paragraphs.join(' '));
+    const picture = this.freePicture(image, near);
+    if (!picture || image.align === 'center') return paragraphs;
+    this.note('wrapped', near);
+    paragraphs[0].runs.unshift({ ...picture, wrap: image.align });
+    // Words too few to pass the picture: what follows still begins under it. Their lines are estimated, Word laying them out.
+    const room = this.width - picture.width - 4;
+    const lines = text.paragraphs.join('\n').split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length * context.size * 0.17) / room)), 0);
+    if (lines * context.size * 0.5 < picture.height) paragraphs[paragraphs.length - 1].runs.push({ clear: true });
+    return paragraphs;
   }
 
   private freeBlock(block: FreeBlock, context: Context): DocxBlock[] {
-    if (block.kind === 'image') return this.pictureParagraph(block.src, (block.width / 100) * WIDTH, block.align, context);
+    if (block.kind === 'image') {
+      const picture = this.freePicture(block, context.near);
+      return picture ? [{ kind: 'p', runs: [picture], align: block.align, rtl: context.rtl, after: 3 }] : [];
+    }
     if (block.kind === 'lines') {
       if (block.ruling !== 'box') return this.lines(block.count, block.ruling, context);
-      return [{ kind: 'table', widths: [WIDTH], borders: 'all', rtl: context.rtl, rowHeight: block.count * LINE_MM, rows: [[{ blocks: [] }]] }, this.paragraph([], context, { after: 0 })];
+      return [{ kind: 'table', widths: [this.width], borders: 'all', rtl: context.rtl, rowHeight: block.count * LINE_MM, rows: [[{ blocks: [] }]] }, this.paragraph([], context, { after: 0 })];
     }
     if (block.kind === 'table') {
       const columns = block.align.length;
       return [{
-        kind: 'table', widths: Array.from({ length: columns }, () => WIDTH / columns), borders: 'all', rtl: context.rtl, header: block.header,
-        rows: block.rows.map((row, index) => row.map((cell, column) => ({
-          shading: block.header && index === 0 ? GREY : undefined,
-          blocks: [this.paragraph(cell ? [run(cell, { size: 10.5, ...(block.header && index === 0 ? { bold: true } : {}) })] : [], { ...context, rtl: startsRtl(cell, context.rtl) }, { align: block.align[column], after: 0 })],
-        }))),
+        kind: 'table', widths: block.align.map((_, column) => (this.width * (block.widths?.[column] ?? 100 / columns)) / 100),
+        borders: block.borders ?? 'all', rtl: context.rtl, header: block.header, rowHeights: block.heights,
+        rows: block.rows.map((row, index) => row.flatMap((cell, column) => {
+          const merge = mergeAt(block, index, column);
+          // A merged cell is written once a row: its words in the first, the rows under it going on.
+          if (merge && merge.column !== column) return [];
+          const top = merge ?? { row: index, column };
+          const shade = block.shading?.find((item) => item.row === top.row && item.column === top.column)?.color.toUpperCase();
+          return [{
+            shading: shade ?? (block.header && index === 0 ? GREY : undefined),
+            span: merge && merge.columns > 1 ? merge.columns : undefined,
+            vMerge: merge && merge.rows > 1 ? (merge.row === index ? 'restart' as const : 'continue' as const) : undefined,
+            blocks: [this.paragraph(cell ? [run(cell, { size: 10.5, ...(block.header && index === 0 ? { bold: true } : {}) })] : [], { ...context, rtl: startsRtl(cell, context.rtl) }, { align: block.align[column], after: 0 })],
+          }];
+        })),
       }, this.paragraph([], context, { after: 0 })];
     }
     return this.writing(block, context);
@@ -337,16 +395,20 @@ class PaperExport {
         list = 0;
       }
       if (layout.list === 'bullet' && !this.bullets) this.bullets = this.writer.list(true);
-      const scale = layout.title ? 1.35 : 1;
+      const scale = layout.title ? TITLE_SCALE : 1;
       const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title));
       if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true }));
       const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
       return this.paragraph(runs, { ...context, rtl }, {
         ...(layout.title ? { title: true } : {}),
+        ...(layout.direction === 'ltr' ? { ltr: true } : {}),
         ...(layout.align ? { align: layout.align } : {}),
         ...(layout.pageBreak ? { pageBreakBefore: true } : {}),
         ...(layout.list === 'number' ? { list } : layout.list === 'bullet' ? { list: this.bullets } : {}),
         ...(layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : {}),
+        ...(layout.indent ? { indent: layout.indent * INDENT_MM } : {}),
+        ...(layout.before !== undefined ? { before: layout.before } : {}),
+        ...(layout.after !== undefined ? { after: layout.after } : {}),
       });
     });
   }
@@ -357,10 +419,14 @@ class PaperExport {
     const styleAt = (at: number): DocxRunStyle => {
       const piece = pieces.find((item) => item.start <= start + at && start + at < item.end);
       return {
-        size: piece?.size ? size * EXAM_PAPER_TEXT_SCALE[piece.size] : size,
+        // An exact size is the same in Word; a heading's 1.35 does not scale it, as on the paper.
+        ...(piece?.pt ? { size: piece.pt, exact: true } : { size: piece?.size ? size * EXAM_PAPER_TEXT_SCALE[piece.size] : size }),
         ...(piece?.bold || title ? { bold: true } : {}),
         ...(piece?.italic ? { italic: true } : {}),
         ...(piece?.underline ? { underline: 'single' as const } : {}),
+        ...(piece?.font ? { font: WRITING_FONTS[piece.font].word } : {}),
+        ...(piece?.color ? { color: piece.color.toUpperCase() } : {}),
+        ...(piece?.highlight ? { highlight: piece.highlight } : {}),
       };
     };
     // The characters `from` to `to`, a run for each formatting.
@@ -425,7 +491,8 @@ class PaperExport {
 
   // ---- Questions ---------------------------------------------------------------------------
 
-  private question(question: ExamPaperQuestion, number: number | undefined, partContext: Context): DocxBlock[] {
+  private question(question: ExamPaperQuestion, mark: QuestionMark, partContext: Context): DocxBlock[] {
+    const number = mark.number;
     const language = questionLanguage(question, partContext.language);
     const scale = EXAM_PAPER_TEXT_SCALE[question.textSize ?? this.paper.header.textSize ?? 'normal'];
     const context: Context = {
@@ -433,11 +500,11 @@ class PaperExport {
       near: `${number ?? ''}. ${excerpt(question.prompt.split('\n')[0] ?? '')}`.trim(),
     };
     const media = (): DocxBlock[] => (question.type === 'label' ? [] : [
-      ...(question.image ? this.pictureParagraph(question.image.src, (question.image.width / 100) * WIDTH, 'center', context) : []),
+      ...(question.image ? this.pictureParagraph(question.image.src, (question.image.width / 100) * this.width, 'center', context) : []),
       ...(question.shape ? this.drawn('shape', question, context) : []),
     ]);
     const blocks: DocxBlock[] = [
-      ...this.prompt(question, number, context),
+      ...this.prompt(question, mark, context),
       ...(question.mediaPlace !== 'after' ? media() : []),
       ...this.answer(question, context),
       ...(question.mediaPlace === 'after' ? media() : []),
@@ -445,17 +512,19 @@ class PaperExport {
     ];
     const first = blocks[0];
     if (question.pageBreak && first?.kind === 'p') first.pageBreakBefore = true;
-    return blocks;
+    // A sub-question is set in under its head, as on the paper.
+    return mark.letter ? blocks.map((block) => (block.kind === 'p' ? { ...block, indent: (block.indent ?? 0) + SUB_INDENT } : block)) : blocks;
   }
 
   /** The instruction, its first line bold (and underlined on a class test), its number before it and its points after it. */
-  private prompt(question: ExamPaperQuestion, number: number | undefined, context: Context): DocxBlock[] {
+  private prompt(question: ExamPaperQuestion, mark: QuestionMark, context: Context): DocxBlock[] {
     const classTest = this.paper.header.kind === 'continuous';
     const styles: ExamPaperStyles = { bold: question.bold, italic: question.italic, underline: question.underline };
     const lines = question.prompt.split('\n');
     const answers = this.key && question.type === 'fill_blank' ? blankAnswers(question) : [];
-    const points = this.pointed ? run(` ${this.points(question.points, context.language)}`, { bold: true, size: context.size }) : null;
-    const lead = number !== undefined ? [run(`${number}. `, { bold: true, size: context.size })] : [];
+    const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size }) : null;
+    const label = mark.letter ? `${mark.letter}) ` : mark.number !== undefined ? `${mark.number}. ` : '';
+    const lead = label ? [run(label, { bold: true, size: context.size })] : [];
     if (!question.prompt.trim()) return [this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];
     let from = 0;
     let blank = 0;
@@ -535,7 +604,7 @@ class PaperExport {
         ];
         if (!statements.length) return [this.paragraph(boxes(question.answer), context, { indent: 7.6 })];
         return [{
-          kind: 'table', widths: [WIDTH - 52, 52], borders: 'none', rtl: context.rtl, cantSplit: true,
+          kind: 'table', widths: [this.width - 52, 52], borders: 'none', rtl: context.rtl, cantSplit: true,
           rows: statements.map((pair) => {
             const picture = pair.leftPicture ? this.picture(pair.leftPicture, 20, context.near, 12) : null;
             return [
@@ -596,7 +665,7 @@ class PaperExport {
       case 'chart': {
         const bars = question.pairs.filter((pair) => pair.left.trim() && pair.right.trim());
         const data: DocxBlock[] = question.chart === 'draw' && bars.length ? [{
-          kind: 'table', widths: bars.map(() => Math.min(30, WIDTH / bars.length)), borders: 'all', rtl: context.rtl, align: 'center',
+          kind: 'table', widths: bars.map(() => Math.min(30, this.width / bars.length)), borders: 'all', rtl: context.rtl, align: 'center',
           rows: [
             bars.map((pair) => ({ shading: GREY, blocks: [this.paragraph([run(pair.left.trim(), { bold: true, size })], context, { align: 'center', after: 0 })] })),
             bars.map((pair) => ({ blocks: [this.paragraph([run(pair.right.trim(), { size })], context, { align: 'center', after: 0 })] })),
@@ -630,12 +699,12 @@ class PaperExport {
       ];
     };
     if (question.match === 'color') {
-      return [{ kind: 'table', widths: [WIDTH / 2, WIDTH / 2], borders: 'all', rtl: context.rtl, cantSplit: true, rows: pairs.map((pair, row) => [{ blocks: side(pair, 'left') }, { blocks: side(pairs[order[row]], 'right') }]) }];
+      return [{ kind: 'table', widths: [this.width / 2, this.width / 2], borders: 'all', rtl: context.rtl, cantSplit: true, rows: pairs.map((pair, row) => [{ blocks: side(pair, 'left') }, { blocks: side(pairs[order[row]], 'right') }]) }];
     }
     // Two columns to join with a line, a dot at each inner end.
     const dot = (align: DocxAlign): DocxBlock[] => [this.paragraph([run('•', { bold: true, size })], context, { align })];
     return [{
-      kind: 'table', widths: [WIDTH * 0.4, WIDTH * 0.1, WIDTH * 0.1, WIDTH * 0.4], borders: 'none', rtl: context.rtl, cantSplit: true,
+      kind: 'table', widths: [this.width * 0.4, this.width * 0.1, this.width * 0.1, this.width * 0.4], borders: 'none', rtl: context.rtl, cantSplit: true,
       rows: pairs.map((pair, row) => [
         { blocks: side(pair, 'left'), align: 'center' as const },
         { blocks: dot(context.rtl ? 'left' : 'right'), align: 'center' as const },
@@ -665,7 +734,7 @@ class PaperExport {
     const headed = columns.some((column) => column.trim());
     const paragraph = (runs: DocxRun[], text: string) => this.paragraph(runs, { ...context, rtl: startsRtl(text, context.rtl) }, { align: 'center', after: 0 });
     return [{
-      kind: 'table', widths: columns.map(() => WIDTH / columns.length), borders: 'all', rtl: context.rtl, header: headed, rowHeight: 8,
+      kind: 'table', widths: columns.map(() => this.width / columns.length), borders: 'all', rtl: context.rtl, header: headed, rowHeight: 8,
       rows: [
         ...(headed ? [columns.map((column) => ({ shading: GREY, align: 'center' as const, blocks: [paragraph(this.mathText(column, { size, bold: true }), column)] }))] : []),
         ...rows.map((row) => columns.map((_, index) => ({ align: 'center' as const, blocks: [paragraph(cell(row[index] ?? ''), row[index] ?? '')] }))),
@@ -682,7 +751,7 @@ class PaperExport {
     return [
       ...(bank.length ? [this.paragraph([run(bank.join('   –   '), { size, bold: true })], context, { align: 'center', shading: GREY, after: 4 })] : []),
       {
-        kind: 'table', widths: columns.map(() => WIDTH / columns.length), borders: 'all', rtl: context.rtl, header: true, rowHeight: LINE_MM,
+        kind: 'table', widths: columns.map(() => this.width / columns.length), borders: 'all', rtl: context.rtl, header: true, rowHeight: LINE_MM,
         rows: [
           columns.map((column) => ({ shading: GREY, blocks: [this.paragraph([run(column.title, { bold: true, size })], context, { align: 'center', after: 0 })] })),
           ...Array.from({ length: height }, (_, row) => columns.map((column) => ({
@@ -702,7 +771,7 @@ class PaperExport {
       this.key && point.text.trim() ? this.keyRun(point.text.trim(), context) : run(LONG_DOTS, { size }),
     ], context)]);
     return [
-      ...(question.image ? this.drawn('label', question, context, (question.image.width / 100) * WIDTH) : []),
+      ...(question.image ? this.drawn('label', question, context, (question.image.width / 100) * this.width) : []),
       ...this.grid(names, 2, context),
       ...this.lines(question.lines, question.ruling, context, this.key ? question.expected : undefined),
       ...(question.lines === 0 && this.key && question.expected.trim() ? [this.paragraph([this.keyRun(`${context.labels.answer} : ${question.expected.trim()}`, context)], context)] : []),
@@ -730,7 +799,7 @@ class PaperExport {
         }),
       ];
       return {
-        kind: 'table', widths: [WIDTH * 0.55, WIDTH * 0.45], borders: 'all', rtl: context.rtl,
+        kind: 'table', widths: [this.width * 0.55, this.width * 0.45], borders: 'all', rtl: context.rtl,
         rows: [[{ blocks: column(labels.working, () => null) }, { blocks: column(labels.answer, (line) => (this.key ? slots[line] ?? null : null)) }]],
       };
     };
@@ -778,7 +847,7 @@ class PaperExport {
       while (row.length < columns) row.push({ blocks: [] });
       rows.push(row);
     }
-    return [{ kind: 'table', widths: Array.from({ length: columns }, () => WIDTH / columns), borders: 'all', rtl: context.rtl, cantSplit: true, rows }];
+    return [{ kind: 'table', widths: Array.from({ length: columns }, () => this.width / columns), borders: 'all', rtl: context.rtl, cantSplit: true, rows }];
   }
 
   // ---- The paper ---------------------------------------------------------------------------
@@ -791,6 +860,7 @@ class PaperExport {
     const context: Context = { language, rtl, labels: PAPER_LABELS[language], size: BASE_PT * scale, near: '' };
     const classTest = header.kind === 'continuous';
     const numbers = questionNumbers(paper);
+    const letters = questionLetters(paper);
     const blocks: DocxBlock[] = [...this.header(context), ...this.readingText(context), ...this.free(null, null, context)];
     const same = (a: string, b: string) => {
       const bare = (text: string) => text.normalize('NFKD').replace(/\p{M}|ـ/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
@@ -809,13 +879,19 @@ class PaperExport {
       } else {
         blocks.push(this.paragraph([run(`${PART_NUMERALS[partLang][index] ?? index + 1}. ${title || DOTS} ${this.points(total, partLang)}`, { bold: true, size: 11.5 * scale })], partContext, { shading: GREY, keepNext: true, before: 6 }));
       }
-      for (const question of part.questions) {
-        blocks.push(...this.free(part.id, question.id, partContext), ...this.question(question, numbers.get(question.id), partContext));
-      }
+      part.questions.forEach((question, at) => {
+        // A sub-question prints its letter; a head over sub-questions, its group's points.
+        const sub = isSubQuestion(part, at);
+        const head = !sub && subQuestionsOf(part, at).length > 0;
+        const mark: QuestionMark = {
+          number: numbers.get(question.id), letter: sub ? letters.get(question.id) : undefined,
+          points: head ? groupPoints(part, at) : question.points, showPoints: !sub || question.points > 0,
+        };
+        blocks.push(...this.free(part.id, question.id, partContext), ...this.question(question, mark, partContext));
+      });
       blocks.push(...this.free(part.id, null, partContext));
     });
-    if (questionCount(paper) > 0) blocks.push(this.paragraph([run(context.labels.closing, { bold: true, size: 12.5 * scale })], context, { align: 'center', before: 18 }));
-    return this.writer.build(blocks, { rtl, title: this.options.title, language });
+    return this.writer.build(blocks, { rtl, title: this.options.title, language, size: context.size, titleSize: context.size * TITLE_SCALE, page: this.setup });
   }
 }
 

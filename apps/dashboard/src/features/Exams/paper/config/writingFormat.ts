@@ -1,19 +1,37 @@
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SIZE_VALUES, graphemeBounds,
-  type ExamPaperTextStyle, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock, type WritingLayout, type WritingRun, type WritingStyle,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SIZE_VALUES, WRITING_LIMITS, graphemeBounds,
+  type ExamPaperTextStyle, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
+  type WritingFont, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
 
 export type TextRange = { start: number; end: number };
 export type WritingCommand =
   | { toggle: ExamPaperTextStyle }
   | { size: -1 | 1 }
+  /** An exact size in points, as typed in the bar's size field. */
+  | { pt: number }
+  | { font: WritingFont | null }
+  | { color: string | null }
+  | { highlight: WritingHighlight | null }
+  /** The format painter: the words take exactly this formatting. */
+  | { apply: WritingStyle }
+  /** Clear formatting: the words lose theirs, and their paragraphs their heading, alignment, indent and spacing. */
+  | { clear: true }
+  /** The paragraphs one step further in, or back. */
+  | { indent: -1 | 1 }
   | { paragraph: WritingLayout }
   /** The instruction's points, or none: on the last paragraph the selection reaches, never on several. */
   | { points: number | null }
   /** The points typed in that instruction, « (2 pts) », made its points: the typed text goes. */
   | { typedPoints: true };
 /** `points`: those of the instruction the selection ends in; `typed`, points typed in it while it has none. */
-export type WritingState = { style: WritingStyle; paragraph: WritingLayout; points?: number; typed?: TypedPoints };
+export type WritingState = {
+  style: WritingStyle; paragraph: WritingLayout; points?: number; typed?: TypedPoints;
+  /** The size the words at the caret show at, in points, where they have no exact one: the bar's size field shows it. */
+  shownPt?: number;
+  /** The selection's words are of several sizes: the size field shows none, as Word's. */
+  mixedSize?: true;
+};
 export type TypedPoints = { start: number; end: number; text: string; value: number };
 
 // « (2 pts) », « (1,5 point) », « (2p) », « (2 ن) », « (1.5 نقطة) »: a number and a word for points, in brackets.
@@ -58,6 +76,44 @@ const paragraphAt = (text: string, offset: number) => text.slice(0, offset).spli
 const clean = <T extends object>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 
+/** Every formatting a run's words can have. */
+export const WRITING_STYLE_KEYS = ['bold', 'italic', 'underline', 'size', 'pt', 'font', 'color', 'highlight'] as const;
+/** What Clear formatting takes from a paragraph: its look, never its list, its points, its direction or its page break. */
+const PARAGRAPH_LOOK = ['title', 'align', 'spacing', 'indent', 'before', 'after'] as const;
+/**
+ * The ribbon's styles, each one change to the paragraphs: what it gives them,
+ * and what it takes back of the others. Their words' own formatting, their
+ * direction, list, points and page break stay. Only the title is a heading,
+ * in the paper's outline.
+ */
+export const WRITING_PRESETS = {
+  normal: { title: undefined, before: undefined, after: undefined },
+  title: { title: true, before: undefined, after: undefined },
+  subtitle: { title: undefined, before: 12, after: 6 },
+  instruction: { title: undefined, before: undefined, after: 6 },
+} as const satisfies Record<string, WritingLayout>;
+export type WritingPreset = keyof typeof WRITING_PRESETS;
+
+/** The style a paragraph has, if it is exactly one of the ribbon's. */
+export function writingPreset(paragraph: WritingLayout): WritingPreset | null {
+  return (Object.keys(WRITING_PRESETS) as WritingPreset[]).find((name) => {
+    const preset: WritingLayout = WRITING_PRESETS[name];
+    return Boolean(preset.title) === Boolean(paragraph.title) && (preset.before ?? 0) === (paragraph.before ?? 0) && (preset.after ?? 0) === (paragraph.after ?? 0);
+  }) ?? null;
+}
+
+/** Word's sizes, the steps A− and A+ take an exact size through. */
+export const WRITING_PT_STEPS = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72] as const;
+
+export type CharacterCommand = Extract<WritingCommand, { toggle: unknown } | { size: unknown } | { pt: unknown } | { font: unknown } | { color: unknown } | { highlight: unknown } | { apply: unknown } | { clear: unknown }>;
+/** A command on the words themselves: with no selection, the next words typed take it. */
+export const isCharacterCommand = (command: WritingCommand): command is CharacterCommand =>
+  'toggle' in command || 'size' in command || 'pt' in command || 'font' in command || 'color' in command ||
+  'highlight' in command || 'apply' in command || 'clear' in command;
+
+const sameStyle = (a: WritingStyle, b: WritingStyle) => WRITING_STYLE_KEYS.every((key) => a[key] === b[key]);
+const halfPoint = (value: number) => Math.min(WRITING_LIMITS.pt.max, Math.max(WRITING_LIMITS.pt.min, Math.round(value * 2) / 2));
+
 export function paragraphStyle(block: FreeTextBlock, index: number): WritingLayout {
   const item = block.layout?.find((layout) => layout.index === index);
   if (!item) return {};
@@ -72,11 +128,11 @@ function inline(run?: WritingRun): WritingStyle {
 }
 
 export function appendWritingRun(runs: WritingRun[], start: number, end: number, style: WritingStyle) {
-  if (end <= start || !(style.bold || style.italic || style.underline || style.size)) return;
+  const own = clean(Object.fromEntries(WRITING_STYLE_KEYS.map((key) => [key, style[key]])) as WritingStyle);
+  if (end <= start || !Object.keys(own).length) return;
   const last = runs.at(-1);
-  if (last && last.end === start && last.bold === style.bold && last.italic === style.italic &&
-      last.underline === style.underline && last.size === style.size) last.end = end;
-  else runs.push({ ...clean(style), start, end });
+  if (last && last.end === start && sameStyle(last, own)) last.end = end;
+  else runs.push({ ...own, start, end });
 }
 
 function withFormatting(block: FreeTextBlock, runs: WritingRun[], layout: NonNullable<FreeTextBlock['layout']>) {
@@ -114,17 +170,39 @@ export function writingState(block: FreeTextBlock, range: TextRange): WritingSta
   }
   const pieces = writingPieces(block, range).filter((run) => /[^\n\u2028]/u.test(text.slice(run.start, run.end)));
   const style = inline(pieces[0]);
+  const mixedSize = pieces.some((run) => run.size !== pieces[0]?.size || run.pt !== pieces[0]?.pt) || undefined;
   for (const run of pieces) {
-    for (const key of ['bold', 'italic', 'underline', 'size'] as const) if (run[key] !== style[key]) delete style[key];
+    for (const key of WRITING_STYLE_KEYS) if (run[key] !== style[key]) delete style[key];
   }
-  return clean({ paragraph, points, typed: typedPoints(block, range), style });
+  return clean({ paragraph, points, typed: typedPoints(block, range), style, mixedSize });
 }
 
-export function changeStyle(style: WritingStyle, command: Exclude<WritingCommand, { paragraph: WritingLayout } | { points: number | null } | { typedPoints: true }>): WritingStyle {
+export function changeStyle(style: WritingStyle, command: CharacterCommand): WritingStyle {
   if ('toggle' in command) return clean({ ...style, [command.toggle]: style[command.toggle] ? undefined : true });
+  if ('apply' in command) return clean({ ...command.apply });
+  if ('clear' in command) return {};
+  if ('pt' in command) return clean({ ...style, size: undefined, pt: halfPoint(command.pt) });
+  if ('font' in command) return clean({ ...style, font: command.font ?? undefined });
+  if ('color' in command) return clean({ ...style, color: command.color ?? undefined });
+  if ('highlight' in command) return clean({ ...style, highlight: command.highlight ?? undefined });
+  if (style.pt) {
+    // An exact size goes to Word's next one.
+    const pt = command.size > 0 ? WRITING_PT_STEPS.find((step) => step > style.pt!) : WRITING_PT_STEPS.findLast((step) => step < style.pt!);
+    return { ...style, pt: pt ?? style.pt };
+  }
   const sizes = EXAM_PAPER_TEXT_SIZE_VALUES;
   const index = Math.max(0, Math.min(sizes.length - 1, sizes.indexOf(style.size ?? 'normal') + command.size));
   return { ...style, size: sizes[index] };
+}
+
+/** The keys a command sets on every word it reaches; the rest of each word's formatting stays. */
+function changedKeys(command: CharacterCommand): readonly (typeof WRITING_STYLE_KEYS)[number][] {
+  if ('toggle' in command) return [command.toggle];
+  if ('size' in command || 'pt' in command) return ['size', 'pt'];
+  if ('font' in command) return ['font'];
+  if ('color' in command) return ['color'];
+  if ('highlight' in command) return ['highlight'];
+  return WRITING_STYLE_KEYS;
 }
 
 /** Clamp a selection to whole characters, including Arabic diacritics. */
@@ -151,24 +229,35 @@ export function formatWriting(block: FreeTextBlock, selection: TextRange, comman
     const layout = Object.keys(attrs).length ? [...others, { ...attrs, index }].sort((a, b) => a.index - b.index) : others;
     return withFormatting(block, block.runs ?? [], layout);
   }
-  if ('paragraph' in command) {
+  if ('paragraph' in command || 'indent' in command || 'clear' in command) {
     const first = paragraphAt(text, start);
     const last = paragraphAt(text, Math.max(start, end - 1));
     const layout = new Map(block.layout?.map(({ index, ...attrs }) => [index, attrs]));
     for (let index = first; index <= last; index++) {
-      const attrs = clean({ ...layout.get(index), ...command.paragraph });
+      const now: WritingLayout = layout.get(index) ?? {};
+      const change: WritingLayout = 'paragraph' in command ? command.paragraph
+        : 'indent' in command ? { indent: Math.min(WRITING_LIMITS.indent, Math.max(0, (now.indent ?? 0) + command.indent)) || undefined }
+        : Object.fromEntries(PARAGRAPH_LOOK.map((key) => [key, undefined]));
+      const attrs = clean({ ...now, ...change });
       if (Object.keys(attrs).length) layout.set(index, attrs);
       else layout.delete(index);
     }
-    return withFormatting(block, block.runs ?? [], Array.from(layout, ([index, attrs]) => ({ index, ...attrs })).sort((a, b) => a.index - b.index));
+    const next = withFormatting(block, block.runs ?? [], Array.from(layout, ([index, attrs]) => ({ index, ...attrs })).sort((a, b) => a.index - b.index));
+    // Clear formatting takes the words' formatting too.
+    return 'clear' in command && start !== end ? formatWriting(next, { start, end }, { apply: {} }) : next;
   }
   if (start === end) return block;
   const style = changeStyle(writingState(block, { start, end }).style, command);
-  const key = 'toggle' in command ? command.toggle : 'size';
+  const keys = changedKeys(command);
   const runs: WritingRun[] = [];
   for (const run of block.runs ?? []) appendWritingRun(runs, run.start, Math.min(start, run.end), inline(run));
   for (const piece of writingPieces(block, { start, end })) {
-    appendWritingRun(runs, piece.start, piece.end, { ...inline(piece), [key]: style[key] });
+    const own = inline(piece);
+    // A selection of several exact sizes: each goes one of Word's steps, as Word's A+ does.
+    const stepped = 'size' in command && own.pt && !style.pt ? changeStyle(own, command) : style;
+    const next: WritingStyle = { ...own };
+    for (const key of keys) (next as Record<string, unknown>)[key] = stepped[key];
+    appendWritingRun(runs, piece.start, piece.end, next);
   }
   for (const run of block.runs ?? []) appendWritingRun(runs, Math.max(end, run.start), run.end, inline(run));
   return withFormatting(block, runs, block.layout ?? []);
@@ -221,6 +310,9 @@ export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, 
     }
     if (keepsBefore) styles.set(0, paragraphStyle(block, first));
     else if (paragraphStyle(block, first).pageBreak) styles.set(0, { ...styles.get(0), pageBreak: true });
+    // Words put in an empty paragraph that carries points are that paragraph's, as if typed there.
+    const given = paragraphStyle(block, first).points;
+    if (given && !keepsBefore && start === end && (!old[end] || old[end] === '\n')) styles.set(0, { points: given, ...styles.get(0) });
     for (const [index, props] of styles) {
       if (Object.keys(props).length) layout.push({ ...props, index: first + index });
     }

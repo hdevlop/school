@@ -125,13 +125,40 @@ describe('a Word file read as free writing, without AI', () => {
     expect(fragment.paragraphs).toEqual(['Nom :\tClasse\nDate 1']);
   });
 
-  it('sizes words against the document’s usual size', () => {
+  it('keeps an exact size other than the document’s usual one', () => {
     const { fragment } = readText(doc(
       p(r('Un texte ordinaire assez long pour être le corps du document.', '<w:sz w:val="28"/>'))
       + p(r('Petit', '<w:sz w:val="20"/>') + r(' Grand', '<w:sz w:val="48"/>')),
     ));
     const value = text(fragment);
-    expect(fragment.runs?.map((run) => [value.slice(run.start, run.end), run.size])).toEqual([['Petit', 'small'], [' Grand', 'xxlarge']]);
+    expect(fragment.runs?.map((run) => [value.slice(run.start, run.end), run.pt, run.size])).toEqual([['Petit', 10, undefined], [' Grand', 24, undefined]]);
+  });
+
+  it('never shows small words larger than those around them: 12 pt in a file of 16 pt is smaller, not 12 pt on a paper of 11.5', () => {
+    const { fragment } = readText(doc(
+      p(r('Un texte ordinaire assez long pour être le corps du document.', '<w:sz w:val="32"/>'))
+      + p(r('Petit', '<w:sz w:val="24"/>') + r(' grand', '<w:sz w:val="40"/>')),
+    ));
+    expect(fragment.runs?.map((run) => run.pt ?? run.size)).toEqual(['small', 20]);
+  });
+
+  it('reads indents and the room a paragraph sets itself, a style’s room being the paper’s own spacing', () => {
+    const { fragment } = readText(doc(
+      p(r('Retrait'), '<w:ind w:left="1440"/>') + p(r('Petit retrait'), '<w:ind w:left="284"/>') + p(r('Suspendu'), '<w:ind w:left="720" w:hanging="720"/>')
+      + p(r('Espace'), '<w:spacing w:before="240" w:after="120"/>') + p(r('Comme le style'), '<w:spacing w:after="200"/>')
+      + p(r('Automatique'), '<w:spacing w:before="100" w:beforeAutospacing="1"/>') + p(r('Très loin'), '<w:ind w:start="9000"/>'),
+    ), `<w:styles ${W}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="200"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`);
+    expect(fragment.layout).toEqual([{ index: 0, indent: 2 }, { index: 3, before: 12, after: 6 }, { index: 6, indent: 6 }]);
+  });
+
+  it('keeps what a heading’s words have over their style, the style’s own look being the paper’s', () => {
+    const styles = `<w:styles ${W}><w:style w:type="paragraph" w:styleId="Titre1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:ascii="Arial"/><w:b/><w:color w:val="2F5496"/><w:sz w:val="32"/></w:rPr></w:style></w:styles>`;
+    const { fragment } = readText(doc(
+      p(r('Exercice 1'), '<w:pStyle w:val="Titre1"/>')
+      + p(r('Exercice 2', '<w:rFonts w:ascii="Calibri"/><w:color w:val="C00000"/><w:sz w:val="40"/><w:highlight w:val="yellow"/>'), '<w:pStyle w:val="Titre1"/>'),
+    ), styles);
+    expect(fragment.layout).toEqual([{ index: 0, title: true }, { index: 1, title: true }]);
+    expect(fragment.runs).toEqual([{ start: 11, end: 21, font: 'calibri', color: 'c00000', highlight: 'yellow', pt: 20 }]);
   });
 
   it('tells what it leaves out, where it stands', () => {
@@ -260,15 +287,16 @@ describe('tables and pictures in reading order', () => {
     expect(items[0]).toMatchObject({ kind: 'table', header: true, rows: [['A', 'B'], ['un\ndeux', 'x\ny']] });
   });
 
-  it('splits merged cells, writes a nested table in its cell, and joins a cell of more than four lines', () => {
+  it('keeps merged cells, writes a nested table in its cell, and joins a cell of more than four lines', () => {
     const { items, notes } = docxWritingFrom(doc(tbl(
       tr(tc(p(r('Titre')), '<w:gridSpan w:val="2"/>') + tc(p(r('C'))))
       + tr(tc(p(r('a')), '<w:vMerge w:val="restart"/>') + tc(tbl(tr(tc(p(r('in1'))) + tc(p(r('in2')))) + tr(tc(p(r('in3'))) + tc(p(''))))) + tc(p(r('1')) + p(r('2')) + p(r('3')) + p(r('4')) + p(r('5'))))
       + tr(tc(p(''), '<w:vMerge/>') + tc(p(r('b'))) + tc(p(r('c')))),
     )));
-    expect(items[0]).toMatchObject({ kind: 'table', rows: [['Titre', '', 'C'], ['a', 'in1 in2\nin3', '1 2 3 4 5'], ['', 'b', 'c']] });
+    expect(items[0]).toMatchObject({ kind: 'table', rows: [['Titre', '', 'C'], ['a', 'in1 in2\nin3', '1 2 3 4 5'], ['', 'b', 'c']],
+      merges: [{ row: 0, column: 0, rows: 1, columns: 2 }, { row: 1, column: 0, rows: 2, columns: 1 }] });
     expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([
-      ['mergedCells', ['Titre | C']], ['nestedTable', ['in1 | in2']], ['cellLines', ['Titre | C']],
+      ['nestedTable', ['in1 | in2']], ['cellLines', ['Titre | C']],
     ]);
   });
 
@@ -310,11 +338,11 @@ describe('tables and pictures in reading order', () => {
     expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([['inlinePicture', ['A', 'B']]]);
   });
 
-  it('reads a cropped picture at its own shape, and a right-to-left paragraph’s picture on the right', () => {
+  it('reads a cropped picture cut as in Word, and a right-to-left paragraph’s picture on the right', () => {
     const cropped = '<w:r><w:drawing><wp:inline><wp:extent cx="3600000" cy="900000"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rIdPng"/><a:srcRect l="10000"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
     const { items, notes } = docxWritingFrom(doc(p(cropped, '<w:bidi/>')), undefined, undefined, lookup);
-    expect(items).toEqual([{ kind: 'picture', picture: 0, width: 100, ratio: null, align: 'right', near: '' }]);
-    expect(notes).toEqual([{ kind: 'croppedPicture', near: '' }]);
+    expect(items).toEqual([{ kind: 'picture', picture: 0, width: 100, ratio: 4, align: 'right', near: '', crop: { left: 10, top: 0, right: 0, bottom: 0 } }]);
+    expect(notes).toEqual([]);
   });
 
   it('prepares each picture once, sized as Word placed it; one the browser cannot draw is left out and told', async () => {
@@ -438,7 +466,8 @@ describe('a Word file’s pages', () => {
     const { notes } = docxWritingFrom(landscape);
     expect(groupDocxNotes(notes)).toEqual([
       { kind: 'pageLayout', count: 1, near: [''] },
-      { kind: 'fonts', count: 2, near: ['Times New Roman', 'Traditional Arabic'] },
+      // Traditional Arabic is one of the paper's fonts now (writingControls): kept, not replaced.
+      { kind: 'fonts', count: 1, near: ['Times New Roman'] },
       { kind: 'headerLike', count: 2, near: ['المملكة المغربية', 'Nom et prénom : ……'] },
       // Words in Wingdings are its pictures, not letters: a gap a word (see wordImportReview).
       { kind: 'symbol', count: 2, near: ['… …'] },

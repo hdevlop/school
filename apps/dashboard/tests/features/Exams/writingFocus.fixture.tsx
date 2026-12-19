@@ -22,6 +22,7 @@ function BlankPaper() {
         edit={{
           label: 'Free text', enter() {}, focused() {}, select() {}, history() { setBlock(previous.current); },
           confirmPaste: (warning) => window.confirm(warning), pasteError: (reason) => window.alert(reason),
+          pasteWord: (_, read) => { document.title = JSON.stringify(read.items.map((item) => item.kind)); },
           commit(next, separate) { if (separate) previous.current = block; setBlock(next); return true; },
         }} />
       {writing && <button type="button" data-writing-tools="" onMouseDown={(event) => event.preventDefault()}

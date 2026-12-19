@@ -116,6 +116,8 @@ export interface ImportedQuestion {
   perLine?: number;
   /** The lines it is answered on, when not the dotted ones. */
   ruling?: ExamPaperRuling;
+  /** A lettered sub-question a), b)… of the question before it (ExamPaperQuestion.sub), its letter taken out of its words. */
+  sub?: boolean;
 }
 
 export interface ImportedPart {

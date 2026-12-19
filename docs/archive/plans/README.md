@@ -8,6 +8,7 @@ for new work. Pending checks below are retained, not marked complete.
 
 | Record | Reason archived and retained obligations |
 | --- | --- |
+| [Word import and editing, Steps 1–9](EXAM-PAPER-FREE-WRITING-STEPS-1-9.md) | Implemented through 2026-12-18. Owner checks remain for Step 6, combined AI and Word import, and Steps 7–9. The [active plan](../../plans/EXAM-PAPER-FREE-WRITING-PLAN.md) starts with the two-row ribbon. |
 | [Feature config migration](KAFIL-STYLE-FEATURE-CONFIG-MIGRATION-PLAN.md) | Implemented on 2026-09-21; preserves migration choices and verification. |
 | [Najm config consolidation](NAJM-CONFIG-CONSOLIDATION-PLAN.md) | Marked implemented on 2026-10-10; package and consumer evidence remains in the record. Deployment is a separate proof boundary. |
 | [Owned property adoption](owned-property-adoption.md) | Published and adopted with source gates passed; connected database/API/browser acceptance was not run for this migration. |

@@ -10,6 +10,7 @@ import {
   CONVERT_TYPES, convertWriting, guessConvertType, proposeQuestion,
   type ConvertNote, type ConvertSource, type ConvertType,
 } from '../config/writingQuestion';
+import { sheetWidthPx } from '../config/paperPage';
 import { PaperPreview } from './PaperPreview';
 import { NumberField } from './paperFields';
 
@@ -24,8 +25,7 @@ type Props = {
   onConvert: (next: ExamPaper, question: ExamPaperQuestion) => void;
 };
 
-/** The page's width on screen (210 mm), the preview's largest zoom, and the box's padding. */
-const PAPER_WIDTH_PX = 794;
+/** The preview's largest zoom, and the box's padding. */
 const PREVIEW_ZOOM = 0.6;
 const PREVIEW_PADDING_PX = 26;
 
@@ -51,14 +51,15 @@ function ConvertContent({ source, paper, logo, ministry, onClose, onConvert }: P
   const [zoom, setZoom] = useState(PREVIEW_ZOOM);
   // Confirmed, the new question is opened: the focus must not go back to the words it replaced, which would close it.
   const converted = useRef(false);
+  const sheetWidth = sheetWidthPx(paper.header);
   const previewBox = useCallback((box: HTMLDivElement | null) => {
     if (!box) return;
-    const fit = () => setZoom(Math.min(PREVIEW_ZOOM, Math.max(0.2, (box.clientWidth - PREVIEW_PADDING_PX) / PAPER_WIDTH_PX)));
+    const fit = () => setZoom(Math.min(PREVIEW_ZOOM, Math.max(0.2, (box.clientWidth - PREVIEW_PADDING_PX) / sheetWidth)));
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(box);
     return () => observer.disconnect();
-  }, []);
+  }, [sheetWidth]);
 
   const proposal = useMemo(() => proposeQuestion(source, type, { recognise, points }), [source, type, recognise, points]);
   const next = useMemo(() => convertWriting(paper, source, proposal), [paper, source, proposal]);
@@ -81,6 +82,7 @@ function ConvertContent({ source, paper, logo, ministry, onClose, onConvert }: P
       case 'pointsMoved': return t('examPaper.convert.note.pointsMoved', { points: score(item.points) });
       case 'typedPoints': return t('examPaper.convert.note.typedPoints', { text: item.text });
       case 'number': return t('examPaper.convert.note.number', { text: item.text });
+      case 'subLetter': return t('examPaper.convert.note.subLetter', { text: item.text });
       case 'area': return t('examPaper.convert.note.area', { count: item.count });
       case 'answerLines': return t('examPaper.convert.note.answerLines', { count: item.count });
       case 'linearMath': return t('examPaper.convert.note.linearMath', { text: item.text });

@@ -1,9 +1,10 @@
 import {
-  EXAM_PAPER_LIMITS, FREE_IMAGE_RATIO, freeImageMaxWidth, freeTextFits, paperPictureCount,
-  type ExamPaper, type FreeBlock, type FreeImageBlock, type FreeTextBlock,
+  EXAM_PAPER_LIMITS, FREE_IMAGE_CROPPED_MIN, FREE_IMAGE_RATIO, FREE_IMAGE_WRAP_MAX, freeImageCroppedMaxWidth, freeImageMaxWidth, freeTextFits, paperPictureCount,
+  type ExamPaper, type FreeBlock, type FreeImageBlock, type FreeImageCrop, type FreeTextBlock,
 } from '@sms/contracts';
 import { DEFAULT_IMAGE_WIDTH, newPaperId } from './examPaperModel';
 import { insertFreeBlock } from './freeTable';
+import { printedImage, type PageSetup } from './paperPage';
 import { gaps, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { freeValue, joinWriting, sliceWriting } from './writingFormat';
 
@@ -23,6 +24,63 @@ export const clampRatio = (ratio: number) =>
 export const fitImageWidth = (width: number, ratio: number) =>
   Math.max(EXAM_PAPER_LIMITS.imageWidthMin, Math.min(freeImageMaxWidth(ratio), Math.round(width)));
 
+const hundredth = (width: number) => Math.round(width * 100) / 100;
+
+export const NO_CROP: FreeImageCrop = { left: 0, top: 0, right: 0, bottom: 0 };
+/** The share of the whole picture a crop shows, across and down. */
+export const shownShare = (crop: FreeImageCrop = NO_CROP) => ({ across: (100 - crop.left - crop.right) / 100, down: (100 - crop.top - crop.bottom) / 100 });
+type Sized = Pick<FreeImageBlock, 'ratio' | 'wrap' | 'crop'>;
+/** The widest a picture may be as it stands: no taller than a page, room kept for the text beside it. */
+export const imageMaxWidth = (image: Sized) =>
+  Math.min(image.wrap ? FREE_IMAGE_WRAP_MAX : 100, image.crop ? freeImageCroppedMaxWidth(image.ratio) : freeImageMaxWidth(image.ratio, image.wrap));
+/** The narrowest: a cropped picture's share of the least width a whole one may have, one as tall as the page its only width. */
+export const imageMinWidth = (image: Sized) => (image.crop
+  ? Math.min(imageMaxWidth(image), Math.max(FREE_IMAGE_CROPPED_MIN, hundredth(EXAM_PAPER_LIMITS.imageWidthMin * shownShare(image.crop).across)))
+  : Math.min(EXAM_PAPER_LIMITS.imageWidthMin, imageMaxWidth(image)));
+/** A width the picture may have: whole, or to the hundredth when cropped, so the whole picture comes back at the size it had. */
+export const sizeImage = (image: Sized, width: number) =>
+  Math.max(imageMinWidth(image), Math.min(imageMaxWidth(image), image.crop ? hundredth(width) : Math.round(width)));
+/** The picture at the width this page shows it, as one the paper may keep: whole when it is not cropped. */
+export function shownImage<T extends Sized & Pick<FreeImageBlock, 'width'>>(image: T, setup: PageSetup): T {
+  const { width } = printedImage(image, setup);
+  return width === image.width ? image : { ...image, width: Math.max(imageMinWidth(image), image.crop ? width : Math.floor(width)) };
+}
+/** The whole picture's shape, whatever is cut from it. */
+export const fullRatio = ({ ratio, crop }: Pick<FreeImageBlock, 'ratio' | 'crop'>) => (ratio * shownShare(crop).down) / shownShare(crop).across;
+
+/**
+ * What the paper shows of a picture: the sides cut, or none. What stays keeps
+ * its size on the paper, as in Word, and the whole picture its own when it comes
+ * back; never taller than a page. Null when
+ * the part left is too thin to print.
+ */
+export function cropImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'wrap' | 'crop'>>(image: T, crop: FreeImageCrop | null): T | null {
+  const before = shownShare(image.crop);
+  const after = shownShare(crop ?? NO_CROP);
+  const ratio = (fullRatio(image) * after.across) / after.down;
+  if (ratio < FREE_IMAGE_RATIO.min * 0.999 || ratio > FREE_IMAGE_RATIO.max * 1.001) return null;
+  const { crop: _crop, ...rest } = image;
+  const next = { ...rest, ratio: clampRatio(ratio), ...(crop ? { crop } : {}) } as T;
+  return { ...next, width: sizeImage(next, (image.width / before.across) * after.across) };
+}
+
+/** Whether the text after a picture runs beside it: only text does, and only beside a picture at a side. */
+export const wrapsText = (image: FreeBlock | undefined, next: FreeBlock | undefined): image is FreeImageBlock =>
+  image?.kind === 'image' && Boolean(image.wrap) && image.align !== 'center' && next?.kind === 'text';
+
+/** The picture without text beside it, at a width one on its own may have. */
+function aloneImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'wrap' | 'crop'>>(image: T): T {
+  const { wrap: _wrap, ...rest } = image;
+  return { ...rest, width: sizeImage(rest, image.width) } as T;
+}
+
+/** Text beside the picture, or the picture on its own; one in the middle goes to `side` first. */
+export function wrapImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'align' | 'wrap' | 'crop'>>(image: T, side: 'left' | 'right'): T {
+  if (image.wrap) return aloneImage(image);
+  const next: T = { ...image, wrap: true, align: image.align === 'center' ? side : image.align };
+  return { ...next, width: Math.min(image.width, imageMaxWidth(next)) };
+}
+
 /** A new picture at the usual width; `reduced` when the page is too short for it, which the teacher is told first. */
 export function newFreeImage(src: string, ratio: number) {
   const shape = clampRatio(ratio);
@@ -39,11 +97,14 @@ export function insertFreeImage(paper: ExamPaper, at: FreeSelection, image: Omit
   return next && fits(next);
 }
 
-export function editImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'align'>>(image: T, action: Exclude<ImageAction, 'up' | 'down'>): T {
+export function editImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'align' | 'wrap' | 'crop'>>(image: T, action: Exclude<ImageAction, 'up' | 'down'>): T {
   if (action === 'smaller' || action === 'larger') {
-    return { ...image, width: fitImageWidth(image.width + (action === 'larger' ? IMAGE_WIDTH_STEP : -IMAGE_WIDTH_STEP), image.ratio) };
+    // A cropped picture grows as the whole one would, by the share it shows.
+    const step = IMAGE_WIDTH_STEP * shownShare(image.crop).across;
+    return { ...image, width: sizeImage(image, image.width + (action === 'larger' ? step : -step)) };
   }
-  return { ...image, align: action };
+  // Text runs beside a picture at a side, never around one in the middle.
+  return { ...(action === 'center' && image.wrap ? aloneImage(image) : image), align: action };
 }
 
 export function updateFreeImage(paper: ExamPaper, id: string, next: FreeImageBlock | null) {

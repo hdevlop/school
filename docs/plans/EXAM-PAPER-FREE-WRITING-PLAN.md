@@ -1,104 +1,192 @@
-# Direct Word import for exams and assessments
+# Word import and editing for exams and assessments
 
-Revised 2026-12-17 · Steps 1 to 3 accepted · Steps 4 and 5 with the reviews' fixes taken as accepted · Step 6 and the merged AI + Word import implemented, waiting for the owner's check
+Revised 2026-12-18 · **Start with Step 0** · Steps 10–14 retain their original numbers.
 
-**Goal.** A teacher opens a `.docx` file in the current paper editor, checks the result, then edits, saves and prints it without using AI. The imported paper should remain easy to change even when its line wrapping or page count differs from Word.
+Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
-**Delivery.** Build one step at a time in the shared editor. After each step, give the owner a sample, the exact controls to try, the test results and any limitations. The owner decides **Accepted** or **Needs changes** before the next step starts.
+Deliver one step at a time. Give the owner a sample, the controls to try, test results and known limitations for validation. [Earlier implementation notes and owner checks](../archive/plans/EXAM-PAPER-FREE-WRITING-STEPS-1-9.md) are archived separately.
 
 | Step | What the teacher can do | Priority |
 | --- | --- | --- |
-| 1 | Import formatted French and Arabic text from a Word file | Start here |
-| 2 | Bring in editable tables and embedded pictures in reading order | Next |
-| 3 | Adjust page layout and navigate long papers | After mixed documents work |
-| 4 | Bring in equations and diagrams with clear warnings for unsupported objects | After layout |
-| 5 | Export an editable Word copy | After import is reliable |
-| 6 | Turn selected content into a graded question | Optional |
+| 0 | Use a Word-style ribbon with two rows of tools | Start here |
+| 10 | Set margins, orientation, headers and footers | High |
+| 11 | Write and edit mathematical equations directly | High |
+| 12 | Preserve more formatting through Word import and export | High |
+| 13 | Find and replace text and use keyboard shortcuts | Medium |
+| 14 | Save and reuse personal templates and exercises | Medium |
 
-## Step 1. Import formatted text without AI
+## Step 0. Word-style ribbon
 
-### Teacher workflow
+**Status** — Implemented 2026-12-18, awaiting the owner's walkthrough below. The ribbon is `PaperRibbon.tsx` with its commands in `ribbonTabs.tsx`; the footer is `PaperStatusBar.tsx`. `test-exam-ribbon.mjs` mounts them with the paper. Known limits: Enter after a Sous-titre or a Consigne keeps its spacing, as a paper stores no style name; a short line such as « Exercice 1 » is in the outline without Titre, by an older rule.
 
-1. Choose **Importer Word (.docx)** from the editor header. Keep **Importer avec l’IA** a separate, explicit action. Make both available from the compact menu when space is limited.
-2. Choose one Word file. Show a preview of the proposed paper with a short list of anything changed, omitted or unsupported and where it occurs.
-3. On an empty paper, choose **Importer**. On a populated draft, default to **Insérer au curseur**. Show the insertion point, or offer **Ajouter à la fin** if there is no valid caret. Require separate confirmation for **Remplacer le contenu**.
-4. After import, place the caret at the end of the inserted content. A single **Ctrl/Cmd+Z** restores the previous draft and selection. **Annuler** closes the preview without changing the draft or triggering a save.
+**Outcome for the teacher** — Open a paper and start typing immediately. Find font, size, alignment, lists and direction in familiar positions without opening menus. Keep the same controls in the same places when switching between an exam and an assessment.
 
-### Implementation
+**Scope** — Replace the separate application header and the desktop toolbar. Keep the school's printed header, A4 sheet, question forms, document format, autosave, undo history and import/export engine intact. Page margins, orientation and running headers belong to Step 10.
 
-- Add the action to [BuilderHeader](../../apps/dashboard/src/features/Exams/paper/components/BuilderHeader.tsx) and [ExamPaperBuilder](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx). Use the paper’s edit permission for local file import. Keep AI availability and its request handler separate.
-- Read the file in the browser. Reuse the archive and numbering helpers in [docxText.ts](../../apps/dashboard/src/features/Exams/paper/config/docxText.ts) where suitable. Read structured document, style and numbering XML before the existing reader flattens it into text. Keep [the AI import path](../../apps/dashboard/src/features/Exams/paper/components/ImportPaperDialog.tsx) unchanged.
-- Convert paragraphs and styled text directly into the [paper model](../../packages/contracts/src/examPaper.ts). Preserve headings, emphasis, supported sizes, spacing, alignment, right-to-left direction, blank paragraphs, soft breaks, bullets and numbering. Keep typed numbers literal. Preserve list restarts as visible labels when the model cannot represent them.
-- Keep the introduction and closing lines. Leave “(2 pts)” as text until the teacher chooses to assign points. Never infer answers, scores or question types during import.
-- Preview the candidate through [PaperPreview](../../apps/dashboard/src/features/Exams/paper/components/PaperPreview.tsx). Preserve school branding, exam details, section targets and the published copy. If the draft changes during preview, refresh the preview before applying it. Commit once through [useExamPaperEditor](../../apps/dashboard/src/features/Exams/paper/hooks/useExamPaperEditor.ts).
-- Until later steps support a feature, explain the limitation before import. For example, show which table would become plain text or which picture would be missing. Offer an explicit simplified import or cancellation. If nothing usable remains, leave the paper untouched.
+### Target layout
 
-**Owner check.** Import a Word exercise with an introduction, a heading, an Arabic instruction, two automatic list items, a typed “3.”, underlined “ordre décroissant” and “Bon courage !”. Compare the result with Word. Edit a word, save, reopen and print. Repeat between two existing paragraphs, cancel once, then import and undo. Verify that the existing questions and score survive.
+The tab strip sits **above two rows of commands**. The small group names sit below both rows. The strip, ribbon and status bar stay in place while only the paper scrolls.
 
-**Status (2026-12-17).** Accepted by the owner. Implemented in [docxWriting.ts](../../apps/dashboard/src/features/Exams/paper/config/docxWriting.ts) (reader), [paperWordImport.ts](../../apps/dashboard/src/features/Exams/paper/config/paperWordImport.ts) (placement) and [WordImportDialog.tsx](../../apps/dashboard/src/features/Exams/paper/components/WordImportDialog.tsx); tests in [docxWriting.test.ts](../../apps/dashboard/tests/features/Exams/docxWriting.test.ts). Known limits until later steps: tables arrive as text (a row to a line), pictures, equations, symbols, footnotes and page breaks are left out and listed in the preview, list indentation is not kept, undo restores the draft but not the caret, and the browser flow (network trace, phone, print) has not been checked yet.
+```text
+←  Fichier  Accueil  Insertion  Mise en page  Révision    Mathématiques ▾   Copie non publiée   ✓ Enregistré   Imprimer ▾  Publier
+            ───────
+↶  │ Coller ▾       │ [Police ▾] [12 ▾] A− A+      │ Puces  1.  Retrait − +  LTR RTL │ Normal      Titre    │ + Question   Points
+↷  │ Reproduire     │ G  I  S  Couleur  Surligner  │ Gauche  Centre  Droite  Justif.  │ Sous-titre  Consigne │ Convertir  Corrigé  Plan
+   │ Presse-papiers │             Police           │           Paragraphe            │        Styles        │       Évaluation
+───┴────────────────┴──────────────────────────────┴─────────────────────────────────┴──────────────────────┴────────────────────────
+                                            Scrollable paper and editing panels
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Pages 4     1 h     12 questions     40/40 pts     ⚠ À vérifier 6                                                 −   100 %   +
+```
 
-## Step 2. Import tables and pictures
+The sketch spells out icons for clarity. Use the existing theme and icon set. Aim for 34 px for the strip, 30 px per command row and 18 px for group names, about 112 px total. Use 16–18 px icons, thin vertical group dividers, flat buttons, an underline on the active tab and distinct hover, focus, pressed and disabled states. Keep the same ribbon height across tabs. Use the document's actual font and point size in the fields.
 
-- Walk paragraphs, tables and pictures in source order. Convert rectangular tables to editable cells with column alignment and a repeating header where indicated. Keep text before, between and after multiple tables.
-- Resolve embedded images from internal document relationships. Reuse [image preparation](../../apps/dashboard/src/features/Exams/paper/config/freeImage.ts), preserve aspect ratio and placement, and count all pictures against the paper limits. Keep repeated uses of the same picture in their original positions.
-- Flag merged or nested cells, floating objects, linked pictures and unsupported formats individually. Show the proposed fallback before applying it. Preserve readable cell text and captions when simplification is accepted.
+### 0.1 Move the header actions and build the frame
 
-**Owner check.** Import a divisibility table, a diagram and a closing line. Edit a cell, add a row and resize the diagram. Reopen and print a long version. Check row order, repeated headers, image proportions and the closing line.
+**Start here.** Work in [the shared paper components](../../apps/dashboard/src/features/Exams/paper/components/). Make this first change testable with the existing command buttons before reorganizing them.
 
-**Status (2026-12-17).** Implemented: the reader returns text, tables and pictures in reading order; pictures are prepared on the device (each once, however often placed) and placed at Word's width and shape; tables keep their header row (Word's repeated header, or a bold first row), each column's alignment, and the direction Word lays them out in. Told before import, with the fallback: merged cells (text kept in the first), nested tables (written in their cell), cells of more than four lines (joined), one-cell frames (read as formatted text), tables past the paper's limits (text, a row to a line), floating pictures (placed after their paragraph), cropped pictures (imported whole), linked pictures and EMF/WMF/TIFF (left out), pictures in cells (left out). More pictures than the paper has room for offers « Importer sans les images ». Accepted by the owner (2026-12-17).
+| Current code | Change | Keep in place |
+| --- | --- | --- |
+| [ExamPaperBuilder.tsx](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Pass the existing header data and callbacks to `PreviewPanel` alongside `edit`. Remove the separate `<BuilderHeader>` and its gap once every action has a destination. | Paper state, ownership, dialogs, save retry, import, print, export and publish handlers |
+| [BuilderHeader.tsx](../../apps/dashboard/src/features/Exams/paper/components/BuilderHeader.tsx) | Reuse the back link, title, status badge and `SaveState` in the tab strip. Reuse `PaperSummary` in the footer. | The correct return route for exams versus assessments, translated statuses and score adjustment |
+| [PreviewPanel.tsx](../../apps/dashboard/src/features/Exams/paper/components/PreviewPanel.tsx) | Extract a `PaperRibbon` and a desktop status bar. Render them above and below the existing scroll area, inside the focused view. | The measured scroll area, A4 renderer, side panel, zoom calculation, page reports and mobile dock |
 
-## Step 3. Page layout and navigation
+- **Back and title** — Back returns to the correct list. Clicking the title opens details when allowed. Truncate a long title first and expose its full text on hover and keyboard focus. Keep the publication badge separate from save status.
+- **Fichier** — Open a menu without changing the selected tab. Include **Importer**, **Modèles**, print and Word export. Reuse `chooseImport` and the current Word-only fallback. Keep **Importer sans IA** available for a Word file. Reuse the same print and export callbacks in **Fichier** and **Imprimer**.
+- **Save and publish** — Keep saving, saved, failed and retry states. A failed save must stay visible even at narrow widths. Keep **Publier** prominent when authorized and open the existing confirmation dialog. Preserve `canEdit`, `canPublish`, `exportKey` and feature checks independently. A reader still needs navigation and permitted print/export actions when `edit` is absent.
+- **Status bar** — Show the page count from `reportPages`, duration, questions, points and the clickable review count. Move the existing zoom buttons here. Clicking the percentage calls `setZoom(null)` to fit the page again. Reuse the current zoom limits and resize observer.
 
-- Map supported fonts, sizes, margins, paragraph spacing and explicit page breaks. Show substitutions and section layouts that cannot be reproduced. Keep the school header authoritative and flag possible duplicate Word headers.
-- Add manual breaks inside free writing and a way to keep an instruction with its answer area. Extend **Plan** with headings, page locations and jump-to-page controls. Keep navigation usable on a phone.
-- Recalculate automatic breaks in [paperPages.ts](../../apps/dashboard/src/features/Exams/paper/config/paperPages.ts) after fonts and images settle. Measure the pupil copy and answer key independently. Print the same revision shown in each preview.
+**Check before continuing** — Open an exam, an assessment and a read-only paper. Verify the return links, details, save retry, import, print, export and publish permissions. Enter focused view and exit with Escape. Confirm that the paper stays mounted and the school header still prints once.
 
-**Owner check.** Import a four-page bilingual paper. Move an exercise to a new page, edit earlier text, then jump back. Compare both previews with their PDFs for clipping, duplicated lines, empty sheets and separated answer areas.
+### 0.2 Build Accueil and protect the writing selection
 
-**Status (2026-12-17).** Accepted by the owner. A paragraph can begin a page (`WritingLayout.pageBreak`): Ctrl+Enter or Insérer → Saut de page at the caret, again at a paragraph's start to take it away, never copied by Enter or a paste; shown on screen in the margin above, not printed. Word's page breaks (`w:br type="page"`, `pageBreakBefore`) become such breaks; blank lines after one are left out, a table or picture after one gets an empty line holding it, and a break inside a table cell is told. An answer area can be kept whole with its instruction's last line (`FreeLinesBlock.keep`, « Garder ensemble »). The Plan opens with page buttons and an outline: parts, headings and lines such as « Exercice 2 » or « التمرين الثالث », each with its page; a tap scrolls there and closes the phone's sheet. The import tells the fonts the paper replaces, a landscape or multi-column Word page, and lines near the top that look like the school header. Contracts and the server DTO accept both new fields and nothing else. Not done: Word's margins, paragraph spacing before and after, and its usual text size do not change the paper's (the paper keeps its own A4 layout and text size); breaks between columns are ignored. Pupil copy and answer key are measured from what each preview renders, as before; this and printing have not been checked in the browser.
+Use `WritingBar` as the starting point. Replace the single scrolling row with groups that each contain an upper row, a lower row and a caption. Put undo and redo in a narrow column before the groups, wired to `edit.onUndo`, `edit.onRedo` and their availability flags.
 
-## Step 4. Equations and diagrams
+| Group | Upper row | Lower row | Existing commands to reuse |
+| --- | --- | --- | --- |
+| Presse-papiers | Coller with plain-text option | Format painter | `target.paste`, `target.pastePlain`, `PainterTool` |
+| Police | Family, exact point size, smaller, larger | Bold, italic, underline, colour, highlight, clear formatting | `FontTool`, `SizeField`, `StyleTools`, `ColorChoices`, `HighlightChoices` |
+| Paragraphe | Bullets, numbering, decrease/increase indent, LTR, RTL | Left, centre, right, justify, line spacing, settings | `IndentTools`, `ParagraphChoices`, `target.format` |
+| Styles | Normal, Titre | Sous-titre, Consigne | Existing paragraph formatting |
+| Évaluation | + Question, Points | Transformer en question, Corrigé, Plan | `edit.onInsert`, `PointsTools`, `target.toQuestion`, `keyToggle`, `planTool` |
 
-- Start with fractions, powers, roots and basic operators. Map supported expressions to editable maths. Preserve a diagram as a picture when a usable embedded rendering exists.
-- Identify unsupported equations, charts, grouped shapes and floating drawings in the preview. Show an available visual fallback or ask the teacher how to proceed. Never guess a missing symbol or silently remove an object.
+**Selection rules**
 
-**Owner check.** Compare a fraction, a power, a geometry figure and one unsupported object with the source. Check the preview warning and the printed maths.
+1. Read the active field, selection and pressed states from [styleTarget.ts](../../apps/dashboard/src/features/Exams/paper/components/styleTarget.ts) via `useStyleTarget()`. Keep Accueil visible before the first click. Enable each action according to its target. A question field can support bold, italic and underline without supporting free-writing paragraph commands.
+2. Preserve `data-writing-tools`, `keepWriting(target)` and the existing focus handling for tool buttons. Let the size input take keyboard focus. Enter applies a valid value once, Escape cancels, and closing the control restores the selection. A mixed-size selection shows an empty size field.
+3. With two words selected, inline formatting changes only those words. With a caret, bold affects the next typed text. Paragraph tools affect the paragraphs touched by the selection. Keep the current clipboard fallback in [FreeWriting.tsx](../../apps/dashboard/src/features/Exams/paper/components/FreeWriting.tsx), including the Ctrl+V hint for Word pictures.
+4. Implement presets through [writingFormat.ts](../../apps/dashboard/src/features/Exams/paper/config/writingFormat.ts) as one undoable paragraph change. Suggested defaults for owner review are **Normal** with heading and preset spacing cleared, **Titre** with the existing heading flag, **Sous-titre** with 12 pt before and 6 pt after, and **Consigne** with 6 pt after. Clear the heading flag for the latter two. Preserve inline emphasis, direction, list numbering, points and page breaks. Only **Titre** should create a heading in the outline.
 
-**Status (2026-12-17).** Implemented, waiting for the owner's check. Free writing prints maths from plain text ([writingMath.ts](../../apps/dashboard/src/features/Exams/paper/config/writingMath.ts)): « 3/4 » and « (x+1)/(x−1) » stacked, « x^2 » and « 10^(−3) » raised, « √16 » and « √(a+b) » under a radical; every character stays in the text, so typing, the caret, undo and saving are unchanged, and the « / », « ^ » and grouping brackets take no room. Units and dates (« km/h », « 2021/06/12 ») stay as written. A **Maths** tool in the writing bar (and the phone's row) types the fraction, power and root templates and the signs a keyboard lacks. Word equations (OMML) convert to that notation ([docxMath.ts](../../apps/dashboard/src/features/Exams/paper/config/docxMath.ts)): fractions, powers and indices (Unicode raised or lowered characters where they exist), square, cube and fourth roots, brackets and function names; a display equation is centred; each conversion is listed to check. The Symbol font's signs and Greek letters are read by its encoding. Not guessed, and marked where they stood: sums, integrals, matrices, accents, bars, limits, other roots, symbols from other fonts (Wingdings…), charts, SmartArt and shapes drawn in Word. An old Equation Editor or MathType object keeps its picture when the browser can draw it (PNG, JPEG), else it is marked. The preview lists each kind with where it stands, and the teacher chooses to write « [… à refaire] » in its place or nothing. Not done: a picture is not made of Word shapes or charts (no rendering exists in the file); question text keeps its own maths (« 3/4 », m²) as before; maths in a right-to-left paragraph is not isolated from the sentence's direction. Not yet checked in the browser.
+**Check before continuing** — In development and production, open a blank paper and type without clicking elsewhere. Select two words, set 14 pt, apply colour and underline, then undo once. Only underline should disappear. Right-align an Arabic paragraph and verify that the French text stays unchanged. Switch tabs and confirm that the caret and undo history survive.
 
-**Review fixes (2026-12-17).** From an implementation review of Steps 1–4, each with a regression test in [wordImportReview.test.ts](../../apps/dashboard/tests/features/Exams/wordImportReview.test.ts): a paragraph cut by an imported or inserted table or picture keeps its points, page break and list number on one half only (`splitBlocks`); an import with nothing left after the teacher's choices cannot be confirmed and never replaces the paper; a decimal exponent is raised whole (« 2^1.5 »), a skewed or one-line Word fraction brackets its terms (« (x+1)/3 »), and a root whose degree cannot be read is told, not made square; a part whose XML is malformed, cut short or closed out of order refuses the file as damaged; text in a font of pictures (Wingdings…) or in Word's symbol code points is a gap, told, a gap a word; the paper's shortcuts wait while the Word preview is open. Read against nine real French and Arabic exams: a drawing canvas's words (« الخط : ») are kept where it stands, and an empty box (a square to write or tick in) is told as a drawn shape instead of leaving blank lines. The school's header that opens a file (a short table or lines with « Nom : », « الاسم : », the kingdom or the school, a logo among them) is left out by default, since the paper prints its own; the preview shows what is left out and the teacher can keep it (`withoutWordHeader`). A title or an instruction ends the header, and a table of more than four rows is never taken for one.
+### 0.3 Organize regular and contextual tabs
 
-**Second review fixes (2026-12-17).** Also each with a regression test in wordImportReview.test.ts or docxWriting.test.ts: mathematics written side by side keeps its meaning (`joinMath`): a whole number then a Word fraction is « 2 1/3 », not 21/3, and a power, a fraction or an equation does not take the digit after it (« x^1.5 2 »), inside an equation and beside its paragraph's words, while words that only make a fraction together (« 3 », « / », « 4 ») are joined as typed; the paper finds a paragraph's mathematics in its whole text before applying formatting, so a bold digit stays in its exponent, root or fraction, on screen and in print; a picture among a paragraph's words stands between them, on its own line, told (`inlinePicture`), while one at the end or floating still follows its words; an XML part must have exactly one document element. Step 5 waits until real French and Arabic Word exams have been imported end to end in the browser, on a computer and a phone, and printed.
+Reuse `InsertTools`, `LayoutTools` and `ReviewTools`. Group the commands in two rows using the same spacing as Accueil. Keep the last regular tab in ribbon state. Opening a menu, switching tabs or collapsing the ribbon must never dirty the paper.
 
-## Step 5. Export an editable Word copy
+| Tab | When available | Commands |
+| --- | --- | --- |
+| Insertion | Editing | Writing, tables, pictures, maths, answer lines, page breaks, parts, reading text and question content |
+| Mise en page | Editing | Paper-wide text sizing, spacing, page breaks and school header settings |
+| Révision | Editing | Spelling when enabled, checks, answer key, outline, shortcuts and focused view |
+| Création de tableau | `chosenTable` | Cell fill, borders and header row from `TableTools` |
+| Disposition | `chosenTable` | Rows, columns, merge, split, alignment and dimensions from `TableTools` |
+| Format de l’image | `chosenImage` | Size, alignment, wrap, crop and other existing `ImageTools` actions |
+| Question | `activeQuestionId` | Existing `edit.tools` and question-specific insertion actions |
 
-- Add **Exporter Word (.docx)** for the pupil copy. Offer answer-key export separately to authorized users. Generate the document from the current paper model, including edits made after import.
-- Preserve supported styles, numbering, tables, pictures, answer areas and explicit breaks. Explain any conversion to plain text or images. Keep private grading data out of the pupil file, including hidden document parts.
+- Derive context from the selected object already tracked in `PreviewPanel`. Select **Disposition** on first entry into a table. Changing cells must leave the teacher's chosen table tab active. Let teachers switch back to Accueil while an object is selected. When the object is deselected or deleted, restore the last regular tab if a contextual tab was active.
+- Keep a selected object active while using its ribbon tools or a popover. Move desktop controls out of `FloatingTools` as their ribbon counterparts become available. Render each command set once. Retain on-paper resize handles, **insert here**, answer-area `LinesTools` and the phone controls.
 
-**Owner check.** Export, open in Word, edit a paragraph and a cell, then reimport. Compare content and order. Confirm a unique answer-key phrase appears only in the authorized key export.
+**Check before continuing** — Merge cells, change fill, switch cells, then undo. Crop an image, wrap text, select a question and return to typing. Verify the intended object changes, the appropriate tab appears, and no duplicate toolbar covers the page.
 
-**Status (2026-12-17).** Implemented, waiting for the owner's check. The print menu offers **Exporter en Word (.docx)**, and to those who can edit the paper **Exporter le corrigé en Word**. The file is written on the device from the paper as it is now, unsaved edits included ([paperDocx.ts](../../apps/dashboard/src/features/Exams/paper/config/paperDocx.ts) over a small OOXML writer, [docxPackage.ts](../../apps/dashboard/src/features/Exams/paper/config/docxPackage.ts)), the way the paper prints: header (level, subject, name strip, mark box, logo and emblem), reading text in its frame, free writing with its formatting, titles, numbered and bulleted lists (Word's own), page breaks, points, tables, pictures and answer lines or boxes, then the parts and every question type with the paper's own order, numbering, blanks, shuffled sentences and matching columns. Fractions, roots and powers become Word equations; an Arabic paper is right to left, its tables mirrored. A figure on squares, a chart, a shape and a picture's numbered points are drawn into pictures at their printed size; a Seyès ruling is written as plain lines; the reading text's line numbers are left out; a picture that cannot be prepared is left out; a dialog after the download lists each with where it stands. The pupil's copy is built without any key data (no answer, criteria, correct choice or order, no author in the file's properties); the key writes them in green. The importer now reads Word's superscript and subscript (« m² », « 2^1.5 », « H₂O », ordinals « 1er » kept as words), so an exported paper reimports with its powers. Checked: the files open in Word (desktop, through its automation) and save to PDF, French and Arabic, pupil and key; a reimport keeps words, order, title, list, page break, table and picture. Not checked in the browser: preparing pictures, drawing figures and charts into pictures, the download and the dialog.
+### 0.4 Collapse, narrow screens and accessibility
 
-**Third review fixes (2026-12-17).** Each with a regression test in wordRoundTrip.test.ts. A power is written as Word's own (`m:sSup`) with its base: the number, letter or bracketed group before the « ^ », or the fraction or root just before it, raised whole; so « 2^x » and « x^a » come back as typed and « x^(1.5)2 » keeps its 2 on the line. An operand's characters keep their own formatting in an equation (a bold last digit under a root or in an exponent). Neighbouring words in the same formatting are written as one run, so the pupils' copy shows no trace of which word is to be marked. A matching item that is only a picture is keyed by a small copy of it, as the print does. The import's header skip takes the short tables at the top that come with a header (the title and subject the export writes apart from the name strip), so a paper exported and imported again has no second header. A page break that begins the last paragraph of an import between words is kept. Checked in Word: the equations open and print as on the paper.
+- **Collapse** — Double-click a regular tab, press Ctrl+F1 or use a labelled collapse button. Leave the strip visible. In collapsed mode, clicking a tab temporarily opens the commands over the paper. Close on Escape or outside click after any open menu has closed. Expanding pins the ribbon again. Persist only the collapsed preference locally, with expanded as the default if storage is unavailable.
+- **Desktop and tablet** — Use available container width. Remove the current `@min-[112rem]` restriction on showing the four tab labels. Shorten the title and collapse secondary commands into labelled group menus before using the compact tab menu. At 1280 px, show all regular tabs, font, size, bold, italic, underline, alignment, lists and direction without horizontal scrolling.
+- **Phone** — Preserve the existing `dock` branch below 640 px, `WritingTools`, **Plus**, bottom actions and touch-friendly object tools. Provide Back, save failure and retry, and access to file and publish actions after removing the old header. Keep desktop collapse preferences independent of the phone layout.
+- **Keyboard and language** — Use a tablist with a labelled panel, arrow keys, Home and End. Keep **Fichier** as a menu button outside the tablist. Give icons translated names, tooltips and visible keyboard focus. Add labels in [the shared locales](../../packages/contracts/src/locales/) for French, Arabic, English and Spanish. Mirror the interface in Arabic. Changing the interface language must leave paragraph direction unchanged.
 
-**Browser check (2026-12-17).** Run in Chrome against the dev server, with every save refused or answered without writing: on a computer and at phone size, real exams from the owner's Downloads (Contrôle continu ce2, الفهم المقروء, القراءة) imported through the dialog, exported as pupil copy and key, the export imported again, and both copies printed (the print frame's page captured to PDF). Found and fixed: the export fetched each picture, which the app's Content-Security-Policy refuses for a data: URL (`connect-src 'self'`), so every picture on a paper was left out of the Word file; pictures are now decoded in place. The export took the paper as written, not as it shows: the exam's subject, level, control and total are now in the Word header, as on screen and in print. The import dialog's header box overflowed its column, and on a phone the whole dialog was wider than the screen with its preview cut; the fieldsets and the column now shrink, and the preview's page fits its width. Pictures in a header the import leaves out are no longer listed as not imported. Checked: the files open in Word with their pictures and tables; print matches the screen, pupil copy and key. Word lays an Arabic paper's lines taller than the paper does, so it may take a page more.
+### 0.5 Verification and owner handoff
 
-## Step 6. Optional conversion to guided questions
+- Add a browser test that mounts the actual ribbon with the paper. The existing writing-focus fixture exercises the field separately. Cover initial focus, popover selection, context changes, collapse and reload, read-only actions and failed-save retry. Assert that tab changes alone trigger no paper change.
+- Run `bun test apps/dashboard/tests/features/Exams` and `bun apps/dashboard/scripts/test-exam-writing-focus.mjs`. Run the sibling `test-exam-click-write.mjs`, `test-exam-free-table.mjs`, `test-exam-free-image.mjs`, `test-exam-free-lines.mjs` and `test-exam-free-points.mjs` scripts with Bun. Follow the delivery checks below, including `bun run i18n:check`.
+- Capture the expanded ribbon at 1280, 1366, 1440 and 1920 px, plus Arabic, collapsed and phone examples. Check for clipped controls with a long title and an open side panel. Compare the same pupil and answer-key PDFs before and after the change for page count, content and header placement. The ribbon must stay out of both PDFs.
 
-- Add **Transformer en question** to a selection. Start with short answers, multiple choice and **Opérations**. Offer local recognition only on request.
-- Preview the exact selection, proposed question, marks and answer area. Preserve unmatched words and surrounding blocks. Transfer points and answer space once. Confirm before replacing the selection and support one-step undo.
+**Owner walkthrough** — Open a blank paper, write “Exercice 1”, apply Titre and type a French instruction followed by Arabic. Format two words, undo, add points and insert a table and picture. Switch contextual tabs, return to writing, collapse the ribbon and reopen the paper. Check the saved formatting and collapse preference. Repeat the editing actions on a phone. Print the pupil copy and verify that it contains no answers or editor controls.
 
-**Owner check.** Convert a calculation between two paragraphs, compare the score and pupil copy, undo, then repeat and save the question to the bank.
+## Step 10. Control page setup
 
-**Status (2026-12-17): implemented, waiting for the owner's check.** The writing bar (and the phone's writing row) has **Transformer en question**: the selection, or the caret's paragraph when nothing is selected, opens a preview (`ConvertQuestionDialog`) with the exact words, three types, the points, the paper's total before and after, what changes, and the question as it prints, numbered. Recognition is a tick box, off by default; ticking it also picks the type the words look like. It reads, on the device, answers « a) b) » or boxes ☐ (a `*` marks the correct one), operations (« Calcule : 245 + 378 = …… » keeps « Calcule : » and takes « 245 + 378 »), the last typed points « (2 pts) », a leading number « 2) » and lines of dots; every other word stays in the instruction, in order, and a type that finds nothing keeps all the words and says so. The paragraphs the selection begins give their points and page break to the question once; a paragraph cut by the selection keeps them on the part before it, never twice. A short answer takes the answer area right after the selection as its lines and the area leaves the paper; other types leave it. The writing's mathematics is written as a question prints it: « x^2 » as x², « (3)/(4) » as 3/4, and a fraction of brackets or a root of a bracket stays in line with its brackets, told. Bold, italic and underline follow the words into the instruction. Over a question's limits (2000 characters, 8 answers, 20 operations) it is refused, never cut. Confirmed, it is one change undone by Ctrl+Z or the toast, the question opens with its Save to bank. Logic in `config/writingQuestion.ts`, tests in `writingQuestion.test.ts`. Checked in Chrome on the dev server, computer and phone, with saves blocked: operations, undo, multiple choice, short answer taking a 3-line area, and the bank dialog on the new question. Known limit from Step 5: an answer area exported to Word comes back from Word as blank lines, not an area, so there is nothing to transfer after a round trip.
+Add editable margins, portrait and landscape orientation, and optional running headers, footers and page numbers. Keep the school's first-page header intact. Preview imported page settings before applying them.
 
-## After Step 6. The AI import keeps what it leaves out of a Word file
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. The page is kept in `paper.header.page` (absent: the paper prints exactly as before) and every size comes from `config/paperPage.ts`, which the screen, the print frame, the Word export and the Word import share. The controls are `components/PageSetup.tsx`: the Mise en page tab on a computer, the Mise en forme sheet on a phone. `test-exam-page-setup.mjs` sets a page from the ribbon and reads the pupil and key PDFs back, in French and Arabic; give it a folder to keep them.
 
-**Status (2026-12-17): implemented, waiting for the owner's check.** The owner asked for the two imports merged so nothing of a Word file is lost. The AI import of a .docx is unchanged and its price too; after its reading, the browser also reads the file word for word, as the direct import does, and compares (`config/paperImportMerge.ts`, `wordLeftovers` in `config/paperImportWord.ts`). Every paragraph, table or picture of the file that is less than half on the new paper is put back as free writing where it stood: before the question the file printed after it, else at the end of the last part read; Word's formatting kept, the file's header and closing wish left out, pictures the AI placed not repeated. Not put back: a table holding only the words the paper prints itself (« Opérations » « Solution », « Vrai » « Faux »), and a wide flat picture of handwriting lines the AI turned into a question's Seyès lines. A question whose words came only partly is marked to check (new review reason `missing`, « mots manquants »). The paper's limits are respected: what does not fit is told, never cut. The toast says what was kept. A paragraph belongs to a question only when at least half its words are in it, so the reading text quoting a choice does not move what is put back. Tests in `paperImportMerge.test.ts`; checked in Chrome on the dev server with the saved AI readings of « الفهم المقروء » and « Contrôle continu ce2 » replayed (no AI call, saves blocked): the reading heading and instruction the AI dropped come back between the text and question 1, and the CE2 figure comes back. Nothing is sent that was not sent before.
+- The running header starts on page 2, below no second school header; the footer and the numbers are on every page. The writing makes room for them.
+- A picture too tall for a page on its side prints narrower; the width it was given comes back when the page is turned back.
+- Word's page is offered in the import preview, unticked. It applies with the import, in one undo step.
 
-**One import button (2026-12-18).** The editor has one **Importer** button (and « Importer un sujet… » in the phone's Insérer menu). It opens the import dialog for Word, PDF, photos or pasted text; a single Word file there also offers **Importer sans IA**, which opens the free Word preview with nothing sent. A PDF, photos or text go to the AI only. Where the AI import is off, the button imports a Word file without AI, as before. Checked in Chrome, computer and phone, with the AI answer replayed and saves blocked.
+Known limits:
 
-**Conversion and recovery fixes (2026-12-18).** Recognition keeps subtraction and division operands, checks arithmetic before offering operations, and keeps incomplete choices in the instruction. Checkbox choices retain negative signs and send the correct-answer marker to the key. The dialog blocks ambiguous answer markers, excessive marks and too many formatting ranges before changing the paper. Header removal now covers French and Arabic for continuous, local and provincial papers. Word recovery compares calculations and numeric grids, follows repeated prompts in order and checks for a wide handwriting image only immediately after the matching Seyès exercise. That last check still uses position and dimensions, so verify diagrams beside handwriting exercises. Regression tests cover these cases in `writingQuestion.test.ts`, `wordRoundTrip.test.ts` and `paperImportMerge.test.ts`.
+- One orientation for the whole paper: a Word file that mixes both is told so, as are its columns.
+- The automatic « 1 / 3 » is not written to Word; « Page et total » and « Page seule » are, as fields.
+- Margins go from 0.8 to 4 cm; Word's are brought within them, and the preview says so.
+- A question taller than a landscape page with no rows to cut still runs onto a second sheet, as it did upright.
+
+**Owner check.** Switch a wide table to landscape, adjust the margins and add page numbers. Check both pupil and key PDFs for clipping and duplicate headers.
+
+## Step 11. Edit equations directly
+
+Add an equation tool for fractions, roots, powers, indices and grouped expressions. Allow keyboard entry and editing of imported equations. Preserve operand order in Arabic paragraphs and export supported expressions as editable Word equations.
+
+**Owner check.** Edit a denominator and exponent inside an Arabic instruction. Undo, export and reimport. Compare the mathematical meaning and printed result.
+
+## Step 12. Improve Word round trips
+
+Use anonymized French and Arabic files covering the new formatting, tables, pictures, page settings and equations. Compare content and order after editing in Word and importing again. Report unsupported changes with their locations. Keep direct conversion local and grading data out of pupil files.
+
+**Owner check.** Edit a paragraph, a merged table cell and an equation in Word. Reimport without AI and check the changes, warnings, reading order and answer-key separation.
+
+## Step 13. Find, replace and keyboard shortcuts
+
+Add **Rechercher** and **Remplacer** with previous and next results, a replacement count and one-step undo for replacing all. Make the search scope visible and keep answer keys separate. List the available shortcuts and provide touch equivalents.
+
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. The search itself is `config/paperFind.ts`, over the same list of texts as the spelling check (`config/paperTexts.ts`). Its bar is `components/PaperFind.tsx`, floating over the sheets without moving them. `test-exam-find.mjs` searches, replaces and undoes on a bilingual paper, on a computer, a phone and a paper opened to read.
+
+- **Open it** — Ctrl+F, Ctrl+H, the Édition group of Accueil and Révision, or the phone's ⋯ menu. F3 and Shift+F3 go to the next and previous result. Readers can search, not replace.
+- **Copie** and **Corrigé** are searched apart, each with its count. Corrigé shows the answer key while it is searched.
+- Case, Arabic vowel marks and tatweel are ignored unless asked for; accents count. New words take the formatting of the first word they replace.
+- A replacement that would change which words are blanks, marked words or answers, or make a text too long, is left undone and counted.
+- Every shortcut also works with the Arabic keyboard layout on. The list (`?`) gives the way without a keyboard under each one; a phone gained a line break button, under Plus.
+
+Known limits:
+
+- The exam's details in the header, the running header and footer, and words inside pictures, shapes and equations drawn as pictures are not searched.
+- Words cannot be found across two paragraphs, nor across a blank.
+- A browser without CSS highlights frames the question or cell instead of colouring the words.
+
+**Owner check.** Replace a repeated phrase in a bilingual paper, verify the count and undo once. Confirm that formatting and the answer key are unchanged.
+
+## Step 14. Reuse templates and exercises
+
+Extend the existing templates and question bank so teachers can save their own layouts and reuse selections containing formatted text, pictures, tables and answer areas. Insert independent copies and count their points once.
+
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. What is kept and how it is copied is in `config/paperReuse.ts`; the screens are `components/ReuseDialog.tsx`, `QuestionBank.tsx` and `TemplatesDialog.tsx`. The bank gained two kinds, `selection` and `template`, and an exercise keeps its part's free writing (`blocks`). `test-exam-reuse.mjs` runs the owner's check on the whole builder, on a computer and a phone.
+
+- **Keep** — *Garder* in Accueil, the right-click menu, or the phone's writing bar. It proposes the selected paragraphs, the exercise the caret is in (from its heading to the next one) or everything, each item to tick or untick, with a preview.
+- **Insert** — *Insérer depuis la banque* in the right-click menu, or the *Depuis la banque* tab of + Question. Writing goes at the caret, between paragraphs; what holds a question or a part title comes back as a new part. With a table, a picture or an answer area chosen, it goes right after it. An empty paragraph that carries points stays. One undo step, new ids, refused whole when the paper has no room, its questions' pictures included.
+- **Templates** — Fichier › Modèles: *Enregistrer cette copie comme modèle*, whole or its layout alone, then *Modèles enregistrés*. The exam keeps its name, class, date and mark; questions' points follow the mark in proportion, unless a question would pass 100 points or a part 1000: they then all stay as written and the teacher is told.
+- Saved items follow the bank's sharing rules: private until the teacher shares. A template always starts private; a question, an exercise or an extract starts from that account's last choice on the device.
+- A part's title alone cannot be kept: something under it must be ticked too.
+
+Deploy: migration `0170_question_bank_reuse.sql` (two columns and the content check).
+
+Known limits:
+
+- Writing is kept by whole paragraphs, from one place at a time: before the parts, or one part.
+- A sub-question kept without its own question becomes a question of its own.
+- One question alone from the bank still goes on a paper without its picture when there is no room, and says so.
+- Points given to free writing are not scaled when a template meets another mark; the points counter shows the difference.
+- A template's running header and footer lines are kept as written.
+
+**Owner check.** Save an exercise, insert it in a second paper, edit its points and verify that the original and saved exercise stay unchanged.
 
 ## Checks for every delivery
 

@@ -731,6 +731,89 @@ export function withWordMarks(paper: ExamPaperImport, text: string | undefined):
  * and no more questions than a paper holds. `text`, a Word file's, gives
  * back the pictures the model left beside words (withWordMarks).
  */
+/** A sub-question's letter at the start of a line: « a) », « b- », « ب) », « ج. » and the space after it. */
+const SUB_LETTER = /^\s*([a-h]|[أابجدوزح]|هـ)\s*[)\-.–]\s*/u;
+const SUB_LETTERS: readonly (readonly string[])[] = [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح']];
+
+/** The place of a line's letter in its alphabet (« ب) » is 1), or -1 for a line without one. */
+function subLetter(line: string): { index: number; alphabet: number; length: number } | null {
+  const found = SUB_LETTER.exec(line);
+  if (!found) return null;
+  const letter = found[1].toLowerCase() === 'ا' ? 'أ' : found[1].toLowerCase();
+  for (const [alphabet, letters] of SUB_LETTERS.entries()) {
+    const index = letters.indexOf(letter);
+    if (index >= 0) return { index, alphabet, length: found[0].length };
+  }
+  return null;
+}
+
+/** The question with the first `cut` characters of its prompt taken away: its underlined runs and line pictures follow. */
+function withoutPromptStart(question: ImportedQuestion, cut: number, lines: number): ImportedQuestion {
+  const underline = question.underline
+    .map((run) => ({ start: run.start - cut, end: run.end - cut }))
+    .filter((run) => run.end > 0)
+    .map((run) => ({ start: Math.max(0, run.start), end: run.end }));
+  const linePictures = question.linePictures?.slice(lines);
+  return {
+    ...question,
+    prompt: question.prompt.slice(cut),
+    underline,
+    ...(linePictures ? { linePictures } : {}),
+  };
+}
+
+/**
+ * A numbered question with lettered sub-questions, read as the model is told
+ * (the first: the numbered question's words, then « a) … » as its first line;
+ * the next: « b) … », « c) … »), as a head and its sub-questions: the head
+ * keeps the instruction and the picture the whole question is about, and no
+ * points of its own; each sub-question its own words without their letter,
+ * its type, answer and points. Only a run of two letters or more in order
+ * (a then b, أ then ب) is one: a lone « a) » stays as it is.
+ */
+export function withSubQuestions(questions: ImportedQuestion[]): ImportedQuestion[] {
+  const result: ImportedQuestion[] = [];
+  for (let at = 0; at < questions.length; at++) {
+    const first = questions[at];
+    const [instruction, opening = '', ...rest] = first.prompt.split('\n');
+    const head = subLetter(opening);
+    if (!instruction.trim() || !head || head.index !== 0) { result.push(first); continue; }
+    // The questions after it starting with the next letters, in order.
+    let end = at;
+    while (end + 1 < questions.length) {
+      const next = subLetter(questions[end + 1].prompt.split('\n')[0] ?? '');
+      if (!next || next.alphabet !== head.alphabet || next.index !== end + 1 - at) break;
+      end += 1;
+    }
+    if (end === at) { result.push(first); continue; }
+    // The picture the whole question is about stays with the head, unless the first is a picture to label.
+    const keepsPicture = first.type === 'label';
+    const instructionPicture = first.linePictures?.[0];
+    result.push({
+      type: 'short_answer', prompt: instruction, points: 0, choices: [], expected: '', lines: 0, sentences: [], pairs: [],
+      table: { columns: [], rows: [] }, example: false, mark: 'underline', match: 'line', underline: first.underline.filter((run) => run.end <= instruction.length),
+      order: [], chart: 'read', figure: null, review: null,
+      picture: keepsPicture ? null : first.picture, shape: keepsPicture ? null : first.shape,
+      ...(instructionPicture ? { linePictures: [instructionPicture] } : {}),
+      ...(!keepsPicture && first.pictures?.length ? { pictures: first.pictures } : {}),
+    });
+    const opened = withoutPromptStart(first, instruction.length + 1 + head.length, 1);
+    result.push({
+      ...opened,
+      ...(keepsPicture ? {} : { picture: null, shape: null, pictures: undefined }),
+      prompt: [opening.slice(head.length), ...rest].join('\n'),
+      sub: true,
+    });
+    for (let index = at + 1; index <= end; index++) {
+      const question = questions[index];
+      const letter = subLetter(question.prompt.split('\n')[0] ?? '')!;
+      result.push({ ...withoutPromptStart(question, letter.length, 0), sub: true });
+    }
+    at = end;
+  }
+  return result;
+}
+
 export function readImportedPaper(raw: unknown, text?: string): ExamPaperImport {
   const answer = record(raw);
   // A reading text's pictures, or a part title's, have no place on the paper.
@@ -740,7 +823,8 @@ export function readImportedPaper(raw: unknown, text?: string): ExamPaperImport 
   const parts: ImportedPart[] = [];
   for (const rawPart of list(answer.parts, limits.parts)) {
     const part = record(rawPart);
-    const questions = list(part.questions, room).map(readQuestion);
+    // A numbered question read as its lettered sub-questions: a head and its sub-questions a), b)…, within the room left.
+    const questions = withSubQuestions(list(part.questions, room).map(readQuestion)).slice(0, room);
     if (!questions.length) continue;
     room -= questions.length;
     parts.push({ title: words(unmarked(part.title).text, limits.partTitle), questions });

@@ -41,7 +41,8 @@ export type DragHandleProps = {
 
 type Props = {
   question: ExamPaperQuestion;
-  number: number;
+  /** As the list shows it: « 3 », or « 3a » for a sub-question. */
+  number: number | string;
   open: boolean;
   issues: QuestionIssue[];
   /** Puts the cursor in the question field when the row opens. */

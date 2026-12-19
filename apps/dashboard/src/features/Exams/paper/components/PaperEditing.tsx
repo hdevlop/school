@@ -4,7 +4,7 @@ import {
   createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
-import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenVerticalEnd, BookmarkPlus, CircleCheck, Columns2, Copy, Eraser, PenLine, Plus, Rows2, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenVerticalEnd, BookmarkPlus, CircleCheck, Columns2, Copy, Eraser, PenLine, Rows2, Trash2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
@@ -17,6 +17,8 @@ import { typedText, type QuestionEdit } from '../config/paperEdits';
 import { FigureSettings, PointsBadge, TableSizePicker } from './QuestionRow';
 import { FigureCanvas, FloatingBar, type FigureLayer } from './FigureCanvas';
 import { figureSquare } from '../config/paperMath';
+import { shortcutKey } from '../config/shortcutKey';
+import { copiedPictures } from '../config/writingPaste';
 import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
 import { useFieldStyleTarget, useStyleTarget } from './styleTarget';
 
@@ -30,6 +32,10 @@ export type PaperEdit = {
   question: (questionId: string, update: QuestionEdit) => void;
   part: (partId: string, patch: Pick<ExamPaperPart, 'title'>) => void;
   text: (body: string) => void;
+  /** A picture pasted in a question's words, made the question's. */
+  picture?: (questionId: string, picture: Blob) => void;
+  /** A picture pasted where the text takes words alone. */
+  pictureRefused?: () => void;
   /** The reading text as typed (`body`), with `style` toggled on its words from `start` to `end`. */
   textStyle: (body: string, style: ExamPaperTextStyle, start: number, end: number) => void;
   /** The text to type in at once, by its block (paperPages' BLOCK): a part or a reading text just added. */
@@ -254,11 +260,15 @@ function insertPlain(element: HTMLElement, text: string) {
  * toggled keeps what was typed with it, the field staying open on the
  * same words.
  */
-export function EditableText({ value, onCommit, multiline = false, block = false, fill = false, pieces, styled, focusId, children }: {
+export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, focusId, at, children }: {
   value: string;
+  /** Its name in its block, as paperTexts keys it: where Find and replace shows what it found. */
+  at?: string;
   /** Its block (paperPages' BLOCK), for the builder to open it once added (PaperEdit.focus). */
   focusId?: string;
   onCommit: (edit: PaperEdit, text: string) => void;
+  /** What a picture pasted in it becomes; absent, the teacher is told where to paste one. */
+  onPicture?: (edit: PaperEdit, picture: Blob) => void;
   multiline?: boolean;
   block?: boolean;
   fill?: boolean;
@@ -358,7 +368,7 @@ export function EditableText({ value, onCommit, multiline = false, block = false
 
   const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
     const mod = event.ctrlKey || event.metaKey;
-    const key = event.key.toLowerCase();
+    const key = shortcutKey(event);
     if (event.key === 'Escape') {
       // Handled here: the builder's Escape would close the question.
       event.preventDefault();
@@ -382,7 +392,11 @@ export function EditableText({ value, onCommit, multiline = false, block = false
 
   const onPaste = (event: ClipboardEvent<HTMLSpanElement>) => {
     event.preventDefault();
+    const pictures = copiedPictures(event.clipboardData);
+    if (pictures.length === 1 && onPicture) onPicture(edit, pictures[0]);
+    else if (pictures.length) edit.pictureRefused?.();
     const text = event.clipboardData.getData('text/plain');
+    if (pictures.length && !text.trim()) return;
     insertPlain(event.currentTarget, multiline ? text.replace(/\r\n?/gu, '\n') : text.replace(/\s*[\r\n]+\s*/gu, ' '));
   };
 
@@ -392,6 +406,7 @@ export function EditableText({ value, onCommit, multiline = false, block = false
       <span
         key="field"
         ref={field}
+        data-find={at}
         className={cn('ed is-editing', block && 'ed-block', fill && 'ed-fill')}
         // With pieces in it, a field of text and pieces: its own keys and paste keep it plain.
         contentEditable={pieces ? 'true' : 'plaintext-only'}
@@ -418,11 +433,12 @@ export function EditableText({ value, onCommit, multiline = false, block = false
     caret.current = offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
     setEditing(true);
   };
-  return <span key="text" className={cn('ed', block && 'ed-block', fill && 'ed-fill')} onClick={start}>{children}</span>;
+  return <span key="text" data-find={at} className={cn('ed', block && 'ed-block', fill && 'ed-fill')} onClick={start}>{children}</span>;
 }
 
 /** The screen's look of a text that changes where it stands: framed on hover, and while it is typed in. */
 export const EDITABLE_CSS = `
+html[data-writing-painter] .exam-pages [data-writing]{cursor:copy}
 .exam-pages .ed-piece{cursor:default;user-select:all}
 .exam-pages .ed{border-radius:1mm;cursor:text;transition:box-shadow .15s}
 .exam-pages .ed-block{display:block}
@@ -493,7 +509,7 @@ export type ToolSide = 'left' | 'right';
  */
 export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoints, onMove, onDuplicate, onSaveToBank, onDelete, onEdit, onClose }: {
   question: ExamPaperQuestion;
-  number: number | undefined;
+  number: number | string | undefined;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onPoints: (points: number) => void;
@@ -694,18 +710,14 @@ export function TableOnPaper({ question, bar, sorting = false, children }: {
   );
 }
 
-export function InsertHere({ onInsert }: { onInsert: () => void }) {
-  const { t, words } = usePartTranslation();
-  return (
-    <button type="button" onClick={onInsert} {...words}
-      className="flex h-7 items-center gap-1 rounded-full border border-primary/40 bg-background px-3 text-xs font-semibold text-primary shadow-sm hover:bg-primary hover:text-primary-foreground">
-      <Plus className="size-3.5" aria-hidden />{t('examPaper.onPaper.insertHere')}
-    </button>
-  );
-}
-
 /** Room left between the question and what floats by it. */
 const GAP_PX = 6;
+
+/** The box the sheets scroll in. */
+function scrollView(node: HTMLElement): HTMLElement | null {
+  for (let at = node.parentElement; at; at = at.parentElement) if (/auto|scroll/u.test(getComputedStyle(at).overflowY)) return at;
+  return null;
+}
 
 /**
  * `children` floating by the open question, outside the sheets, so they are
@@ -745,8 +757,11 @@ export function FloatingTools({ frame, questionId, anchor, side, place: where, l
       const top = where === 'above' ? box.top - base.top - height - GAP_PX : box.bottom - base.top + GAP_PX / 2;
       // Both at the paper's end side: a question's number and words start at the other, the next one's too.
       const x = side === 'left' ? box.left - base.left : box.right - base.left - width;
+      // Under a block longer than the screen: at the foot of what is shown of it, never out of sight.
+      const view = where === 'below' && anchor ? scrollView(container) : null;
+      const shown = view ? Math.max(pieces[0].getBoundingClientRect().top, Math.min(box.bottom + GAP_PX / 2, view.getBoundingClientRect().bottom - height - GAP_PX)) - base.top : top;
       const next = {
-        top: Math.max(0, Math.min(top, base.height - height)),
+        top: Math.max(0, Math.min(shown, base.height - height)),
         left: Math.max(0, Math.min(x, base.width - width)),
       };
       setPlace((current) => (current && Math.abs(current.top - next.top) < 0.5 && Math.abs(current.left - next.left) < 0.5 ? current : next));
@@ -757,13 +772,15 @@ export function FloatingTools({ frame, questionId, anchor, side, place: where, l
     const observer = new ResizeObserver(update);
     observer.observe(container);
     if (own.current) observer.observe(own.current);
-    return () => { cancelAnimationFrame(frameId); observer.disconnect(); };
+    const view = where === 'below' && anchor ? scrollView(container) : null;
+    view?.addEventListener('scroll', update, { passive: true });
+    return () => { cancelAnimationFrame(frameId); observer.disconnect(); view?.removeEventListener('scroll', update); };
   }, [frame, questionId, anchor, side, where, layout]);
 
   if (!questionId && !anchor) return null;
   return (
     // Its clicks belong to the open question: they leave the builder's panel open (PreviewPanel).
-    <div ref={own} data-keep-panel="" className={cn('absolute z-10 w-max', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
+    <div ref={own} data-keep-panel="" className={cn('absolute z-10 w-max max-w-full overflow-x-auto rounded-lg [scrollbar-width:none]', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
       {children}
     </div>
   );

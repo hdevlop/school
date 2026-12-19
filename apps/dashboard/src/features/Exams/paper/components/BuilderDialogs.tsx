@@ -170,22 +170,22 @@ export function PrintCheckDialog({ open, onClose, issues, answerKey, onFix, onPr
 
 // ---------------------------------------------------------------------------
 
-const SHORTCUTS = [
-  ['Ctrl S', 'save'],
-  ['Ctrl Enter', 'newQuestion'],
-  ['Ctrl Enter', 'pageBreak'],
-  ['Shift Enter', 'softBreak'],
-  ['Ctrl Shift V', 'pastePlain'],
-  ['Alt ↑ / Alt ↓', 'move'],
-  ['Ctrl Z', 'undo'],
-  ['Ctrl Y', 'redo'],
-  ['Ctrl B', 'bold'],
-  ['Ctrl I', 'italic'],
-  ['Ctrl U', 'underline'],
-  ['Ctrl P', 'print'],
-  ['Esc', 'close'],
-  ['?', 'help'],
-] as const;
+type Shortcut = { action: string; keys: string; /** What a paper opened to read has too. */ read?: true };
+
+/** Every shortcut of the paper, by what it is for; each has a way without a keyboard, said under it. */
+const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
+  { group: 'paper', items: [
+    { action: 'save', keys: 'Ctrl S' }, { action: 'print', keys: 'Ctrl P', read: true }, { action: 'undo', keys: 'Ctrl Z' }, { action: 'redo', keys: 'Ctrl Y' },
+    { action: 'find', keys: 'Ctrl F', read: true }, { action: 'replace', keys: 'Ctrl H' }, { action: 'nextFound', keys: 'F3 / Shift F3', read: true }, { action: 'spelling', keys: 'F7' },
+  ] },
+  { group: 'writing', items: [
+    { action: 'bold', keys: 'Ctrl B' }, { action: 'italic', keys: 'Ctrl I' }, { action: 'underline', keys: 'Ctrl U' }, { action: 'size', keys: 'Ctrl < / Ctrl >' },
+    { action: 'indent', keys: 'Ctrl M / Ctrl Shift M' }, { action: 'clear', keys: 'Ctrl Space' }, { action: 'pastePlain', keys: 'Ctrl Shift V' }, { action: 'selectAll', keys: 'Ctrl A' },
+    { action: 'softBreak', keys: 'Shift Enter' }, { action: 'pageBreak', keys: 'Ctrl Enter' }, { action: 'paragraph', keys: 'Alt Shift ↑ / Alt Shift ↓' }, { action: 'cell', keys: 'Tab / Shift Tab' },
+  ] },
+  { group: 'question', items: [{ action: 'newQuestion', keys: 'Ctrl Enter' }, { action: 'move', keys: 'Alt ↑ / Alt ↓' }] },
+  { group: 'window', items: [{ action: 'ribbon', keys: 'Ctrl F1' }, { action: 'close', keys: 'Esc', read: true }, { action: 'help', keys: '?', read: true }] },
+];
 
 export function TableDialog({ onInsert, onClose }: {
   onInsert: (rows: number, columns: number, header: boolean) => void;
@@ -227,23 +227,49 @@ export function TableDialog({ onInsert, onClose }: {
   );
 }
 
-export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ShortcutsDialog({ open, readOnly = false, spelling = true, onClose }: {
+  open: boolean;
+  /** Reading only: the shortcuts that work there. */
+  readOnly?: boolean;
+  /** Whether the school checks spelling: F7 does nothing otherwise. */
+  spelling?: boolean;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
+  const keyName = (key: string) => (key === 'Enter' ? t('examPaper.shortcuts.enterKey') : key === 'Esc' ? t('examPaper.shortcuts.escapeKey') : key === 'Space' ? t('examPaper.shortcuts.spaceKey') : key);
+  const groups = SHORTCUTS.map(({ group, items }) => ({ group, items: items.filter((item) => (item.read || !readOnly) && (item.action !== 'spelling' || spelling)) })).filter(({ items }) => items.length);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="max-w-md gap-4">
+      <DialogContent className="flex max-h-[85dvh] max-w-xl flex-col gap-4">
         <DialogHeader className="flex-row items-center gap-3 text-start">
           <DialogIcon tone="primary"><Keyboard className="size-5" /></DialogIcon>
-          <DialogTitle>{t('examPaper.shortcuts.title')}</DialogTitle>
+          <div className="min-w-0">
+            <DialogTitle>{t('examPaper.shortcuts.title')}</DialogTitle>
+            <DialogDescription>{t('examPaper.shortcuts.description')}</DialogDescription>
+          </div>
         </DialogHeader>
-        <dl className="grid gap-1.5">
-          {SHORTCUTS.map(([keys, action]) => (
-            <div key={action} className="flex items-center justify-between gap-4 border-b py-1.5 text-sm last:border-0">
-              <dt className="text-muted-foreground">{t(`examPaper.shortcuts.${action}`)}</dt>
-              <dd><kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">{action === 'newQuestion' ? `Ctrl ${t('examPaper.shortcuts.enterKey')}` : action === 'close' ? t('examPaper.shortcuts.escapeKey') : keys}</kbd></dd>
-            </div>
+        <div className="min-h-0 flex-1 overflow-y-auto rounded-md px-1 focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-border" tabIndex={0} role="region" aria-label={t('examPaper.shortcuts.title')}>
+          {groups.map(({ group, items }) => (
+            <section key={group} className="pb-4 last:pb-0">
+              <h3 className="pb-1 text-xs font-semibold text-muted-foreground">{t(`examPaper.shortcuts.groups.${group}`)}</h3>
+              <dl>
+                {items.map(({ action, keys }) => (
+                  <div key={action} className="flex items-start justify-between gap-4 border-b py-2 text-sm last:border-0">
+                    <dt className="min-w-0">
+                      {t(`examPaper.shortcuts.${action}`)}
+                      <span className="block text-xs leading-snug text-muted-foreground">{t(`examPaper.shortcuts.touch.${action}`)}</span>
+                    </dt>
+                    <dd className="flex shrink-0 flex-wrap justify-end gap-1" dir="ltr">
+                      {keys.split(' / ').map((combination) => (
+                        <kbd key={combination} className="whitespace-nowrap rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">{combination.split(' ').map(keyName).join(' ')}</kbd>
+                      ))}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           ))}
-        </dl>
+        </div>
       </DialogContent>
     </Dialog>
   );
