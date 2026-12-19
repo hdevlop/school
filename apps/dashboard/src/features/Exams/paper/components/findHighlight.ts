@@ -114,7 +114,7 @@ function locator(pages: HTMLElement, matches: readonly FindMatch[], { query, opt
 }
 
 /** What scrolls the sheets. */
-function scrollerOf(node: HTMLElement) {
+export function scrollerOf(node: HTMLElement) {
   for (let at = node.parentElement; at; at = at.parentElement) if (/auto|scroll/u.test(getComputedStyle(at).overflowY)) return at;
   return null;
 }

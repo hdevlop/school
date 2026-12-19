@@ -1328,7 +1328,7 @@ function withinImageRoom(questions: ExamPaperQuestion[], room: { images: number;
 }
 
 /** A copy of a question with new ids for itself and its answers. */
-function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
+export function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
   const choiceIds = new Map(question.choices.map((choice) => [choice.id, newPaperId()]));
   return {
     ...question,

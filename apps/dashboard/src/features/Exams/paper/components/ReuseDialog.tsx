@@ -23,19 +23,24 @@ const same = (keys: readonly string[], chosen: ReadonlySet<string>) => keys.leng
  * and answer areas with it) or the whole place, each item to add or leave out,
  * and how it prints. Saved to the bank; the paper does not change.
  */
-export function ReuseDialog({ paper, at, context, onClose }: { paper: ExamPaper; at: FreeSelection; context: BankContext; onClose: () => void }) {
+export function ReuseDialog({ paper, at, keys: taken, context, onClose }: {
+  paper: ExamPaper; at: FreeSelection;
+  /** What is selected, when the selection goes over several things (paperSpan). */
+  keys?: readonly string[];
+  context: BankContext; onClose: () => void;
+}) {
   const { t, words } = usePartTranslation();
   const listId = useId();
   const items = useMemo(() => reuseItems(paper, at.partId), [paper, at.partId]);
   const scopes = useMemo(() => {
     const found = [
-      { name: 'selection', keys: selectedKeys(paper, at) },
+      { name: 'selection', keys: taken ?? selectedKeys(paper, at) },
       { name: 'exercise', keys: exerciseKeys(paper, at) },
       { name: 'all', keys: items.map((item) => item.key) },
     ].filter(({ keys }) => keys.length);
     // Two names for the same items would only make the teacher wonder: the first one says it.
     return found.filter(({ keys }, index) => !found.slice(0, index).some((other) => same(other.keys, new Set(keys))));
-  }, [items, paper, at]);
+  }, [items, paper, at, taken]);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(scopes[0]?.keys));
   const content = useMemo(() => reuseContent(paper, at.partId, chosen), [paper, at.partId, chosen]);
   const first = items.find((item) => chosen.has(item.key) && item.text.trim());

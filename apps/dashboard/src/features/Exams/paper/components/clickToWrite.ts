@@ -49,7 +49,7 @@ function collapsed(range: Range, toStart: boolean) {
 }
 
 /** The caret at a point of the screen, in Chrome, Safari and Firefox. */
-function pointRange(x: number, y: number) {
+export function pointRange(x: number, y: number) {
   const position = document.caretPositionFromPoint?.(x, y);
   if (position) {
     const range = document.createRange();

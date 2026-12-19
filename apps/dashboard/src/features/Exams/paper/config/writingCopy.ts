@@ -28,7 +28,7 @@ export function copiedWriting(block: FreeTextBlock, { start, end }: TextRange): 
   return { paragraphs, ...(runs?.length ? { runs } : {}), ...(kept.length ? { layout: kept } : {}) };
 }
 
-const escaped = (text: string) => text.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;');
+export const escaped = (text: string) => text.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;');
 const css = (rules: Record<string, string | undefined>) => {
   const said = Object.entries(rules).flatMap(([name, value]) => (value ? [`${name}:${value}`] : [])).join(';');
   return said && ` style="${escaped(said)}"`;
@@ -42,9 +42,9 @@ function spanStyle({ bold, italic, underline, size, pt, font, color, highlight }
   });
 }
 
-/** The copied words as HTML. */
-export function writingHtml(fragment: WritingFragment): string {
-  const block: FreeTextBlock = { id: 'copy', kind: 'text', partId: null, beforeQuestionId: null, ...fragment };
+/** Written words as HTML any editor reads. */
+export function writingBody(fragment: WritingFragment): string {
+  const block: FreeTextBlock = { partId: null, beforeQuestionId: null, ...fragment, id: 'copy', kind: 'text' };
   const value = freeValue(block);
   const layouts = new Map(fragment.layout?.map((item) => [item.index, item]));
   let start = 0;
@@ -65,8 +65,12 @@ export function writingHtml(fragment: WritingFragment): string {
       'line-height': layout.spacing && { compact: '1.2', normal: '1.5', airy: '2' }[layout.spacing],
     })}>${words || '<br>'}</${tag}>`;
   });
-  return `<div ${COPIED}="${escaped(JSON.stringify(fragment))}" style="white-space:pre-wrap">${html}${list ? `</${list}>` : ''}</div>`;
+  return html + (list ? `</${list}>` : '');
 }
+
+/** The copied words as HTML, which also says exactly what was copied. */
+export const writingHtml = (fragment: WritingFragment) =>
+  `<div ${COPIED}="${escaped(JSON.stringify(fragment))}" style="white-space:pre-wrap">${writingBody(fragment)}</div>`;
 
 const one = <T extends string>(values: readonly T[], value: unknown) => values.find((item) => item === value);
 const yes = (value: unknown) => (value === true ? true as const : undefined);

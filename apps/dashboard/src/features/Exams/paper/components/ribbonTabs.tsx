@@ -107,7 +107,7 @@ export function HomeTools({ edit, find, showKey, onShowKey }: { edit: PaperEditB
         </>}
         lower={<>
           <RibbonTool icon={ListChecks} label={t('examPaper.convert.action')} text={t('examPaper.ribbon.convert')} disabled={!outside} onClick={() => target?.toQuestion?.()} />
-          <RibbonTool icon={BookmarkPlus} label={t('examPaper.reuse.action')} text={t('examPaper.reuse.short')} disabled={!outside} onClick={() => target?.toBank?.()} />
+          <RibbonTool icon={BookmarkPlus} label={t('examPaper.reuse.action')} text={t('examPaper.reuse.short')} disabled={!outside && !(on && writing?.span)} onClick={() => target?.toBank?.()} />
           <RibbonTool icon={FileCheck2} label={t('examPaper.preview.answerKey')} pressed={showKey} onClick={() => onShowKey(!showKey)} />
           <RibbonTool icon={ListTree} label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan} />
         </>} />
@@ -176,7 +176,7 @@ export function InsertTools(props: OnQuestion) {
         </>}
         lower={<>
           <RibbonTool icon={NotebookPen} label={t('examPaper.answer.label')} hint={t('examPaper.answer.where')} onClick={edit.onLines} />
-          <MathTools named target={target} disabled={!writing} />
+          <MathTools named target={target} disabled={!writing || Boolean(writing.span)} />
           {edit.onWritingPageBreak && <RibbonTool icon={SeparatorHorizontal} label={t('examPaper.writing.pageBreak')} hint={t('examPaper.writing.pageBreakWhere')} onClick={edit.onWritingPageBreak} />}
         </>} />
       <RibbonGroup label={t('examPaper.ribbon.structure')} icon={Rows3} order={2}

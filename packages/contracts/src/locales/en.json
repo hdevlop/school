@@ -9674,6 +9674,24 @@
         "ede9fe": "Light purple"
       }
     },
+    "span": {
+      "label": "Selection on the paper",
+      "selected": "Selected: {{what}}",
+      "join": ", ",
+      "nothing": "nothing yet",
+      "paragraphs": "paragraphs {{count}}",
+      "tables": "tables {{count}}",
+      "images": "pictures {{count}}",
+      "lines": "answer areas {{count}}",
+      "questions": "questions {{count}}",
+      "more": "Select past this text: then touch where the selection ends",
+      "short": "Select",
+      "up": "Select upwards",
+      "down": "Select downwards",
+      "close": "End the selection",
+      "delete": "Delete the selection",
+      "removed": "Selection deleted, questions included: {{count}}"
+    },
     "writing": {
       "pasteTextOnly": "The formatted copy is too complex or appears incomplete. Paste plain text only?",
       "pasteObjects": "Some pictures or drawings in this text cannot be read. Copy each picture on its own or import the Word file. Paste readable text only?",
@@ -10480,7 +10498,8 @@
       "size": "Smaller, larger text",
       "indent": "Increase, decrease the indent",
       "clear": "Clear formatting",
-      "selectAll": "Select all the text",
+      "selectAll": "Select the text, then the whole paper",
+      "selectMore": "Select over texts, tables, pictures and questions",
       "paragraph": "Move the paragraph up, down",
       "cell": "Next, previous table cell",
       "groups": {
@@ -10506,6 +10525,7 @@
         "clear": "Clear formatting button, under More on a phone",
         "pastePlain": "Paste options, or More on a phone",
         "selectAll": "Press and hold the text, then Select all",
+        "selectMore": "Select button, then touch the end of the selection",
         "equation": "Maths button",
         "softBreak": "Line break button, under More on a phone",
         "pageBreak": "Insert tab, or the ⋯ menu on a phone",

@@ -10,6 +10,8 @@ export const AUTOSAVE_DELAY_MS = 500;
 export const AUTOSAVE_MAX_WAIT_MS = 3000;
 /** The undo steps kept, and the redo ones. */
 export const UNDO_LIMIT = 40;
+/** How long a change waits for the one that finishes it (a paste over a selection), both one undo step. */
+const JOIN_MS = 10_000;
 /** Typing is one undo step while each change follows the one before within this long. */
 export const TYPING_STEP_MS = 1000;
 
@@ -43,6 +45,8 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
   // When the last change was typed, while its step is the last one: typing that follows goes into that step.
   const typedAt = useRef<number | null>(null);
   const typedField = useRef<string | undefined>(undefined);
+  // A change only half of what the teacher did: the next one, made on it, goes into its step.
+  const joins = useRef<{ paper: ExamPaper; at: number } | null>(null);
   const [canRedo, setCanRedo] = useState(false);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -113,17 +117,21 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
 
   /**
    * Applies a change, a step Ctrl+Z takes back. `undoable` makes it a step of its own (an insert, a delete, a
-   * move, a template); without it, a change made while typing goes on joins the typing's step.
+   * move, a template); without it, a change made while typing goes on joins the typing's step. `joined` has the
+   * change after it join its step.
    */
-  const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string } = {}) => {
+  const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string; joined?: boolean } = {}) => {
     const before = current.current;
     const next = update(before);
     if (next === before) return false;
     // Any change, typing included, starts a new branch: what was undone cannot come back over it.
     if (future.current.length > 0) { future.current = []; setCanRedo(false); }
     const now = Date.now();
+    const half = joins.current;
+    joins.current = options.joined ? { paper: next, at: now } : null;
+    const finishes = half?.paper === before && now - half.at < JOIN_MS;
     const typing = !options.undoable && typedField.current === options.typingId && typedAt.current !== null && now - typedAt.current < TYPING_STEP_MS;
-    if (!typing) {
+    if (!typing && !finishes) {
       history.current = [...history.current, before].slice(-UNDO_LIMIT);
       setCanUndo(true);
     }

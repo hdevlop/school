@@ -33,6 +33,8 @@ export type WritingState = {
   mixedSize?: true;
   /** In a table's cell: no points, page break, answer lines or question of its own. */
   cell?: true;
+  /** The selection goes over several things of the paper (paperSpan), named here: no equation or line break either. */
+  span?: string;
 };
 export type TypedPoints = { start: number; end: number; text: string; value: number };
 

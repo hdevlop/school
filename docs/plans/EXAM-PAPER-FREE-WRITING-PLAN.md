@@ -1,6 +1,6 @@
 # Word import and editing for exams and assessments
 
-Revised 2026-12-19 · Steps 0 and 10–15 are implemented and await the owner's checks · **Next: Step 16, when the owner asks for it.**
+Revised 2026-12-19 · Steps 0 and 10–16 are implemented and await the owner's checks · **Next: Step 17, when the owner asks for it.**
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
@@ -235,11 +235,31 @@ Known limits:
 
 **Owner check.** Format a word, a list and an equation in a table, merge two formatted cells and undo. Print, export to Word, change a cell there, import it again and compare.
 
-## Steps 16–21. Next improvements
+## Step 16. One selection across the paper
+
+Drag, or Shift with the arrows, from a paragraph through tables, pictures, answer areas and questions, then copy, cut, delete, replace or format what is selected.
+
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. Nothing new is stored: no contract change and no migration. Each text, cell and question is an editable field of its own, which no browser selects past, so the selection is the editor's: `config/paperSpan.ts` reads the paper as one ordered list and makes every change to it, and `PaperSpan.tsx` holds the mouse, the keyboard, touch and the clipboard. `paperSpan.test.ts` removes every possible selection of a sample paper and puts it back; `test-exam-span.mjs` runs the owner's check on the whole builder in French and Arabic, on a computer and a phone.
+
+- **Select** — drag from any text, past the edge of the window if need be. Or Shift+click, or Shift and the arrows at a text's edge: ← → by the letter, ↑ ↓ by the paragraph. Ctrl+A selects the text, and once more the whole paper. On a phone: Sélectionner, then touch where it ends.
+- **What is taken** — words to the letter. A table, a picture, an answer area and a question are taken whole. A part's title goes only with the whole part.
+- **Then** — copy, cut, delete, type or paste over it, format it, or keep it for another paper, from the keyboard, the ribbon, the right-click menu or the phone's row. Each is one step to undo.
+- **Paste** — in this paper, or in another one open in the same browser, everything comes back as it was, questions and their answers with it. In Word or a message, questions are copied as the pupils read them, never with an answer.
+- Deleted questions are said, with Annuler beside.
+
+Known limits:
+
+- Formatting reaches free writing and tables. A question keeps its own, set in its tools.
+- The paper's header and the reading text are not part of the selection.
+- Shift with ↑ ↓ goes by the paragraph, not the line.
+- Once the paper it was copied from is closed or reloaded, a copy pastes as another program would read it. To keep it, use Garder.
+
+**Owner check.** Drag from the middle of one paragraph to the middle of another, over a table and a picture. Copy it into a second paper, cut it in the first, undo, then make it bold. Do the same on a phone.
+
+## Steps 17–21. Next improvements
 
 Proposed by the owner on 2026-12-19, not started. Each one gets its own section, with its limits and check, when it begins.
 
-- **Step 16. One selection across the paper.** Drag or Shift+arrow from a paragraph through tables, pictures and questions, then copy, cut, delete or format what is selected.
 - **Step 17. Complex Word layouts.** Text boxes, columns, floating pictures, nested tables and section changes, kept where the paper can hold them and reported where it cannot. Start from real school files that import badly today.
 - **Step 18. Exercises recognized without AI.** Propose « Exercice 1 », « التمرين الأول », « 1) », « a. » and their points as exercises and questions. The teacher confirms before anything changes.
 - **Step 19. Drag and drop.** Move and resize pictures, tables and answer areas on the sheet, with a keyboard and touch equivalent.

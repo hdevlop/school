@@ -287,7 +287,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   // The equation being written or changed, its editor open, and where it goes.
   const [equation, setEquation] = useState<{ at: FreeSelection; found: PaperEquation; start?: EquationStart } | null>(null);
   // Where the teacher was writing when they asked to keep some of it for another paper, the dialog open.
-  const [reusing, setReusing] = useState<FreeSelection | null>(null);
+  const [reusing, setReusing] = useState<{ at: FreeSelection; keys?: string[] } | null>(null);
   // The print asked for while the paper still has something to check.
   const [pendingPrint, setPendingPrint] = useState<PrintKind>('pupil');
   // A Word file being written, then what in it differs from the paper.
@@ -909,7 +909,23 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       },
       toBank: (at) => {
         if (!reuseItems(editor.latest(), at.partId).length) { toast.error(t('examPaper.reuse.nothing')); return; }
-        setReusing(at);
+        setReusing({ at });
+      },
+      span: {
+        latest: editor.latest,
+        caret: () => selection.current,
+        begin: () => openQuestion(null),
+        select: (at) => { selection.current = at; },
+        write: (at) => { openQuestion(null); setWritingFocus(at); },
+        save: (next, joined) => change(() => next, { undoable: true, joined }),
+        history: (forward) => { if (forward) redo(); else undo(); },
+        refuse: (reason) => toast.error(t(reason === 'limit' ? 'examPaper.bank.noRoom' : reason === 'pictures' ? 'examPaper.insert.noRoom'
+          : reason === 'caret' ? 'examPaper.reuse.caretGone' : `examPaper.writing.${reason}`)),
+        removed: (questions) => notify(t('examPaper.span.removed', { count: questions }), undo),
+        toBank: (at, keys) => {
+          if (!keys.length) { toast.error(t('examPaper.reuse.nothing')); return; }
+          setReusing({ at, keys });
+        },
       },
       fromBank: (at) => setInserting({ partId: at.partId, at, bank: true }),
       equation: (at, start) => {
@@ -969,7 +985,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeImage, activeLines, change, chooseCell, chooseImage, chooseLines, editor, openQuestion, paperFocus, placeWord, redo, t, undo, writingFocus]);
+  }), [activeCell, activeImage, activeLines, change, chooseCell, chooseImage, chooseLines, editor, notify, openQuestion, paperFocus, placeWord, redo, t, undo, writingFocus]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {
@@ -1366,11 +1382,11 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         );
       })()}
       {reusing && (() => {
-        const part = paper.parts.find((item) => item.id === reusing.partId);
-        const close = () => { setReusing(null); setWritingFocus(reusing); };
+        const part = paper.parts.find((item) => item.id === reusing.at.partId);
+        const close = () => { setReusing(null); setWritingFocus(reusing.at); };
         return (
           <PartLanguage language={part ? partCode(part) : paper.language === interfaceLanguage ? null : paper.language}>
-            <ReuseDialog paper={paper} at={reusing} context={{ ...bankFiling, language: part ? partLanguage(part, paper.language) : paper.language }} onClose={close} />
+            <ReuseDialog paper={paper} at={reusing.at} keys={reusing.keys} context={{ ...bankFiling, language: part ? partLanguage(part, paper.language) : paper.language }} onClose={close} />
           </PartLanguage>
         );
       })()}

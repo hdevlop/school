@@ -180,7 +180,7 @@ const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
   ] },
   { group: 'writing', items: [
     { action: 'bold', keys: 'Ctrl B' }, { action: 'italic', keys: 'Ctrl I' }, { action: 'underline', keys: 'Ctrl U' }, { action: 'size', keys: 'Ctrl < / Ctrl >' },
-    { action: 'indent', keys: 'Ctrl M / Ctrl Shift M' }, { action: 'clear', keys: 'Ctrl Space' }, { action: 'pastePlain', keys: 'Ctrl Shift V' }, { action: 'selectAll', keys: 'Ctrl A' },
+    { action: 'indent', keys: 'Ctrl M / Ctrl Shift M' }, { action: 'clear', keys: 'Ctrl Space' }, { action: 'pastePlain', keys: 'Ctrl Shift V' }, { action: 'selectAll', keys: 'Ctrl A' }, { action: 'selectMore', keys: 'Shift ← ↑ → ↓' },
     { action: 'equation', keys: 'Alt =' }, { action: 'softBreak', keys: 'Shift Enter' }, { action: 'pageBreak', keys: 'Ctrl Enter' }, { action: 'paragraph', keys: 'Alt Shift ↑ / Alt Shift ↓' }, { action: 'cell', keys: 'Tab / Shift Tab' },
   ] },
   { group: 'question', items: [{ action: 'newQuestion', keys: 'Ctrl Enter' }, { action: 'move', keys: 'Alt ↑ / Alt ↓' }] },

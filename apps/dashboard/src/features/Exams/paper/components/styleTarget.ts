@@ -27,6 +27,10 @@ export type StyleTarget = {
   toBank?: () => void;
   /** Free writing: something kept in the bank, put at the caret. */
   fromBank?: () => void;
+  /** Free writing: the selection taken past this text, to what is under or over it (a phone's way; a mouse drags). */
+  selectMore?: () => void;
+  /** Several things of the paper selected: what is done to them together. */
+  span?: SpanTools;
   /** Free writing: the equation the caret is in, to change; else a new one there, starting with a structure when one is named. */
   equation?: (start?: EquationStart) => void;
   /** Free writing: the focus back in the text, its selection as it was when a tool took the focus. */
@@ -37,6 +41,14 @@ export type StyleTarget = {
   active: () => Record<ExamPaperTextStyle, boolean>;
   /** The style on or off for the selection's words, the field keeping the focus. */
   toggle: (style: ExamPaperTextStyle) => void;
+};
+
+export type SpanTools = {
+  grow: (direction: 1 | -1) => void;
+  copy: () => void;
+  cut: () => void;
+  remove: () => void;
+  close: () => void;
 };
 
 export type StyleState = { writing?: WritingState; target: StyleTarget | null; active: Record<ExamPaperTextStyle, boolean> };
@@ -148,6 +160,8 @@ export function useFieldStyleTarget(current: StyleTarget) {
     toBank: () => latest.current.toBank?.(),
     fromBank: () => latest.current.fromBank?.(),
     equation: (start) => latest.current.equation?.(start),
+    selectMore: () => latest.current.selectMore?.(),
+    get span() { return latest.current.span; },
     insert: (text, caret) => latest.current.insert?.(text, caret),
     restore: () => latest.current.restore?.(),
     toggle: (style) => latest.current.toggle(style),

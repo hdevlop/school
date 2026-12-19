@@ -14,6 +14,7 @@ import { BLOCK, type RowRange } from '../config/paperPages';
 import type { EquationStart } from '../config/equation';
 import { shortcutKey } from '../config/shortcutKey';
 import { wrapStyle } from './FreeImage';
+import { copiedSpan, keptClipboard, placeSpan, spanOpener, type SpanEditor } from './spanClipboard';
 import { openWritingMenu, refreshStyleTarget, takePainter, useFieldStyleTarget } from './styleTarget';
 import { containsOffset, moveToSheet, placeWritingRange, readWritingRange, writingFields } from './writingSelection';
 import { WritingText } from './WritingText';
@@ -22,6 +23,8 @@ export type FreeWritingEdit = {
   table?: import('./FreeTable').TableEditor;
   image?: import('./FreeImage').ImageEditor;
   lines?: import('./FreeLines').LinesEditor;
+  /** Several things of the paper selected together (PaperSpan), and pasted. */
+  span?: SpanEditor;
   /** The selected paragraphs a paragraph up or down, the answer areas under them going along. */
   move?: (at: FreeSelection, direction: 'up' | 'down') => void;
   /** The selection, or the caret's paragraph, turned into a guided question after a preview. */
@@ -159,6 +162,20 @@ export function WritingField({ block, gap, range, edit, initial, points, listFro
 
   function paste(data: DataTransfer, at: TextRange, plainOnly: boolean, fromMenu = false) {
     const place = { ...gap, id: block?.id, ...at };
+    const { span } = edit;
+    const copied = span && !plainOnly ? copiedSpan(data) : null;
+    if (span && copied instanceof Promise) {
+      // Copied in another tab: waited for, else the clipboard's own words.
+      const kept = keptClipboard(data);
+      void copied.then((found) => { if (found) placeSpan(span, place, found); else pasteWords(kept, at, plainOnly, fromMenu); });
+      return;
+    }
+    if (span && copied && !(copied instanceof Promise)) { placeSpan(span, place, copied); return; }
+    pasteWords(data, at, plainOnly, fromMenu);
+  }
+
+  function pasteWords(data: DataTransfer, at: TextRange, plainOnly: boolean, fromMenu: boolean) {
+    const place = { ...gap, id: block?.id, ...at };
     const { content, warning: found, grid, word } = readWritingPaste(data, plainOnly);
     if (!word && !plainOnly && edit.image) {
       const picture = pastedPicture(data);
@@ -233,6 +250,7 @@ export function WritingField({ block, gap, range, edit, initial, points, listFro
     toBank: () => { if (!composing.current) edit.toBank?.(placed()); },
     fromBank: () => { if (!composing.current) edit.fromBank?.(placed()); },
     equation: (start) => { if (!composing.current) edit.equation?.(placed(), start); },
+    selectMore: () => { if (!composing.current) spanOpener.current?.(placed()); },
     insert: (text, inside) => {
       const field = ref.current;
       if (!field || composing.current) return;

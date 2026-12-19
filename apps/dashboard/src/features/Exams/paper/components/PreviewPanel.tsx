@@ -20,6 +20,7 @@ import type { PaperFindBar } from './PaperFind';
 import type { QuestionLayout } from './PaperFormat';
 import { PaperPreview } from './PaperPreview';
 import { FileMenu, PaperRibbon, PrintItems } from './PaperRibbon';
+import { PaperSpan } from './PaperSpan';
 import { PaperStatusBar, ReviewChip, ZOOM } from './PaperStatusBar';
 import { Tool, TOOL } from './paperTools';
 import { stopPainter } from './styleTarget';
@@ -394,6 +395,8 @@ export function PreviewPanel({
           and the open question's own tools leave it open. Menus and popovers are portals: their clicks are not here. */}
       <div ref={scroller} className="relative min-h-0 flex-1 bg-muted/70"
         onPointerDownCapture={aside ? (event) => {
+          // Shift+click selects from what is open to there (PaperSpan), which then lets it go.
+          if (event.shiftKey && edit) return;
           if (event.target instanceof Element && event.target.closest('[data-builder-panel], [data-question], [data-reading-text], [data-keep-panel]')) return;
           aside.onClose();
         } : undefined}>
@@ -440,6 +443,10 @@ export function PreviewPanel({
                 onPages={onPages}
                 style={{ zoom }}
               />
+              {edit?.onPaper.writing?.span && (
+                <PaperSpan paper={paper} pages={paperRef} editor={edit.onPaper.writing.span} showKey={showKey}
+                  chosen={activeQuestionId ? BLOCK.question(activeQuestionId) : chosenTable ? BLOCK.table(chosenTable) : chosenImage ? BLOCK.image(chosenImage) : chosenLines ? BLOCK.lines(chosenLines) : null} />
+              )}
               {/* On a computer, these are in the ribbon: the question's, the table's and the picture's tabs. */}
               {dock && edit?.tools && (
                 <FloatingTools frame={frame} questionId={activeQuestionId} side={side} place="above" layout={layout}>{edit.tools}</FloatingTools>

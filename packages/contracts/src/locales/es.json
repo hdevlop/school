@@ -8967,6 +8967,24 @@
         "ede9fe": "Violeta claro"
       }
     },
+    "span": {
+      "label": "Selección en el examen",
+      "selected": "Selección: {{what}}",
+      "join": ", ",
+      "nothing": "nada todavía",
+      "paragraphs": "párrafos {{count}}",
+      "tables": "tablas {{count}}",
+      "images": "imágenes {{count}}",
+      "lines": "zonas de respuesta {{count}}",
+      "questions": "preguntas {{count}}",
+      "more": "Seleccionar más allá de este texto: luego toca el final de la selección",
+      "short": "Seleccionar",
+      "up": "Seleccionar hacia arriba",
+      "down": "Seleccionar hacia abajo",
+      "close": "Terminar la selección",
+      "delete": "Eliminar la selección",
+      "removed": "Selección eliminada, preguntas incluidas: {{count}}"
+    },
     "writing": {
       "pasteTextOnly": "La versión con formato es demasiado compleja o parece incompleta. ¿Pegar solo el texto sin formato?",
       "pasteObjects": "Algunas imágenes o dibujos de este texto no se pueden leer. Copie cada imagen por separado o importe el archivo de Word. ¿Pegar solo el texto legible?",
@@ -9773,7 +9791,8 @@
       "size": "Texto más pequeño, más grande",
       "indent": "Aumentar, reducir la sangría",
       "clear": "Borrar el formato",
-      "selectAll": "Seleccionar todo el texto",
+      "selectAll": "Seleccionar el texto y luego todo el examen",
+      "selectMore": "Seleccionar a través de textos, tablas, imágenes y preguntas",
       "paragraph": "Subir, bajar el párrafo",
       "cell": "Celda siguiente, anterior de la tabla",
       "groups": {
@@ -9799,6 +9818,7 @@
         "clear": "Botón Borrar el formato, en Más en el teléfono",
         "pastePlain": "Opciones de pegado, o Más en el teléfono",
         "selectAll": "Mantén pulsado el texto y elige Seleccionar todo",
+        "selectMore": "Botón Seleccionar, luego tocar el final de la selección",
         "equation": "Botón Matemáticas",
         "softBreak": "Botón Salto de línea, en Más en el teléfono",
         "pageBreak": "Pestaña Insertar, o menú ⋯ en el teléfono",

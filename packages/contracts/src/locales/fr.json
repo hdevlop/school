@@ -9068,6 +9068,24 @@
         "ede9fe": "Violet clair"
       }
     },
+    "span": {
+      "label": "Sélection sur la copie",
+      "selected": "Sélection : {{what}}",
+      "join": ", ",
+      "nothing": "rien encore",
+      "paragraphs": "paragraphes {{count}}",
+      "tables": "tableaux {{count}}",
+      "images": "images {{count}}",
+      "lines": "zones de réponse {{count}}",
+      "questions": "questions {{count}}",
+      "more": "Sélectionner au-delà de ce texte : touchez ensuite la fin de la sélection",
+      "short": "Sélectionner",
+      "up": "Sélectionner vers le haut",
+      "down": "Sélectionner vers le bas",
+      "close": "Terminer la sélection",
+      "delete": "Supprimer la sélection",
+      "removed": "Sélection supprimée, questions comprises : {{count}}"
+    },
     "writing": {
       "pasteTextOnly": "La version mise en forme est trop complexe ou semble incomplète. Coller uniquement le texte brut ?",
       "pasteObjects": "Certaines images ou certains dessins de ce texte ne peuvent pas être lus. Copiez chaque image seule ou importez le fichier Word. Coller uniquement le texte lisible ?",
@@ -9874,7 +9892,8 @@
       "size": "Texte plus petit, plus grand",
       "indent": "Augmenter, diminuer le retrait",
       "clear": "Effacer la mise en forme",
-      "selectAll": "Sélectionner tout le texte",
+      "selectAll": "Sélectionner le texte, puis toute la copie",
+      "selectMore": "Sélectionner à travers textes, tableaux, images et questions",
       "paragraph": "Monter, descendre le paragraphe",
       "cell": "Cellule suivante, précédente du tableau",
       "groups": {
@@ -9900,6 +9919,7 @@
         "clear": "Bouton Effacer la mise en forme, dans Plus sur téléphone",
         "pastePlain": "Options de collage, ou Plus sur téléphone",
         "selectAll": "Appui long sur le texte, puis Tout sélectionner",
+        "selectMore": "Bouton Sélectionner, puis toucher la fin de la sélection",
         "equation": "Bouton Maths",
         "softBreak": "Bouton Saut de ligne, dans Plus sur téléphone",
         "pageBreak": "Insertion, ou menu ⋯ sur téléphone",

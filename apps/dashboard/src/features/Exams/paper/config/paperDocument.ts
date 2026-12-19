@@ -331,6 +331,7 @@ export function paperPrintHtml(paper: HTMLElement, options: { title: string; lan
   copy.querySelectorAll('.free-pic, .free-lines').forEach((element) => {
     for (const name of ['tabindex', 'role', 'aria-label', 'aria-pressed', 'data-selected']) element.removeAttribute(name);
   });
+  copy.querySelectorAll('[data-spanned]').forEach((element) => element.removeAttribute('data-spanned'));
   // What the screen shows only to type it in (a reading text added empty, a new part's title) is not printed.
   copy.querySelectorAll('[data-screen-only]').forEach((element) => element.remove());
   copy.removeAttribute('style');

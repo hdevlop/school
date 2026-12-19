@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
 import {
   AArrowDown, AArrowUp, AlignCenter, AlignJustify, AlignLeft, AlignRight, ChevronDown, ClipboardPaste, ClipboardType, Copy, CornerDownLeft, Languages, List, ListChecks, ListIndentDecrease, ListIndentIncrease,
-  ListOrdered, Minus, MoreHorizontal, MoveDown, MoveUp, NotebookPen, Paintbrush, PilcrowLeft, PilcrowRight, Plus, RemoveFormatting, Scissors, SeparatorHorizontal, Sigma, X, type LucideIcon, BookmarkPlus, LibraryBig,
+  ListOrdered, Maximize2, Minus, MoreHorizontal, MoveDown, MoveUp, NotebookPen, Paintbrush, PilcrowLeft, PilcrowRight, Plus, RemoveFormatting, Scissors, SeparatorHorizontal, Sigma, Trash2, X, type LucideIcon, BookmarkPlus, LibraryBig,
 } from 'lucide-react';
 import { cn, toast } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -15,7 +15,7 @@ import { STYLE_ICONS } from './BoldTextArea';
 import { NumberField } from './paperFields';
 import { EQUATION_STRUCTURES, MATH_SIGNS } from './EquationDialog';
 import { MenuTool, PopoverItem, Separator, Tool } from './paperTools';
-import { openWritingMenu, releaseStyleTarget, startPainter, stopPainter, usePainter, useStyleTarget, useWritingMenu } from './styleTarget';
+import { openWritingMenu, releaseStyleTarget, startPainter, stopPainter, usePainter, useStyleTarget, useWritingMenu, type SpanTools } from './styleTarget';
 
 /** The bar's keys for each style, as a word processor's. */
 const STYLE_SHORTCUTS = { bold: 'Ctrl B', italic: 'Ctrl I', underline: 'Ctrl U' } as const;
@@ -364,6 +364,24 @@ export function sizeSteps(style: WritingStyle) {
   return { less: size !== 'small', more: size !== 'xxlarge' };
 }
 
+/** A phone's selection over several things: what is taken, further or less, then what is done with it. A touch on the paper takes it there too. */
+function SpanToolsRow({ tools, said, onBank }: { tools: SpanTools; said: string; onBank: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Tool keepFocus label={t('examPaper.span.close')} onClick={tools.close}><X className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.span.up')} onClick={() => tools.grow(-1)}><MoveUp className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.span.down')} onClick={() => tools.grow(1)}><MoveDown className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.writing.copy')} onClick={tools.copy}><Copy className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.writing.cut')} onClick={tools.cut}><Scissors className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.span.delete')} onClick={tools.remove}><Trash2 className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.reuse.action')} onClick={onBank}><BookmarkPlus className="size-4" aria-hidden /></Tool>
+      <span className="px-1.5 text-xs font-medium">{said}</span>
+      <Separator />
+    </>
+  );
+}
+
 /**
  * On a phone: the writing tools a thumb uses most in a row of their own while
  * a text is typed in, scrolled with a finger without losing the insertion
@@ -381,6 +399,11 @@ export function WritingTools() {
     <div data-writing-tools="" role="toolbar" aria-label={t('examPaper.writing.label')}
       className="flex shrink-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b bg-card px-2 py-1 [&>*]:shrink-0"
       onBlur={keepWriting(target)}>
+      {target.span && writing.span ? <SpanToolsRow tools={target.span} said={writing.span} onBank={() => target.toBank?.()} /> : (
+        <Tool keepFocus label={t('examPaper.span.more')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.selectMore?.()}>
+          <Maximize2 className="size-4" aria-hidden />{t('examPaper.span.short')}
+        </Tool>
+      )}
       {!writing.cell && (
         <>
           <Tool keepFocus label={t('examPaper.answer.add')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.answerLines?.()}>
@@ -410,7 +433,7 @@ export function WritingTools() {
       {([['bullet', List], ['number', ListOrdered]] as const).map(([list, Icon]) =>
         <Tool key={list} keepFocus label={t(`examPaper.writing.${list}`)} pressed={paragraph.list === list}
           onClick={() => apply({ list: paragraph.list === list ? undefined : list })}><Icon className="size-4" aria-hidden /></Tool>)}
-      <MathTools target={target} />
+      {!writing.span && <MathTools target={target} />}
       <MenuTool keepFocus align="end" label={t('examPaper.writing.more')}
         trigger={<><MoreHorizontal className="size-4" aria-hidden /><span className="text-xs">{t('examPaper.writing.moreShort')}</span></>}>
         <div className="max-h-[60vh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto">
@@ -419,7 +442,7 @@ export function WritingTools() {
             <Tool keepFocus label={t('examPaper.shortcuts.pastePlain')} onClick={() => target.pastePlain?.()}><ClipboardPaste className="size-4" aria-hidden /></Tool>
             <PainterTool target={target} writing={writing} />
             {/* Shift+Enter, which a phone's keyboard has not. */}
-            <Tool keepFocus label={t('examPaper.writing.softBreak')} onClick={() => target.insert?.('\u2028')}><CornerDownLeft className="size-4 rtl:-scale-x-100" aria-hidden /></Tool>
+            {!writing.span && <Tool keepFocus label={t('examPaper.writing.softBreak')} onClick={() => target.insert?.('\u2028')}><CornerDownLeft className="size-4 rtl:-scale-x-100" aria-hidden /></Tool>}
             <Tool keepFocus label={t('examPaper.writing.clear')} onClick={() => target.format?.({ clear: true })}><RemoveFormatting className="size-4" aria-hidden /></Tool>
           </div>
           <p className={title}>{t('examPaper.writing.font')}</p>
@@ -502,9 +525,10 @@ export function WritingContextMenu({ onPageBreak }: { onPageBreak?: () => void }
       {item(RemoveFormatting, t('examPaper.writing.clear'), () => target.format?.({ clear: true }), 'Ctrl Space')}
       {rule}
       {!writing?.cell && item(NotebookPen, t('examPaper.answer.add'), () => target.answerLines?.())}
-      {item(Sigma, t('examPaper.math.open'), () => target.equation?.(), 'Alt =')}
+      {writing?.span && item(Trash2, t('examPaper.span.delete'), () => target.span?.remove(), 'Del')}
+      {!writing?.span && item(Sigma, t('examPaper.math.open'), () => target.equation?.(), 'Alt =')}
       {!writing?.cell && item(ListChecks, t('examPaper.convert.action'), () => target.toQuestion?.())}
-      {!writing?.cell && item(BookmarkPlus, t('examPaper.reuse.action'), () => target.toBank?.())}
+      {(!writing?.cell || writing.span) && item(BookmarkPlus, t('examPaper.reuse.action'), () => target.toBank?.())}
       {!writing?.cell && item(LibraryBig, t('examPaper.reuse.insert'), () => target.fromBank?.())}
       {onPageBreak && !writing?.cell && item(SeparatorHorizontal, t('examPaper.writing.pageBreak'), onPageBreak, 'Ctrl Enter')}
       <p className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">{t('examPaper.writing.menuBrowser')}</p>
