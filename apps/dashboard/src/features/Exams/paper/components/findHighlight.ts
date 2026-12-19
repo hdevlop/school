@@ -51,6 +51,20 @@ function rangeIn({ nodes }: ReturnType<typeof wordsOf>, start: number, end: numb
   return range;
 }
 
+/** The words of free writing on the paper, each piece with its place in the text; a fraction's or a root's among them. */
+const piecesIn = (root: HTMLElement, copy: string) => Array.from(root.querySelectorAll<HTMLElement>(`${copy} span[data-offset]`))
+  .flatMap((span) => (span.firstChild instanceof Text ? [{ node: span.firstChild, at: Number(span.dataset.offset), block: span.closest<HTMLElement>('[data-block]') }] : []));
+function rangeOf(pieces: ReturnType<typeof piecesIn>, start: number, end: number) {
+  const first = pieces.findLast((piece) => piece.at <= start);
+  // Words a page cuts in two are shown where they begin.
+  const last = pieces.findLast((piece) => piece.at < end && piece.block === first?.block);
+  if (!first || !last) return null;
+  const range = document.createRange();
+  range.setStart(first.node, Math.min(start - first.at, first.node.length));
+  range.setEnd(last.node, Math.min(end - last.at, last.node.length));
+  return { range, block: first.block };
+}
+
 export type Search = { query: string; options: FindOptions };
 
 /** Finds each match on the sheets, reading each block once. */
@@ -73,22 +87,13 @@ function locator(pages: HTMLElement, matches: readonly FindMatch[], { query, opt
   return (match: FindMatch): { range: Range | null; block: HTMLElement | null } => {
     const { place } = match;
     if (place.kind === 'writing') {
-      const pieces = once(match.key, () => blocks(match.key).flatMap((block) => Array.from(block.querySelectorAll<HTMLElement>('.free-copy span[data-offset]')))
-        .flatMap((span) => (span.firstChild instanceof Text ? [{ node: span.firstChild, at: Number(span.dataset.offset), block: span.closest<HTMLElement>('[data-block]') }] : [])));
-      const first = pieces.findLast((piece) => piece.at <= match.start);
-      // Words a page cuts in two are shown where they begin.
-      const last = pieces.findLast((piece) => piece.at < match.end && piece.block === first?.block);
-      if (!first || !last) return { range: null, block: blocks(match.key)[0] ?? null };
-      const range = document.createRange();
-      range.setStart(first.node, Math.min(match.start - first.at, first.node.length));
-      range.setEnd(last.node, Math.min(match.end - last.at, last.node.length));
-      return { range, block: first.block };
+      const pieces = once(match.key, () => blocks(match.key).flatMap((block) => piecesIn(block, '.free-copy')));
+      return rangeOf(pieces, match.start, match.end) ?? { range: null, block: blocks(match.key)[0] ?? null };
     }
     if (place.kind === 'grid') {
       const [block] = blocks(BLOCK.table(place.blockId)).flatMap((item) => Array.from(item.querySelectorAll<HTMLElement>(`[data-at="${place.row}:${place.column}"]`)));
-      const node = block?.querySelector(':scope > span')?.firstChild;
-      if (!(node instanceof Text)) return { range: null, block: block ?? null };
-      return { range: rangeIn({ text: node.data, nodes: [{ node, at: 0 }] }, match.start, match.end), block };
+      const found = block && rangeOf(once(match.key, () => piecesIn(block, '.cell-copy')), match.start, match.end);
+      return { range: found?.range ?? null, block: block ?? null };
     }
     const key = place.kind === 'text' ? BLOCK.text : place.kind === 'part' ? BLOCK.part(place.partId) : BLOCK.question(place.questionId);
     const name = match.key.slice(key.length + 1);

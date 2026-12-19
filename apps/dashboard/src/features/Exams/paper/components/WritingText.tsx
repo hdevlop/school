@@ -31,7 +31,7 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
     const spacing = attrs.spacing === 'compact' ? 1.2 : attrs.spacing === 'airy' ? 2 : attrs.spacing === 'normal' ? 1.5 : undefined;
     const trailingBreak = end === limit && paragraph.endsWith('\n') && (range?.to == null || range.to > end);
     return (
-      <div key={index} data-paragraph={start} data-marker={marker} data-list={attrs.list} dir={attrs.direction ?? 'auto'}
+      <div key={index} data-paragraph={start} data-marker={marker} data-list={attrs.list} data-align={attrs.list && attrs.align} dir={attrs.direction ?? 'auto'}
         data-page-break={attrs.pageBreak && start === base ? '' : undefined}
         data-points={attrs.points && start === base ? points?.(attrs.points) : undefined}
         style={{

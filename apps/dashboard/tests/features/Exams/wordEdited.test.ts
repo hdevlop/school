@@ -4,7 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { ExamPaper, FreeBlock, FreeLinesBlock } from '@sms/contracts';
 import { directedRuns } from '@/features/Exams/paper/config/docxPackage';
 import { docxWritingFrom, groupDocxNotes, readDocxWriting, type DocxWriting } from '@/features/Exams/paper/config/docxWriting';
-import { emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
+import { createPart, createQuestion, emptyPaper, paperPoints } from '@/features/Exams/paper/config/examPaperModel';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
 import { placeWordItems, resolveDocxPictures, withoutWordHeader } from '@/features/Exams/paper/config/paperWordImport';
 import { PICTURE, pictures, SECRET, wordPaper } from './word/papers';
@@ -44,8 +44,9 @@ describe('a paper to Word and back', () => {
         layout: block.paragraphs.flatMap((_, index) => { const own = { ...block.layout?.find((item) => item.index === index), index, ...direction }; return Object.keys(own).length > 1 ? [own] : []; }),
       } : block);
       expect(back.freeBlocks!.slice(0, 5).map(bare)).toEqual([words(text), table, picture, words(after), lines]);
+      expect(paperPoints(back)).toBe(paperPoints(paper));
       expect(back.header.page).toEqual(paper.header.page!);
-      expect(notes.map((note) => note.kind).filter((kind) => !['header', 'pageLayout', 'headerLike', 'cellFormat'].includes(kind))).toEqual(['mathConverted']);
+      expect(notes.map((note) => note.kind).filter((kind) => !['header', 'pageLayout', 'headerLike'].includes(kind))).toEqual(['mathConverted']);
     });
 
     it(`comes back the same the second time (${language})`, async () => {
@@ -77,6 +78,8 @@ describe('a paper to Word and back', () => {
       // The joined cell's words and the row added under it, joined as it is.
       expect(table).toEqual({
         ...oldTable, rows: [...oldTable.rows.slice(0, 2), ['9 × 4', ...oldTable.rows[2].slice(1)], [say.row, '', '']],
+        // Word wrote the Arabic row's new paragraph from left to right.
+        ...(language === 'ar' ? { formats: [{ row: 3, column: 0, layout: [{ index: 0, direction: 'ltr' }] }] } : {}),
         heights: [null, 12, null, null], merges: [...oldTable.merges!, { row: 3, column: 0, rows: 1, columns: 2 }],
       });
       expect(picture).toEqual(oldPicture);
@@ -86,7 +89,17 @@ describe('a paper to Word and back', () => {
       expect(next.layout!.filter((item) => item.pageBreak).map((item) => item.index)).toEqual([3]);
       expect(next.runs).toBeUndefined();
       expect(lines).toEqual({ kind: 'lines', ruling: 'dotted', count: 5 });
-      expect(questions).toEqual(oldQuestions);
+      // These Word fixtures predate tagged guided marks. Their printed scores remain ordinary bold words.
+      if (oldQuestions.kind !== 'text') throw new Error('questions');
+      const paragraphs = oldQuestions.paragraphs.map((line, index) => {
+        const score = oldQuestions.layout?.find((item) => item.index === index)?.points;
+        return score ? `${line} (${score}${language === 'fr' ? 'p' : ' ن'})` : line;
+      });
+      const runs = [0, 1, 3].map((index) => {
+        const start = paragraphs.slice(0, index).reduce((offset, line) => offset + line.length + 1, 0);
+        return { start, end: start + paragraphs[index].length, bold: true as const };
+      });
+      expect(questions).toEqual({ kind: 'text', paragraphs, runs, layout: oldQuestions.layout?.map(({ points: _points, ...item }) => item) });
       expect(notes.filter((note) => note.kind === 'equation')).toEqual([{ kind: 'equation', near: `${say.sum} …` }]);
     });
 
@@ -129,6 +142,35 @@ describe('what only the paper has, through Word', () => {
     const bytes = pupil(paperOf(areas.flatMap((area, index) => [text(`t${index}`, `Question ${index}`), { ...area, id: `l${index}`, ...gap }])));
     expect(read(bytes).filter((item) => item.kind === 'lines')).toEqual(areas);
   });
+
+  it('imports a picture placed inside an otherwise blank answer box', () => {
+    const paper = paperOf([
+      text('t', 'Observe.'),
+      { id: 'box', kind: 'lines', ...gap, count: 4, ruling: 'box' },
+      { id: 'diagram', kind: 'image', ...gap, src: PICTURE, width: 40, ratio: 2, align: 'center' },
+    ]);
+    const bytes = changed(pupil(paper), (xml) => {
+      const drawing = xml.match(/<w:drawing>[\s\S]*?<\/w:drawing>/u)![0];
+      return xml.replace(drawing, '').replace(/(ExamPaperAnswerBox.*?<\/w:pPr>)/u, `$1<w:r>${drawing}</w:r>`);
+    });
+    expect(read(bytes)).toMatchObject([{ kind: 'text' }, { kind: 'picture', picture: 0 }]);
+  });
+
+  for (const headPoints of [0, 1, 100]) {
+    it(`counts guided, grouped and free-writing points only once with a ${headPoints}-point group head`, async () => {
+      const paper = paperOf([text('t', 'Calcule.', 2)]);
+      paper.parts = [createPart('Partie', 0, [
+        createQuestion('short_answer', { prompt: 'Explique.', points: 3, lines: 2 }),
+        createQuestion('short_answer', { prompt: 'Observe.', points: headPoints, lines: 0 }),
+        { ...createQuestion('short_answer', { prompt: 'Compare.', points: 1 }), sub: true },
+        { ...createQuestion('short_answer', { prompt: 'Justifie.', points: 2 }), sub: true },
+      ])];
+      const { paper: back } = await imported(readDocxWriting(pupil(paper)), 'fr');
+      expect(paperPoints(back)).toBe(8 + headPoints);
+      const changedScore = changed(pupil(paper), (xml) => xml.replace(' (3p)', ' (3,5p)'));
+      expect(paperPoints((await imported(readDocxWriting(changedScore), 'fr')).paper)).toBe(8.5 + headPoints);
+    });
+  }
 
   it('reads a line a pupil or a teacher wrote on as words, the others as lines still', () => {
     const bytes = changed(pupil(paperOf([text('t', 'Réponds.'), { id: 'l', kind: 'lines', ...gap, count: 3, ruling: 'dotted' }])), (xml) => {
@@ -179,11 +221,8 @@ describe('changes in Word the paper does not keep are told where they stand', ()
     expect(table).toMatchObject({ rows: [['a', 'x'], ['c', 'x']] });
   });
 
-  it('comments, words struck through, and formatting inside a table’s cells', () => {
+  it('comments and words struck through', () => {
     expect(near(`<w:p>${run('Calcule.')}<w:r><w:commentReference w:id="0"/></w:r></w:p>`, 'comment')).toEqual(['Calcule.']);
     expect(near(`<w:p>${run('Choisis ')}${run('faux', '<w:strike/>')}</w:p>`, 'strike')).toEqual(['Choisis faux']);
-    const table = (props: string) => `<w:tbl><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:p>${run('Mot', '<w:b/>')}</w:p></w:tc><w:tc><w:p>${run('Sens', '<w:b/>')}</w:p></w:tc></w:tr><w:tr><w:tc><w:p>${run('un', props)}</w:p></w:tc><w:tc><w:p>${run('deux')}</w:p></w:tc></w:tr></w:tbl>`;
-    expect(near(table('<w:color w:val="FF0000"/>'), 'cellFormat')).toEqual(['Mot | Sens']);
-    expect(near(table(''), 'cellFormat')).toEqual([]);
   });
 });

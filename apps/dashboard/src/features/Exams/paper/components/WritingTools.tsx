@@ -56,11 +56,11 @@ export function PointsTools({ target, writing, compact }: { target?: Target | nu
   const label = 'px-1.5 text-xs font-medium text-muted-foreground';
   if (!target?.format || writing?.points === undefined) return (
     <>
-      <Tool keepFocus disabled={!target?.format || !writing} label={t('examPaper.marks.addHint')} className={cn('gap-1 px-2 font-medium', compact ? 'gap-1.5 px-1.5 text-xs' : 'text-foreground')} onClick={() => target?.format?.({ points: 1 })}>
-        <Plus className="size-4" aria-hidden />{!(compact && writing?.typed) && t('examPaper.marks.add')}
+      <Tool keepFocus disabled={!target?.format || !writing || writing.cell} label={t('examPaper.marks.addHint')} className={cn('gap-1 px-2 font-medium', compact ? 'gap-1.5 px-1.5 text-xs' : 'text-foreground')} onClick={() => target?.format?.({ points: 1 })}>
+        <Plus className="size-4" aria-hidden />{!(compact && writing?.typed && !writing.cell) && t('examPaper.marks.add')}
       </Tool>
       {/* Points the author typed, « (2 pts) », stay text until they choose to make them the instruction's points. */}
-      {writing?.typed && (
+      {writing?.typed && !writing.cell && (
         <Tool keepFocus label={t('examPaper.marks.convertHint', { text: writing.typed.text })} className={cn('gap-1 px-2 font-medium text-foreground', compact && 'px-1.5 text-xs')}
           onClick={() => target?.format?.({ typedPoints: true })}>
           {t('examPaper.marks.convert', { text: writing.typed.text })}
@@ -381,17 +381,21 @@ export function WritingTools() {
     <div data-writing-tools="" role="toolbar" aria-label={t('examPaper.writing.label')}
       className="flex shrink-0 items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b bg-card px-2 py-1 [&>*]:shrink-0"
       onBlur={keepWriting(target)}>
-      <Tool keepFocus label={t('examPaper.answer.add')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.answerLines?.()}>
-        <NotebookPen className="size-4" aria-hidden />{t('examPaper.answer.label')}
-      </Tool>
-      <PointsTools target={target} writing={writing} />
-      <Tool keepFocus label={t('examPaper.convert.action')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.toQuestion?.()}>
-        <ListChecks className="size-4" aria-hidden />{t('examPaper.convert.short')}
-      </Tool>
-      <Tool keepFocus label={t('examPaper.reuse.action')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.toBank?.()}>
-        <BookmarkPlus className="size-4" aria-hidden />{t('examPaper.reuse.short')}
-      </Tool>
-      <Separator />
+      {!writing.cell && (
+        <>
+          <Tool keepFocus label={t('examPaper.answer.add')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.answerLines?.()}>
+            <NotebookPen className="size-4" aria-hidden />{t('examPaper.answer.label')}
+          </Tool>
+          <PointsTools target={target} writing={writing} />
+          <Tool keepFocus label={t('examPaper.convert.action')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.toQuestion?.()}>
+            <ListChecks className="size-4" aria-hidden />{t('examPaper.convert.short')}
+          </Tool>
+          <Tool keepFocus label={t('examPaper.reuse.action')} className="gap-1 px-2 font-medium text-foreground" onClick={() => target.toBank?.()}>
+            <BookmarkPlus className="size-4" aria-hidden />{t('examPaper.reuse.short')}
+          </Tool>
+          <Separator />
+        </>
+      )}
       <StyleTools />
       <Tool keepFocus label={t('examPaper.format.smaller')} disabled={!steps.less} onClick={() => target.format?.({ size: -1 })}>
         <AArrowDown className="size-4" aria-hidden />
@@ -497,12 +501,12 @@ export function WritingContextMenu({ onPageBreak }: { onPageBreak?: () => void }
       {item(Paintbrush, t('examPaper.writing.painter'), () => { if (writing) { startPainter(writing.style); toast(t('examPaper.writing.painterHint')); } })}
       {item(RemoveFormatting, t('examPaper.writing.clear'), () => target.format?.({ clear: true }), 'Ctrl Space')}
       {rule}
-      {item(NotebookPen, t('examPaper.answer.add'), () => target.answerLines?.())}
+      {!writing?.cell && item(NotebookPen, t('examPaper.answer.add'), () => target.answerLines?.())}
       {item(Sigma, t('examPaper.math.open'), () => target.equation?.(), 'Alt =')}
-      {item(ListChecks, t('examPaper.convert.action'), () => target.toQuestion?.())}
-      {item(BookmarkPlus, t('examPaper.reuse.action'), () => target.toBank?.())}
-      {item(LibraryBig, t('examPaper.reuse.insert'), () => target.fromBank?.())}
-      {onPageBreak && item(SeparatorHorizontal, t('examPaper.writing.pageBreak'), onPageBreak, 'Ctrl Enter')}
+      {!writing?.cell && item(ListChecks, t('examPaper.convert.action'), () => target.toQuestion?.())}
+      {!writing?.cell && item(BookmarkPlus, t('examPaper.reuse.action'), () => target.toBank?.())}
+      {!writing?.cell && item(LibraryBig, t('examPaper.reuse.insert'), () => target.fromBank?.())}
+      {onPageBreak && !writing?.cell && item(SeparatorHorizontal, t('examPaper.writing.pageBreak'), onPageBreak, 'Ctrl Enter')}
       <p className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">{t('examPaper.writing.menuBrowser')}</p>
     </div>
   );

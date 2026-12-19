@@ -45,6 +45,9 @@ describe('the maths free writing prints', () => {
     expect(found('احسب 3/4 − 1/2 = ؟')).toEqual(['3/4 − 1/2 =']);
     expect(found('التمرين 1: 3/4 kg + 1/2 kg')).toEqual(['3/4 kg + 1/2 kg']);
     expect(found('من 2025 - 2026 ثم ٣ + ٤')).toEqual([]);
+    expect(found('احسب 12 - 5 ثم 7-3')).toEqual(['12 - 5', '7-3']);
+    expect(found('12 - 5 ثم ١٢ - ٥')).toEqual(['12 - 5']);
+    expect(found('احسب س^2 + 5 ثم س_1 + 2/3')).toEqual(['س^2 + 5', 'س_1 + 2/3']);
     expect(found('Calcule 3/4 − 1/2')).toEqual([]);
     const block: FreeTextBlock = { id: 't', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['احسب 3/4 − 1/2'] };
     const html = renderToStaticMarkup(createElement(WritingText, { block }));

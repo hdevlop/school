@@ -5,7 +5,8 @@ import { pastedPictures, type PastedPicture } from './wordPictures';
 import { readCopiedWriting } from './writingCopy';
 import { INDENT_MM, pastedColor, pastedHighlight } from './writingColors';
 import { writingFontOf } from './writingFonts';
-import { appendWritingRun, type WritingFragment } from './writingFormat';
+import { ownCellLayout, withCellWriting } from './tableWriting';
+import { appendWritingRun, freeValue, sliceWriting, type WritingFragment } from './writingFormat';
 
 export type PasteWarning = 'pasteTable' | 'pasteObjects' | 'pastePartial' | 'pasteMenu' | 'pasteSimplified' | 'pasteTextOnly';
 /** `word`: a text with pictures, its words, tables and pictures in order, placed as a Word file's are; `content` is then its words alone. */
@@ -222,7 +223,7 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
         unsupportedTable = true;
       } else {
         flush();
-        const data: TableContent = {
+        let data: TableContent = {
           header: !!table.tHead || !!first.querySelector('th, b, strong') || first.style.fontWeight === 'bold',
           align: Array.from(first.cells, (cell) => {
             const align = cell.style.textAlign || cell.querySelector('p')?.style.textAlign || cell.align;
@@ -230,18 +231,22 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
           }),
           rows: [],
         };
-        tables.push({ start: rows.length, table: data, rightToLeft: el.closest('[dir]')?.getAttribute('dir')?.toLowerCase() === 'rtl' });
+        const placed = { start: rows.length, table: data, rightToLeft: el.closest('[dir]')?.getAttribute('dir')?.toLowerCase() === 'rtl' };
+        tables.push(placed);
         tableDepth += 1;
         for (const tr of table.rows) {
-          const values = Array.from(tr.cells, (cell) => {
+          const written = Array.from(tr.cells, (cell) => {
             const start = rows.length;
             walk(cell, {}, {}, undefined, false, depth + 1);
             flush();
-            return rows.splice(start).map((line) => line.text).join('\n').trim();
+            return cellOf(rows.splice(start));
           });
-          data.rows.push(values);
-          rows.push({ text: values.join('\t'), props: {}, runs: [] });
+          const row = data.rows.length;
+          data = { ...data, rows: [...data.rows, written.map(() => '')] };
+          written.forEach((fragment, column) => { data = withCellWriting(data, { row, column }, pastedCell(fragment, data.align[column], data.header && row === 0)); });
+          rows.push({ text: data.rows[row].join('\t'), props: {}, runs: [] });
         }
+        placed.table = data;
         tableDepth -= 1;
         afterTable();
         return;
@@ -373,6 +378,22 @@ export function copiedPictures(data: DataTransfer): Blob[] {
   if (word) return word.pictures.map(({ mediaType, bytes }) => new Blob([bytes.slice().buffer], { type: mediaType }));
   const alone = pastedPicture(data);
   return alone ? [alone] : [];
+}
+
+/** A pasted cell's lines as one piece of writing, without the blank space around them. */
+function cellOf(rows: Row[]): WritingFragment {
+  const { fragment } = convertRows(rows.length ? rows : [{ text: '', runs: [], props: {} }]);
+  const block = { id: 'cell', kind: 'text' as const, partId: null, beforeQuestionId: null, ...fragment };
+  const value = freeValue(block);
+  const start = value.length - value.trimStart().length;
+  return value.trim() ? sliceWriting(block, start, value.trimEnd().length) : { paragraphs: [''] };
+}
+
+/** Its formatting where it is its own: a heading row is bold by itself, and a column has its alignment. */
+function pastedCell({ paragraphs, runs, layout }: WritingFragment, align: DocxAlign, heading: boolean): WritingFragment {
+  const kept: WritingRun[] = [];
+  for (const run of runs ?? []) appendWritingRun(kept, run.start, run.end, heading ? { ...run, bold: undefined } : run);
+  return { paragraphs, runs: kept, layout: layout?.map(({ index, ...props }) => ({ index, ...ownCellLayout(props, paragraphs[index], align) })).filter((item) => Object.keys(item).length > 1) };
 }
 
 function convertRows(rows: Row[]) {

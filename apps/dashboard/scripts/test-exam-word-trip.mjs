@@ -30,7 +30,6 @@ async function testEdited(app) {
     const told = it.dialog.locator('section[aria-live]');
     assert.match(await told.innerText(), new RegExp(say.sum));
     assert.ok((await told.innerText()).includes(it.t.word.note.equation));
-    assert.ok(!(await told.innerText()).includes(it.t.word.note.cellFormat));
     assert.ok(!(await told.innerText()).includes(it.t.word.note.answerKey));
     await fits(it, `import ${language} ${width}`);
     await it.shot(`import-${language}-${width}`);

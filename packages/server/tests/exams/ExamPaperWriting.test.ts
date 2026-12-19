@@ -81,6 +81,23 @@ describe('paper writing', () => {
     ]) expect(save([{ ...grid, ...bad }]).success).toBe(false);
   });
 
+  it('keeps the formatting of a cell’s words and paragraphs, and refuses what is not theirs', () => {
+    const formats = [
+      { row: 0, column: 0, runs: [{ start: 0, end: 3, color: 'c00000', font: 'arial', pt: 14 }] },
+      { row: 1, column: 1, runs: [{ start: 0, end: 2, bold: true, underline: true, highlight: 'yellow' }], layout: [{ index: 0, align: 'right', direction: 'rtl' }, { index: 1, list: 'bullet' }] },
+    ];
+    const grid = { ...table, rows: [['عدد', 'Double'], ['12', '24\nfin']], formats };
+    const saved = save([grid]);
+    expect(saved.success && saved.data.paper.freeBlocks).toEqual([grid] as never);
+    const own = (format: object) => save([{ ...grid, formats: [{ row: 1, column: 0, ...format }] }]).success;
+    expect(own({ runs: [{ start: 0, end: 2, italic: true }] })).toBe(true);
+    for (const bad of [
+      { row: 7 }, { column: 5 }, { runs: [{ start: 0, end: 3, bold: true }] }, { runs: [{ start: 0, end: 2, color: 'url(x)' }] }, { runs: [{ start: 0, end: 2, bold: true, html: 'x' }] },
+      { layout: [{ index: 1, align: 'left' }] }, { layout: [{ index: 0, points: 2 }] }, { layout: [{ index: 0, pageBreak: true }] }, { words: 'x' },
+    ]) expect(own({ runs: [{ start: 0, end: 1, bold: true }], ...bad })).toBe(false);
+    expect(save([{ ...grid, formats: [formats[0], formats[0]] }]).success).toBe(false);
+  });
+
   it('keeps a picture’s crop and the text beside it, and refuses a crop that leaves nothing or a picture too wide for text', () => {
     const picture = { kind: 'image', id: 'pic', partId: null, beforeQuestionId: null, src: 'data:image/png;base64,AAAA', width: 40, ratio: 1.5, align: 'right', wrap: true, crop: { left: 10, top: 0, right: 12.5, bottom: 0 } };
     const saved = save([picture, opening]);
@@ -98,7 +115,7 @@ describe('paper writing', () => {
     expect(save([opening, table]).success).toBe(true);
     for (const patch of [
       { rows: [] }, { rows: [['1'], ['2', '3']] }, { align: ['left'] }, { align: ['auto', 'center'] },
-      { rows: [['a'.repeat(241), '']] }, { rows: [['x\ny\nz\nw\nv', '']] }, { rows: [['\0', '']] },
+      { rows: [['a'.repeat(241), '']] }, { rows: [[Array(9).fill('x').join('\n'), '']] }, { rows: [['\0', '']] },
       { rows: Array(EXAM_PAPER_LIMITS.freeTableRows + 1).fill(['1', '2']) },
       { header: 'yes' }, { partId: 'missing' }, { id: opening.id }, { html: '<table>' },
     ]) expect(save([opening, { ...table, ...patch }]).success).toBe(false);

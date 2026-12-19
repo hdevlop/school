@@ -51,6 +51,19 @@ const places = (it, scope, words) => it.page.evaluate(({ scope, words }) => {
   });
 }, { scope, words });
 
+async function testArabicOperators(app) {
+  const school = server({ papers: { ar: paperOf({ freeBlocks: [written(['أوجد 12 - 5 ثم س^3 + 7 وعلّل.'])] }, 20, 'ar') } });
+  const it = await open(app, school, 'id=ar&lang=ar');
+  const scope = '.exam-pages [data-writing]';
+  await it.field('علّل').waitFor();
+  const [first, second, variable, exponent, last] = await places(it, scope, ['12', '5', 'س', '3', '7']);
+  assert.ok([first, second, variable, exponent, last].every(Number.isFinite));
+  assert.ok(first < second, 'keyboard subtraction reads 12 - 5');
+  assert.ok(variable < exponent && exponent < last, 'the raised digit follows the Arabic variable');
+  assert.equal(await it.page.locator(`${scope} sup`).first().textContent(), '3');
+  await it.close();
+}
+
 /** The owner's check: an imported equation changed inside an Arabic instruction, undone, exported and read back. */
 async function testArabic(app) {
   const school = server({ papers: arabic() });
@@ -204,4 +217,4 @@ async function testPhone(app) {
   }
 }
 
-await run([[testArabic, testKeyboard], [testRibbon, testPhone]]);
+await run([[testArabic, testArabicOperators, testKeyboard], [testRibbon, testPhone]]);

@@ -1,9 +1,10 @@
 import { strFromU8, unzipSync } from 'fflate';
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_IMAGE_CROP_MAX, FREE_LINES, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTableBorders, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_CELL_LINES, FREE_IMAGE_CROP_MAX, FREE_LINES, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTableBorders, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
 import { ANSWER_LINE_MM, ANSWER_STYLES, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, twips } from './docxPackage';
 import { normalWidths } from './freeTable';
+import { ownCellLayout, withCellWriting } from './tableWriting';
 import { appendWritingRun, pointsMark, type WritingFragment } from './writingFormat';
 import { writingFontOf } from './writingFonts';
 import { INDENT_MM, writingColorOf } from './writingColors';
@@ -29,7 +30,7 @@ export class DocxRefused extends Error {
 
 /** What the import changes or leaves out, each where it stands, in the order the preview lists them. */
 export const DOCX_NOTE_KINDS = [
-  'answerKey', 'header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'cellLines', 'cellFormat',
+  'answerKey', 'header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'cellLines',
   'picture', 'linkedPicture', 'pictureFormat', 'floatingPicture', 'inlinePicture', 'croppedPicture',
   'mathConverted', 'equation', 'equationPicture', 'chart', 'shapes', 'object', 'objectPicture', 'symbol',
   'textBox', 'pageBreak', 'footnote', 'strike', 'tracked', 'comment',
@@ -61,7 +62,7 @@ export type DocxAlign = 'left' | 'center' | 'right';
  */
 export type DocxItem =
   | { kind: 'text'; fragment: WritingFragment }
-  | ({ kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean } & Pick<FreeTableBlock, 'widths' | 'heights' | 'merges' | 'borders' | 'shading'>)
+  | ({ kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean } & Pick<FreeTableBlock, 'widths' | 'heights' | 'merges' | 'borders' | 'shading' | 'formats'>)
   /** An answer area of the paper's own Word copy. */
   | Pick<FreeLinesBlock, 'kind' | 'count' | 'ruling' | 'keep'>
   | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string; crop?: FreeImageCrop; wrap?: true };
@@ -439,7 +440,8 @@ type PictureItem = Extract<DocxItem, { kind: 'picture' }>;
 type LinesItem = Extract<DocxItem, { kind: 'lines' }>;
 /** The rulings of an answer area, by the style its lines have in the paper's own copy. */
 const ANSWER_RULINGS = new Map<string | undefined, LinesItem['ruling']>(Object.entries(ANSWER_STYLES).map(([ruling, style]) => [style, ruling as LinesItem['ruling']]));
-type Entry = Paragraph | (TableItem & { type: 'table' }) | (LinesItem & { type: 'lines' }) | (PictureItem & { type: 'picture' });
+/** `cells`: the paragraphs each cell's words are, by row: their formatting is read with the whole file's. */
+type Entry = Paragraph | (TableItem & { type: 'table'; cells: Paragraph[][][] }) | (LinesItem & { type: 'lines' }) | (PictureItem & { type: 'picture' });
 /** `at`: how many of its paragraph's pieces come before an inline picture; a floating one has none. */
 type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right' };
 
@@ -466,6 +468,18 @@ const startsRtl = (text: string) => {
 /** Every word under a node, in order. */
 const spoken = (node: XmlNode): string => node.children.map((item) => (typeof item !== 'string' ? spoken(item) : node.name === 'w:t' || node.name === 'm:t' ? item : '')).join('');
 
+/** Only formatting or white space may stand in an unused answer area. Read pictures, symbols and breaks normally. */
+function emptyAnswer(node: XmlNode): boolean {
+  return elements(node).every((item) => {
+    switch (item.name) {
+      case 'w:pPr': case 'w:rPr': case 'w:bookmarkStart': case 'w:bookmarkEnd': case 'w:proofErr': return true;
+      case 'w:r': return emptyAnswer(item);
+      case 'w:t': return !spoken(item).trim();
+      default: return false;
+    }
+  });
+}
+
 function excerpt(text: string) {
   // Where something was left out, the excerpt shows « … ».
   const words = text.replace(DOCX_GAP_PATTERN, '…').replace(/\s+/gu, ' ').trim();
@@ -474,12 +488,40 @@ function excerpt(text: string) {
 
 const isParagraph = (entry: Entry | undefined): entry is Paragraph => entry?.type === 'paragraph';
 const wordsOf = (paragraph: Paragraph) => paragraph.pieces.map((piece) => piece.text).join('');
-/** A paragraph's words as Word shows them, its list label first: what a table cell keeps. */
-const shownWords = (paragraph: Paragraph) => {
-  const marker = paragraph.marker;
-  const label = !marker ? '' : 'bullet' in marker ? '• ' : `${marker.label} `;
-  return label + wordsOf(paragraph);
-};
+/**
+ * A cell's paragraphs as the paper keeps them: one for each line (a soft
+ * break ends one), their tabs and repeated spaces single, the blank ones at
+ * its edges left out. A list counts from 1 in each cell; any other label is
+ * written as Word shows it.
+ */
+function cellParagraphs(paragraphs: readonly Paragraph[]): Paragraph[] {
+  const lines: Paragraph[] = [];
+  let counted = 0;
+  for (const { pieces, layout, base, marker } of paragraphs) {
+    const list = !marker ? undefined : 'bullet' in marker ? 'bullet' as const : marker.plain && marker.value === counted + 1 ? 'number' as const : undefined;
+    counted = list === 'number' ? counted + 1 : 0;
+    const all: Piece[] = marker && 'label' in marker && !list ? [{ text: `${marker.label} `, props: pieces[0]?.props ?? {} }, ...pieces] : pieces;
+    let line: Paragraph = { type: 'paragraph', pieces: [], layout: { ...layout, ...(list ? { list } : {}) }, base };
+    lines.push(line);
+    let space = true;
+    for (const piece of all) {
+      piece.text.replace(/\t/gu, ' ').split('\n').forEach((part, index) => {
+        if (index) {
+          line = { type: 'paragraph', pieces: [], layout, base };
+          lines.push(line);
+          space = true;
+        }
+        let text = part.replace(/[ \u00a0]+/gu, ' ');
+        if (space) text = text.trimStart();
+        if (!text) return;
+        space = text.endsWith(' ');
+        line.pieces.push({ ...piece, text });
+      });
+    }
+  }
+  const worded = lines.map((line) => Boolean(wordsOf(line).trim()));
+  return lines.slice(Math.max(0, worded.indexOf(true)), worded.lastIndexOf(true) + 1);
+}
 const isBold = (piece: Piece) => Boolean(complexScript(piece.text, piece.props) ? piece.props.boldCs : piece.props.bold);
 /** Where a paragraph's words stand: Word's « start » is the right of a right-to-left paragraph. */
 const sideOf = (layout: WritingLayout): DocxAlign =>
@@ -580,21 +622,17 @@ class DocumentReader {
       : item.name === 'w:customXml' ? this.cellsOf(item) : []);
   }
 
-  /** A cell's words, a paragraph or a soft break to a line, and whether they are all bold and where they stand. */
+  /** A cell's paragraphs, and whether their words are all bold and where they stand. */
   private readCell(cell: XmlNode) {
     const inner = new DocumentReader(this.styles, this.lists, this.pictures, true);
     inner.body(cell);
     this.notes.push(...inner.notes);
     for (const font of inner.fonts) this.fonts.add(font);
-    const paragraphs = inner.entries.filter(isParagraph);
-    const lines = paragraphs.flatMap((paragraph) => shownWords(paragraph).replace(/\t/gu, ' ').split('\n'))
-      .map((line) => line.replace(/[  ]+/gu, ' ').trim()).filter(Boolean);
-    const written = paragraphs.filter((paragraph) => wordsOf(paragraph).trim());
+    const lines = cellParagraphs(inner.entries.filter(isParagraph));
+    const written = lines.filter((paragraph) => wordsOf(paragraph).trim());
     const bold = written.length > 0 && written.every((paragraph) => paragraph.layout.title
       || paragraph.pieces.every((piece) => !piece.text.trim() || isBold(piece)));
-    const styled = written.some((paragraph) => paragraph.pieces.some((piece) => piece.text.trim() && (isBold(piece) || piece.props.italic || piece.props.underline
-      || piece.props.highlight || writingColorOf(piece.props.color))));
-    return { lines, bold, styled, align: written[0] ? sideOf(written[0].layout) : undefined };
+    return { lines, bold, align: written[0] ? sideOf(written[0].layout) : undefined };
   }
 
   private table(node: XmlNode) {
@@ -609,8 +647,8 @@ class DocumentReader {
     if (rows.length === 1 && firstCells.length === 1 && !this.inCell) {
       const start = this.entries.length;
       // The paper's own empty box to answer in, as many lines high as its row.
-      const [line, ...more] = elements(firstCells[0]).filter((item) => item.name === 'w:p');
-      if (!more.length && ANSWER_RULINGS.get(val(child(child(line, 'w:pPr'), 'w:pStyle'))) === 'box' && !spoken(line).trim()) {
+      const [line, ...more] = elements(firstCells[0]).filter((item) => item.name !== 'w:tcPr');
+      if (line?.name === 'w:p' && !more.length && ANSWER_RULINGS.get(val(child(child(line, 'w:pPr'), 'w:pStyle'))) === 'box' && emptyAnswer(line)) {
         const height = Number(val(child(child(rows[0], 'w:trPr'), 'w:trHeight'))) / twips(ANSWER_LINE_MM) || FREE_LINES.initial;
         this.answer({ kind: 'lines', ruling: 'box', count: Math.min(FREE_LINES.max, Math.max(FREE_LINES.min, Math.round(height))), ...(paraProps(child(line, 'w:pPr')).keepNext ? { keep: true } : {}) });
         return;
@@ -621,7 +659,8 @@ class DocumentReader {
       return;
     }
 
-    type Cell = { lines: string[]; bold: boolean; styled?: boolean; align?: DocxAlign };
+    type Cell = { lines: Paragraph[]; bold: boolean; align?: DocxAlign };
+    const said = (cell: Cell) => cell.lines.map(wordsOf).join(' ').replace(/\s+/gu, ' ').trim();
     const blank: Cell = { lines: [], bold: false };
     const merges: NonNullable<FreeTableBlock['merges']> = [];
     const shading: NonNullable<FreeTableBlock['shading']> = [];
@@ -658,14 +697,14 @@ class DocumentReader {
     });
     const width = Math.max(0, ...grid.map((cells) => cells.length));
     for (const cells of grid) while (cells.length < width) cells.push(blank);
-    const near = excerpt(grid[0]?.map((cell) => cell.lines.join(' ')).filter(Boolean).join(' | ') ?? '');
+    const near = excerpt(grid[0]?.map(said).filter(Boolean).join(' | ') ?? '');
     // What a cell left out with no words of its own beside it is placed by the table.
     for (const note of this.notes.slice(noted)) if (!note.near) note.near = near;
 
     // A table inside a cell: its rows become the cell's lines.
     if (this.inCell) {
       for (const cells of grid) {
-        const text = cells.map((cell) => cell.lines.join(' ')).filter(Boolean).join(' ');
+        const text = cells.map(said).filter(Boolean).join(' ');
         if (text) this.entries.push({ type: 'paragraph', pieces: [{ text, props: {} }], layout: {} });
       }
       this.note('nestedTable', near);
@@ -674,11 +713,15 @@ class DocumentReader {
     if (!width || !grid.length) return;
 
     let joined = false;
-    const values = grid.map((cells) => cells.map((cell) => {
-      if (cell.lines.length <= 4) return cell.lines.join('\n');
+    const kept = grid.map((cells) => cells.map(({ lines }): Paragraph[] => {
+      if (lines.length <= FREE_CELL_LINES) return lines;
+      // Without its blank lines first; still too many, one after the other.
+      const worded = lines.filter((line) => wordsOf(line).trim());
+      if (worded.length <= FREE_CELL_LINES) return worded;
       joined = true;
-      return cell.lines.join(' ');
+      return [{ ...worded[0], layout: { ...worded[0].layout, list: undefined }, pieces: worded.flatMap((line, index) => (index ? [{ text: ' ', props: {} }, ...line.pieces] : line.pieces)) }];
     }));
+    const values = kept.map((cells) => cells.map((lines) => lines.map((line) => wordsOf(line).trimEnd()).join('\n')));
     const fits = width <= EXAM_PAPER_LIMITS.freeTableColumns && values.length <= EXAM_PAPER_LIMITS.freeTableRows
       && values.every((cells) => cells.every((value) => value.length <= freeCellLength(width) && !/[\r\u0000\u2028\u2029]/u.test(value)));
     if (!fits) {
@@ -719,10 +762,9 @@ class DocumentReader {
     };
     const shaped = joins.length ? { ...table, merges: joins } : table;
     const fitsMerged = freeTableShapeFits(shaped);
-    this.entries.push({ type: 'table', ...(fitsMerged ? shaped : table), rightToLeft: onOff(child(tblPr, 'w:bidiVisual')) === true });
+    this.entries.push({ type: 'table', ...(fitsMerged ? shaped : table), cells: kept, rightToLeft: onOff(child(tblPr, 'w:bidiVisual')) === true });
     if (!fitsMerged) this.note('mergedCells', near);
     if (joined) this.note('cellLines', near);
-    if (grid.slice(header ? 1 : 0).some((cells) => cells.some((cell) => cell.styled))) this.note('cellFormat', near);
   }
 
   // ---- paragraphs --------------------------------------------------------
@@ -750,7 +792,7 @@ class DocumentReader {
     const styleId = val(child(pPr, 'w:pStyle')) ?? this.styles.paragraphDefault;
     // A line to write on, left empty; one a teacher wrote on is words.
     const ruling = this.inCell ? undefined : ANSWER_RULINGS.get(styleId);
-    if (ruling && ruling !== 'box' && !spoken(node).trim() && !find(node, 'w:drawing') && !find(node, 'w:br')) {
+    if (ruling && ruling !== 'box' && emptyAnswer(node)) {
       this.answer({ kind: 'lines', ruling, count: 1, ...(direct.keepNext ? { keep: true } : {}) });
       return;
     }
@@ -1210,21 +1252,25 @@ function sizeStyle(half: number, usual: number, script: 'cs' | 'latin', own?: { 
 /** `own`: the usual sizes of the paper's own Word copy. */
 function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeCs'>): DocxItem[] {
   // The document's usual size, for each script: Word sizes Arabic apart (14 pt beside 12 pt French reads
-  // the same), and so does the paper. Each piece is measured against its own script's.
-  const sizes = { cs: new Map<number, number>(), latin: new Map<number, number>() };
+  // the same), and so does the paper. Each piece is measured against its own script's, a table's against the table's.
   const script = (piece: Piece) => (complexScript(piece.text, piece.props) ? 'cs' : 'latin');
   const sizeOf = (piece: Piece) => (script(piece) === 'cs' ? piece.props.sizeCs ?? piece.props.size : piece.props.size) ?? 22;
-  for (const entry of entries) {
-    if (!isParagraph(entry)) continue;
-    for (const piece of entry.pieces) {
-      const of = sizes[script(piece)];
-      of.set(sizeOf(piece), (of.get(sizeOf(piece)) ?? 0) + piece.text.trim().length);
+  const usualOf = (paragraphs: readonly Paragraph[], of: typeof own) => {
+    const sizes = { cs: new Map<number, number>(), latin: new Map<number, number>() };
+    for (const { pieces } of paragraphs) {
+      for (const piece of pieces) {
+        const counts = sizes[script(piece)];
+        counts.set(sizeOf(piece), (counts.get(sizeOf(piece)) ?? 0) + piece.text.trim().length);
+      }
     }
-  }
-  const mostUsed = (of: Map<number, number>) => [...of].filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const usualLatin = mostUsed(sizes.latin);
-  const usualCs = mostUsed(sizes.cs);
-  const usual = (piece: Piece) => (own ? script(piece) === 'cs' ? own.sizeCs : own.size : script(piece) === 'cs' ? usualCs ?? usualLatin : usualLatin ?? usualCs) ?? 22;
+    const mostUsed = (counts: Map<number, number>) => [...counts].filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const latin = mostUsed(sizes.latin);
+    const cs = mostUsed(sizes.cs);
+    return (piece: Piece) => (of ? script(piece) === 'cs' ? of.sizeCs : of.size : script(piece) === 'cs' ? cs ?? latin : latin ?? cs) ?? 22;
+  };
+  const usual = usualOf(entries.filter(isParagraph), own);
+  // In the paper's own copy, a table's words are a point smaller than the writing's: 10.5.
+  const ownTable = own && { size: (own.size ?? 23) - 2, sizeCs: (own.sizeCs ?? 26) - 2 };
   const sized = (piece: Piece, from: number) => sizeStyle(sizeOf(piece), from, script(piece), own && { exact: Boolean(piece.props.exact) });
 
   const items: DocxItem[] = [];
@@ -1239,8 +1285,11 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
     let last = group.length;
     while (first < last && blank(group[first])) first++;
     while (last > first && blank(group[last - 1])) last--;
-    const paragraphs = group.slice(first, last);
-    if (!paragraphs.length) return;
+    if (last > first) items.push({ kind: 'text', fragment: written(group.slice(first, last), usual) });
+  };
+
+  /** Paragraphs' words and formatting. `plain`: they are bold by themselves, a table's heading. */
+  function written(paragraphs: readonly Paragraph[], usual: (piece: Piece) => number, plain = false): WritingFragment {
     const texts: string[] = [];
     const runs: WritingRun[] = [];
     const layout: NonNullable<WritingFragment['layout']> = [];
@@ -1263,7 +1312,7 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
         const base: Piece = { text: piece.text, props: paragraph.base ?? {} };
         const ownOf = <T,>(read: (from: Piece) => T) => (props.title && read(piece) === read(base) ? undefined : read(piece));
         const style: WritingStyle = defined({
-          bold: !props.title && isBold(piece) ? true as const : undefined,
+          bold: !props.title && !plain && isBold(piece) ? true as const : undefined,
           italic: ownOf((from) => (complexScript(piece.text, piece.props) ? from.props.italicCs : from.props.italic)) ? true as const : undefined,
           underline: piece.props.underline ? true as const : undefined,
           ...sized(piece, props.title ? sizeOf(base) : usual(piece)),
@@ -1292,7 +1341,21 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
     const fragment: WritingFragment = { paragraphs: texts };
     if (runs.length) fragment.runs = runs;
     if (layout.length) fragment.layout = layout;
-    items.push({ kind: 'text', fragment });
+    return fragment;
+  }
+
+  /** A table with its cells' formatting. */
+  const formatted = ({ cells, type: _type, ...table }: Extract<Entry, { type: 'table' }>): TableItem => {
+    const usualHere = usualOf(cells.flat(2), ownTable);
+    return cells.reduce<TableItem>((next, row, rowIndex) => row.reduce<TableItem>((done, paragraphs, column) => {
+      if (!paragraphs.length || !table.rows[rowIndex][column]) return done;
+      const lines = paragraphs.map((paragraph) => {
+        const { align } = paragraph.layout;
+        return { ...paragraph, layout: ownCellLayout({ ...paragraph.layout, align: align === 'justify' ? align : sideOf(paragraph.layout) }, wordsOf(paragraph), table.align[column]) };
+      });
+      counted = 0;
+      return withCellWriting(done, { row: rowIndex, column }, written(lines, usualHere, table.header && rowIndex === 0));
+    }, next), table);
   };
 
   let group: Paragraph[] = [];
@@ -1301,8 +1364,9 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
     text(group);
     group = [];
     if (entry.type === 'table') {
-      const { type: _type, ...table } = entry;
-      items.push(table);
+      const before = counted;
+      items.push(formatted(entry));
+      counted = before;
     } else if (entry.type === 'lines') {
       const { type: _type, ...area } = entry;
       items.push(area);

@@ -21,7 +21,7 @@ export type MathToken =
 
 /** The digits of both scripts; « ٫ » is the decimal mark of the Arabic ones. */
 const NUMBER = String.raw`\p{Nd}+(?:[.,٫]\p{Nd}+)?`;
-const LETTER = 'A-Za-zΑ-Ωα-ω';
+const LETTER = 'A-Za-zΑ-Ωα-ωء-غف-ي';
 const DIGIT = /\p{Nd}/u;
 const NUMBER_AT = new RegExp(NUMBER, 'uy');
 const ONE_LETTER = new RegExp(`^[${LETTER}]$`, 'u');
@@ -193,6 +193,9 @@ const SPACES = /[ \u00a0\u202f]*/uy;
 const SIGN_AT = /[+\-−–×÷*·⋅=≠≈<>≤≥±:∈⊥∥]/uy;
 /** The signs mathematics alone writes: « 2025 - 2026 » and « 3 : 5 » may be words. */
 const SURE_SIGN = /[+−×÷=≠≈≤≥±]/u;
+/** A keyboard minus between numbers, except a range of years. */
+const SUBTRACTION = new RegExp(`^${NUMBER}${SPACES.source}-${SPACES.source}${NUMBER}$`, 'u');
+const YEAR_RANGE = /^\p{Nd}{4}\s*-\s*\p{Nd}{4}$/u;
 const FUNCTIONS = /^(?:sin|cos|tan|log|ln|exp|max|min|pgcd|ppcm)$/u;
 /** Letters that may be a name in an expression (« x », « AB », « cos »): a longer word ends it. */
 const NAME_AT = new RegExp(`[${LETTER}]+`, 'uy');
@@ -240,6 +243,8 @@ export function mathExpressions(text: string): MathExpression[] {
       const name = matchAt(NAME_AT, text, at);
       if (name) {
         const named = FUNCTIONS.test(name);
+        // A single Arabic variable (« س ») belongs to the calculation, a word like « ثم » does not.
+        if (name.length > 1 && /\p{Script=Arabic}/u.test(name)) break;
         if (name.length > 3 && !named) return -1;
         at += name.length;
         last = 'name';
@@ -287,13 +292,20 @@ export function mathExpressions(text: string): MathExpression[] {
         sure ||= SURE_SIGN.test(mark);
         return at + space + 1;
       }
+      if (mark === '-' && !sure) {
+        const difference = text.slice(from, end).trim();
+        sure = SUBTRACTION.test(difference) && !YEAR_RANGE.test(difference);
+      }
       sure ||= SURE_SIGN.test(mark);
       at = end;
     }
   };
 
-  let at = /^\s*(?:\p{Nd}{1,2}|\p{L})\s?[).:\-–]\s+/u.exec(text)?.[0].length ?? 0;
+  let at = /^\s*(?:\p{Nd}{1,2}|\p{L})(?:\s?[).:–]|-)\s+/u.exec(text)?.[0].length ?? 0;
   while (at < text.length) {
+    // An isolated script cannot start an expression. Never start one inside its exponent or index either.
+    const token = tokens.get(at);
+    if (token?.kind === 'power' || token?.kind === 'index') { at = token.end; continue; }
     const word = matchAt(NAME_AT, text, at);
     if (!word && !/[\p{Nd}(+\-−±√∛∜]/u.test(text[at])) { at++; continue; }
     drawn = false;
@@ -325,7 +337,7 @@ export function leftToRight(text: string): MathExpression[] {
     const start = expression.start - before;
     const end = expression.end + after;
     // Latin letters first already carry what follows them from left to right.
-    if (!expression.drawn && /^\p{L}/u.test(text.slice(start))) continue;
+    if (!expression.drawn && /^[\p{Script=Latin}\p{Script=Greek}]/u.test(text.slice(start))) continue;
     const last = found.at(-1);
     if (last && start <= last.end) {
       last.end = Math.max(last.end, end);

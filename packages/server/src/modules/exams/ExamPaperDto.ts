@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   EXAM_PAPER_BOLD_LIMIT,
-  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, FREE_IMAGE_CROP_MAX, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
+  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
   EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
@@ -193,31 +193,37 @@ export const examPaperTextDto = z.object({
   .transform(({ bold, underline, italic, ...rest }) =>
     tidyRuns(tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline), 'italic', rest.body, italic));
 
+/** Words' formatting, in free writing and in a table's cells: one style for a range. */
+const writingRun = z.object({
+  start: z.number().int().nonnegative(), end: z.number().int().positive(),
+  bold: z.literal(true).optional(), italic: z.literal(true).optional(), underline: z.literal(true).optional(),
+  size: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
+  pt: z.number().min(WRITING_LIMITS.pt.min).max(WRITING_LIMITS.pt.max).multipleOf(0.5).optional(),
+  font: z.enum(WRITING_FONT_VALUES).optional(),
+  color: z.string().regex(/^[0-9a-f]{6}$/).optional(),
+  highlight: z.enum(WRITING_HIGHLIGHT_VALUES).optional(),
+}).strict();
+/** A paragraph's layout, in both. */
+const paragraphLayout = z.object({
+  index: z.number().int().nonnegative(),
+  title: z.literal(true).optional(),
+  align: z.enum(['left', 'center', 'right', 'justify']).optional(),
+  spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
+  direction: z.enum(['ltr', 'rtl']).optional(),
+  list: z.enum(['bullet', 'number']).optional(),
+  indent: z.number().int().min(1).max(WRITING_LIMITS.indent).optional(),
+  before: z.number().min(0).max(WRITING_LIMITS.space).optional(),
+  after: z.number().min(0).max(WRITING_LIMITS.space).optional(),
+}).strict();
+
 /** Free writing as a paper keeps it, its words, tables, pictures and answer areas; the question bank keeps a selection's the same way. */
 export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.object({
   id: id.regex(/^[a-zA-Z0-9_-]+$/),
   kind: z.literal('text'),
   partId: id.nullable(),
   beforeQuestionId: id.nullable(),
-  runs: z.array(z.object({
-    start: z.number().int().nonnegative(), end: z.number().int().positive(),
-    bold: z.literal(true).optional(), italic: z.literal(true).optional(), underline: z.literal(true).optional(),
-    size: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
-    pt: z.number().min(WRITING_LIMITS.pt.min).max(WRITING_LIMITS.pt.max).multipleOf(0.5).optional(),
-    font: z.enum(WRITING_FONT_VALUES).optional(),
-    color: z.string().regex(/^[0-9a-f]{6}$/).optional(),
-    highlight: z.enum(WRITING_HIGHLIGHT_VALUES).optional(),
-  }).strict()).max(limits.freeRuns).optional(),
-  layout: z.array(z.object({
-    index: z.number().int().nonnegative(),
-    title: z.literal(true).optional(),
-    align: z.enum(['left', 'center', 'right', 'justify']).optional(),
-    spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
-    direction: z.enum(['ltr', 'rtl']).optional(),
-    list: z.enum(['bullet', 'number']).optional(),
-    indent: z.number().int().min(1).max(WRITING_LIMITS.indent).optional(),
-    before: z.number().min(0).max(WRITING_LIMITS.space).optional(),
-    after: z.number().min(0).max(WRITING_LIMITS.space).optional(),
+  runs: z.array(writingRun).max(limits.freeRuns).optional(),
+  layout: z.array(paragraphLayout.extend({
     points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
     pageBreak: z.literal(true).optional(),
   }).strict()).max(limits.freeLines).optional(),
@@ -240,6 +246,10 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   borders: z.enum(FREE_TABLE_BORDER_VALUES).optional(),
   shading: z.array(z.object({
     row: z.number().int().nonnegative(), column: z.number().int().nonnegative(), color: z.string().regex(/^[0-9a-f]{6}$/),
+  }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
+  formats: z.array(z.object({
+    row: z.number().int().nonnegative(), column: z.number().int().nonnegative(),
+    runs: z.array(writingRun).max(240).optional(), layout: z.array(paragraphLayout).max(FREE_CELL_LINES).optional(),
   }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
 }).strict(), z.object({
   id: id.regex(/^[a-zA-Z0-9_-]+$/),

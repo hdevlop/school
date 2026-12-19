@@ -31,6 +31,8 @@ export type WritingState = {
   shownPt?: number;
   /** The selection's words are of several sizes: the size field shows none, as Word's. */
   mixedSize?: true;
+  /** In a table's cell: no points, page break, answer lines or question of its own. */
+  cell?: true;
 };
 export type TypedPoints = { start: number; end: number; text: string; value: number };
 

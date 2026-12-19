@@ -1,6 +1,6 @@
 import { EXAM_PAPER_TEXT_STYLES, freeCellLength, freeTextFits, type ExamPaper, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperStyles, type FreeTableBlock, type FreeTextBlock } from '@sms/contracts';
 import { blankAnswers, blankMarks, cellPieces, findQuestion, isBlankCell, markedWords, markPieces, updateQuestion, withBlankAnswer } from './examPaperModel';
-import { setCell } from './freeTable';
+import { cellWriting } from './tableWriting';
 import { boldWords, patchText } from './paperBold';
 import { withWritingBlock, writingAt, writingRequestFits } from './paperFreeText';
 import { BLOCK } from './paperPages';
@@ -251,29 +251,36 @@ function questionFields(question: ExamPaperQuestion, texts: readonly PaperText[]
   });
 }
 
-function writingField(block: FreeTextBlock): FindField {
+/** A text, or (`cell`) a table's cell, which holds `limit` characters. */
+function writingField(block: FreeTextBlock, cell?: Pick<FindField, 'key' | 'place'> & { limit: number }): FindField {
+  const { limit = Infinity, ...at } = cell ?? {};
   const field = freeValue(block);
   return {
-    key: BLOCK.free(block.id), place: { kind: 'writing', blockId: block.id }, text: field,
+    key: BLOCK.free(block.id), place: { kind: 'writing', blockId: block.id }, ...at, text: field,
     replace: (paper, spans, inserted) => {
       let next = block;
+      let done = 0;
+      let length = field.length;
       for (const span of descending(spans)) {
+        const longer = inserted.length - (span.end - span.start);
+        if (longer > 0 && length + longer > limit) continue;
+        length += longer;
+        done += 1;
         if (field.slice(span.start, span.end) === inserted) continue;
         // The new words take the formatting of the first one they replace, as Word's do.
         next = replaceWriting(next, span, inserted, writingState(next, { start: span.start, end: span.start + 1 }).style);
       }
-      if (next === block) return { paper, done: spans.length };
+      if (next === block) return { paper, done };
       const written = withWritingBlock(paper, next);
-      return written ? { paper: written, done: spans.length } : { paper, done: 0 };
+      return written ? { paper: written, done } : { paper, done: 0 };
     },
   };
 }
 
 function gridFields(table: FreeTableBlock): FindField[] {
   const limit = freeCellLength(table.align.length);
-  return table.rows.flatMap((row, rowIndex) => row.flatMap((text, column) => (text ? [plainField({
-    key: `${BLOCK.table(table.id)}:${rowIndex}:${column}`, place: { kind: 'grid', blockId: table.id, row: rowIndex, column }, text, limit,
-    write: (paper, next) => ({ ...paper, freeBlocks: paper.freeBlocks?.map((item) => (item.id === table.id && item.kind === 'table' ? setCell(item, rowIndex, column, next) : item)) }),
+  return table.rows.flatMap((row, rowIndex) => row.flatMap((text, column) => (text ? [writingField(cellWriting(table, { row: rowIndex, column }), {
+    key: `${BLOCK.table(table.id)}:${rowIndex}:${column}`, place: { kind: 'grid', blockId: table.id, row: rowIndex, column }, limit,
   })] : [])));
 }
 

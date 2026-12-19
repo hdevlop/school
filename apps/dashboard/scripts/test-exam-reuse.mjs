@@ -235,7 +235,7 @@ async function testPlaces(app) {
   await scored.close();
 
   const grid = await open(app, school, 'id=grid');
-  await grid.page.locator('.exam-pages textarea[data-cell="1:0"]').first().click();
+  await grid.page.locator('.exam-pages [data-cell="1:0"]').first().click();
   await fromRibbon(grid);
   await insert(grid);
   await grid.saved(() => marks(school.papers.grid) === 3);

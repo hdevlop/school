@@ -11,6 +11,7 @@ import { QuestionRibbonTools } from '../../../src/features/Exams/paper/component
 import { clearedPaper, createQuestion, emptyPaper, questionNames, questionNumbers, updateQuestion } from '../../../src/features/Exams/paper/config/examPaperModel';
 import type { TableCell } from '../../../src/features/Exams/paper/config/freeTable';
 import { BLOCK } from '../../../src/features/Exams/paper/config/paperPages';
+import { cellId } from '../../../src/features/Exams/paper/config/tableWriting';
 import { paperPrintHtml } from '../../../src/features/Exams/paper/config/paperDocument';
 import { withWritingBlock, type FreeSelection } from '../../../src/features/Exams/paper/config/paperFreeText';
 import { useExamPaperEditor } from '../../../src/features/Exams/paper/hooks/useExamPaperEditor';
@@ -115,7 +116,7 @@ function Fixture() {
     from: () => (cell ? { key: `${BLOCK.table(cell.id)}:${cell.row}:${cell.column}`, start: 0 } : at.current.id ? { key: BLOCK.free(at.current.id), start: at.current.start } : null),
     onLeave: ({ place, start, end }) => {
       if (place.kind === 'writing') write({ ...gap, id: place.blockId, start, end });
-      else if (place.kind === 'grid') { none(); setCell({ id: place.blockId, row: place.row, column: place.column }); }
+      else if (place.kind === 'grid') { none(); setCell({ id: place.blockId, row: place.row, column: place.column }); setFocus({ ...gap, id: cellId(place.blockId, place), start, end }); }
       else if (place.kind === 'question') { none(); setQuestion(place.questionId); }
     },
     onUndo: undo, onReplaced: (message) => { log.push('replaced ' + message); },

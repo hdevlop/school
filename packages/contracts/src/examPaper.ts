@@ -867,6 +867,17 @@ export interface FreeTextBlock {
  */
 export type FreeTableMerge = { row: number; column: number; rows: number; columns: number };
 
+/**
+ * How a cell's words are written, where they have a look of their own: the
+ * ranges are offsets in the cell's text, whose line feeds each end a
+ * paragraph. Points and page breaks stay with free writing's paragraphs; an
+ * alignment is over its column's.
+ */
+export type FreeCellLayout = Omit<WritingLayout, 'points' | 'pageBreak'>;
+export type FreeCellFormat = { row: number; column: number; runs?: WritingRun[]; layout?: (FreeCellLayout & { index: number })[] };
+/** The most paragraphs a cell holds. */
+export const FREE_CELL_LINES = 8;
+
 /** The lines a table draws: every one, its outside only, those between rows only, or none. */
 export const FREE_TABLE_BORDER_VALUES = ['all', 'outside', 'rows', 'none'] as const;
 export type FreeTableBorders = (typeof FREE_TABLE_BORDER_VALUES)[number];
@@ -889,13 +900,23 @@ export type FreeTableBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   borders?: FreeTableBorders;
   /** Shaded cells, each once: six hexadecimal digits in lower case. A merge's colour is its first cell's. */
   shading?: { row: number; column: number; color: string }[];
+  /** Cells whose words are formatted, each once, in reading order. A merge's are its first cell's. */
+  formats?: FreeCellFormat[];
 };
 
-/** Whether a table's widths, heights, merges and shading fit its rows and columns. */
-export function freeTableShapeFits(table: Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading'>) {
+/** Whether formatting stands within its words: ranges in order and apart, paragraphs that exist. */
+function formattingFits(paragraphs: readonly string[], runs: readonly WritingRun[] = [], layout: readonly { index: number }[] = []) {
+  const length = paragraphs.reduce((sum, paragraph) => sum + paragraph.length + 1, -1);
+  return !layout.some((item, i, all) => !Number.isInteger(item.index) || item.index < 0 || item.index >= paragraphs.length || (i > 0 && item.index <= all[i - 1].index))
+    && !runs.some((run, i, all) => !(run.start >= 0 && run.start < run.end && run.end <= length) || (i > 0 && run.start < all[i - 1].end));
+}
+
+type TableShape = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading' | 'formats'>;
+/** Whether a table's widths, heights, merges, shading and cells' formatting fit its rows and columns. */
+export function freeTableShapeFits(table: TableShape) {
   const columns = table.align.length;
   const rows = table.rows.length;
-  const { widths, heights, merges = [], shading = [] } = table;
+  const { widths, heights, merges = [], shading = [], formats = [] } = table;
   if (widths && (widths.length !== columns || widths.some((width) => !(width >= FREE_TABLE_SIZE.column && width <= 100))
     || Math.abs(widths.reduce((sum, width) => sum + width, 0) - 100) > 0.5)) return false;
   if (heights && (heights.length !== rows || heights.some((height) => height !== null && !(height >= FREE_TABLE_SIZE.rowMin && height <= FREE_TABLE_SIZE.rowMax)))) return false;
@@ -918,6 +939,12 @@ export function freeTableShapeFits(table: Pick<FreeTableBlock, 'rows' | 'align' 
     if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row >= rows || column >= columns
       || !/^[0-9a-f]{6}$/.test(color) || shaded.has(row * columns + column)) return false;
     shaded.add(row * columns + column);
+  }
+  const formatted = new Set<number>();
+  for (const { row, column, runs, layout } of formats) {
+    const words = table.rows[row]?.[column];
+    if (words === undefined || formatted.has(row * columns + column) || !formattingFits(words.split('\n'), runs, layout)) return false;
+    formatted.add(row * columns + column);
   }
   return true;
 }
@@ -1029,7 +1056,7 @@ export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?:
 export const freeCellLength = (columns: number) => Math.min(240, Math.floor(720 / columns));
 
 type FreeContent = Pick<FreeTextBlock, 'kind' | 'paragraphs' | 'runs' | 'layout'>
-  | Pick<FreeTableBlock, 'kind' | 'rows' | 'align'> | Pick<FreeTableBlock, 'kind' | 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading'>
+  | Pick<FreeTableBlock, 'kind' | 'rows' | 'align'> | (Pick<FreeTableBlock, 'kind'> & TableShape)
   | (Pick<FreeImageBlock, 'kind' | 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop'>>)
   | Pick<FreeLinesBlock, 'kind' | 'count'>;
 
@@ -1059,26 +1086,25 @@ export function freeTextFits(blocks: readonly FreeContent[]) {
         let height = 1;
         for (const cell of row) {
           const count = cell.split('\n').length;
-          if (cell.length > freeCellLength(width) || count > 4 || /[\r\u0000\u2028\u2029]/u.test(cell)) return false;
+          if (cell.length > freeCellLength(width) || count > FREE_CELL_LINES || /[\r\u0000\u2028\u2029]/u.test(cell)) return false;
           characters += cell.length;
           height = Math.max(height, count);
         }
         lines += height;
         if (characters > EXAM_PAPER_LIMITS.freeCharacters || lines > EXAM_PAPER_LIMITS.freeLines) return false;
       }
-      // A whole table (not only its words): its widths, heights, merges and shading too.
-      if ('header' in block && !freeTableShapeFits(block)) return false;
+      // A whole table (not only its words): its widths, heights, merges, shading and formatting too.
+      if ('header' in block) {
+        for (const format of block.formats ?? []) runs += format.runs?.length ?? 0;
+        if (runs > EXAM_PAPER_LIMITS.freeRuns || !freeTableShapeFits(block)) return false;
+      }
       continue;
     }
     runs += block.runs?.length ?? 0;
     if (runs > EXAM_PAPER_LIMITS.freeRuns) return false;
-    if (block.layout?.some((item, i, all) => item.index >= block.paragraphs.length || (i > 0 && item.index <= all[i - 1].index))) return false;
+    if (!formattingFits(block.paragraphs, block.runs, block.layout)) return false;
     if (block.layout?.some(({ points }) => points !== undefined
       && !(points > 0 && points <= EXAM_PAPER_LIMITS.points && Number.isInteger(points * 2)))) return false;
-    if (block.runs?.length) {
-      const length = block.paragraphs.join('\n').length;
-      if (block.runs.some((run, i, all) => run.start >= run.end || run.end > length || (i > 0 && run.start < all[i - 1].end))) return false;
-    }
     characters += block.paragraphs.length - 1;
     for (const paragraph of block.paragraphs) {
       characters += paragraph.length;

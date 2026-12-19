@@ -1,11 +1,11 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { EXAM_PAPER_TEXT_SCALE, graphemeBounds, type ExamPaperTextSize, type FreeImageBlock, type FreeTextBlock, type WritingStyle } from '@sms/contracts';
 import { newPaperId } from '../config/examPaperModel';
 import { displayWriting, freeGapKey, freeValue, type FreeGap, type FreeSelection } from '../config/paperFreeText';
 import {
-  breakPage, changeStyle, fitWritingFragment, formatWriting, isCharacterCommand, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment,
+  breakPage, changeStyle, fitWritingFragment, formatWriting, isCharacterCommand, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment, type WritingState,
 } from '../config/writingFormat';
 import { copiedWriting, writingHtml } from '../config/writingCopy';
 import { pastedPicture, plainWriting, readClipboard, readWritingPaste, type PasteWarning } from '../config/writingPaste';
@@ -36,8 +36,8 @@ export type FreeWritingEdit = {
   /** Shown above a paragraph that begins a new page, on screen only. */
   pageBreakLabel?: string;
   confirmPaste: (warning: PasteWarning) => boolean;
-  /** Words and pictures copied together, placed at the caret as one change. */
-  pasteWord: (at: FreeSelection, read: DocxWriting) => void;
+  /** Words and pictures copied together, placed at the caret as one change; without it, their words alone. */
+  pasteWord?: (at: FreeSelection, read: DocxWriting) => void;
   pasteError: (reason: 'pasteEmpty' | 'pasteDenied' | 'pasteKeys' | 'pastePicture') => void;
   select: (at: FreeSelection) => void;
   enter: () => void;
@@ -45,6 +45,18 @@ export type FreeWritingEdit = {
   history: (redo: boolean) => void;
   focus?: FreeSelection | null;
   focused: () => void;
+  /** The text is a table's cell. */
+  cell?: CellEdit;
+};
+
+/** What a table's cell does its own way. */
+export type CellEdit = {
+  /** Where it is: « row:column ». */
+  at: string;
+  /** Whether a key is the table's: from cell to cell, out of the table, or on the chosen cells. */
+  key: (event: KeyboardEvent<HTMLElement>, at: TextRange) => boolean;
+  /** With several cells chosen: the formatting they share, and a command on them all. */
+  several: () => { state: WritingState; format: (command: WritingCommand) => void } | null;
 };
 
 const collapsed = (offset: number) => ({ start: offset, end: offset });
@@ -68,7 +80,7 @@ export function FreeWriting({ block, gap, range, edit, initial, points, listFrom
   );
 }
 
-function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
+export function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
   block?: FreeTextBlock; gap: FreeGap; range: RowRange; edit: FreeWritingEdit; initial?: boolean;
   points?: (value: number) => string | undefined;
   listFrom?: number;
@@ -97,15 +109,21 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
     return field && document.activeElement === field ? readWritingRange(field) ?? caret.current : caret.current;
   }
 
-  function details() {
+  function details(): WritingState {
+    const cell = edit.cell && { cell: true as const };
+    const chosen = edit.cell?.several();
+    if (chosen) return { ...chosen.state, ...cell };
     const state = writingState(current, selection());
     const style = pending.current ?? state.style;
-    return { ...state, style, shownPt: shownPoints(ref.current, style.size) };
+    return { ...state, ...cell, style, shownPt: shownPoints(ref.current, style.size) };
   }
 
   function format(command: WritingCommand) {
     const field = ref.current;
     if (!field || composing.current) return;
+    if (edit.cell && ('points' in command || 'typedPoints' in command)) return;
+    const chosen = edit.cell?.several();
+    if (chosen) { chosen.format(command); refreshStyleTarget(); return; }
     const at = selection();
     // Points typed in the row's number field leave the focus there, digit after digit.
     if (document.activeElement !== field && !('points' in command) && !('typedPoints' in command)) {
@@ -147,8 +165,9 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       if (picture) { void edit.image.insert(place, picture); return; }
     }
     // A page that reads the clipboard itself is not given Word's pictures: only Ctrl+V brings them.
-    const warning = fromMenu && (found === 'pasteObjects' || found === 'pastePartial') ? 'pasteMenu' : found;
-    if (word) {
+    const missing = word && !edit.pasteWord ? found ?? 'pasteObjects' : found;
+    const warning = fromMenu && (missing === 'pasteObjects' || missing === 'pastePartial') ? 'pasteMenu' : missing;
+    if (word && edit.pasteWord) {
       if (!warning || edit.confirmPaste(warning)) edit.pasteWord(place, word);
       return;
     }
@@ -313,6 +332,7 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       const at = readWritingRange(field);
       if (at) { remember(at); moveToSheet(field, at); }
     }
+    if (edit.cell) return;
     field.scrollTop = from ? writingFields(field).filter((item) => item.dataset.writing === block?.id && Number(item.dataset.start) < from)
       .reduce((height, item) => height + parseFloat(getComputedStyle(item).height), 0) : 0;
   });
@@ -361,7 +381,7 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
 
   return (
     <div ref={ref} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={edit.label}
-      data-screen-only="" data-writing={block?.id ?? ''} data-start={from} data-end={to ?? ''}
+      data-screen-only="" data-cell={edit.cell?.at} data-writing={block?.id ?? ''} data-start={from} data-end={to ?? ''}
       onFocus={(event) => { edit.enter(); remember(caret.current); target.onFocus(event); }}
       onBlur={(event) => {
         plainShortcut.current = false;
@@ -425,7 +445,7 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
         openWritingMenu({ x: event.clientX, y: event.clientY });
       }}
       onKeyDown={(event) => {
-        if (composing.current || event.nativeEvent.isComposing) return;
+        if (composing.current || event.nativeEvent.isComposing || edit.cell?.key(event, selection())) return;
         const key = shortcutKey(event);
         plainShortcut.current = key === 'v' && (event.ctrlKey || event.metaKey) && event.shiftKey;
         const field = event.currentTarget;

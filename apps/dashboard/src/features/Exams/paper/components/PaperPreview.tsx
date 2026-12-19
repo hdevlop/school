@@ -963,6 +963,13 @@ const SHEETS_CSS = `
 .exam-pages [data-beside=left] [data-writing]::before{float:left;margin-right:4mm}
 .exam-pages [data-beside=right] [data-writing]::before{float:right;margin-left:4mm}
 .exam-pages .free-start [data-writing],.exam-pages [data-writing]:focus{opacity:1;background:#fff}
+.exam-pages .free-table [data-writing]{box-sizing:border-box;padding:1.5mm;border-radius:0;scroll-margin-block:60px}
+.exam-pages .free-table [data-writing]:hover:not(:focus){opacity:1;outline:1px solid #7c99bf}
+.exam-pages .free-table [data-writing]:hover:not(:focus)>*{visibility:hidden}
+.exam-pages .free-table [data-writing]:focus{background:var(--cell,#fff);outline:2px solid #4675a9;outline-offset:-1px}
+.exam-pages .free-table th [data-writing]:focus{background:var(--cell,#f1f5f9)}
+.exam-pages .free-table [data-selected] [data-writing]:focus{box-shadow:inset 0 0 0 9999px rgb(70 117 169 / 0.16)}
+.exam-pages .free-table [data-selected] [data-writing] ::selection{background:transparent}
 .exam-pages .free-gap [data-writing]{height:10px;top:-6px}
 .exam-pages .free-gap:focus-within{height:1.5lh}
 .exam-pages .free-gap [data-writing]:focus{height:1.5lh;top:0}
@@ -1036,7 +1043,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
         const next = placed(blocks[blocks.indexOf(block) + 1]);
         if (!(prev ? pick(freeKey(prev))?.to === null : next ? pick(freeKey(next))?.from === 0 : after)) return null;
       }
-      if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} />;
+      if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} writing={writing} />;
       if (block.kind === 'image') return <FreeImage key={key} block={printedImage(block, setup)} edit={writing?.image} beside={wrapsText(block, blocks[blocks.indexOf(block) + 1])} />;
       if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} />;
       return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} points={marks} listFrom={listStarts(paper).get(block.id)}

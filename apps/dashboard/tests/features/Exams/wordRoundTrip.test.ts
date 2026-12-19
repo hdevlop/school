@@ -136,6 +136,16 @@ describe('questions from free writing', () => {
 });
 
 describe('powers come back from Word as they went', () => {
+  it('keeps an Arabic variable and its exponent in one equation, with each digit printed once', async () => {
+    const paragraphs = ['احسب س^2 + 5', 'احسب س^2 + 2/3', 'احسب س_1 + 5'];
+    const paper = writingPaper({ paragraphs });
+    const xml = documentXml(paperDocx(paper, { key: false, pictures, title: 'T' }).bytes);
+    expect(xml.match(/<m:oMath>/gu)).toHaveLength(3);
+    expect(xml.match(/<m:sSup>/gu)).toHaveLength(2);
+    expect(xml.match(/<m:sSub>/gu)).toHaveLength(1);
+    expect(await roundTrip(paper)).toEqual(paragraphs);
+  });
+
   it('a letter exponent stays an exponent, and a power never takes the digit after it', async () => {
     const paragraphs = await roundTrip(writingPaper({ paragraphs: ['Calcule 2^x et x^a.', 'x^(1.5)2', '(3/4)^2 et 10^(-3)'] }));
     expect(paragraphs.slice(0, 3)).toHaveLength(3);

@@ -1,5 +1,6 @@
 import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
 
+import { cellOfId, withCellWriting } from './tableWriting';
 import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
 
 export { freeValue };
@@ -85,6 +86,12 @@ export function writingRequestFits(paper: ExamPaper) {
 
 export function withWritingBlock(paper: ExamPaper, block: FreeTextBlock, beforeBlockId?: string): ExamPaper | null {
   const blocks = paper.freeBlocks ?? [];
+  const cell = cellOfId(block.id);
+  if (cell) {
+    // A table's cell: it stays when it is emptied.
+    const next = blocks.map((item) => (item.id === cell.tableId && item.kind === 'table' ? withCellWriting(item, cell, block) : item));
+    return freeTextFits(next) ? { ...paper, freeBlocks: next } : null;
+  }
   const existing = blocks.find((item) => item.id === block.id);
   const remove = block.paragraphs.length === 1 && !block.paragraphs[0] && !block.layout?.length;
   if (remove && !existing) return paper;

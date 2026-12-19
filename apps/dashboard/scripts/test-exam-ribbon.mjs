@@ -210,7 +210,7 @@ async function testTabs(source, mode) {
   assert.deepEqual(await it.selection(), ['Lis', true]);
 
   // A table chosen brings its tabs; another cell leaves the tab the teacher went to; undone, then left, they go.
-  const cells = page.locator('.exam-pages .free-table textarea');
+  const cells = page.locator('.exam-pages .free-table [data-cell]');
   await cells.nth(2).click();
   assert.equal(await it.tab('tableLayout').getAttribute('aria-selected'), 'true');
   await cells.nth(3).click({ modifiers: ['Shift'] });

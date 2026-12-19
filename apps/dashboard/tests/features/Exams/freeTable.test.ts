@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { freeTextFits, type FreeTableBlock, type FreeTextBlock } from '@sms/contracts';
 import { clearedPaper, createQuestion, emptyPaper, insertPaperQuestion, isPaperBlank, openedPaper, questionCount } from '@/features/Exams/paper/config/examPaperModel';
-import { blankTable, editTable, insertFreeTable, setCell, updateFreeTable } from '@/features/Exams/paper/config/freeTable';
+import { blankTable, editTable, insertFreeTable, updateFreeTable } from '@/features/Exams/paper/config/freeTable';
+import { withCellWriting } from '@/features/Exams/paper/config/tableWriting';
 import { withWritingBlock, writingAt } from '@/features/Exams/paper/config/paperFreeText';
 import { BLOCK, paginate } from '@/features/Exams/paper/config/paperPages';
 
@@ -40,7 +41,7 @@ describe('ungraded paper tables', () => {
   });
 
   test('edits immutable cells, headers and columns and rejects invalid sizes without truncation', () => {
-    const filled = setCell(grid, 0, 0, 'عدد');
+    const filled = withCellWriting(grid, { row: 0, column: 0 }, { paragraphs: ['عدد'] });
     const wider = editTable(editTable(filled, cell, 'right'), cell, 'column');
     const taller = editTable(wider, cell, 'row');
     expect(taller.align).toEqual(['right', 'right', 'center']);
@@ -48,7 +49,7 @@ describe('ungraded paper tables', () => {
     expect(editTable(taller, cell, 'header').header).toBe(false);
     const reduced = editTable(editTable(taller, cell, 'deleteColumn'), cell, 'deleteRow');
     expect(reduced.rows).toEqual(grid.rows);
-    expect(freeTextFits([setCell(grid, 0, 0, 'a'.repeat(241))])).toBe(false);
+    expect(freeTextFits([withCellWriting(grid, { row: 0, column: 0 }, { paragraphs: ['a'.repeat(241)] })])).toBe(false);
     expect(insertFreeTable(blank, at, { table: blankTable(101) }, 'big')).toBeNull();
     expect(insertFreeTable(blank, at, { table: blankTable(3, 13) }, 'wide')).toBeNull();
     expect(grid.rows[0][0]).toBe('');

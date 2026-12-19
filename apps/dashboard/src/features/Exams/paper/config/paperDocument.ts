@@ -96,11 +96,7 @@ ${TEXT_SIZE_CSS}
 .exam-paper .free-table table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5pt;line-height:1.4}
 .exam-paper .free-table :is(td,th){position:relative;vertical-align:top;padding:1.5mm;height:9mm;border:1px solid #475569;white-space:pre-wrap;overflow-wrap:anywhere}
 .exam-paper .free-table th{background:#f1f5f9;font-weight:700}
-.exam-paper .free-table span{display:block;min-height:1lh}
-.exam-paper .free-table textarea{position:absolute;inset:0;display:block;box-sizing:border-box;width:100%;height:100%;background:transparent;resize:none;border:none;padding:1.5mm;margin:0;scroll-margin-block:60px;text-align:inherit;font:inherit;color:transparent;overflow-wrap:anywhere;white-space:pre-wrap;overflow:hidden}
 .exam-paper .free-table [data-continued]{cursor:text}
-.exam-paper .free-table textarea:hover{outline:1px solid #7c99bf}
-.exam-paper .free-table textarea:focus{background:var(--cell,#fff);color:inherit;outline:2px solid #4675a9;outline-offset:-1px}
 /* A row given a height has it, below the usual one too. */
 .exam-paper .free-table tr[data-height] :is(td,th){height:auto}
 /* The lines a table draws: its outside only, those between rows only, or none. */
@@ -116,6 +112,17 @@ ${TEXT_SIZE_CSS}
 .exam-paper [data-list]{padding-inline-start:2.8em}
 .exam-paper [data-marker]::before{content:attr(data-marker);position:absolute;inset-inline-start:0;text-align:end;width:2.25em;font-variant-numeric:tabular-nums;user-select:none}
 .exam-paper [data-paragraph] span{white-space:inherit}
+/* A cell's words stand as its column does, and its lists take less room. */
+.exam-paper .free-table [data-writing]{text-align:inherit}
+.exam-paper .free-table [data-list]{padding-inline-start:1.9em}
+.exam-paper .free-table [data-marker]::before{width:1.4em}
+/* Words in the middle, or at the line's end: the bullet or the number stays beside them, as Word's does. */
+.exam-paper :is([data-list][data-align=center],[data-align=center] [data-list]:not([data-align])){padding-inline-start:0}
+.exam-paper :is([data-list][data-align=center],[data-align=center] [data-list]:not([data-align]))[data-marker]::before{position:static;width:auto;margin-inline-end:.5em}
+.exam-paper :is([data-list][data-align=right],[data-align=right] [data-list]:not([data-align])):dir(ltr){padding-inline-start:0}
+.exam-paper :is([data-list][data-align=right],[data-align=right] [data-list]:not([data-align]))[data-marker]:dir(ltr)::before{position:static;width:auto;margin-inline-end:.5em}
+.exam-paper :is([data-list][data-align=left],[data-align=left] [data-list]:not([data-align])):dir(rtl){padding-inline-start:0}
+.exam-paper :is([data-list][data-align=left],[data-align=left] [data-list]:not([data-align]))[data-marker]:dir(rtl)::before{position:static;width:auto;margin-inline-end:.5em}
 .exam-paper .part{margin-top:3.5mm}
 .exam-paper .part h4{margin:0 0 2mm;background:#f3f4f6;border-inline-start:3pt solid #1f2937;border-radius:1mm;padding:1mm 3mm;font-size:calc(11.5pt * var(--k))}
 .exam-paper .part h4.topic{background:none;border:0;padding:0;text-align:center;text-decoration:underline;font-size:calc(13pt * var(--k));margin:2mm 0}
@@ -180,7 +187,7 @@ ${TEXT_SIZE_CSS}
 .exam-paper .m-hide{font-size:0;line-height:0}
 .exam-paper .m-root{display:inline-block;border-top:0.8pt solid currentColor;padding-top:0.2mm;margin-inline-start:0.2mm;line-height:1.15;vertical-align:baseline}
 .exam-paper .m-tall{display:inline-block;transform:scaleY(1.9);transform-origin:50% 62%}
-.exam-paper .m-ltr{direction:ltr;unicode-bidi:isolate}
+.exam-paper .m-ltr{direction:ltr;unicode-bidi:isolate-override}
 .exam-paper sup,.exam-paper sub{font-size:0.7em;line-height:0}
 .exam-paper .ops{display:grid;gap:3mm;margin:2mm 0 1mm;padding-inline-start:7.6mm}
 .exam-paper .op{border:0.9pt solid #6b7280;border-radius:1.5mm;padding:0 2.5mm 2mm;break-inside:avoid}

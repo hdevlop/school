@@ -7,6 +7,7 @@ import { clearedPaper, DEFAULT_IMAGE_WIDTH, partLanguage } from './examPaperMode
 import { changePage, pageSetup } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
 import { mirrorTable } from './freeTable';
+import { cellFormat, cellText, withCellWriting } from './tableWriting';
 import { openBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { fitWritingFragment, freeValue, joinWriting, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
 
@@ -203,6 +204,7 @@ function settle(paper: ExamPaper | null, focus: FreeSelection): WordPlaced {
   return paper && writingRequestFits(paper) ? { outcome: 'placed', paper, focus } : { outcome: 'limit' };
 }
 
+const GAPS = { id: 'gaps', partId: null, beforeQuestionId: null };
 const GAP_KINDS = new Map<string, DocxGap>(Object.entries(DOCX_GAPS).map(([kind, character]) => [character, kind as DocxGap]));
 
 /** Whether the file has anything the paper cannot draw, marked where it stood. */
@@ -217,14 +219,18 @@ export const hasDocxGaps = (items: readonly WordItem[]) => items.some((item) => 
  */
 export function fillDocxGaps(items: readonly WordItem[], labels: Record<DocxGap, string> | null): WordItem[] {
   const word = (character: string) => (labels ? labels[GAP_KINDS.get(character) ?? 'object'] : '');
+  const filled = (block: FreeTextBlock) => [...freeValue(block).matchAll(DOCX_GAP_PATTERN)].reverse()
+    .reduce((next, match) => replaceWriting(next, { start: match.index, end: match.index + 1 }, word(match[0])), block);
   return items.map((item) => {
-    if (item.kind === 'table') return { ...item, rows: item.rows.map((row) => row.map((cell) => cell.replace(DOCX_GAP_PATTERN, word))) };
+    if (item.kind === 'table') {
+      return item.rows.reduce((table, cells, row) => cells.reduce((next, words, column) => (
+        words.search(DOCX_GAP_PATTERN) < 0 ? next : withCellWriting(next, { row, column }, filled(cellText(GAPS, words, cellFormat(next, { row, column }))))
+      ), table), item);
+    }
     if (item.kind !== 'text') return item;
-    const value = freeValue(item.fragment);
-    const found = [...value.matchAll(DOCX_GAP_PATTERN)];
-    if (!found.length) return item;
-    let block: FreeTextBlock = { id: 'gaps', kind: 'text', partId: null, beforeQuestionId: null, ...item.fragment };
-    for (const match of found.reverse()) block = replaceWriting(block, { start: match.index, end: match.index + 1 }, word(match[0]));
+    const before: FreeTextBlock = { ...GAPS, kind: 'text', ...item.fragment };
+    const block = filled(before);
+    if (block === before) return item;
     const fragment: WritingFragment = { paragraphs: block.paragraphs };
     if (block.runs?.length) fragment.runs = block.runs;
     if (block.layout?.length) fragment.layout = block.layout;

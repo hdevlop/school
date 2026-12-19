@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { freeCellLength, freeTableShapeFits, freeTextFits, type FreeTableBlock } from '@sms/contracts';
 import {
-  blankTable, cellAfter, editTable, headerAllowed, ownerCell, mergeAt, mergeCells, resizeColumn, resizeRow, selectedRect, setBorders, setCell, shadeCells, splitCell, tableUnits,
+  blankTable, cellAfter, editTable, headerAllowed, ownerCell, mergeAt, mergeCells, resizeColumn, resizeRow, selectedRect, setBorders, shadeCells, splitCell, tableUnits,
   mirrorTable, normalWidths,
 } from '@/features/Exams/paper/config/freeTable';
 import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
@@ -93,7 +93,7 @@ describe('table structure', () => {
   });
 
   test('refuses rather than cuts: too many words, one cell, or the header joined to the body', () => {
-    const long = setCell(setCell(verbs, 1, 0, 'a'.repeat(freeCellLength(3) - 5)), 1, 1, 'b'.repeat(10));
+    const long = { ...verbs, rows: [verbs.rows[0], ['a'.repeat(freeCellLength(3) - 5), 'b'.repeat(10), ''], verbs.rows[2]] };
     expect(mergeCells(long, rect(1, 0, 1, 1))).toBeNull();
     expect(mergeCells(verbs, rect(1, 1, 1, 1))).toBeNull();
     expect(mergeCells(verbs, rect(0, 0, 1, 0))).toBeNull();

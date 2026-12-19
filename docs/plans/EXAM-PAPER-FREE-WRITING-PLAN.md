@@ -1,6 +1,6 @@
 # Word import and editing for exams and assessments
 
-Revised 2026-12-18 · **Start with Step 0** · Steps 10–14 retain their original numbers.
+Revised 2026-12-19 · Steps 0 and 10–15 are implemented and await the owner's checks · **Next: Step 16, when the owner asks for it.**
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
@@ -14,6 +14,13 @@ Deliver one step at a time. Give the owner a sample, the controls to try, test r
 | 12 | Preserve more formatting through Word import and export | High |
 | 13 | Find and replace text and use keyboard shortcuts | Medium |
 | 14 | Save and reuse personal templates and exercises | Medium |
+| 15 | Format words, paragraphs and equations inside table cells | High |
+| 16 | Select across text, tables, pictures and questions at once | High |
+| 17 | Import Word files with complex layouts more faithfully | High |
+| 18 | Have exercises and question numbers recognized without AI | High |
+| 19 | Place and resize by dragging | Medium |
+| 20 | Return to an earlier version of a paper | Medium |
+| 21 | Write full screen, without distractions | Medium |
 
 ## Step 0. Word-style ribbon
 
@@ -140,7 +147,7 @@ Add an equation tool for fractions, roots, powers, indices and grouped expressio
 
 Known limits:
 
-- Only free writing has the editor. A guided question keeps its simple fractions and powers, and a table's cells do not draw equations.
+- Only free writing has the editor. A guided question keeps its simple fractions and powers. Table cells have had it since Step 15.
 - Sums, integrals, matrices and accents are not supported; an import says which were left out.
 - An expression in Arabic-Indic digits (٣ + ٤) keeps the line's own direction.
 - Signs between numbers in an Arabic line (12 − 5) now print from left to right on papers written before too.
@@ -151,12 +158,12 @@ Known limits:
 
 Use anonymized French and Arabic files covering the new formatting, tables, pictures, page settings and equations. Compare content and order after editing in Word and importing again. Report unsupported changes with their locations. Keep direct conversion local and grading data out of pupil files.
 
-**Status** — Implemented 2026-12-19, awaiting the owner's check below. The export marks points, answer lines and the answer key with styles that have no look of their own and that Word keeps when it saves (`config/docxPackage.ts`); the import reads them back (`config/docxWriting.ts`), so points stay points and answer lines stay answer lines. An answer key says what it is before it is imported. Formatting in cells, struck-out words, tracked changes and comments are now reported with their place. Copied words keep their font, size, colour and highlight, from the paper (`config/writingCopy.ts`) or from Word (`config/writingPaste.ts`). `tests/features/Exams/word` holds a French and an Arabic paper changed in Word itself, with the script that changes them; `wordEdited.test.ts` reads them, and `test-exam-word-trip.mjs` imports them on the whole builder, on a computer and a phone.
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. The export marks points, answer lines and the answer key with styles that have no look of their own and that Word keeps when it saves (`config/docxPackage.ts`); the import reads them back (`config/docxWriting.ts`), so points stay points and answer lines stay answer lines. An answer key says what it is before it is imported. Struck-out words, tracked changes and comments are now reported with their place. Copied words keep their font, size, colour and highlight, from the paper (`config/writingCopy.ts`) or from Word (`config/writingPaste.ts`). `tests/features/Exams/word` holds a French and an Arabic paper changed in Word itself, with the script that changes them; `wordEdited.test.ts` reads them, and `test-exam-word-trip.mjs` imports them on the whole builder, on a computer and a phone.
 
 Known limits:
 
 - A guided question comes back as free writing, with its answer lines.
-- A table's cells keep their words and their shading, not the formatting of single words.
+- What a table's cells do not keep is in Step 15.
 - Words copied on the paper leave behind their points and page break.
 - From a web page, only bold, italic, underline, colours and highlights are kept, not its fonts or sizes.
 
@@ -205,6 +212,39 @@ Known limits:
 - A template's running header and footer lines are kept as written.
 
 **Owner check.** Save an exercise, insert it in a second paper, edit its points and verify that the original and saved exercise stay unchanged.
+
+## Step 15. Format words inside table cells
+
+Give a table's cells the tools of free writing: bold, italic, underline and colours; font and size; each paragraph's alignment and direction; lists; equations. Keep it all through undo, merged cells, Word import and export, and the PDF.
+
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. A cell's words stay in the table's `rows`, so older papers open unchanged; their looks are beside them in an optional `formats` list, checked by the contract and the server. No migration. `config/tableWriting.ts` reads a cell as a piece of free writing, so the ribbon, the equation editor, the search and the Word code are the ones the rest of the paper uses. `cellFormat.test.ts` covers the model and the Word round trip; `test-exam-cells.mjs` runs the owner's check on the whole builder in French and Arabic, on a computer and a phone.
+
+- **One cell** — select words, then use Accueil as anywhere on the paper. Enter begins a paragraph, with its own alignment, direction and list.
+- **Several cells** — drag over them or Shift+click: a command formats them all, and Delete empties them. One undo step each.
+- A paragraph's alignment wins over its column's. Aligning the whole column in Disposition clears the paragraphs' own.
+- The up and down arrows go from cell to cell and out of the table; Tab goes to the next cell.
+- Tables pasted or imported from Word keep their cells' formatting; the import no longer warns about it.
+- A centred or end-aligned list keeps its bullet or number beside the words, in cells and in free writing.
+
+Known limits:
+
+- A heading row's words are always bold.
+- A cell holds 8 paragraphs (4 before), and 240 characters at most, fewer in tables of more than three columns. Word cells with more paragraphs come in on one line, and the import says so.
+- Points, page breaks, pictures and answer lines do not go inside a cell.
+- A nested Word table still comes in as its words.
+
+**Owner check.** Format a word, a list and an equation in a table, merge two formatted cells and undo. Print, export to Word, change a cell there, import it again and compare.
+
+## Steps 16–21. Next improvements
+
+Proposed by the owner on 2026-12-19, not started. Each one gets its own section, with its limits and check, when it begins.
+
+- **Step 16. One selection across the paper.** Drag or Shift+arrow from a paragraph through tables, pictures and questions, then copy, cut, delete or format what is selected.
+- **Step 17. Complex Word layouts.** Text boxes, columns, floating pictures, nested tables and section changes, kept where the paper can hold them and reported where it cannot. Start from real school files that import badly today.
+- **Step 18. Exercises recognized without AI.** Propose « Exercice 1 », « التمرين الأول », « 1) », « a. » and their points as exercises and questions. The teacher confirms before anything changes.
+- **Step 19. Drag and drop.** Move and resize pictures, tables and answer areas on the sheet, with a keyboard and touch equivalent.
+- **Step 20. Versions.** Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
+- **Step 21. Full-screen writing.** Extend the existing focused view: the sheet alone, tools on demand, and a clear way out.
 
 ## Checks for every delivery
 

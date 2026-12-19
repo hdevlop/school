@@ -1,9 +1,10 @@
-import { FREE_TABLE_SIZE, freeCellLength, freeTextFits, type ExamPaper, type FreeBlock, type FreeTableBlock, type FreeTableBorders, type FreeTableMerge } from '@sms/contracts';
+import { FREE_CELL_LINES, FREE_TABLE_SIZE, freeCellLength, freeTextFits, type ExamPaper, type FreeBlock, type FreeTableBlock, type FreeTableBorders, type FreeTableMerge, type FreeTextBlock } from '@sms/contracts';
 import { newPaperId } from './examPaperModel';
 import { openBlocks, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
-import type { WritingFragment } from './writingFormat';
+import { cellFormat, cellWriting, withCellWriting, type CellPlace } from './tableWriting';
+import { formatWriting, freeValue, isCharacterCommand, joinWriting, writingState, WRITING_STYLE_KEYS, type WritingCommand, type WritingFragment, type WritingState } from './writingFormat';
 
-export type TableContent = Pick<FreeTableBlock, 'rows' | 'align' | 'header'>;
+export type TableContent = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'formats'>;
 export type TablePaste = { table: TableContent; before?: WritingFragment; after?: WritingFragment };
 /** The chosen cell; `to`, the other end of a selection of several cells. */
 export type TableCell = { id: string; row: number; column: number; to?: { row: number; column: number } };
@@ -84,6 +85,10 @@ export function selectedRect(table: FreeTableBlock, cell: TableCell): CellRect {
   return rect;
 }
 
+const cellsIn = (rect: CellRect): CellPlace[] => Array.from({ length: cellsOf(rect) }, (_, index) => {
+  const columns = rect.right - rect.left + 1;
+  return { row: rect.top + Math.floor(index / columns), column: rect.left + (index % columns) };
+});
 const cellsOf = (rect: CellRect) => (rect.bottom - rect.top + 1) * (rect.right - rect.left + 1);
 const inside = (rect: CellRect, row: number, column: number) => row >= rect.top && row <= rect.bottom && column >= rect.left && column <= rect.right;
 /** Each table field present only when it says something. */
@@ -91,6 +96,7 @@ function tidy(table: FreeTableBlock): FreeTableBlock {
   const next = { ...table };
   if (!next.merges?.length) delete next.merges;
   if (!next.shading?.length) delete next.shading;
+  if (!next.formats?.length) delete next.formats;
   if (next.heights && next.heights.every((height) => height === null)) delete next.heights;
   if (next.widths && next.widths.every((width) => Math.abs(width - 100 / next.widths!.length) < 0.05)) delete next.widths;
   if (next.borders === 'all') delete next.borders;
@@ -117,7 +123,7 @@ export function normalWidths(widths: readonly number[]) {
   return scaled;
 }
 
-/** The columns in the other direction, as a right-to-left paper lays them out: the widths, merges and shading with them. */
+/** The columns in the other direction, as a right-to-left paper lays them out: the widths, merges, shading and formatting with them. */
 export function mirrorTable<T extends Omit<FreeTableBlock, 'id' | 'partId' | 'beforeQuestionId'>>(table: T): T {
   const last = table.align.length - 1;
   const rows = table.rows.map((row) => [...row].reverse());
@@ -130,30 +136,30 @@ export function mirrorTable<T extends Omit<FreeTableBlock, 'id' | 'partId' | 'be
     }
     return { ...merge, column };
   }).sort((a, b) => a.row - b.row || a.column - b.column);
-  const shading = table.shading?.map((item) => {
+  const turned = <I extends CellPlace>(items: I[] | undefined) => items?.map((item) => {
     const merge = table.merges?.find((entry) => entry.row === item.row && entry.column === item.column);
     return { ...item, column: last - item.column - ((merge?.columns ?? 1) - 1) };
   }).sort((a, b) => a.row - b.row || a.column - b.column);
+  const shading = turned(table.shading);
+  const formats = turned(table.formats);
   return {
     ...table, rows, align: [...table.align].reverse(),
-    ...(table.widths ? { widths: [...table.widths].reverse() } : {}), ...(merges ? { merges } : {}), ...(shading ? { shading } : {}),
+    ...(table.widths ? { widths: [...table.widths].reverse() } : {}), ...(merges ? { merges } : {}), ...(shading ? { shading } : {}), ...(formats ? { formats } : {}),
   };
 }
 const widthsOf = (table: FreeTableBlock) => table.widths ?? table.align.map(() => 100 / table.align.length);
 
 /**
  * The selected cells as one, as Word merges them: their words in reading
- * order, a line each, in the first cell. Null when they are one cell, cross
+ * order, a line each, in the first cell, formatted as they were. Null when they are one cell, cross
  * the header row, or their words together are more than a cell holds.
  */
 export function mergeCells(table: FreeTableBlock, rect: CellRect): FreeTableBlock | null {
   if (cellsOf(rect) < 2 || (table.header && rect.top === 0 && rect.bottom > 0)) return null;
-  const words: string[] = [];
-  for (let row = rect.top; row <= rect.bottom; row++) {
-    for (let column = rect.left; column <= rect.right; column++) if (table.rows[row][column].trim()) words.push(table.rows[row][column]);
-  }
-  const joined = words.join('\n');
-  if (joined.length > freeCellLength(table.align.length) || joined.split('\n').length > 4) return null;
+  const written = cellsIn(rect).filter(({ row, column }) => table.rows[row][column].trim()).map((at) => cellWriting(table, at));
+  const words = written.length ? written.reduce(joinWriting) : null;
+  const joined = words ? freeValue(words) : '';
+  if (joined.length > freeCellLength(table.align.length) || joined.split('\n').length > FREE_CELL_LINES) return null;
   const rows = table.rows.map((cells, row) => cells.map((value, column) => (!inside(rect, row, column) ? value : row === rect.top && column === rect.left ? joined : '')));
   const merges = [...(table.merges ?? []).filter((merge) => !inside(rect, merge.row, merge.column)),
     { row: rect.top, column: rect.left, rows: rect.bottom - rect.top + 1, columns: rect.right - rect.left + 1 }]
@@ -161,7 +167,9 @@ export function mergeCells(table: FreeTableBlock, rect: CellRect): FreeTableBloc
   // The merge takes its first cell's shading.
   const first = table.shading?.find((item) => item.row === rect.top && item.column === rect.left);
   const shading = [...(table.shading ?? []).filter((item) => !inside(rect, item.row, item.column)), ...(first ? [first] : [])];
-  return tidy({ ...table, rows, merges, shading });
+  const formats = (table.formats ?? []).filter((item) => !inside(rect, item.row, item.column));
+  const merged = { ...table, rows, merges, shading, formats };
+  return tidy(words ? withCellWriting(merged, { row: rect.top, column: rect.left }, words) : merged);
 }
 
 /** The merged cell back into its cells, its words staying in the first, as Word splits them. */
@@ -227,26 +235,30 @@ export function tableUnits(table: FreeTableBlock): number[][] {
   return units;
 }
 
-/** The shading with each merge's colour where `to` sends its first cell: the cell that becomes its first. */
-function mergesShading(table: FreeTableBlock, to: (merge: FreeTableMerge) => { row: number; column: number } | null) {
-  let shading = table.shading ?? [];
+/** What cells hold (their colour, their formatting) with each merge's where `to` sends its first cell: the cell that becomes its first. */
+function withMerges<I extends CellPlace>(table: FreeTableBlock, items: readonly I[], to: (merge: FreeTableMerge) => CellPlace | null): I[] {
+  let moved = [...items];
   for (const merge of table.merges ?? []) {
     const place = to(merge);
     if (!place) continue;
-    const color = shading.find((item) => item.row === merge.row && item.column === merge.column)?.color;
-    shading = shading.filter((item) => (item.row !== merge.row || item.column !== merge.column) && (item.row !== place.row || item.column !== place.column));
-    if (color) shading = [...shading, { ...place, color }];
+    const held = moved.find((item) => item.row === merge.row && item.column === merge.column);
+    moved = moved.filter((item) => (item.row !== merge.row || item.column !== merge.column) && (item.row !== place.row || item.column !== place.column));
+    if (held) moved.push({ ...held, ...place });
   }
-  return [...shading].sort((a, b) => a.row - b.row || a.column - b.column);
+  return moved.sort((a, b) => a.row - b.row || a.column - b.column);
 }
 
-/** A row or column added or taken away, the merges, widths, heights and shading following. */
+/** A row or column added or taken away, the merges, widths, heights, shading and formatting following. */
 export function editTable(table: FreeTableBlock, cell: TableCell, action: TableAction): FreeTableBlock {
   const { row, column } = cell;
   const rows = table.rows;
   const align = table.align;
   const merges = table.merges ?? [];
   const shading = table.shading ?? [];
+  const formats = table.formats ?? [];
+  /** What cells hold once a line is added at `at`, or line `at` taken away. */
+  const opened = <I extends CellPlace>(items: readonly I[], axis: 'row' | 'column', at: number) => items.map((item) => (item[axis] >= at ? { ...item, [axis]: item[axis] + 1 } : item));
+  const closed = <I extends CellPlace>(items: readonly I[], axis: 'row' | 'column', at: number) => items.filter((item) => item[axis] !== at).map((item) => (item[axis] > at ? { ...item, [axis]: item[axis] - 1 } : item));
   switch (action) {
     case 'row': {
       // Under the cell, or under the merged cell it is part of.
@@ -256,7 +268,7 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
         ...table, rows: rows.toSpliced(at, 0, align.map(() => '')),
         heights: table.heights?.toSpliced(at, 0, null),
         merges: merges.map((merge) => merge.row >= at ? { ...merge, row: merge.row + 1 } : merge.row + merge.rows > at ? { ...merge, rows: merge.rows + 1 } : merge),
-        shading: shading.map((item) => (item.row >= at ? { ...item, row: item.row + 1 } : item)),
+        shading: opened(shading, 'row', at), formats: opened(formats, 'row', at),
       });
     }
     case 'column': {
@@ -269,13 +281,13 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
         ...table, align: align.toSpliced(at, 0, align[at - 1]), rows: rows.map((r) => r.toSpliced(at, 0, '')),
         widths: table.widths ? normalWidths(widths.toSpliced(at - 1, 1, half, half)) : undefined,
         merges: merges.map((merge) => merge.column >= at ? { ...merge, column: merge.column + 1 } : merge.column + merge.columns > at ? { ...merge, columns: merge.columns + 1 } : merge),
-        shading: shading.map((item) => (item.column >= at ? { ...item, column: item.column + 1 } : item)),
+        shading: opened(shading, 'column', at), formats: opened(formats, 'column', at),
       });
     }
     case 'deleteRow': {
-      // A merge's words and colour, its first row going, move to the row under it.
+      // A merge's words, their formatting and its colour, its first row going, move to the row under it.
       const moved = rows.map((cells) => [...cells]);
-      const colors = mergesShading(table, (merge) => (merge.row === row && merge.rows > 1 ? { row: row + 1, column: merge.column } : null));
+      const down = (merge: FreeTableMerge) => (merge.row === row && merge.rows > 1 ? { row: row + 1, column: merge.column } : null);
       const kept: FreeTableMerge[] = [];
       for (const merge of merges) {
         if (merge.row + merge.rows <= row) kept.push(merge);
@@ -291,12 +303,12 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
       return tidy({
         ...table, header, rows: moved.toSpliced(row, 1), heights: table.heights?.toSpliced(row, 1),
         merges: kept.filter((merge) => merge.rows * merge.columns > 1),
-        shading: colors.filter((item) => item.row !== row).map((item) => (item.row > row ? { ...item, row: item.row - 1 } : item)),
+        shading: closed(withMerges(table, shading, down), 'row', row), formats: closed(withMerges(table, formats, down), 'row', row),
       });
     }
     case 'deleteColumn': {
       const moved = rows.map((cells) => [...cells]);
-      const colors = mergesShading(table, (merge) => (merge.column === column && merge.columns > 1 ? { row: merge.row, column: column + 1 } : null));
+      const across = (merge: FreeTableMerge) => (merge.column === column && merge.columns > 1 ? { row: merge.row, column: column + 1 } : null);
       const kept: FreeTableMerge[] = [];
       for (const merge of merges) {
         if (merge.column + merge.columns <= column) kept.push(merge);
@@ -311,13 +323,19 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
         ...table, align: align.toSpliced(column, 1), rows: moved.map((r) => r.toSpliced(column, 1)),
         widths: table.widths && widths.length > 1 ? normalWidths(widths.toSpliced(column, 1)) : undefined,
         merges: kept.filter((merge) => merge.rows * merge.columns > 1),
-        shading: colors.filter((item) => item.column !== column).map((item) => (item.column > column ? { ...item, column: item.column - 1 } : item)),
+        shading: closed(withMerges(table, shading, across), 'column', column), formats: closed(withMerges(table, formats, across), 'column', column),
       });
     }
     case 'header':
       return headerAllowed(table) ? { ...table, header: !table.header } : table;
     default:
-      return { ...table, align: align.toSpliced(column, 1, action) };
+      // The column's alignment, over what its paragraphs had of their own.
+      return tidy({ ...table, align: align.toSpliced(column, 1, action), formats: formats.flatMap((item) => {
+        if (item.column !== column || !item.layout) return [item];
+        const layout = item.layout.map(({ align: _align, ...rest }) => rest).filter((rest) => Object.keys(rest).length > 1);
+        const { layout: _layout, ...words } = item;
+        return layout.length ? [{ ...words, layout }] : words.runs ? [words] : [];
+      }) });
   }
 }
 
@@ -348,6 +366,39 @@ export function cellAfter(before: FreeTableBlock, after: FreeTableBlock, { row, 
   return ownerCell(after, row, column);
 }
 
-export function setCell(table: FreeTableBlock, row: number, column: number, value: string) {
-  return { ...table, rows: table.rows.toSpliced(row, 1, table.rows[row].toSpliced(column, 1, value)) };
+/** The chosen cells that hold words of their own: a merged one once, by its first. */
+const ownersIn = (table: FreeTableBlock, rect: CellRect) => cellsIn(rect).filter(({ row, column }) => {
+  const merge = mergeAt(table, row, column);
+  return !merge || (merge.row === row && merge.column === column);
+});
+const whole = (block: FreeTextBlock) => ({ start: 0, end: freeValue(block).length });
+
+/** The formatting every word of the chosen cells has, as the bar shows a selection's. */
+export function cellsState(table: FreeTableBlock, rect: CellRect): WritingState {
+  const blocks = ownersIn(table, rect).map((at) => cellWriting(table, at));
+  const states = blocks.map((block) => writingState(block, whole(block)));
+  const worded = states.filter((_, index) => freeValue(blocks[index]).trim());
+  const [first, ...rest] = worded.length ? worded : states;
+  const style = { ...first.style };
+  for (const state of rest) for (const key of WRITING_STYLE_KEYS) if (state.style[key] !== style[key]) delete style[key];
+  const mixedSize = worded.some((state) => state.mixedSize || state.style.size !== first.style.size || state.style.pt !== first.style.pt);
+  return { style, paragraph: first.paragraph, ...(mixedSize ? { mixedSize } : {}) };
+}
+
+/** A command on all the words of the chosen cells, as Word gives a selection of cells one formatting. */
+export function formatCells(table: FreeTableBlock, rect: CellRect, command: WritingCommand): FreeTableBlock {
+  const on = 'toggle' in command && Boolean(cellsState(table, rect).style[command.toggle]);
+  return ownersIn(table, rect).reduce((next, at) => {
+    const block = cellWriting(next, at);
+    const range = whole(block);
+    if (isCharacterCommand(command) && !('clear' in command) && range.start === range.end) return next;
+    // Bold on some of the words only: on for all, as for a selection of words.
+    if ('toggle' in command && Boolean(writingState(block, range).style[command.toggle]) !== on) return next;
+    return withCellWriting(next, at, formatWriting(block, range, command));
+  }, table);
+}
+
+/** The chosen cells emptied, their colour and their place kept. */
+export function clearCells(table: FreeTableBlock, rect: CellRect): FreeTableBlock {
+  return ownersIn(table, rect).reduce((next, at) => (next.rows[at.row][at.column] || cellFormat(next, at) ? withCellWriting(next, at, { paragraphs: [''] }) : next), table);
 }

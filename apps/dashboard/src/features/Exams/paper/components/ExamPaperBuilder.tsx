@@ -49,6 +49,7 @@ import { tableEditor } from './FreeTable';
 import { imageEditor } from './FreeImage';
 import { linesEditor } from './FreeLines';
 import { blankTable, type TableCell } from '../config/freeTable';
+import { cellId, cellOfId, writingOf } from '../config/tableWriting';
 import { hasPictureRoom, pictureRatio } from '../config/freeImage';
 import { TableDialog, PrintCheckDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
 import { ImportPaperDialog } from './ImportPaperDialog';
@@ -912,9 +913,9 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       },
       fromBank: (at) => setInserting({ partId: at.partId, at, bank: true }),
       equation: (at, start) => {
-        const block = editor.latest().freeBlocks?.find((item) => item.id === at.id);
+        const block = writingOf(editor.latest(), at.id);
         const place = { start: Math.min(at.start, at.end), end: Math.max(at.start, at.end) };
-        setEquation({ at, start, found: equationAt(block?.kind === 'text' ? freeValue(block) : '', place) });
+        setEquation({ at, start, found: equationAt(block ? freeValue(block) : '', place) });
       },
       move: (at, direction) => {
         const moved = moveFreeParagraphs(editor.latest(), at, direction);
@@ -939,7 +940,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       commit: (block, separate, beforeBlockId) => {
         const next = withWritingBlock(editor.latest(), block, beforeBlockId);
         if (!next || block.paragraphs.some((p) => p.includes('\0')) || !writingRequestFits(next)) {
-          toast.error(t('examPaper.writing.limit'));
+          toast.error(t(cellOfId(block.id) ? 'examPaper.grid.limit' : 'examPaper.writing.limit'));
           return false;
         }
         return change(() => next, { undoable: separate, typingId: block.id });
@@ -1071,7 +1072,12 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     // As Word does: the words found are the ones selected once the bar is gone.
     onLeave: ({ place, start, end }) => {
       if (!canEdit) return;
-      if (place.kind === 'grid') chooseCell({ id: place.blockId, row: place.row, column: place.column });
+      if (place.kind === 'grid') {
+        const table = editor.latest().freeBlocks?.find((item) => item.id === place.blockId);
+        if (!table) return;
+        chooseCell({ id: place.blockId, row: place.row, column: place.column });
+        setWritingFocus({ id: cellId(place.blockId, place), partId: table.partId, beforeQuestionId: table.beforeQuestionId, start, end });
+      }
       else if (place.kind === 'question') openQuestion(place.questionId, { panel: false });
       else if (place.kind === 'writing') {
         const block = editor.latest().freeBlocks?.find((item) => item.id === place.blockId);
@@ -1374,8 +1380,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
           onApply={(text) => {
             const { at, found } = equation;
             const gap = { partId: at.partId, beforeQuestionId: at.beforeQuestionId };
-            const held = editor.latest().freeBlocks?.find((item) => item.id === at.id);
-            const block: FreeTextBlock = held?.kind === 'text' ? held : { kind: 'text', id: newPaperId(), ...gap, paragraphs: [''] };
+            const block: FreeTextBlock = writingOf(editor.latest(), at.id) ?? { kind: 'text', id: newPaperId(), ...gap, paragraphs: [''] };
             const placed = placeEquation(block, found, text);
             // One change: Ctrl+Z gives the equation back as it was.
             if (!onPaper.writing?.commit(placed.block, true, at.beforeBlockId)) return;

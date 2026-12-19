@@ -273,13 +273,14 @@ describe('tables and pictures in reading order', () => {
     ));
     expect(items).toEqual([
       { kind: 'text', fragment: { paragraphs: ['Complète le tableau :'] } },
-      { kind: 'table', rows: [['Nombre', 'Divisible par 2'], ['14', ''], ['25', 'non']], align: ['center', 'left'], header: true, rightToLeft: false },
+      { kind: 'table', rows: [['Nombre', 'Divisible par 2'], ['14', ''], ['25', 'non']], align: ['center', 'left'], header: true, rightToLeft: false,
+        formats: [{ row: 0, column: 0, layout: [{ index: 0, align: 'left' }] }] },
       { kind: 'text', fragment: { paragraphs: ['Bon courage !'] } },
     ]);
     expect(notes).toEqual([]);
   });
 
-  it('marks the header Word repeats, and keeps a cell’s lines up to four', () => {
+  it('marks the header Word repeats, and keeps a cell’s lines', () => {
     const { items } = docxWritingFrom(doc(tbl(
       tr(tc(p(r('A'))) + tc(p(r('B'))), '<w:tblHeader/>')
       + tr(tc(p(r('un')) + p(r('deux'))) + tc(p(r('x') + '<w:r><w:br/></w:r>' + r('y')))),
@@ -287,13 +288,13 @@ describe('tables and pictures in reading order', () => {
     expect(items[0]).toMatchObject({ kind: 'table', header: true, rows: [['A', 'B'], ['un\ndeux', 'x\ny']] });
   });
 
-  it('keeps merged cells, writes a nested table in its cell, and joins a cell of more than four lines', () => {
+  it('keeps merged cells, writes a nested table in its cell, and joins a cell of more lines than one holds', () => {
     const { items, notes } = docxWritingFrom(doc(tbl(
       tr(tc(p(r('Titre')), '<w:gridSpan w:val="2"/>') + tc(p(r('C'))))
-      + tr(tc(p(r('a')), '<w:vMerge w:val="restart"/>') + tc(tbl(tr(tc(p(r('in1'))) + tc(p(r('in2')))) + tr(tc(p(r('in3'))) + tc(p(''))))) + tc(p(r('1')) + p(r('2')) + p(r('3')) + p(r('4')) + p(r('5'))))
+      + tr(tc(p(r('a')), '<w:vMerge w:val="restart"/>') + tc(tbl(tr(tc(p(r('in1'))) + tc(p(r('in2')))) + tr(tc(p(r('in3'))) + tc(p(''))))) + tc(p(r('1')) + p(r('2')) + p(r('3')) + p(r('4')) + p(r('5')) + p(r('6')) + p(r('7')) + p(r('8')) + p(r('9'))))
       + tr(tc(p(''), '<w:vMerge/>') + tc(p(r('b'))) + tc(p(r('c')))),
     )));
-    expect(items[0]).toMatchObject({ kind: 'table', rows: [['Titre', '', 'C'], ['a', 'in1 in2\nin3', '1 2 3 4 5'], ['', 'b', 'c']],
+    expect(items[0]).toMatchObject({ kind: 'table', rows: [['Titre', '', 'C'], ['a', 'in1 in2\nin3', '1 2 3 4 5 6 7 8 9'], ['', 'b', 'c']],
       merges: [{ row: 0, column: 0, rows: 1, columns: 2 }, { row: 1, column: 0, rows: 2, columns: 1 }] });
     expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([
       ['nestedTable', ['in1 | in2']], ['cellLines', ['Titre | C']],

@@ -37,6 +37,8 @@ export function HomeTools({ edit, find, showKey, onShowKey }: { edit: PaperEditB
   const { t } = useTranslation();
   const { target, writing } = useStyleTarget();
   const on = Boolean(target?.format && writing);
+  // A table's cell takes formatting, not a question or a page of its own.
+  const outside = on && !writing?.cell;
   const paragraph = writing?.paragraph ?? {};
   const style = writing?.style ?? {};
   const steps = sizeSteps(style);
@@ -104,8 +106,8 @@ export function HomeTools({ edit, find, showKey, onShowKey }: { edit: PaperEditB
           <div className="flex min-w-[8.5rem] items-center gap-0.5 [&_button]:h-7"><PointsTools compact target={target} writing={writing} /></div>
         </>}
         lower={<>
-          <RibbonTool icon={ListChecks} label={t('examPaper.convert.action')} text={t('examPaper.ribbon.convert')} disabled={!on} onClick={() => target?.toQuestion?.()} />
-          <RibbonTool icon={BookmarkPlus} label={t('examPaper.reuse.action')} text={t('examPaper.reuse.short')} disabled={!on} onClick={() => target?.toBank?.()} />
+          <RibbonTool icon={ListChecks} label={t('examPaper.convert.action')} text={t('examPaper.ribbon.convert')} disabled={!outside} onClick={() => target?.toQuestion?.()} />
+          <RibbonTool icon={BookmarkPlus} label={t('examPaper.reuse.action')} text={t('examPaper.reuse.short')} disabled={!outside} onClick={() => target?.toBank?.()} />
           <RibbonTool icon={FileCheck2} label={t('examPaper.preview.answerKey')} pressed={showKey} onClick={() => onShowKey(!showKey)} />
           <RibbonTool icon={ListTree} label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan} />
         </>} />

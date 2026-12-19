@@ -1,12 +1,17 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { EXAM_PAPER_LIMITS, type ExamPaper, type FreeTableBlock } from '@sms/contracts';
+import { memo, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { EXAM_PAPER_LIMITS, type ExamPaper, type FreeCellFormat, type FreeTableBlock } from '@sms/contracts';
 import { BLOCK, type RowRange } from '../config/paperPages';
-import { cellAfter, editTable, insertFreeTable, mergeAt, ownerCell, resizeColumn, selectedRect, setCell, updateFreeTable, type TableAction, type TableCell, type TablePaste } from '../config/freeTable';
+import { cellAfter, cellsState, clearCells, editTable, formatCells, insertFreeTable, mergeAt, ownerCell, resizeColumn, selectedRect, updateFreeTable, type TableAction, type TableCell, type TablePaste } from '../config/freeTable';
 import { newPaperId } from '../config/examPaperModel';
 import { freeValue, writingAt, type FreeSelection } from '../config/paperFreeText';
 import { shortcutKey } from '../config/shortcutKey';
+import { cellFormat, cellId, cellText, type CellPlace } from '../config/tableWriting';
+import { WritingField, type FreeWritingEdit } from './FreeWriting';
+import { refreshStyleTarget } from './styleTarget';
+import { placeWritingRange } from './writingSelection';
+import { WritingText } from './WritingText';
 
 export type TableEditor = {
   active: TableCell | null;
@@ -86,24 +91,88 @@ export function tableEditor(input: Pick<TableEditor, 'active' | 'label' | 'choos
   };
 }
 
+/** Where the caret was in the cell last typed in: found again there when its row goes to another sheet. */
+let typed: Pick<FreeSelection, 'id' | 'start' | 'end'> | null = null;
+
+/** What the cells act on, as last drawn: a cell whose own words did not change is not drawn again. */
+type Live = { block: FreeTableBlock; edit: TableEditor; writing: FreeWritingEdit; active: TableCell | null; key: NonNullable<FreeWritingEdit['cell']>['key'] };
+
+/** A cell's words, as measured and printed, and on the screen the paper's own editor over them. */
+const CellText = memo(function CellText({ tableId, partId, beforeQuestionId, row, column, words, format, label, focus, live }: CellPlace & Pick<FreeTableBlock, 'partId' | 'beforeQuestionId'> & {
+  tableId: string; words: string; format?: FreeCellFormat;
+  label?: string; focus?: FreeSelection | null; live?: RefObject<Live | null>;
+}) {
+  const block = useMemo(() => cellText({ id: cellId(tableId, { row, column }), partId, beforeQuestionId }, words, format), [tableId, partId, beforeQuestionId, row, column, words, format]);
+  const edit = useMemo<FreeWritingEdit | null>(() => {
+    if (!live || label === undefined) return null;
+    const cell = { id: tableId, row, column };
+    const now = () => live.current!;
+    const chosen = () => { const { active } = now(); return active?.id === tableId && active.row === row && active.column === column ? active : null; };
+    return {
+      label, focus,
+      focused: () => now().writing.focused(),
+      enter: () => { if (!chosen()) now().edit.choose(cell); },
+      select: ({ start, end }) => { typed = { id: cellId(tableId, cell), start, end }; },
+      commit: (next, separate) => now().writing.commit(next, separate),
+      history: (redo) => now().edit.history(redo),
+      confirmPaste: (warning) => now().writing.confirmPaste(warning),
+      pasteError: (reason) => now().writing.pasteError(reason),
+      equation: (at, start) => now().writing.equation?.(at, start),
+      cell: {
+        at: `${row}:${column}`,
+        key: (event, at) => now().key(event, at),
+        several: () => {
+          const active = chosen();
+          if (!active?.to) return null;
+          const { block: table, edit: editor } = now();
+          const rect = selectedRect(table, active);
+          return { state: cellsState(table, rect), format: (command) => editor.commit(formatCells(table, rect, command), cell, true) };
+        },
+      },
+    };
+  }, [live, label, focus, tableId, row, column]);
+  return (
+    <>
+      <div className="cell-copy" aria-hidden={edit ? true : undefined}><WritingText block={block} /></div>
+      {edit && <WritingField block={block} gap={block} range={WHOLE} edit={edit} />}
+    </>
+  );
+});
+const WHOLE: RowRange = { from: 0, to: null };
+
 /** Measure and print the same cell text. Only the screen overlays inputs.
  * The header repeats outside the numbered body rows on continuation pages.
  * A merged cell spans its rows and columns; a page never begins inside one. */
-export function FreeTable({ block, range, edit }: {
-  block: FreeTableBlock; range: RowRange; edit?: TableEditor;
+export function FreeTable({ block, range, edit, writing }: {
+  block: FreeTableBlock; range: RowRange; edit?: TableEditor; writing?: FreeWritingEdit;
 }) {
-  const selected = useRef<HTMLTextAreaElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const dragging = useRef<{ row: number; column: number } | null>(null);
   const [grip, setGrip] = useState<number | null>(null);
   const active = edit?.active?.id === block.id ? edit.active : null;
-  useLayoutEffect(() => {
-    if (selected.current && document.activeElement !== selected.current) {
-      selected.current.focus({ preventScroll: true });
+  const live = useRef<Live | null>(null);
+  const fieldOf = (cell: CellPlace) => table.current?.querySelector<HTMLElement>(`[data-cell="${cell.row}:${cell.column}"]`);
+  /** The chosen cell typed in, its caret where it was there, else after its words. */
+  const enter = (cell: CellPlace) => {
+    const field = fieldOf(cell);
+    if (!field) return;
+    if (document.activeElement !== field) {
+      const id = cellId(block.id, cell);
+      const end = block.rows[cell.row][cell.column].length;
+      const at = typed?.id === id ? { start: Math.min(typed.start, end), end: Math.min(typed.end, end) } : { start: end, end };
+      field.focus({ preventScroll: true });
+      placeWritingRange(field, at);
     }
     // Clear of the table's tools; a cell pressed with the mouse waits for the button's release, so nothing moves under it.
-    if (!dragging.current) selected.current?.scrollIntoView({ block: 'nearest' });
+    if (!dragging.current) field.scrollIntoView({ block: 'nearest' });
+  };
+  useLayoutEffect(() => {
+    if (active) enter(active);
+    // The cell chosen, or its row on another sheet: never its words changing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.row, active?.column, range.from, range.to]);
+  // Several cells chosen, or one again: the bar shows what they share.
+  useLayoutEffect(() => { if (active) refreshStyleTarget(); }, [active, block]);
 
   const header = Number(block.header);
   const columns = block.align.length;
@@ -153,12 +222,68 @@ export function FreeTable({ block, range, edit }: {
   const goOn = (from: HTMLElement, cell: TableCell) => {
     edit?.choose(cell);
     const field = (from.closest('.exam-pages') ?? from.ownerDocument)
-      .querySelector<HTMLTextAreaElement>(`[data-block="${CSS.escape(BLOCK.table(block.id))}"] textarea[data-cell="${cell.row}:${cell.column}"]`);
+      .querySelector<HTMLElement>(`[data-block="${CSS.escape(BLOCK.table(block.id))}"] [data-cell="${cell.row}:${cell.column}"]`);
     if (!field) return;
+    const end = block.rows[cell.row][cell.column].length;
     field.focus({ preventScroll: true });
-    field.setSelectionRange(field.value.length, field.value.length);
+    placeWritingRange(field, { start: end, end });
     field.scrollIntoView({ block: 'nearest' });
   };
+
+  /** The field above or below a cell, as Word's arrows go: the next row's cell, else what is written before or after the table. */
+  const beyond = (cell: CellPlace, up: boolean) => {
+    const merge = mergeAt(block, cell.row, cell.column);
+    const row = up ? cell.row - 1 : cell.row + (merge?.rows ?? 1);
+    const pages = table.current?.closest('.exam-pages');
+    const own = `[data-block="${CSS.escape(BLOCK.table(block.id))}"]`;
+    if (row >= 0 && row < block.rows.length) {
+      const to = ownerCell(block, row, cell.column);
+      return pages?.querySelector<HTMLElement>(`${own} [data-cell="${to.row}:${to.column}"]`);
+    }
+    const nodes = Array.from(pages?.querySelectorAll<HTMLElement>('[data-writing], [data-question]') ?? []);
+    const inTable = (node: HTMLElement) => Boolean(node.closest(own));
+    return up ? nodes[nodes.findIndex(inTable) - 1] : nodes[nodes.findLastIndex(inTable) + 1];
+  };
+
+  const key: Live['key'] = (event, at) => {
+    if (!edit || !active) return false;
+    const cell = { id: block.id, row: active.row, column: active.column };
+    const name = shortcutKey(event);
+    const taken = () => { event.preventDefault(); event.stopPropagation(); return true; };
+    if (event.ctrlKey || event.metaKey) return name === 'enter' ? taken() : false;
+    if (event.altKey) return event.shiftKey && (name === 'arrowup' || name === 'arrowdown') ? taken() : false;
+    if (name === 'escape') {
+      // A menu of the table's tools open: Escape puts it away, the choice stays.
+      if (document.querySelector('[data-radix-popper-content-wrapper] [role="dialog"]')) return false;
+      if (active.to) edit.choose(cell);
+      else edit.action(cell, 'exit');
+      return taken();
+    }
+    if (active.to && name.startsWith('arrow') && !event.shiftKey) edit.choose(cell);
+    if (active.to && (name === 'delete' || name === 'backspace')) {
+      edit.commit(clearCells(block, selectedRect(block, active)), cell, true);
+      return taken();
+    }
+    if (name === 'tab') {
+      const index = step(cell.row, cell.column, !event.shiftKey);
+      if (index < 0) return false;
+      if (index >= block.rows.length * columns) edit.action(cell, block.rows.length < EXAM_PAPER_LIMITS.freeTableRows ? 'row' : 'exit');
+      else edit.choose({ id: block.id, row: Math.floor(index / columns), column: index % columns });
+      return taken();
+    }
+    const up = name === 'arrowup' && at.start === 0;
+    const down = name === 'arrowdown' && at.end === block.rows[cell.row][cell.column].length;
+    if (event.shiftKey || at.start !== at.end || (!up && !down)) return false;
+    const next = beyond(cell, up);
+    if (!next) return false;
+    if (next.isContentEditable) {
+      next.focus();
+      placeWritingRange(next, up ? { start: Number.MAX_SAFE_INTEGER, end: Number.MAX_SAFE_INTEGER } : { start: 0, end: 0 });
+    } else next.click();
+    return taken();
+  };
+  // Before the cells' own effects: one takes the caret as it is drawn, and asks for this.
+  useInsertionEffect(() => { live.current = edit && writing ? { block, edit, writing, active, key } : null; });
 
   const render = (values: string[], row: number, heading: boolean) => {
     const Cell = heading ? 'th' : 'td';
@@ -172,7 +297,6 @@ export function FreeTable({ block, range, edit }: {
         style={height ? { height: `${height}mm` } : undefined}>
         {values.map((cellValue, column) => {
           const merge = mergeAt(block, row, column);
-          let value = cellValue;
           let continued = false;
           let rowSpan = 1;
           let colSpan = 1;
@@ -181,22 +305,23 @@ export function FreeTable({ block, range, edit }: {
             // A merge begun on an earlier page goes on here, its words staying where they began.
             const continues = merge.row < top && row === top && merge.column === column;
             if (!startsHere && !continues) return null;
-            if (continues) { continued = true; value = ''; }
+            if (continues) continued = true;
             rowSpan = Math.min(merge.row + merge.rows - 1, bottom) - row + 1;
             colSpan = merge.columns;
           }
           const owner = merge ? { row: merge.row, column: merge.column } : { row, column };
           const cell = { id: block.id, ...owner };
-          const current = active?.row === owner.row && active.column === owner.column;
           const color = shade.get(owner.row * columns + owner.column);
           const inSelection = chosen && (!heading || range.from === 0) && owner.row >= chosen.top && owner.row <= chosen.bottom && owner.column >= chosen.left && owner.column <= chosen.right;
           // Typed in where the words are: the part on a later page shows none, and a field there would replace them unseen.
-          const typing = edit && (!heading || range.from === 0) && !continued;
+          const typing = edit && writing && (!heading || range.from === 0) && !continued;
+          const asked = typing && writing.focus?.id === cellId(block.id, owner) ? writing.focus : null;
           const rightEdge = column + colSpan - 1;
           return (
             <Cell key={column} scope={heading ? (colSpan > 1 ? 'colgroup' : 'col') : undefined}
               rowSpan={rowSpan > 1 ? rowSpan : undefined} colSpan={colSpan > 1 ? colSpan : undefined}
               data-selected={inSelection ? '' : undefined}
+              data-align={block.align[column]}
               data-at={continued ? undefined : `${owner.row}:${owner.column}`}
               style={{ textAlign: block.align[column], ...(color ? { backgroundColor: `#${color}`, '--cell': `#${color}` } : {}) } as CSSProperties}
               onPointerDown={edit ? (event) => {
@@ -206,6 +331,8 @@ export function FreeTable({ block, range, edit }: {
                   edit.choose({ ...active, to: owner });
                   return;
                 }
+                // A press on a cell chooses it alone again.
+                if (active?.to) edit.choose(cell);
                 dragging.current = owner;
               } : undefined}
               onPointerEnter={edit ? (event) => {
@@ -217,44 +344,14 @@ export function FreeTable({ block, range, edit }: {
               } : undefined}
               onPointerUp={edit ? () => {
                 dragging.current = null;
-                selected.current?.scrollIntoView({ block: 'nearest' });
+                if (active) fieldOf(active)?.scrollIntoView({ block: 'nearest' });
               } : undefined}
               data-continued={continued && edit ? '' : undefined}
               onMouseDown={continued && edit ? (event) => event.preventDefault() : undefined}
               onClick={continued && edit ? (event) => { if (!event.shiftKey) goOn(event.currentTarget, cell); } : undefined}>
-              <span dir="auto">{value}{value.endsWith('\n') && <br />}</span>
-              {typing && (
-                <textarea ref={current ? selected : undefined} data-screen-only="" data-cell={`${owner.row}:${owner.column}`} dir="auto" rows={1}
-                  aria-label={edit.label(owner.row + 1, owner.column + 1)} value={value}
-                  onFocus={() => { if (!current) edit.choose(cell); }}
-                  onChange={(event) => edit.commit(setCell(block, owner.row, owner.column, event.target.value), cell, false)}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return;
-                    const key = shortcutKey(event);
-                    if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      edit.history(key === 'y' || event.shiftKey);
-                      return;
-                    }
-                    if (key === 'escape') {
-                      // A menu of the table's tools open: Escape puts it away, the choice stays.
-                      if (document.querySelector('[data-radix-popper-content-wrapper] [role="dialog"]')) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      if (active?.to) edit.choose(cell);
-                      else edit.action(cell, 'exit');
-                      return;
-                    }
-                    if (key !== 'tab') return;
-                    const index = step(owner.row, owner.column, !event.shiftKey);
-                    if (index < 0) return;
-                    event.preventDefault();
-                    if (index >= block.rows.length * columns) {
-                      edit.action(cell, block.rows.length < EXAM_PAPER_LIMITS.freeTableRows ? 'row' : 'exit');
-                    } else edit.choose({ id: block.id, row: Math.floor(index / columns), column: index % columns });
-                  }} />
-              )}
+              <CellText tableId={block.id} partId={block.partId} beforeQuestionId={block.beforeQuestionId} row={owner.row} column={owner.column}
+                words={continued ? '' : cellValue} format={continued ? undefined : cellFormat(block, owner)}
+                label={typing ? edit.label(owner.row + 1, owner.column + 1) : undefined} focus={asked} live={typing ? live : undefined} />
               {edit && row === top && rightEdge < columns - 1 && (
                 <span className="col-grip" data-screen-only="" aria-hidden="true" data-dragging={grip === rightEdge ? '' : undefined}
                   onPointerDown={(event) => resize(event, rightEdge)} />

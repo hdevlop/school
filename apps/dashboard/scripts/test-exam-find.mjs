@@ -147,11 +147,11 @@ async function testFind(source, mode) {
   await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ب', code: 'KeyF', keyCode: 70, ctrlKey: true, bubbles: true, cancelable: true })));
   await it.at('1 / 1');
   assert.equal(await it.query.inputValue(), 'mange');
-  // A table's cell is chosen.
+  // A table's cell is entered, the word found chosen in it.
   await it.query.fill('miaule');
   await it.at('1 / 1');
   await it.button('find.close').click();
-  await it.until(() => document.activeElement?.tagName === 'TEXTAREA' && document.activeElement.value === 'miaule');
+  await it.until(() => document.activeElement?.dataset.cell && document.activeElement.textContent === 'miaule' && getSelection().toString() === 'miaule');
   assert.equal(await it.changes(), 0);
   assert.deepEqual(it.errors, []);
   await it.context.close();

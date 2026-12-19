@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_TEXT_SCALE, styledPiecesAt,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, styledPiecesAt,
   type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
   type FreeBlock, type FreeImageBlock, type FreeTextBlock,
 } from '@sms/contracts';
@@ -13,6 +13,7 @@ import {
 import { printedSentences } from './paperEdits';
 import { wrapsText } from './freeImage';
 import { mergeAt } from './freeTable';
+import { cellWriting } from './tableWriting';
 import { listStarts, writingAt } from './paperFreeText';
 import { pageSetup, printedImage, type PageSetup } from './paperPage';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from './paperLabels';
@@ -110,7 +111,9 @@ export const exportDrawnId = (kind: DrawnKind, question: ExamPaperQuestion, key:
 
 type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels; size: number; near: string };
 /** What goes before and after a question's instruction: its number or a sub-question's letter, and the points printed. */
-type QuestionMark = { number?: number; letter?: string; points: number; showPoints: boolean };
+type QuestionMark = { number?: number; letter?: string; points: number; showPoints: boolean; countPoints: boolean };
+/** A table's words, in points, as the paper prints them. */
+const TABLE_PT = 10.5;
 /** How far a sub-question is set in under its head, in mm: the number's width. */
 const SUB_INDENT = 7.6;
 
@@ -358,7 +361,7 @@ class PaperExport {
       return [{
         kind: 'table', widths: block.align.map((_, column) => (this.width * (block.widths?.[column] ?? 100 / columns)) / 100),
         borders: block.borders ?? 'all', rtl: context.rtl, header: block.header, rowHeights: block.heights,
-        rows: block.rows.map((row, index) => row.flatMap((cell, column) => {
+        rows: block.rows.map((row, index) => row.flatMap((_, column) => {
           const merge = mergeAt(block, index, column);
           // A merged cell is written once a row: its words in the first, the rows under it going on.
           if (merge && merge.column !== column) return [];
@@ -368,7 +371,7 @@ class PaperExport {
             shading: shade ?? (block.header && index === 0 ? GREY : undefined),
             span: merge && merge.columns > 1 ? merge.columns : undefined,
             vMerge: merge && merge.rows > 1 ? (merge.row === index ? 'restart' as const : 'continue' as const) : undefined,
-            blocks: [this.paragraph(cell ? [run(cell, { size: 10.5, ...(block.header && index === 0 ? { bold: true } : {}) })] : [], { ...context, rtl: startsRtl(cell, context.rtl) }, { align: block.align[column], after: 0 })],
+            blocks: this.writing(cellWriting(block, { row: index, column }), { ...context, size: TABLE_PT }, { align: block.align[column], bold: block.header && index === 0 }),
           }];
         })),
       }, this.paragraph([], context, { after: 0 })];
@@ -376,8 +379,8 @@ class PaperExport {
     return this.writing(block, context);
   }
 
-  /** Writing as typed: its paragraphs' formatting, lists, page breaks and points, its mathematics as Word's own. */
-  private writing(block: FreeTextBlock, context: Context): DocxParagraph[] {
+  /** Writing as typed: its paragraphs' formatting, lists, page breaks and points, its mathematics as Word's own. `cell`: a table's cell, over its column's look. */
+  private writing(block: FreeTextBlock, context: Context, cell?: { align: DocxAlign; bold: boolean }): DocxParagraph[] {
     const layouts = new Map(block.layout?.map(({ index, ...layout }) => [index, layout]));
     let number = listStarts(this.paper).get(block.id) ?? 0;
     let list = 0;
@@ -396,18 +399,18 @@ class PaperExport {
       if (layout.list === 'bullet' && !this.bullets) this.bullets = this.writer.list(true);
       const scale = layout.title ? TITLE_SCALE : 1;
       const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
-      const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title), rtl);
+      const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title || cell?.bold), rtl);
       if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true, points: true }));
       return this.paragraph(runs, { ...context, rtl }, {
         ...(layout.title ? { title: true } : {}),
         ...(layout.direction === 'ltr' ? { ltr: true } : {}),
-        ...(layout.align ? { align: layout.align } : {}),
+        ...(layout.align ?? cell ? { align: layout.align ?? cell?.align } : {}),
         ...(layout.pageBreak ? { pageBreakBefore: true } : {}),
         ...(layout.list === 'number' ? { list } : layout.list === 'bullet' ? { list: this.bullets } : {}),
         ...(layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : {}),
         ...(layout.indent ? { indent: layout.indent * INDENT_MM } : {}),
         ...(layout.before !== undefined ? { before: layout.before } : {}),
-        ...(layout.after !== undefined ? { after: layout.after } : {}),
+        ...(layout.after !== undefined ? { after: layout.after } : cell ? { after: 0 } : {}),
       });
     });
   }
@@ -558,7 +561,7 @@ class PaperExport {
     const styles: ExamPaperStyles = { bold: question.bold, italic: question.italic, underline: question.underline };
     const lines = question.prompt.split('\n');
     const answers = this.key && question.type === 'fill_blank' ? blankAnswers(question) : [];
-    const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size }) : null;
+    const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size, points: mark.countPoints }) : null;
     const label = mark.letter ? `${mark.letter}) ` : mark.number !== undefined ? `${mark.number}. ` : '';
     const lead = label ? [run(label, { bold: true, size: context.size })] : [];
     if (!question.prompt.trim()) return [this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];
@@ -915,13 +918,20 @@ class PaperExport {
       } else {
         blocks.push(this.paragraph([run(`${PART_NUMERALS[partLang][index] ?? index + 1}. ${title || DOTS} ${this.points(total, partLang)}`, { bold: true, size: 11.5 * scale })], partContext, { shading: GREY, keepNext: true, before: 6 }));
       }
+      let countGroup = false;
       part.questions.forEach((question, at) => {
         // A sub-question prints its letter; a head over sub-questions, its group's points.
         const sub = isSubQuestion(part, at);
         const head = !sub && subQuestionsOf(part, at).length > 0;
+        // Tag the individual marks unless the head has points of its own. Only the group total includes those.
+        const totalPoints = head ? groupPoints(part, at) : question.points;
+        // A total too large for a single paragraph needs each question's own mark printed separately.
+        const separate = head && question.points > 0 && totalPoints > EXAM_PAPER_LIMITS.points;
+        if (!sub) countGroup = head && question.points > 0 && !separate;
         const mark: QuestionMark = {
           number: numbers.get(question.id), letter: sub ? letters.get(question.id) : undefined,
-          points: head ? groupPoints(part, at) : question.points, showPoints: !sub || question.points > 0,
+          points: separate ? question.points : totalPoints, showPoints: !sub || question.points > 0,
+          countPoints: head ? question.points > 0 : !countGroup,
         };
         blocks.push(...this.free(part.id, question.id, partContext), ...this.question(question, mark, partContext));
       });
