@@ -136,6 +136,15 @@ Known limits:
 
 Add an equation tool for fractions, roots, powers, indices and grouped expressions. Allow keyboard entry and editing of imported equations. Preserve operand order in Arabic paragraphs and export supported expressions as editable Word equations.
 
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. An equation stays plain notation in the text (`config/writingMath.ts`): `3/4`, `(x+1)/(2)`, `x^2`, `u_(n+1)`, `√((x+1)/2)`, one inside another. The editor is `components/EquationDialog.tsx` over the model in `config/equation.ts`. It opens from **Maths**, the paper's menu, **Alt =** or two clicks on an equation, with a box for each term; `/`, `^` and `_` make the structures as they are typed. Putting it on the paper is one change to undo and keeps the formatting around it. In an Arabic line an expression reads from left to right as a whole, on the screen, in print and in Word. Each expression is one Word equation; a power read from Word stays `x^2`, so it can be edited again. `test-exam-equation.mjs` runs the owner's check.
+
+Known limits:
+
+- Only free writing has the editor. A guided question keeps its simple fractions and powers, and a table's cells do not draw equations.
+- Sums, integrals, matrices and accents are not supported; an import says which were left out.
+- An expression in Arabic-Indic digits (٣ + ٤) keeps the line's own direction.
+- Signs between numbers in an Arabic line (12 − 5) now print from left to right on papers written before too.
+
 **Owner check.** Edit a denominator and exponent inside an Arabic instruction. Undo, export and reimport. Compare the mathematical meaning and printed result.
 
 ## Step 12. Improve Word round trips

@@ -6,6 +6,7 @@ import { createPart, createQuestion, emptyPaper } from '@/features/Exams/paper/c
 import { paperDocx, type ExportPicture } from '@/features/Exams/paper/config/paperDocx';
 import { withoutWordHeader, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
 import { replaceWriting } from '@/features/Exams/paper/config/writingFormat';
+import { readEquation } from '@/features/Exams/paper/config/equation';
 import { mathTokens } from '@/features/Exams/paper/config/writingMath';
 import { convertSource, convertWriting, proposeQuestion } from '@/features/Exams/paper/config/writingQuestion';
 import { withWordLeftovers } from '@/features/Exams/paper/config/paperImportMerge';
@@ -36,6 +37,9 @@ async function roundTrip(paper: ExamPaper) {
 /** What each power in `text` raises: its exponent's characters. */
 const exponents = (text: string) => mathTokens(text).flatMap((token) => (token.kind === 'power' ? [text.slice(token.exponent.start, token.exponent.end).replace(/^\(|\)$/gu, '')] : []));
 
+/** What a line says, its mathematics as boxes: « (1)/(2) » is « 1/2 ». */
+const spokenMath = (line: string) => JSON.stringify(readEquation(line)).replace(/\s/gu, '');
+
 /** The same, its formatting too: each character's, by paragraph. */
 function formattedTrip(block: Parameters<typeof writingPaper>[0]) {
   const { items } = readDocxWriting(paperDocx(writingPaper(block), { key: false, pictures, title: 'Contrôle' }).bytes);
@@ -47,7 +51,7 @@ function formattedTrip(block: Parameters<typeof writingPaper>[0]) {
 
 describe('formatting on the Word copy, read back', () => {
   const look = { pt: 18, color: 'c00000', highlight: 'yellow', font: 'arial', italic: true, bold: true } as const;
-  for (const [written, read] of [['12/34', '12/34'], ['√169', '√169'], ['x^12', 'x¹²'], ['2^x', '2^x'], ['(x+1)/3', '(x+1)/3'], ['√(x+1)', '√(x+1)'], ['∛27', '∛27']] as const) {
+  for (const [written, read] of [['12/34', '12/34'], ['√169', '√169'], ['x^12', 'x^12'], ['2^x', '2^x'], ['u_n', 'u_n'], ['x_(n+1)', 'x_(n+1)'], ['√((x+1)/(2))', '√((x+1)/2)'], ['(x+1)/3', '(x+1)/3'], ['√(x+1)', '√(x+1)'], ['∛27', '∛27']] as const) {
     it(`keeps every formatting of ${written}`, () => {
       const trip = formattedTrip({ paragraphs: [`Calcule ${written} ici.`], runs: [{ start: 8, end: 8 + written.length, ...look }] });
       expect(trip.text).toBe(`Calcule ${read} ici.`);
@@ -143,10 +147,9 @@ describe('powers come back from Word as they went', () => {
     expect(exponents(decimal)).toEqual(['1.5']);
     expect(decimal.replace(/\s/gu, '')).toBe('x^1.52');
     expect(mathTokens(decimal)[0].end).toBeLessThan(decimal.lastIndexOf('2'));
-    // A fraction squared keeps both its terms and its power; Unicode's raised digits are kept as printed.
-    expect(others).toMatch(/^\(3\/4\)²/u);
+    // A fraction squared keeps both its terms and its power.
+    expect(others).toBe('(3/4)^2 et 10^-3');
     expect(mathTokens(others).some((token) => token.kind === 'fraction')).toBe(true);
-    expect(others).toMatch(/10(\^\(-3\)|\^-3|⁻³)$/u);
   });
 
   it('writes a power as Word’s own, its base and its exponent apart', () => {
@@ -221,6 +224,33 @@ describe('a page break imported between words', () => {
     const block: FreeTextBlock = { id: 'b', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Hello world'], layout: [{ index: 0, points: 3 }] };
     const out = replaceWriting(block, { start: 5, end: 5 }, { paragraphs: [' A', 'B'], layout: [{ index: 1, pageBreak: true }] });
     expect(out.layout).toEqual([{ index: 0, points: 3 }, { index: 1, pageBreak: true }]);
+  });
+});
+
+describe('an expression is one equation of Word’s', () => {
+  const body = (paragraph: string, direction?: 'rtl') => documentXml(paperDocx(writingPaper({ paragraphs: [paragraph], ...(direction && { layout: [{ index: 0, direction }] }) }), { key: false, pictures, title: 'T' }).bytes);
+  const equations = (xml: string) => [...xml.matchAll(/<m:oMath>([\s\S]*?)<\/m:oMath>/gu)].map(([, math]) => math.replace(/<[^>]+>/gu, ''));
+
+  it('its signs and its operands in it, the sentence outside', () => {
+    expect(equations(body('Calcule 3/4 + 1/2, puis x^2.'))).toEqual(['34 + 12', 'x2']);
+    const nested = body('√((x+1)/(2))');
+    expect(nested).toMatch(/<m:rad>.*<m:e><m:f><m:num>.*<\/m:f><\/m:e><\/m:rad>/u);
+    expect(body('(a+b)^2')).toMatch(/<m:sSup><m:e><m:d><m:e>.*a\+b.*<\/m:e><\/m:d><\/m:e><m:sup>/u);
+  });
+
+  it('in an Arabic line, in the order it was written, its unit with it; numbers alone in a run Word orders from the left', async () => {
+    const xml = body('احسب 3/4 − 1/2 kg ثم 12 − 5 = ؟', 'rtl');
+    expect(equations(xml)).toEqual(['34 − 12 kg']);
+    expect(xml).toMatch(/<w:r>(?:(?!<w:rtl\/>|<\/w:r>).)*12 − 5 =<\/w:t>/u);
+    const [line] = await roundTrip(writingPaper({ paragraphs: ['احسب 3/4 − 1/2 kg ثم 12 − 5 = ؟'], layout: [{ index: 0, direction: 'rtl' }] }));
+    expect(line).toBe('احسب 3/4 − 1/2 kg ثم 12 − 5 = ؟');
+  });
+
+  it('comes back the same, and the same again', async () => {
+    const lines = ['Calcule 3/4 + (x+1)/(x−1) = ____', 'u_(n+1) = 2u_n + x_1^2', 'A = √((1)/(2)+x) × 2 1/3', '((x+1)/(2))^2 = ∛27', 'المقام: (x+1)/(x^2−1) = 2^(n+1)'];
+    const once = await roundTrip(writingPaper({ paragraphs: lines }));
+    expect(await roundTrip(writingPaper({ paragraphs: once }))).toEqual(once);
+    expect(once.map((line) => spokenMath(line))).toEqual(lines.map((line) => spokenMath(line)));
   });
 });
 

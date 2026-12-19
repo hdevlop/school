@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery, useNSidebar } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
@@ -16,7 +16,7 @@ import {
   moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, paperPoints, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
-import { writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
+import { freeValue, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
 import { breakPage } from '../config/writingFormat';
 import { moveFreeParagraphs } from '../config/freeLines';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
@@ -55,6 +55,8 @@ import { ImportPaperDialog } from './ImportPaperDialog';
 import { WordImportDialog, type WordRead } from './WordImportDialog';
 import { ConvertQuestionDialog } from './ConvertQuestionDialog';
 import { convertSource, type ConvertSource } from '../config/writingQuestion';
+import { equationAt, placeEquation, type EquationStart, type PaperEquation } from '../config/equation';
+import { EquationDialog } from './EquationDialog';
 import { SpellingDialog } from './SpellingDialog';
 import { applyCorrection, type SpellFinding, type SpellPlace } from '../config/paperSpelling';
 import { patchText, withTextStyleToggled } from '../config/paperBold';
@@ -281,6 +283,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const [converting, setConverting] = useState<ConvertSource | null>(null);
   // The question being saved to the bank, its dialog open.
   const [bankSaving, setBankSaving] = useState<string | null>(null);
+  // The equation being written or changed, its editor open, and where it goes.
+  const [equation, setEquation] = useState<{ at: FreeSelection; found: PaperEquation; start?: EquationStart } | null>(null);
   // Where the teacher was writing when they asked to keep some of it for another paper, the dialog open.
   const [reusing, setReusing] = useState<FreeSelection | null>(null);
   // The print asked for while the paper still has something to check.
@@ -907,6 +911,11 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         setReusing(at);
       },
       fromBank: (at) => setInserting({ partId: at.partId, at, bank: true }),
+      equation: (at, start) => {
+        const block = editor.latest().freeBlocks?.find((item) => item.id === at.id);
+        const place = { start: Math.min(at.start, at.end), end: Math.max(at.start, at.end) };
+        setEquation({ at, start, found: equationAt(block?.kind === 'text' ? freeValue(block) : '', place) });
+      },
       move: (at, direction) => {
         const moved = moveFreeParagraphs(editor.latest(), at, direction);
         if (!moved) return;
@@ -1079,8 +1088,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   // The Word import's preview is a dialog too: the paper's shortcuts wait while it is open.
   const wordOpen = word !== null;
-  const keys = useRef({ save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, inserting, bankSaving, reusing, panel, docked, notify, canEdit, canSpellcheck, onFindKey });
-  useEffect(() => { keys.current = { save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, inserting, bankSaving, reusing, panel, docked, notify, canEdit, canSpellcheck, onFindKey }; });
+  const keys = useRef({ save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey });
+  useEffect(() => { keys.current = { save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey }; });
   // The pages of a paper imported here are this paper's: another exam's builder does not cut from them.
   useEffect(() => forgetImportPages, []);
   useEffect(() => {
@@ -1088,7 +1097,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       const k = keys.current;
       const mod = event.ctrlKey || event.metaKey;
       const key = shortcutKey(event);
-      if (event.isComposing || k.dialog || k.wordOpen || k.converting || k.inserting || k.bankSaving || k.reusing) return;
+      if (event.isComposing || k.dialog || k.wordOpen || k.converting || k.inserting || k.bankSaving || k.reusing || k.equation) return;
       if (mod && key === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
       // The pupils' paper, even with the answer key shown: the key is printed from its own menu entry only.
       if (mod && key === 'p') { event.preventDefault(); k.requestPrint('pupil'); return; }
@@ -1359,6 +1368,21 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
           </PartLanguage>
         );
       })()}
+      {equation && (
+        <EquationDialog text={equation.found.text} start={equation.start}
+          onClose={() => { setEquation(null); setWritingFocus(equation.at); }}
+          onApply={(text) => {
+            const { at, found } = equation;
+            const gap = { partId: at.partId, beforeQuestionId: at.beforeQuestionId };
+            const held = editor.latest().freeBlocks?.find((item) => item.id === at.id);
+            const block: FreeTextBlock = held?.kind === 'text' ? held : { kind: 'text', id: newPaperId(), ...gap, paragraphs: [''] };
+            const placed = placeEquation(block, found, text);
+            // One change: Ctrl+Z gives the equation back as it was.
+            if (!onPaper.writing?.commit(placed.block, true, at.beforeBlockId)) return;
+            setEquation(null);
+            setWritingFocus({ ...gap, id: block.id, start: placed.caret, end: placed.caret });
+          }} />
+      )}
       <PublishDialog open={dialog === 'publish'} onClose={() => setDialog(null)} issues={checks} points={points} total={paper.header.totalPoints}
         targets={targetsLabel} questions={count} pages={pageCount} keyed={keyCount.keyed} partialKey={keyCount.partial}
         publishing={isPublishing} onFix={fix} onPublish={() => void publish()} />

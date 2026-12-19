@@ -7,7 +7,7 @@ plan active. Archiving a plan does not establish deployment or close its checks.
 
 | Plan | Work still tracked |
 | --- | --- |
-| [Word import and editing for exams and assessments](EXAM-PAPER-FREE-WRITING-PLAN.md) | Start with [Step 0, the two-row Word-style ribbon](EXAM-PAPER-FREE-WRITING-PLAN.md#step-0-word-style-ribbon). [Step 10, page setup](EXAM-PAPER-FREE-WRITING-PLAN.md#step-10-control-page-setup), awaits the owner's check. Steps 11–14 cover equations, Word compatibility, search and reuse. |
+| [Word import and editing for exams and assessments](EXAM-PAPER-FREE-WRITING-PLAN.md) | Start with [Step 0, the two-row Word-style ribbon](EXAM-PAPER-FREE-WRITING-PLAN.md#step-0-word-style-ribbon). [Step 10, page setup](EXAM-PAPER-FREE-WRITING-PLAN.md#step-10-control-page-setup), and [Step 11, equations](EXAM-PAPER-FREE-WRITING-PLAN.md#step-11-edit-equations-directly), await the owner's check. Step 12, Word round trips, is next; Steps 13 and 14 cover search and reuse. |
 | [Production embeddings](PRODUCTION-EMBEDDINGS-PLAN.md) | Proposed production infrastructure; not applied according to the plan. |
 | [Homework](HOMEWORK-PLAN.md) | Phases 1-4 implemented 2026-11-13: homework, photo attachments, compression, limits, cleanup, parent acknowledgment, disk monitoring; backups leave the files out. Left: migrate and adopt the role defaults, the transport and browser checks, HEIC on the production image (§11.3). |
 | [Massar grade sheets](MASSAR-GRADES-PLAN.md) | One-page dashboard, paper entry, due dates, acceptance locking and local migrations implemented. Left: owner visual review and real Massar checks. [Verification](../tests/massar-grades.md). |

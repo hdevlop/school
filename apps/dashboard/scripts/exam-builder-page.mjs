@@ -1,0 +1,193 @@
+// The whole exam paper builder over papers and a bank kept here: what the browser suites on it share (test-exam-reuse, test-exam-equation).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
+const texts = Object.fromEntries(['fr', 'ar'].map((language) => [language, JSON.parse(readFileSync(path(`../../../packages/contracts/src/locales/${language}.json`), 'utf8')).examPaper]));
+
+// The exam's own form, its account and its settings are not what is tested: these stand in for them.
+const STANDINS = [
+  [/(^|\/)(ExamForm|AssessmentForm)$/, 'export default () => null;'],
+  [/(^|\/)useExams$/, 'export const useExams = () => ({});'],
+  [/(^|\/)useAssessments$/, 'export const useAssessments = () => ({});'],
+  [/(^|\/)useViewerRole$/, 'const can = () => !new URLSearchParams(location.search).has("read"); export const useViewerRole = () => ({ can });'],
+  [/(^|\/)useSchoolPrintOptions$/, 'const school = { name: "École Test", logo: null, contact: [] }; export const useSchoolPrintBranding = () => ({ school, isSettingsLoading: false });'],
+  [/(^|\/)hooks\/useYearScopedQuery$/, `import { useQuery } from '@tanstack/react-query';
+    const scope = { accountScope: new URLSearchParams(location.search).get('account') ?? 'x', academicYear: '2026', ready: true };
+    export const useAcademicYearScope = () => scope;
+    export const useYearScopedDetail = ({ resource, parts, fetch }) => { const query = useQuery({ queryKey: [resource, ...parts], queryFn: fetch }); return { ...query, data: query.data?.data ?? null }; };`],
+  [/(^|\/)utils\/yearScope$/, 'export const withAcademicYear = (_year, run) => run(); export const yearScopedKey = (resource) => [resource];'],
+  [/(^|\/)http$/, `const send = async (method, url, data, params) => {
+      const query = params ? '?' + new URLSearchParams(params) : '';
+      const answer = await fetch('/api' + url + query, { method, body: data === undefined ? undefined : JSON.stringify(data) });
+      const body = await answer.json();
+      if (!answer.ok) throw Object.assign(new Error(body.message), { status: answer.status });
+      return { data: body };
+    };
+    export const api = { get: (url, options) => send('GET', url, undefined, options?.params), post: (url, data) => send('POST', url, data ?? {}), put: (url, data) => send('PUT', url, data), delete: (url) => send('DELETE', url) };`],
+  [/^next\/link$/, 'import { createElement } from "react"; export default (props) => createElement("a", props);'],
+  [/^next\/navigation$/, 'const router = { push() {}, replace() {}, back() {} }; export const useRouter = () => router; export const usePathname = () => "/"; export const useSearchParams = () => new URLSearchParams();'],
+];
+const standins = {
+  name: 'stand-ins',
+  setup(build) {
+    for (const [index, [filter, contents]] of STANDINS.entries()) {
+      build.onResolve({ filter }, () => ({ path: String(index), namespace: 'stand-in' }));
+      build.onLoad({ filter: new RegExp(`^${index}$`), namespace: 'stand-in' }, () => ({ loader: 'js', contents, resolveDir: path('..') }));
+    }
+  },
+};
+
+/** The app's own style sheet: what shows, wraps and scrolls is what a teacher gets. */
+async function styles() {
+  const here = createRequire(import.meta.url);
+  const postcss = createRequire(here.resolve('@tailwindcss/postcss'))('postcss');
+  const from = path('../src/styles/globals.css');
+  return (await postcss([here('@tailwindcss/postcss')()]).process(readFileSync(from, 'utf8'), { from })).css;
+}
+
+export const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+export const gap = { partId: null, beforeQuestionId: null };
+export const header = (total) => ({
+  kind: 'local', subject: 'Mathématiques', component: '', level: 'CE1', session: '', duration: '1h', direction: '', school: 'École Test', totalPoints: total, finalScale: total, showPoints: true,
+});
+export const paperOf = (change, total = 20, language = 'fr') => ({ version: 1, title: '', language, header: header(total), text: { none: true, title: '', body: '' }, freeBlocks: [], parts: [], ...change });
+export const question = { id: 'q1', type: 'short_answer', prompt: 'Écris la date.', points: 1, choices: [], correctChoiceId: null, answer: null, expected: '', lines: 2, sentences: [], pairs: [], table: { columns: [], rows: [] }, example: false, figure: { grid: true, columns: 32, rows: 10, axis: null, shapes: '' } };
+/** Two exercises written freely: the first with a table, a picture and an answer area. */
+export const writing = (one, two) => [
+  { id: 'one', kind: 'text', ...gap, paragraphs: one, runs: [{ start: 0, end: one[0].length, bold: true }], layout: [{ index: 1, points: 2 }] },
+  { id: 'grid', kind: 'table', ...gap, rows: [['5 + 3', '8 - 2'], ['', '']], align: ['center', 'center'], header: true, shading: [{ row: 0, column: 0, color: 'd9eaf7' }] },
+  { id: 'pic', kind: 'image', ...gap, src: PIXEL, width: 20, ratio: 1, align: 'center' },
+  { id: 'area', kind: 'lines', ...gap, count: 3, ruling: 'seyes' },
+  { id: 'two', kind: 'text', ...gap, paragraphs: two, layout: [{ index: 1, points: 3 }] },
+];
+const start = () => ({
+  a: paperOf({ header: { ...header(20), textSize: 'large', page: { footer: 'Bon travail' } }, freeBlocks: writing(['Exercice 1 : Calcule', 'Complète le tableau.'], ['Exercice 2 : Écris', 'Une phrase sur l’école.']) }),
+  b: paperOf({ freeBlocks: [{ id: 'own', kind: 'text', ...gap, paragraphs: ['Avant', '', 'Après'] }], parts: [{ id: 'part', title: 'Partie', planned: 0, questions: [question] }] }),
+  c: paperOf({}),
+  ar: paperOf({ freeBlocks: writing(['التمرين الأول : احسب', 'أكمل الجدول.'], ['التمرين الثاني : اكتب', 'جملة عن المدرسة.']) }, 20, 'ar'),
+});
+
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true });
+
+/** The papers and the bank, as the server keeps them: plain copies, never the page's own objects. */
+export function server({ papers: more = {}, bank = [], marks: totalMarks = 20 } = {}) {
+  const papers = { ...start(), ...more };
+  const uses = [];
+  let fail = null;
+  let refuse = false;
+  const state = (id) => ({
+    exam: {
+      id, title: `Examen ${id}`, date: '2026-12-20', duration: 60, totalMarks, type: 'exam', planned: false, control: null, controls: [],
+      subject: { id: 'S1', name: 'Mathématiques', nameAr: 'الرياضيات' }, class: { id: 'C1', name: 'CE1' }, teacher: null,
+    },
+    targets: [{ id, section: { id: 'A', name: 'A' } }], draft: papers[id], published: null, status: 'draft', updatedAt: '2026-12-19T00:00:00Z', publishedAt: null, spellcheck: false, paperImport: false,
+  });
+  const blocksOf = (row) => row.exercise?.blocks ?? row.selection?.blocks ?? row.template?.freeBlocks ?? [];
+  const summary = (row) => {
+    const questions = row.question ? [row.question] : row.exercise?.part.questions ?? row.template?.parts.flatMap((part) => part.questions) ?? [];
+    const marks = blocksOf(row).flatMap((block) => block.layout ?? []).reduce((sum, item) => sum + (item.points ?? 0), 0);
+    return {
+      id: row.id, kind: ['question', 'exercise', 'selection', 'template'].find((kind) => row[kind]), title: row.title, type: questions[0]?.type ?? null, questionCount: questions.length, withText: false, uses: 0,
+      language: row.language, subject: { id: 'S1', name: 'Mathématiques', nameAr: null }, level: row.level, points: marks + questions.reduce((sum, item) => sum + item.points, 0),
+      excerpt: questions[0]?.prompt ?? blocksOf(row).flatMap((block) => block.paragraphs ?? []).join('\n'), hasPicture: blocksOf(row).some((block) => block.kind === 'image'),
+      shared: row.shared, mine: true, canChange: true, author: null, updatedAt: '',
+    };
+  };
+  const answer = (method, url, body) => {
+    const [, resource, id, action] = url.pathname.replace('/api', '').split('/');
+    if (action === 'paper') {
+      if (method === 'PUT') papers[id] = body.paper;
+      return { data: state(id) };
+    }
+    if (resource !== 'question-bank') return null;
+    if (action === 'use') { uses.push(id); return { data: { id } }; }
+    const row = bank.find((item) => item.id === id);
+    if (method === 'POST') { const saved = { id: `bank${bank.length + 1}`, ...body }; bank.push(saved); return { data: { ...summary(saved), ...saved } }; }
+    if (method === 'PUT') { Object.assign(row, body); return { data: { ...summary(row), ...row } }; }
+    if (method === 'DELETE') { bank.splice(bank.indexOf(row), 1); return { data: { id } }; }
+    if (row) return { data: { question: null, exercise: null, selection: null, template: null, ...summary(row), ...row } };
+    const kind = url.searchParams.get('kind');
+    return { data: bank.map(summary).filter((item) => (kind ? item.kind === kind : item.kind !== 'template')) };
+  };
+  return {
+    papers, bank, uses, failNext: (message) => { fail = message; }, refuseSaves: (on) => { refuse = on; },
+    handle: async (route) => {
+      const request = route.request();
+      if (request.method() === 'PUT' && refuse) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'down' }) });
+      const body = request.postData() ? JSON.parse(request.postData()) : undefined;
+      if (fail && request.method() === 'POST') { const message = fail; fail = null; return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message }) }); }
+      const data = answer(request.method(), new URL(request.url()), body);
+      return route.fulfill({ status: data ? 200 : 404, contentType: 'application/json', body: JSON.stringify(data ?? { message: 'missing' }) });
+    },
+  };
+}
+
+export async function open(app, school, query, { width = 1366, height = 820, touch = false, device } = {}) {
+  // `device`: the same computer again, what its browser keeps with it.
+  const context = device ?? await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/app.js') return route.fulfill({ contentType: 'text/javascript', body: app.source });
+    if (pathname === '/app.css') return route.fulfill({ contentType: 'text/css', body: app.css });
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/app.css"><div id="app"></div><script type="module" src="/app.js"></script>' });
+    if (pathname.startsWith('/api/')) return school.handle(route);
+    return route.abort();
+  });
+  await page.goto('http://paper.test/?' + query);
+  await page.locator('.exam-pages > .exam-paper').first().waitFor().catch((error) => { throw errors.length ? new Error(errors.join('\n')) : error; });
+  const t = texts[query.includes('lang=ar') ? 'ar' : 'fr'];
+  const field = (words) => page.locator('.exam-pages [data-writing]').filter({ hasText: words }).first();
+  const it = {
+    page, errors, t, field, context,
+    dialog: page.getByRole('dialog'),
+    /** The paper's own menu, opened on some of its words. */
+    menu: async (words, entry) => {
+      await field(words).click({ position: { x: 20, y: 8 } });
+      await field(words).click({ button: 'right', position: { x: 20, y: 8 } });
+      await page.getByRole('menuitem', { name: entry, exact: true }).click();
+    },
+    shot: async (name) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } },
+    /** Waits for what was saved to say so: the builder saves by itself. */
+    saved: async (check) => {
+      const deadline = Date.now() + 8000;
+      while (!check()) { assert.ok(Date.now() < deadline, `not saved: ${check}`); await page.waitForTimeout(50); }
+    },
+    close: async () => { assert.deepEqual(errors, []); await context.close(); },
+  };
+  return it;
+}
+
+/** Nothing leaves the screen: neither the page nor its dialog. */
+export const fits = (it, what) => it.page.evaluate(() => ({ page: document.documentElement.scrollWidth - innerWidth, dialog: [...document.querySelectorAll('[role=dialog]')].map((box) => { const { left, right, top, bottom } = box.getBoundingClientRect(); return Math.min(left, innerWidth - right, top, innerHeight - bottom); }) }))
+  .then(({ page, dialog }) => { assert.ok(page <= 0, `${what}: the page scrolls sideways by ${page}`); assert.ok(dialog.every((room) => room >= -1), `${what}: the dialog leaves the screen (${dialog})`); });
+
+/** Every group of tests on both builds: a few pages at a time, as with more at once a slow computer makes one time out. */
+export async function run(groups) {
+  try {
+    const css = await styles();
+    for (const mode of ['development', 'production']) {
+      const result = await Bun.build({ entrypoints: [path('../tests/features/Exams/paperReuse.fixture.tsx')], target: 'browser', plugins: [standins], define: { 'process.env.NODE_ENV': JSON.stringify(mode) } });
+      if (!result.success) throw new AggregateError(result.logs, 'Could not build the fixture');
+      const app = { css, source: await result.outputs[0].text() };
+      const results = [];
+      for (const tests of groups) {
+        results.push(...await Promise.allSettled(tests.map((test) => test(app))));
+      }
+      const failed = results.flatMap((each) => (each.status === 'rejected' ? [each.reason] : []));
+      for (const error of failed) console.error(error);
+      if (failed.length) throw new Error(`${mode}: ${failed.length} failed`);
+      console.log(`${mode}: passed`);
+    }
+  } finally {
+    await browser.close();
+  }
+}

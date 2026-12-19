@@ -13,7 +13,8 @@ import { WRITING_FONTS, localFontMissing } from '../config/writingFonts';
 import { HIGHLIGHT_CSS, WRITING_HIGHLIGHTS, WRITING_TEXT_COLORS } from '../config/writingColors';
 import { STYLE_ICONS } from './BoldTextArea';
 import { NumberField } from './paperFields';
-import { MenuTool, Separator, Tool } from './paperTools';
+import { EQUATION_STRUCTURES, MATH_SIGNS } from './EquationDialog';
+import { MenuTool, PopoverItem, Separator, Tool } from './paperTools';
 import { openWritingMenu, releaseStyleTarget, startPainter, stopPainter, usePainter, useStyleTarget, useWritingMenu } from './styleTarget';
 
 /** The bar's keys for each style, as a word processor's. */
@@ -95,18 +96,10 @@ export const keepWriting = (target?: Target | null) => (event: FocusEvent<HTMLEl
 
 export const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight, justify: AlignJustify } as const;
 
-/** What the maths tool writes: a template, its caret inside the first box; then signs a keyboard lacks. */
-const MATH_TEMPLATES = [
-  ['fraction', '()/()', 1, 'a/b'],
-  ['power', '^()', 2, 'xⁿ'],
-  ['root', '√()', 2, '√x'],
-] as const;
-const MATH_SIGNS = ['×', '÷', '−', '±', '=', '≠', '≈', '<', '>', '≤', '≥', '%', '°', 'π', '²', '³', '∠', '⊥', '∥', '∈'] as const;
-
 /**
- * Free writing's mathematics, written as text the paper prints stacked or
- * raised (writingMath): « (3)/(4) », « x^(2) », « √(16) ». Each key keeps the
- * caret in the text, so several can be typed in a row.
+ * Free writing's mathematics (writingMath): the equation editor, opened on the
+ * equation the caret is in or on a new one, with a structure to start from;
+ * and the signs a keyboard lacks, typed at the caret, which each key keeps.
  */
 export function MathTools({ target, disabled, named }: {
   target?: Target | null; disabled?: boolean;
@@ -115,21 +108,26 @@ export function MathTools({ target, disabled, named }: {
 }) {
   const { t } = useTranslation();
   return (
-    <MenuTool keepFocus disabled={disabled} label={t('examPaper.math.writing')} 
+    <MenuTool keepFocus disabled={disabled} label={t('examPaper.math.writing')}
       trigger={named ? <><Sigma className="size-4" aria-hidden /><span className="text-xs">{t('examPaper.math.writing')}</span><ChevronDown className="size-3" aria-hidden /></> : <Sigma className="size-4" aria-hidden />}>
-      <div className="grid gap-1.5">
-        <div className="flex items-center gap-0.5">
-          {MATH_TEMPLATES.map(([name, text, caret, shown]) => (
-            <Tool key={name} keepFocus label={t(`examPaper.math.${name}`)} className="px-2 font-serif" onClick={() => target?.insert?.(text, caret)}>{shown}</Tool>
-          ))}
+      {(close) => (
+        <div className="grid gap-1.5">
+          <PopoverItem keepFocus icon={Sigma} label={t('examPaper.math.open')} keys="Alt =" onClick={() => { close(); target?.equation?.(); }} />
+          <div className="flex items-center gap-0.5">
+            {EQUATION_STRUCTURES.map(([name, kind, sign, shown]) => (
+              <Tool key={name} keepFocus label={t(`examPaper.math.${name}`)} className="h-9 min-w-9 px-2 font-serif" onClick={() => { close(); target?.equation?.({ kind, sign }); }}>
+                <span dir="ltr">{shown}</span>
+              </Tool>
+            ))}
+          </div>
+          <div dir="ltr" className="grid grid-cols-9 gap-0.5">
+            {MATH_SIGNS.map((sign) => (
+              <Tool key={sign} keepFocus label={t('examPaper.math.insert', { symbol: sign })} onClick={() => target?.insert?.(sign)}>{sign}</Tool>
+            ))}
+          </div>
+          <p className="max-w-64 px-1 text-xs text-muted-foreground">{t('examPaper.math.writingHint')}</p>
         </div>
-        <div dir="ltr" className="grid grid-cols-10 gap-0.5">
-          {MATH_SIGNS.map((sign) => (
-            <Tool key={sign} keepFocus label={t('examPaper.math.insert', { symbol: sign })} onClick={() => target?.insert?.(sign)}>{sign}</Tool>
-          ))}
-        </div>
-        <p className="max-w-64 px-1 text-xs text-muted-foreground">{t('examPaper.math.writingHint')}</p>
-      </div>
+      )}
     </MenuTool>
   );
 }
@@ -500,6 +498,7 @@ export function WritingContextMenu({ onPageBreak }: { onPageBreak?: () => void }
       {item(RemoveFormatting, t('examPaper.writing.clear'), () => target.format?.({ clear: true }), 'Ctrl Space')}
       {rule}
       {item(NotebookPen, t('examPaper.answer.add'), () => target.answerLines?.())}
+      {item(Sigma, t('examPaper.math.open'), () => target.equation?.(), 'Alt =')}
       {item(ListChecks, t('examPaper.convert.action'), () => target.toQuestion?.())}
       {item(BookmarkPlus, t('examPaper.reuse.action'), () => target.toBank?.())}
       {item(LibraryBig, t('examPaper.reuse.insert'), () => target.fromBank?.())}

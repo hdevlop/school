@@ -187,20 +187,20 @@ function questionMath(piece: Traced): { piece: Traced; linear: string[] } {
     text += piece.text.slice(cursor, token.start);
     origin.push(...piece.origin.slice(cursor, token.start));
     cursor = token.start;
-    if (token.kind === 'power') {
-      const { exponent } = token;
-      const inner = exponent.grouped ? piece.text.slice(exponent.start + 1, exponent.end - 1) : piece.text.slice(exponent.start, exponent.end);
-      const raised = scriptCharacters(inner, true);
-      if (raised) {
-        text += raised;
-        origin.push(...Array.from(raised, () => piece.origin[exponent.start] ?? -1));
+    if (token.kind === 'power' || token.kind === 'index') {
+      const script = token.kind === 'power' ? token.exponent : token.index;
+      const inner = script.grouped ? piece.text.slice(script.start + 1, script.end - 1) : piece.text.slice(script.start, script.end);
+      const moved = scriptCharacters(inner, token.kind === 'power');
+      if (moved) {
+        text += moved;
+        origin.push(...Array.from(moved, () => piece.origin[script.start] ?? -1));
         cursor = token.end;
         continue;
       }
     } else if (token.kind === 'fraction') {
       const plain = (part: { start: number; end: number; grouped: boolean }) => {
         const inner = piece.text.slice(part.start + (part.grouped ? 1 : 0), part.end - (part.grouped ? 1 : 0));
-        return /^\d+$/u.test(inner) ? { inner, at: part.start + (part.grouped ? 1 : 0) } : null;
+        return /^\p{Nd}+$/u.test(inner) ? { inner, at: part.start + (part.grouped ? 1 : 0) } : null;
       };
       const num = plain(token.num);
       const den = plain(token.den);

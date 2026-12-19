@@ -6,7 +6,8 @@ import { WritingText } from '@/features/Exams/paper/components/WritingText';
 import { equationText, symbolCharacter, type MathXml } from '@/features/Exams/paper/config/docxMath';
 import { DOCX_GAPS, docxWritingFrom, groupDocxNotes, type PictureLookup } from '@/features/Exams/paper/config/docxWriting';
 import { fillDocxGaps, hasDocxGaps, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
-import { mathTokens } from '@/features/Exams/paper/config/writingMath';
+import { leftToRight, mathExpressions, mathTokens } from '@/features/Exams/paper/config/writingMath';
+import { mathPieces } from '@/features/Exams/paper/config/paperMath';
 
 describe('the maths free writing prints', () => {
   const kinds = (text: string) => mathTokens(text).map((token) => [token.kind, text.slice(token.start, token.end)]);
@@ -15,6 +16,40 @@ describe('the maths free writing prints', () => {
     expect(kinds('Calcule 3/4 + (x+1)/(x−1) = ?')).toEqual([['fraction', '3/4'], ['fraction', '(x+1)/(x−1)']]);
     expect(kinds('x^2 + 10^(−3) + 10^-3 + a^n')).toEqual([['power', '^2'], ['power', '^(−3)'], ['power', '^-3'], ['power', '^n']]);
     expect(kinds('√16 + √(a+b) + ∛8')).toEqual([['root', '√16'], ['root', '√(a+b)'], ['root', '∛8']]);
+  });
+
+  it('finds them beside the sentence’s punctuation and in Arabic digits, in a question’s words too', () => {
+    expect(kinds('Calcule 3/4. Puis 1/2, (x+1)/(2); et 3,5/2.')).toEqual([['fraction', '3/4'], ['fraction', '1/2'], ['fraction', '(x+1)/(2)'], ['fraction', '3,5/2']]);
+    expect(kinds('احسب ٣/٤، ثم ١/٢.')).toEqual([['fraction', '٣/٤'], ['fraction', '١/٢']]);
+    const fractions = (text: string) => mathPieces(text).flatMap((piece) => (typeof piece === 'object' && 'fraction' in piece ? [piece.fraction.join('/')] : []));
+    expect(fractions('Colorie 3/4. Puis 1/2, et ٣/٤؟')).toEqual(['3/4', '1/2', '٣/٤']);
+    expect(fractions('le 2021/06/12, 3,4/5 et 1/ 345')).toEqual([]);
+  });
+
+  it('finds indices, and one structure inside another', () => {
+    expect(kinds('u_n + u_(n+1) = CO_2')).toEqual([['index', '_n'], ['index', '_(n+1)'], ['index', '_2']]);
+    expect(kinds('fichier_2, nom_de, ____ et ____(a)')).toEqual([]);
+    const [root] = mathTokens('√((x^2+1)/(2))');
+    expect(root).toMatchObject({ kind: 'root', radicand: { grouped: true, inner: [{ kind: 'fraction', num: { inner: [{ kind: 'power' }] } }] } });
+  });
+
+  it('knows where an expression starts and ends in a sentence', () => {
+    const found = (text: string) => mathExpressions(text).map((item) => text.slice(item.start, item.end));
+    expect(found('Il y a 3/4 de l’eau et x = 3.')).toEqual(['3/4', 'x = 3']);
+    expect(found('1) 3/4 + 1/2 = ____')).toEqual(['3/4 + 1/2 = ____']);
+    expect(found('Résous 2x + 3 = 7 et vérifie, entre 2025 - 2026.')).toEqual(['2x + 3 = 7']);
+  });
+
+  it('reads an expression of an Arabic line from left to right, whole, with its unit', () => {
+    const found = (text: string) => leftToRight(text).map((item) => text.slice(item.start, item.end));
+    expect(found('احسب 3/4 − 1/2 = ؟')).toEqual(['3/4 − 1/2 =']);
+    expect(found('التمرين 1: 3/4 kg + 1/2 kg')).toEqual(['3/4 kg + 1/2 kg']);
+    expect(found('من 2025 - 2026 ثم ٣ + ٤')).toEqual([]);
+    expect(found('Calcule 3/4 − 1/2')).toEqual([]);
+    const block: FreeTextBlock = { id: 't', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['احسب 3/4 − 1/2'] };
+    const html = renderToStaticMarkup(createElement(WritingText, { block }));
+    expect(html).toContain('<span class="m-ltr"><span class="frac"');
+    expect(html.replace(/<[^>]+>/gu, '')).toBe('احسب 3/4 − 1/2');
   });
 
   it('leaves units, dates and a slash before a space alone', () => {
@@ -42,10 +77,12 @@ describe('a Word equation as the paper’s maths', () => {
     expect(equationText(m('oMath', m('f', m('num', run('1')), m('den', run('2')))))).toBe('1/2');
     expect(equationText(m('oMath', m('f', m('num', run('x+1')), m('den', run('3')))))).toBe('(x+1)/3');
     expect(equationText(m('oMath', m('f', m('num', run('x')), m('den', run('6')))))).toBe('(x)/6');
-    expect(equationText(m('oMath', m('sSup', m('e', run('x')), m('sup', run('2')))))).toBe('x²');
-    expect(equationText(m('oMath', m('sSup', m('e', run('10')), m('sup', run('−3')))))).toBe('10⁻³');
+    expect(equationText(m('oMath', m('sSup', m('e', run('x')), m('sup', run('2')))))).toBe('x^2');
+    expect(equationText(m('oMath', m('sSup', m('e', run('10')), m('sup', run('−3')))))).toBe('10^−3');
     expect(equationText(m('oMath', m('sSup', m('e', run('2')), m('sup', run('k+1')))))).toBe('2^(k+1)');
-    expect(equationText(m('oMath', m('sSub', m('e', run('u')), m('sub', run('n')))))).toBe('uₙ');
+    expect(equationText(m('oMath', m('sSub', m('e', run('u')), m('sub', run('n')))))).toBe('u_n');
+    expect(equationText(m('oMath', m('sSubSup', m('e', run('x')), m('sub', run('n+1')), m('sup', run('2')))))).toBe('x_(n+1)^2');
+    expect(equationText(m('oMath', m('sSub', m('e', run('x')), m('sub', run('B')))))).toBe('x_B');
     expect(equationText(m('oMath', m('rad', m('radPr', mv('degHide', '1')), m('deg'), m('e', run('16')))))).toBe('√16');
     expect(equationText(m('oMath', m('rad', m('deg', run('3')), m('e', run('a+b')))))).toBe('∛(a+b)');
     expect(equationText(m('oMath', m('d', m('e', run('a+b'))), run('×2')))).toBe('(a+b)×2');
@@ -53,10 +90,9 @@ describe('a Word equation as the paper’s maths', () => {
     expect(equationText(m('oMath', m('func', m('fName', run('sin')), m('e', run('x')))))).toBe('sin x');
   });
 
-  it('does not guess what it cannot write: a sum, a fifth root, an index with no lowered form, a binomial', () => {
+  it('does not guess what it cannot write: a sum, a fifth root, a binomial', () => {
     expect(equationText(m('oMath', m('nary', m('sub', run('i=1')), m('sup', run('n')), m('e', run('i')))))).toBeNull();
     expect(equationText(m('oMath', m('rad', m('deg', run('5')), m('e', run('x')))))).toBeNull();
-    expect(equationText(m('oMath', m('sSub', m('e', run('x')), m('sub', run('B')))))).toBeNull();
     expect(equationText(m('oMath', m('f', m('fPr', mv('type', 'noBar')), m('num', run('n')), m('den', run('k')))))).toBeNull();
     expect(equationText(m('oMath', m('f', m('num', run('1')), m('den'))))).toBeNull();
   });
@@ -83,9 +119,9 @@ describe('a Word file’s equations, symbols and drawings', () => {
       p(r('Calcule ') + omml(fraction('3', '4') + mr('+') + fraction('1', '6')) + r(' et simplifie.'))
       + p(`<m:oMathPara>${omml(`<m:sSup><m:e>${mr('x')}</m:e><m:sup>${mr('2')}</m:sup></m:sSup>${mr('=9')}`)}</m:oMathPara>`),
     ));
-    expect(textOf(items)).toEqual(['Calcule 3/4+1/6 et simplifie.', 'x²=9']);
+    expect(textOf(items)).toEqual(['Calcule 3/4+1/6 et simplifie.', 'x^2=9']);
     expect(items[0].kind === 'text' && items[0].fragment.layout).toEqual([{ index: 1, align: 'center' }]);
-    expect(groupDocxNotes(notes)).toEqual([{ kind: 'mathConverted', count: 2, near: ['Calcule 3/4+1/6 et simplifie.', 'x²=9'] }]);
+    expect(groupDocxNotes(notes)).toEqual([{ kind: 'mathConverted', count: 2, near: ['Calcule 3/4+1/6 et simplifie.', 'x^2=9'] }]);
   });
 
   it('marks what it cannot draw where it stood, tells it, and leaves the teacher the choice', () => {

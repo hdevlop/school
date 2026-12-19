@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from 'react';
 import type { WritingCommand, WritingState } from '../config/writingFormat';
 import { EXAM_PAPER_TEXT_STYLES, type ExamPaperTextStyle, type WritingStyle } from '@sms/contracts';
+import type { EquationStart } from '../config/equation';
 
 /**
  * The text being typed in whose words can be bold, italic or underlined: a
@@ -26,6 +27,8 @@ export type StyleTarget = {
   toBank?: () => void;
   /** Free writing: something kept in the bank, put at the caret. */
   fromBank?: () => void;
+  /** Free writing: the equation the caret is in, to change; else a new one there, starting with a structure when one is named. */
+  equation?: (start?: EquationStart) => void;
   /** Free writing: the focus back in the text, its selection as it was when a tool took the focus. */
   restore?: () => void;
   /** Free writing: `text` typed over the selection, the caret then `caret` characters into it (else after it). */
@@ -144,6 +147,7 @@ export function useFieldStyleTarget(current: StyleTarget) {
     toQuestion: () => latest.current.toQuestion?.(),
     toBank: () => latest.current.toBank?.(),
     fromBank: () => latest.current.fromBank?.(),
+    equation: (start) => latest.current.equation?.(start),
     insert: (text, caret) => latest.current.insert?.(text, caret),
     restore: () => latest.current.restore?.(),
     toggle: (style) => latest.current.toggle(style),

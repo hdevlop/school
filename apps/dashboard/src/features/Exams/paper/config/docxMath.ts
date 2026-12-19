@@ -1,4 +1,4 @@
-import { EXPONENT, isOperand, joinMath, scriptCharacters } from './writingMath';
+import { joinMath, scriptCharacters, writeFraction, writeIndex, writePower, writeRoot } from './writingMath';
 
 /** An element of a Word file, as docxWriting's parser reads it. */
 export type MathXml = { name: string; attrs: Record<string, string>; children: (MathXml | string)[] };
@@ -94,10 +94,8 @@ function element(node: MathXml): string | null {
       const num = term(child(node, 'm:num'));
       const den = term(child(node, 'm:den'));
       if (num === null || den === null) return null;
-      // Each term is a number or bracketed, whatever Word's layout (stacked, skewed or on one line):
-      // « x+1 » over 3 is « (x+1)/3 », never « x+1/3 », which reads x + 1/3.
-      const bracketed = (text: string) => (/^\d+(?:[.,]\d+)?$/u.test(text) ? text : `(${text})`);
-      return `${bracketed(num)}/${bracketed(den)}`;
+      // Whatever Word's layout: stacked, skewed or on one line.
+      return writeFraction(num, den);
     }
     case 'm:sSup': case 'm:sSub': case 'm:sSubSup': {
       const base = term(child(node, 'm:e'));
@@ -105,15 +103,14 @@ function element(node: MathXml): string | null {
       let out = base;
       if (node.name !== 'm:sSup') {
         const sub = term(child(node, 'm:sub'));
-        const lowered = sub === null ? null : scriptCharacters(sub, false);
-        if (lowered === null) return null;
-        out += lowered;
+        if (sub === null) return null;
+        out += writeIndex(out, sub);
       }
       if (node.name !== 'm:sSub') {
         const sup = term(child(node, 'm:sup'));
         if (sup === null) return null;
-        // Raised characters where Unicode has them all; else « ^ » and the whole exponent, bracketed unless it is one number or letter (« 2^1.5 »).
-        out += scriptCharacters(sup, true) ?? `^${EXPONENT.test(sup) ? sup : `(${sup})`}`;
+        // « ^ », never a raised character: it stays an exponent, to edit here and to give back to Word as one.
+        out += writePower(sup);
       }
       return out;
     }
@@ -129,7 +126,7 @@ function element(node: MathXml): string | null {
       const sign = !degree ? '√' : degree === '3' ? '∛' : degree === '4' ? '∜' : null;
       const radicand = term(child(node, 'm:e'));
       if (!sign || radicand === null) return null;
-      return sign + (isOperand(radicand) ? radicand : `(${radicand})`);
+      return writeRoot(sign, radicand);
     }
     case 'm:d': {
       const props = child(node, 'm:dPr');

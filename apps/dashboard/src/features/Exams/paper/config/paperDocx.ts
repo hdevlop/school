@@ -21,7 +21,7 @@ import { printedSigns } from './paperCalc';
 import { writingPieces } from './writingFormat';
 import { WRITING_FONTS } from './writingFonts';
 import { INDENT_MM } from './writingColors';
-import { mathTokens, type MathPart } from './writingMath';
+import { leftToRight, mathExpressions, mathTokens, type MathPart, type MathToken } from './writingMath';
 
 /**
  * The paper as an editable Word file: the pupil's copy, or the answer key.
@@ -67,8 +67,8 @@ const SEYES_LARGE_MM = 12;
 const BASE_PT = 11.5;
 /** A heading of the writing, over the usual size, as the paper draws it. */
 const TITLE_SCALE = 1.35;
-/** What a power raises, just before its « ^ »: a number, a letter, a bracketed group, or else the one character there. */
-const POWER_BASE = /(?:\d+(?:[.,]\d+)?|\p{L}|\([^()\n]{1,40}\)|\S)$/u;
+/** What a power or an index is written against, just before it: a number, a letter or else the one character there; a bracketed group is found by its brackets. */
+const SCRIPT_BASE = /(?:\p{Nd}+(?:[.,٫]\p{Nd}+)?|\p{L}|\S)$/u;
 const KEY_COLOR = '15803D';
 const GREY = 'F3F4F6';
 const DOTS = '……';
@@ -396,9 +396,9 @@ class PaperExport {
       }
       if (layout.list === 'bullet' && !this.bullets) this.bullets = this.writer.list(true);
       const scale = layout.title ? TITLE_SCALE : 1;
-      const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title));
-      if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true }));
       const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
+      const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title), rtl);
+      if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true }));
       return this.paragraph(runs, { ...context, rtl }, {
         ...(layout.title ? { title: true } : {}),
         ...(layout.direction === 'ltr' ? { ltr: true } : {}),
@@ -413,8 +413,8 @@ class PaperExport {
     });
   }
 
-  /** A paragraph's words in their formatting, its fractions and roots as Word's equations, its powers raised. */
-  private writingRuns(block: FreeTextBlock, paragraph: string, start: number, size: number, title: boolean): DocxRun[] {
+  /** A paragraph's words in their formatting, each of its mathematical expressions as one of Word's equations. */
+  private writingRuns(block: FreeTextBlock, paragraph: string, start: number, size: number, title: boolean, rtl: boolean): DocxRun[] {
     const pieces = writingPieces(block, { start, end: start + paragraph.length });
     const styleAt = (at: number): DocxRunStyle => {
       const piece = pieces.find((item) => item.start <= start + at && start + at < item.end);
@@ -453,37 +453,74 @@ class PaperExport {
       }
       return out;
     };
-    const operand = (part: MathPart) => (part.grouped ? mathRuns(part.start + 1, part.end - 1) : mathRuns(part.start, part.end));
+    const operand = (part: MathPart) => (part.grouped ? equation(part.start + 1, part.end - 1, part.inner) : mathRuns(part.start, part.end));
+    /** The characters `from` to `to` as the inside of one equation, the mathematics in them Word's own. */
+    const equation = (from: number, to: number, tokens: readonly MathToken[]): string => {
+      const atoms: { from: number; to: number; math: string }[] = [];
+      for (const token of tokens) {
+        if (token.start < from || token.end > to) continue;
+        if (token.kind === 'fraction') {
+          atoms.push({ from: token.start, to: token.end, math: `<m:f><m:num>${operand(token.num)}</m:num><m:den>${operand(token.den)}</m:den></m:f>` });
+        } else if (token.kind === 'root') {
+          const degree = { '∛': '3', '∜': '4' }[paragraph[token.start]] ?? '';
+          atoms.push({ from: token.start, to: token.end, math: `<m:rad><m:radPr>${degree ? '' : '<m:degHide m:val="1"/>'}</m:radPr><m:deg>${degree ? mathRun(degree, styleAt(token.start)) : ''}</m:deg><m:e>${operand(token.radicand)}</m:e></m:rad>` });
+        } else {
+          // Word's own power or index, its base and its script kept apart: read back as typed (« 2^x » never « 2x »).
+          const base = scriptBase(from, token.start, tokens, atoms);
+          if (!base) continue;
+          const [name, script, part] = token.kind === 'power' ? ['sSup', 'sup', token.exponent] as const : ['sSub', 'sub', token.index] as const;
+          while (atoms.length && atoms[atoms.length - 1].from >= base.from) atoms.pop();
+          atoms.push({ from: base.from, to: token.end, math: `<m:${name}><m:e>${base.math}</m:e><m:${script}>${operand(part)}</m:${script}></m:${name}>` });
+        }
+      }
+      let out = '';
+      let last = from;
+      for (const atom of atoms) { out += mathRuns(last, atom.from) + atom.math; last = atom.to; }
+      return out + mathRuns(last, to);
+    };
+    /** What the script at `at` is written against: the fraction, root or power just before it, a bracketed group, a number or a letter. */
+    const scriptBase = (from: number, at: number, tokens: readonly MathToken[], atoms: readonly { from: number; to: number; math: string }[]) => {
+      const previous = atoms.at(-1);
+      if (previous?.to === at) return { from: previous.from, math: previous.math };
+      if (paragraph[at - 1] === ')') {
+        let depth = 0;
+        for (let open = at - 1; open >= from; open--) {
+          if (paragraph[open] === ')') depth++;
+          else if (paragraph[open] === '(' && --depth === 0) return { from: open, math: `<m:d><m:e>${equation(open + 1, at - 1, tokens)}</m:e></m:d>` };
+        }
+      }
+      const start = Math.max(from, previous?.to ?? from);
+      const length = SCRIPT_BASE.exec(paragraph.slice(start, at))?.[0].length ?? 0;
+      return length ? { from: at - length, math: mathRuns(at - length, at) } : null;
+    };
+
+    const tokens = mathTokens(paragraph);
+    // One equation for each expression, its signs and operands in it: edited in Word as one, and in its own order in an Arabic line.
+    const written = rtl ? leftToRight(paragraph) : [];
+    const whole = [...written, ...mathExpressions(paragraph).filter((item) => item.drawn && !written.some((line) => item.start < line.end && line.start < item.end))];
+    for (const token of tokens) {
+      if (whole.some((item) => item.start <= token.start && token.end <= item.end)) continue;
+      const last = whole.find((item) => item.end === token.start);
+      if (last) { last.end = token.end; continue; }
+      const base = token.kind === 'power' || token.kind === 'index' ? SCRIPT_BASE.exec(paragraph.slice(0, token.start))?.[0].length ?? 0 : 0;
+      whole.push({ start: token.start - base, end: token.end, drawn: true });
+    }
+    whole.sort((a, b) => a.start - b.start);
     const runs: DocxRun[] = [];
     let last = 0;
-    for (const token of mathTokens(paragraph)) {
-      if (token.kind === 'power') {
-        // Word's own power, its base and exponent kept apart: read back as typed (« 2^x » never « 2x »).
-        const sup = `<m:sup>${operand(token.exponent)}</m:sup>`;
-        const previous = runs.at(-1);
-        if (last === token.start && previous && 'math' in previous) {
-          // Right after a fraction or a root: the power raises it whole, as the paper draws it.
-          runs[runs.length - 1] = { math: `<m:sSup><m:e>${previous.math}</m:e>${sup}</m:sSup>` };
-        } else {
-          const base = POWER_BASE.exec(paragraph.slice(last, token.start))?.[0] ?? '';
-          const baseFrom = token.start - base.length;
-          runs.push(...plain(last, baseFrom));
-          runs.push(base
-            ? { math: `<m:sSup><m:e>${mathRuns(baseFrom, token.start)}</m:e>${sup}</m:sSup>` }
-            : run(paragraph.slice(token.exponent.start, token.exponent.end), { ...styleAt(token.exponent.start), vertAlign: 'superscript' }));
-        }
-        last = token.end;
-        continue;
-      }
-      runs.push(...plain(last, token.start));
-      if (token.kind === 'fraction') {
-        runs.push({ math: `<m:f><m:num>${operand(token.num)}</m:num><m:den>${operand(token.den)}</m:den></m:f>` });
-      } else {
-        const sign = paragraph[token.start];
-        const degree = sign === '∛' ? '3' : sign === '∜' ? '4' : '';
-        runs.push({ math: `<m:rad><m:radPr>${degree ? '' : '<m:degHide m:val="1"/>'}</m:radPr><m:deg>${degree ? mathRun(degree, styleAt(token.start)) : ''}</m:deg><m:e>${operand(token.radicand)}</m:e></m:rad>` });
-      }
-      last = token.end;
+    for (const { start: from, end: to, drawn } of whole) {
+      runs.push(...plain(last, from));
+      const alone = tokens.find((token) => token.start === from);
+      if (!drawn) {
+        // Signs and numbers alone stay words, in a run of their own that Word orders from left to right.
+        runs.push(...plain(from, to));
+      } else if (alone && (alone.kind === 'power' || alone.kind === 'index')) {
+        // Nothing to raise it from: the words alone, raised or lowered.
+        const part = alone.kind === 'power' ? alone.exponent : alone.index;
+        const [a, b] = part.grouped ? [part.start + 1, part.end - 1] : [part.start, part.end];
+        runs.push(...plain(a, b, { vertAlign: alone.kind === 'power' ? 'superscript' : 'subscript' }), ...plain(part.end, to));
+      } else runs.push({ math: equation(from, to, tokens) });
+      last = to;
     }
     runs.push(...plain(last, paragraph.length));
     return runs;

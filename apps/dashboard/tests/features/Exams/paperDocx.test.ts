@@ -85,7 +85,7 @@ describe('free writing comes back from Word as it went', () => {
     const texts = read.items.flatMap((item) => (item.kind === 'text' ? [item.fragment] : []));
     const writing = texts.find((fragment) => fragment.paragraphs.includes('Exercice 1'))!;
     expect(writing.paragraphs.slice(writing.paragraphs.indexOf('Exercice 1'), writing.paragraphs.indexOf('Exercice 1') + 5))
-      .toEqual(['Exercice 1', 'Calcule 3/4 + x² et √16.', 'Premier', 'Deuxième', 'Nouvelle page']);
+      .toEqual(['Exercice 1', 'Calcule 3/4 + x^2 et √16.', 'Premier', 'Deuxième', 'Nouvelle page']);
     const at = writing.paragraphs.indexOf('Exercice 1');
     const layout = (index: number) => writing.layout?.find((item) => item.index === at + index);
     expect(layout(0)).toMatchObject({ title: true });

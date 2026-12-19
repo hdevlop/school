@@ -13,10 +13,11 @@ import type { ExamPaperFigure, ExamPaperFigureAxis } from '@sms/contracts';
 export type MathPiece = string | { fraction: [string, string] } | { unit: string; power: string };
 
 /**
- * "3/4" is a fraction, printed stacked; "1/ 345 –" (a number then a slash),
- * "2021/06/12" and "km/h" are not. "m2", "dam3" are printed m², dam³.
+ * "3/4" is a fraction, printed stacked, the sentence's comma or full stop
+ * after it or not; "1/ 345 –" (a number then a slash), "2021/06/12", the
+ * decimals of "3,4/5" and "km/h" are not. "m2", "dam3" are printed m², dam³.
  */
-const MATH = /(?<![\d/.,])(\d+)\/(\d+)(?![\d/.,])|(?<![A-Za-z])((?:k|h|da|d|c|m)?m)([23])(?![A-Za-z\d])/gu;
+const MATH = /(?<![\p{Nd}/]|\p{Nd}[.,٫])(\p{Nd}+)\/(\p{Nd}+)(?!\p{Nd}|\/|[.,٫]\p{Nd})|(?<![A-Za-z])((?:k|h|da|d|c|m)?m)([23])(?![A-Za-z\d])/gu;
 
 export function mathPieces(text: string): MathPiece[] {
   const pieces: MathPiece[] = [];

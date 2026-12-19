@@ -10,6 +10,7 @@ import {
 import { pastedPicture, plainWriting, readClipboard, readWritingPaste, type PasteWarning } from '../config/writingPaste';
 import type { DocxWriting } from '../config/docxWriting';
 import { BLOCK, type RowRange } from '../config/paperPages';
+import type { EquationStart } from '../config/equation';
 import { shortcutKey } from '../config/shortcutKey';
 import { wrapStyle } from './FreeImage';
 import { openWritingMenu, refreshStyleTarget, takePainter, useFieldStyleTarget } from './styleTarget';
@@ -28,6 +29,8 @@ export type FreeWritingEdit = {
   toBank?: (at: FreeSelection) => void;
   /** The bank opened, for the caret's place. */
   fromBank?: (at: FreeSelection) => void;
+  /** The equation editor opened, on the equation the caret is in or for a new one. */
+  equation?: (at: FreeSelection, start?: EquationStart) => void;
   label: string;
   /** Shown above a paragraph that begins a new page, on screen only. */
   pageBreakLabel?: string;
@@ -202,6 +205,7 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
     toQuestion: () => { if (block && !composing.current) edit.toQuestion?.(placed()); },
     toBank: () => { if (!composing.current) edit.toBank?.(placed()); },
     fromBank: () => { if (!composing.current) edit.fromBank?.(placed()); },
+    equation: (start) => { if (!composing.current) edit.equation?.(placed(), start); },
     insert: (text, inside) => {
       const field = ref.current;
       if (!field || composing.current) return;
@@ -403,6 +407,10 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
         if (event.shiftKey) paint();
       }}
       onPointerUp={paint}
+      onDoubleClick={(event) => {
+        // Twice on a fraction, a power or a root: the equation it is in, to change.
+        if (event.target instanceof Element && event.target.closest('.frac, .m-root, sup, sub') && !composing.current) edit.equation?.(placed());
+      }}
       onContextMenu={(event) => {
         // Ctrl with the right click, or a finger's long press: the browser's own menu and its spelling.
         if (event.ctrlKey || event.metaKey || (event.nativeEvent as PointerEvent).pointerType === 'touch') return;
@@ -432,6 +440,13 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
           } else if (key === 'z' || key === 'y') { pending.current = undefined; edit.history(key === 'y' || event.shiftKey); }
           else if (key === 'a') placeWritingRange(field, { start: 0, end: value.length });
           else target.toggle(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline');
+          return;
+        }
+        // Word's Alt+=: an equation, the one the caret is in or a new one.
+        if (event.altKey && event.key === '=') {
+          event.preventDefault();
+          event.stopPropagation();
+          edit.equation?.(placed());
           return;
         }
         // Word's Alt+Shift+↑/↓: the paragraph moves, its answer lines with it.

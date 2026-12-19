@@ -178,8 +178,10 @@ ${TEXT_SIZE_CSS}
 .exam-paper .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:0.82em;line-height:1.1;margin:0 0.6mm}
 .exam-paper .frac > span:first-child{border-bottom:0.8pt solid currentColor;padding:0 0.6mm}
 .exam-paper .m-hide{font-size:0;line-height:0}
-.exam-paper .m-root{border-top:0.8pt solid currentColor;padding-top:0.2mm;margin-inline-start:0.2mm}
-.exam-paper sup{font-size:0.7em;line-height:0}
+.exam-paper .m-root{display:inline-block;border-top:0.8pt solid currentColor;padding-top:0.2mm;margin-inline-start:0.2mm;line-height:1.15;vertical-align:baseline}
+.exam-paper .m-tall{display:inline-block;transform:scaleY(1.9);transform-origin:50% 62%}
+.exam-paper .m-ltr{direction:ltr;unicode-bidi:isolate}
+.exam-paper sup,.exam-paper sub{font-size:0.7em;line-height:0}
 .exam-paper .ops{display:grid;gap:3mm;margin:2mm 0 1mm;padding-inline-start:7.6mm}
 .exam-paper .op{border:0.9pt solid #6b7280;border-radius:1.5mm;padding:0 2.5mm 2mm;break-inside:avoid}
 .exam-paper .op-head{padding:1.6mm 0;border-bottom:0.9pt solid #6b7280;margin:0 -2.5mm;padding-inline:2.5mm;font-weight:700;font-size:calc(11pt * var(--k));text-align:left;white-space:nowrap;overflow:hidden}

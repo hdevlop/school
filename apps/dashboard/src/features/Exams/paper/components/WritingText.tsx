@@ -3,7 +3,7 @@ import { EXAM_PAPER_TEXT_SCALE, type FreeTextBlock, type WritingRun } from '@sms
 import { WRITING_FONTS } from '../config/writingFonts';
 import { HIGHLIGHT_CSS, INDENT_MM } from '../config/writingColors';
 import { writingPieces } from '../config/writingFormat';
-import { mathTokens, type MathPart } from '../config/writingMath';
+import { leftToRight, mathTokens, type MathPart, type MathToken } from '../config/writingMath';
 import type { RowRange } from '../config/paperPages';
 
 /** All three surfaces (typing, measurement, print) render the same paragraph
@@ -59,46 +59,65 @@ const runStyle = (run: WritingRun) => ({
 
 /**
  * A paragraph's words (or the part of it a page row shows) with its
- * mathematics drawn (writingMath). The mathematics is found in the whole
- * text first, then each piece of it takes the formatting of its characters:
- * a bold last digit stays in « x^12 »'s exponent. Every character stays in
- * the text, in order, each in a span that names its offset, so the caret and
- * the selection map to the text as elsewhere; what only marks the notation
- * (« / », « ^ », grouping brackets) is there but takes no room.
+ * mathematics drawn (writingMath), a fraction in a root as it is written. The
+ * mathematics is found in the whole text first, then each piece of it takes
+ * the formatting of its characters: a bold last digit stays in « x^12 »'s
+ * exponent. In an Arabic line an expression reads from left to right, its
+ * operands in the order written. Every character stays in the text, in order,
+ * each in a span that names its offset, so the caret and the selection map to
+ * the text as elsewhere; what only marks the notation (« / », « ^ », « _ »,
+ * grouping brackets) is there but takes no room.
  */
 function MathRun({ text, from, runs }: { text: string; from: number; runs: WritingRun[] }) {
-  const tokens = mathTokens(text);
   // The characters `start` to `end` (from the text's start), a span for each formatting they hold.
   const styled = (start: number, end: number, className?: string) => runs.flatMap((run) => {
     const a = Math.max(start, run.start - from);
     const b = Math.min(end, run.end - from);
     // A mark of the notation takes no room: no size of its own over the class that hides it.
-    return a < b ? [<span key={`${className ?? 't'}${a}`} className={className} data-offset={from + a} style={className ? undefined : runStyle(run)}>{text.slice(a, b)}</span>] : [];
+    return a < b ? [<span key={`${className ?? 't'}${a}`} className={className} data-offset={from + a} style={className === 'm-hide' ? undefined : runStyle(run)}>{text.slice(a, b)}</span>] : [];
   });
-  const plain = (start: number, end: number) => styled(start, end);
   const hidden = (at: number) => styled(at, at + 1, 'm-hide');
-  const operand = ({ start, end, grouped }: MathPart) => grouped
-    ? [hidden(start), plain(start + 1, end - 1), hidden(end - 1)]
-    : [plain(start, end)];
-  const nodes: ReactNode[] = [];
-  let last = 0;
-  for (const token of tokens) {
-    nodes.push(plain(last, token.start));
-    if (token.kind === 'fraction') {
-      nodes.push(
+  const operand = ({ start, end, grouped, inner }: MathPart) => (grouped
+    ? [hidden(start), drawn(start + 1, end - 1, inner), hidden(end - 1)]
+    : [styled(start, end)]);
+  const token = (token: MathToken): ReactNode[] => {
+    switch (token.kind) {
+      case 'fraction': return [
         <span key={`f${token.start}`} className="frac" dir="ltr">
           <span>{operand(token.num)}</span>
           {hidden(token.num.end)}
           <span>{operand(token.den)}</span>
         </span>,
-      );
-    } else if (token.kind === 'power') {
-      nodes.push(hidden(token.start), <sup key={`p${token.start}`}>{operand(token.exponent)}</sup>);
-    } else {
-      nodes.push(plain(token.start, token.start + 1), <span key={`r${token.start}`} className="m-root">{operand(token.radicand)}</span>);
+      ];
+      case 'power': return [hidden(token.start), <sup key={`p${token.start}`}>{operand(token.exponent)}</sup>];
+      case 'index': return [hidden(token.start), <sub key={`i${token.start}`}>{operand(token.index)}</sub>];
+      // A root over a fraction takes its height.
+      case 'root': return [
+        styled(token.start, token.start + 1, hasFraction(token.radicand.inner) ? 'm-tall' : undefined),
+        <span key={`r${token.start}`} className="m-root">{operand(token.radicand)}</span>,
+      ];
     }
-    last = token.end;
+  };
+  const drawn = (start: number, end: number, tokens: readonly MathToken[]): ReactNode[] => {
+    const nodes: ReactNode[] = [];
+    let last = start;
+    for (const item of tokens) {
+      if (item.start < start || item.end > end) continue;
+      nodes.push(styled(last, item.start), token(item));
+      last = item.end;
+    }
+    nodes.push(styled(last, end));
+    return nodes;
+  };
+  const tokens = mathTokens(text);
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  for (const line of leftToRight(text)) {
+    nodes.push(drawn(last, line.start, tokens), <span key={`l${line.start}`} className="m-ltr">{drawn(line.start, line.end, tokens)}</span>);
+    last = line.end;
   }
-  nodes.push(plain(last, text.length));
+  nodes.push(drawn(last, text.length, tokens));
   return nodes;
 }
+
+const hasFraction = (tokens: readonly MathToken[]): boolean => tokens.some((token) => token.kind === 'fraction' || (token.kind === 'root' && hasFraction(token.radicand.inner)));
