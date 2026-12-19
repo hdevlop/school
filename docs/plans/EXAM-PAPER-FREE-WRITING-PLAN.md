@@ -151,6 +151,15 @@ Known limits:
 
 Use anonymized French and Arabic files covering the new formatting, tables, pictures, page settings and equations. Compare content and order after editing in Word and importing again. Report unsupported changes with their locations. Keep direct conversion local and grading data out of pupil files.
 
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. The export marks points, answer lines and the answer key with styles that have no look of their own and that Word keeps when it saves (`config/docxPackage.ts`); the import reads them back (`config/docxWriting.ts`), so points stay points and answer lines stay answer lines. An answer key says what it is before it is imported. Formatting in cells, struck-out words, tracked changes and comments are now reported with their place. Copied words keep their font, size, colour and highlight, from the paper (`config/writingCopy.ts`) or from Word (`config/writingPaste.ts`). `tests/features/Exams/word` holds a French and an Arabic paper changed in Word itself, with the script that changes them; `wordEdited.test.ts` reads them, and `test-exam-word-trip.mjs` imports them on the whole builder, on a computer and a phone.
+
+Known limits:
+
+- A guided question comes back as free writing, with its answer lines.
+- A table's cells keep their words and their shading, not the formatting of single words.
+- Words copied on the paper leave behind their points and page break.
+- From a web page, only bold, italic, underline, colours and highlights are kept, not its fonts or sizes.
+
 **Owner check.** Edit a paragraph, a merged table cell and an equation in Word. Reimport without AI and check the changes, warnings, reading order and answer-key separation.
 
 ## Step 13. Find, replace and keyboard shortcuts

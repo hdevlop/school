@@ -7,6 +7,7 @@ import { displayWriting, freeGapKey, freeValue, type FreeGap, type FreeSelection
 import {
   breakPage, changeStyle, fitWritingFragment, formatWriting, isCharacterCommand, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment,
 } from '../config/writingFormat';
+import { copiedWriting, writingHtml } from '../config/writingCopy';
 import { pastedPicture, plainWriting, readClipboard, readWritingPaste, type PasteWarning } from '../config/writingPaste';
 import type { DocxWriting } from '../config/docxWriting';
 import { BLOCK, type RowRange } from '../config/paperPages';
@@ -129,6 +130,13 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
       return;
     }
     edit.commit(formatWriting(current, at, command), true, gap.beforeBlockId);
+  }
+
+  /** The selected words alone, and with their formatting. */
+  function copyTo(data: DataTransfer, at: TextRange) {
+    if (at.start === at.end) return;
+    data.setData('text/plain', displayWriting(value.slice(at.start, at.end)));
+    if (block) data.setData('text/html', writingHtml(copiedWriting(block, at)));
   }
 
   function paste(data: DataTransfer, at: TextRange, plainOnly: boolean, fromMenu = false) {
@@ -391,15 +399,14 @@ function WritingField({ block, gap, range, edit, initial, points, listFrom }: {
         paste(event.clipboardData, selection(), plainOnly);
       }}
       onCopy={(event) => {
-        const at = selection();
         event.preventDefault();
-        event.clipboardData.setData('text/plain', displayWriting(value.slice(at.start, at.end)));
+        copyTo(event.clipboardData, selection());
       }}
       onCut={(event) => {
         const at = selection();
         event.preventDefault();
         if (at.start === at.end) return;
-        event.clipboardData.setData('text/plain', displayWriting(value.slice(at.start, at.end)));
+        copyTo(event.clipboardData, at);
         replace(at, '', true);
       }}
       onKeyUp={(event) => {

@@ -164,15 +164,16 @@ async function testWordPaste(field, paste, lines, select) {
     { marker: '', dir: 'auto', align: '', size: '', spans: plain('Lis les consignes. Écris tes réponses sur ta copie.') },
     // Heading 1, centred.
     { marker: '', dir: 'auto', align: 'center', size: '1.35em', spans: plain('Exercice 1') },
-    // Word sizes Arabic separately (15 pt here) and keeps this paragraph left-aligned.
-    { marker: '', dir: 'rtl', align: 'left', size: '', spans: [['احسب النتيجة ثم تحقّق من إجابتك.', 'font-size: 1.28em;']] },
-    { marker: '1.', dir: 'auto', align: '', size: '', spans: [['Calcule ', 'font-weight: 700;'], ['48,37 × 6,45.', 'font-size: 1.28em;']] },
+    // Word sizes Arabic separately (15 pt here, in its usual font) and keeps this paragraph left-aligned.
+    { marker: '', dir: 'rtl', align: 'left', size: '', spans: [['احسب النتيجة ثم تحقّق من إجابتك.', 'font-size: 15pt;']] },
+    { marker: '1.', dir: 'auto', align: '', size: '', spans: [['Calcule ', 'font-weight: 700;'], ['48,37 × 6,45.', 'font-size: 15pt;']] },
     // The space before the underlined words keeps the style of the words before it.
     { marker: '2.', dir: 'auto', align: '', size: '', spans: [
       ['Range ces nombres par ', ''], ['ordre décroissant', 'text-decoration: underline;'], [' : 55,43 – 55,34 – 55,055.', ''],
     ] },
     // Typed by hand, not a Word list: it stays text.
     { marker: '', dir: 'auto', align: '', size: '', spans: plain('3. Explique ta méthode en une phrase.') },
+    // Copied in part, Word names its usual font here: it was not chosen.
     { marker: '', dir: 'auto', align: '', size: '', spans: [['Bon courage !', 'font-style: italic;']] },
   ]);
   await field.page().keyboard.press('Control+z');

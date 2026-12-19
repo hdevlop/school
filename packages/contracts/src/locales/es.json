@@ -8834,6 +8834,11 @@
       "replaceConfirm": "¿Reemplazar todo el contenido de la hoja por este archivo Word? Ctrl+Z lo restablece.",
       "changes": "Antes de importar",
       "note": {
+        "answerKey": "Este archivo es una clave de respuestas: sus respuestas se verán en la hoja de los alumnos",
+        "cellFormat": "Negrita, colores y otros formatos de las celdas no conservados",
+        "strike": "Palabras tachadas importadas sin la raya",
+        "tracked": "Cambios controlados importados como aceptados",
+        "comment": "Comentarios no importados",
         "picture": "Imágenes no importadas",
         "equation": "Ecuaciones no reconocidas (suma, integral, matriz, acento…)",
         "textBox": "Cuadros de texto importados como párrafos",

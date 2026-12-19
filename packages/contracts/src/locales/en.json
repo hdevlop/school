@@ -9541,6 +9541,11 @@
       "replaceConfirm": "Replace all the paper’s content with this Word file? Ctrl+Z restores it.",
       "changes": "Before you import",
       "note": {
+        "answerKey": "This file is an answer key: its answers will show on the pupils’ paper",
+        "cellFormat": "Bold, colours and other formatting in table cells not kept",
+        "strike": "Struck-through words imported without the line",
+        "tracked": "Tracked changes imported as accepted",
+        "comment": "Comments not imported",
         "picture": "Pictures not imported",
         "equation": "Equations not recognised (sum, integral, matrix, accent…)",
         "textBox": "Text boxes imported as paragraphs",

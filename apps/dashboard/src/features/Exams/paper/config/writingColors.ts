@@ -19,5 +19,35 @@ export function writingColorOf(value: string | undefined): string | undefined {
   return color && /^[0-9a-f]{6}$/.test(color) && color !== '000000' ? color : undefined;
 }
 
+/** The colour names editors write in HTML. */
+const CSS_NAMES: Readonly<Record<string, string>> = {
+  red: 'ff0000', maroon: '800000', orange: 'ffa500', yellow: 'ffff00', olive: '808000', lime: '00ff00', green: '008000', aqua: '00ffff', cyan: '00ffff',
+  teal: '008080', blue: '0000ff', navy: '000080', fuchsia: 'ff00ff', magenta: 'ff00ff', purple: '800080', silver: 'c0c0c0', lightgrey: 'c0c0c0', lightgray: 'c0c0c0',
+  gray: '808080', grey: '808080', white: 'ffffff', black: '000000', windowtext: '000000',
+};
+
+/** A colour as a browser gives it back (« rgb(192, 0, 0) », « red »), as six digits. */
+function cssHex(value: string): string | undefined {
+  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/u.exec(value);
+  if (!rgb) return CSS_NAMES[value.toLowerCase()];
+  return rgb[4] === '0' ? undefined : rgb.slice(1, 4).map((part) => Math.min(255, Number(part)).toString(16).padStart(2, '0')).join('');
+}
+
+/** The colour of pasted words: `null` for what is black or nearly, the paper's own; undefined for one it cannot take, or too pale to read on its white. */
+export function pastedColor(value: string): string | null | undefined {
+  const hex = cssHex(value);
+  if (!hex) return undefined;
+  const [red, green, blue] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  if (Math.max(red, green, blue) <= 64) return null;
+  return red * 0.299 + green * 0.587 + blue * 0.114 > 215 ? undefined : hex;
+}
+
+/** The highlight of pasted words, one of Word's; `null` for none, undefined for any other background. */
+export function pastedHighlight(value: string): WritingHighlight | null | undefined {
+  if (/^(transparent|initial|inherit|unset|none|white|rgb\(255, 255, 255\)|rgba\(.*, 0\))$/iu.test(value)) return null;
+  const hex = cssHex(value);
+  return (Object.keys(HIGHLIGHT_CSS) as WritingHighlight[]).find((name) => HIGHLIGHT_CSS[name] === `#${hex}`);
+}
+
 /** One indent step, Word's: 1.27 cm. */
 export const INDENT_MM = 12.7;

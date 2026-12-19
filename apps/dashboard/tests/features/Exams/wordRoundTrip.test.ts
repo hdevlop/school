@@ -148,7 +148,7 @@ describe('powers come back from Word as they went', () => {
     expect(decimal.replace(/\s/gu, '')).toBe('x^1.52');
     expect(mathTokens(decimal)[0].end).toBeLessThan(decimal.lastIndexOf('2'));
     // A fraction squared keeps both its terms and its power.
-    expect(others).toBe('(3/4)^2 et 10^-3');
+    expect(others).toBe('(3/4)^2 et 10^−3');
     expect(mathTokens(others).some((token) => token.kind === 'fraction')).toBe(true);
   });
 

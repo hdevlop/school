@@ -118,7 +118,7 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
       });
     } else if (item.kind === 'table') {
       units.push({ item: index, kind: 'table', words: mergeWords(item.rows.flat().join('\n')) });
-    } else {
+    } else if (item.kind === 'image') {
       units.push({ item: index, kind: 'image', words: [] });
     }
   });

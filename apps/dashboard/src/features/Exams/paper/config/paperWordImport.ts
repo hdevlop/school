@@ -1,6 +1,6 @@
 import {
   EXAM_PAPER_LIMITS, FREE_IMAGE_MM, FREE_IMAGE_WRAP_MAX, freeTextFits, paperPictureCount,
-  type ExamPaper, type FreeBlock, type FreeImageBlock, type FreeTableBlock, type FreeTextBlock,
+  type ExamPaper, type FreeBlock, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
 import { clearedPaper, DEFAULT_IMAGE_WIDTH, partLanguage } from './examPaperModel';
@@ -22,6 +22,7 @@ type Placed<T> = Omit<T, 'id' | 'partId' | 'beforeQuestionId'>;
 export type WordItem =
   | { kind: 'text'; fragment: WritingFragment }
   | (Placed<FreeTableBlock> & { rightToLeft: boolean })
+  | Placed<FreeLinesBlock>
   | Placed<FreeImageBlock>;
 
 /** A picture drawn and made small (paperImageData), its width over its height as drawn. */
@@ -147,7 +148,7 @@ export function placeWordItems(
   const added: FreeBlock[] = items.map((item): FreeBlock => {
     const id = newId();
     if (item.kind === 'text') return { kind: 'text', id, ...gap, ...item.fragment };
-    if (item.kind === 'image') return { ...item, id, ...gap };
+    if (item.kind !== 'table') return { ...item, id, ...gap };
     const { rightToLeft: wordRightToLeft, ...table } = item;
     return { ...(wordRightToLeft !== rightToLeft ? mirrorTable(table) : table), id, ...gap };
   });

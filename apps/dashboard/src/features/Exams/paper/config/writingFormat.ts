@@ -49,7 +49,13 @@ export function typedPoints(block: FreeTextBlock, range: TextRange): TypedPoints
   if (paragraphStyle(block, index).points) return undefined;
   const base = index ? nthBreak(text, index) + 1 : 0;
   const paragraph = text.slice(base, text.indexOf('\n', base) < 0 ? text.length : text.indexOf('\n', base));
-  const mark = [...paragraph.matchAll(TYPED_POINTS)].at(-1);
+  const mark = pointsMark(paragraph);
+  return mark && { ...mark, start: base + mark.start, end: base + mark.end };
+}
+
+/** The last points typed in a paragraph's words from `from` on, with the space that separates them; none when they are not points a paragraph can have. */
+export function pointsMark(paragraph: string, from = 0): TypedPoints | undefined {
+  const mark = [...paragraph.matchAll(TYPED_POINTS)].findLast((item) => item.index >= from);
   if (!mark) return undefined;
   const value = Number(mark[1].replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[,٫]/, '.'));
   if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) return undefined;
@@ -57,7 +63,7 @@ export function typedPoints(block: FreeTextBlock, range: TextRange): TypedPoints
   let end = start + mark[0].length;
   if (/\s/u.test(paragraph[start - 1] ?? '')) start--;
   else if (/\s/u.test(paragraph[end] ?? '')) end++;
-  return { start: base + start, end: base + end, text: mark[0], value };
+  return { start, end, text: mark[0], value };
 }
 
 /** Where the paragraph before `index` ends. */

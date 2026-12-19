@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
+import type { FreeLinesRuling } from '@sms/contracts';
 import { RUNNING_MM, type PageSetup } from './paperPage';
 
 /**
@@ -22,6 +23,8 @@ export type DocxRunStyle = {
   /** In points. Arabic words take a little more, Word's Arabic font being drawn small; `exact`: this size for both, as the teacher set it. */
   size?: number;
   exact?: boolean;
+  /** An instruction's points, for the import to read them as points again. */
+  points?: boolean;
   /** Six hexadecimal digits. */
   color?: string;
   vertAlign?: 'superscript' | 'subscript';
@@ -72,6 +75,8 @@ export type DocxParagraph = {
   after?: number;
   /** A line under each line of the paragraph: lines to write on. */
   ruled?: 'dotted' | 'single';
+  /** A line of an answer area, or its empty box: the import makes it one again. */
+  answer?: FreeLinesRuling;
   /** A list's number or bullet (`DocxWriter.list`). */
   list?: number;
   /** Indented from the start of the line, in millimetres; a list's number with it. */
@@ -127,20 +132,29 @@ export function xmlText(text: string) {
 }
 
 /**
- * Two styles of the file's own, without any formatting, for the import to
- * read it back as it was: the first says the app wrote it, so its usual size
- * is the paper's; the second marks words at an exact size, which may be the
- * usual one.
+ * Styles of the file's own, without any formatting, for the import to read it
+ * back as it was, also after Word saved it: the first says the app wrote it,
+ * so its usual size is the paper's; the second marks words at an exact size,
+ * which may be the usual one; then an instruction's points, and each line of
+ * an answer area, by its ruling. The last is in an answer key alone: its
+ * answers are not to be read into a pupils' paper unawares.
  */
 export const PAPER_STYLE = 'ExamPaperText';
 export const EXACT_SIZE_STYLE = 'ExamPaperExactSize';
+export const POINTS_STYLE = 'ExamPaperPoints';
+export const ANSWER_STYLES = { dotted: 'ExamPaperAnswerDotted', seyes: 'ExamPaperAnswerSeyes', seyes_large: 'ExamPaperAnswerSeyesLarge', box: 'ExamPaperAnswerBox' } as const satisfies Record<FreeLinesRuling, string>;
+export const KEY_STYLE = 'ExamPaperKey';
+/** A table's heading row, and other cells and lines set apart, where nothing else is chosen. */
+export const GREY = 'F3F4F6';
+/** An answer line's height, in millimetres: an empty box is as many of them high. */
+export const ANSWER_LINE_MM = 7.5;
 /** Half points added for Arabic words. */
 const CS_MORE = 3;
 
 export const FONTS = { latin: 'Times New Roman', arabic: 'Simplified Arabic' } as const;
 
 function runProperties(style: DocxRunStyle) {
-  let out = style.exact ? `<w:rStyle w:val="${EXACT_SIZE_STYLE}"/>` : '';
+  let out = style.points ? `<w:rStyle w:val="${POINTS_STYLE}"/>` : style.exact ? `<w:rStyle w:val="${EXACT_SIZE_STYLE}"/>` : '';
   if (style.font) {
     const font = xmlText(style.font);
     out += `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/>`;
@@ -208,6 +222,10 @@ export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] 
     else if (/\p{L}/u.test(character)) strong = 'L';
     sides.push(character === '\n' ? base : /[\p{L}\p{N}\p{M}]/u.test(character) || ARABIC.test(character) ? strong : null);
   }
+  // A number written against a Latin word goes with it: « 1h », « 3cm ».
+  for (const { 0: number, index } of characters.map((character) => character[0]).join('').matchAll(/\p{N}+(?:[.,:]\p{N}+)*(?=\p{L})/gu)) {
+    if (sides[index + number.length] === 'L') sides.fill('L', index, index + number.length);
+  }
   for (let at = 0; at < sides.length; at++) {
     if (sides[at]) continue;
     let end = at;
@@ -273,6 +291,7 @@ export class DocxWriter {
   private paragraph(paragraph: DocxParagraph) {
     let props = '';
     if (paragraph.title) props += '<w:pStyle w:val="PaperTitle"/>';
+    else if (paragraph.answer) props += `<w:pStyle w:val="${ANSWER_STYLES[paragraph.answer]}"/>`;
     if (paragraph.keepNext) props += '<w:keepNext/>';
     if (paragraph.pageBreakBefore) props += '<w:pageBreakBefore/>';
     if (paragraph.list) props += `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${paragraph.list}"/></w:numPr>`;
@@ -376,7 +395,7 @@ export class DocxWriter {
    * written right to left. `title` is the file's own, as Word shows it;
    * `size` and `titleSize`, its usual size and a heading's, in points.
    */
-  build(blocks: readonly DocxBlock[], { rtl, title, language, size, titleSize, page }: { rtl: boolean; title: string; language: string; size: number; titleSize: number; page: PageSetup }): Uint8Array {
+  build(blocks: readonly DocxBlock[], { rtl, title, language, size, titleSize, page, key = false }: { rtl: boolean; title: string; language: string; size: number; titleSize: number; page: PageSetup; key?: boolean }): Uint8Array {
     const sizes = (points: number) => `<w:sz w:val="${Math.round(points * 2)}"/><w:szCs w:val="${Math.round(points * 2) + CS_MORE}"/>`;
     const body = this.blocks(blocks.length ? blocks : [{ kind: 'p', runs: [] }]);
     const turned = page.orientation === 'landscape';
@@ -404,7 +423,8 @@ export class DocxWriter {
       + '<w:style w:type="paragraph" w:styleId="PaperTitle"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
       + '<w:pPr><w:keepNext/><w:spacing w:before="121" w:after="81"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:bCs/>' + sizes(titleSize) + '</w:rPr></w:style>'
       + `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${PAPER_STYLE}"><w:name w:val="${PAPER_STYLE}"/><w:basedOn w:val="Normal"/></w:style>`
-      + `<w:style w:type="character" w:customStyle="1" w:styleId="${EXACT_SIZE_STYLE}"><w:name w:val="${EXACT_SIZE_STYLE}"/></w:style>`
+      + [...Object.values(ANSWER_STYLES), ...(key ? [KEY_STYLE] : [])].map((style) => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${style}"><w:name w:val="${style}"/><w:basedOn w:val="Normal"/></w:style>`).join('')
+      + [EXACT_SIZE_STYLE, POINTS_STYLE].map((style) => `<w:style w:type="character" w:customStyle="1" w:styleId="${style}"><w:name w:val="${style}"/></w:style>`).join('')
       + '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/>'
       + '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'
       + '</w:styles>';

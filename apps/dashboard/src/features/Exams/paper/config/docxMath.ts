@@ -36,7 +36,7 @@ function written(node: MathXml, out: { character: string; run: MathXml }[] = [])
 }
 
 /** Whether the paper writes this character of Word's so: itself, raised or lowered, or a root's degree in its sign. */
-const sameCharacter = (paper: string, word: string) => paper === word || (paper === '∛' && word === '3') || (paper === '∜' && word === '4')
+const sameCharacter = (paper: string, word: string) => paper === word || (paper === '−' && word === '-') || (paper === '∛' && word === '3') || (paper === '∜' && word === '4')
   || scriptCharacters(word, true) === paper || scriptCharacters(word, false) === paper;
 
 /**
@@ -84,7 +84,9 @@ function element(node: MathXml): string | null {
     case 'm:r': case 'w:r': {
       // A symbol from a font, or anything but words, is not guessed.
       if (elements(node).some((item) => item.name === 'w:sym' || item.name === 'w:drawing' || item.name === 'w:object')) return null;
-      return elements(node).filter((item) => item.name === 'm:t' || item.name === 'w:t').map(textOf).join('');
+      // Word writes a minus sign back as a hyphen when it saves an equation.
+      const text = elements(node).filter((item) => item.name === 'm:t' || item.name === 'w:t').map(textOf).join('');
+      return child(child(node, 'm:rPr'), 'm:nor') ? text : text.replaceAll('-', '−');
     }
     case 'm:oMath': case 'm:e': case 'm:box': case 'm:borderBox':
       return node.name === 'm:box' || node.name === 'm:borderBox' ? sequence(child(node, 'm:e')) : sequence(node);

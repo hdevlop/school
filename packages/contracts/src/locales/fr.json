@@ -8935,6 +8935,11 @@
       "replaceConfirm": "Remplacer tout le contenu de la copie par ce fichier Word ? Ctrl+Z le rétablit.",
       "changes": "À savoir avant d’importer",
       "note": {
+        "answerKey": "Ce fichier est un corrigé : ses réponses seront visibles sur la copie des élèves",
+        "cellFormat": "Gras, couleurs et autres mises en forme dans les cellules non conservés",
+        "strike": "Mots barrés importés sans leur barre",
+        "tracked": "Modifications suivies importées comme acceptées",
+        "comment": "Commentaires non importés",
         "picture": "Images non importées",
         "equation": "Équations non reconnues (somme, intégrale, matrice, accent…)",
         "textBox": "Zones de texte importées comme paragraphes",

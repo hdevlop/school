@@ -97,8 +97,9 @@ async function testArabic(app) {
   const [chooser] = await Promise.all([back.page.waitForEvent('filechooser'), back.page.getByRole('menuitem').first().click()]);
   await chooser.setFiles(file);
   await back.dialog.getByRole('button', { name: new RegExp(`^(${back.t.word.submit}|${back.t.word.submitSimplified})`) }).click();
-  // Word holds a paragraph's points as words at its end.
-  await says(back, () => school.papers.c, `${CHANGED} (2 ن)`);
+  // The file marks a paragraph's points, so they come back as points and not as words at its end.
+  await says(back, () => school.papers.c, CHANGED);
+  assert.equal(school.papers.c.freeBlocks.find((item) => item.paragraphs?.includes(CHANGED)).layout.find((item) => item.points)?.points, 2);
   const printed = await places(back, '.exam-pages [data-writing]', ['احسب', 'x+1', ' + ', 'علّل']);
   assert.ok(printed[3] < printed[1] && printed[1] < printed[2] && printed[2] < printed[0], printed.join(' '));
   await back.page.locator('.exam-pages [data-writing] sup').first().dblclick();

@@ -3,7 +3,7 @@ import {
   type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
   type FreeBlock, type FreeImageBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { DocxWriter, mathRun, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
+import { ANSWER_LINE_MM as LINE_MM, DocxWriter, GREY, mathRun, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
   isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partTotal, printOrder, problemFlows,
@@ -61,8 +61,7 @@ export type PaperExportOptions = {
 /** Pixels a drawing is prepared at, per millimetre of its printed size (paperDocxPictures). */
 export const DRAWN_PX_MM = 8;
 
-/** An answer line's height, in millimetres; the paper's text size, in points. */
-const LINE_MM = 7.5;
+/** A large Seyès line's height, in millimetres; the paper's text size, in points. */
 const SEYES_LARGE_MM = 12;
 const BASE_PT = 11.5;
 /** A heading of the writing, over the usual size, as the paper draws it. */
@@ -70,7 +69,6 @@ const TITLE_SCALE = 1.35;
 /** What a power or an index is written against, just before it: a number, a letter or else the one character there; a bracketed group is found by its brackets. */
 const SCRIPT_BASE = /(?:\p{Nd}+(?:[.,٫]\p{Nd}+)?|\p{L}|\S)$/u;
 const KEY_COLOR = '15803D';
-const GREY = 'F3F4F6';
 const DOTS = '……';
 const LONG_DOTS = '……………………';
 const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/u;
@@ -215,12 +213,13 @@ class PaperExport {
   }
 
   /** Lines to write on: dotted, or ruled for a Seyès ruling (told: Word draws its lines, not its squares). The key's words on the first. */
-  private lines(count: number, ruling: ExamPaperRuling | undefined, context: Context, first?: string): DocxParagraph[] {
+  private lines(count: number, ruling: ExamPaperRuling | undefined, context: Context, first?: string, keep = false): DocxParagraph[] {
     if (count <= 0) return [];
     const seyes = ruling === 'seyes' || ruling === 'seyes_large';
     if (seyes) this.note('seyes', context.near);
     return Array.from({ length: count }, (_, index) => this.paragraph(index === 0 && first?.trim() ? [this.keyRun(first.trim(), context)] : [], context, {
       exact: ruling === 'seyes_large' ? SEYES_LARGE_MM : LINE_MM, ruled: seyes ? 'single' : 'dotted', after: 0,
+      answer: ruling ?? 'dotted', ...(keep && index < count - 1 ? { keepNext: true } : {}),
     }));
   }
 
@@ -351,8 +350,8 @@ class PaperExport {
       return picture ? [{ kind: 'p', runs: [picture], align: block.align, rtl: context.rtl, after: 3 }] : [];
     }
     if (block.kind === 'lines') {
-      if (block.ruling !== 'box') return this.lines(block.count, block.ruling, context);
-      return [{ kind: 'table', widths: [this.width], borders: 'all', rtl: context.rtl, rowHeight: block.count * LINE_MM, rows: [[{ blocks: [] }]] }, this.paragraph([], context, { after: 0 })];
+      if (block.ruling !== 'box') return this.lines(block.count, block.ruling, context, undefined, block.keep);
+      return [{ kind: 'table', widths: [this.width], borders: 'all', rtl: context.rtl, rowHeight: block.count * LINE_MM, rows: [[{ blocks: [this.paragraph([], context, { answer: 'box', after: 0, ...(block.keep ? { keepNext: true } : {}) })] }]] }, this.paragraph([], context, { after: 0 })];
     }
     if (block.kind === 'table') {
       const columns = block.align.length;
@@ -398,7 +397,7 @@ class PaperExport {
       const scale = layout.title ? TITLE_SCALE : 1;
       const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
       const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title), rtl);
-      if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true }));
+      if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true, points: true }));
       return this.paragraph(runs, { ...context, rtl }, {
         ...(layout.title ? { title: true } : {}),
         ...(layout.direction === 'ltr' ? { ltr: true } : {}),
@@ -928,7 +927,7 @@ class PaperExport {
       });
       blocks.push(...this.free(part.id, null, partContext));
     });
-    return this.writer.build(blocks, { rtl, title: this.options.title, language, size: context.size, titleSize: context.size * TITLE_SCALE, page: this.setup });
+    return this.writer.build(blocks, { rtl, title: this.options.title, language, size: context.size, titleSize: context.size * TITLE_SCALE, page: this.setup, key: this.key });
   }
 }
 

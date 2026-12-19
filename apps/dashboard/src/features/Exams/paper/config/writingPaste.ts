@@ -1,7 +1,10 @@
-import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, type WritingLayout, type WritingRun, type WritingStyle } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, WRITING_LIMITS, type WritingLayout, type WritingRun, type WritingStyle } from '@sms/contracts';
 import type { DocxAlign, DocxItem, DocxWriting } from './docxWriting';
 import type { TableContent, TablePaste } from './freeTable';
 import { pastedPictures, type PastedPicture } from './wordPictures';
+import { readCopiedWriting } from './writingCopy';
+import { INDENT_MM, pastedColor, pastedHighlight } from './writingColors';
+import { writingFontOf } from './writingFonts';
 import { appendWritingRun, type WritingFragment } from './writingFormat';
 
 export type PasteWarning = 'pasteTable' | 'pasteObjects' | 'pastePartial' | 'pasteMenu' | 'pasteSimplified' | 'pasteTextOnly';
@@ -55,9 +58,22 @@ const blocks = /^(p|div|section|article|blockquote|pre|h[1-6]|li|ol|ul|tr|figure
 const skip = /^(v:shapetype|script|style|link|meta|title|base|head|xml|template|noscript|source|track|param|input|button|select|textarea)$/;
 const objects = /^(img|picture|svg|canvas|video|audio|object|embed|iframe|math|v:.*|o:oleobject|m:omath)$/;
 
-function emphasis(el: HTMLElement, parent: WritingStyle): WritingStyle {
+const firstFont = (family: string) => family.split(',')[0].replace(/["']/gu, '').trim();
+
+/**
+ * The fonts a Word document writes in by default, Latin and Arabic. Word puts
+ * them on some lines by name (the last one, copied in part), where they are no
+ * more the teacher's choice than on the lines without.
+ */
+function usualFonts(html: string): string[] {
+  const normal = /p\.MsoNormal[^{]*\{([^}]*)\}/iu.exec(html)?.[1] ?? '';
+  return [...normal.matchAll(/(?:^|[\s;])(?:mso-bidi-)?font-family\s*:\s*([^;]+)/giu)].map((found) => firstFont(found[1]).toLowerCase());
+}
+
+/** `usual`: an office editor's words, whose fonts and sizes were chosen except its usual fonts; null for a web page's, which are the page's own. */
+function emphasis(el: HTMLElement, parent: WritingStyle, usual: string[] | null): WritingStyle {
   const style = { ...parent };
-  const { fontWeight, fontStyle, textDecorationLine, fontSize } = el.style;
+  const { fontWeight, fontStyle, textDecorationLine, fontSize, fontFamily, color, backgroundColor } = el.style;
   if (/^(b|strong)$/.test(el.localName)) style.bold = true;
   if (/^(i|em)$/.test(el.localName)) style.italic = true;
   if (el.localName === 'u') style.underline = true;
@@ -66,12 +82,20 @@ function emphasis(el: HTMLElement, parent: WritingStyle): WritingStyle {
   if (textDecorationLine) style.underline = textDecorationLine.includes('underline') ? true : undefined;
   if (/^\d+(\.\d+)?(px|pt)$/.test(fontSize)) {
     const pt = parseFloat(fontSize) * (fontSize.endsWith('px') ? 0.75 : 1);
-    style.size = pt < 10 ? 'small' : pt < 13 ? undefined : pt < 15 ? 'large' : pt < 17 ? 'xlarge' : 'xxlarge';
+    const plain = pt >= 10 && pt < 13;
+    if (usual) {
+      style.size = undefined;
+      style.pt = plain ? undefined : Math.min(WRITING_LIMITS.pt.max, Math.max(WRITING_LIMITS.pt.min, Math.round(pt * 2) / 2));
+    } else style.size = plain ? undefined : pt < 10 ? 'small' : pt < 15 ? 'large' : pt < 17 ? 'xlarge' : 'xxlarge';
   }
+  if (color) style.color = pastedColor(color) ?? undefined;
+  if (backgroundColor) style.highlight = pastedHighlight(backgroundColor) ?? undefined;
+  if (el.localName === 'mark' && !backgroundColor) style.highlight = 'yellow';
+  if (usual && fontFamily) style.font = usual.includes(firstFont(fontFamily).toLowerCase()) ? undefined : writingFontOf(firstFont(fontFamily));
   return style;
 }
 
-function paragraph(el: HTMLElement, parent: WritingLayout): WritingLayout {
+function paragraph(el: HTMLElement, parent: WritingLayout, fromWord: boolean): WritingLayout {
   const props = { ...parent };
   const dir = el.style.direction || el.dir;
   if (dir === 'ltr' || dir === 'rtl') props.direction = dir;
@@ -79,6 +103,11 @@ function paragraph(el: HTMLElement, parent: WritingLayout): WritingLayout {
   if (align === 'left' || align === 'center' || align === 'right' || align === 'justify') props.align = align;
   if (el.localName === 'center') props.align = 'center';
   if (/^h[1-6]$/.test(el.localName) || /\bMso(Title|Heading\d+)\b/i.test(el.className)) props.title = true;
+  if (fromWord && el.localName === 'p' && !/mso-list/iu.test(el.getAttribute('style') ?? '')) {
+    const side = /^([\d.]+)(pt|cm|in)$/u.exec(props.direction === 'rtl' ? el.style.marginRight : el.style.marginLeft);
+    const steps = side ? Math.round((Number(side[1]) * { pt: 25.4 / 72, cm: 10, in: 25.4 }[side[2] as 'pt']) / INDENT_MM) : 0;
+    if (steps > 0) props.indent = Math.min(WRITING_LIMITS.indent, steps);
+  }
   const height = el.style.lineHeight;
   if (/^\d+(\.\d+)?%?$/.test(height)) {
     const ratio = parseFloat(height) / (height.endsWith('%') ? 100 : 1);
@@ -102,6 +131,10 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
 
   const template = document.implementation.createHTMLDocument('').createElement('template');
   template.innerHTML = html;
+  const copied = plainOnly ? null : readCopiedWriting(template.content, plain);
+  if (copied) return { content: copied };
+  const fromWord = /schemas-microsoft-com:office|\bclass="?Mso/iu.test(html);
+  const usual = fromWord ? usualFonts(html) : null;
   const readable = plainOnly ? null : pastedPictures(template.content, html, data.getData('text/rtf'), FREE_IMAGE_MM.width);
   const pictures: { start: number; picture: PastedPicture; align: DocxAlign }[] = [];
   // Pictures in a table's cells, which hold words alone: after the table.
@@ -221,16 +254,16 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
     if (tag === 'br') { add('\n', props, style, true); space = false; return; }
     if ((tag === 'td' || tag === 'th') && el.previousElementSibling && current) add('\t', props, {}, true);
     if (tag === 'o:p' && !el.textContent?.trim()) return;
-    if (/^(del|s|strike|sup|sub|mark)$/.test(tag) || el.style.textDecorationLine.includes('line-through') ||
-        (el.style.color && !['black', 'rgb(0, 0, 0)', 'windowtext'].includes(el.style.color)) ||
-        el.style.backgroundColor || el.style.verticalAlign === 'super' || el.style.verticalAlign === 'sub') simplified = true;
+    if (/^(del|s|strike|sup|sub)$/.test(tag) || el.style.textDecorationLine.includes('line-through') ||
+        (el.style.color && pastedColor(el.style.color) === undefined) ||
+        (el.style.backgroundColor && pastedHighlight(el.style.backgroundColor) === undefined) || el.style.verticalAlign === 'super' || el.style.verticalAlign === 'sub') simplified = true;
 
     const block = blocks.test(tag);
     if (block) flush();
     const first = rows.length;
     const placed = pictures.length + inCells.length;
-    const attrs = block ? paragraph(el, props) : props;
-    const inline = emphasis(el, style);
+    const attrs = block ? paragraph(el, props, fromWord) : props;
+    const inline = emphasis(el, style, usual);
     const pre = preserve || tag === 'pre' || el.style.whiteSpace.startsWith('pre') || /mso-spacerun\s*:\s*yes/i.test(css);
     let marker: string | undefined;
     if (tag === 'ul' || tag === 'ol') {

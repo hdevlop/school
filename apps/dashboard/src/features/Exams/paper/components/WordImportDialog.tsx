@@ -36,7 +36,7 @@ const previewId = () => `word-preview-${++previewIds}`;
 const SHOWN_PLACES = 3;
 const MARGIN_ORDER = ['top', 'bottom', 'left', 'right'] as const;
 /** Told of the whole file, not of a place in it. */
-const PLACELESS = new Set<DocxNoteKind>(['header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts']);
+const PLACELESS = new Set<DocxNoteKind>(['answerKey', 'header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts']);
 /** How much of the header left out is shown: enough to recognise it. */
 const HEADER_SHOWN = 90;
 
