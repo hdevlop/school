@@ -1,11 +1,14 @@
 'use client';
 
 import { memo, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { EXAM_PAPER_LIMITS, type ExamPaper, type FreeCellFormat, type FreeTableBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, type ExamPaper, type FreeCellFormat, type FreeCellPicture, type FreeTableBlock } from '@sms/contracts';
 import { BLOCK, type RowRange } from '../config/paperPages';
-import { cellAfter, cellsState, clearCells, editTable, formatCells, insertFreeTable, mergeAt, ownerCell, resizeColumn, selectedRect, updateFreeTable, type TableAction, type TableCell, type TablePaste } from '../config/freeTable';
+import { cellAfter, cellPictures, cellPictureWidth, cellRoom, cellsState, clearCells, editTable, formatCells, insertFreeTable, mergeAt, ownerCell, resizeColumn, selectedRect, updateFreeTable, withCellPictures, type TableAction, type TableCell, type TablePaste } from '../config/freeTable';
 import { newPaperId } from '../config/examPaperModel';
 import { freeValue, writingAt, type FreeSelection } from '../config/paperFreeText';
+import { clampRatio, pictureRatio } from '../config/freeImage';
+import { cellPictureData, paperItemPictureCount } from '../config/paperImage';
+import { pageSetup } from '../config/paperPage';
 import { shortcutKey } from '../config/shortcutKey';
 import { cellFormat, cellId, cellText, type CellPlace } from '../config/tableWriting';
 import { WritingField, type FreeWritingEdit } from './FreeWriting';
@@ -20,6 +23,8 @@ export type TableEditor = {
   paste: (at: FreeSelection, content: TablePaste) => void;
   commit: (next: FreeTableBlock, cell: TableCell, separate: boolean) => void;
   action: (cell: TableCell, action: TableAction | 'remove' | 'exit') => void;
+  /** A picture file put in the cell, over its words, and chosen. */
+  picture: (cell: TableCell, file: Blob) => Promise<void>;
   history: (redo: boolean) => void;
 };
 
@@ -29,6 +34,8 @@ export function tableEditor(input: Pick<TableEditor, 'active' | 'label' | 'choos
   invalid: () => void;
   remove: () => boolean;
   write: (at: FreeSelection) => void;
+  /** Why a picture was not put in. */
+  refuse: (reason: 'full' | 'unreadable') => void;
 }): TableEditor {
   const { active, label, choose, history, latest, save, invalid, write } = input;
   return {
@@ -60,6 +67,30 @@ export function tableEditor(input: Pick<TableEditor, 'active' | 'label' | 'choos
       if (!next) return invalid();
       save(next, separate ? undefined : [cell.id, cell.row, cell.column].join(':'));
     },
+    async picture(cell, file) {
+      const at = { row: cell.row, column: cell.column };
+      const tableNow = () => { const found = latest().freeBlocks?.find((item) => item.id === cell.id); return found?.kind === 'table' && found.rows[at.row]?.[at.column] !== undefined ? found : null; };
+      const full = () => paperItemPictureCount(latest()) >= EXAM_PAPER_LIMITS.itemPictures;
+      const before = tableNow();
+      if (!before) return;
+      if (full()) return input.refuse('full');
+      const room = cellRoom(before, at, pageSetup(latest().header).textWidth);
+      let added: { src: string; width: number; ratio: number };
+      try {
+        const src = await cellPictureData(file, room);
+        const ratio = clampRatio(await pictureRatio(src));
+        added = { src, ratio, width: cellPictureWidth(NEW_PICTURE_MM, ratio, room) };
+      } catch { return input.refuse('unreadable'); }
+      // The paper as it is once the picture is ready.
+      const table = tableNow();
+      if (!table) return;
+      if (full()) return input.refuse('full');
+      const pictures = cellPictures(table, at);
+      const next = updateFreeTable(latest(), cell.id, withCellPictures(table, at, [...pictures, added]));
+      if (!next) return invalid();
+      save(next);
+      choose({ id: cell.id, ...at, picture: pictures.length });
+    },
     action(cell, action) {
       const { id } = cell;
       const paper = latest();
@@ -90,6 +121,9 @@ export function tableEditor(input: Pick<TableEditor, 'active' | 'label' | 'choos
     },
   };
 }
+
+/** A picture as it is put in a cell, in millimetres: made larger or smaller there. */
+const NEW_PICTURE_MM = 30;
 
 /** Where the caret was in the cell last typed in: found again there when its row goes to another sheet. */
 let typed: Pick<FreeSelection, 'id' | 'start' | 'end'> | null = null;
@@ -139,6 +173,29 @@ const CellText = memo(function CellText({ tableId, partId, beforeQuestionId, row
   );
 });
 const WHOLE: RowRange = { from: 0, to: null };
+
+/** A cell's pictures over its words, or under them, each at its width, never wider than the cell. */
+function CellPictures({ pictures, below, align, chosen, onChoose }: {
+  pictures: readonly FreeCellPicture[]; below: boolean; align: FreeTableBlock['align'][number];
+  /** The one chosen, by its place among the cell's. */
+  chosen?: number; onChoose?: (picture: number) => void;
+}) {
+  const shown = pictures.flatMap((picture, index) => (Boolean(picture.below) === below ? [{ picture, index }] : []));
+  if (!shown.length) return null;
+  return (
+    <div className="cell-pics" data-edit={onChoose ? '' : undefined} style={{ textAlign: shown[0].picture.align ?? align }}>
+      {shown.map(({ picture, index }) => (
+        // A data: URL kept in the paper: next/image has nothing to optimise.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={index} src={picture.src} alt="" draggable={false} style={{ width: `${picture.width}mm`, aspectRatio: picture.ratio }}
+          data-chosen={onChoose && chosen === index ? '' : undefined}
+          // The caret goes to the cell's own words, not where the picture is.
+          onMouseDown={onChoose ? (event) => event.preventDefault() : undefined}
+          onClick={onChoose ? (event) => { if (!event.shiftKey) onChoose(index); } : undefined} />
+      ))}
+    </div>
+  );
+}
 
 /** Measure and print the same cell text. Only the screen overlays inputs.
  * The header repeats outside the numbered body rows on continuation pages.
@@ -259,6 +316,15 @@ export function FreeTable({ block, range, edit, writing }: {
       else edit.action(cell, 'exit');
       return taken();
     }
+    if (active.picture !== undefined) {
+      // The chosen picture: Delete takes it away; any other key goes to the cell's words.
+      if (!active.to && (name === 'delete' || name === 'backspace')) {
+        edit.commit(withCellPictures(block, cell, cellPictures(block, cell).filter((_, index) => index !== active.picture)), cell, true);
+        edit.choose(cell);
+        return taken();
+      }
+      edit.choose(cell);
+    }
     if (active.to && name.startsWith('arrow') && !event.shiftKey) edit.choose(cell);
     if (active.to && (name === 'delete' || name === 'backspace')) {
       edit.commit(clearCells(block, selectedRect(block, active)), cell, true);
@@ -317,6 +383,17 @@ export function FreeTable({ block, range, edit, writing }: {
           const typing = edit && writing && (!heading || range.from === 0) && !continued;
           const asked = typing && writing.focus?.id === cellId(block.id, owner) ? writing.focus : null;
           const rightEdge = column + colSpan - 1;
+          const pictures = continued ? [] : cellPictures(block, owner);
+          const words = (
+            <CellText tableId={block.id} partId={block.partId} beforeQuestionId={block.beforeQuestionId} row={owner.row} column={owner.column}
+              words={continued ? '' : cellValue} format={continued ? undefined : cellFormat(block, owner)}
+              label={typing ? edit.label(owner.row + 1, owner.column + 1) : undefined} focus={asked} live={typing ? live : undefined} />
+          );
+          const look = {
+            pictures, align: block.align[column],
+            chosen: active?.row === owner.row && active.column === owner.column ? active.picture : undefined,
+            onChoose: typing ? (picture: number) => edit.choose({ ...cell, picture }) : undefined,
+          };
           return (
             <Cell key={column} scope={heading ? (colSpan > 1 ? 'colgroup' : 'col') : undefined}
               rowSpan={rowSpan > 1 ? rowSpan : undefined} colSpan={colSpan > 1 ? colSpan : undefined}
@@ -349,9 +426,13 @@ export function FreeTable({ block, range, edit, writing }: {
               data-continued={continued && edit ? '' : undefined}
               onMouseDown={continued && edit ? (event) => event.preventDefault() : undefined}
               onClick={continued && edit ? (event) => { if (!event.shiftKey) goOn(event.currentTarget, cell); } : undefined}>
-              <CellText tableId={block.id} partId={block.partId} beforeQuestionId={block.beforeQuestionId} row={owner.row} column={owner.column}
-                words={continued ? '' : cellValue} format={continued ? undefined : cellFormat(block, owner)}
-                label={typing ? edit.label(owner.row + 1, owner.column + 1) : undefined} focus={asked} live={typing ? live : undefined} />
+              {pictures.length ? (
+                <>
+                  <CellPictures {...look} below={false} />
+                  <div className="cell-words" data-empty={cellValue ? undefined : ''}>{words}</div>
+                  <CellPictures {...look} below />
+                </>
+              ) : words}
               {edit && row === top && rightEdge < columns - 1 && (
                 <span className="col-grip" data-screen-only="" aria-hidden="true" data-dragging={grip === rightEdge ? '' : undefined}
                   onPointerDown={(event) => resize(event, rightEdge)} />

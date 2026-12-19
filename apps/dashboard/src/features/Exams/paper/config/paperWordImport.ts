@@ -1,12 +1,12 @@
 import {
-  EXAM_PAPER_LIMITS, FREE_IMAGE_MM, FREE_IMAGE_WRAP_MAX, freeTextFits, paperPictureCount,
-  type ExamPaper, type FreeBlock, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
+  EXAM_PAPER_LIMITS, FREE_IMAGE_MM, FREE_IMAGE_WRAP_MAX, freeTextFits, paperItemPictureCount, paperPictureCount, tablePictureCount,
+  type ExamPaper, type FreeBlock, type FreeCellPicture, type FreeImageBlock, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
 import { clearedPaper, DEFAULT_IMAGE_WIDTH, partLanguage } from './examPaperModel';
 import { changePage, pageSetup } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
-import { mirrorTable } from './freeTable';
+import { cellPictureWidth, cellRoom, mirrorTable } from './freeTable';
 import { cellFormat, cellText, withCellWriting } from './tableWriting';
 import { openBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { fitWritingFragment, freeValue, joinWriting, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
@@ -22,25 +22,53 @@ type Placed<T> = Omit<T, 'id' | 'partId' | 'beforeQuestionId'>;
 /** What a Word file brings, ready for the paper: its pictures drawn, sized and made small. */
 export type WordItem =
   | { kind: 'text'; fragment: WritingFragment }
-  | (Placed<FreeTableBlock> & { rightToLeft: boolean })
+  /** `layout`: it sets words and pictures on the page, and is no grid of the exam's own. */
+  | (Placed<FreeTableBlock> & { rightToLeft: boolean; layout?: true })
   | Placed<FreeLinesBlock>
   | Placed<FreeImageBlock>;
 
 /** A picture drawn and made small (paperImageData), its width over its height as drawn. */
 export type PreparedPicture = { src: string; ratio: number };
+/** How a picture is wanted for a table's cell: how wide it prints there, in millimetres, and what is cut from it for good. */
+export type CellPictureSize = { width: number; crop?: FreeImageCrop };
+export type PreparePicture = (picture: DocxPicture, cell?: CellPictureSize) => Promise<PreparedPicture>;
+/** A cell's picture whose size Word does not say, in millimetres wide. */
+const CELL_PICTURE_MM = 30;
 
 /**
  * The file's items with its pictures prepared, each once however often it is
  * placed. A picture the browser cannot draw is left out, and told where it
  * stood. Its width is the one it had in Word, as a share of the paper's
- * writing width, never taller than a page; its shape the one Word showed.
+ * writing width, never taller than a page; its shape the one Word showed. One
+ * in a table's cell is made as small as an answer's, no wider than its cell.
  */
-export async function resolveDocxPictures(read: DocxWriting, prepare: (picture: DocxPicture) => Promise<PreparedPicture>) {
+export async function resolveDocxPictures(read: DocxWriting, prepare: PreparePicture) {
   const prepared = new Map<number, Promise<PreparedPicture | null>>();
   const notes: DocxNote[] = [...read.notes];
   const items: WordItem[] = [];
+  const ofCell = new Map<string, Promise<PreparedPicture | null>>();
   for (const item of read.items) {
-    if (item.kind !== 'picture') { items.push(item.kind === 'table' ? { ...item, kind: 'table' } : item); continue; }
+    if (item.kind === 'table') {
+      const { pictures: found = [], ...table } = item;
+      const pictures: FreeCellPicture[] = [];
+      const near = item.rows.flat().find((words) => words.trim())?.split('\n')[0].slice(0, 60) ?? '';
+      for (const { picture, width, ratio: shown, crop, ...place } of found) {
+        const source = read.pictures[picture];
+        const room = cellRoom(table, place, FREE_IMAGE_MM.width);
+        const wanted = cellPictureWidth(width ?? CELL_PICTURE_MM, clampRatio(shown ?? 1), room);
+        const key = JSON.stringify([picture, Math.ceil(wanted / 10), crop]);
+        if (!ofCell.has(key)) ofCell.set(key, source ? prepare(source, { width: wanted, ...(crop ? { crop } : {}) }).catch(() => null) : Promise.resolve(null));
+        const ready = await ofCell.get(key)!;
+        if (!ready) { notes.push({ kind: 'picture', near }); continue; }
+        const ratio = clampRatio(shown ?? ready.ratio);
+        pictures.push({ ...place, src: ready.src, ratio, width: cellPictureWidth(width ?? CELL_PICTURE_MM, ratio, room) });
+      }
+      // What only held pictures that cannot be shown holds nothing.
+      if (found.length && !pictures.length && item.layout && !item.rows.flat().some((words) => words.trim())) continue;
+      items.push({ ...table, ...(pictures.length ? { pictures } : {}) });
+      continue;
+    }
+    if (item.kind !== 'picture') { items.push(item); continue; }
     const source = read.pictures[item.picture];
     let picture = prepared.get(item.picture);
     if (!picture) {
@@ -125,6 +153,10 @@ export function placeWordItems(
   const count = items.filter((item) => item.kind === 'image').length;
   const room = EXAM_PAPER_LIMITS.images - paperPictureCount(base);
   if (count > room) return { outcome: 'pictures', count, room: Math.max(0, room) };
+  // Its tables' small ones, counted apart with those of answers.
+  const small = tablePictureCount(items);
+  const smallRoom = EXAM_PAPER_LIMITS.itemPictures - paperItemPictureCount(base);
+  if (small > smallRoom) return { outcome: 'pictures', count: small, room: Math.max(0, smallRoom) };
 
   const caret = placement === 'caret' ? wordCaret(base, at) : null;
   if (placement === 'caret' && !caret) return { outcome: 'caret' };
@@ -150,7 +182,7 @@ export function placeWordItems(
     const id = newId();
     if (item.kind === 'text') return { kind: 'text', id, ...gap, ...item.fragment };
     if (item.kind !== 'table') return { ...item, id, ...gap };
-    const { rightToLeft: wordRightToLeft, ...table } = item;
+    const { rightToLeft: wordRightToLeft, layout: _layout, ...table } = item;
     return { ...(wordRightToLeft !== rightToLeft ? mirrorTable(table) : table), id, ...gap };
   });
   return placeBlocks(base, added, gap, caret, newId);
@@ -204,7 +236,49 @@ function settle(paper: ExamPaper | null, focus: FreeSelection): WordPlaced {
   return paper && writingRequestFits(paper) ? { outcome: 'placed', paper, focus } : { outcome: 'limit' };
 }
 
+/** The file without its pictures: those on their own, those in its tables, and the tables that held nothing else. */
+export const withoutWordPictures = (items: readonly WordItem[]): WordItem[] => items.flatMap((item): WordItem[] => {
+  if (item.kind === 'image') return [];
+  if (item.kind !== 'table' || !item.pictures) return [item];
+  const { pictures: _pictures, ...table } = item;
+  return table.layout && !table.rows.flat().some((words) => words.trim()) ? [] : [table];
+});
+
 const GAPS = { id: 'gaps', partId: null, beforeQuestionId: null };
+/** A block's words and formatting alone. */
+function fragmentOf(block: FreeTextBlock): WritingFragment {
+  const fragment: WritingFragment = { paragraphs: block.paragraphs };
+  if (block.runs?.length) fragment.runs = block.runs;
+  if (block.layout?.length) fragment.layout = block.layout;
+  return fragment;
+}
+
+/**
+ * A layout table taken apart, row by row: its cells' words as texts, and each
+ * row's pictures as a row of their own, so that each is looked for by itself.
+ */
+export function withoutLayout(item: Extract<WordItem, { kind: 'table' }>): WordItem[] {
+  return item.rows.flatMap((cells, row): WordItem[] => {
+    const words = cells.flatMap((text, column): WordItem[] => (text.trim()
+      ? [{ kind: 'text', fragment: fragmentOf(cellText(GAPS, text, cellFormat(item, { row, column }))) }] : []));
+    const own = item.pictures?.filter((picture) => picture.row === row) ?? [];
+    if (!own.length) return words;
+    const pictures = pictureRow(item, own);
+    return own.every((picture) => picture.below) ? [...words, pictures] : [pictures, ...words];
+  });
+}
+
+/** Pictures of a table's cells, in a row without lines. */
+export const pictureRow = ({ rightToLeft }: Extract<WordItem, { kind: 'table' }>, pictures: readonly FreeCellPicture[]): Extract<WordItem, { kind: 'table' }> => {
+  const columns = Math.min(pictures.length, EXAM_PAPER_LIMITS.freeTableColumns, 4);
+  const rows = Math.ceil(pictures.length / columns);
+  return {
+    kind: 'table', rows: Array.from({ length: rows }, () => Array.from({ length: columns }, () => '')), align: Array.from({ length: columns }, () => 'center'),
+    header: false, borders: 'none', rightToLeft, layout: true,
+    pictures: pictures.map(({ below: _below, align: _align, ...picture }, index) => ({ ...picture, row: Math.floor(index / columns), column: index % columns })),
+  };
+};
+
 const GAP_KINDS = new Map<string, DocxGap>(Object.entries(DOCX_GAPS).map(([kind, character]) => [character, kind as DocxGap]));
 
 /** Whether the file has anything the paper cannot draw, marked where it stood. */
@@ -231,10 +305,7 @@ export function fillDocxGaps(items: readonly WordItem[], labels: Record<DocxGap,
     const before: FreeTextBlock = { ...GAPS, kind: 'text', ...item.fragment };
     const block = filled(before);
     if (block === before) return item;
-    const fragment: WritingFragment = { paragraphs: block.paragraphs };
-    if (block.runs?.length) fragment.runs = block.runs;
-    if (block.layout?.length) fragment.layout = block.layout;
-    return { kind: 'text', fragment };
+    return { kind: 'text', fragment: fragmentOf(block) };
   });
 }
 
@@ -250,6 +321,8 @@ export const hasWordContent = (items: readonly WordItem[]) => items.some((item) 
 const HEADER_TABLE_ROWS = 4;
 /** How many tables, pictures and lines from the top a header is looked for in. */
 const HEADER_REACH = 8;
+/** A text in a frame longer than this is the exam's, whatever words it holds. */
+const HEADER_FRAME = 300;
 
 /**
  * The file without the school's header that opens it (the kingdom, the
@@ -273,8 +346,12 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
       }
     } else {
       const text = item.kind === 'table' ? item.rows.map((row) => row.join(' ')).join(' ').replace(/\s+/gu, ' ').trim() : '';
-      const short = item.kind === 'table' && item.rows.length <= HEADER_TABLE_ROWS;
-      units.push({ item: index, text, header: short && HEADER_WORDS.test(text), blank: item.kind === 'image', short });
+      // A frame (one column) is read as the text it holds: a title in one ends the header.
+      const frame = item.kind === 'table' && item.align.length === 1;
+      const short = item.kind === 'table' && item.rows.length <= HEADER_TABLE_ROWS && (!frame || text.length <= HEADER_FRAME);
+      const header = short && HEADER_WORDS.test(text);
+      const pictured = item.kind === 'image' || (item.kind === 'table' && !text && Boolean(item.pictures));
+      units.push({ item: index, text, header, blank: pictured, short: short && !frame });
     }
     if (units.length >= HEADER_REACH) break;
   }
@@ -299,10 +376,7 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
     const block: FreeTextBlock = { id: 'header', kind: 'text', partId: null, beforeQuestionId: null, ...fragment };
     const start = fragment.paragraphs.slice(0, from.paragraph).reduce((sum, paragraph) => sum + paragraph.length + 1, 0);
     const kept = sliceWriting(block, start, freeValue(block).length);
-    const sliced: WritingFragment = { paragraphs: kept.paragraphs };
-    if (kept.runs?.length) sliced.runs = kept.runs;
-    if (kept.layout?.length) sliced.layout = kept.layout;
-    rest[0] = { kind: 'text', fragment: sliced };
+    rest[0] = { kind: 'text', fragment: fragmentOf(kept) };
   }
   return { items: rest, header };
 }

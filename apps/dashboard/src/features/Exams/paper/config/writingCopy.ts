@@ -1,7 +1,9 @@
 import {
   EXAM_PAPER_SPACING_VALUES, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeTextFits,
-  type FreeTextBlock, type WritingLayout, type WritingRun, type WritingStyle,
+  type FreeCellPicture, type FreeTableBlock, type FreeTextBlock, type WritingLayout, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
+import { cellPictures, mergeAt } from './freeTable';
+import { cellWriting, type CellPlace } from './tableWriting';
 import { freeValue, sliceWriting, writingPieces, type TextRange, type WritingFragment } from './writingFormat';
 import { HIGHLIGHT_CSS, INDENT_MM, writingColorOf } from './writingColors';
 import { WRITING_FONTS } from './writingFonts';
@@ -68,6 +70,37 @@ export function writingBody(fragment: WritingFragment): string {
   return html + (list ? `</${list}>` : '');
 }
 
+/** A picture at the size it prints: Word reads the attributes, other editors the style. */
+function pictureCopy({ src, width, ratio }: Pick<FreeCellPicture, 'src' | 'width' | 'ratio'>) {
+  const height = width / ratio;
+  const pixels = (mm: number) => Math.round((mm * 96) / 25.4);
+  return `<img src="${escaped(src)}" alt="" width="${pixels(width)}" height="${pixels(height)}" style="width:${width}mm;height:${Math.round(height * 10) / 10}mm">`;
+}
+
+/** A cell as HTML: its pictures over its words, the words, its pictures under them. */
+function cellCopy(table: FreeTableBlock, at: CellPlace) {
+  const pictures = cellPictures(table, at);
+  const line = (below: boolean) => {
+    const shown = pictures.filter((picture) => Boolean(picture.below) === below);
+    return shown.length ? `<p style="margin:0;text-align:${shown[0].align ?? table.align[at.column]}">${shown.map(pictureCopy).join('')}</p>` : '';
+  };
+  return line(false) + (table.rows[at.row][at.column] || !pictures.length ? writingBody(cellWriting(table, at)) : '') + line(true);
+}
+
+/** A table of the writing as words, its cells apart by tabs, and as HTML any editor reads. */
+export function tableCopy(table: FreeTableBlock): { plain: string; html: string } {
+  const rows = table.rows.map((cells, row) => `<tr>${cells.map((_, column) => {
+    const merge = mergeAt(table, row, column);
+    if (merge && (merge.row !== row || merge.column !== column)) return '';
+    const tag = table.header && row === 0 ? 'th' : 'td';
+    return `<${tag}${merge ? ` rowspan="${merge.rows}" colspan="${merge.columns}"` : ''} style="text-align:${table.align[column]}">${cellCopy(table, { row, column })}</${tag}>`;
+  }).join('')}</tr>`).join('');
+  return {
+    plain: table.rows.map((cells) => cells.map((cell) => cell.replace(/[\n\u2028]/gu, ' ')).join('\t')).join('\n'),
+    html: `<table border="1" style="border-collapse:collapse">${rows}</table>`,
+  };
+}
+
 /** The copied words as HTML, which also says exactly what was copied. */
 export const writingHtml = (fragment: WritingFragment) =>
   `<div ${COPIED}="${escaped(JSON.stringify(fragment))}" style="white-space:pre-wrap">${writingBody(fragment)}</div>`;
@@ -77,7 +110,8 @@ const yes = (value: unknown) => (value === true ? true as const : undefined);
 const within = (value: unknown, min: number, max: number) => (typeof value === 'number' && value >= min && value <= max && Number.isInteger(value * 2) ? value : undefined);
 const said = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' ? value as Record<string, unknown> : {});
-const bare = (text: string) => text.replace(/\s+/gu, '');
+/** Words alone: programs change the spaces and line breaks between them. */
+export const bare = (text: string) => text.replace(/\s+/gu, '');
 
 /**
  * What a paper's copy holds, read back whole; null for any other HTML, and

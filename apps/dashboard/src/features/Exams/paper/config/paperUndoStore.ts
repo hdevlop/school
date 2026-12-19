@@ -1,4 +1,4 @@
-import { questionItemPictures, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
+import { questionItemPictures, type ExamPaper, type ExamPaperQuestion, type FreeBlock } from '@sms/contracts';
 import { normalizePaper } from './examPaperModel';
 
 /**
@@ -41,13 +41,24 @@ function unpackImages(step: ExamPaper, images: Record<string, string> | undefine
 }
 
 /**
- * The paper with each picture changed, a question's and its choices' and
- * matching rows': null drops it. A paper without pictures is returned as it is.
+ * The paper with each picture changed, a question's, its choices' and
+ * matching rows', and the free writing's: null drops it. A paper without pictures is returned as it is.
  */
 function mapImages(paper: ExamPaper, change: (src: string) => string | null): ExamPaper {
-  if (!paper.parts?.some((part) => part.questions?.some((question) => question.image || questionItemPictures(question).length))) return paper;
+  const written = paper.freeBlocks?.some((block) => block.kind === 'image' || (block.kind === 'table' && block.pictures?.length));
+  if (!written && !paper.parts?.some((part) => part.questions?.some((question) => question.image || questionItemPictures(question).length))) return paper;
   return {
     ...paper,
+    ...(written && { freeBlocks: paper.freeBlocks!.flatMap((block): FreeBlock[] => {
+      if (block.kind === 'image') {
+        const src = change(block.src);
+        return src === null ? [] : [{ ...block, src }];
+      }
+      if (block.kind !== 'table' || !block.pictures) return [block];
+      const pictures = block.pictures.flatMap((picture) => { const src = change(picture.src); return src === null ? [] : [{ ...picture, src }]; });
+      const { pictures: _had, ...table } = block;
+      return [pictures.length ? { ...table, pictures } : table];
+    }) }),
     parts: paper.parts.map((part) => ({
       ...part,
       questions: part.questions.map((question) => mapItemPictures(mapQuestionImage(question, change), change)),

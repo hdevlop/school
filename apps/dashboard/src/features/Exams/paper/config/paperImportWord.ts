@@ -8,7 +8,7 @@ import {
 import { docxPaper, renumberPictures } from './docxText';
 import { readDocxWriting, type DocxGap } from './docxWriting';
 import { pictureRatio } from './freeImage';
-import { itemPictureData, paperImageData } from './paperImage';
+import { cellPictureData, itemPictureData, paperImageData } from './paperImage';
 import type { CutQuestion } from './paperImportPictures';
 import { fillDocxGaps, resolveDocxPictures, withoutWordHeader, type WordItem } from './paperWordImport';
 
@@ -147,9 +147,10 @@ export async function wordLeftovers(bytes: Uint8Array, read: ExamPaperImport, wo
     return null;
   }
   const placed = [...placedRefs(read)].map((ref) => word.pictures[ref - 1]?.bytes).filter((found): found is Uint8Array => Boolean(found));
-  const { items } = await resolveDocxPictures(local, async (picture) => {
+  const { items } = await resolveDocxPictures(local, async (picture, cell) => {
     if (placed.some((found) => sameBytes(found, picture.bytes))) throw new Error('placed');
-    const src = await paperImageData(new Blob([picture.bytes.slice().buffer], { type: picture.mediaType }));
+    const file = new Blob([picture.bytes.slice().buffer], { type: picture.mediaType });
+    const src = await (cell ? cellPictureData(file, cell.width, cell.crop) : paperImageData(file));
     return { src, ratio: await pictureRatio(src) };
   });
   const filled = fillDocxGaps(items, labels);

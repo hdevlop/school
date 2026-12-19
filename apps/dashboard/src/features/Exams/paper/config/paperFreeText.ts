@@ -1,7 +1,7 @@
 import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
 
 import { cellOfId, withCellWriting } from './tableWriting';
-import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
+import { fitWritingFragment, freeValue, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
 
 export { freeValue };
 export type FreeGap = Pick<FreeTextBlock, 'partId' | 'beforeQuestionId'> & { beforeBlockId?: string };
@@ -100,6 +100,19 @@ export function withWritingBlock(paper: ExamPaper, block: FreeTextBlock, beforeB
     : existing ? blocks.map((item) => item === existing ? block : item)
     : index < 0 ? [...blocks, block] : [...blocks.slice(0, index), block, ...blocks.slice(index)];
   return freeTextFits(freeBlocks) ? { ...paper, freeBlocks } : null;
+}
+
+/** Words put at a caret, in the text there or in one of their own (`newId`), and the caret after them; null when the paper cannot hold them. */
+export function putWriting(paper: ExamPaper, at: FreeSelection, content: WritingFragment | string, newId: string): { paper: ExamPaper; at: FreeSelection } | null {
+  const { id, partId, beforeQuestionId, beforeBlockId } = at;
+  const host = paper.freeBlocks?.find((block) => block.kind === 'text' && block.id === id);
+  const text: FreeTextBlock = host?.kind === 'text' ? host : { id: newId, kind: 'text', partId, beforeQuestionId, paragraphs: [''] };
+  const words = typeof content === 'string' ? content : fitWritingFragment(freeValue(text), at, content);
+  const block = replaceWriting(text, at, words);
+  if (block.paragraphs.some((paragraph) => paragraph.includes('\0'))) return null;
+  const next = withWritingBlock(paper, block, beforeBlockId);
+  const end = at.start + (typeof words === 'string' ? words : freeValue(words)).length;
+  return next && writingRequestFits(next) ? { paper: next, at: { partId, beforeQuestionId, id: block.id, start: end, end } } : null;
 }
 
 export function writeFreeText(paper: ExamPaper, gap: FreeGap, id: string, value: string): ExamPaper | null {

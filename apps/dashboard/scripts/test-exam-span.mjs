@@ -24,6 +24,7 @@ const papers = () => ({
   ar: paperOf({ freeBlocks: [text('a', ['التمرين الأول', 'أكمل الجدول.']), table('grid', [['الفعل', 'الماضي'], ['كتب', 'قرأ']]), text('b', ['التمرين الثاني', 'اكتب جملة.'])] }, 20, 'ar'),
 });
 const deepened = (value) => JSON.parse(JSON.stringify(value));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** The paper in a line: what it holds, in order. */
 const read = (paper) => {
   const at = (partId, beforeQuestionId) => paper.freeBlocks.filter((block) => block.partId === partId && block.beforeQuestionId === beforeQuestionId)
@@ -270,6 +271,123 @@ async function testClipboard(app) {
   await tab.close();
 }
 
+/** A clipboard put in the place of a selection: the paper changes once all of it is agreed to and read, or not at all. */
+async function testPasteOver(app) {
+  const school = server({ papers: papers() });
+  const it = await open(app, school, 'id=c');
+  const paper = () => school.papers.c;
+  const start = deepened(paper());
+  const over = async () => { await drag(it, await spot(it, 'Complète', 9), await spot(it, 'Exercice deux', 9)); assert.equal((await shown(it)).held, true); };
+  /** Still on the sheet, and still selected: what goes is gone from there at once. */
+  const untouched = async (what) => {
+    assert.deepEqual(await shown(it), { words: ['le tableau vert.', 'Exercice '], whole: ['grid:grid', 'pic:pic'], held: true }, what);
+    assert.deepEqual(paper(), start, what);
+  };
+  const answer = (yes) => it.page.evaluate((said) => { window.asked = 0; window.confirm = () => { window.asked += 1; return said; }; }, yes);
+  const word = (body) => `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body>${body}</body></html>`;
+  const lost = { 'text/plain': 'Texte de Word', 'text/html': word('<p class="MsoNormal">Texte de Word <img src="file:///C:/Temp/clip_image001.emf" width="90" height="60"></p>') };
+
+  // Word’s picture cannot be read, and the teacher says no: nothing went, nothing was saved.
+  await answer(false);
+  await over();
+  await clip(it, 'paste', lost);
+  assert.equal(await it.page.evaluate(() => window.asked), 1);
+  await untouched('a paste said no to');
+  // A picture only its decoding finds broken: told, nothing went either.
+  await clip(it, 'paste', { 'text/html': '<img src="data:image/png;base64,AAAAAAAAAAAAAAAA" width="90" height="60">' });
+  await it.page.getByText(it.t.writing.pastePicture).first().waitFor();
+  await untouched('a broken picture');
+  // Nor for one that is only named.
+  await clip(it, 'paste', { 'text/html': word('<p class="MsoNormal"><img src="file:///C:/Temp/clip_image001.emf"></p>') });
+  await untouched('a picture alone that cannot be read');
+
+  // Agreed to: one change, one Ctrl+Z.
+  await answer(true);
+  await clip(it, 'paste', lost);
+  await becomes(it, paper, ['Exercice un|Complète Texte de Worddeux|Écris une phrase.', ...START.slice(4)]);
+  await it.page.keyboard.type('!');
+  await it.saved(() => read(paper())[0] === 'Exercice un|Complète Texte de Word!deux|Écris une phrase.');
+  await it.page.keyboard.press('Control+z');
+  await it.page.keyboard.press('Control+z');
+  await it.saved(() => same(paper(), start));
+  // A table, then words with a picture, then a picture alone: each in its place, as one change.
+  await over();
+  await clip(it, 'paste', { 'text/plain': 'a\tb\nc\td', 'text/html': '<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>' });
+  await becomes(it, paper, ['Exercice un|Complète ', '[table]', 'deux|Écris une phrase.', ...START.slice(4)]);
+  assert.deepEqual(paper().freeBlocks[1].rows, [['a', 'b'], ['c', 'd']]);
+  await it.page.keyboard.press('Control+z');
+  await it.saved(() => same(paper(), start));
+  await over();
+  await clip(it, 'paste', { 'text/plain': 'Avant\nAprès', 'text/html': word(`<p class="MsoNormal">Avant</p><p><img src="${PIXEL}" width="90" height="90"></p><p class="MsoNormal">Après</p>`) });
+  await becomes(it, paper, ['Exercice un|Complète |Avant', '[image]', 'Après|deux|Écris une phrase.', ...START.slice(4)]);
+  await it.page.keyboard.press('Control+z');
+  await it.saved(() => same(paper(), start));
+  await over();
+  await clip(it, 'paste', { 'text/html': `<img src="${PIXEL}">` });
+  await becomes(it, paper, ['Exercice un|Complète ', '[image]', 'deux|Écris une phrase.', ...START.slice(4)]);
+  await it.page.keyboard.press('Control+z');
+  await it.saved(() => same(paper(), start));
+  await it.close();
+}
+
+/** What other programs are given, and what is taken back from them. */
+async function testOutside(app) {
+  const marked = { ...question, type: 'mark', mark: 'underline', prompt: 'Souligne le nom.\nLe {chat} mange.' };
+  const pictured = { ...table('grid', [['Mot', 'Sens'], ['chat', '']]), pictures: [{ row: 1, column: 0, src: PIXEL, width: 12, ratio: 1 }, { row: 1, column: 1, src: PIXEL, width: 20, ratio: 1, align: 'right' }] };
+  const school = server({ papers: { c: paperOf({ freeBlocks: [text('a', ['Lis le tableau.']), pictured, text('b', ['Fin du texte.'])], parts: [part('part', 'Partie', [marked])] }) } });
+  const it = await open(app, school, 'id=c');
+  const paper = () => school.papers.c;
+  const start = read(paper());
+  // The pictures of a table’s cells go with it.
+  await drag(it, await spot(it, 'Lis le', 0), await spot(it, 'Fin du', 3));
+  const copied = await clip(it, 'copy');
+  const cells = [...copied['text/html'].matchAll(/<t[dh][ >].*?<\/t[dh]>/gu)].map(([cell]) => (cell.match(/<img /gu) ?? []).length);
+  assert.deepEqual(cells, [0, 0, 1, 1]);
+  assert.match(copied['text/html'], /text-align:right"><img [^>]*style="width:20mm;height:20mm"/u);
+
+  // The same words copied elsewhere since are words, nothing of what was copied here.
+  await it.page.keyboard.press('Escape');
+  await it.field('Fin du').click();
+  await it.page.keyboard.press('Control+End');
+  await clip(it, 'paste', { 'text/plain': copied['text/plain'] });
+  await it.saved(() => JSON.stringify(read(paper())) !== JSON.stringify(start));
+  assert.equal(paper().freeBlocks.filter((block) => block.kind === 'table').length, 1, 'no table comes back');
+  await it.page.keyboard.press('Control+z');
+  await becomes(it, paper, start);
+  // Nor with a name another program kept around other words.
+  await clip(it, 'paste', { 'text/plain': 'autres mots', 'text/html': copied['text/html'].replace(/(<div data-exam-span="[^"]+">)[\s\S]*/u, '$1<p>autres mots</p></div>') });
+  await it.saved(() => read(paper()).some((words) => words.includes('autres mots')));
+  assert.equal(paper().freeBlocks.filter((block) => block.kind === 'table').length, 1);
+  await it.page.keyboard.press('Control+z');
+  await becomes(it, paper, start);
+  // The copy itself, from the menu as from the keyboard: whole.
+  await it.page.evaluate((data) => {
+    // The test's page is not a secure one: it has no clipboard of its own.
+    const read = async () => [{ types: Object.keys(data), getType: async (type) => new Blob([data[type]], { type }) }];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { read } });
+  }, copied);
+  await it.field('Fin du').click({ button: 'right' });
+  await it.page.getByRole('menuitem', { name: new RegExp(`^${it.t.writing.paste}\\s*Ctrl V$`) }).click();
+  await it.saved(() => paper().freeBlocks.filter((block) => block.kind === 'table').length === 2);
+  await it.page.keyboard.press('Control+z');
+  await becomes(it, paper, start);
+
+  // The words to mark are the answer: no brace says them, with the key or without it.
+  for (const key of [false, true]) {
+    if (key) {
+      await it.page.keyboard.press('Escape');
+      await it.page.getByRole('tab', { name: it.t.ribbon.review, exact: true }).click();
+      await it.page.locator('#ribbon-tools').getByRole('button', { name: it.t.preview.answerKey }).first().click();
+    }
+    await drag(it, await spot(it, 'Fin du', 0), await spot(it, 'Souligne', 3));
+    const out = await clip(it, 'copy');
+    assert.match(out['text/plain'], /Le chat mange\./u);
+    assert.ok(!/[{}]/u.test(out['text/plain'] + out['text/html']), `no braces, key ${key}`);
+    assert.ok(!/key/u.test(out['text/html'].replace(/data:[^"]*/gu, '')), 'nothing of the key');
+  }
+  await it.close();
+}
+
 async function testFormat(app) {
   const school = server({ papers: papers() });
   const it = await open(app, school, 'id=c');
@@ -423,4 +541,4 @@ async function testLong(app) {
   await it.close();
 }
 
-await run([[testDrag, testKeyboard], [testClipboard, testFormat], [testArabic, testPhone], [testLong]]);
+await run([[testDrag, testKeyboard], [testClipboard, testFormat], [testPasteOver, testOutside], [testArabic, testPhone], [testLong]]);

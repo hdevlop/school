@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
-import { flushSync } from 'react-dom';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { freeValue, type WritingCommand } from '../config/writingFormat';
@@ -104,20 +103,16 @@ export function PaperSpan({ paper, pages, editor, showKey, chosen }: {
   }
 
   /** The selection gone, `typed` in its place. */
-  function remove(typed = '', joined = false) {
+  function replace(typed = '') {
     const now = current();
-    if (!now) return null;
+    if (!now) return;
     const questions = spanCounts(now).questions;
     const next = removeSpan(editor.latest(), now, typed);
-    if (!spanFits(next.paper)) { editor.refuse('limit'); return null; }
-    if (!editor.save(next.paper, joined)) return null;
+    if (!spanFits(next.paper)) { editor.refuse('limit'); return; }
+    if (!editor.save(next.paper)) return;
     choose(null);
-    if (questions && !joined) editor.removed(questions);
-    return next;
-  }
-  function replace(typed = '') {
-    const next = remove(typed);
-    if (next) editor.write(next.at);
+    if (questions) editor.removed(questions);
+    editor.write(next.at);
   }
 
   function format(command: WritingCommand) {
@@ -149,25 +144,20 @@ export function PaperSpan({ paper, pages, editor, showKey, chosen }: {
     if (placeSpan(editor, gone.at, content, gone.paper)) choose(null);
   }
 
-  /** Anything else: the selection goes, and the text the caret is then in takes the clipboard its own way, both one step to undo. */
-  function pasteOther(data: DataTransfer, plainOnly: boolean) {
+  /** Anything else in its place, as one change. The selection stays, and the paper as it was, until all of it can be put there. */
+  function pasteOther(data: DataTransfer, plainOnly: boolean, fromMenu: boolean) {
     const text = plainWriting(data.getData('text/plain'));
     if (plainOnly) { if (text) replace(text); else editor.refuse('pasteEmpty'); return; }
     if (!text.trim() && !data.getData('text/html') && !data.files.length) { editor.refuse('pasteEmpty'); return; }
-    const next = remove('', true);
-    if (!next) return;
-    flushSync(() => editor.write(next.at));
-    const field = document.activeElement;
-    if (field instanceof HTMLElement && field.matches('[data-writing]')) {
-      field.dispatchEvent(new window.ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-    }
+    const now = current();
+    if (now) void editor.paste(removeSpan(editor.latest(), now), data, fromMenu).then((done) => { if (done) live.current.choose(null); });
   }
-  function paste(data: DataTransfer, plainOnly: boolean) {
+  function paste(data: DataTransfer, plainOnly: boolean, fromMenu = false) {
     const copied = plainOnly ? null : copiedSpan(data);
     const kept = keptClipboard(data);
-    if (copied instanceof Promise) void copied.then((found) => { if (found) pasteOver(found); else pasteOther(kept, false); });
+    if (copied instanceof Promise) void copied.then((found) => { if (found) pasteOver(found); else pasteOther(kept, false, fromMenu); });
     else if (copied) pasteOver(copied);
-    else pasteOther(kept, plainOnly);
+    else pasteOther(kept, plainOnly, fromMenu);
   }
   async function pasteFromMenu(plainOnly: boolean) {
     let data: DataTransfer;
@@ -179,7 +169,7 @@ export function PaperSpan({ paper, pages, editor, showKey, chosen }: {
     }
     // The clipboard's permission can outlive the selection.
     if (document.activeElement !== holder.current) focusHolder();
-    live.current.paste(data, plainOnly);
+    live.current.paste(data, plainOnly, true);
   }
 
   /** A copy by a button: the browser's own, on what the holder has selected. */

@@ -104,7 +104,7 @@ function Fixture() {
   const save = (next: ExamPaper, typingId?: string) => change(() => next, { undoable: !typingId, typingId });
   const table = tableEditor({
     active: cell, label: (r, c) => r + ':' + c, choose: (next) => { setPicture(null); setQuestion(null); setCell(next); }, history, latest, save,
-    invalid: note('invalid'), remove: () => true, write,
+    invalid: note('invalid'), refuse: note('refused'), remove: () => true, write,
   });
   const image = imageEditor({
     active: picture, label: 'Picture', resizeLabel: 'Resize', choose: (next) => { setCell(null); setQuestion(null); setPicture(next); }, latest, save, write,
@@ -139,7 +139,7 @@ function Fixture() {
     },
     onLayout: (patch, typingId) => change((current) => ({ ...current, header: { ...current.header, ...patch } }), typingId ? { typingId } : { undoable: true }),
     onQuestionLayout: note('questionLayout'), onInsert: note('insert'), onWriting: note('writing'), onTable: note('table'), onImage: note('image'), onLines: note('lines'),
-    onWritingPageBreak: note('pageBreak'), onAddPart: note('part'), onAddSub: note('sub'), onInsertPicture: note('questionPicture'), onInsertShape: note('shape'),
+    onWritingPageBreak: note('pageBreak'), onAddPart: note('part'), onRecognise: note('recognise'), onAddSub: note('sub'), onInsertPicture: note('questionPicture'), onInsertShape: note('shape'),
     onDetails: note('details'), onMedia: note('media'), onPlan: note('plan'), onFormat: note('format'), review: null, panel: null, tools: null,
     ribbonTools: open && (
       <QuestionRibbonTools question={open} name="1" onPaper={false} canMoveUp={false} canMoveDown onPoints={note('points')} onMove={note('move')} onDuplicate={note('duplicate')} onSaveToBank={note('bank')}

@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_PICTURE_MARKS, freeTextFits, paperPictureCount, EXAM_PAPER_LIMITS,
+  EXAM_PAPER_PICTURE_MARKS, freeTextFits, paperItemPictureCount, paperPictureCount, tablePictureCount, EXAM_PAPER_LIMITS,
   type ExamPaper, type ExamPaperQuestion, type FreeBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { newPaperId, partLanguage } from './examPaperModel';
@@ -7,7 +7,7 @@ import { mirrorTable } from './freeTable';
 import { writingRequestFits } from './paperFreeText';
 import { PAPER_LABELS } from './paperLabels';
 import { freeValue, sliceWriting, TYPED_POINTS } from './writingFormat';
-import type { WordItem } from './paperWordImport';
+import { pictureRow, withoutLayout, type WordItem } from './paperWordImport';
 
 /**
  * A Word file read by the AI, then checked against the file itself, read
@@ -60,7 +60,7 @@ const LINES_PICTURE = { width: 70, ratio: 1.4 } as const;
 const PRINTED_LABELS = (['true', 'false', 'order', 'answer', 'working', 'solution', 'example', 'remainder'] as const)
   .flatMap((key) => Object.values(PAPER_LABELS).map((labels) => labels[key]));
 
-const CLOSING = /^\s*(?:بالتوفيق|وفقك(?:م)?\s+الله|حظ\s+سعيد|bon(?:ne)?\s+(?:courage|chance)|good\s+luck)\s*[.!]*\s*$/iu;
+export const CLOSING = /^\s*(?:بالتوفيق|وفقك(?:م)?\s+الله|حظ\s+سعيد|bon(?:ne)?\s+(?:courage|chance)|good\s+luck)\s*[.!]*\s*$/iu;
 
 /** Every word a question prints or keys. */
 function questionWords(question: ExamPaperQuestion) {
@@ -77,7 +77,8 @@ function questionWords(question: ExamPaperQuestion) {
 type Unit = {
   item: number;
   paragraph?: number;
-  kind: 'text' | 'table' | 'image';
+  /** `pictures`: those of the table before it, its words being on the paper. */
+  kind: 'text' | 'table' | 'image' | 'pictures';
   words: string[];
 };
 type Place = { partId: string; beforeQuestionId: string | null };
@@ -87,7 +88,7 @@ type Place = { partId: string; beforeQuestionId: string | null };
  * parts it added, in order. `items`: the Word file as read here, without its
  * header, its pictures the AI placed left out.
  */
-export function withWordLeftovers(paper: ExamPaper, added: readonly string[], items: readonly WordItem[]): MergeOutcome {
+export function withWordLeftovers(paper: ExamPaper, added: readonly string[], found: readonly WordItem[]): MergeOutcome {
   const outcome: MergeOutcome = { paper, kept: { paragraphs: 0, tables: 0, pictures: 0 }, flagged: 0, full: false };
   const parts = added.map((id) => paper.parts.find((part) => part.id === id)).filter((part) => part !== undefined);
   const questions = parts.flatMap((part) => part.questions.map((question) => ({
@@ -110,6 +111,14 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
     ...mergeWords(PRINTED_LABELS.join('\n')),
   ]);
 
+  // Words set on the page by a table (a frame, boxes side by side) are the exam's text: where the paper has most of
+  // them, each is looked for by itself, as the AI read them. A table the paper lacks goes back whole.
+  const items = found.flatMap((item) => {
+    if (item.kind !== 'table' || !item.layout) return [item];
+    const words = mergeWords(item.rows.flat().join('\n'));
+    return words.length && words.filter((word) => onPaper.has(word)).length * 2 >= words.length ? withoutLayout(item) : [item];
+  });
+
   const units: Unit[] = [];
   items.forEach((item, index) => {
     if (item.kind === 'text') {
@@ -118,6 +127,7 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
       });
     } else if (item.kind === 'table') {
       units.push({ item: index, kind: 'table', words: mergeWords(item.rows.flat().join('\n')) });
+      if (item.pictures) units.push({ item: index, kind: 'pictures', words: [] });
     } else if (item.kind === 'image') {
       units.push({ item: index, kind: 'image', words: [] });
     }
@@ -159,7 +169,15 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
       lost.add(unit);
       continue;
     }
-    if (!unit.words.length) continue;
+    // A table's pictures go back with it, or on their own when only its words are on the paper.
+    if (unit.kind === 'pictures') {
+      if (!lost.has(units[index - 1])) lost.add(unit);
+      continue;
+    }
+    if (!unit.words.length) {
+      if (item.kind === 'table' && item.pictures) lost.add(unit);
+      continue;
+    }
     if (item.kind === 'table' && unit.words.some((word) => /\p{N}/u.test(word)) && !grids.has(gridKey(item.rows))) {
       lost.add(unit);
       continue;
@@ -219,7 +237,7 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
     } else if (item.kind === 'table') {
       const part = paper.parts.find((entry) => entry.id === gap.partId);
       const rightToLeft = (part ? partLanguage(part, paper.language) : paper.language) === 'ar';
-      const { rightToLeft: wordRightToLeft, ...table } = item;
+      const { rightToLeft: wordRightToLeft, layout: _layout, ...table } = unit.kind === 'pictures' ? pictureRow(item, item.pictures!) : item;
       blocks.push({ ...(wordRightToLeft !== rightToLeft ? mirrorTable(table) : table), id: newPaperId(), ...gap });
     } else {
       blocks.push({ ...item, id: newPaperId(), ...gap });
@@ -229,12 +247,23 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
   // Put back while the paper has room: a picture past its picture budget, or writing past its limits, is told, never cut.
   let freeBlocks = [...(paper.freeBlocks ?? [])];
   let pictures = paperPictureCount(paper);
-  for (const block of blocks) {
+  let small = paperItemPictureCount(paper);
+  for (const [index, found] of blocks.entries()) {
+    let block = found;
+    // A table past the room for small pictures goes back without them.
+    if (block.kind === 'table' && block.pictures && small + block.pictures.length > EXAM_PAPER_LIMITS.itemPictures) {
+      outcome.full = true;
+      const { pictures: _pictures, ...table } = block;
+      if (!table.rows.flat().some((words) => words.trim())) continue;
+      block = table;
+      blocks[index] = table;
+    }
     if (block.kind === 'image' && pictures >= EXAM_PAPER_LIMITS.images) { outcome.full = true; continue; }
     const next = [...freeBlocks, block];
     if (!freeTextFits(next) || !writingRequestFits({ ...paper, freeBlocks: next })) { outcome.full = true; continue; }
     freeBlocks = next;
     if (block.kind === 'image') pictures += 1;
+    small += tablePictureCount([block]);
   }
   const marked = (question: ExamPaperQuestion) => (flagged.has(question.id) && !question.review ? { ...question, review: 'missing' as const } : question);
   outcome.paper = {
@@ -245,8 +274,8 @@ export function withWordLeftovers(paper: ExamPaper, added: readonly string[], it
   const back = blocks.filter((block) => freeBlocks.includes(block));
   outcome.kept = {
     paragraphs: back.reduce((sum, block) => sum + (block.kind === 'text' ? block.paragraphs.filter((text) => text.trim()).length : 0), 0),
-    tables: back.filter((block) => block.kind === 'table').length,
-    pictures: back.filter((block) => block.kind === 'image').length,
+    tables: back.filter((block) => block.kind === 'table' && block.rows.flat().some((words) => words.trim())).length,
+    pictures: back.filter((block) => block.kind === 'image').length + tablePictureCount(back),
   };
   outcome.flagged = [...flagged].filter((id) => questions.some(({ question }) => question.id === id && !question.review)).length;
   return outcome;

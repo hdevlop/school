@@ -2,16 +2,16 @@
 
 import { useState, type ReactNode } from 'react';
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, Columns3, Crop, FoldVertical, Grid2x2, Link2, Minus, MoveDown, MoveUp, PaintBucket, PanelTop, Plus, Rows3, Square, SquareDashed,
+  AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, Columns3, Crop, FoldVertical, Grid2x2, ImagePlus, Link2, Minus, MoveDown, MoveUp, PaintBucket, PanelTop, Plus, Rows3, Square, SquareDashed,
   SquareDashedMousePointer, TableCellsMerge, TableCellsSplit, TextWrap, Trash2, UnfoldHorizontal, UnfoldVertical, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { cn, toast } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES, FREE_TABLE_SIZE, type ExamPaper, type FreeTableBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES, FREE_CELL_PICTURE, FREE_TABLE_SIZE, type ExamPaper, type FreeTableBlock } from '@sms/contracts';
 import { imageMaxWidth, imageMinWidth, moveFreeImage, shownImage } from '../config/freeImage';
 import { pageSetup, widestImage } from '../config/paperPage';
 import { moveFreeLines } from '../config/freeLines';
-import { headerAllowed, mergeAt, mergeCells, resizeColumn, resizeRow, selectedRect, setBorders, shadeCells, splitCell, type TableCell } from '../config/freeTable';
+import { cellPictures, cellPictureWidth, cellRoom, headerAllowed, mergeAt, mergeCells, resizeColumn, resizeRow, selectedRect, setBorders, shadeCells, splitCell, withCellPictures, type TableCell } from '../config/freeTable';
 import { writingAt } from '../config/paperFreeText';
 import { BLOCK } from '../config/paperPages';
 import { CropPictureDialog } from './CropPictureDialog';
@@ -55,6 +55,14 @@ function useTable(paper: ExamPaper, edit: PaperEdit) {
     const row = document.querySelector<HTMLElement>(`[data-block="${BLOCK.table(table.id)}"] tr[data-index="${rect.bottom}"]`);
     return row ? (parseFloat(getComputedStyle(row).height) * 25.4) / 96 : 9;
   };
+  // The cell's pictures: the chosen one, else its last.
+  const pictures = cellPictures(table, rect.bottom === rect.top ? { row: cell.row, column: cell.column } : { row: rect.top, column: rect.left });
+  const at = { row: rect.top, column: rect.left };
+  const chosen = several && !mergeAt(table, cell.row, cell.column) ? -1 : Math.min(cell.picture ?? pictures.length - 1, pictures.length - 1);
+  const picture = pictures[chosen];
+  const room = cellRoom(table, at, pageSetup(paper.header).textWidth);
+  const change = (patch: Partial<(typeof pictures)[number]>) => () => apply(
+    withCellPictures(table, at, pictures.map((item, index) => (index === chosen ? { ...item, ...patch } : item))), { ...single, picture: chosen });
   const width = (table.widths ?? align.map(() => 100 / align.length))[rect.right];
   const height = table.heights?.[rect.bottom];
   return {
@@ -78,6 +86,23 @@ function useTable(paper: ExamPaper, edit: PaperEdit) {
       shown: height ? `${height} mm` : t('examPaper.grid.auto'), set: Boolean(height),
       less: () => apply(resizeRow(table, rect.bottom, heightNow() - 2)), more: () => apply(resizeRow(table, rect.bottom, heightNow() + 2)),
       auto: () => apply(resizeRow(table, rect.bottom, null)),
+    },
+    picture: {
+      add: () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/png,image/jpeg,image/webp,image/*';
+        input.onchange = () => { const file = input.files?.[0]; if (file) void editor.picture(single, file); };
+        input.click();
+      },
+      shown: picture && `${Math.round(Math.min(picture.width, room))} mm`,
+      canLess: Boolean(picture) && picture.width > FREE_CELL_PICTURE.min,
+      canMore: Boolean(picture) && cellPictureWidth(picture.width + PICTURE_STEP_MM, picture.ratio, room) > Math.min(picture.width, room),
+      less: () => change({ width: cellPictureWidth(Math.min(picture.width, room) - PICTURE_STEP_MM, picture.ratio) })(),
+      more: () => change({ width: cellPictureWidth(picture.width + PICTURE_STEP_MM, picture.ratio, room) })(),
+      below: Boolean(picture?.below),
+      side: () => change({ below: picture.below ? undefined : true })(),
+      remove: () => apply(withCellPictures(table, at, pictures.filter((_, index) => index !== chosen)), single),
     },
     align: align[cell.column],
     shade: table.shading?.find((item) => item.row === rect.top && item.column === rect.left)?.color,
@@ -116,6 +141,24 @@ function Shade({ c, value }: { c: TableCommands; value: (typeof TABLE_SHADES)[nu
     <Tool keepFocus label={t(`examPaper.grid.shades.${value}`)} pressed={c.shade === value} onClick={() => c.setShade(value)}>
       <span className="size-5 rounded-sm border border-black/10" style={{ background: `#${value}` }} aria-hidden />
     </Tool>
+  );
+}
+
+/** How much a cell's picture grows or shrinks at a time, in millimetres. */
+const PICTURE_STEP_MM = 5;
+
+/** The chosen cell's picture: its size, over or under the words, taken away. */
+function CellPicture({ c }: { c: TableCommands }) {
+  const { t } = useTranslation();
+  if (!c.picture.shown) return null;
+  return (
+    <>
+      <Tool keepFocus label={t('examPaper.picture.smaller')} disabled={!c.picture.canLess} onClick={c.picture.less}><ZoomOut className="size-4" aria-hidden /></Tool>
+      <span className="min-w-10 text-center text-xs tabular-nums">{c.picture.shown}</span>
+      <Tool keepFocus label={t('examPaper.picture.larger')} disabled={!c.picture.canMore} onClick={c.picture.more}><ZoomIn className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.grid.pictureBelow')} pressed={c.picture.below} onClick={c.picture.side}><MoveDown className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.picture.remove')} className="text-destructive" onClick={c.picture.remove}><Trash2 className="size-4" aria-hidden /></Tool>
+    </>
   );
 }
 
@@ -172,6 +215,9 @@ export function TableLayoutTools({ paper, edit }: { paper: ExamPaper; edit: Pape
       <RibbonGroup label={t('examPaper.writing.align')}
         upper={SIDES.map(([side, Icon]) => <RibbonTool key={side} icon={Icon} label={t(`examPaper.writing.${side}`)} text={null} pressed={c.align === side} onClick={() => c.act(side)} />)} />
       <RibbonGroup label={t('examPaper.ribbon.size')} icon={UnfoldHorizontal} order={2} upper={named('width', <ColumnWidth c={c} />)} lower={named('height', <RowHeight c={c} />)} />
+      <RibbonGroup label={t('examPaper.picture.label')} icon={ImagePlus} order={1}
+        upper={<RibbonTool icon={ImagePlus} label={t('examPaper.grid.picture')} text={t('examPaper.grid.pictureShort')} onClick={c.picture.add} />}
+        lower={<CellPicture c={c} />} />
       <RibbonGroup label={t('examPaper.grid.label')}
         upper={<RibbonTool icon={ArrowDown} label={t('examPaper.grid.exit')} hint="Escape" onClick={() => c.act('exit')} />}
         lower={<RibbonTool icon={Trash2} label={t('examPaper.grid.remove')} text={t('examPaper.ribbon.remove')} danger onClick={() => c.act('remove')} />} />
@@ -217,6 +263,12 @@ export function TableTools({ paper, edit }: { paper: ExamPaper; edit: PaperEdit 
           <div className="flex items-center gap-1"><span className="min-w-24 px-2 text-xs">{t('examPaper.grid.width')}</span><ColumnWidth c={c} /></div>
           <div className="flex items-center gap-1"><span className="min-w-24 px-2 text-xs">{t('examPaper.grid.height')}</span><RowHeight c={c} /></div>
           <p className="max-w-64 whitespace-normal px-2 text-xs text-muted-foreground">{t('examPaper.grid.sizeHint')}</p>
+        </div>
+      </MenuTool>
+      <MenuTool keepFocus label={t('examPaper.picture.label')} trigger={<ImagePlus className="size-4" aria-hidden />}>
+        <div className="grid gap-1 p-1">
+          <Tool keepFocus label={t('examPaper.grid.picture')} onClick={c.picture.add} className={wide}><ImagePlus className="size-4" aria-hidden />{t('examPaper.grid.picture')}</Tool>
+          <div className="flex items-center gap-1"><CellPicture c={c} /></div>
         </div>
       </MenuTool>
       <MenuTool keepFocus label={t('examPaper.grid.borders')} trigger={<Grid2x2 className="size-4" aria-hidden />}>

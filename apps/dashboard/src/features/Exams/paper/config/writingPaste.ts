@@ -1,5 +1,5 @@
 import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, WRITING_LIMITS, type WritingLayout, type WritingRun, type WritingStyle } from '@sms/contracts';
-import type { DocxAlign, DocxItem, DocxWriting } from './docxWriting';
+import type { DocxAlign, DocxCellPicture, DocxItem, DocxWriting } from './docxWriting';
 import type { TableContent, TablePaste } from './freeTable';
 import { pastedPictures, type PastedPicture } from './wordPictures';
 import { readCopiedWriting } from './writingCopy';
@@ -138,12 +138,14 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
   const usual = fromWord ? usualFonts(html) : null;
   const readable = plainOnly ? null : pastedPictures(template.content, html, data.getData('text/rtf'), FREE_IMAGE_MM.width);
   const pictures: { start: number; picture: PastedPicture; align: DocxAlign }[] = [];
-  // Pictures in a table's cells, which hold words alone: after the table.
-  const inCells: Omit<(typeof pictures)[number], 'start'>[] = [];
+  // Pictures in a table's cells: in the cells of one read as a table (`below` the words before them), else after it.
+  const inCells: (Omit<(typeof pictures)[number], 'start'> & { below: boolean })[] = [];
   let tableDepth = 0;
   const rows: Row[] = [];
   let current: Row | undefined;
-  const tables: { start: number; table: TableContent; rightToLeft: boolean }[] = [];
+  const tables: PastedTable[] = [];
+  /** Where the cell being read began among the rows. */
+  let cellStart = 0;
   let unsupportedTable = false;
   let space = false;
   // The style of the text a pending space came from: Word writes "par <u>ordre</u>",
@@ -187,14 +189,14 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
   function picture(found: PastedPicture, props: WritingLayout) {
     const align = found.beside ?? (props.align === 'left' || props.align === 'center' || props.align === 'right' ? props.align
       : props.direction === 'rtl' ? 'right' : 'left');
-    if (tableDepth) { inCells.push({ picture: found, align }); return; }
+    if (tableDepth) { inCells.push({ picture: found, align, below: rows.slice(cellStart).some((line) => line.text.trim()) }); return; }
     // One among the words cuts them there; a floating one leaves its paragraph whole, before it.
     if (!found.floating) flush();
     pictures.push({ start: current ? rows.length - 1 : rows.length, picture: found, align });
   }
   function afterTable() {
     if (tableDepth) return;
-    pictures.push(...inCells.splice(0).map((item) => ({ start: rows.length, ...item })));
+    pictures.push(...inCells.splice(0).map(({ below: _below, ...item }) => ({ start: rows.length, ...item })));
   }
   function walk(node: Node, props: WritingLayout, style: WritingStyle, list?: List, preserve = false, depth = 0) {
     if (depth > 100) { tooDeep = true; return; }
@@ -231,14 +233,19 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
           }),
           rows: [],
         };
-        const placed = { start: rows.length, table: data, rightToLeft: el.closest('[dir]')?.getAttribute('dir')?.toLowerCase() === 'rtl' };
+        const placed: PastedTable = { start: rows.length, table: data, rightToLeft: el.closest('[dir]')?.getAttribute('dir')?.toLowerCase() === 'rtl', pictures: [] };
         tables.push(placed);
         tableDepth += 1;
         for (const tr of table.rows) {
-          const written = Array.from(tr.cells, (cell) => {
+          const written = Array.from(tr.cells, (cell, column) => {
             const start = rows.length;
+            const before = inCells.length;
+            cellStart = start;
             walk(cell, {}, {}, undefined, false, depth + 1);
             flush();
+            for (const { picture: found, align, below } of inCells.splice(before)) {
+              placed.pictures.push({ row: data.rows.length, column, picture: found, ...(align !== data.align[column] ? { align } : {}), ...(below ? { below: true as const } : {}) });
+            }
             return cellOf(rows.splice(start));
           });
           const row = data.rows.length;
@@ -282,7 +289,7 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
       marker = list.bullet ? '•' : list.next + '.';
       list.next += list.step;
     }
-    if (tag === 'table') tableDepth += 1;
+    if (tag === 'table') { tableDepth += 1; cellStart = rows.length; }
     for (const child of el.childNodes) walk(child, attrs, inline, list, pre, depth + 1);
     if (tag === 'table') { tableDepth -= 1; flush(); afterTable(); }
     if (!block) return;
@@ -300,6 +307,7 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
   for (const node of template.content.childNodes) walk(node, {}, {});
   if (tooDeep || rows.length > EXAM_PAPER_LIMITS.freeLines) return { content: plain, warning: 'pasteTextOnly' };
 
+  const pictured = pictures.length > 0 || tables.some((table) => table.pictures.length);
   // Some browsers strip Word's conditional marker spans. Recover only the
   // prefix of a matching list line, never guess from an ordinary "1.".
   const plainLines = plain.trimEnd().split('\n');
@@ -313,7 +321,7 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
         if (marker && !/\s/.test(marker)) line.marker = marker;
       }
       if (!line.marker && !/^\s*\d+[.)]\s/.test(line.text)) {
-        if (plain && !pictures.length) return { content: plain, warning: hasObjects ? 'pasteObjects' : 'pasteTextOnly' };
+        if (plain && !pictured) return { content: plain, warning: hasObjects ? 'pasteObjects' : 'pasteTextOnly' };
         simplified = true;
       }
     }
@@ -321,7 +329,7 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
 
   const { fragment, readable: lines } = convertRows(rows);
   const fallback = plain || lines.join('\n');
-  if (pictures.length) {
+  if (pictured) {
     return {
       content: fallback, word: withPictures(rows, tables, pictures),
       warning: hasObjects || unsupportedTable ? 'pastePartial' : simplified ? 'pasteSimplified' : undefined,
@@ -346,10 +354,46 @@ export function readWritingPaste(data: DataTransfer, plainOnly = false): PasteRe
   return { content: fragment, warning: simplified ? 'pasteSimplified' : undefined };
 }
 
+/** A clipboard read: what it holds for the paper, with what is lost to agree to first (`warning`), or why there is nothing to take. */
+export type TakenPaste =
+  | { kind: 'refused'; reason: 'pasteKeys' | 'pastePicture' | 'pasteEmpty'; warning?: undefined }
+  | { kind: 'picture'; file: Blob; warning?: undefined }
+  | { kind: 'word'; word: DocxWriting; warning?: PasteWarning }
+  | { kind: 'table'; grid: TablePaste; warning?: PasteWarning }
+  | { kind: 'words'; content: WritingFragment | string; warning?: PasteWarning };
+
+/**
+ * What a paste puts where the teacher writes. `takes`: what that place can
+ * hold beside words (a cell holds words alone). `fromMenu`: the page read the
+ * clipboard itself, and is not given Word's pictures: only Ctrl+V brings them.
+ */
+export function takePaste(data: DataTransfer, { plainOnly = false, fromMenu = false, takes = {} }: {
+  plainOnly?: boolean; fromMenu?: boolean; takes?: { picture?: boolean; table?: boolean; word?: boolean };
+} = {}): TakenPaste {
+  const { content, warning: found, grid, word } = readWritingPaste(data, plainOnly);
+  const file = !word && !plainOnly && takes.picture ? pastedPicture(data) : null;
+  if (file) return { kind: 'picture', file };
+  const missing = word && !takes.word ? found ?? 'pasteObjects' : found;
+  const warning = fromMenu && (missing === 'pasteObjects' || missing === 'pastePartial') ? 'pasteMenu' : missing;
+  if (word && takes.word) return { kind: 'word', word, warning };
+  if (grid && takes.table) return { kind: 'table', grid, warning };
+  if (!content || (typeof content === 'string' && warning && !content.trim())) {
+    return { kind: 'refused', reason: warning === 'pasteMenu' ? 'pasteKeys' : found === 'pasteObjects' ? 'pastePicture' : 'pasteEmpty' };
+  }
+  return { kind: 'words', content, warning };
+}
+
+/** A table as pasted, from which row, and the pictures of its cells. */
+type PastedTable = {
+  start: number; table: TableContent; rightToLeft: boolean;
+  pictures: (Pick<DocxCellPicture, 'row' | 'column' | 'align' | 'below'> & { picture: PastedPicture })[];
+};
+
 /** The pasted rows cut at the tables and pictures among them; blank lines beside these are left out, as the import does. */
-function withPictures(rows: Row[], tables: { start: number; table: TableContent; rightToLeft: boolean }[],
+function withPictures(rows: Row[], tables: PastedTable[],
   placed: { start: number; picture: PastedPicture; align: DocxAlign }[]): DocxWriting {
   const items: DocxItem[] = [];
+  const pictures = placed.map((item) => item.picture);
   let from = 0;
   const words = (to: number) => {
     const part = rows.slice(from, to);
@@ -361,7 +405,11 @@ function withPictures(rows: Row[], tables: { start: number; table: TableContent;
     words(cut.start);
     from = cut.start;
     if ('table' in cut) {
-      items.push({ kind: 'table', ...cut.table, rightToLeft: cut.rightToLeft });
+      const { pictures: _none, ...table } = cut.table;
+      const own = cut.pictures.map(({ picture: { width, ratio, crop, ...found }, ...place }): DocxCellPicture => ({
+        ...place, picture: pictures.push({ width, ratio, crop, ...found }) - 1, width, ratio, ...(crop ? { crop } : {}),
+      }));
+      items.push({ kind: 'table', ...table, rightToLeft: cut.rightToLeft, ...(own.length ? { pictures: own } : {}) });
       from += cut.table.rows.length;
       continue;
     }
@@ -369,7 +417,7 @@ function withPictures(rows: Row[], tables: { start: number; table: TableContent;
     items.push({ kind: 'picture', picture: cut.index, width, ratio, align: cut.align, near: '', ...(crop ? { crop } : {}), ...(beside ? { wrap: true as const } : {}) });
   }
   words(rows.length);
-  return { items, pictures: placed.map(({ picture: { mediaType, bytes } }) => ({ mediaType, bytes })), notes: [] };
+  return { items, pictures: pictures.map(({ mediaType, bytes }) => ({ mediaType, bytes })), notes: [] };
 }
 
 /** The pictures copied, alone or among words: what a question's own picture can be taken from. */

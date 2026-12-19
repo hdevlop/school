@@ -288,16 +288,16 @@ describe('tables and pictures in reading order', () => {
     expect(items[0]).toMatchObject({ kind: 'table', header: true, rows: [['A', 'B'], ['un\ndeux', 'x\ny']] });
   });
 
-  it('keeps merged cells, writes a nested table in its cell, and joins a cell of more lines than one holds', () => {
+  it('keeps merged cells, joins a nested table to the one that holds it, and a cell of more lines than one holds', () => {
     const { items, notes } = docxWritingFrom(doc(tbl(
       tr(tc(p(r('Titre')), '<w:gridSpan w:val="2"/>') + tc(p(r('C'))))
       + tr(tc(p(r('a')), '<w:vMerge w:val="restart"/>') + tc(tbl(tr(tc(p(r('in1'))) + tc(p(r('in2')))) + tr(tc(p(r('in3'))) + tc(p(''))))) + tc(p(r('1')) + p(r('2')) + p(r('3')) + p(r('4')) + p(r('5')) + p(r('6')) + p(r('7')) + p(r('8')) + p(r('9'))))
       + tr(tc(p(''), '<w:vMerge/>') + tc(p(r('b'))) + tc(p(r('c')))),
     )));
-    expect(items[0]).toMatchObject({ kind: 'table', rows: [['Titre', '', 'C'], ['a', 'in1 in2\nin3', '1 2 3 4 5 6 7 8 9'], ['', 'b', 'c']],
-      merges: [{ row: 0, column: 0, rows: 1, columns: 2 }, { row: 1, column: 0, rows: 2, columns: 1 }] });
+    expect(items[0]).toMatchObject({ kind: 'table', rows: [['Titre', '', '', 'C'], ['a', 'in1', 'in2', '1 2 3 4 5 6 7 8 9'], ['', 'in3', '', ''], ['', 'b', '', 'c']],
+      merges: [{ row: 0, column: 0, rows: 1, columns: 3 }, { row: 1, column: 0, rows: 3, columns: 1 }, { row: 1, column: 3, rows: 2, columns: 1 }, { row: 3, column: 1, rows: 1, columns: 2 }] });
     expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([
-      ['nestedTable', ['in1 | in2']], ['cellLines', ['Titre | C']],
+      ['nestedTable', ['Titre | C']], ['cellLines', ['Titre | C']],
     ]);
   });
 
@@ -326,8 +326,10 @@ describe('tables and pictures in reading order', () => {
     expect(items.map((item) => item.kind === 'picture' ? [item.picture, Math.round(item.width!), item.ratio, item.align] : item.kind)).toEqual([
       'text', [0, 100, 2, 'left'], [1, 50, 1, 'center'], 'text', [0, 100, 2, 'left'], 'text', 'table',
     ]);
+    // The one in the table stays in its cell.
+    expect(items.at(-1)).toMatchObject({ rows: [['', 'x']], pictures: [{ row: 0, column: 0, picture: 0, width: 100, ratio: 2 }] });
     expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([
-      ['picture', ['x']], ['linkedPicture', ['Fin']], ['pictureFormat', ['Fin']], ['floatingPicture', ['encore']],
+      ['linkedPicture', ['Fin']], ['pictureFormat', ['Fin']], ['floatingPicture', ['encore']],
     ]);
   });
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import {
-  BookOpenText, FileCheck2, FileText, ImageIcon, ImagePlus, IndentIncrease, Info, Keyboard, ListTree, MoreHorizontal, MousePointerClick, NotebookPen, Plus, Pointer, Printer, Redo2, Rows3, Search, Send,
+  BookOpenText, FileCheck2, FileText, ImageIcon, ImagePlus, IndentIncrease, Info, Keyboard, ListChecks, ListTree, MoreHorizontal, MousePointerClick, NotebookPen, Plus, Pointer, Printer, Redo2, Rows3, Search, Send,
   SeparatorHorizontal, Shapes, SlidersHorizontal, SpellCheck2, Table2, Undo2, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton, useMediaQuery } from 'najm-kit';
@@ -59,6 +59,8 @@ export type PaperEditBar = {
   /** Free writing: a page break at the caret, or taken away at a paragraph's start. */
   onWritingPageBreak?: () => void;
   onAddPart: () => void;
+  /** The exercises and questions written on the paper, found and proposed. */
+  onRecognise: () => void;
   /** Given while the paper has no reading text. */
   onAddText?: () => void;
   /** A sub-question a), b)… after the chosen question's last one: its types to choose. */
@@ -194,6 +196,13 @@ function InsertItems({ paper, questionId, number, edit }: {
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onSelect={edit.onAddPart}><Rows3 className="size-4" aria-hidden />{t('examPaper.part.addPart')}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={edit.onRecognise}>
+        <ListChecks className="size-4" aria-hidden />
+        <span className="grid min-w-0 flex-1">
+          <span>{t('examPaper.exercises.action')}</span>
+          <span className="truncate text-xs text-muted-foreground">{t('examPaper.exercises.hint')}</span>
+        </span>
+      </DropdownMenuItem>
       {edit.onAddText && <DropdownMenuItem onSelect={edit.onAddText}><BookOpenText className="size-4" aria-hidden />{t('examPaper.toolbar.addText')}</DropdownMenuItem>}
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={!question} onSelect={edit.onInsertPicture}><ImagePlus className="size-4" aria-hidden />{inQuestion(t('examPaper.insert.picture'))}</DropdownMenuItem>

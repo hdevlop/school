@@ -1367,7 +1367,8 @@ export function duplicatePart(paper: ExamPaper, partId: string): { paper: ExamPa
     next.freeBlocks = [...(paper.freeBlocks ?? []), ...writing.map((b) => ({
       ...b, id: newPaperId(), partId: copy.id, beforeQuestionId: ids.get(b.beforeQuestionId ?? '') ?? null,
     }))];
-    if (!freeTextFits(next.freeBlocks)) return { paper, id: null };
+    // Its writing's pictures past what a paper takes: nothing is copied, rather than a save the server refuses.
+    if (!freeTextFits(next.freeBlocks) || paperImageCount(next) > EXAM_PAPER_LIMITS.images || paperItemPictureCount(next) > EXAM_PAPER_LIMITS.itemPictures) return { paper, id: null };
   }
   return { paper: next, id: copy.id };
 }

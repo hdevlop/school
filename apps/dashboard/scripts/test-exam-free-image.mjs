@@ -141,7 +141,7 @@ try {
     + goal + '\\' + kind + '\\bliptag-12{\\*\\blipuid 00ff00ff}' + size + '}}{\\nonshppict{\\pict' + goal + '\\wmetafile8 0100}}';
   const file = (name, extra = '') => '<img width=200 height=100 src="file:///C:/Users/t/AppData/Local/Temp/' + name + '" v:shapes="_x0000_' + extra + '">';
   const blocks = () => page.evaluate(() => (window.latest().freeBlocks ?? []).map((block) => block.kind === 'text' ? block.paragraphs.join('|')
-    : block.kind === 'image' ? [block.kind, Math.round(block.ratio * 100) / 100, block.align, block.wrap ? 'beside' : '', block.crop ? Object.values(block.crop).join(' ') : ''].join(':') : block.kind + ':' + block.rows.map((row) => row.join('/')).join('|')));
+    : block.kind === 'image' ? [block.kind, Math.round(block.ratio * 100) / 100, block.align, block.wrap ? 'beside' : '', block.crop ? Object.values(block.crop).join(' ') : ''].join(':') : block.kind + ':' + block.rows.map((row) => row.join('/')).join('|') + (block.pictures ?? []).map((item) => `+${item.row},${item.column}${item.below ? ' below' : ''}`).join('')));
   const fresh = async () => { await page.evaluate(() => window.empty()); await page.waitForFunction(() => !window.latest().freeBlocks?.length); await input.waitFor(); };
   dialogs.length = 0;
   accept = true;
@@ -177,11 +177,11 @@ try {
   assert.deepEqual(dialogs.splice(0), ['pastePartial']);
   assert.deepEqual(await blocks(), ['Un', 'image:2:left::', 'Deux']);
 
-  // In a table's cell, which holds words: after the table. Lists go on counting. Without formatting: the words alone.
+  // In a table's cell: it stays there, under the words it came after. Lists go on counting. Without formatting: the words alone.
   await fresh();
   await pasteWord('<p>Avant</p><table><tr><td><p>A' + file('a.png', 'i1030') + '</p></td><td><p>B</p></td></tr></table><p>Fin</p>', inline(1030, 'pngblip', '<200x100>'), 'Avant\r\nA\tB\r\nFin');
-  await pictures.first().waitFor();
-  assert.deepEqual(await blocks(), ['Avant', 'table:A/B', 'image:2:left::', 'Fin']);
+  await page.locator('.exam-pages .cell-pics img').first().waitFor();
+  assert.deepEqual(await blocks(), ['Avant', 'table:A/B+0,0 below', 'Fin']);
   await fresh();
   await pasteWord('<p>Seul ' + file('a.png', 'i1030') + '</p>', inline(1030, 'pngblip', '<200x100>'), 'Seul ', true);
   await page.waitForFunction(() => window.latest().freeBlocks?.length);

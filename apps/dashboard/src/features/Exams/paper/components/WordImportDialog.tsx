@@ -9,9 +9,10 @@ import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxNote, type DocxNoteKi
 import { questionNumbers } from '../config/examPaperModel';
 import type { FreeSelection } from '../config/paperFreeText';
 import { sheetWidthPx } from '../config/paperPage';
-import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordHeader, withWordPage, wordCaret, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordHeader, withoutWordPictures, withWordPage, wordCaret, type WordItem, type WordPlacement } from '../config/paperWordImport';
 
 const DOCX_GAP_KINDS = Object.keys(DOCX_GAPS) as DocxGap[];
+import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
 import { inCm } from './PageSetup';
 import { PaperPreview } from './PaperPreview';
 
@@ -27,8 +28,8 @@ type Props = {
   logo?: string | null;
   ministry?: string | null;
   onClose: () => void;
-  /** `items`: the file as the teacher chose to take it (without its pictures, what cannot be drawn marked or not); `page`: Word's page, taken too. */
-  onImport: (placement: WordPlacement, items: WordItem[], page: DocxPage | null) => void;
+  /** `items`: the file as the teacher chose to take it (without its pictures, what cannot be drawn marked or not); `page`: Word's page, taken too; `review`: its exercises are proposed next. */
+  onImport: (placement: WordPlacement, items: WordItem[], page: DocxPage | null, review: boolean) => void;
 };
 
 let previewIds = 0;
@@ -36,7 +37,7 @@ const previewId = () => `word-preview-${++previewIds}`;
 const SHOWN_PLACES = 3;
 const MARGIN_ORDER = ['top', 'bottom', 'left', 'right'] as const;
 /** Told of the whole file, not of a place in it. */
-const PLACELESS = new Set<DocxNoteKind>(['answerKey', 'header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts']);
+const PLACELESS = new Set<DocxNoteKind>(['answerKey', 'header', 'pageLayout', 'fonts']);
 /** How much of the header left out is shown: enough to recognise it. */
 const HEADER_SHOWN = 90;
 
@@ -95,7 +96,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const [markGaps, setMarkGaps] = useState(true);
   const items = useMemo(() => {
     const taken = header && skipHeader ? header.items : word.items;
-    const kept = withoutPictures ? taken.filter((item) => item.kind !== 'image') : taken;
+    const kept = withoutPictures ? withoutWordPictures(taken) : taken;
     return fillDocxGaps(kept, markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
   }, [word.items, header, skipHeader, withoutPictures, markGaps, t]);
   const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page), [paper, items, chosen, word.caret, page]);
@@ -104,10 +105,14 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const candidate = placed.outcome === 'placed' ? placed.paper : null;
   const numbers = useMemo(() => (candidate ? questionNumbers(candidate) : new Map<string, number>()), [candidate]);
 
+  // Its exercises and questions, to review once it is imported: nothing more than writing is imported here.
+  const exercises = useMemo(() => (candidate ? readWrittenExercises(candidate).items.length || framedExercises(candidate) : 0), [candidate]);
+  const [review, setReview] = useState(false);
+
   const submit = () => {
     if (empty) return;
     if (chosen === 'replace' && !window.confirm(t('examPaper.word.replaceConfirm'))) return;
-    onImport(chosen, items, page);
+    onImport(chosen, items, page, review && exercises > 0);
   };
 
   const options: { value: WordPlacement; label: string; hint: string; disabled?: boolean }[] = [
@@ -223,6 +228,16 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
                 </label>
               ))}
             </fieldset>
+          )}
+
+          {exercises > 0 && (
+            <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
+              <input type="checkbox" className="mt-0.5 accent-primary" checked={review} onChange={(event) => setReview(event.target.checked)} />
+              <span className="grid min-w-0 gap-0.5">
+                <span>{t('examPaper.exercises.afterImport')}</span>
+                <span className="text-xs text-muted-foreground">{t('examPaper.exercises.afterImportHint')}</span>
+              </span>
+            </label>
           )}
 
           {notes.length > 0 && (

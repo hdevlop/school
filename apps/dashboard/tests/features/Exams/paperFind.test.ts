@@ -163,7 +163,7 @@ describe('replaceInPaper', () => {
   it('keeps every text within what the server takes', () => {
     const long = 'x'.repeat(EXAM_PAPER_LIMITS.choiceText - 2);
     const paper = paperOf([{ type: 'mcq', choices: [{ id: 'a', text: `${long}ab` }, { id: 'b', text: 'ab' }] }],
-      [{ id: 'grid', kind: 'table', ...opening, header: true, align: ['left'], rows: [['ab'], [`${'y'.repeat(237)}ab`]] }]);
+      [{ id: 'grid', kind: 'table', ...opening, header: true, align: ['left', 'left'], rows: [['ab', ''], [`${'y'.repeat(237)}ab`, '']] }]);
     const result = all(paper, 'ab', 'abcdef');
     expect([result.replaced, result.skipped]).toEqual([2, 2]);
     expect(freeTextFits(result.paper.freeBlocks!)).toBe(true);

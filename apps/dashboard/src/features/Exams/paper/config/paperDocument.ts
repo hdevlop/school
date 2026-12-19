@@ -97,6 +97,11 @@ ${TEXT_SIZE_CSS}
 .exam-paper .free-table :is(td,th){position:relative;vertical-align:top;padding:1.5mm;height:9mm;border:1px solid #475569;white-space:pre-wrap;overflow-wrap:anywhere}
 .exam-paper .free-table th{background:#f1f5f9;font-weight:700}
 .exam-paper .free-table [data-continued]{cursor:text}
+/* A cell's pictures, over its words or under them, side by side when they fit; a cell of pictures alone is no taller than they are. */
+.exam-paper .free-table .cell-pics{line-height:0}
+.exam-paper .free-table .cell-pics img{display:inline-block;vertical-align:bottom;max-width:100%;height:auto;margin:0 0.5mm 1mm}
+.exam-paper .free-table .cell-words{position:relative}
+.exam-paper .free-table .cell-words[data-empty]{height:0;overflow:hidden}
 /* A row given a height has it, below the usual one too. */
 .exam-paper .free-table tr[data-height] :is(td,th){height:auto}
 /* The lines a table draws: its outside only, those between rows only, or none. */

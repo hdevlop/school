@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import type { FreeTextBlock } from '@sms/contracts';
-import { copiedWriting, readCopiedWriting, writingHtml } from '@/features/Exams/paper/config/writingCopy';
+import type { FreeTableBlock, FreeTextBlock } from '@sms/contracts';
+import { copiedWriting, readCopiedWriting, tableCopy, writingHtml } from '@/features/Exams/paper/config/writingCopy';
 import { pastedColor, pastedHighlight } from '@/features/Exams/paper/config/writingColors';
 import { displayWriting } from '@/features/Exams/paper/config/paperFreeText';
 import { freeValue, type WritingFragment } from '@/features/Exams/paper/config/writingFormat';
@@ -46,6 +46,25 @@ describe('words copied from a paper', () => {
     expect(said([{ start: 0, end: 99, bold: true }])).toBeNull();
     expect(said([{ start: 'a', end: 2, bold: true }])).toBeNull();
     expect(said([], [{ index: 4, align: 'center' }])).toBeNull();
+  });
+});
+
+describe('a table copied for another program', () => {
+  const table: FreeTableBlock = {
+    id: 't', kind: 'table', partId: null, beforeQuestionId: null, rows: [['Mot', 'Sens', ''], ['chat', '', 'x']], align: ['left', 'center', 'center'], header: true,
+    merges: [{ row: 0, column: 1, rows: 1, columns: 2 }],
+    pictures: [{ row: 0, column: 1, src: 'data:image/png;base64,UNDER', width: 25.4, ratio: 2, below: true, align: 'right' }, { row: 1, column: 0, src: 'data:image/png;base64,OVER', width: 10, ratio: 1 }, { row: 1, column: 1, src: 'data:image/png;base64,ALONE', width: 10, ratio: 1 }],
+  };
+
+  it('has its cells’ pictures, over or under their words and as large as they print', () => {
+    const { plain, html } = tableCopy(table);
+    expect(plain).toBe('Mot\tSens\t\nchat\t\tx');
+    const cells = [...html.matchAll(/<t[hd][ >].*?<\/t[hd]>/gu)].map(([cell]) => cell);
+    expect(cells).toHaveLength(5);
+    expect(cells[1]).toMatch(/^<th rowspan="1" colspan="2".*Sens.*text-align:right.*UNDER" alt="" width="96" height="48" style="width:25\.4mm;height:12\.7mm">/u);
+    expect(cells[2]).toMatch(/text-align:left.*OVER".*chat/u);
+    // No empty line beside a picture alone.
+    expect(cells[3]).toMatch(/ALONE"[^>]*><\/p><\/td>$/u);
   });
 });
 

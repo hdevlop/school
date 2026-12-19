@@ -149,7 +149,9 @@ export const GREY = 'F3F4F6';
 /** An answer line's height, in millimetres: an empty box is as many of them high. */
 export const ANSWER_LINE_MM = 7.5;
 /** Half points added for Arabic words. */
-const CS_MORE = 3;
+export const CS_MORE = 3;
+/** A table's words, in points: as the paper prints them, whatever size its other words are set to. */
+export const TABLE_PT = 10.5;
 
 export const FONTS = { latin: 'Times New Roman', arabic: 'Simplified Arabic' } as const;
 

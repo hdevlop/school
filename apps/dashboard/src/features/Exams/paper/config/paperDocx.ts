@@ -1,9 +1,9 @@
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, styledPiecesAt,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, FREE_CELL_PICTURE, styledPiecesAt,
   type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
-  type FreeBlock, type FreeImageBlock, type FreeTextBlock,
+  type FreeBlock, type FreeImageBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { ANSWER_LINE_MM as LINE_MM, DocxWriter, GREY, mathRun, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
+import { ANSWER_LINE_MM as LINE_MM, DocxWriter, GREY, mathRun, TABLE_PT, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
   isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partTotal, printOrder, problemFlows,
@@ -12,8 +12,8 @@ import {
 } from './examPaperModel';
 import { printedSentences } from './paperEdits';
 import { wrapsText } from './freeImage';
-import { mergeAt } from './freeTable';
-import { cellWriting } from './tableWriting';
+import { cellPictures, mergeAt } from './freeTable';
+import { cellFormat, cellWriting } from './tableWriting';
 import { listStarts, writingAt } from './paperFreeText';
 import { pageSetup, printedImage, type PageSetup } from './paperPage';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from './paperLabels';
@@ -89,7 +89,10 @@ export function paperExportSources(paper: ExamPaper, key: boolean, extra: { logo
   const src = (value: string | null | undefined) => { if (value) sources.set(value, { id: value, src: value }); };
   src(extra.ministry);
   src(extra.logo);
-  for (const block of paper.freeBlocks ?? []) if (block.kind === 'image') src(block.src);
+  for (const block of paper.freeBlocks ?? []) {
+    if (block.kind === 'image') src(block.src);
+    else if (block.kind === 'table') for (const picture of block.pictures ?? []) src(picture.src);
+  }
   for (const part of paper.parts) {
     for (const question of part.questions) {
       const drawn = (kind: DrawnKind) => { const id = drawnId(kind, question.id, key && drawsKey(question)); sources.set(id, { id, drawn: kind, questionId: question.id }); };
@@ -112,8 +115,8 @@ export const exportDrawnId = (kind: DrawnKind, question: ExamPaperQuestion, key:
 type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels; size: number; near: string };
 /** What goes before and after a question's instruction: its number or a sub-question's letter, and the points printed. */
 type QuestionMark = { number?: number; letter?: string; points: number; showPoints: boolean; countPoints: boolean };
-/** A table's words, in points, as the paper prints them. */
-const TABLE_PT = 10.5;
+/** The room at each side of a cell's words, in millimetres (docxPackage's cell margins). */
+const CELL_SIDE_MM = 1.5;
 /** How far a sub-question is set in under its head, in mm: the number's width. */
 const SUB_INDENT = 7.6;
 
@@ -358,8 +361,9 @@ class PaperExport {
     }
     if (block.kind === 'table') {
       const columns = block.align.length;
+      const widths = block.align.map((_, column) => (this.width * (block.widths?.[column] ?? 100 / columns)) / 100);
       return [{
-        kind: 'table', widths: block.align.map((_, column) => (this.width * (block.widths?.[column] ?? 100 / columns)) / 100),
+        kind: 'table', widths,
         borders: block.borders ?? 'all', rtl: context.rtl, header: block.header, rowHeights: block.heights,
         rows: block.rows.map((row, index) => row.flatMap((_, column) => {
           const merge = mergeAt(block, index, column);
@@ -371,12 +375,27 @@ class PaperExport {
             shading: shade ?? (block.header && index === 0 ? GREY : undefined),
             span: merge && merge.columns > 1 ? merge.columns : undefined,
             vMerge: merge && merge.rows > 1 ? (merge.row === index ? 'restart' as const : 'continue' as const) : undefined,
-            blocks: this.writing(cellWriting(block, { row: index, column }), { ...context, size: TABLE_PT }, { align: block.align[column], bold: block.header && index === 0 }),
+            blocks: this.cell(block, { row: index, column }, context, widths.slice(column, column + (merge?.columns ?? 1)).reduce((sum, width) => sum + width, 0)),
           }];
         })),
       }, this.paragraph([], context, { after: 0 })];
     }
     return this.writing(block, context);
+  }
+
+  /** A table's cell, `width` millimetres wide: its words, its pictures over or under them on a line of their own. */
+  private cell(table: FreeTableBlock, at: { row: number; column: number }, context: Context, width: number): DocxParagraph[] {
+    const align = table.align[at.column];
+    const words = this.writing(cellWriting(table, at), { ...context, size: TABLE_PT }, { align, bold: table.header && at.row === 0 });
+    const pictures = cellPictures(table, at);
+    if (!pictures.length) return words;
+    const line = (below: boolean): DocxParagraph[] => {
+      const shown = pictures.filter((picture) => Boolean(picture.below) === below);
+      const runs = shown.flatMap((picture) => this.picture(picture.src, Math.min(picture.width, width - 2 * CELL_SIDE_MM), excerpt(table.rows[at.row][at.column]) || context.near, FREE_CELL_PICTURE.height) ?? []);
+      return runs.length ? [this.paragraph(runs, context, { align: shown[0].align ?? align, after: 0 })] : [];
+    };
+    // Without words of its own, only a cell formatted for those to come keeps a line for them.
+    return [...line(false), ...(table.rows[at.row][at.column] || cellFormat(table, at) ? words : []), ...line(true)];
   }
 
   /** Writing as typed: its paragraphs' formatting, lists, page breaks and points, its mathematics as Word's own. `cell`: a table's cell, over its column's look. */

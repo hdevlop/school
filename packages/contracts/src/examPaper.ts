@@ -168,7 +168,7 @@ export const EXAM_PAPER_LIMITS = {
    * kept far smaller than a question's picture. And how many one paper holds.
    */
   itemPicture: 150_000,
-  itemPictures: 40,
+  itemPictures: 60,
   /** The prompt lines that may have a picture beside them, counted from its first. */
   linePictures: 30,
   /** The empty room a question may leave after it, in writing lines (7.5 mm each). */
@@ -902,7 +902,29 @@ export type FreeTableBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   shading?: { row: number; column: number; color: string }[];
   /** Cells whose words are formatted, each once, in reading order. A merge's are its first cell's. */
   formats?: FreeCellFormat[];
+  /** Small pictures in cells, in reading order, several in one cell side by side. A merge's are its first cell's. */
+  pictures?: FreeCellPicture[];
 };
+
+/**
+ * A picture in a table's cell, over its words, or under them (`below`). A
+ * data: URL like an answer choice's picture, counted with them in
+ * `EXAM_PAPER_LIMITS.itemPictures`.
+ */
+export type FreeCellPicture = {
+  row: number;
+  column: number;
+  src: string;
+  /** In millimetres; never shown wider than its cell. */
+  width: number;
+  /** Its width over its height. */
+  ratio: number;
+  /** Over its column's. */
+  align?: 'left' | 'center' | 'right';
+  below?: true;
+};
+/** A cell's picture: how narrow and wide, and the tallest it prints, in millimetres. */
+export const FREE_CELL_PICTURE = { min: 4, max: 192, height: 120 } as const;
 
 /** Whether formatting stands within its words: ranges in order and apart, paragraphs that exist. */
 function formattingFits(paragraphs: readonly string[], runs: readonly WritingRun[] = [], layout: readonly { index: number }[] = []) {
@@ -911,12 +933,13 @@ function formattingFits(paragraphs: readonly string[], runs: readonly WritingRun
     && !runs.some((run, i, all) => !(run.start >= 0 && run.start < run.end && run.end <= length) || (i > 0 && run.start < all[i - 1].end));
 }
 
-type TableShape = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading' | 'formats'>;
-/** Whether a table's widths, heights, merges, shading and cells' formatting fit its rows and columns. */
+type TableShape = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading' | 'formats'>
+  & { pictures?: readonly Omit<FreeCellPicture, 'src'>[] };
+/** Whether a table's widths, heights, merges, shading, cells' formatting and pictures fit its rows and columns. */
 export function freeTableShapeFits(table: TableShape) {
   const columns = table.align.length;
   const rows = table.rows.length;
-  const { widths, heights, merges = [], shading = [], formats = [] } = table;
+  const { widths, heights, merges = [], shading = [], formats = [], pictures = [] } = table;
   if (widths && (widths.length !== columns || widths.some((width) => !(width >= FREE_TABLE_SIZE.column && width <= 100))
     || Math.abs(widths.reduce((sum, width) => sum + width, 0) - 100) > 0.5)) return false;
   if (heights && (heights.length !== rows || heights.some((height) => height !== null && !(height >= FREE_TABLE_SIZE.rowMin && height <= FREE_TABLE_SIZE.rowMax)))) return false;
@@ -946,7 +969,12 @@ export function freeTableShapeFits(table: TableShape) {
     if (words === undefined || formatted.has(row * columns + column) || !formattingFits(words.split('\n'), runs, layout)) return false;
     formatted.add(row * columns + column);
   }
-  return true;
+  // A cell a merge covers holds nothing: no words, no picture.
+  const covered = (row: number, column: number) => merges.some((merge) => (row !== merge.row || column !== merge.column)
+    && row >= merge.row && row < merge.row + merge.rows && column >= merge.column && column < merge.column + merge.columns);
+  return pictures.every(({ row, column, width, ratio }) => table.rows[row]?.[column] !== undefined && !covered(row, column)
+    && width >= FREE_CELL_PICTURE.min && width <= FREE_CELL_PICTURE.max && ratio >= FREE_IMAGE_RATIO.min && ratio <= FREE_IMAGE_RATIO.max
+    && width / ratio <= FREE_CELL_PICTURE.height + 0.5);
 }
 
 /**
@@ -1042,6 +1070,16 @@ export function paperPictureCount(paper: { parts: readonly { questions: readonly
     + (paper.freeBlocks?.filter((block) => block.kind === 'image').length ?? 0);
 }
 
+/** The small pictures free writing's tables hold, counted with those of answer choices and matching rows. */
+export const tablePictureCount = (blocks: readonly { kind: string; pictures?: readonly unknown[] }[] | undefined) =>
+  blocks?.reduce((sum, block) => sum + (block.kind === 'table' ? block.pictures?.length ?? 0 : 0), 0) ?? 0;
+
+/** Every small picture a paper holds: its answer choices', matching rows' and lines', and its tables'. */
+export const paperItemPictureCount = (paper: {
+  parts: readonly { questions: readonly Parameters<typeof questionItemPictures>[0][] }[]; freeBlocks?: Parameters<typeof tablePictureCount>[0];
+}) => paper.parts.reduce((total, part) => total + part.questions.reduce((sum, question) => sum + questionItemPictures(question).length, 0), 0)
+  + tablePictureCount(paper.freeBlocks);
+
 /** The marks given to free-writing paragraphs: in one part's gaps (`null` before the parts), or on the whole paper. */
 export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?: string | null) {
   let total = 0;
@@ -1052,8 +1090,8 @@ export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?:
   return Math.round(total * 2) / 2;
 }
 
-/** Keep the repeated header and a body row together even in narrow columns. */
-export const freeCellLength = (columns: number) => Math.min(240, Math.floor(720 / columns));
+/** Keep the repeated header and a body row together even in narrow columns. A table of one column frames a text, as wide as the page. */
+export const freeCellLength = (columns: number) => (columns === 1 ? 720 : Math.min(240, Math.floor(720 / columns)));
 
 type FreeContent = Pick<FreeTextBlock, 'kind' | 'paragraphs' | 'runs' | 'layout'>
   | Pick<FreeTableBlock, 'kind' | 'rows' | 'align'> | (Pick<FreeTableBlock, 'kind'> & TableShape)

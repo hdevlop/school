@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import {
   EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_CELL_LINES, FREE_IMAGE_CROP_MAX, FREE_LINES, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTableBorders, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
-import { ANSWER_LINE_MM, ANSWER_STYLES, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, twips } from './docxPackage';
+import { ANSWER_LINE_MM, ANSWER_STYLES, CS_MORE, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, TABLE_PT, twips } from './docxPackage';
 import { normalWidths } from './freeTable';
 import { ownCellLayout, withCellWriting } from './tableWriting';
 import { appendWritingRun, pointsMark, type WritingFragment } from './writingFormat';
@@ -11,6 +11,7 @@ import { INDENT_MM, writingColorOf } from './writingColors';
 import { equationRuns, equationText, symbolCharacter } from './docxMath';
 import { EXPONENT, joinMath, scriptCharacters } from './writingMath';
 import { clampMargin } from './paperPage';
+import { cutLines, joinTables, layoutMerges, visualRows, type CellSegment, type InnerTable, type Layout, type OuterCell, type PlacedBox } from './docxLayout';
 
 /**
  * A Word file (.docx) read in the browser, with no AI and nothing sent, as
@@ -30,10 +31,10 @@ export class DocxRefused extends Error {
 
 /** What the import changes or leaves out, each where it stands, in the order the preview lists them. */
 export const DOCX_NOTE_KINDS = [
-  'answerKey', 'header', 'pageLayout', 'pageMixed', 'pageColumns', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'cellLines',
-  'picture', 'linkedPicture', 'pictureFormat', 'floatingPicture', 'inlinePicture', 'croppedPicture',
+  'answerKey', 'header', 'pageLayout', 'pageMixed', 'pageColumns', 'columnsTable', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'nestedApart', 'cellLines',
+  'picture', 'linkedPicture', 'pictureFormat', 'floatingPicture', 'floatingBeside', 'inlinePicture', 'croppedPicture',
   'mathConverted', 'equation', 'equationPicture', 'chart', 'shapes', 'object', 'objectPicture', 'symbol',
-  'textBox', 'pageBreak', 'footnote', 'strike', 'tracked', 'comment',
+  'textBox', 'boxTable', 'pageBreak', 'footnote', 'strike', 'tracked', 'comment',
 ] as const;
 export type DocxNoteKind = (typeof DOCX_NOTE_KINDS)[number];
 
@@ -54,15 +55,22 @@ export const DOCX_GAP_PATTERN = /[\uE000-\uE004]/gu;
 export type DocxNote = { kind: DocxNoteKind; near: string };
 
 export type DocxAlign = 'left' | 'center' | 'right';
+/** One of the file's pictures in a table's cell, over its words or under them. */
+export type DocxCellPicture = {
+  row: number; column: number; picture: number; width: number | null; ratio: number | null;
+  align?: DocxAlign; below?: true; crop?: FreeImageCrop;
+};
 /**
  * What the file holds, in reading order. A table's columns are in Word's
- * order, `rightToLeft` when Word lays them out from the right. A picture names
+ * order, `rightToLeft` when Word lays them out from the right; `layout`: it
+ * sets words and pictures on the page (a frame, boxes side by side), and is no
+ * grid the exam asks about. A picture names
  * one of the file's pictures (one placed twice is named twice), its width as
  * placed in millimetres and its width over its height as shown, when known.
  */
 export type DocxItem =
   | { kind: 'text'; fragment: WritingFragment }
-  | ({ kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean } & Pick<FreeTableBlock, 'widths' | 'heights' | 'merges' | 'borders' | 'shading' | 'formats'>)
+  | ({ kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean; pictures?: DocxCellPicture[]; layout?: true } & Pick<FreeTableBlock, 'widths' | 'heights' | 'merges' | 'borders' | 'shading' | 'formats'>)
   /** An answer area of the paper's own Word copy. */
   | Pick<FreeLinesBlock, 'kind' | 'count' | 'ruling' | 'keep'>
   | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string; crop?: FreeImageCrop; wrap?: true };
@@ -237,7 +245,14 @@ function besideOf(anchor: XmlNode, width: number): 'left' | 'right' | undefined 
   return middle < (place?.attrs.relativeFrom === 'page' ? 105 : 85) ? 'left' : 'right';
 }
 
-const drawnLine = (line: XmlNode) => !/^(nil|none)$/u.test(val(line) ?? 'none');
+/** Whether a border is seen: one that is drawn, and not in the paper's white. */
+const drawnLine = (line: XmlNode) => !/^(nil|none)$/u.test(val(line) ?? 'none') && !/^f{6}$/iu.test(line.attrs['w:color'] ?? '');
+/** A paragraph with a line on its four sides: Word draws one frame around those that follow one another. */
+function framedParagraph(node: XmlNode) {
+  const pPr = node.name === 'w:p' ? child(node, 'w:pPr') : undefined;
+  const borders = child(pPr, 'w:pBdr');
+  return Boolean(borders) && !child(pPr, 'w:sectPr') && ['w:top', 'w:left', 'w:bottom', 'w:right'].every((side) => elements(child(borders, side) && borders).some((line) => line.name === side && drawnLine(line)));
+}
 
 /** A cell's colour, none for white and for one too dark to read the paper's black words on. */
 function cellShade(shd: XmlNode | undefined) {
@@ -441,12 +456,35 @@ type LinesItem = Extract<DocxItem, { kind: 'lines' }>;
 /** The rulings of an answer area, by the style its lines have in the paper's own copy. */
 const ANSWER_RULINGS = new Map<string | undefined, LinesItem['ruling']>(Object.entries(ANSWER_STYLES).map(([ruling, style]) => [style, ruling as LinesItem['ruling']]));
 /** `cells`: the paragraphs each cell's words are, by row: their formatting is read with the whole file's. */
-type Entry = Paragraph | (TableItem & { type: 'table'; cells: Paragraph[][][] }) | (LinesItem & { type: 'lines' }) | (PictureItem & { type: 'picture' });
-/** `at`: how many of its paragraph's pieces come before an inline picture; a floating one has none. */
-type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right' };
+type TableEntry = TableItem & { type: 'table'; cells: Paragraph[][][] };
+/** `float`: where the page shows it, when it floats over or between the words. */
+type PictureEntry = PictureItem & { type: 'picture'; float?: PlacedBox };
+/** `column`: where Word's next column begins, taken away once its section is read. */
+type Entry = Paragraph | TableEntry | (LinesItem & { type: 'lines' }) | PictureEntry | { type: 'column' };
+/** `at`: how many of its paragraph's pieces come before an inline picture; a floating one has none, and where it floats, when Word says it. */
+type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right'; floating?: true; float?: PlacedBox };
+/** Words a cell holds, with the pictures over or under them, and where they stand. */
+type Cell = { lines: Paragraph[]; pictures: Omit<DocxCellPicture, 'row' | 'column'>[]; align?: DocxAlign };
+const NO_CELL: Cell = { lines: [], pictures: [] };
+/** A box Word draws: what it holds, whether it draws its edge, where it stands. `gap`: the mark left for an empty one. */
+type DrawnBox = { node: XmlNode; framed: boolean; filled: boolean; place: PlacedBox | null; gap?: Piece; note?: DocxNote };
+/** A text in a frame longer than this is a page of the exam framed, not a framed text: its words are read as any others. */
+const FRAME_LINES = 24;
+/** A box this narrow marks a place on the page (a number in a star): it is no cell of its own. In millimetres. */
+const LABEL_BOX_MM = 14;
+/** The least an empty box side by side with others is wide to write a number in: a smaller one is ticked, a mark like any other. */
+const NUMBER_BOX_MM = 8;
+/** The least an empty box is wide and high for a pupil to answer in it, and a box with words to frame them as the page is wide. */
+const ANSWER_BOX_MM = { width: 40, height: 10 } as const;
+const WIDE_BOX_MM = 85;
+/** The width of a Word page's writing, as most exams set it, in millimetres. */
+const WRITING_MM = 180;
 
 /** Where a page break stands among a paragraph's pieces while it is read. */
 const PAGE_BREAK = '\f';
+/** Where a column ends among them. */
+const COLUMN_BREAK = '\u000e';
+const BREAKS = new Set([PAGE_BREAK, COLUMN_BREAK]);
 
 const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/u;
 const LATIN_LETTER = /[A-Za-zÀ-ɏ]/gu;
@@ -492,9 +530,10 @@ const wordsOf = (paragraph: Paragraph) => paragraph.pieces.map((piece) => piece.
  * A cell's paragraphs as the paper keeps them: one for each line (a soft
  * break ends one), their tabs and repeated spaces single, the blank ones at
  * its edges left out. A list counts from 1 in each cell; any other label is
- * written as Word shows it.
+ * written as Word shows it. `own`: in the paper's own copy, a cell without
+ * words keeps its blank lines, formatted for what will be written there.
  */
-function cellParagraphs(paragraphs: readonly Paragraph[]): Paragraph[] {
+function cellParagraphs(paragraphs: readonly Paragraph[], own = false): Paragraph[] {
   const lines: Paragraph[] = [];
   let counted = 0;
   for (const { pieces, layout, base, marker } of paragraphs) {
@@ -519,13 +558,87 @@ function cellParagraphs(paragraphs: readonly Paragraph[]): Paragraph[] {
       });
     }
   }
-  const worded = lines.map((line) => Boolean(wordsOf(line).trim()));
-  return lines.slice(Math.max(0, worded.indexOf(true)), worded.lastIndexOf(true) + 1);
+  const written = lines.map(worded);
+  if (own && !written.includes(true)) return lines;
+  return lines.slice(Math.max(0, written.indexOf(true)), written.lastIndexOf(true) + 1);
 }
 const isBold = (piece: Piece) => Boolean(complexScript(piece.text, piece.props) ? piece.props.boldCs : piece.props.bold);
 /** Where a paragraph's words stand: Word's « start » is the right of a right-to-left paragraph. */
 const sideOf = (layout: WritingLayout): DocxAlign =>
   layout.align === 'center' || layout.align === 'left' || layout.align === 'right' ? layout.align : layout.direction === 'rtl' ? 'right' : 'left';
+
+const inOrder = (a: { row: number; column: number }, b: { row: number; column: number }) => a.row - b.row || a.column - b.column;
+const worded = (paragraph: Paragraph) => Boolean(wordsOf(paragraph).trim());
+const allBold = (lines: readonly Paragraph[]) => lines.filter(worded).every((paragraph) => paragraph.layout.title
+  || paragraph.pieces.every((piece) => !piece.text.trim() || isBold(piece)));
+const cellTextOf = (cell: Cell) => cell.lines.map(wordsOf).join(' ').replace(/\s+/gu, ' ').trim();
+const segmentsText = (segments: readonly CellSegment<Cell>[]): string => segments
+  .map((segment) => ('content' in segment ? cellTextOf(segment.content) : segment.table.cells.map((cell) => cellTextOf(cell.content)).filter(Boolean).join(' | '))).filter(Boolean).join(' ');
+
+/**
+ * Words and pictures in the order a cell has them: pictures over its words,
+ * the words, pictures under them. Cut where words follow the pictures under
+ * the ones before; a cell that opens with a picture has each picture go with
+ * the words after it, and those after its last words under these.
+ */
+function cellSegments(group: readonly (Paragraph | PictureEntry)[], own = false): Cell[] {
+  const first = group.find((entry) => entry.type === 'picture' || worded(entry));
+  if (!first) {
+    const lines = own ? cellParagraphs(group.filter((entry) => entry.type === 'paragraph'), own) : [];
+    return lines.length ? [{ lines, align: sideOf(lines[0].layout), pictures: [] }] : [];
+  }
+  const last = group.findLastIndex((entry) => entry.type === 'paragraph' && worded(entry));
+  type Part = { over: PictureEntry[]; lines: Paragraph[]; under: PictureEntry[] };
+  const parts: Part[] = [{ over: [], lines: [], under: [] }];
+  group.forEach((entry, index) => {
+    let part = parts[parts.length - 1];
+    const said = part.lines.some(worded);
+    const next = entry.type === 'picture' ? first.type === 'picture' && said && index < last : part.under.length > 0 && worded(entry);
+    if (next) parts.push(part = { over: [], lines: [], under: [] });
+    if (entry.type === 'paragraph') part.lines.push(entry);
+    else (said && !next ? part.under : part.over).push(entry);
+  });
+  return parts.map(({ over, lines, under }) => {
+    const kept = cellParagraphs(lines, own);
+    const words = kept.find(worded);
+    const shown = ({ picture, width, ratio, crop, align }: PictureEntry) => ({ picture, width, ratio, align, ...(crop ? { crop } : {}) });
+    return {
+      lines: kept, align: words ? sideOf(words.layout) : over[0]?.align,
+      pictures: [...over.map(shown), ...under.map((item) => ({ ...shown(item), below: true as const }))],
+    };
+  });
+}
+
+/** The entry a table inside a cell was read as, for when it cannot be joined to the one around it. */
+const entryOf = new WeakMap<InnerTable<Cell>, TableEntry>();
+/** A table read inside a cell, as a layout of its cells: each once, a merged one whole. `turned` says it runs from the right until the table around it is known. */
+function innerTable(entry: TableEntry): InnerTable<Cell> {
+  const { merges = [], shading = [], pictures = [], align } = entry;
+  const cells = entry.cells.flatMap((row, at) => row.flatMap((lines, column) => {
+    const merge = merges.find((item) => at >= item.row && at < item.row + item.rows && column >= item.column && column < item.column + item.columns);
+    if (merge && (merge.row !== at || merge.column !== column)) return [];
+    const fill = shading.find((item) => item.row === at && item.column === column)?.color;
+    const own = pictures.filter((item) => item.row === at && item.column === column).map(({ row: _row, column: _column, ...picture }) => ({ align: align[column], ...picture }));
+    const words = lines.find(worded);
+    const content: Cell = { lines, pictures: own, align: words ? sideOf(words.layout) : own[0]?.align };
+    return [{ row: at, column, rows: merge?.rows ?? 1, columns: merge?.columns ?? 1, content, ...(fill ? { fill } : {}) }];
+  }));
+  const table: InnerTable<Cell> = {
+    cells, rows: entry.rows.length, widths: entry.widths ?? align.map(() => 100 / align.length), heights: entry.heights ?? entry.rows.map(() => null),
+    ...(entry.borders ? { borders: entry.borders } : {}), turned: entry.rightToLeft,
+  };
+  entryOf.set(table, entry);
+  return table;
+}
+
+const pictureEntry = ({ below: _below, align, ...picture }: Cell['pictures'][number], near: string): PictureEntry => ({ type: 'picture', kind: 'picture', ...picture, align: align ?? 'center', near });
+/** A row's least height as the paper's, in millimetres; none under the least one it sets. */
+function rowHeight(trPr: XmlNode | undefined) {
+  const height = Number(val(child(trPr, 'w:trHeight'))) / twips(1);
+  return height >= FREE_TABLE_SIZE.rowMin ? Math.min(FREE_TABLE_SIZE.rowMax, Math.round(height * 2) / 2) : null;
+}
+/** An empty box to answer in, as many writing lines high. */
+const boxLines = (height: number) => Math.min(FREE_LINES.max, Math.max(FREE_LINES.min, Math.round(height / ANSWER_LINE_MM) || FREE_LINES.initial));
 
 /** One English Metric Unit, Word's measure of a drawing, in millimetres; a point in millimetres. */
 const EMU_MM = 1 / 36_000;
@@ -538,7 +651,7 @@ class DocumentReader {
   private counters = new Map<string, number[]>();
   private current: Paragraph | null = null;
   /** Text boxes and pictures met in the paragraph being read: they follow it. */
-  private boxes: XmlNode[] = [];
+  private boxes: DrawnBox[] = [];
   private pending: PendingPicture[] = [];
   /** Inside a field's instruction, which Word replaces with its result. */
   private inField = false;
@@ -546,6 +659,10 @@ class DocumentReader {
   private displayMath: 'left' | 'center' | 'right' | null = null;
   /** A page break read: the next paragraph with words begins a page; blank lines before it are left out. */
   private breakNext = false;
+  /** The file's sections, in order, the one being read, and where it begins; the first words of each. */
+  sections: XmlNode[] = [];
+  readonly sectionWords: string[] = [];
+  private sectionStart = 0;
   /** The fonts the file's words are written in, by name. */
   readonly fonts = new Set<string>();
 
@@ -579,7 +696,20 @@ class DocumentReader {
   }
 
   body(node: XmlNode) {
-    for (const item of elements(node)) this.block(item);
+    const items = elements(node);
+    for (let index = 0; index < items.length; index++) {
+      let end = index;
+      if (!this.inCell) while (items[end] && framedParagraph(items[end])) end += 1;
+      if (end === index) { this.block(items[index]); continue; }
+      const inside = items.slice(index, end);
+      if (paraProps(child(inside[0], 'w:pPr')).pageBreakBefore) this.breakNext = true;
+      this.breakHere();
+      if (!this.framed({ name: 'w:tc', attrs: {}, children: inside }, {})) {
+        for (const item of inside) this.block(item);
+        this.note('tableFrame');
+      }
+      index = end - 1;
+    }
   }
 
   private block(node: XmlNode) {
@@ -610,6 +740,11 @@ class DocumentReader {
     return drawn('w:top') || drawn('w:bottom') || drawn('w:left', 'w:start') || drawn('w:right', 'w:end') ? 'outside' : 'none';
   }
 
+  /** Whether a table, or its style, says what lines it draws. */
+  private saysBorders(tblPr: XmlNode | undefined) {
+    return Boolean(child(tblPr, 'w:tblBorders')) || styleChain(this.styles, val(child(tblPr, 'w:tblStyle'))).some((style) => style.borders);
+  }
+
   private rowsOf(node: XmlNode): XmlNode[] {
     return elements(node).flatMap((item) => item.name === 'w:tr' ? [item]
       : item.name === 'w:sdt' ? this.rowsOf(child(item, 'w:sdtContent') ?? item)
@@ -622,17 +757,28 @@ class DocumentReader {
       : item.name === 'w:customXml' ? this.cellsOf(item) : []);
   }
 
-  /** A cell's paragraphs, and whether their words are all bold and where they stand. */
+  /** What a cell holds, from top to bottom: its words with their pictures, and the tables inside it. Kept apart from the file's until `take`. */
   private readCell(cell: XmlNode) {
     const inner = new DocumentReader(this.styles, this.lists, this.pictures, true);
+    // A list goes on counting from one cell to the next, and after the table.
+    inner.counters = new Map([...this.counters].map(([id, counts]) => [id, [...counts]]));
     inner.body(cell);
-    this.notes.push(...inner.notes);
-    for (const font of inner.fonts) this.fonts.add(font);
-    const lines = cellParagraphs(inner.entries.filter(isParagraph));
-    const written = lines.filter((paragraph) => wordsOf(paragraph).trim());
-    const bold = written.length > 0 && written.every((paragraph) => paragraph.layout.title
-      || paragraph.pieces.every((piece) => !piece.text.trim() || isBold(piece)));
-    return { lines, bold, align: written[0] ? sideOf(written[0].layout) : undefined };
+    const segments: CellSegment<Cell>[] = [];
+    let group: (Paragraph | PictureEntry)[] = [];
+    const close = () => { segments.push(...cellSegments(group, Boolean(this.paperCopy())).map((content) => ({ content }))); group = []; };
+    for (const entry of inner.entries) {
+      if (entry.type === 'table') { close(); segments.push({ table: innerTable(entry) }); }
+      else if (entry.type === 'paragraph' || entry.type === 'picture') group.push(entry);
+    }
+    close();
+    return {
+      segments, entries: inner.entries,
+      take: () => {
+        this.notes.push(...inner.notes);
+        for (const font of inner.fonts) this.fonts.add(font);
+        this.counters = inner.counters;
+      },
+    };
   }
 
   private table(node: XmlNode) {
@@ -643,38 +789,21 @@ class DocumentReader {
     const rows = all.filter((row) => !child(child(row, 'w:trPr'), 'w:del'));
     if (rows.length < all.length) this.note('tracked');
     const firstCells = rows[0] ? this.cellsOf(rows[0]) : [];
-    // A table of one cell frames its words (a box around an instruction): they are read as they are, formatting and pictures kept.
-    if (rows.length === 1 && firstCells.length === 1 && !this.inCell) {
-      const start = this.entries.length;
-      // The paper's own empty box to answer in, as many lines high as its row.
-      const [line, ...more] = elements(firstCells[0]).filter((item) => item.name !== 'w:tcPr');
-      if (line?.name === 'w:p' && !more.length && ANSWER_RULINGS.get(val(child(child(line, 'w:pPr'), 'w:pStyle'))) === 'box' && emptyAnswer(line)) {
-        const height = Number(val(child(child(rows[0], 'w:trPr'), 'w:trHeight'))) / twips(ANSWER_LINE_MM) || FREE_LINES.initial;
-        this.answer({ kind: 'lines', ruling: 'box', count: Math.min(FREE_LINES.max, Math.max(FREE_LINES.min, Math.round(height))), ...(paraProps(child(line, 'w:pPr')).keepNext ? { keep: true } : {}) });
-        return;
-      }
-      this.body(firstCells[0]);
-      const first = this.entries.slice(start).find((entry): entry is Paragraph => isParagraph(entry) && Boolean(wordsOf(entry).trim()));
-      this.note('tableFrame', excerpt(first ? wordsOf(first) : ''));
-      return;
-    }
+    const tblPr = child(node, 'w:tblPr');
+    const rightToLeft = onOff(child(tblPr, 'w:bidiVisual')) === true;
+    if (rows.length === 1 && firstCells.length === 1) { this.frame(firstCells[0], rows[0], tblPr); return; }
 
-    type Cell = { lines: Paragraph[]; bold: boolean; align?: DocxAlign };
-    const said = (cell: Cell) => cell.lines.map(wordsOf).join(' ').replace(/\s+/gu, ' ').trim();
-    const blank: Cell = { lines: [], bold: false };
-    const merges: NonNullable<FreeTableBlock['merges']> = [];
-    const shading: NonNullable<FreeTableBlock['shading']> = [];
+    type Outer = OuterCell<Cell>;
+    const cells: Outer[] = [];
     const heights: (number | null)[] = [];
     let cellLines = false;
     let header = false;
-    const grid: Cell[][] = rows.map((row, index) => {
+    let width = 0;
+    rows.forEach((row, index) => {
       const trPr = child(row, 'w:trPr');
       if (index === 0 && onOff(child(trPr, 'w:tblHeader'))) header = true;
-      const before = Number(val(child(trPr, 'w:gridBefore'))) || 0;
-      const after = Number(val(child(trPr, 'w:gridAfter'))) || 0;
-      const cells: Cell[] = Array.from({ length: before }, () => blank);
-      const height = Number(val(child(trPr, 'w:trHeight'))) / twips(1);
-      heights.push(height >= FREE_TABLE_SIZE.rowMin ? Math.min(FREE_TABLE_SIZE.rowMax, Math.round(height * 2) / 2) : null);
+      let column = Number(val(child(trPr, 'w:gridBefore'))) || 0;
+      heights.push(rowHeight(trPr));
       for (const tc of this.cellsOf(row)) {
         const tcPr = child(tc, 'w:tcPr');
         const span = Math.max(1, Math.min(64, Number(val(child(tcPr, 'w:gridSpan'))) || 1));
@@ -682,89 +811,221 @@ class DocumentReader {
         // A cell merged with the one above holds nothing of its own: the words stay in the first.
         const below = Boolean(vMerge) && (val(vMerge) ?? 'continue') !== 'restart';
         const read = this.readCell(tc);
-        const column = cells.length;
-        const above = below ? merges.find((merge) => merge.column === column && merge.columns === span && merge.row + merge.rows === index) : undefined;
+        read.take();
+        const at = column;
+        const above = below ? cells.find((cell) => cell.column === at && cell.columns === span && cell.row + cell.rows === index) : undefined;
         if (above) above.rows += 1;
-        else if (span > 1 || vMerge) merges.push({ row: index, column, rows: 1, columns: span });
-        const fill = above ? undefined : cellShade(child(tcPr, 'w:shd'));
-        // The paper's own copy: the grey a heading row has by itself is not a colour chosen for it.
-        if (fill && !(header && index === 0 && this.paperCopy() && fill === GREY.toLowerCase())) shading.push({ row: index, column, color: fill });
+        else {
+          const fill = cellShade(child(tcPr, 'w:shd'));
+          cells.push({
+            row: index, column, rows: 1, columns: span, segments: below ? [] : read.segments,
+            // The paper's own copy: the grey a heading row has by itself is not a colour chosen for it.
+            ...(fill && !(header && index === 0 && this.paperCopy() && fill === GREY.toLowerCase()) ? { fill } : {}),
+          });
+        }
         if (elements(child(tcPr, 'w:tcBorders')).some(drawnLine)) cellLines = true;
-        cells.push(below ? blank : read, ...Array.from({ length: span - 1 }, () => blank));
+        column += span;
       }
-      cells.push(...Array.from({ length: after }, () => blank));
-      return cells;
+      width = Math.max(width, column + (Number(val(child(trPr, 'w:gridAfter'))) || 0));
     });
-    const width = Math.max(0, ...grid.map((cells) => cells.length));
-    for (const cells of grid) while (cells.length < width) cells.push(blank);
-    const near = excerpt(grid[0]?.map(said).filter(Boolean).join(' | ') ?? '');
+    const near = excerpt(cells.filter((cell) => cell.row === 0).map((cell) => segmentsText(cell.segments)).filter(Boolean).join(' | '));
     // What a cell left out with no words of its own beside it is placed by the table.
     for (const note of this.notes.slice(noted)) if (!note.near) note.near = near;
+    if (!width || !rows.length) return;
 
-    // A table inside a cell: its rows become the cell's lines.
-    if (this.inCell) {
-      for (const cells of grid) {
-        const text = cells.map(said).filter(Boolean).join(' ');
-        if (text) this.entries.push({ type: 'paragraph', pieces: [{ text, props: {} }], layout: {} });
-      }
-      this.note('nestedTable', near);
+    const gridColumns = elements(child(node, 'w:tblGrid')).filter((item) => item.name === 'w:gridCol').map((item) => Number(item.attrs['w:w']));
+    const widths = gridColumns.length === width && gridColumns.every((value) => value > 0) ? gridColumns : Array.from({ length: width }, () => 1);
+    const total = widths.reduce((sum, value) => sum + value, 0);
+    const outer = {
+      cells, rows: rows.length, widths: widths.map((value) => (value / total) * 100), heights,
+      borders: cellLines ? undefined : this.tableBorders(tblPr),
+    };
+    const plain = cells.every((cell) => cell.segments.length <= 1 && !cell.segments.some((segment) => 'table' in segment));
+    if (plain) {
+      const layout = { ...outer, cells: cells.map(({ segments: [segment], ...cell }) => ({ ...cell, content: segment && 'content' in segment ? segment.content : NO_CELL })) };
+      if (!this.place(layout, { rightToLeft, header, near })) this.asLines(layout, near);
       return;
     }
-    if (!width || !grid.length) return;
+    // Tables inside this one, or words between pictures: one table with a row or a column for each, or its contents one after the other.
+    const nested = cells.some((cell) => cell.segments.some((segment) => 'table' in segment));
+    const inner = cells.flatMap((cell) => cell.segments.flatMap((segment) => ('table' in segment ? [segment.table] : [])));
+    for (const table of inner) table.turned = table.turned !== rightToLeft;
+    const joined = joinTables(outer, NO_CELL);
+    // Told apart from a table of the exam's own: nothing in it is a grid, only words set on the page.
+    const words = inner.every((table) => table.borders === 'none' || table.borders === 'outside');
+    const place = { rightToLeft, header, near, ...(words ? { layout: true as const } : {}) };
+    // A cell of more lines than one holds has them joined, told, as in a table without others inside.
+    if (joined && (this.place(joined, { ...place, whole: true }) || this.place(joined, { ...place, whole: 'merges' }))) {
+      if (nested) this.note('nestedTable', near);
+      return;
+    }
+    for (const cell of cells) {
+      for (const segment of cell.segments) {
+        if ('content' in segment) this.spread(segment.content);
+        else this.entries.push(entryOf.get(segment.table)!);
+      }
+    }
+    this.note('nestedApart', near);
+  }
 
+  /** A table of one cell: a frame around a text, kept with its words when a table holds them; else its words alone. */
+  private frame(cell: XmlNode, row: XmlNode, tblPr: XmlNode | undefined) {
+    // Inside a cell it is only more of its words.
+    if (this.inCell) { this.body(cell); return; }
+    // The paper's own empty box to answer in, as many lines high as its row.
+    const [line, ...more] = elements(cell).filter((item) => item.name !== 'w:tcPr');
+    if (line?.name === 'w:p' && !more.length && ANSWER_RULINGS.get(val(child(child(line, 'w:pPr'), 'w:pStyle'))) === 'box' && emptyAnswer(line)) {
+      const height = Number(val(child(child(row, 'w:trPr'), 'w:trHeight'))) / twips(1);
+      this.answer({ kind: 'lines', ruling: 'box', count: boxLines(height), ...(paraProps(child(line, 'w:pPr')).keepNext ? { keep: true } : {}) });
+      return;
+    }
+    const tcPr = child(cell, 'w:tcPr');
+    const lines = elements(child(tcPr, 'w:tcBorders')).some(drawnLine);
+    // A frame Word draws: by its own lines, or its style's. With none, the cell only holds the words together.
+    const said = lines || (this.saysBorders(tblPr) && this.tableBorders(tblPr) !== 'none');
+    const fill = cellShade(child(tcPr, 'w:shd'));
+    if ((said || fill) && this.framed(cell, { fill, height: rowHeight(child(row, 'w:trPr')), borders: said ? undefined : 'none' })) return;
+    const start = this.entries.length;
+    this.body(cell);
+    const first = this.entries.slice(start).find((entry): entry is Paragraph => isParagraph(entry) && Boolean(wordsOf(entry).trim()));
+    this.note('tableFrame', excerpt(first ? wordsOf(first) : ''));
+  }
+
+  /** A text in a frame as a table of one column; false, nothing read, when it is a whole page's or a cell cannot hold it. */
+  private framed(cell: XmlNode, { fill, height = null, borders }: { fill?: string; height?: number | null; borders?: 'none' }) {
+    const read = this.readCell(cell);
+    const { segments } = read;
+    const lines = segments.reduce((sum, segment) => sum + ('content' in segment ? segment.content.lines.length : segment.table.rows), 0);
+    // A picture alone is kept as large as it is, not as small as a cell's.
+    if (!segmentsText(segments) || lines > FRAME_LINES || read.entries.some((entry) => isParagraph(entry) && (entry.layout.pageBreak || entry.layout.title))) return false;
+    const outer = { cells: [{ row: 0, column: 0, rows: 1, columns: 1, segments, ...(fill ? { fill } : {}) }], rows: 1, widths: [100], heights: [segments.length === 1 ? height : null], borders };
+    const joined = joinTables<Cell>(outer, NO_CELL);
+    const text = segmentsText(segments);
+    if (!joined || !this.place(joined, { rightToLeft: false, header: false, near: excerpt(text), whole: true, layout: true })) return false;
+    read.take();
+    if (segments.some((segment) => 'table' in segment)) this.note('nestedTable', excerpt(text));
+    return true;
+  }
+
+  /**
+   * A layout put as a table of the paper. False, nothing put, when the paper's
+   * table cannot hold it. `whole`: neither its lines are joined nor its merges
+   * left out to make it fit (`merges`: its lines may be). `layout`: it sets
+   * words on the page, and is no grid of the exam's own.
+   */
+  private place(layout: Layout<Cell>, { rightToLeft, header, near, whole, layout: set }: { rightToLeft: boolean; header: boolean; near: string; whole?: true | 'merges'; layout?: true }): boolean {
+    let { cells, rows, heights, borders } = layout;
+    const width = layout.widths.length;
+    if (width > EXAM_PAPER_LIMITS.freeTableColumns) return false;
+    const limit = freeCellLength(width);
+    const length = (lines: readonly Paragraph[]) => lines.reduce((sum, line) => sum + wordsOf(line).trimEnd().length + 1, -1);
+    const fits = (lines: readonly Paragraph[]) => lines.length <= FREE_CELL_LINES && length(lines) <= limit;
     let joined = false;
-    const kept = grid.map((cells) => cells.map(({ lines }): Paragraph[] => {
-      if (lines.length <= FREE_CELL_LINES) return lines;
+    const firstRow = cells.filter((cell) => cell.row === 0);
+
+    // A cell as wide as the table with more words than one holds goes on in rows under it.
+    for (let next = 0; next < cells.length; next++) {
+      const cell = cells[next];
+      if (cell.rows !== 1 || cell.columns !== width || fits(cell.content.lines)) continue;
+      const lines = cell.content.lines.filter((line) => wordsOf(line).trim());
+      const pieces = fits(lines) ? [lines] : cutLines(lines, (line) => wordsOf(line).trimEnd().length, width);
+      if (!pieces) continue;
+      const { pictures } = cell.content;
+      const at = cell.row;
+      const added = pieces.length - 1;
+      const under = pictures.filter((picture) => picture.below);
+      cells = cells.flatMap((item) => (item === cell ? pieces.map((piece, index) => ({
+        ...item, row: at + index, content: { ...item.content, lines: piece, pictures: [...(index ? [] : pictures.filter((picture) => !picture.below)), ...(index === added ? under : [])] },
+      })) : [item.row > at ? { ...item, row: item.row + added } : item]));
+      rows += added;
+      next += added;
+      heights = heights.toSpliced(at, 1, ...pieces.map((_, index) => (index ? null : added ? null : heights[at])));
+      if (added && (borders ?? 'all') === 'all' && width === 1) borders = 'outside';
+    }
+
+    const content = cells.map((cell) => {
+      const { lines } = cell.content;
+      if (lines.length <= FREE_CELL_LINES) return { ...cell, lines };
       // Without its blank lines first; still too many, one after the other.
       const worded = lines.filter((line) => wordsOf(line).trim());
-      if (worded.length <= FREE_CELL_LINES) return worded;
+      if (worded.length <= FREE_CELL_LINES) return { ...cell, lines: worded };
       joined = true;
-      return [{ ...worded[0], layout: { ...worded[0].layout, list: undefined }, pieces: worded.flatMap((line, index) => (index ? [{ text: ' ', props: {} }, ...line.pieces] : line.pieces)) }];
-    }));
-    const values = kept.map((cells) => cells.map((lines) => lines.map((line) => wordsOf(line).trimEnd()).join('\n')));
-    const fits = width <= EXAM_PAPER_LIMITS.freeTableColumns && values.length <= EXAM_PAPER_LIMITS.freeTableRows
-      && values.every((cells) => cells.every((value) => value.length <= freeCellLength(width) && !/[\r\u0000\u2028\u2029]/u.test(value)));
-    if (!fits) {
-      // Too wide, too long or too wordy for the paper's table: a row to a line, its cells apart by a tab, as Word copies one.
-      for (const cells of values) {
-        const line = cells.map((value) => value.replace(/\n/gu, ' ')).join('\t');
-        if (line.trim()) this.entries.push({ type: 'paragraph', pieces: [{ text: line, props: {} }], layout: {} });
-      }
-      this.note('tableAsText', near);
-      return;
-    }
-
-    const firstRow = grid[0];
-    if (!header && grid.length > 1) header = firstRow.some((cell) => cell.lines.length > 0) && firstRow.every((cell) => !cell.lines.length || cell.bold);
-    // Each column's alignment: the one most of its cells have, the header row's when the body says nothing.
-    const align = Array.from({ length: width }, (_, column): DocxAlign => {
-      const counts = new Map<DocxAlign, number>();
-      for (const cells of grid.slice(header ? 1 : 0)) {
-        const cell = cells[column];
-        if (cell.lines.length && cell.align) counts.set(cell.align, (counts.get(cell.align) ?? 0) + 1);
-      }
-      const best = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
-      return best ?? (header ? firstRow[column].align : undefined) ?? 'center';
+      return { ...cell, lines: [{ ...worded[0], layout: { ...worded[0].layout, list: undefined }, pieces: worded.flatMap((line, index) => (index ? [{ text: ' ', props: {} }, ...line.pieces] : line.pieces)) }] };
     });
-    const joins = merges.filter((merge) => merge.rows * merge.columns > 1).sort((a, b) => a.row - b.row || a.column - b.column);
+    if ((whole === true && joined) || rows > EXAM_PAPER_LIMITS.freeTableRows) return false;
+    const kept: Paragraph[][][] = Array.from({ length: rows }, () => Array.from({ length: width }, () => []));
+    for (const cell of content) kept[cell.row][cell.column] = cell.lines;
+    const values = kept.map((row) => row.map((lines) => lines.map((line) => wordsOf(line).trimEnd()).join('\n')));
+    if (!values.every((row) => row.every((value) => value.length <= limit && !/[\r\u0000\u2028\u2029]/u.test(value)))) return false;
+
+    // Not said to be a heading: bold words alone make it one, a picture among them does not.
+    const headed = firstRow.filter((cell) => cell.content.lines.some(worded));
+    if (!header && rows > 1 && !firstRow.some((cell) => cell.content.pictures.length)) header = headed.length > 0 && headed.every((cell) => allBold(cell.content.lines));
+    const merges = layoutMerges({ cells });
     // A heading merged down over the rows under it cannot repeat on each page: the merge is kept, as Word showed it.
-    if (joins.some((merge) => merge.row === 0 && merge.rows > 1)) header = false;
-    const tblPr = child(node, 'w:tblPr');
-    const gridColumns = elements(child(node, 'w:tblGrid')).filter((item) => item.name === 'w:gridCol').map((item) => Number(item.attrs['w:w']));
-    const widths = gridColumns.length === width && gridColumns.every((value) => value > 0) ? normalWidths(gridColumns) : undefined;
-    const borders = cellLines ? undefined : this.tableBorders(tblPr);
+    if (merges.some((merge) => merge.row === 0 && merge.rows > 1)) header = false;
+    // Each column's alignment: the one most of its cells have, those with something in them first; the header row's when the body says nothing.
+    const align = Array.from({ length: width }, (_, column): DocxAlign => {
+      const sides = cells.filter((cell) => cell.column === column && cell.content.align);
+      const most = (blank: boolean) => {
+        const counts = new Map<DocxAlign, number>();
+        for (const { row, content: { align: side, lines, pictures: own } } of sides) {
+          if (!(header && row === 0) && blank === !(own.length || lines.some(worded))) counts.set(side!, (counts.get(side!) ?? 0) + 1);
+        }
+        // Blank cells that do not agree say nothing of their column: the paper's usual, if one has it.
+        return [...counts].sort((a, b) => b[1] - a[1] || (blank ? Number(b[0] === 'center') - Number(a[0] === 'center') : 0))[0]?.[0];
+      };
+      return most(false) ?? most(true) ?? (header ? sides.find((cell) => cell.row === 0)?.content.align : undefined) ?? 'center';
+    });
+    const normal = width > 1 && layout.widths.some((value) => Math.abs(value - 100 / width) > 1) ? normalWidths(layout.widths) : undefined;
+    const shading = cells.flatMap(({ row, column, fill }) => (fill ? [{ row, column, color: fill }] : [])).sort(inOrder);
+    const pictures = cells.flatMap(({ row, column, content: { pictures: own } }) => own.map(({ align: side, ...picture }): DocxCellPicture => ({
+      row, column, ...picture, ...(side && side !== align[column] ? { align: side } : {}),
+    }))).sort(inOrder);
     const table = {
       kind: 'table' as const, rows: values, align, header,
       // Columns a little off from equal are equal columns.
-      ...(widths?.some((value) => Math.abs(value - 100 / width) > 1) ? { widths } : {}),
+      ...(normal ? { widths: normal } : {}),
       ...(heights.some((value) => value !== null) ? { heights } : {}),
-      ...(borders ? { borders } : {}), ...(shading.length ? { shading } : {}),
+      ...(borders ? { borders } : {}), ...(shading.length ? { shading } : {}), ...(pictures.length ? { pictures } : {}), ...(set ? { layout: set } : {}),
     };
-    const shaped = joins.length ? { ...table, merges: joins } : table;
-    const fitsMerged = freeTableShapeFits(shaped);
-    this.entries.push({ type: 'table', ...(fitsMerged ? shaped : table), cells: kept, rightToLeft: onOff(child(tblPr, 'w:bidiVisual')) === true });
+    const shaped = merges.length ? { ...table, merges } : table;
+    const { pictures: _pictures, ...shape } = shaped;
+    const fitsMerged = freeTableShapeFits(shape);
+    if (whole && !fitsMerged) return false;
+    this.entries.push({ type: 'table', ...(fitsMerged ? shaped : table), cells: kept, rightToLeft });
     if (!fitsMerged) this.note('mergedCells', near);
     if (joined) this.note('cellLines', near);
+    return true;
+  }
+
+  /** Too wide, too long or too wordy for the paper's table: a row to a line, its cells apart by a tab, as Word copies one; its pictures after it. */
+  private asLines(layout: Layout<Cell>, near: string) {
+    for (let row = 0; row < layout.rows; row++) {
+      const line = Array.from({ length: layout.widths.length }, (_, column) => {
+        const cell = layout.cells.find((item) => item.row === row && item.column === column);
+        return cell ? cell.content.lines.map((item) => wordsOf(item).trimEnd()).join(' ').replace(/\n/gu, ' ') : '';
+      }).join('\t');
+      if (line.trim()) this.entries.push({ type: 'paragraph', pieces: [{ text: line, props: {} }], layout: {} });
+    }
+    for (const cell of layout.cells) for (const picture of cell.content.pictures) this.entries.push(pictureEntry(picture, near));
+    this.note('tableAsText', near);
+  }
+
+  /** What a cell held, on its own: its words, its pictures over or under them. */
+  private spread({ lines, pictures }: Cell) {
+    const near = excerpt(lines.map(wordsOf).join(' '));
+    this.entries.push(...pictures.filter((picture) => !picture.below).map((picture) => pictureEntry(picture, near)), ...lines,
+      ...pictures.filter((picture) => picture.below).map((picture) => pictureEntry(picture, near)));
+  }
+
+  /** A row without lines, or a framed one, of words and pictures Word shows side by side; false when the paper's table cannot hold it. */
+  private row(cells: readonly Cell[], { widths, rightToLeft, borders, height = null }: { widths: readonly number[]; rightToLeft: boolean; borders?: FreeTableBorders; height?: number | null }) {
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    return this.place({
+      cells: cells.map((content, column) => ({ row: 0, column, rows: 1, columns: 1, content })), rows: 1,
+      widths: widths.map((width) => (width / total) * 100), heights: [height], ...(borders ? { borders } : {}),
+    }, { rightToLeft, header: false, near: excerpt(cells.map(cellTextOf).join(' ')), whole: true, layout: true });
   }
 
   // ---- paragraphs --------------------------------------------------------
@@ -840,14 +1101,20 @@ class DocumentReader {
     this.inField = false;
     this.displayMath = null;
     this.inline(node, runBase);
+    const row = this.boxRows(paragraph, para.bidi === true);
     // An equation on its own line is centred, as Word shows it, where the paragraph sets no alignment of its own.
     if (this.displayMath === 'center' && !layout.align && para.jc === undefined) layout.align = 'center';
-    this.current = null;
     // One picture has the paragraph's words beside it, and goes before them; any other comes after, told.
     const [beside, ...more] = this.pending.filter((item) => item.beside);
     for (const _ of more) this.note('floatingPicture');
-    const pictures = this.pending.filter((item) => item !== beside);
+    let pictures = this.pending.filter((item) => item !== beside);
     this.pending = [];
+    // Pictures side by side, with no words among them: a row of them.
+    const beforeRows = pictures;
+    const sideBySide = paragraph.pieces.some((piece) => piece.text.trim() || BREAKS.has(piece.text)) ? [] : pictureRows(pictures, para.bidi === true);
+    pictures = pictures.filter((item) => !sideBySide.some((found) => found.pictures.includes(item)));
+    for (const item of beforeRows) if (item.floating && !item.beside && pictures.includes(item)) this.note('floatingPicture');
+    this.current = null;
     if (paragraph.pieces.at(-1)?.clear) paragraph.pieces.pop();
     this.takePoints(paragraph);
 
@@ -857,17 +1124,18 @@ class DocumentReader {
       const before = paragraph.pieces.slice(0, index).map((item) => item.text).join('');
       if (joinMath(before, piece.text) !== before + piece.text) piece.text = ' ' + piece.text;
       const next = paragraph.pieces[index + 1];
-      if (next && !next.math && next.text !== PAGE_BREAK && joinMath(before + piece.text, next.text) !== before + piece.text + next.text) next.text = ' ' + next.text;
+      if (next && !next.math && !BREAKS.has(next.text) && joinMath(before + piece.text, next.text) !== before + piece.text + next.text) next.text = ' ' + next.text;
     });
     // Word's page breaks cut the paragraph: what follows each begins a page. A picture among the words cuts it too,
     // standing between them as in Word, on its own line (told); one at the end, or floating, comes after the words.
-    type Part = { pieces: Piece[]; pageBreak: boolean } | { picture: PendingPicture };
+    type Chunk = { pieces: Piece[]; pageBreak: boolean; column?: true };
+    type Part = Chunk | { picture: PendingPicture };
     const parts: Part[] = [];
-    let chunk: { pieces: Piece[]; pageBreak: boolean } = { pieces: [], pageBreak: false };
+    let chunk: Chunk = { pieces: [], pageBreak: false };
     const later: PendingPicture[] = [];
     const wordsAfter = (from: number) => {
       for (const piece of paragraph.pieces.slice(from)) {
-        if (piece.text === PAGE_BREAK) return false;
+        if (BREAKS.has(piece.text)) return false;
         if (piece.text.trim()) return true;
       }
       return false;
@@ -882,9 +1150,9 @@ class DocumentReader {
     };
     paragraph.pieces.forEach((piece, index) => {
       placeAt(index);
-      if (piece.text !== PAGE_BREAK) { chunk.pieces.push(piece); return; }
+      if (!BREAKS.has(piece.text)) { chunk.pieces.push(piece); return; }
       parts.push(chunk);
-      chunk = { pieces: [], pageBreak: true };
+      chunk = { pieces: [], ...(piece.text === PAGE_BREAK ? { pageBreak: true } : { pageBreak: false, column: true }) };
     });
     placeAt(paragraph.pieces.length);
     parts.push(chunk);
@@ -904,25 +1172,34 @@ class DocumentReader {
     const hasWords = (part: Part) => 'pieces' in part && part.pieces.some((piece) => piece.text.trim());
     const lead = Math.max(0, parts.findIndex(hasWords));
     const picture = (item: PendingPicture) => {
-      const { at: _at, beside: side, ...shown } = item;
+      const { at: _at, beside: side, floating: _floating, float, ...shown } = item;
       this.breakHere();
-      this.entries.push({ type: 'picture', kind: 'picture', ...shown, near, ...(item === beside && side ? { align: side, wrap: true as const } : { align: sideOf(layout) }) });
+      this.entries.push({ type: 'picture', kind: 'picture', ...shown, near, ...(item === beside && side ? { align: side, wrap: true as const } : { align: float ? floatSide(float) : sideOf(layout), ...(float ? { float } : {}) }) });
     };
     if (beside) picture(beside);
     parts.forEach((part, index) => {
       if (!('pieces' in part)) { picture(part.picture); return; }
       if (part.pageBreak) this.breakNext = true;
+      if (part.column) this.entries.push({ type: 'column' });
       if (hidden) return;
       if (index === lead) {
         paragraph.pieces = part.pieces;
-        if (hasWords(part) || marker || (!pictures.length && !beside && parts.length === 1)) this.add(paragraph);
+        if (hasWords(part) || marker || (!pictures.length && !beside && !sideBySide.length && !row.length && parts.length === 1)) this.add(paragraph);
       } else if (hasWords(part)) {
         this.add({ type: 'paragraph', pieces: part.pieces, layout: { ...layout }, base: runBase });
       }
     });
     // A picture at the end of its words, or floating, comes after them, placed as its paragraph is.
     later.forEach(picture);
-    this.flushBoxes();
+    for (const found of sideBySide) {
+      this.breakHere();
+      const cells = found.pictures.map(({ picture: number, width, ratio, crop }): Cell => ({ lines: [], align: 'center', pictures: [{ picture: number, width, ratio, ...(crop ? { crop } : {}) }] }));
+      const wide = found.pictures.map((item) => item.width ?? WRITING_MM / found.pictures.length);
+      if (!this.row(cells, { widths: wide, rightToLeft: found.rightToLeft, borders: 'none' })) found.pictures.forEach(picture);
+    }
+    this.putBoxes(row, para.bidi === true);
+    const section = child(pPr, 'w:sectPr');
+    if (section && !this.inCell) this.endSection(section);
   }
 
   /** The points the paper's own copy printed after an instruction, as a teacher may have changed them: points again, not words. */
@@ -961,12 +1238,169 @@ class DocumentReader {
     this.entries.push({ type: 'paragraph', pieces: [], layout: { pageBreak: true } });
   }
 
-  private flushBoxes() {
-    const boxes = this.boxes;
+  /**
+   * The paragraph's boxes in the rows the page shows them in. An empty one
+   * that goes in a row, or that a pupil answers in, is kept: its mark, left
+   * where it stood, goes.
+   */
+  private boxRows(paragraph: Paragraph, bidi: boolean): DrawnBox[][] {
+    const rows = visualRows(this.boxes, (box) => box.place);
     this.boxes = [];
-    for (const box of boxes) {
-      this.note('textBox');
-      this.body(box);
+    const label = (box: DrawnBox) => Boolean(box.place && box.place.width < (box.filled ? LABEL_BOX_MM : NUMBER_BOX_MM));
+    return rows.flatMap((row) => {
+      const keeps = row.length > 1 ? !row.some(label) && (row.some((box) => box.filled) || row.every((box) => box.framed && box.place!.height >= FREE_TABLE_SIZE.rowMin))
+        : Boolean(row[0].framed && row[0].place && row[0].place.width >= ANSWER_BOX_MM.width && row[0].place.height >= ANSWER_BOX_MM.height);
+      const kept = keeps ? row : row.filter((box) => box.filled);
+      for (const box of kept) {
+        if (!box.gap) continue;
+        paragraph.pieces = paragraph.pieces.filter((piece) => piece !== box.gap);
+        this.notes.splice(this.notes.indexOf(box.note!), 1);
+        this.open = this.open.filter((note) => note !== box.note);
+      }
+      // Marks on the page (« 1 », « 2 »), in the order they are read.
+      return kept.length ? [row.length > 1 && row.every(label) && bidi ? [...kept].reverse() : kept] : [];
+    });
+  }
+
+  /** The boxes after their paragraph: side by side, a row of cells; as wide as the page, a frame; any other, its words. */
+  private putBoxes(rows: readonly DrawnBox[][], bidi: boolean) {
+    for (const row of rows) {
+      const [box] = row;
+      if (row.length > 1 && !row.some((item) => item.filled && item.place && item.place.width < LABEL_BOX_MM)) {
+        const read = row.map((item) => this.readCell(item.node));
+        const cells = read.map(({ segments }) => (segments.length === 0 ? NO_CELL : segments.length === 1 && 'content' in segments[0] ? { ...segments[0].content, align: 'center' as const } : null));
+        this.breakHere();
+        const height = Math.max(...row.map((item) => (item.filled ? 0 : item.place!.height)));
+        if (cells.every((cell) => cell !== null) && this.row(cells, {
+          widths: row.map((item) => item.place!.width), rightToLeft: false, ...(row.some((item) => item.framed) ? {} : { borders: 'none' }),
+          height: height >= FREE_TABLE_SIZE.rowMin ? Math.min(FREE_TABLE_SIZE.rowMax, Math.round(height)) : null,
+        })) {
+          for (const item of read) item.take();
+          this.note('boxTable', excerpt(cells.map((cell) => cellTextOf(cell!)).join(' ')) || undefined);
+          continue;
+        }
+      }
+      if (row.length === 1 && !box.filled) { this.answer({ kind: 'lines', ruling: 'box', count: boxLines(box.place!.height) }); continue; }
+      if (row.length === 1 && box.framed && box.place && box.place.width >= WIDE_BOX_MM) {
+        this.breakHere();
+        if (this.framed(box.node, {})) { this.note('boxTable'); continue; }
+      }
+      const start = this.entries.length;
+      for (const item of row) {
+        if (!item.filled) continue;
+        this.note('textBox');
+        this.body(item.node);
+      }
+      // Marks side by side (« 1 », « 2 », « 3 ») stay on one line.
+      const marks = this.entries.slice(start);
+      if (row.length > 1 && marks.every((entry): entry is Paragraph => isParagraph(entry) && wordsOf(entry).trim().length <= MARK_LENGTH)) {
+        const [first, ...others] = marks.filter(worded);
+        this.entries.splice(start, marks.length, { ...first, layout: { ...(bidi ? { direction: 'rtl' as const } : {}) }, pieces: [first, ...others].flatMap((entry, index) => (index ? [{ text: '    ', props: {} }, ...entry.pieces] : entry.pieces)) });
+      }
+    }
+  }
+
+  // ---- sections ------------------------------------------------------------
+
+  /**
+   * A section ends here: its columns, when Word says where each begins, stand
+   * side by side in a table without lines; the next one begins a page unless
+   * it goes on in this one.
+   */
+  endSection(section: XmlNode) {
+    const start = this.sectionStart;
+    const own = this.entries.slice(start);
+    const near = excerpt(own.flatMap((entry) => (isParagraph(entry) ? wordsOf(entry) : entry.type === 'table' ? entry.rows.flat().join(' ') : [])).find((words) => words.trim()) ?? '');
+    this.sectionWords.push(near);
+    if (columnsOf(section) > 1 && own.length) {
+      this.entries.splice(start, own.length, ...own.filter((entry) => entry.type !== 'column'));
+      this.note(this.besideColumns(own, onOff(child(section, 'w:bidi')) === true, start) ? 'columnsTable' : 'pageColumns', near);
+    }
+    this.sectionStart = this.entries.length;
+    const next = this.sections[this.sectionWords.length];
+    const type = val(child(next, 'w:type'));
+    if (next && type !== 'continuous' && type !== 'nextColumn') this.breakNext = true;
+  }
+
+  /** The section's columns as a table's, a row to each paragraph; false when Word does not say where they begin, or a table cannot hold them. */
+  private besideColumns(own: readonly Entry[], rightToLeft: boolean, start: number) {
+    const columns: (Paragraph | PictureEntry)[][] = [[]];
+    for (const entry of own) {
+      if (entry.type === 'column') columns.push([]);
+      else if (entry.type === 'paragraph' || entry.type === 'picture') columns[columns.length - 1].push(entry);
+      else return false;
+    }
+    if (columns.length < 2) return false;
+    const read = columns.map((entries) => cellSegments(entries).flatMap((cell): Cell[] => {
+      const lines = cell.lines.filter(worded);
+      if (lines.length < 2) return [{ ...cell, lines }];
+      return lines.map((line, index) => ({ lines: [line], align: sideOf(line.layout), pictures: cell.pictures.filter((picture) => (picture.below ? index === lines.length - 1 : index === 0)) }));
+    }));
+    const rows = Math.max(...read.map((cells) => cells.length));
+    const added = this.entries.length;
+    const first = own.find(isParagraph);
+    if (!this.place({
+      cells: Array.from({ length: rows }, (_, row) => read.map((cells, column) => ({ row, column, rows: 1, columns: 1, content: cells[row] ?? NO_CELL }))).flat(),
+      rows, widths: columns.map(() => 100 / columns.length), heights: Array.from({ length: rows }, () => null), borders: 'none',
+    }, { rightToLeft, header: false, near: '', whole: true, layout: true })) return false;
+    const [table] = this.entries.splice(added, 1);
+    // The page its first paragraph began, the table begins.
+    this.entries.splice(start, this.entries.length - start, ...(first?.layout.pageBreak ? [{ type: 'paragraph' as const, pieces: [], layout: { pageBreak: true as const } }] : []), table);
+    return true;
+  }
+
+  /**
+   * Pictures floating beside a list of short words, one to each (« أصل كل صورة
+   * باسمها »): pairs in a table without lines, the words at their side of the
+   * page. After them they would no longer say which is whose.
+   */
+  pairFloats() {
+    const kind = (entry: Entry): 'picture' | 'words' | 'blank' | null => {
+      if (entry.type === 'picture') return entry.float && (entry.width ?? WRITING_MM) <= WRITING_MM / 2 ? 'picture' : null;
+      if (!isParagraph(entry) || entry.marker || entry.layout.pageBreak || entry.layout.title) return null;
+      const words = wordsOf(entry).trim();
+      return !words ? 'blank' : words.length <= PAIR_WORDS ? 'words' : null;
+    };
+    for (let from = 0; from < this.entries.length; from++) {
+      // The longest run of pictures and words that take turns, blank lines aside.
+      const turns: number[] = [];
+      let to = from;
+      for (; to < this.entries.length; to++) {
+        const now = kind(this.entries[to]);
+        if (now === null || (now === 'blank' && !turns.length)) break;
+        if (now === 'blank') continue;
+        if (turns.length && kind(this.entries[turns[turns.length - 1]]) === now) break;
+        turns.push(to);
+      }
+      // One more of the words than of the pictures: the first is what the list is told to do.
+      if (turns.length % 2 && kind(this.entries[turns[0]]) === 'words') turns.shift();
+      else if (turns.length % 2) turns.pop();
+      if (turns.length < 4) continue;
+      const entries = turns.map((index) => this.entries[index]);
+      const pictures = entries.filter((entry): entry is PictureEntry => entry.type === 'picture');
+      const middle = (entry: PictureEntry) => entry.float!.x + entry.float!.width / 2;
+      if (pictures.some((entry) => Math.abs(middle(entry) - middle(pictures[0])) > WRITING_MM / 9)) continue;
+      const words = entries.filter(isParagraph);
+      // The words keep their side of the page, the pictures take the other.
+      const side = sideOf(words[0].layout);
+      const left = side === 'center' ? middle(pictures[0]) < WRITING_MM / 2 : side === 'right';
+      const added = this.entries.length;
+      const near = excerpt(words.map(wordsOf).join(' '));
+      const placed = this.place({
+        cells: words.flatMap((paragraph, row) => {
+          const { picture, width, ratio, crop } = pictures[row];
+          const cells: Cell[] = [{ lines: [], align: 'center', pictures: [{ picture, width, ratio, ...(crop ? { crop } : {}) }] }, { lines: cellParagraphs([paragraph]), align: sideOf(paragraph.layout), pictures: [] }];
+          return (left ? cells : cells.reverse()).map((content, column) => ({ row, column, rows: 1, columns: 1, content }));
+        }),
+        rows: words.length, widths: [50, 50], heights: words.map(() => null), borders: 'none',
+      }, { rightToLeft: false, header: false, near, whole: true, layout: true });
+      if (!placed) continue;
+      const [table] = this.entries.splice(added, 1);
+      this.entries.splice(turns[0], turns[turns.length - 1] - turns[0] + 1, table);
+      // They are no longer pictures put after their paragraph.
+      for (let left = pictures.length; left > 0; left--) this.notes.splice(this.notes.findLastIndex((note) => note.kind === 'floatingPicture' && pictures.some((entry) => entry.near === note.near || !entry.near)), 1);
+      this.note('floatingBeside', near);
+      from = turns[0];
     }
   }
 
@@ -1096,6 +1530,8 @@ class DocumentReader {
           if (item.attrs['w:type'] === 'page') {
             if (this.inCell) this.note('pageBreak');
             else if (!this.inField) this.current?.pieces.push({ text: PAGE_BREAK, props });
+          } else if (item.attrs['w:type'] === 'column' && !this.inCell && columnsOf(this.sections[this.sectionWords.length]) > 1) {
+            if (!this.inField) this.current?.pieces.push({ text: COLUMN_BREAK, props });
           } else if (/^(all|left|right)$/u.test(item.attrs['w:clear'] ?? '') && !this.inField) this.current?.pieces.push({ text: '\n', props, clear: true });
           else add('\n');
           break;
@@ -1124,20 +1560,20 @@ class DocumentReader {
 
   /** A picture, a chart or a shape: a picture follows its paragraph, a text box's words too, the rest is told. */
   private drawing(node: XmlNode, props: RunProps = {}) {
-    const boxes: XmlNode[] = [];
-    const walk = (item: XmlNode) => {
-      for (const inner of elements(item)) {
-        if (inner.name === 'w:txbxContent') boxes.push(inner);
-        else if (inner.name !== 'mc:Fallback') walk(inner);
-      }
-    };
-    walk(node);
+    const boxes = drawnBoxes(node, this.boxes.length);
     if (boxes.length) {
-      // An empty box (a square to write or tick in) has no words to keep: it is told where it stood, not left as blank lines.
-      const filled = boxes.filter((box) => all(box, 'w:t').some((text) => text.children.some((part) => typeof part === 'string' && part.trim()))
-        || find(box, 'w:drawing') || find(box, 'w:pict') || find(box, 'w:object'));
-      this.boxes.push(...filled);
-      if (filled.length < boxes.length) this.gap('shapes');
+      // An empty box (a square to write or tick in) has no words to keep: it is told where it stood, not left as blank lines,
+      // unless its paragraph's boxes make a row, or it is large enough to answer in (boxRows).
+      const empty = boxes.filter((box) => !box.filled);
+      for (const box of empty) {
+        if (!box.place || !this.current || (this.inCell && !box.framed)) continue;
+        const gap: Piece = { text: DOCX_GAPS.shapes, props: {} };
+        this.note('shapes');
+        this.current.pieces.push(gap);
+        Object.assign(box, { gap, note: this.notes[this.notes.length - 1] });
+      }
+      if (empty.some((box) => !box.gap)) this.gap('shapes');
+      this.boxes.push(...boxes.filter((box) => box.filled || box.gap));
       return;
     }
     const blip = find(node, 'a:blip');
@@ -1163,7 +1599,7 @@ class DocumentReader {
       const program = find(node, 'o:OLEObject')?.attrs.ProgID ?? '';
       const equation = /^(equation|mathtype)|dsmt/iu.test(program);
       const id = vml?.attrs['r:id'];
-      const found = id && !this.inCell ? this.pictures(id) : null;
+      const found = id ? this.pictures(id) : null;
       if (typeof found !== 'number') { this.gap(equation ? 'equation' : 'object'); return; }
       this.note(equation ? 'equationPicture' : 'objectPicture');
     } else if (find(node, 'wps:wsp') || find(node, 'wpc:wpc') || count(node, 'a:blip') > 1
@@ -1172,7 +1608,6 @@ class DocumentReader {
       this.gap('shapes');
       return;
     } else if (!blip && !vml) { this.gap('object'); return; }
-    if (this.inCell) { this.note('picture'); return; }
     const id = blip?.attrs['r:embed'] ?? vml?.attrs['r:id'];
     if (!id) { this.note(blip?.attrs['r:link'] ? 'linkedPicture' : 'picture'); return; }
     const found = this.pictures(id);
@@ -1208,9 +1643,126 @@ class DocumentReader {
     const anchor = node.name === 'wp:anchor' ? node : find(node, 'wp:anchor');
     const beside = anchor && besideOf(anchor, width ?? 0);
     const floating = Boolean(anchor) || /position\s*:\s*absolute/iu.test(shapeStyle);
-    if (floating && !beside) this.note('floatingPicture');
-    this.pending.push({ picture: found, width, ratio, ...(crop ? { crop } : {}), ...(beside ? { beside } : {}), ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
+    const float = floating && !beside ? placeOf(anchor, width, ratio) : null;
+    this.pending.push({ picture: found, width, ratio, ...(crop ? { crop } : {}), ...(beside ? { beside } : {}), ...(floating ? { floating: true as const } : {}), ...(float ? { float } : {}), ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
   }
+}
+
+/** The words longer than this beside a floating picture are a text, not a name to pair with it. */
+const PAIR_WORDS = 40;
+/** The most a mark in a small box says. */
+const MARK_LENGTH = 20;
+
+/** Where a floating picture stands, in millimetres from its column's edge, when Word gives it by a distance. */
+function placeOf(anchor: XmlNode | undefined, width: number | null, ratio: number | null): PlacedBox | null {
+  if (!anchor || !width) return null;
+  const offset = (name: string) => {
+    const said = child(child(anchor, name), 'wp:posOffset')?.children.filter((item) => typeof item === 'string').join('').trim();
+    return said ? Number(said) * EMU_MM : null;
+  };
+  const align = child(child(anchor, 'wp:positionH'), 'wp:align')?.children.filter((item) => typeof item === 'string').join('').trim();
+  const x = offset('wp:positionH') ?? (align === 'left' ? 0 : align === 'center' ? (WRITING_MM - width) / 2 : align === 'right' ? WRITING_MM - width : null);
+  const y = offset('wp:positionV');
+  // From the page's edge rather than its writing's.
+  const from = child(anchor, 'wp:positionH')?.attrs.relativeFrom === 'page' ? 20 : 0;
+  return x === null || y === null ? null : { x: x - from, y, width, height: width / (ratio ?? 1) };
+}
+const floatSide = ({ x, width }: PlacedBox): DocxAlign => {
+  const middle = (x + width / 2) / WRITING_MM;
+  return middle < 0.38 ? 'left' : middle > 0.62 ? 'right' : 'center';
+};
+
+/** The pictures of a paragraph without words, in the rows the page shows: two or more side by side. */
+function pictureRows(pictures: readonly PendingPicture[], bidi: boolean): { pictures: PendingPicture[]; rightToLeft: boolean }[] {
+  const rows: { pictures: PendingPicture[]; rightToLeft: boolean }[] = [];
+  // Among the words' line: as many as its width takes, then the next line.
+  let line: PendingPicture[] = [];
+  let used = 0;
+  const close = () => { if (line.length > 1) rows.push({ pictures: line, rightToLeft: bidi }); line = []; used = 0; };
+  for (const picture of pictures) {
+    if (picture.floating) continue;
+    const width = picture.width ?? WRITING_MM;
+    if (line.length && used + width > WRITING_MM + 15) close();
+    line.push(picture);
+    used += width;
+  }
+  close();
+  for (const row of visualRows(pictures.filter((item) => item.float), (item) => item.float!)) if (row.length > 1) rows.push({ pictures: row, rightToLeft: false });
+  return rows;
+}
+
+/** How many columns a section is written in. */
+function columnsOf(section: XmlNode | undefined) {
+  const cols = child(section, 'w:cols');
+  return Math.max(1, Number(cols?.attrs['w:num']) || 1, elements(cols).filter((item) => item.name === 'w:col').length);
+}
+
+/** A length in a shape's style (« margin-left:24.5pt »), in millimetres; null when it says none. */
+function styleLength(style: string, name: string): number | null {
+  const match = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*(-?[\\d.]+)(pt|in|mm|cm|px)?`, 'iu').exec(style);
+  if (!match) return null;
+  const unit = match[2]?.toLowerCase() ?? 'pt';
+  return Number(match[1]) * (unit === 'in' ? 25.4 : unit === 'mm' ? 1 : unit === 'cm' ? 10 : unit === 'px' ? 25.4 / 96 : POINT_MM);
+}
+
+const VML_SHAPES = new Set(['v:shape', 'v:rect', 'v:roundrect', 'v:oval']);
+/** The boxes with words or room for them a drawing holds, each where the page shows it. `order`: how many the paragraph has before it, for those in its line. */
+function drawnBoxes(node: XmlNode, order: number): DrawnBox[] {
+  const boxes: DrawnBox[] = [];
+  const filled = (box: XmlNode) => all(box, 'w:t').some((text) => text.children.some((part) => typeof part === 'string' && part.trim()))
+    || Boolean(find(box, 'w:drawing') || find(box, 'w:pict') || find(box, 'w:object') || find(box, 'm:oMath'));
+  type Frame = { place: PlacedBox | null; /** A group's own units, from where, how large. */ units?: { x: number; y: number; across: number; down: number } };
+  const within = (frame: Frame, x: number, y: number, width: number, height: number): PlacedBox | null => (frame.place && frame.units ? {
+    x: frame.place.x + (x - frame.units.x) * frame.units.across, y: frame.place.y + (y - frame.units.y) * frame.units.down,
+    width: width * frame.units.across, height: height * frame.units.down,
+  } : frame.place);
+  const numbers = (item: XmlNode | undefined, ...names: string[]) => names.map((name) => Number(item?.attrs[name]) || 0);
+  const walk = (item: XmlNode, frame: Frame, framed: boolean) => {
+    for (const inner of elements(item)) {
+      if (inner.name === 'mc:Fallback') continue;
+      if (inner.name === 'w:txbxContent') { boxes.push({ node: inner, framed, filled: filled(inner), place: frame.place }); continue; }
+      let next = frame;
+      let edge = framed;
+      if (inner.name === 'wp:anchor' || inner.name === 'wp:inline') {
+        const [cx, cy] = numbers(child(inner, 'wp:extent'), 'cx', 'cy').map((value) => value * EMU_MM);
+        next = { place: !cx || !cy ? null : inner.name === 'wp:anchor' ? placeOf(inner, cx, cx / cy)
+          // In the line of words: one after the other, as they are read.
+          : { x: (order + boxes.length) * WRITING_MM, y: 0, width: cx, height: cy } };
+      } else if (inner.name === 'wpg:wgp' || inner.name === 'wpg:grpSp') {
+        const xfrm = child(child(inner, 'wpg:grpSpPr'), 'a:xfrm');
+        const [x, y] = numbers(child(xfrm, 'a:off'), 'x', 'y');
+        const [cx, cy] = numbers(child(xfrm, 'a:ext'), 'cx', 'cy');
+        const [left, top] = numbers(child(xfrm, 'a:chOff'), 'x', 'y');
+        const [across, down] = numbers(child(xfrm, 'a:chExt'), 'cx', 'cy');
+        const place = within(frame, x, y, cx, cy);
+        next = place && across && down ? { place, units: { x: left, y: top, across: place.width / across, down: place.height / down } } : { place: null };
+      } else if (inner.name === 'wps:wsp') {
+        const properties = child(inner, 'wps:spPr');
+        const line = child(properties, 'a:ln');
+        const [x, y] = numbers(child(child(properties, 'a:xfrm'), 'a:off'), 'x', 'y');
+        const [cx, cy] = numbers(child(child(properties, 'a:xfrm'), 'a:ext'), 'cx', 'cy');
+        if (frame.units) next = { place: within(frame, x, y, cx, cy) };
+        edge = line ? !child(line, 'a:noFill') : (Number(child(child(inner, 'wps:style'), 'a:lnRef')?.attrs.idx) || 0) > 0;
+      } else if (inner.name === 'v:group' || VML_SHAPES.has(inner.name)) {
+        const style = inner.attrs.style ?? '';
+        const plain = (name: string) => Number(new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*(-?[\\d.]+)`, 'iu').exec(style)?.[1] ?? 0);
+        const [width, height] = [styleLength(style, 'width'), styleLength(style, 'height')];
+        const floats = /position\s*:\s*absolute/iu.test(style);
+        const place = frame.units ? within(frame, plain('left'), plain('top'), plain('width'), plain('height'))
+          : !width || !height ? null
+            : floats ? { x: styleLength(style, 'margin-left') ?? 0, y: styleLength(style, 'margin-top') ?? 0, width, height }
+              : { x: (order + boxes.length) * WRITING_MM, y: 0, width, height };
+        const pair = (name: string) => (inner.attrs[name] ?? '').split(',').map((value) => Number(value) || 0);
+        const [across, down] = pair('coordsize');
+        const [left, top] = pair('coordorigin');
+        next = inner.name === 'v:group' ? (place && across && down ? { place, units: { x: left ?? 0, y: top ?? 0, across: place.width / across, down: place.height / down } } : { place: null }) : { place };
+        edge = !/^(f|false|0)$/iu.test(inner.attrs.stroked ?? '');
+      }
+      walk(inner, next, edge);
+    }
+  };
+  walk(node, { place: null }, false);
+  return boxes;
 }
 
 // ---------------------------------------------------------------------------
@@ -1269,8 +1821,8 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
     return (piece: Piece) => (of ? script(piece) === 'cs' ? of.sizeCs : of.size : script(piece) === 'cs' ? cs ?? latin : latin ?? cs) ?? 22;
   };
   const usual = usualOf(entries.filter(isParagraph), own);
-  // In the paper's own copy, a table's words are a point smaller than the writing's: 10.5.
-  const ownTable = own && { size: (own.size ?? 23) - 2, sizeCs: (own.sizeCs ?? 26) - 2 };
+  // In the paper's own copy, a table's words have their own size, whatever the writing's is.
+  const ownTable = own && { size: TABLE_PT * 2, sizeCs: TABLE_PT * 2 + CS_MORE };
   const sized = (piece: Piece, from: number) => sizeStyle(sizeOf(piece), from, script(piece), own && { exact: Boolean(piece.props.exact) });
 
   const items: DocxItem[] = [];
@@ -1348,10 +1900,14 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
   const formatted = ({ cells, type: _type, ...table }: Extract<Entry, { type: 'table' }>): TableItem => {
     const usualHere = usualOf(cells.flat(2), ownTable);
     return cells.reduce<TableItem>((next, row, rowIndex) => row.reduce<TableItem>((done, paragraphs, column) => {
-      if (!paragraphs.length || !table.rows[rowIndex][column]) return done;
+      if (!paragraphs.length) return done;
       const lines = paragraphs.map((paragraph) => {
         const { align } = paragraph.layout;
-        return { ...paragraph, layout: ownCellLayout({ ...paragraph.layout, align: align === 'justify' ? align : sideOf(paragraph.layout) }, wordsOf(paragraph), table.align[column]) };
+        // Kept blank, from the paper's own copy: it goes its table's way, or the one said. In a table from the right, a line that says none goes from the left.
+        const blank = !worded(paragraph);
+        const direction = paragraph.layout.direction ?? (blank && own && table.rightToLeft ? 'ltr' as const : undefined);
+        const layout = { ...paragraph.layout, ...(direction ? { direction } : {}), align: align === 'justify' ? align : sideOf(paragraph.layout) };
+        return { ...paragraph, layout: ownCellLayout(layout, wordsOf(paragraph), table.align[column], blank ? table.rightToLeft : undefined) };
       });
       counted = 0;
       return withCellWriting(done, { row: rowIndex, column }, written(lines, usualHere, table.header && rowIndex === 0));
@@ -1370,8 +1926,8 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
     } else if (entry.type === 'lines') {
       const { type: _type, ...area } = entry;
       items.push(area);
-    } else {
-      const { type: _type, ...picture } = entry;
+    } else if (entry.type === 'picture') {
+      const { type: _type, float: _float, ...picture } = entry;
       items.push(picture);
     }
   }
@@ -1499,7 +2055,10 @@ export function docxWritingFrom(document: string, styles?: string, numbering?: s
   const reader = new DocumentReader(readStyles(styles), readLists(numbering), pictures);
   const body = find(parseXml(document), 'w:body');
   if (!body) throw new DocxRefused('notDocx');
+  reader.sections = pageSections(body);
   reader.body(body);
+  reader.endSection(reader.sections.at(-1) ?? body);
+  reader.pairFloats();
   const layoutNotes = pageNotes(body, reader);
   const items = toItems(reader.entries, reader.paperCopy());
   const written = items.some((item) => item.kind !== 'text' || item.fragment.paragraphs.some((paragraph) => paragraph.trim()));
@@ -1637,9 +2196,9 @@ function pageNotes(body: XmlNode, reader: DocumentReader): DocxNote[] {
   const notes: DocxNote[] = reader.answerKey() ? [{ kind: 'answerKey', near: '' }] : [];
   const sections = pageSections(body);
   const turned = sections.filter(isTurned).length;
-  const columns = sections.some((section) => Number(child(section, 'w:cols')?.attrs['w:num']) > 1);
-  if (turned) notes.push({ kind: turned < sections.length ? 'pageMixed' : 'pageLayout', near: '' });
-  if (columns) notes.push({ kind: 'pageColumns', near: '' });
+  // Pages turned among others: where the first one unlike the file's first begins.
+  if (turned && turned < sections.length) notes.push({ kind: 'pageMixed', near: reader.sectionWords[sections.findIndex((section) => isTurned(section) !== isTurned(sections[0]))] ?? '' });
+  else if (turned) notes.push({ kind: 'pageLayout', near: '' });
   for (const font of [...reader.fonts].sort((a, b) => a.localeCompare(b))) {
     // The paper's own copy is written in the paper's own fonts.
     if (reader.paperCopy() && Object.values(FONTS).some((own) => own === font)) continue;

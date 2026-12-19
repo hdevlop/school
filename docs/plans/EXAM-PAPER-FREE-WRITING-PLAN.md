@@ -1,6 +1,6 @@
 # Word import and editing for exams and assessments
 
-Revised 2026-12-19 · Steps 0 and 10–16 are implemented and await the owner's checks · **Next: Step 17, when the owner asks for it.**
+Revised 2026-12-19 · Steps 0 and 10–18 are implemented and await the owner's checks · **Next: Step 19, when the owner asks for it.**
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
@@ -224,14 +224,14 @@ Give a table's cells the tools of free writing: bold, italic, underline and colo
 - A paragraph's alignment wins over its column's. Aligning the whole column in Disposition clears the paragraphs' own.
 - The up and down arrows go from cell to cell and out of the table; Tab goes to the next cell.
 - Tables pasted or imported from Word keep their cells' formatting; the import no longer warns about it.
+- Through the paper's own Word copy, cells keep their sizes whatever the paper's text size is, and a blank cell keeps its alignment, direction and list.
 - A centred or end-aligned list keeps its bullet or number beside the words, in cells and in free writing.
 
 Known limits:
 
 - A heading row's words are always bold.
 - A cell holds 8 paragraphs (4 before), and 240 characters at most, fewer in tables of more than three columns. Word cells with more paragraphs come in on one line, and the import says so.
-- Points, page breaks, pictures and answer lines do not go inside a cell.
-- A nested Word table still comes in as its words.
+- Points, page breaks and answer lines do not go inside a cell. Pictures do since Step 17, as do nested Word tables.
 
 **Owner check.** Format a word, a list and an equation in a table, merge two formatted cells and undo. Print, export to Word, change a cell there, import it again and compare.
 
@@ -244,7 +244,8 @@ Drag, or Shift with the arrows, from a paragraph through tables, pictures, answe
 - **Select** — drag from any text, past the edge of the window if need be. Or Shift+click, or Shift and the arrows at a text's edge: ← → by the letter, ↑ ↓ by the paragraph. Ctrl+A selects the text, and once more the whole paper. On a phone: Sélectionner, then touch where it ends.
 - **What is taken** — words to the letter. A table, a picture, an answer area and a question are taken whole. A part's title goes only with the whole part.
 - **Then** — copy, cut, delete, type or paste over it, format it, or keep it for another paper, from the keyboard, the ribbon, the right-click menu or the phone's row. Each is one step to undo.
-- **Paste** — in this paper, or in another one open in the same browser, everything comes back as it was, questions and their answers with it. In Word or a message, questions are copied as the pupils read them, never with an answer.
+- **Paste** — in this paper, or in another one open in the same browser, everything comes back as it was, questions and their answers with it. In Word or a message, questions are copied as the pupils read them, never with an answer, and tables with their cells' pictures.
+- **Paste over a selection** — it is replaced only once what is pasted is read and agreed to. A warning refused, or a picture that cannot be read, leaves the paper and the selection as they were.
 - Deleted questions are said, with Annuler beside.
 
 Known limits:
@@ -253,15 +254,69 @@ Known limits:
 - The paper's header and the reading text are not part of the selection.
 - Shift with ↑ ↓ goes by the paragraph, not the line.
 - Once the paper it was copied from is closed or reloaded, a copy pastes as another program would read it. To keep it, use Garder.
+- The same happens with the menu's Coller in a browser that cleans what a page reads from the clipboard. Ctrl+V always brings the copy back whole.
 
 **Owner check.** Drag from the middle of one paragraph to the middle of another, over a table and a picture. Copy it into a second paper, cut it in the first, undo, then make it bold. Do the same on a phone.
 
-## Steps 17–21. Next improvements
+## Step 17. Complex Word layouts
+
+Text boxes, columns, floating pictures, nested tables and section changes, kept where the paper can hold them and reported where it cannot.
+
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. The work started from ten of the school's own files, compared with Word's own pages. Most losses had one cause, that a table's cell could not hold a picture, so cells now can: an optional `pictures` list in the table, checked by the contract and the server. No migration. `config/docxLayout.ts` holds the geometry (tables joined, boxes put in rows) and `config/docxWriting.ts` reads the layouts. `wordLayout.test.ts` covers each one with files of invented words; `test-exam-word-layout.mjs` imports them on the whole builder in French and Arabic, on a computer and a phone.
+
+What a Word file now brings:
+
+- **Nested tables** — joined to the table around them as one table, with its merges, colours, pictures and frame. Too large to join, their contents follow in order, and the import says so.
+- **Pictures in cells** — kept in their cell, over or under its words. A logo in the school's header goes with the header.
+- **Pictures side by side** — a row without lines.
+- **Floating pictures** — a list of short words with a picture floating by each becomes pairs. Any other goes after its paragraph, at its side of the page, and is told.
+- **Text boxes** — side by side, a row of cells in the order the page shows. As wide as the page, a frame around their text. An empty large one is a box to answer in. Any other is a paragraph, told.
+- **Framed texts** — a reading text in a frame keeps it, whether Word drew it as a one-cell table or as paragraph borders.
+- **Columns and sections** — columns the teacher broke stand side by side. Those Word fills by itself are written one after the other, and the import says where. A section that begins a page begins one here.
+
+On the paper, the *Disposition* tab of a chosen table has an **Image** group: put a picture in the chosen cell, make it larger or smaller, put it under the words, remove it. On a phone it is in the table's tools. Pictures pasted from Word in a table stay in their cells, and Word's export keeps them there, over or under the words, in a repeated heading row too. With the AI import, the pictures it leaves out are put back in the same way.
+
+Known limits:
+
+- A paper holds 60 small pictures (40 before): those of cells, answer choices and matching rows together.
+- A cell's picture is kept lighter than one on its own. A large detailed map is better outside a table.
+- A frame longer than a page comes in as words, and the import says so.
+- Shapes drawn in Word (ovals, arrows, speech bubbles) still have nothing to keep: a word marks where to redo them.
+- A box or picture placed by hand on top of a line, such as a number over a dotted blank, comes after that line.
+- One paper has one orientation: a file that mixes them says where the turned pages begin.
+
+**Owner check.** Import the school's own « Evaluations SVT », « التربية الاسلامية » and « القراءة » files without AI and compare them with Word. Put a picture in a cell, resize it, undo, print, then export to Word.
+
+## Step 18. Exercises recognized without AI
+
+Propose « Exercice 1 », « التمرين الأول », « 1) », « a) » and their points as exercises and questions. The teacher confirms before anything changes.
+
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. Nothing new is stored: no contract change and no migration. `config/writtenExercises.ts` reads the whole paper and makes each question through `config/writingQuestion.ts`, the code behind *Transformer en question*. `writtenExercises.test.ts` covers the rules and checks that no word is lost whatever is ticked; `test-exam-exercises.mjs` runs the whole builder in French and Arabic, on a computer and a phone. The rules were set on the school's ten files.
+
+*Insertion › Reconnaître*, the Plan, or a phone's **…** menu opens the list of what was found, beside the paper it would make. The Word import can open it next. Everything is read on the device.
+
+- **Exercises** — « Exercice 1 », « Partie II », « Première partie », « الوضعية الثانية », and series such as « I- », « II- » or « أولا : ». Each becomes a part, with the points written beside it.
+- **Questions** — « 1) », « 2- », « 3. », « 1/ », « Question 4 », Word's automatic numbers. « a) b) » become sub-questions, or the answers of a multiple choice when they are short and ask nothing. Operations and dotted blanks are recognized too.
+- **Points** — « (2 pts) », « (/5) », « 1,5 pt », « (٣ نقط) ». An exercise's points are shared among its questions that have none.
+- **Choose** — tick, then change the type or the points. *Consigne seule* leaves the rest written under the question as it is.
+- **What is left** — tables, pictures, reading texts, coloured words and anything not recognized stay on the paper as written, in their place.
+- **Exercises in a frame** — taken out of their table only when asked, or when the paper has no others.
+- It is one change: one undo gives the writing back.
+
+Known limits:
+
+- Questions and titles take the paper's font, size and colours. Bold, italic and underline stay in questions.
+- Four types are proposed: short answer, multiple choice, operations, words to complete. « Relie » and « Vrai ou faux » stay short answers, their words as written; the type can be changed on the question afterwards.
+- A line without a number is not a question, unless its exercise has no numbers at all.
+- An exam (not a class test) prints its own numeral before a part: « I. Exercice 1 ».
+- A paper holds 20 parts. A file of several evaluations, such as « Evaluations SVT » with its 24 exercises, must be ticked one evaluation at a time.
+
+**Owner check.** Import « Contrôle continu ce2 » and « الصرف والتحويل » with *Proposer ensuite ses exercices* ticked. Change a type and some points, leave one question out, confirm, then undo. Write « Exercice 1 (5 pts) », « 1) » and « a) » on a new paper and do the same on a phone.
+
+## Steps 19–21. Next improvements
 
 Proposed by the owner on 2026-12-19, not started. Each one gets its own section, with its limits and check, when it begins.
 
-- **Step 17. Complex Word layouts.** Text boxes, columns, floating pictures, nested tables and section changes, kept where the paper can hold them and reported where it cannot. Start from real school files that import badly today.
-- **Step 18. Exercises recognized without AI.** Propose « Exercice 1 », « التمرين الأول », « 1) », « a. » and their points as exercises and questions. The teacher confirms before anything changes.
 - **Step 19. Drag and drop.** Move and resize pictures, tables and answer areas on the sheet, with a keyboard and touch equivalent.
 - **Step 20. Versions.** Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
 - **Step 21. Full-screen writing.** Extend the existing focused view: the sheet alone, tools on demand, and a clear way out.

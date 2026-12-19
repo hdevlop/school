@@ -6,9 +6,9 @@ import {
   EXAM_PAPER_LANGUAGE_VALUES,
   EXAM_PAPER_LIMITS as limits,
   EXAM_QUESTION_TYPE_VALUES,
+  paperItemPictureCount,
   paperPictureCount,
   paperRequestFits,
-  questionItemPictures,
   type ExamPaperQuestion,
 } from '@sms/contracts';
 import { examPaperDto, examPaperFreeBlocksDto, examPaperPartDto, examPaperQuestionDto, examPaperTextDto, freeBlocksPlaced } from '../exams/ExamPaperDto';
@@ -19,7 +19,10 @@ const title = z.string().trim().min(1).max(bank.title);
 /** The pictures a paper allows, counted over the questions it would take. */
 const withinPictureLimits = (questions: ExamPaperQuestion[]) =>
   questions.filter((question) => question.image).length <= limits.images
-  && questions.reduce((sum, question) => sum + questionItemPictures(question).length, 0) <= limits.itemPictures;
+  && paperItemPictureCount({ parts: [{ questions }] }) <= limits.itemPictures;
+/** A part's or a selection's pictures, its questions' and its writing's, as many as a paper takes. */
+const withinPaperPictures = (paper: Parameters<typeof paperPictureCount>[0] & Parameters<typeof paperItemPictureCount>[0]) =>
+  paperPictureCount(paper) <= limits.images && paperItemPictureCount(paper) <= limits.itemPictures;
 
 /** A part saved whole, its free writing and its reading text: checked as a paper checks them, pictures included. */
 const exerciseDto = z.object({
@@ -36,7 +39,7 @@ const exerciseDto = z.object({
   message: 'validationMessages.questionBankExerciseSize',
 }).refine(({ part, blocks }) => !blocks || (blocks.every((block) => block.partId === part.id) && freeBlocksPlaced(blocks, [part])), {
   message: 'validationMessages.examPaperFreeText',
-}).refine(({ part, blocks }) => paperPictureCount({ parts: [part], freeBlocks: blocks }) <= limits.images, {
+}).refine(({ part, blocks }) => withinPaperPictures({ parts: [part as { questions: ExamPaperQuestion[] }], freeBlocks: blocks }), {
   message: 'validationMessages.examPaperTooManyImages',
 }).refine((exercise) => !exercise.blocks?.length || paperRequestFits(exercise), { message: 'validationMessages.examPaperFreeText' });
 
@@ -44,7 +47,7 @@ const exerciseDto = z.object({
 const selectionDto = z.object({
   blocks: examPaperFreeBlocksDto.refine((blocks) => blocks.length > 0 && freeBlocksPlaced(blocks, []), {
     message: 'validationMessages.examPaperFreeText',
-  }).refine((blocks) => paperPictureCount({ parts: [], freeBlocks: blocks }) <= limits.images, {
+  }).refine((blocks) => withinPaperPictures({ parts: [], freeBlocks: blocks }), {
     message: 'validationMessages.examPaperTooManyImages',
   }),
 }).strict().refine(paperRequestFits, { message: 'validationMessages.examPaperFreeText' });

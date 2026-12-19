@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { FREE_CELL_LINES, freeTextFits, type ExamPaper, type FreeCellFormat, type FreeTableBlock } from '@sms/contracts';
+import { EXAM_PAPER_TEXT_SIZE_VALUES, FREE_CELL_LINES, freeTextFits, type ExamPaper, type ExamPaperTextSize, type FreeCellFormat, type FreeTableBlock } from '@sms/contracts';
 import { DOCX_GAPS, docxWritingFrom, readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
 import { emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { cellsState, clearCells, editTable, formatCells, mergeCells, mirrorTable, splitCell } from '@/features/Exams/paper/config/freeTable';
@@ -9,6 +9,7 @@ import { withWritingBlock } from '@/features/Exams/paper/config/paperFreeText';
 import { cellFormat, cellId, cellOfId, cellWriting, ownCellLayout, withCellWriting, writingOf } from '@/features/Exams/paper/config/tableWriting';
 import { fillDocxGaps } from '@/features/Exams/paper/config/paperWordImport';
 import { formatWriting, freeValue, replaceWriting } from '@/features/Exams/paper/config/writingFormat';
+import { pictures as exported } from './word/papers';
 
 const gap = { partId: null, beforeQuestionId: null };
 const table = (rows: string[][], formats?: FreeCellFormat[], rest: Partial<FreeTableBlock> = {}): FreeTableBlock =>
@@ -126,7 +127,7 @@ describe('replacing words in a cell', () => {
     const cell = writingOf(next, 'g:0:0')!;
     expect(cell.paragraphs).toEqual(['deux chat, deux chien']);
     expect(freeValue(cell).slice(cell.runs![0].start, cell.runs![0].end)).toBe('chat');
-    const full = paperOf(table([['a'.repeat(236) + ' b b']]));
+    const full = paperOf(table([['a'.repeat(236) + ' b b', '']]));
     expect(replaceInPaper(full, find('b', full), 'bb', 'copy')).toMatchObject({ replaced: 0, skipped: 2 });
   });
 });
@@ -156,6 +157,36 @@ describe('cells through Word', () => {
       expect(notes.some((note) => note.kind === 'cellLines')).toBe(false);
     });
   }
+
+  const trip = (block: FreeTableBlock, language: 'fr' | 'ar' = 'fr', textSize?: ExamPaperTextSize) => {
+    const paper = paperOf(block, language);
+    const { bytes } = paperDocx({ ...paper, header: { ...paper.header, ...(textSize ? { textSize } : {}) } }, { key: false, pictures: exported, title: 'T' });
+    return readDocxWriting(bytes).items.filter((item) => item.kind === 'table').at(-1)!;
+  };
+
+  it('keep their sizes whatever the paper’s own is: only the writing follows it', () => {
+    for (const language of ['fr', 'ar'] as const) for (const textSize of EXAM_PAPER_TEXT_SIZE_VALUES) {
+      const rows = language === 'fr' ? [['mot', 'grand mot'], ['petit', 'exact']] : [['كلمة', 'كلمة كبيرة'], ['صغيرة', 'مضبوطة']];
+      const whole = (row: number, column: number, style: object) => ({ ...at(row, column), runs: [{ start: 0, end: rows[row][column].length, ...style }] });
+      expect(trip(table(rows), language, textSize)).not.toHaveProperty('formats');
+      const formats = [whole(0, 1, { size: 'large' }), whole(1, 0, { size: 'small' }), whole(1, 1, { pt: 16 })];
+      expect(trip(table(rows, formats), language, textSize).formats).toEqual(formats);
+    }
+  });
+
+  it('keep the formatting of those left blank for what will be written in them', () => {
+    const french = [{ ...at(0, 1), layout: [{ index: 0, direction: 'rtl' as const, align: 'right' as const, list: 'bullet' as const }] }, { ...at(1, 1), layout: [{ index: 0, list: 'number' as const }, { index: 1, list: 'number' as const }] }];
+    const back = trip(table([['Mot', ''], ['chat', '\n'], ['chien', '']], french));
+    expect(back).toMatchObject({ rows: [['Mot', ''], ['chat', '\n'], ['chien', '']], align: ['center', 'center'], header: false });
+    expect(back.formats).toEqual(french);
+    const arabic = [{ ...at(0, 1), layout: [{ index: 0, direction: 'ltr' as const, align: 'left' as const, list: 'bullet' as const }] }];
+    expect(trip(table([['كلمة', ''], ['قط', '']], arabic), 'ar').formats).toEqual(arabic);
+    // Nothing chosen for them: nothing said of them, and a column left blank keeps its alignment.
+    const plain = trip(table([['', 'a'], ['', 'b']], undefined, { align: ['right', 'left'] }));
+    expect(plain).toMatchObject({ rows: [['', 'a'], ['', 'b']], align: ['right', 'left'], header: false });
+    expect(plain).not.toHaveProperty('formats');
+    expect(trip(table([['', ''], ['', '']]), 'ar')).not.toHaveProperty('formats');
+  });
 
   it('a file’s own formatting, against its table’s usual size, the labels Word shows kept', () => {
     const w = (text: string, props = '') => `<w:r><w:rPr>${props}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;

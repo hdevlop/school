@@ -74,10 +74,12 @@ export function writingOf(paper: ExamPaper, id: string | undefined): FreeTextBlo
 /**
  * What a cell read from elsewhere says of its own: its alignment only where
  * it is not its column's, and a direction only where its words alone would
- * not take it (Word writes both on every line of an Arabic table).
+ * not take it (Word writes both on every line of an Arabic table). `rtl`: the
+ * way a line goes there without any words yet.
  */
-export function ownCellLayout({ align, direction, points: _points, pageBreak: _break, ...layout }: WritingLayout, words: string, column: FreeTableBlock['align'][number]): WritingLayout {
+export function ownCellLayout({ align, direction, points: _points, pageBreak: _break, ...layout }: WritingLayout, words: string, column: FreeTableBlock['align'][number], rtl?: boolean): WritingLayout {
   const first = /\p{L}/u.exec(words)?.[0];
-  const natural = !first || (/[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(first) ? 'rtl' : 'ltr') === direction;
+  const usual = first ? /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(first) : rtl;
+  const natural = usual === undefined || (usual ? 'rtl' : 'ltr') === direction;
   return { ...layout, ...(align && align !== column ? { align } : {}), ...(direction && !natural ? { direction } : {}) };
 }

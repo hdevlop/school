@@ -8,7 +8,7 @@ import {
   breakPage, changeStyle, fitWritingFragment, formatWriting, isCharacterCommand, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment, type WritingState,
 } from '../config/writingFormat';
 import { copiedWriting, writingHtml } from '../config/writingCopy';
-import { pastedPicture, plainWriting, readClipboard, readWritingPaste, type PasteWarning } from '../config/writingPaste';
+import { plainWriting, readClipboard, takePaste, type PasteWarning } from '../config/writingPaste';
 import type { DocxWriting } from '../config/docxWriting';
 import { BLOCK, type RowRange } from '../config/paperPages';
 import type { EquationStart } from '../config/equation';
@@ -176,28 +176,13 @@ export function WritingField({ block, gap, range, edit, initial, points, listFro
 
   function pasteWords(data: DataTransfer, at: TextRange, plainOnly: boolean, fromMenu: boolean) {
     const place = { ...gap, id: block?.id, ...at };
-    const { content, warning: found, grid, word } = readWritingPaste(data, plainOnly);
-    if (!word && !plainOnly && edit.image) {
-      const picture = pastedPicture(data);
-      if (picture) { void edit.image.insert(place, picture); return; }
-    }
-    // A page that reads the clipboard itself is not given Word's pictures: only Ctrl+V brings them.
-    const missing = word && !edit.pasteWord ? found ?? 'pasteObjects' : found;
-    const warning = fromMenu && (missing === 'pasteObjects' || missing === 'pastePartial') ? 'pasteMenu' : missing;
-    if (word && edit.pasteWord) {
-      if (!warning || edit.confirmPaste(warning)) edit.pasteWord(place, word);
-      return;
-    }
-    if (grid && edit.table) {
-      if (!warning || edit.confirmPaste(warning)) edit.table.paste(place, grid);
-      return;
-    }
-    if (!content || (typeof content === 'string' && warning && !content.trim())) {
-      edit.pasteError(warning === 'pasteMenu' ? 'pasteKeys' : found === 'pasteObjects' ? 'pastePicture' : 'pasteEmpty');
-      return;
-    }
-    if (warning && !edit.confirmPaste(warning)) return;
-    replace(at, typeof content === 'string' ? content : fitWritingFragment(value, at, content), true);
+    const taken = takePaste(data, { plainOnly, fromMenu, takes: { picture: !!edit.image, table: !!edit.table, word: !!edit.pasteWord } });
+    if (taken.kind === 'refused') { edit.pasteError(taken.reason); return; }
+    if (taken.warning && !edit.confirmPaste(taken.warning)) return;
+    if (taken.kind === 'picture') void edit.image?.insert(place, taken.file);
+    else if (taken.kind === 'word') edit.pasteWord?.(place, taken.word);
+    else if (taken.kind === 'table') edit.table?.paste(place, taken.grid);
+    else replace(at, typeof taken.content === 'string' ? taken.content : fitWritingFragment(value, at, taken.content), true);
   }
 
   /** The menu's two pastes: as Ctrl+V does, or the words alone. */

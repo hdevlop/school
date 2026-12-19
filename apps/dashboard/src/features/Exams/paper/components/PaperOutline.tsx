@@ -1,5 +1,6 @@
 'use client';
 
+import { ListChecks } from 'lucide-react';
 import { cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { OutlineEntry } from '../config/paperOutline';
@@ -9,11 +10,13 @@ import type { OutlineEntry } from '../config/paperOutline';
  * headings of its writing, each with its page. A tap goes there; on a phone
  * the sheet closes to show it. Buttons are a finger high.
  */
-export function PaperOutline({ entries, pages, onPage, onEntry }: {
+export function PaperOutline({ entries, pages, onPage, onEntry, onRecognise }: {
   entries: readonly OutlineEntry[];
   pages: number;
   onPage: (page: number) => void;
   onEntry: (entry: OutlineEntry) => void;
+  /** The exercises written on the paper, found and proposed; absent where the paper is only read. */
+  onRecognise?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -41,6 +44,12 @@ export function PaperOutline({ entries, pages, onPage, onEntry }: {
         </ol>
       ) : (
         <p className="text-xs text-muted-foreground">{t('examPaper.outline.none')}</p>
+      )}
+      {onRecognise && (
+        <button type="button" onClick={onRecognise}
+          className="flex min-h-9 w-full items-center gap-2 rounded-md border px-2 py-1.5 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+          <ListChecks className="size-4 shrink-0 text-primary" aria-hidden />{t('examPaper.exercises.action')}
+        </button>
       )}
     </nav>
   );

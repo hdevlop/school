@@ -16,16 +16,17 @@ import {
   moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, paperPoints, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
-import { freeValue, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
+import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
 import { breakPage } from '../config/writingFormat';
+import { takePaste, type PasteWarning } from '../config/writingPaste';
 import { moveFreeParagraphs } from '../config/freeLines';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
-import { isPictureFile, paperImageCount, paperImageData, paperItemPictureCount } from '../config/paperImage';
+import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
 import { withImportedPaper } from '../config/paperImport';
 import { withWordLeftovers } from '../config/paperImportMerge';
-import { DOCX_LIMITS, DocxRefused, pictureTooLarge, readDocxWriting, type DocxPage, type DocxPicture } from '../config/docxWriting';
-import { hasWordContent, placeWordItems, resolveDocxPictures, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { DOCX_LIMITS, DocxRefused, pictureTooLarge, readDocxWriting, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
+import { hasWordContent, placeWordItems, resolveDocxPictures, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
 import { WordExportDialog } from './WordExportDialog';
@@ -55,7 +56,9 @@ import { TableDialog, PrintCheckDialog, PublishDialog, ShortcutsDialog } from '.
 import { ImportPaperDialog } from './ImportPaperDialog';
 import { WordImportDialog, type WordRead } from './WordImportDialog';
 import { ConvertQuestionDialog } from './ConvertQuestionDialog';
+import { WrittenExercisesDialog } from './WrittenExercisesDialog';
 import { convertSource, type ConvertSource } from '../config/writingQuestion';
+import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
 import { equationAt, placeEquation, type EquationStart, type PaperEquation } from '../config/equation';
 import { EquationDialog } from './EquationDialog';
 import { SpellingDialog } from './SpellingDialog';
@@ -190,11 +193,15 @@ function useUndoToast() {
 
 
 /** A Word picture drawn and made small here, as one inserted by hand: nothing leaves the device. */
-const preparePicture = async (picture: DocxPicture) => {
+const preparePicture = async (picture: DocxPicture, cell?: CellPictureSize) => {
   if (picture.bytes.length > DOCX_LIMITS.pictureBytes || pictureTooLarge(picture.bytes)) throw new Error('Picture too large');
-  const src = await paperImageData(new Blob([picture.bytes.slice().buffer], { type: picture.mediaType }));
+  const file = new Blob([picture.bytes.slice().buffer], { type: picture.mediaType });
+  const src = await (cell ? cellPictureData(file, cell.width, cell.crop) : paperImageData(file));
   return { src, ratio: await pictureRatio(src) };
 };
+
+/** The paper a paste goes on, and its one change: the paper being edited, else that one without the selection the paste takes the place of. */
+type PasteTarget = { latest: () => ExamPaper; save: (next: ExamPaper) => boolean };
 
 const isTyping = (target: EventTarget | null) => target instanceof HTMLElement
   && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -282,6 +289,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
   const [inserting, setInserting] = useState<{ partId: string | null; afterId?: string; at?: FreeSelection; sub?: boolean; bank?: boolean } | null>(null);
   // Words on the paper being turned into a question, its preview open.
   const [converting, setConverting] = useState<ConvertSource | null>(null);
+  // The paper's writing read for its exercises, what was found open to choose from.
+  const [recognising, setRecognising] = useState(false);
   // The question being saved to the bank, its dialog open.
   const [bankSaving, setBankSaving] = useState<string | null>(null);
   // The equation being written or changed, its editor open, and where it goes.
@@ -606,14 +615,14 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   // A Word file read on this device, without AI: checked in its preview, then placed as one change to undo.
   const [word, setWord] = useState<WordRead | null>(null);
-  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null) => {
-    const placed = placeWordItems(editor.latest(), items, placement, caret, newPaperId, page);
+  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null, on?: PasteTarget) => {
+    const placed = placeWordItems(on ? on.latest() : editor.latest(), items, placement, caret, newPaperId, page);
     if (placed.outcome !== 'placed') {
       toast.error(placed.outcome === 'pictures' ? t('examPaper.word.tooManyPictures', { count: placed.count, room: placed.room })
         : t(placed.outcome === 'caret' ? 'examPaper.word.caretGone' : 'examPaper.word.refused.tooLong'));
       return false;
     }
-    if (!change(() => placed.paper, { undoable: true })) return false;
+    if (on ? !on.save(placed.paper) : !change(() => placed.paper, { undoable: true })) return false;
     openQuestion(null);
     setWritingFocus(placed.focus);
     return true;
@@ -648,13 +657,14 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     setDialog('import');
   };
   const chooseImport = canReadPaper ? openImport : chooseWord;
-  const importWord = (placement: WordPlacement, items: WordItem[], page: DocxPage | null) => {
+  const importWord = (placement: WordPlacement, items: WordItem[], page: DocxPage | null, review: boolean) => {
     if (!word) return;
     // Nothing left to import (everything left out by the teacher's choices): the paper stays as it is.
     if (!hasWordContent(items)) { toast.error(t('examPaper.word.nothingLeft')); return; }
     if (!placeWord(items, placement, word.caret, page)) return;
     setWord(null);
-    notify(t('examPaper.word.done'), undo);
+    if (review) setRecognising(true);
+    else notify(t('examPaper.word.done'), undo);
   };
 
   // A paper the AI import read: added as one change to undo, to check before saving.
@@ -741,6 +751,12 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     change((current) => ({ ...current, text: patchText(current.text, patch) }), patch.none === undefined ? undefined : { undoable: true });
     if (patch.none === false) unfold(TEXT_FOLD);
     if (patch.none === true) notify(t('examPaper.toast.textRemoved'), undo);
+  };
+
+  const recogniseExercises = () => {
+    const latest = editor.latest();
+    if (!framedExercises(latest) && !readWrittenExercises(latest).items.length) { toast.error(t('examPaper.exercises.none')); return; }
+    setRecognising(true);
   };
 
   // From the bar: a new part or reading text shows on the paper at once, open to type its title or its words.
@@ -868,31 +884,79 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     openQuestion(questionId, { panel: docked });
   };
 
+  // The paper's tables and pictures, and what is pasted on it.
+  const placing = useMemo(() => {
+    const confirmPaste = (warning: PasteWarning) => window.confirm(t(`examPaper.writing.${warning}`));
+    const edited = { latest: editor.latest, save: (next: ExamPaper, typingId?: string) => { change(() => next, { undoable: !typingId, typingId }); } };
+    const tables = (on: Pick<Parameters<typeof tableEditor>[0], 'latest' | 'save'>) => tableEditor({
+      ...on,
+      active: activeCell,
+      choose: chooseCell,
+      label: (row, column) => t('examPaper.grid.cell', { row, column }),
+      history: (forward) => { if (forward) redo(); else undo(); },
+      invalid: () => toast.error(t('examPaper.grid.limit')),
+      remove: () => window.confirm(t('examPaper.grid.confirm')),
+      refuse: (reason) => toast.error(reason === 'full' ? t('examPaper.question.pictureFull', { count: EXAM_PAPER_LIMITS.itemPictures }) : t('examPaper.question.pictureUnreadable')),
+      write: (at) => { openQuestion(null); setWritingFocus(at); },
+    });
+    const pictures = (on: Pick<Parameters<typeof imageEditor>[0], 'latest' | 'save'>) => imageEditor({
+      ...on,
+      active: activeImage,
+      label: t('examPaper.picture.label'),
+      resizeLabel: t('examPaper.picture.resize'),
+      choose: chooseImage,
+      write: (at) => { openQuestion(null); setWritingFocus(at); },
+      refuse: (reason) => toast.error(t(reason === 'noRoom' ? 'examPaper.insert.noRoom' : `examPaper.picture.${reason}`)),
+      confirmReduced: (width) => window.confirm(t('examPaper.picture.reduced', { width })),
+    });
+    /** A pasted text with pictures, these made ready; one that cannot be is told. */
+    const pastedItems = async (read: DocxWriting) => {
+      const { items, notes } = await resolveDocxPictures(read, preparePicture);
+      if (notes.some((note) => note.kind === 'picture')) toast.error(t('examPaper.writing.pastePicture'));
+      return hasWordContent(items) ? items : null;
+    };
+    /** The clipboard in the place of a selection (PaperSpan): the paper changes once, when all of it is ready, or not at all. */
+    const pasteOver = async ({ paper: without, at }: { paper: ExamPaper; at: FreeSelection }, data: DataTransfer, fromMenu: boolean) => {
+      const before = editor.latest();
+      const taken = takePaste(data, { fromMenu, takes: { picture: true, table: true, word: true } });
+      if (taken.kind === 'refused') { toast.error(t(`examPaper.writing.${taken.reason}`)); return false; }
+      if (taken.warning && !confirmPaste(taken.warning)) return false;
+      let saved = false;
+      const on = {
+        latest: () => without,
+        save: (next: ExamPaper) => {
+          // Pictures take a moment to read: the paper changed meanwhile keeps that change.
+          if (editor.latest() === before) saved = change(() => next, { undoable: true });
+          else toast.error(t('examPaper.reuse.caretGone'));
+          return saved;
+        },
+      };
+      if (taken.kind === 'picture') await pictures(on).insert(at, taken.file);
+      else if (taken.kind === 'table') tables(on).paste(at, taken.grid);
+      else if (taken.kind === 'word') {
+        const items = await pastedItems(taken.word);
+        if (items) placeWord(items, 'caret', at, null, on);
+      } else {
+        const put = putWriting(without, at, taken.content, newPaperId());
+        if (!put) toast.error(t('examPaper.writing.limit'));
+        else if (on.save(put.paper)) { openQuestion(null); setWritingFocus(put.at); }
+      }
+      return saved;
+    };
+    return {
+      table: tables(edited), image: pictures(edited), confirmPaste, pasteOver,
+      pasteWord: async (at: FreeSelection, read: DocxWriting) => {
+        const items = await pastedItems(read);
+        if (items) placeWord(items, 'caret', at);
+      },
+    };
+  }, [activeCell, activeImage, change, chooseCell, chooseImage, editor, openQuestion, placeWord, redo, t, undo]);
+
   // A text typed on the paper is one change, taken back whole by Ctrl+Z: its field is gone by then.
   const onPaper = useMemo<PaperEdit>(() => ({
     writing: {
-      table: tableEditor({
-        active: activeCell,
-        choose: chooseCell,
-        label: (row, column) => t('examPaper.grid.cell', { row, column }),
-        latest: editor.latest,
-        history: (forward) => { if (forward) redo(); else undo(); },
-        invalid: () => toast.error(t('examPaper.grid.limit')),
-        remove: () => window.confirm(t('examPaper.grid.confirm')),
-        save: (next, typingId) => { change(() => next, { undoable: !typingId, typingId }); },
-        write: (at) => { openQuestion(null); setWritingFocus(at); },
-      }),
-      image: imageEditor({
-        active: activeImage,
-        label: t('examPaper.picture.label'),
-        resizeLabel: t('examPaper.picture.resize'),
-        choose: chooseImage,
-        latest: editor.latest,
-        save: (next, typingId) => { change(() => next, { undoable: !typingId, typingId }); },
-        write: (at) => { openQuestion(null); setWritingFocus(at); },
-        refuse: (reason) => toast.error(t(reason === 'noRoom' ? 'examPaper.insert.noRoom' : `examPaper.picture.${reason}`)),
-        confirmReduced: (width) => window.confirm(t('examPaper.picture.reduced', { width })),
-      }),
+      table: placing.table,
+      image: placing.image,
       lines: linesEditor({
         active: activeLines,
         label: t('examPaper.answer.label'),
@@ -917,7 +981,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         begin: () => openQuestion(null),
         select: (at) => { selection.current = at; },
         write: (at) => { openQuestion(null); setWritingFocus(at); },
-        save: (next, joined) => change(() => next, { undoable: true, joined }),
+        save: (next) => change(() => next, { undoable: true }),
+        paste: placing.pasteOver,
         history: (forward) => { if (forward) redo(); else undo(); },
         refuse: (reason) => toast.error(t(reason === 'limit' ? 'examPaper.bank.noRoom' : reason === 'pictures' ? 'examPaper.insert.noRoom'
           : reason === 'caret' ? 'examPaper.reuse.caretGone' : `examPaper.writing.${reason}`)),
@@ -941,12 +1006,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       },
       label: t('examPaper.writing.label'),
       pageBreakLabel: t('examPaper.writing.pageBreak'),
-      confirmPaste: (warning) => window.confirm(t(`examPaper.writing.${warning}`)),
-      pasteWord: async (at, read) => {
-        const { items, notes } = await resolveDocxPictures(read, preparePicture);
-        if (notes.some((note) => note.kind === 'picture')) toast.error(t('examPaper.writing.pastePicture'));
-        if (hasWordContent(items)) placeWord(items, 'caret', at);
-      },
+      confirmPaste: placing.confirmPaste,
+      pasteWord: placing.pasteWord,
       pasteError: (reason) => toast.error(t(`examPaper.writing.${reason}`)),
       enter: () => openQuestion(null),
       select: (at) => { selection.current = at; },
@@ -985,7 +1046,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeImage, activeLines, change, chooseCell, chooseImage, chooseLines, editor, notify, openQuestion, paperFocus, placeWord, redo, t, undo, writingFocus]);
+  }), [activeLines, change, chooseLines, editor, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {
@@ -1110,8 +1171,8 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
 
   // The Word import's preview is a dialog too: the paper's shortcuts wait while it is open.
   const wordOpen = word !== null;
-  const keys = useRef({ save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey });
-  useEffect(() => { keys.current = { save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey }; });
+  const keys = useRef({ save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, recognising, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey });
+  useEffect(() => { keys.current = { save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, recognising, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey }; });
   // The pages of a paper imported here are this paper's: another exam's builder does not cut from them.
   useEffect(() => forgetImportPages, []);
   useEffect(() => {
@@ -1119,7 +1180,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       const k = keys.current;
       const mod = event.ctrlKey || event.metaKey;
       const key = shortcutKey(event);
-      if (event.isComposing || k.dialog || k.wordOpen || k.converting || k.inserting || k.bankSaving || k.reusing || k.equation) return;
+      if (event.isComposing || k.dialog || k.wordOpen || k.converting || k.recognising || k.inserting || k.bankSaving || k.reusing || k.equation) return;
       if (mod && key === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
       // The pupils' paper, even with the answer key shown: the key is printed from its own menu entry only.
       if (mod && key === 'p') { event.preventDefault(); k.requestPrint('pupil'); return; }
@@ -1237,7 +1298,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         title: t('examPaper.panel.plan'),
         body: (
           <>
-          <PaperOutline entries={outline} pages={pageCount} onPage={(page) => jumpTo(page)} onEntry={(entry) => jumpTo(entry.page, entry)} />
+          <PaperOutline entries={outline} pages={pageCount} onPage={(page) => jumpTo(page)} onEntry={(entry) => jumpTo(entry.page, entry)} onRecognise={canEdit ? recogniseExercises : undefined} />
           <QuestionsTab paper={paper} numbers={numbers} issues={questionIssueMap} openQuestionId={null} focusQuestionId={null}
             folded={folded} actions={actions} onText={changeText}
             bankFor={(part, close) => (
@@ -1315,6 +1376,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
         onLines: insertAnswerLines,
         onWritingPageBreak: insertWritingPageBreak,
         onAddPart: addPartOnPaper,
+        onRecognise: recogniseExercises,
         onAddText: paper.text.none ? addTextOnPaper : undefined,
         onAddSub: startSubQuestion,
         onInsertPicture: insertPicture,
@@ -1427,6 +1489,18 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
             setWritingFocus(null);
             openQuestion(question.id, { panel: docked });
             notify(t('examPaper.convert.done', { number: questionNames(next).get(question.id) }), undo);
+          }} />
+      )}
+      {canEdit && (
+        <WrittenExercisesDialog open={recognising} paper={paper} logo={logo} ministry={ministry} onClose={() => setRecognising(false)}
+          onApply={(result) => {
+            setRecognising(false);
+            // One change: Ctrl+Z, or the toast's Undo, gives the writing back as it was.
+            if (!change(() => result.paper, { undoable: true })) return;
+            selection.current = null;
+            setWritingFocus(null);
+            openQuestion(null);
+            notify(t('examPaper.exercises.done', { exercises: result.exercises, questions: result.questions.size }), undo);
           }} />
       )}
       <WordExportDialog exported={exported} onClose={() => setExported(null)} />

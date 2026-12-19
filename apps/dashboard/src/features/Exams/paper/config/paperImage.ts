@@ -1,4 +1,4 @@
-import { EXAM_PAPER_IMAGE_PATTERN, EXAM_PAPER_LIMITS, paperPictureCount, questionItemPictures, type ExamPaperQuestion } from '@sms/contracts';
+import { EXAM_PAPER_IMAGE_PATTERN, EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, questionItemPictures, type ExamPaperQuestion, type FreeImageCrop } from '@sms/contracts';
 
 /**
  * A « label » question's picture as the paper keeps it: a data: URL inside the
@@ -27,11 +27,17 @@ export const isPictureFile = (file: Blob) => file.type.startsWith('image/');
  * PNG, a photograph as JPEG), at the largest size that fits the limit.
  * Throws when the browser cannot read the file, or nothing fits.
  */
-export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMITS.image, sides: readonly number[] = IMAGE_SIDES): Promise<string> {
+export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMITS.image, sides: readonly number[] = IMAGE_SIDES, crop?: FreeImageCrop): Promise<string> {
   const bitmap = await createImageBitmap(file);
   try {
+    // The part of it shown, when it is cut for good.
+    const cut = crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+    const part = {
+      x: (bitmap.width * cut.left) / 100, y: (bitmap.height * cut.top) / 100,
+      width: (bitmap.width * (100 - cut.left - cut.right)) / 100, height: (bitmap.height * (100 - cut.top - cut.bottom)) / 100,
+    };
     for (const side of sides) {
-      const size = fitImage(bitmap.width, bitmap.height, side);
+      const size = fitImage(part.width, part.height, side);
       const canvas = document.createElement('canvas');
       canvas.width = size.width;
       canvas.height = size.height;
@@ -39,7 +45,7 @@ export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMI
       if (!context) throw new Error('No canvas');
       context.fillStyle = '#fff';
       context.fillRect(0, 0, size.width, size.height);
-      context.drawImage(bitmap, 0, 0, size.width, size.height);
+      context.drawImage(bitmap, part.x, part.y, part.width, part.height, 0, 0, size.width, size.height);
       const png = canvas.toDataURL('image/png');
       const jpeg = canvas.toDataURL('image/jpeg', 0.85);
       const best = png.length <= jpeg.length ? png : jpeg;
@@ -57,9 +63,14 @@ export const paperImageCount = paperPictureCount;
 /** An answer choice's or a matching row's picture as the paper keeps it: small, as it prints. */
 export const itemPictureData = (file: Blob) => paperImageData(file, EXAM_PAPER_LIMITS.itemPicture, ITEM_PICTURE_SIDES);
 
-/** How many small pictures the paper's choices and matching rows hold. */
-export const paperItemPictureCount = (paper: { parts: { questions: Pick<ExamPaperQuestion, 'choices' | 'pairs' | 'linePictures'>[] }[] }) =>
-  paper.parts.reduce((total, part) => total + part.questions.reduce((sum, question) => sum + questionItemPictures(question).length, 0), 0);
+/** The longest sides tried for a picture in a table's cell, which may be as wide as the page. */
+const CELL_PICTURE_SIDES = [1200, 900, 700, 500, 400, 300, 200] as const;
+/** A picture for a table's cell, `width` millimetres wide: as sharp as it prints there, as light as an answer's, what `crop` cuts left out for good. */
+export const cellPictureData = (file: Blob, width: number, crop?: FreeImageCrop) =>
+  paperImageData(file, EXAM_PAPER_LIMITS.itemPicture, CELL_PICTURE_SIDES.filter((_, index, all) => index === all.length - 1 || all[index + 1] < width * 8), crop);
+
+/** How many small pictures the paper holds: its choices', matching rows' and tables'. */
+export { paperItemPictureCount };
 
 /** The question without its choices', rows' and lines' pictures. */
 export function withoutItemPictures<T extends Pick<ExamPaperQuestion, 'choices' | 'pairs' | 'linePictures'>>(question: T): T {

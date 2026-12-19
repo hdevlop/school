@@ -1,7 +1,8 @@
+import type { ExamPaperQuestion } from '@sms/contracts';
+import { markPieces } from '../config/examPaperModel';
 import { displayWriting } from '../config/paperFreeText';
 import { spanPieces, unitLength, unitText, type SpanPoint, type SpanRange, type SpanUnit } from '../config/paperSpan';
-import { cellWriting } from '../config/tableWriting';
-import { escaped, writingBody } from '../config/writingCopy';
+import { escaped, tableCopy, writingBody } from '../config/writingCopy';
 import { freeValue, sliceWriting } from '../config/writingFormat';
 import { pointRange } from './clickToWrite';
 import { readWritingRange } from './writingSelection';
@@ -140,9 +141,11 @@ export function showPoint(pages: HTMLElement, view: HTMLElement | null, point: S
 
 /**
  * A question as the pupils read it, from its sheet. With the answer key
- * shown, the sheet says more than that: its instruction alone is copied.
+ * shown, the sheet says more than that: its instruction alone is copied,
+ * without the braces that say which words are the ones to mark.
  */
-function questionCopy(element: HTMLElement | undefined, prompt: string, showKey: boolean) {
+function questionCopy(element: HTMLElement | undefined, question: ExamPaperQuestion, showKey: boolean) {
+  const prompt = question.type === 'mark' ? markPieces(question.prompt).join('') : question.prompt;
   if (!element || showKey) return { plain: prompt, html: `<p dir="auto">${escaped(prompt)}</p>` };
   const copy = element.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('[data-screen-only], button, input, select, textarea').forEach((node) => node.remove());
@@ -160,7 +163,7 @@ export function spanCopies(pages: HTMLElement, range: SpanRange, showKey: boolea
   for (const { unit, start, end } of spanPieces(range)) {
     if (unit.kind === 'title') put(unit.part.title, `<h2 dir="auto">${escaped(unit.part.title)}</h2>`);
     else if (unit.kind === 'question') {
-      const copy = questionCopy(blocks.get(unit.key)?.[0], unit.question.prompt, showKey);
+      const copy = questionCopy(blocks.get(unit.key)?.[0], unit.question, showKey);
       put(copy.plain, copy.html);
     } else if ('block' in unit) {
       const { block } = unit;
@@ -168,14 +171,8 @@ export function spanCopies(pages: HTMLElement, range: SpanRange, showKey: boolea
       else if (block.kind === 'image') put('', `<p><img src="${escaped(block.src)}" alt=""></p>`);
       else if (block.kind === 'lines') put('', '<p><br></p>'.repeat(block.count));
       else {
-        const covered = (row: number, column: number) => block.merges?.find((item) => row >= item.row && row < item.row + item.rows && column >= item.column && column < item.column + item.columns);
-        const rows = block.rows.map((cells, row) => `<tr>${cells.map((_, column) => {
-          const merge = covered(row, column);
-          if (merge && (merge.row !== row || merge.column !== column)) return '';
-          const tag = block.header && row === 0 ? 'th' : 'td';
-          return `<${tag}${merge ? ` rowspan="${merge.rows}" colspan="${merge.columns}"` : ''} style="text-align:${block.align[column]}">${writingBody(cellWriting(block, { row, column }))}</${tag}>`;
-        }).join('')}</tr>`).join('');
-        put(block.rows.map((cells) => cells.map((cell) => cell.replace(/[\n\u2028]/gu, ' ')).join('\t')).join('\n'), `<table border="1" style="border-collapse:collapse">${rows}</table>`);
+        const copy = tableCopy(block);
+        put(copy.plain, copy.html);
       }
     }
   }

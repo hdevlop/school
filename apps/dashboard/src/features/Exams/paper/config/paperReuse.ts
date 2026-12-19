@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_LIMITS, paperPictureCount,
+  EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, tablePictureCount,
   type ExamBankExercise, type ExamBankSelection, type ExamPaper, type ExamPaperHeader, type ExamPaperPart, type FreeBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { copySavedContent, groupStart, isPaperBlank, newPaperId, paperPoints, scalePaperPoints, scalingLimit, withoutSub, type PointsLimit } from './examPaperModel';
@@ -220,6 +220,9 @@ export function placeSelection(paper: ExamPaper, saved: ExamBankSelection, at: F
   const count = saved.blocks.filter((block) => block.kind === 'image').length;
   const room = EXAM_PAPER_LIMITS.images - paperPictureCount(paper);
   if (count > room) return { outcome: 'pictures', count, room: Math.max(0, room) };
+  const small = tablePictureCount(saved.blocks);
+  const smallRoom = EXAM_PAPER_LIMITS.itemPictures - paperItemPictureCount(paper);
+  if (small > smallRoom) return { outcome: 'pictures', count: small, room: Math.max(0, smallRoom) };
   const gap = { partId: caret.partId, beforeQuestionId: caret.beforeQuestionId };
   const copies: FreeBlock[] = saved.blocks.map((block) => ({ ...structuredClone(block), id: newPaperId(), ...gap }));
   const place = betweenParagraphs(paper, caret);

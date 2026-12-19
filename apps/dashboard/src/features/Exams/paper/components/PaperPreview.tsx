@@ -964,6 +964,14 @@ const SHEETS_CSS = `
 .exam-pages [data-beside=right] [data-writing]::before{float:right;margin-left:4mm}
 .exam-pages .free-start [data-writing],.exam-pages [data-writing]:focus{opacity:1;background:#fff}
 .exam-pages .free-table [data-writing]{box-sizing:border-box;padding:1.5mm;border-radius:0;scroll-margin-block:60px}
+/* Beside its pictures, a cell's field covers its words alone; with none written yet, it opens over the picture's foot. */
+.exam-pages .free-table .cell-words > [data-writing]{padding:0}
+.exam-pages .free-table .cell-words[data-empty]{overflow:visible}
+.exam-pages .free-table .cell-words[data-empty] > .cell-copy{height:0;overflow:hidden}
+.exam-pages .free-table .cell-words[data-empty] > [data-writing]{inset:auto 0 0;height:1lh;background:rgb(255 255 255 / 0.85)}
+.exam-pages .free-table .cell-pics[data-edit] img{cursor:pointer}
+.exam-pages .free-table .cell-pics[data-edit] img:hover{outline:1px solid #7c99bf}
+.exam-pages .free-table .cell-pics img[data-chosen]{outline:2px solid #4675a9}
 .exam-pages .free-table [data-writing]:hover:not(:focus){opacity:1;outline:1px solid #7c99bf}
 .exam-pages .free-table [data-writing]:hover:not(:focus)>*{visibility:hidden}
 .exam-pages .free-table [data-writing]:focus{background:var(--cell,#fff);outline:2px solid #4675a9;outline-offset:-1px}

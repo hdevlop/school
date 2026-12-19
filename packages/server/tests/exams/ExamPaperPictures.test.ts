@@ -123,3 +123,36 @@ describe('a paper’s pictures on save', () => {
       .toContain('validationMessages.examPaperTooManyImages');
   });
 });
+
+describe('pictures in the cells of free writing’s tables', () => {
+  const table = (pictures: unknown[], rest: Record<string, unknown> = {}) => ({
+    id: 't', kind: 'table', partId: null, beforeQuestionId: null, rows: [['a', ''], ['', 'b']], align: ['left', 'center'], header: false, pictures, ...rest,
+  });
+  const picture = (rest: Record<string, unknown> = {}) => ({ row: 0, column: 1, src: PIXEL, width: 30, ratio: 1.5, ...rest });
+  const saved = (...freeBlocks: unknown[]) => saveExamPaperDto.safeParse({
+    paper: {
+      version: 1, title: '', language: 'fr', text: { none: true, title: '', body: '' }, parts: [], freeBlocks,
+      header: { kind: 'local', subject: '', level: '', session: '', duration: '', direction: '', school: '', totalPoints: 20, finalScale: 20 },
+    },
+  });
+
+  it('are kept with their place, their side and their size', () => {
+    const block = table([picture(), picture({ align: 'right', below: true })]);
+    const result = saved(block);
+    expect(result.success && result.data.paper.freeBlocks).toEqual([block] as never);
+  });
+
+  it('are refused outside the table, under a merge, too large, or from elsewhere', () => {
+    const merges = [{ row: 0, column: 0, rows: 1, columns: 2 }];
+    for (const block of [
+      table([picture({ row: 2 })]), table([picture()], { rows: [['a', ''], ['', 'b']], merges }), table([picture({ width: 300 })]), table([picture({ width: 100, ratio: 0.5 })]),
+      table([picture({ src: 'https://example.com/a.png' })]), table([picture({ src: `data:image/png;base64,${'A'.repeat(EXAM_PAPER_LIMITS.itemPicture)}` })]), table([picture({ link: 'x' })]),
+    ]) expect(saved(block).success).toBe(false);
+  });
+
+  it('are counted with the paper’s other small pictures', () => {
+    const many = (count: number) => table(Array.from({ length: count }, () => picture()));
+    expect(saved(many(EXAM_PAPER_LIMITS.itemPictures)).success).toBe(true);
+    expect(saved(many(EXAM_PAPER_LIMITS.itemPictures), { ...many(1), id: 'u' }).success).toBe(false);
+  });
+});

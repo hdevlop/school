@@ -180,7 +180,10 @@ export function InsertTools(props: OnQuestion) {
           {edit.onWritingPageBreak && <RibbonTool icon={SeparatorHorizontal} label={t('examPaper.writing.pageBreak')} hint={t('examPaper.writing.pageBreakWhere')} onClick={edit.onWritingPageBreak} />}
         </>} />
       <RibbonGroup label={t('examPaper.ribbon.structure')} icon={Rows3} order={2}
-        upper={<RibbonTool icon={Rows3} label={t('examPaper.part.addPart')} onClick={edit.onAddPart} keepFocus={false} />}
+        upper={<>
+          <RibbonTool icon={Rows3} label={t('examPaper.part.addPart')} onClick={edit.onAddPart} keepFocus={false} />
+          <RibbonTool icon={ListChecks} label={t('examPaper.exercises.action')} text={t('examPaper.exercises.short')} hint={t('examPaper.exercises.hint')} onClick={edit.onRecognise} keepFocus={false} />
+        </>}
         lower={<RibbonTool icon={BookOpenText} label={t('examPaper.toolbar.addText')} disabled={!edit.onAddText} onClick={edit.onAddText} keepFocus={false} />} />
       <QuestionContent {...props} />
     </>

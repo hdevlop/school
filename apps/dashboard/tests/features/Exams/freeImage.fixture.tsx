@@ -5,7 +5,7 @@ import { PaperPreview } from '../../../src/features/Exams/paper/components/Paper
 import { imageEditor, type ImageCommand } from '../../../src/features/Exams/paper/components/FreeImage';
 import { withWritingBlock, type FreeSelection } from '../../../src/features/Exams/paper/config/paperFreeText';
 import { pictureRatio } from '../../../src/features/Exams/paper/config/freeImage';
-import { paperImageData } from '../../../src/features/Exams/paper/config/paperImage';
+import { cellPictureData, paperImageData } from '../../../src/features/Exams/paper/config/paperImage';
 import { placeWordItems, resolveDocxPictures } from '../../../src/features/Exams/paper/config/paperWordImport';
 import { clearedPaper, emptyPaper, newPaperId, questionNumbers } from '../../../src/features/Exams/paper/config/examPaperModel';
 import { paperPrintHtml } from '../../../src/features/Exams/paper/config/paperDocument';
@@ -71,8 +71,9 @@ function Fixture() {
             image, label: 'Text', history, focus, focused: () => setFocus(null),
             confirmPaste: (reason) => window.confirm(reason), pasteError: (error) => { refused.push(error); },
             pasteWord: async (at, read) => {
-              const { items } = await resolveDocxPictures(read, async (picture) => {
-                const src = await paperImageData(new Blob([picture.bytes.slice().buffer], { type: picture.mediaType }));
+              const { items } = await resolveDocxPictures(read, async (picture, cell) => {
+                const file = new Blob([picture.bytes.slice().buffer], { type: picture.mediaType });
+                const src = await (cell ? cellPictureData(file, cell.width, cell.crop) : paperImageData(file));
                 return { src, ratio: await pictureRatio(src) };
               });
               const placed = placeWordItems(editor.latest(), items, 'caret', at, newPaperId);

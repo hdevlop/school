@@ -27,7 +27,7 @@ function Fixture({ arabic }: { arabic: boolean }) {
   const history = (forward: boolean) => { if (forward) editor.redo(); else editor.undo(); };
   const table = tableEditor({
     active, choose, history, latest: editor.latest, label: (r, c) => r + ':' + c,
-    invalid: () => { throw Error('Invalid table'); }, remove: () => true,
+    invalid: () => { throw Error('Invalid table'); }, remove: () => true, refuse: (reason) => { throw Error(reason); },
     save: (next, typingId) => editor.change(() => next, { undoable: !typingId, typingId }),
     write: (request) => { choose(null); setFocus(request); },
   });

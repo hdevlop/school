@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import {
   EXAM_PAPER_BOLD_LIMIT,
-  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
+  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
   EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
   FREE_IMAGE_RATIO, FREE_LINES, FREE_LINES_RULING_VALUES,
+  freeCellLength,
+  paperItemPictureCount,
   paperPictureCount,
   EXAM_PAPER_KIND_VALUES,
   EXAM_PAPER_LANGUAGE_VALUES,
@@ -28,7 +30,6 @@ import {
   EXAM_PAPER_SPACING_VALUES,
   EXAM_PAPER_TEXT_SIZE_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
-  questionItemPictures,
   freeTextFits,
   paperRequestFits,
   tidyBold,
@@ -233,7 +234,8 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   kind: z.literal('table'),
   partId: id.nullable(),
   beforeQuestionId: id.nullable(),
-  rows: z.array(z.array(text(240)).min(1).max(limits.freeTableColumns)).min(1).max(limits.freeTableRows),
+  // How many characters a cell holds goes by the table's columns: freeTextFits.
+  rows: z.array(z.array(text(freeCellLength(1))).min(1).max(limits.freeTableColumns)).min(1).max(limits.freeTableRows),
   align: z.array(z.enum(['left', 'center', 'right'])).min(1).max(limits.freeTableColumns),
   header: z.boolean(),
   // How they fit the rows and columns is checked with the rest of the free writing (freeTextFits).
@@ -249,8 +251,13 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
   formats: z.array(z.object({
     row: z.number().int().nonnegative(), column: z.number().int().nonnegative(),
-    runs: z.array(writingRun).max(240).optional(), layout: z.array(paragraphLayout).max(FREE_CELL_LINES).optional(),
+    runs: z.array(writingRun).max(freeCellLength(1)).optional(), layout: z.array(paragraphLayout).max(FREE_CELL_LINES).optional(),
   }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
+  pictures: z.array(z.object({
+    row: z.number().int().nonnegative(), column: z.number().int().nonnegative(), src: picture(limits.itemPicture),
+    width: z.number().min(FREE_CELL_PICTURE.min).max(FREE_CELL_PICTURE.max), ratio: z.number().min(FREE_IMAGE_RATIO.min).max(FREE_IMAGE_RATIO.max),
+    align: z.enum(['left', 'center', 'right']).optional(), below: z.literal(true).optional(),
+  }).strict()).max(limits.itemPictures).optional(),
 }).strict(), z.object({
   id: id.regex(/^[a-zA-Z0-9_-]+$/),
   kind: z.literal('image'),
@@ -333,13 +340,12 @@ export const examPaperDto = z.object({
     })
     .refine((parts) => parts.flatMap((part) => part.questions).filter((question) => question.image).length <= limits.images, {
       message: 'validationMessages.examPaperTooManyImages',
-    })
-    .refine((parts) => parts.flatMap((part) => part.questions).reduce((sum, question) => sum + questionItemPictures(question).length, 0) <= limits.itemPictures, {
-      message: 'validationMessages.examPaperTooManyImages',
     }),
 }).strict().refine(({ freeBlocks, parts }) => !freeBlocks || freeBlocksPlaced(freeBlocks, parts), { message: 'validationMessages.examPaperFreeText' })
   .refine((paper) => !paper.freeBlocks?.length || paperRequestFits(paper), { message: 'validationMessages.examPaperFreeText' })
-  .refine((paper) => paperPictureCount(paper) <= limits.images, { message: 'validationMessages.examPaperTooManyImages' });
+  .refine((paper) => paperPictureCount(paper) <= limits.images, { message: 'validationMessages.examPaperTooManyImages' })
+  // The small ones together: answer choices', matching rows' and tables'.
+  .refine(({ parts, freeBlocks }) => paperItemPictureCount({ parts, freeBlocks }) <= limits.itemPictures, { message: 'validationMessages.examPaperTooManyImages' });
 
 export const publishExamPaperDto = z.object({ supportsFreeText: z.boolean().optional() }).strict().nullish();
 export type PublishExamPaperDto = z.infer<typeof publishExamPaperDto>;

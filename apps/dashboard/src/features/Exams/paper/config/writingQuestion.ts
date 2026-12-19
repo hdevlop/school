@@ -2,16 +2,17 @@ import {
   EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperTextStyle,
   type FreeBlock, type FreeLinesBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { createPart, createQuestion, DEFAULT_LINES, newPaperId, questionCount, roundHalf } from './examPaperModel';
+import { createPart, createQuestion, DEFAULT_LINES, hasBlank, newPaperId, questionCount, roundHalf } from './examPaperModel';
 import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
-import { freeValue, paragraphStyle, sliceWriting, TYPED_POINTS } from './writingFormat';
+import { freeValue, paragraphStyle, sliceWriting } from './writingFormat';
 import { mathTokens, scriptCharacters } from './writingMath';
 
 /**
  * Words written on the paper turned into a guided question, chosen by the
- * teacher: the selection becomes a short answer, a multiple-choice question or
- * operations to set out, in its place. Read on this device: nothing is sent.
+ * teacher: the selection becomes a short answer, a multiple-choice question,
+ * operations to set out or words to complete, in its place. Read on this
+ * device: nothing is sent.
  *
  * Nothing selected is lost. Without recognition the whole selection is the
  * question's instruction, exactly as written. With it (asked for), answers
@@ -22,7 +23,7 @@ import { mathTokens, scriptCharacters } from './writingMath';
  * pass to the question once, so the paper's total does not change.
  */
 
-export const CONVERT_TYPES = ['short_answer', 'mcq', 'operations'] as const;
+export const CONVERT_TYPES = ['short_answer', 'mcq', 'operations', 'fill_blank'] as const;
 export type ConvertType = (typeof CONVERT_TYPES)[number];
 
 /** The selection a question is made of, and what it carries with it. */
@@ -56,6 +57,7 @@ export type ConvertNote =
   | { kind: 'linearMath'; text: string }
   | { kind: 'noChoices' }
   | { kind: 'noOperations' }
+  | { kind: 'noBlanks' }
   | { kind: 'pageBreak' }
   | { kind: 'laterBreak' };
 
@@ -69,13 +71,22 @@ export type ConvertProposal = {
 };
 
 const LINE_BREAK = /\n|\u2028/u;
-const ANSWER_LINE = /^[\s._…ـ-]*[._…]{4,}[\s._…ـ-]*$/u;
-/** « 2) Calcule », « 3- اكتب »: the number the writing gave its instruction; the question prints its own. */
-const LEADING_NUMBER = /^\s*\d{1,3}\s*(?:[).](?=\D)|[-–](?=\s*\p{L}))\s*/u;
+export const ANSWER_LINE = /^[\s._…ـ-]*[._…]{4,}[\s._…ـ-]*$/u;
+const DIGITS = '[0-9٠-٩]';
+const digitsOf = (text: string) => Number(text.replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[,٫]/u, '.'));
+/** « 2) Calcule », « 3- اكتب », « 1/ Trace », « Question 4 : »: the number the writing gave its instruction; the question prints its own. */
+const LEADING_NUMBER = new RegExp(`^\\s*(?:(?:question|السؤال|سؤال)\\s*(?:n[°º]|رقم)?\\s*(${DIGITS}{1,2})\\s*[:).\\-–]?|(${DIGITS}{1,3})\\s*(?:([).])(?=[^0-9٠-٩])|([-–_])(?=\\s*[\\p{L}«"])|(\\/)(?=\\s+\\p{L})))\\s*`, 'iu');
+/** The number a line begins with: its value, how it is written (« ) », « . », « - »…) and the characters it takes. */
+export function leadingNumber(text: string): { value: number; style: string; text: string } | null {
+  const found = LEADING_NUMBER.exec(text);
+  if (!found || found[0].length === text.length) return null;
+  const style = found[1] ? 'question' : found[3] ?? (found[4] ? '-' : '/');
+  return { value: digitsOf(found[1] ?? found[2]), style, text: found[0] };
+}
 const CHOICE = /^\s*(?:[a-hA-H]|[أبجدهوزح])\s*[).\-]\s+/u;
 /** « b) Explique », « ب- اكتب »: a sub-question's letter before its words. */
-const SUB_LETTER = /^\s*([a-h]|[أابجدهوزح]|هـ)\s*[).\-–]\s*(?=\S)/u;
-const SUB_LETTERS: readonly (readonly string[])[] = [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح']];
+export const SUB_LETTER = /^\s*([a-h]|[أابجدهوزح]|هـ)\s*[).\-–]\s*(?=\S)/u;
+export const SUB_LETTERS: readonly (readonly string[])[] = [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح']];
 /** The letter after `letter` in its alphabet: « b » after « a », « ب » after « أ ». */
 const nextLetter = (letter: string) => {
   const found = letter === 'ا' ? 'أ' : letter.toLowerCase();
@@ -85,10 +96,27 @@ const nextLetter = (letter: string) => {
   }
   return undefined;
 };
-const CHECKBOX = /[☐□❑]/u;
+export const CHECKBOX = /[☐□❑]/u;
 const CORRECT_MARK = /\s*\*\s*$/u;
 // A slash or minus between numbers belongs to the calculation, even with spaces.
 const OPERATION_NUMBER = /^\s*\d{1,2}\s*[).]\s+/u;
+/** Only an operation's own number or letter before it: « b) ». */
+const OPERATION_LABEL = /^(?:\d{1,2}|[a-h]|[أابجدهوزح]|هـ)\s*[).\-–]$/iu;
+
+const AMOUNT = `(${DIGITS}+(?:[.,٫]${DIGITS}+)?)`;
+const UNIT = '(?:pts?|points?|p|ن|نقط(?:ة|تان|ات)?|نقاط)';
+/** Points in brackets: « (2 pts) », « (/5) », « [1,5 point] », never « (2) », which may number something. */
+const BRACKETED_POINTS = new RegExp(`[(（\\[]\\s*(?:(?:sur|\\/)\\s*${AMOUNT}\\s*${UNIT}?|${AMOUNT}\\s*${UNIT})\\s*\\.?\\s*[)）\\]]`, 'giu');
+/** Points that end a line without brackets: « …… /5 », « : 2 pts ». « place 3 points » is not marks: the whole word needs to stand apart. */
+const TRAILING_POINTS = new RegExp(`(?:(?<![0-9٠-٩]\\s*)\\/\\s*${AMOUNT}|(?<=\\s)${AMOUNT}\\s*pts?|(?<=[:\\t.…–—]\\s*|\\s{2,})${AMOUNT}\\s*(?:points?|نقط(?:ة|تان|ات)?|نقاط))\\s*\\.?\\s*$`, 'iu');
+/** The marks a line gives, where they are written; the last in brackets, else what ends it. */
+export function writtenPoints(text: string): { start: number; end: number; text: string; value: number } | null {
+  const mark = [...text.matchAll(BRACKETED_POINTS)].at(-1) ?? TRAILING_POINTS.exec(text);
+  if (!mark) return null;
+  const value = digitsOf(mark.slice(1).find((amount) => amount !== undefined) ?? '');
+  if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) return null;
+  return { start: mark.index, end: mark.index + mark[0].length, text: mark[0].trim(), value };
+}
 /** Where operations written on one line part: a tab, a semicolon, a wide gap, or the next one's number. */
 const OPERATION_GAP = /\t|\s*;\s*|\s{3,}|\s+(?=\d{1,2}\s*[).]\s+\d)/u;
 const OPERATION_START = /[\d(√∛∜−-]/u;
@@ -246,6 +274,56 @@ function isOperation(part: string) {
   return /[\d)%\]]\s*[+\-–−×xX*·÷:/]/u.test(arithmetic) && readCalculation(arithmetic) !== null;
 }
 
+/** A line of operations alone, whatever number or letter they have. */
+export function onlyOperations(text: string) {
+  const found = lineOperations(traced(text, 0));
+  return Boolean(found && !found.words);
+}
+
+/** Answers on one line, « a) Paris    b) Rome », one by one; any other line as it is. */
+function splitChoices(line: Traced): Traced[] {
+  const pieces: Traced[] = [];
+  let start = 0;
+  let letter = line.text.match(CHOICE)?.[0].trim()[0];
+  for (const gap of letter ? line.text.matchAll(/(?:\t|\s{2,})(?=([a-hA-H]|[أبجدهوزح])\s*[).\-]\s)/gu) : []) {
+    if (gap[1].toLowerCase() !== nextLetter(letter!)) continue;
+    pieces.push(sliceTraced(line, start, gap.index));
+    start = gap.index + gap[0].length;
+    letter = gap[1];
+  }
+  return [...pieces, sliceTraced(line, start)];
+}
+export const choicesOnLine = (text: string) => splitChoices(traced(text, 0)).map((piece) => piece.text);
+
+/**
+ * The selection's lines. A list's bullets and numbers are drawn by the
+ * paper's writing, which a question has not: they are written in its words.
+ * The first paragraph's number is the question's own.
+ */
+function sourceLines({ block, text, start }: ConvertSource): Traced[] {
+  const value = freeValue(block);
+  const lines: Traced[] = [];
+  let offset = 0;
+  text.split('\n').forEach((paragraph, at) => {
+    const index = paragraphIndex(value, start + offset);
+    const { list } = paragraphStyle(block, index);
+    let marker = '';
+    if (at && list && paragraph.trim()) {
+      let number = 1;
+      while (list === 'number' && index - number >= 0 && paragraphStyle(block, index - number).list === 'number') number++;
+      marker = list === 'number' ? `${number}) ` : '• ';
+    }
+    let from = start + offset;
+    paragraph.split('\u2028').forEach((line, soft) => {
+      const piece = traced(line, from);
+      lines.push(marker && !soft ? joinTraced([traced(marker.trimEnd(), -1e9), piece], ' ') : piece);
+      from += line.length + 1;
+    });
+    offset += paragraph.length + 1;
+  });
+  return lines;
+}
+
 /** « Calcule : 245 + 378 = …… » as its words and its operations; null when the line has none. */
 function lineOperations(line: Traced): { words: Traced | null; operations: string[] } | null {
   const text = line.text;
@@ -256,7 +334,7 @@ function lineOperations(line: Traced): { words: Traced | null; operations: strin
       .filter(Boolean);
     if (!operations.length || !operations.every(isOperation)) continue;
     const words = trimTraced(sliceTraced(line, 0, i));
-    return { words: words.text ? words : null, operations };
+    return { words: words.text && !OPERATION_LABEL.test(words.text) ? words : null, operations };
   }
   return null;
 }
@@ -273,36 +351,31 @@ type Read = {
 
 /** The selection's lines, with what recognition finds for `type` taken out of them. */
 function recognise(source: ConvertSource, type: ConvertType): Read {
-  let lines: Traced[] = [];
-  let offset = 0;
-  for (const line of source.text.split(LINE_BREAK)) {
-    lines.push(traced(line, source.start + offset));
-    offset += line.length + 1;
-  }
+  let lines = sourceLines(source);
   const read: Read = { prompt: { text: '', origin: [] }, choices: [], operations: [], answerLines: 0 };
 
-  // The last points typed in brackets, with the space before them.
+  // The last points written, with the space before them.
   for (let index = lines.length - 1; index >= 0 && !read.typed; index--) {
-    const mark = [...lines[index].text.matchAll(TYPED_POINTS)].at(-1);
+    const mark = writtenPoints(lines[index].text);
     if (!mark) continue;
-    const value = Number(mark[1].replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[,٫]/u, '.'));
-    if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) continue;
-    read.typed = { text: mark[0], value };
+    read.typed = { text: mark.text, value: mark.value };
     const line = lines[index];
-    let before = mark.index;
+    let before = mark.start;
     while (before > 0 && /\s/u.test(line.text[before - 1])) before--;
-    const rest = trimTraced(sliceTraced(line, mark.index + mark[0].length));
+    const rest = trimTraced(sliceTraced(line, mark.end));
     lines[index] = joinTraced([sliceTraced(line, 0, before), rest].filter((piece) => piece.text), ' ');
   }
-  // Lines of dots alone are where the pupil writes.
-  read.answerLines = lines.filter((line) => ANSWER_LINE.test(line.text)).length;
-  lines = lines.filter((line) => !ANSWER_LINE.test(line.text));
+  // Lines of dots alone are where the pupil writes; in words to complete, each is a blank in its place.
+  if (type !== 'fill_blank') {
+    read.answerLines = lines.filter((line) => ANSWER_LINE.test(line.text)).length;
+    lines = lines.filter((line) => !ANSWER_LINE.test(line.text));
+  }
   // The instruction's own number.
   const firstIndex = lines.findIndex((line) => line.text.trim());
-  const number = firstIndex >= 0 ? lines[firstIndex].text.match(LEADING_NUMBER) : null;
+  const number = firstIndex >= 0 ? leadingNumber(lines[firstIndex].text) : null;
   if (number) {
-    read.number = number[0].trim();
-    lines[firstIndex] = sliceTraced(lines[firstIndex], number[0].length);
+    read.number = number.text.trim();
+    lines[firstIndex] = sliceTraced(lines[firstIndex], number.text.length);
   }
   // Else a letter: a sub-question's, unless the next line goes on with the next letter (answers a), b) to choose).
   const letter = !number && firstIndex >= 0 ? lines[firstIndex].text.match(SUB_LETTER) : null;
@@ -315,6 +388,7 @@ function recognise(source: ConvertSource, type: ConvertType): Read {
     }
   }
 
+  if (type === 'mcq') lines = lines.flatMap(splitChoices);
   const kept: Traced[] = [];
   const addChoice = (text: string, continuation = false) => {
     const value = text.trim();
@@ -361,7 +435,7 @@ function recognise(source: ConvertSource, type: ConvertType): Read {
 export function proposeQuestion(source: ConvertSource, type: ConvertType, options: { recognise: boolean; points?: number }): ConvertProposal {
   const notes: ConvertNote[] = [];
   const read: Read = options.recognise ? recognise(source, type)
-    : { prompt: trimTraced(traced(source.text.replaceAll('\u2028', '\n'), source.start)), choices: [], operations: [], answerLines: 0 };
+    : { prompt: trimTraced(joinTraced(sourceLines(source), '\n')), choices: [], operations: [], answerLines: 0 };
   const { piece: prompt, linear } = questionMath(read.prompt);
   const adapted = (text: string) => {
     const done = questionMath(traced(text, -1));
@@ -403,6 +477,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
     // Nothing of the type recognised: every word stays in the instruction, the answers or operations to add.
     if (type === 'mcq') notes.push({ kind: 'noChoices' });
     if (type === 'operations') notes.push({ kind: 'noOperations' });
+    if (type === 'fill_blank' && !hasBlank(prompt.text)) notes.push({ kind: 'noBlanks' });
     question = createQuestion(type, type === 'short_answer'
       ? { ...base, lines, ...(takesArea && source.area!.ruling !== 'dotted' ? { ruling: source.area!.ruling as ExamPaperQuestion['ruling'] } : {}) }
       : base);
@@ -422,6 +497,14 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   else if (question.choices.length > limits.choices) refused = { reason: 'tooMany', max: limits.choices };
   else if (question.pairs.length > limits.pairs) refused = { reason: 'tooMany', max: limits.pairs };
   return { question, takesArea, notes, ...(refused ? { refused } : {}) };
+}
+
+/** What recognition finds in the selection, without making a question of it. */
+export function readSource(source: ConvertSource) {
+  const { choices } = recognise(source, 'mcq');
+  const { operations, prompt: around } = recognise(source, 'operations');
+  const { prompt, typed, answerLines } = recognise(source, 'short_answer');
+  return { choices, operations, around: around.text, prompt: prompt.text, points: source.points ?? typed?.value, answerLines };
 }
 
 /** What recognition would make of the selection: answers, else operations, else a short answer. */
