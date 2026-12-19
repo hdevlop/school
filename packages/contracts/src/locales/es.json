@@ -9810,7 +9810,7 @@
       "textImported": "texto de lectura añadido",
       "textKept": "se conservó el texto ya escrito",
       "pointsSpread": "{{planned}} p repartidos entre {{count}} preguntas",
-      "pointsFitted": "Puntos ajustados a {{total}}",
+      "pointsFitted": "Puntos ajustados a {{total}}",
       "pointsKept": "Puntos sin cambios: para llegar a {{total}}, una pregunta pasaría de {{max}} puntos. Ajústelos a mano o añada preguntas.",
       "partPointsKept": "Puntos sin cambios: para llegar a {{total}}, una parte pasaría de {{max}} puntos. Ajústelos a mano.",
       "redone": "Acción rehecha",

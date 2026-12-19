@@ -10517,7 +10517,7 @@
       "textImported": "reading text added",
       "textKept": "the reading text already written was kept",
       "pointsSpread": "{{planned}} p spread among {{count}} questions",
-      "pointsFitted": "Points brought to {{total}}",
+      "pointsFitted": "Points brought to {{total}}",
       "pointsKept": "Points left as they were: to reach {{total}}, a question would pass {{max}} points. Adjust them by hand or add questions.",
       "partPointsKept": "Points left as they were: to reach {{total}}, a part would pass {{max}} points. Adjust them by hand.",
       "redone": "Action redone",

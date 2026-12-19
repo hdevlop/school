@@ -9911,7 +9911,7 @@
       "textImported": "texte support ajouté",
       "textKept": "le texte support déjà écrit est conservé",
       "pointsSpread": "{{planned}} p répartis entre {{count}} questions",
-      "pointsFitted": "Points ramenés à {{total}}",
+      "pointsFitted": "Points ramenés à {{total}}",
       "pointsKept": "Points laissés tels quels : pour arriver à {{total}}, une question dépasserait {{max}} points. Ajustez-les à la main ou ajoutez des questions.",
       "partPointsKept": "Points laissés tels quels : pour arriver à {{total}}, une partie dépasserait {{max}} points. Ajustez-les à la main.",
       "redone": "Action rétablie",
