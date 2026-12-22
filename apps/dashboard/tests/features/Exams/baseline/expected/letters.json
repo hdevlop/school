@@ -1,0 +1,1060 @@
+{
+ "units": [
+  {
+   "key": "part:s-one",
+   "kind": "title",
+   "title": "Lecture"
+  },
+  {
+   "key": "q:s-head",
+   "kind": "question",
+   "type": "short_answer",
+   "points": 1.5
+  },
+  {
+   "key": "q:s-a",
+   "kind": "question",
+   "type": "true_false",
+   "points": 2,
+   "sub": true
+  },
+  {
+   "key": "q:s-b",
+   "kind": "question",
+   "type": "mcq",
+   "points": 2.5,
+   "sub": true
+  },
+  {
+   "key": "q:s-alone",
+   "kind": "question",
+   "type": "reorder",
+   "points": 4
+  },
+  {
+   "key": "part:s-two",
+   "kind": "title",
+   "title": "Calcul"
+  },
+  {
+   "key": "q:s-problem",
+   "kind": "question",
+   "type": "problem",
+   "points": 6
+  },
+  {
+   "key": "q:s-last",
+   "kind": "question",
+   "type": "classify",
+   "points": 4,
+   "sub": true
+  }
+ ],
+ "points": {
+  "paper": 20,
+  "parts": [
+   10,
+   10
+  ]
+ },
+ "names": [
+  [
+   "s-head",
+   "1"
+  ],
+  [
+   "s-a",
+   "1a"
+  ],
+  [
+   "s-b",
+   "1b"
+  ],
+  [
+   "s-alone",
+   "2"
+  ],
+  [
+   "s-problem",
+   "1"
+  ],
+  [
+   "s-last",
+   "1a"
+  ]
+ ],
+ "issues": {
+  "pupil": [],
+  "key": []
+ },
+ "word": {
+  "pupil": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "Examen normalisé local",
+    "Mathématiques",
+    "CE2   ·   Durée : 1h",
+    "École Test",
+    "Nom et prénom : …………………………    N° d’examen : …………………………",
+    "Note",
+    "…… / 20",
+    "I. Lecture (10p)",
+    "1. Observe la figure. (6p)",
+    "a) C’est un carré. (2p)",
+    "☐ Vrai    ☐ Faux",
+    "b) Combien de côtés ? (2,5p)",
+    "☐ trois ☐ quatre",
+    "2. Remets en ordre. (4p)",
+    "[ …… ]  Il part.",
+    "[ …… ]  Il se lève.",
+    "[ …… ]  Il mange.",
+    "II. Calcul (10p)",
+    "1. Un vendeur a 24 pommes. (10p)",
+    "Combien par caisse ?",
+    "Opérations",
+    "Réponse",
+    "a) Classe les mots. (4p)",
+    "table   –   chaise   –   courir   –   manger",
+    "Noms",
+    "Verbes"
+   ],
+   "notes": [],
+   "sources": 0,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 17,
+          "start": 23,
+          "end": 36
+         },
+         {
+          "pt": 8.5,
+          "start": 37,
+          "end": 53
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Note\n…… / 20"
+       ]
+      ],
+      "align": [
+       "left",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 26,
+          "end": 27
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 4
+         },
+         {
+          "bold": true,
+          "start": 5,
+          "end": 12
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "I. Lecture (10p)",
+       "1. Observe la figure."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 16
+       },
+       {
+        "bold": true,
+        "start": 17,
+        "end": 38
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       },
+       {
+        "index": 1,
+        "before": 4,
+        "points": 6
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "dotted",
+      "count": 1
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "a) C’est un carré. (2p)",
+       "☐ Vrai    ☐ Faux",
+       "b) Combien de côtés ? (2,5p)",
+       "☐ trois\t☐ quatre",
+       "2. Remets en ordre.",
+       "[ …… ]  Il part.",
+       "[ …… ]  Il se lève.",
+       "[ …… ]  Il mange.",
+       "II. Calcul (10p)",
+       "1. Un vendeur a 24 pommes.",
+       "Combien par caisse ?"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 23
+       },
+       {
+        "bold": true,
+        "start": 41,
+        "end": 69
+       },
+       {
+        "bold": true,
+        "start": 87,
+        "end": 106
+       },
+       {
+        "bold": true,
+        "start": 162,
+        "end": 178
+       },
+       {
+        "bold": true,
+        "start": 179,
+        "end": 205
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "indent": 1,
+        "before": 4
+       },
+       {
+        "index": 1,
+        "indent": 1
+       },
+       {
+        "index": 2,
+        "indent": 1,
+        "before": 4
+       },
+       {
+        "index": 3,
+        "indent": 1
+       },
+       {
+        "index": 4,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 5,
+        "indent": 1
+       },
+       {
+        "index": 6,
+        "indent": 1
+       },
+       {
+        "index": 7,
+        "indent": 1
+       },
+       {
+        "index": 8,
+        "before": 6
+       },
+       {
+        "index": 9,
+        "before": 4,
+        "points": 10
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Opérations",
+        "Réponse"
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       55,
+       45
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "color": "374151",
+          "start": 0,
+          "end": 10
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "color": "374151",
+          "start": 0,
+          "end": 7
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "a) Classe les mots. (4p)",
+       "table   –   chaise   –   courir   –   manger"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 24
+       },
+       {
+        "bold": true,
+        "start": 25,
+        "end": 69
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "indent": 1,
+        "before": 4
+       },
+       {
+        "index": 1,
+        "align": "center",
+        "indent": 1,
+        "after": 4
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Noms",
+        "Verbes"
+       ],
+       [
+        "",
+        ""
+       ],
+       [
+        "",
+        ""
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": true,
+      "heights": [
+       7.5,
+       7.5,
+       7.5
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 0,
+          "end": 4
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "size": "large",
+          "start": 0,
+          "end": 6
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "pictures": 0,
+    "notes": [
+     {
+      "kind": "headerLike",
+      "near": "Nom et prénom : ………………………… N° d’examen : …………………"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false
+    }
+   }
+  },
+  "key": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "Examen normalisé local",
+    "Mathématiques",
+    "CE2   ·   Durée : 1h",
+    "École Test",
+    "Nom et prénom : …………………………    N° d’examen : …………………………",
+    "Note",
+    "…… / 20",
+    "I. Lecture (10p)",
+    "1. Observe la figure. (6p)",
+    "secret-tête",
+    "a) C’est un carré. (2p)",
+    "☑ Vrai    ☐ Faux",
+    "b) Combien de côtés ? (2,5p)",
+    "☐ trois ☑ quatre",
+    "2. Remets en ordre. (4p)",
+    "[ 3 ]  Il part.",
+    "[ 1 ]  Il se lève.",
+    "[ 2 ]  Il mange.",
+    "II. Calcul (10p)",
+    "1. Un vendeur a 24 pommes. (10p)",
+    "Combien par caisse ?",
+    "Opérations",
+    "Réponse",
+    "secret-six",
+    "Solution : secret-démarche",
+    "a) Classe les mots. (4p)",
+    "table   –   chaise   –   courir   –   manger",
+    "Noms",
+    "Verbes",
+    "table",
+    "manger",
+    "chaise",
+    "courir"
+   ],
+   "notes": [],
+   "sources": 0,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 17,
+          "start": 23,
+          "end": 36
+         },
+         {
+          "pt": 8.5,
+          "start": 37,
+          "end": 53
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Note\n…… / 20"
+       ]
+      ],
+      "align": [
+       "left",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 26,
+          "end": 27
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 4
+         },
+         {
+          "bold": true,
+          "start": 5,
+          "end": 12
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "I. Lecture (10p)",
+       "1. Observe la figure.",
+       "secret-tête",
+       "a) C’est un carré. (2p)",
+       "☑ Vrai    ☐ Faux",
+       "b) Combien de côtés ? (2,5p)",
+       "☐ trois\t☑ quatre",
+       "2. Remets en ordre.",
+       "[ 3 ]  Il part.",
+       "[ 1 ]  Il se lève.",
+       "[ 2 ]  Il mange.",
+       "II. Calcul (10p)",
+       "1. Un vendeur a 24 pommes.",
+       "Combien par caisse ?"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 16
+       },
+       {
+        "bold": true,
+        "start": 17,
+        "end": 38
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 39,
+        "end": 50
+       },
+       {
+        "bold": true,
+        "start": 51,
+        "end": 74
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 75,
+        "end": 77
+       },
+       {
+        "bold": true,
+        "start": 92,
+        "end": 120
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 129,
+        "end": 131
+       },
+       {
+        "bold": true,
+        "start": 138,
+        "end": 157
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 158,
+        "end": 165
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 174,
+        "end": 181
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 193,
+        "end": 200
+       },
+       {
+        "bold": true,
+        "start": 210,
+        "end": 226
+       },
+       {
+        "bold": true,
+        "start": 227,
+        "end": 253
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       },
+       {
+        "index": 1,
+        "before": 4,
+        "points": 6
+       },
+       {
+        "index": 3,
+        "indent": 1,
+        "before": 4
+       },
+       {
+        "index": 4,
+        "indent": 1
+       },
+       {
+        "index": 5,
+        "indent": 1,
+        "before": 4
+       },
+       {
+        "index": 6,
+        "indent": 1
+       },
+       {
+        "index": 7,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 8,
+        "indent": 1
+       },
+       {
+        "index": 9,
+        "indent": 1
+       },
+       {
+        "index": 10,
+        "indent": 1
+       },
+       {
+        "index": 11,
+        "before": 6
+       },
+       {
+        "index": 12,
+        "before": 4,
+        "points": 10
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Opérations",
+        "Réponse\nsecret-six"
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       55,
+       45
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "color": "374151",
+          "start": 0,
+          "end": 10
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "color": "374151",
+          "start": 0,
+          "end": 7
+         },
+         {
+          "bold": true,
+          "size": "large",
+          "color": "15803d",
+          "start": 8,
+          "end": 18
+         }
+        ],
+        "layout": [
+         {
+          "index": 1,
+          "align": "left"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Solution : secret-démarche",
+       "a) Classe les mots. (4p)",
+       "table   –   chaise   –   courir   –   manger"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 0,
+        "end": 26
+       },
+       {
+        "bold": true,
+        "start": 27,
+        "end": 51
+       },
+       {
+        "bold": true,
+        "start": 52,
+        "end": 96
+       }
+      ],
+      "layout": [
+       {
+        "index": 1,
+        "indent": 1,
+        "before": 4
+       },
+       {
+        "index": 2,
+        "align": "center",
+        "indent": 1,
+        "after": 4
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Noms",
+        "Verbes"
+       ],
+       [
+        "table",
+        "manger"
+       ],
+       [
+        "chaise",
+        "courir"
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": true,
+      "heights": [
+       7.5,
+       7.5,
+       7.5
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 0,
+          "end": 4
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "size": "large",
+          "start": 0,
+          "end": 6
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "large",
+          "color": "15803d",
+          "start": 0,
+          "end": 5
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "large",
+          "color": "15803d",
+          "start": 0,
+          "end": 6
+         }
+        ]
+       },
+       {
+        "row": 2,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "large",
+          "color": "15803d",
+          "start": 0,
+          "end": 6
+         }
+        ]
+       },
+       {
+        "row": 2,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "large",
+          "color": "15803d",
+          "start": 0,
+          "end": 6
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "pictures": 0,
+    "notes": [
+     {
+      "kind": "answerKey",
+      "near": ""
+     },
+     {
+      "kind": "headerLike",
+      "near": "Nom et prénom : ………………………… N° d’examen : …………………"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false
+    }
+   }
+  }
+ }
+}

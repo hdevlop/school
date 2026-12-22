@@ -1,0 +1,1230 @@
+{
+ "units": [
+  {
+   "key": "free:b-title",
+   "id": "b-title",
+   "kind": "text",
+   "partId": null,
+   "beforeQuestionId": null,
+   "paragraphs": [
+    "التمرين الأول : الكسور",
+    "Exercice en français : calcule 3/4 + 1/2.",
+    "كلمة ABC بين كلمتين."
+   ],
+   "runs": [
+    {
+     "start": 0,
+     "end": 13,
+     "bold": true
+    }
+   ],
+   "layout": [
+    {
+     "index": 0,
+     "title": true
+    },
+    {
+     "index": 1,
+     "direction": "ltr",
+     "align": "left",
+     "points": 2
+    },
+    {
+     "index": 2,
+     "points": 1
+    }
+   ]
+  },
+  {
+   "key": "free:b-maths",
+   "id": "b-maths",
+   "kind": "text",
+   "partId": null,
+   "beforeQuestionId": null,
+   "paragraphs": [
+    "3/4",
+    "(x+1)/2",
+    "س^2 + 5",
+    "12 - 5",
+    "١/٢",
+    "2025 - 2026",
+    "Calcule 3/4 + (x+1)/(x−1) = ?",
+    "√((x^2+1)/(2)) + ∛8",
+    "u_n + u_(n+1) = CO_2",
+    "10^(−3) + 10^-3 + a^n",
+    "احسب 3/4 − 1/2 = ؟",
+    "احسب س^2 + 5 ثم س_1 + 2/3",
+    "احسب ٣/٤، ثم ١/٢.",
+    "من 2025 - 2026 ثم ٣ + ٤",
+    "التمرين 1: 3/4 kg + 1/2 kg",
+    "1) 3/4 + 1/2 = ____",
+    "le 2021/06/12, 3,4/5 et 1/ 345",
+    "fichier_2, nom_de, ____ et ____(a)",
+    "90 km/h et m/s",
+    "sin 30° = 1/2",
+    "75 000 + 2 1/3 = ……",
+    "(a",
+    "3/",
+    "^2"
+   ]
+  },
+  {
+   "key": "grid:b-grid",
+   "id": "b-grid",
+   "kind": "table",
+   "partId": null,
+   "beforeQuestionId": null,
+   "rows": [
+    [
+     "Mot",
+     "الكلمة"
+    ],
+    [
+     "le livre",
+     "الكتاب"
+    ],
+    [
+     "3/4 + x^2",
+     "١/٢"
+    ]
+   ],
+   "align": [
+    "left",
+    "right"
+   ],
+   "header": true,
+   "formats": [
+    {
+     "row": 1,
+     "column": 1,
+     "runs": [
+      {
+       "start": 0,
+       "end": 6,
+       "bold": true
+      }
+     ],
+     "layout": [
+      {
+       "index": 0,
+       "direction": "rtl"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "part:b-part",
+   "kind": "title",
+   "title": "القسم الأول"
+  },
+  {
+   "key": "q:b-q1",
+   "kind": "question",
+   "type": "mcq",
+   "points": 2
+  },
+  {
+   "key": "q:b-q2",
+   "kind": "question",
+   "type": "short_answer",
+   "points": 3
+  }
+ ],
+ "points": {
+  "paper": 8,
+  "parts": [
+   5
+  ]
+ },
+ "names": [
+  [
+   "b-q1",
+   "1"
+  ],
+  [
+   "b-q2",
+   "2"
+  ]
+ ],
+ "issues": {
+  "pupil": [
+   {
+    "kind": "total",
+    "points": 8,
+    "expected": 20
+   }
+  ],
+  "key": []
+ },
+ "word": {
+  "pupil": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "الامتحان الموحد المحلي",
+    "الرياضيات",
+    "CE2   ·   مدة الإنجاز : 1h",
+    "École Test",
+    "اسم التلميذ ونسبه : …………………………    رقم الامتحان : …………………………",
+    "النقطة",
+    "…… / 20",
+    "التمرين الأول : الكسور",
+    "Exercice en français : calcule 34 + 12. (2 ن)",
+    "كلمة ABC بين كلمتين. (1 ن)",
+    "34",
+    "x+12",
+    "س2 + 5",
+    "12 - 5",
+    "١٢",
+    "2025 - 2026",
+    "Calcule 34 + x+1x−1 = ?",
+    "x2+12 + 38",
+    "un + un+1 = CO2",
+    "10−3 + 10-3 + an",
+    "احسب 34 − 12 = ؟",
+    "احسب س2 + 5 ثم س1 + 23",
+    "احسب ٣٤، ثم ١٢.",
+    "من 2025 - 2026 ثم ٣ + ٤",
+    "التمرين 1: 34 kg + 12 kg",
+    "1) 34 + 12 = ____",
+    "le 2021/06/12, 3,45 et 1/ 345",
+    "fichier_2, nom_de, ____ et ____(a)",
+    "90 km/h et m/s",
+    "sin 30° = 12",
+    "75 000 + 2 13 = ……",
+    "(a",
+    "3/",
+    "2",
+    "Mot",
+    "الكلمة",
+    "le livre",
+    "الكتاب",
+    "34 + x2",
+    "١٢",
+    "أولا. القسم الأول (5 ن)",
+    "1. ما مجموع 12 و 14 ؟ (2 ن)",
+    "☐ 26 ☐ 34",
+    "2. اكتب العدد بالحروف. (3 ن)"
+   ],
+   "notes": [],
+   "sources": 0,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "الامتحان الموحد المحلي\nالرياضيات\nCE2 · مدة الإنجاز : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": true,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "layout": [
+         {
+          "index": 0,
+          "direction": "ltr"
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 18.5,
+          "start": 23,
+          "end": 32
+         },
+         {
+          "pt": 8.5,
+          "start": 33,
+          "end": 36
+         },
+         {
+          "pt": 10,
+          "start": 36,
+          "end": 53
+         },
+         {
+          "pt": 8.5,
+          "start": 53,
+          "end": 55
+         }
+        ],
+        "layout": [
+         {
+          "index": 2,
+          "direction": "rtl"
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "direction": "rtl"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "اسم التلميذ ونسبه : ………………………… رقم الامتحان : …………………………",
+        "النقطة\n…… / 20"
+       ]
+      ],
+      "align": [
+       "right",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": true,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 30,
+          "end": 31
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 6
+         },
+         {
+          "bold": true,
+          "start": 7,
+          "end": 14
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "التمرين الأول : الكسور",
+       "Exercice en français : calcule 3/4 + 1/2.",
+       "كلمة ABC بين كلمتين.",
+       "3/4",
+       "(x+1)/2",
+       "س^2 + 5",
+       "12 - 5",
+       "١/٢",
+       "2025 - 2026",
+       "Calcule 3/4 + (x+1)/(x−1) = ?",
+       "√((x^2+1)/2) + ∛8",
+       "u_n + u_(n+1) = CO_2",
+       "10^−3 + 10^−3 + a^n",
+       "احسب 3/4 − 1/2 = ؟",
+       "احسب س^2 + 5 ثم س_1 + 2/3",
+       "احسب ٣/٤، ثم ١/٢.",
+       "من 2025 - 2026 ثم ٣ + ٤",
+       "التمرين 1: 3/4 kg + 1/2 kg",
+       "1) 3/4 + 1/2 = ____",
+       "le 2021/06/12, 3,4/5 et 1/ 345",
+       "fichier_2, nom_de, ____ et ____(a)",
+       "90 km/h et m/s",
+       "sin 30° = 1/2",
+       "75 000 + 2 1/3 = ……",
+       "(a",
+       "3/",
+       "²"
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "title": true,
+        "direction": "rtl"
+       },
+       {
+        "index": 1,
+        "direction": "ltr",
+        "align": "left",
+        "points": 2
+       },
+       {
+        "index": 2,
+        "direction": "rtl",
+        "points": 1
+       },
+       {
+        "index": 3,
+        "direction": "rtl"
+       },
+       {
+        "index": 5,
+        "direction": "rtl"
+       },
+       {
+        "index": 6,
+        "direction": "rtl"
+       },
+       {
+        "index": 7,
+        "direction": "rtl"
+       },
+       {
+        "index": 8,
+        "direction": "rtl"
+       },
+       {
+        "index": 13,
+        "direction": "rtl"
+       },
+       {
+        "index": 14,
+        "direction": "rtl"
+       },
+       {
+        "index": 15,
+        "direction": "rtl"
+       },
+       {
+        "index": 16,
+        "direction": "rtl"
+       },
+       {
+        "index": 17,
+        "direction": "rtl"
+       },
+       {
+        "index": 18,
+        "direction": "rtl"
+       },
+       {
+        "index": 23,
+        "direction": "rtl"
+       },
+       {
+        "index": 25,
+        "direction": "rtl"
+       },
+       {
+        "index": 26,
+        "direction": "rtl"
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Mot",
+        "الكلمة"
+       ],
+       [
+        "le livre",
+        "الكتاب"
+       ],
+       [
+        "3/4 + x^2",
+        "١/٢"
+       ]
+      ],
+      "align": [
+       "left",
+       "right"
+      ],
+      "header": true,
+      "rightToLeft": true,
+      "formats": [
+       {
+        "row": 1,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 6
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "أولا. القسم الأول (5 ن)",
+       "1. ما مجموع 1/2 و 1/4 ؟",
+       "☐ 2/6\t☐ 3/4",
+       "2. اكتب العدد بالحروف."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 23
+       },
+       {
+        "bold": true,
+        "start": 24,
+        "end": 47
+       },
+       {
+        "bold": true,
+        "start": 60,
+        "end": 82
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "direction": "rtl",
+        "before": 6
+       },
+       {
+        "index": 1,
+        "direction": "rtl",
+        "before": 4,
+        "points": 2
+       },
+       {
+        "index": 2,
+        "direction": "rtl",
+        "indent": 1
+       },
+       {
+        "index": 3,
+        "direction": "rtl",
+        "before": 4,
+        "points": 3
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "dotted",
+      "count": 2
+     }
+    ],
+    "pictures": 0,
+    "notes": [
+     {
+      "kind": "headerLike",
+      "near": "اسم التلميذ ونسبه : ………………………… رقم الامتحان : ……"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "Exercice en français : calcule 3/4 + 1/2."
+     },
+     {
+      "kind": "mathConverted",
+      "near": "3/4"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "(x+1)/2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "س^2 + 5"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "١/٢"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "Calcule 3/4 + (x+1)/(x−1) = ?"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "√((x^2+1)/2) + ∛8"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "u_n + u_(n+1) = CO_2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "10^−3 + 10^−3 + a^n"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب 3/4 − 1/2 = ؟"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب س^2 + 5 ثم س_1 + 2/3"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب س^2 + 5 ثم س_1 + 2/3"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب ٣/٤، ثم ١/٢."
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب ٣/٤، ثم ١/٢."
+     },
+     {
+      "kind": "mathConverted",
+      "near": "التمرين 1: 3/4 kg + 1/2 kg"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "1) 3/4 + 1/2 = ____"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "le 2021/06/12, 3,4/5 et 1/ 345"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "sin 30° = 1/2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "75 000 + 2 1/3 = ……"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "3/4 + x^2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "١/٢"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "1. ما مجموع 1/2 و 1/4 ؟"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "1. ما مجموع 1/2 و 1/4 ؟"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "☐ 2/6 ☐ 3/4"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "☐ 2/6 ☐ 3/4"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false
+    }
+   }
+  },
+  "key": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "الامتحان الموحد المحلي",
+    "الرياضيات",
+    "CE2   ·   مدة الإنجاز : 1h",
+    "École Test",
+    "اسم التلميذ ونسبه : …………………………    رقم الامتحان : …………………………",
+    "النقطة",
+    "…… / 20",
+    "التمرين الأول : الكسور",
+    "Exercice en français : calcule 34 + 12. (2 ن)",
+    "كلمة ABC بين كلمتين. (1 ن)",
+    "34",
+    "x+12",
+    "س2 + 5",
+    "12 - 5",
+    "١٢",
+    "2025 - 2026",
+    "Calcule 34 + x+1x−1 = ?",
+    "x2+12 + 38",
+    "un + un+1 = CO2",
+    "10−3 + 10-3 + an",
+    "احسب 34 − 12 = ؟",
+    "احسب س2 + 5 ثم س1 + 23",
+    "احسب ٣٤، ثم ١٢.",
+    "من 2025 - 2026 ثم ٣ + ٤",
+    "التمرين 1: 34 kg + 12 kg",
+    "1) 34 + 12 = ____",
+    "le 2021/06/12, 3,45 et 1/ 345",
+    "fichier_2, nom_de, ____ et ____(a)",
+    "90 km/h et m/s",
+    "sin 30° = 12",
+    "75 000 + 2 13 = ……",
+    "(a",
+    "3/",
+    "2",
+    "Mot",
+    "الكلمة",
+    "le livre",
+    "الكتاب",
+    "34 + x2",
+    "١٢",
+    "أولا. القسم الأول (5 ن)",
+    "1. ما مجموع 12 و 14 ؟ (2 ن)",
+    "☐ 26 ☑ 34",
+    "2. اكتب العدد بالحروف. (3 ن)",
+    "جواب-سري"
+   ],
+   "notes": [],
+   "sources": 0,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "الامتحان الموحد المحلي\nالرياضيات\nCE2 · مدة الإنجاز : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": true,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "layout": [
+         {
+          "index": 0,
+          "direction": "ltr"
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 18.5,
+          "start": 23,
+          "end": 32
+         },
+         {
+          "pt": 8.5,
+          "start": 33,
+          "end": 36
+         },
+         {
+          "pt": 10,
+          "start": 36,
+          "end": 53
+         },
+         {
+          "pt": 8.5,
+          "start": 53,
+          "end": 55
+         }
+        ],
+        "layout": [
+         {
+          "index": 2,
+          "direction": "rtl"
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "direction": "rtl"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "اسم التلميذ ونسبه : ………………………… رقم الامتحان : …………………………",
+        "النقطة\n…… / 20"
+       ]
+      ],
+      "align": [
+       "right",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": true,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 30,
+          "end": 31
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 6
+         },
+         {
+          "bold": true,
+          "start": 7,
+          "end": 14
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "التمرين الأول : الكسور",
+       "Exercice en français : calcule 3/4 + 1/2.",
+       "كلمة ABC بين كلمتين.",
+       "3/4",
+       "(x+1)/2",
+       "س^2 + 5",
+       "12 - 5",
+       "١/٢",
+       "2025 - 2026",
+       "Calcule 3/4 + (x+1)/(x−1) = ?",
+       "√((x^2+1)/2) + ∛8",
+       "u_n + u_(n+1) = CO_2",
+       "10^−3 + 10^−3 + a^n",
+       "احسب 3/4 − 1/2 = ؟",
+       "احسب س^2 + 5 ثم س_1 + 2/3",
+       "احسب ٣/٤، ثم ١/٢.",
+       "من 2025 - 2026 ثم ٣ + ٤",
+       "التمرين 1: 3/4 kg + 1/2 kg",
+       "1) 3/4 + 1/2 = ____",
+       "le 2021/06/12, 3,4/5 et 1/ 345",
+       "fichier_2, nom_de, ____ et ____(a)",
+       "90 km/h et m/s",
+       "sin 30° = 1/2",
+       "75 000 + 2 1/3 = ……",
+       "(a",
+       "3/",
+       "²"
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "title": true,
+        "direction": "rtl"
+       },
+       {
+        "index": 1,
+        "direction": "ltr",
+        "align": "left",
+        "points": 2
+       },
+       {
+        "index": 2,
+        "direction": "rtl",
+        "points": 1
+       },
+       {
+        "index": 3,
+        "direction": "rtl"
+       },
+       {
+        "index": 5,
+        "direction": "rtl"
+       },
+       {
+        "index": 6,
+        "direction": "rtl"
+       },
+       {
+        "index": 7,
+        "direction": "rtl"
+       },
+       {
+        "index": 8,
+        "direction": "rtl"
+       },
+       {
+        "index": 13,
+        "direction": "rtl"
+       },
+       {
+        "index": 14,
+        "direction": "rtl"
+       },
+       {
+        "index": 15,
+        "direction": "rtl"
+       },
+       {
+        "index": 16,
+        "direction": "rtl"
+       },
+       {
+        "index": 17,
+        "direction": "rtl"
+       },
+       {
+        "index": 18,
+        "direction": "rtl"
+       },
+       {
+        "index": 23,
+        "direction": "rtl"
+       },
+       {
+        "index": 25,
+        "direction": "rtl"
+       },
+       {
+        "index": 26,
+        "direction": "rtl"
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Mot",
+        "الكلمة"
+       ],
+       [
+        "le livre",
+        "الكتاب"
+       ],
+       [
+        "3/4 + x^2",
+        "١/٢"
+       ]
+      ],
+      "align": [
+       "left",
+       "right"
+      ],
+      "header": true,
+      "rightToLeft": true,
+      "formats": [
+       {
+        "row": 1,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 6
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "أولا. القسم الأول (5 ن)",
+       "1. ما مجموع 1/2 و 1/4 ؟",
+       "☐ 2/6\t☑ 3/4",
+       "2. اكتب العدد بالحروف.",
+       "جواب-سري"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 23
+       },
+       {
+        "bold": true,
+        "start": 24,
+        "end": 47
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 54,
+        "end": 56
+       },
+       {
+        "bold": true,
+        "start": 60,
+        "end": 82
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 83,
+        "end": 91
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "direction": "rtl",
+        "before": 6
+       },
+       {
+        "index": 1,
+        "direction": "rtl",
+        "before": 4,
+        "points": 2
+       },
+       {
+        "index": 2,
+        "direction": "rtl",
+        "indent": 1
+       },
+       {
+        "index": 3,
+        "direction": "rtl",
+        "before": 4,
+        "points": 3
+       },
+       {
+        "index": 4,
+        "direction": "rtl"
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "dotted",
+      "count": 1
+     }
+    ],
+    "pictures": 0,
+    "notes": [
+     {
+      "kind": "answerKey",
+      "near": ""
+     },
+     {
+      "kind": "headerLike",
+      "near": "اسم التلميذ ونسبه : ………………………… رقم الامتحان : ……"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "Exercice en français : calcule 3/4 + 1/2."
+     },
+     {
+      "kind": "mathConverted",
+      "near": "3/4"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "(x+1)/2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "س^2 + 5"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "١/٢"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "Calcule 3/4 + (x+1)/(x−1) = ?"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "√((x^2+1)/2) + ∛8"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "u_n + u_(n+1) = CO_2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "10^−3 + 10^−3 + a^n"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب 3/4 − 1/2 = ؟"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب س^2 + 5 ثم س_1 + 2/3"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب س^2 + 5 ثم س_1 + 2/3"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب ٣/٤، ثم ١/٢."
+     },
+     {
+      "kind": "mathConverted",
+      "near": "احسب ٣/٤، ثم ١/٢."
+     },
+     {
+      "kind": "mathConverted",
+      "near": "التمرين 1: 3/4 kg + 1/2 kg"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "1) 3/4 + 1/2 = ____"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "le 2021/06/12, 3,4/5 et 1/ 345"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "sin 30° = 1/2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "75 000 + 2 1/3 = ……"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "3/4 + x^2"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "١/٢"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "1. ما مجموع 1/2 و 1/4 ؟"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "1. ما مجموع 1/2 و 1/4 ؟"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "☐ 2/6 ☑ 3/4"
+     },
+     {
+      "kind": "mathConverted",
+      "near": "☐ 2/6 ☑ 3/4"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false
+    }
+   }
+  }
+ }
+}

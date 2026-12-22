@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   EXAM_PAPER_BOLD_LIMIT,
-  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
+  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, WRITING_SCRIPT_VALUES, WRITING_TAB_KIND_VALUES, WRITING_TAB_LEADER_VALUES, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
   EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
@@ -203,7 +203,21 @@ const writingRun = z.object({
   font: z.enum(WRITING_FONT_VALUES).optional(),
   color: z.string().regex(/^[0-9a-f]{6}$/).optional(),
   highlight: z.enum(WRITING_HIGHLIGHT_VALUES).optional(),
+  strike: z.literal(true).optional(),
+  script: z.enum(WRITING_SCRIPT_VALUES).optional(),
 }).strict();
+/** A number from `min` to `max` by `1/parts`, read without the float's dust (1.15 by hundredths). */
+const shares = (min: number, max: number, parts: number) => z.number().min(min).max(max)
+  .refine((value) => Math.abs(Math.round(value * parts) - value * parts) < 1e-9, { message: `by 1/${parts}` });
+/** An exact indent, a first line or a tab stop's place, in points by twentieths (Word's twips). */
+const length = shares(-WRITING_LIMITS.length, WRITING_LIMITS.length, 20);
+const lineSpacing = z.union([
+  z.object({ lines: shares(WRITING_LIMITS.lines.min, WRITING_LIMITS.lines.max, 100) }).strict(),
+  z.object({ pt: shares(WRITING_LIMITS.linePt.min, WRITING_LIMITS.linePt.max, 20) }).strict(),
+]);
+const tabStops = z.array(z.object({ at: length, kind: z.enum(WRITING_TAB_KIND_VALUES), leader: z.enum(WRITING_TAB_LEADER_VALUES).optional() }).strict())
+  .max(WRITING_LIMITS.tabs)
+  .refine((stops) => stops.every((stop, index) => index === 0 || stop.at > stops[index - 1].at), { message: 'Tab stops are in order, each past the one before it' });
 /** A paragraph's layout, in both. */
 const paragraphLayout = z.object({
   index: z.number().int().nonnegative(),
@@ -215,6 +229,11 @@ const paragraphLayout = z.object({
   indent: z.number().int().min(1).max(WRITING_LIMITS.indent).optional(),
   before: z.number().min(0).max(WRITING_LIMITS.space).optional(),
   after: z.number().min(0).max(WRITING_LIMITS.space).optional(),
+  lineSpacing: lineSpacing.optional(),
+  indentStart: length.optional(),
+  indentEnd: length.optional(),
+  firstLine: length.optional(),
+  tabs: tabStops.optional(),
 }).strict();
 
 /** Free writing as a paper keeps it, its words, tables, pictures and answer areas; the question bank keeps a selection's the same way. */

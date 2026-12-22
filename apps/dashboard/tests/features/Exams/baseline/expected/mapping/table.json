@@ -1,0 +1,497 @@
+{
+ "document": {
+  "schemaVersion": 1,
+  "language": "fr",
+  "page": {
+   "size": "A4",
+   "orientation": "portrait",
+   "margins": {
+    "top": 15,
+    "right": 12,
+    "bottom": 15,
+    "left": 20
+   },
+   "numbers": "total"
+  },
+  "blocks": [
+   {
+    "id": "free:t-before",
+    "kind": "text",
+    "paragraphs": [
+     "Complète le tableau."
+    ],
+    "layout": [
+     {
+      "index": 0,
+      "annotations": {
+       "school.points": 10
+      }
+     }
+    ]
+   },
+   {
+    "id": "free:t-grid",
+    "kind": "table",
+    "rows": [
+     [
+      "Numéro",
+      "Mot",
+      "",
+      "Réponse"
+     ],
+     [
+      "1",
+      "mot numéro 1",
+      "مرادف 1",
+      ""
+     ],
+     [
+      "2",
+      "mot numéro 2",
+      "مرادف 2",
+      ""
+     ],
+     [
+      "3",
+      "mot numéro 3",
+      "مرادف 3",
+      ""
+     ],
+     [
+      "4",
+      "mot numéro 4",
+      "مرادف 4",
+      ""
+     ],
+     [
+      "5",
+      "mot numéro 5",
+      "مرادف 5",
+      ""
+     ],
+     [
+      "6",
+      "mot numéro 6",
+      "مرادف 6",
+      ""
+     ],
+     [
+      "7",
+      "mot numéro 7",
+      "مرادف 7",
+      ""
+     ],
+     [
+      "8",
+      "mot numéro 8",
+      "مرادف 8",
+      ""
+     ],
+     [
+      "9",
+      "mot numéro 9",
+      "مرادف 9",
+      ""
+     ],
+     [
+      "10",
+      "mot numéro 10",
+      "مرادف 10",
+      ""
+     ],
+     [
+      "",
+      "mot numéro 11",
+      "مرادف 11",
+      ""
+     ],
+     [
+      "12",
+      "mot numéro 12",
+      "مرادف 12",
+      ""
+     ],
+     [
+      "13",
+      "mot numéro 13",
+      "مرادف 13",
+      ""
+     ],
+     [
+      "14",
+      "mot numéro 14",
+      "مرادف 14",
+      ""
+     ],
+     [
+      "15",
+      "mot numéro 15",
+      "مرادف 15",
+      ""
+     ],
+     [
+      "16",
+      "mot numéro 16",
+      "مرادف 16",
+      ""
+     ],
+     [
+      "17",
+      "mot numéro 17",
+      "مرادف 17",
+      ""
+     ],
+     [
+      "18",
+      "mot numéro 18",
+      "مرادف 18",
+      ""
+     ],
+     [
+      "19",
+      "mot numéro 19",
+      "مرادف 19",
+      ""
+     ],
+     [
+      "20",
+      "mot numéro 20",
+      "مرادف 20",
+      ""
+     ],
+     [
+      "21",
+      "mot numéro 21",
+      "مرادف 21",
+      ""
+     ],
+     [
+      "22",
+      "mot numéro 22",
+      "مرادف 22",
+      ""
+     ],
+     [
+      "23",
+      "mot numéro 23",
+      "مرادف 23",
+      ""
+     ],
+     [
+      "24",
+      "mot numéro 24",
+      "مرادف 24",
+      ""
+     ],
+     [
+      "25",
+      "mot numéro 25",
+      "مرادف 25",
+      ""
+     ],
+     [
+      "26",
+      "mot numéro 26",
+      "مرادف 26",
+      ""
+     ],
+     [
+      "27",
+      "mot numéro 27",
+      "مرادف 27",
+      ""
+     ],
+     [
+      "28",
+      "mot numéro 28",
+      "مرادف 28",
+      ""
+     ],
+     [
+      "29",
+      "mot numéro 29",
+      "مرادف 29",
+      ""
+     ],
+     [
+      "30",
+      "mot numéro 30",
+      "مرادف 30",
+      ""
+     ],
+     [
+      "31",
+      "mot numéro 31",
+      "مرادف 31",
+      ""
+     ],
+     [
+      "32",
+      "mot numéro 32",
+      "مرادف 32",
+      ""
+     ],
+     [
+      "33",
+      "mot numéro 33",
+      "مرادف 33",
+      ""
+     ],
+     [
+      "34",
+      "mot numéro 34",
+      "مرادف 34",
+      ""
+     ],
+     [
+      "35",
+      "mot numéro 35",
+      "مرادف 35",
+      ""
+     ],
+     [
+      "36",
+      "mot numéro 36",
+      "مرادف 36",
+      ""
+     ],
+     [
+      "37",
+      "mot numéro 37",
+      "مرادف 37",
+      ""
+     ],
+     [
+      "38",
+      "mot numéro 38",
+      "مرادف 38",
+      ""
+     ],
+     [
+      "39",
+      "mot numéro 39",
+      "مرادف 39",
+      ""
+     ],
+     [
+      "40",
+      "mot numéro 40",
+      "مرادف 40",
+      ""
+     ],
+     [
+      "41",
+      "mot numéro 41",
+      "مرادف 41",
+      ""
+     ],
+     [
+      "42",
+      "mot numéro 42",
+      "مرادف 42",
+      ""
+     ],
+     [
+      "43",
+      "mot numéro 43",
+      "مرادف 43",
+      ""
+     ],
+     [
+      "44",
+      "mot numéro 44",
+      "مرادف 44",
+      ""
+     ],
+     [
+      "45",
+      "mot numéro 45",
+      "مرادف 45",
+      ""
+     ],
+     [
+      "46",
+      "mot numéro 46",
+      "مرادف 46",
+      ""
+     ],
+     [
+      "47",
+      "mot numéro 47",
+      "مرادف 47",
+      ""
+     ],
+     [
+      "48",
+      "mot numéro 48",
+      "مرادف 48",
+      ""
+     ]
+    ],
+    "align": [
+     "center",
+     "left",
+     "right",
+     "left"
+    ],
+    "header": true,
+    "widths": [
+     12,
+     30,
+     28,
+     30
+    ],
+    "heights": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     14,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     14,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     14,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     14,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "borders": "all",
+    "merges": [
+     {
+      "row": 0,
+      "column": 1,
+      "rows": 1,
+      "columns": 2
+     },
+     {
+      "row": 10,
+      "column": 0,
+      "rows": 2,
+      "columns": 1
+     }
+    ],
+    "shading": [
+     {
+      "row": 0,
+      "column": 0,
+      "color": "d9eaf7"
+     },
+     {
+      "row": 10,
+      "column": 0,
+      "color": "fff2cc"
+     }
+    ],
+    "formats": [
+     {
+      "row": 1,
+      "column": 1,
+      "runs": [
+       {
+        "start": 0,
+        "end": 3,
+        "bold": true
+       }
+      ]
+     },
+     {
+      "row": 30,
+      "column": 1,
+      "runs": [
+       {
+        "start": 4,
+        "end": 10,
+        "italic": true
+       }
+      ]
+     }
+    ],
+    "pictures": [
+     {
+      "row": 4,
+      "column": 3,
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAMklEQVR42mP4tNEED9JvOIAHUaKXYdTiUYtHLR61mGyLaWc0fr2jFo9aPGrxqMVk6wUAkjYdrKQLtMwAAAAASUVORK5CYII=",
+      "width": 16,
+      "ratio": 2,
+      "align": "center"
+     },
+     {
+      "row": 33,
+      "column": 3,
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAMklEQVR42mP4tNEED9JvOIAHUaKXYdTiUYtHLR61mGyLaWc0fr2jFo9aPGrxqMVk6wUAkjYdrKQLtMwAAAAASUVORK5CYII=",
+      "width": 20,
+      "ratio": 2,
+      "below": true
+     }
+    ]
+   },
+   {
+    "id": "free:t-after",
+    "kind": "text",
+    "paragraphs": [
+     "Après le tableau."
+    ]
+   }
+  ]
+ },
+ "gaps": [
+  {
+   "partId": null,
+   "beforeQuestionId": null,
+   "blocks": [
+    "t-before",
+    "t-grid",
+    "t-after"
+   ]
+  }
+ ],
+ "scores": {
+  "total": 10,
+  "parts": [],
+  "questions": [],
+  "paragraphs": [
+   {
+    "block": "t-before",
+    "index": 0,
+    "points": 10
+   }
+  ]
+ }
+}

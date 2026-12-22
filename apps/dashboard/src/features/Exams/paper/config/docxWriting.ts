@@ -1516,7 +1516,6 @@ class DocumentReader {
         }
         if (!text) return;
       }
-      if (props.strike && text.trim()) this.note('strike');
       this.current?.pieces.push({ text: props.script ? scripted(text, props.script === 'superscript') : text, props });
       const font = complexScript(text, props) ? props.fontCs ?? props.font : props.font;
       if (font && text.trim()) this.fonts.add(font);
@@ -1867,6 +1866,8 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
           bold: !props.title && !plain && isBold(piece) ? true as const : undefined,
           italic: ownOf((from) => (complexScript(piece.text, piece.props) ? from.props.italicCs : from.props.italic)) ? true as const : undefined,
           underline: piece.props.underline ? true as const : undefined,
+          // A paper keeps words struck through; raised and lowered ones are written as characters (see `scripted`).
+          strike: piece.props.strike && piece.text.trim() ? true as const : undefined,
           ...sized(piece, props.title ? sizeOf(base) : usual(piece)),
           // A font the paper offers is kept (the Word copy writes it); any other is the paper's own, and said.
           // Times is the copy's usual font for Latin words: chosen, it is the Arabic ones' too.

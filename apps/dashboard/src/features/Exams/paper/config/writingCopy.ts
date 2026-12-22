@@ -5,7 +5,8 @@ import {
 import { cellPictures, mergeAt } from './freeTable';
 import { cellWriting, type CellPlace } from './tableWriting';
 import { freeValue, sliceWriting, writingPieces, type TextRange, type WritingFragment } from './writingFormat';
-import { HIGHLIGHT_CSS, INDENT_MM, writingColorOf } from './writingColors';
+import { HIGHLIGHT_CSS, writingColorOf } from './writingColors';
+import { decorationOf, indentsOf, lineHeightOf } from './writingLayout';
 import { WRITING_FONTS } from './writingFonts';
 
 /**
@@ -36,9 +37,10 @@ const css = (rules: Record<string, string | undefined>) => {
   return said && ` style="${escaped(said)}"`;
 };
 
-function spanStyle({ bold, italic, underline, size, pt, font, color, highlight }: WritingStyle) {
+function spanStyle({ bold, italic, underline, strike, script, size, pt, font, color, highlight }: WritingStyle) {
   return css({
-    'font-weight': bold && 'bold', 'font-style': italic && 'italic', 'text-decoration': underline && 'underline',
+    'font-weight': bold && 'bold', 'font-style': italic && 'italic', 'text-decoration': decorationOf({ underline, strike }),
+    'vertical-align': script && (script === 'super' ? 'super' : 'sub'),
     'font-size': pt ? `${pt}pt` : size && size !== 'normal' ? `${Math.round(USUAL_PT * EXAM_PAPER_TEXT_SCALE[size] * 2) / 2}pt` : undefined,
     'font-family': font && WRITING_FONTS[font].stack, color: color && `#${color}`, background: highlight && HIGHLIGHT_CSS[highlight],
   });
@@ -61,10 +63,12 @@ export function writingBody(fragment: WritingFragment): string {
     if (list !== wanted) html += `${list ? `</${list}>` : ''}${wanted ? `<${wanted}>` : ''}`;
     list = wanted;
     const tag = wanted ? 'li' : layout.title ? 'h2' : 'p';
+    const indents = indentsOf(layout);
     html += `<${tag} dir="${layout.direction ?? 'auto'}"${css({
-      'text-align': layout.align, 'margin-inline-start': layout.indent && !wanted ? `${layout.indent * INDENT_MM}mm` : undefined,
+      'text-align': layout.align, 'margin-inline-start': indents.start && !wanted ? `${indents.start}pt` : undefined,
+      'margin-inline-end': indents.end ? `${indents.end}pt` : undefined, 'text-indent': indents.firstLine && !wanted ? `${indents.firstLine}pt` : undefined,
       'margin-top': layout.before ? `${layout.before}pt` : undefined, 'margin-bottom': layout.after ? `${layout.after}pt` : undefined,
-      'line-height': layout.spacing && { compact: '1.2', normal: '1.5', airy: '2' }[layout.spacing],
+      'line-height': layout.lineSpacing ? String(lineHeightOf(layout)) : layout.spacing && { compact: '1.2', normal: '1.5', airy: '2' }[layout.spacing],
     })}>${words || '<br>'}</${tag}>`;
   });
   return html + (list ? `</${list}>` : '');

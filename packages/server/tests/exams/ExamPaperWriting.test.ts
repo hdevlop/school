@@ -54,6 +54,23 @@ describe('paper writing', () => {
     }
   });
 
+  it('keeps what najm-editor writes: exact line spacing and indents, tab stops, words struck or raised; in a cell too; and refuses any other value', () => {
+    const runs = [{ start: 0, end: 2, strike: true }, { start: 2, end: 4, script: 'super' }];
+    const layout = [{ index: 0, lineSpacing: { pt: 20 }, indentStart: 35.45, indentEnd: 14.2, firstLine: -17.7, tabs: [{ at: 72, kind: 'start', leader: 'dot' }, { at: 300, kind: 'decimal' }, { at: 400, kind: 'bar' }] }, { index: 1, lineSpacing: { lines: 1.15 } }];
+    const kept = save([{ ...opening, runs, layout }]);
+    expect(kept.success).toBe(true);
+    expect(kept.data?.paper.freeBlocks?.[0]).toMatchObject({ runs, layout });
+    const grid = { ...table, formats: [{ row: 0, column: 0, runs: [{ start: 0, end: 1, script: 'sub' }], layout: [{ index: 0, indentStart: 18, tabs: [{ at: 36, kind: 'center' }] }] }] };
+    expect(save([grid]).success).toBe(true);
+    for (const run of [{ strike: false }, { script: 'middle' }]) expect(save([{ ...opening, runs: [{ start: 0, end: 4, ...run }] }]).success).toBe(false);
+    for (const item of [
+      { lineSpacing: { lines: 0.4 } }, { lineSpacing: { lines: 1.155 } }, { lineSpacing: { pt: 401 } }, { lineSpacing: { pt: 20, lines: 1 } }, { lineSpacing: 1.5 },
+      { indentStart: 1585 }, { firstLine: -1585 }, { indentEnd: 0.01 },
+      { tabs: [{ at: 72, kind: 'left' }] }, { tabs: [{ at: 72, kind: 'start', leader: 'stars' }] }, { tabs: [{ at: 72, kind: 'start' }, { at: 72, kind: 'end' }] },
+      { tabs: [{ at: 100, kind: 'start' }, { at: 50, kind: 'start' }] }, { tabs: Array.from({ length: 65 }, (_, at) => ({ at, kind: 'start' })) }, { tabs: [{ at: 1, kind: 'start', place: 2 }] },
+    ]) expect(save([{ ...opening, layout: [{ index: 0, ...item }] }]).success, JSON.stringify(item)).toBe(false);
+  });
+
   it('accepts structured styling and rejects invalid, overlapping or out-of-bounds formatting', () => {
     const runs = [{ start: 0, end: 4, bold: true, size: 'large' }];
     const layout = [{ index: 2, direction: 'rtl', list: 'bullet', align: 'right', spacing: 'airy' }];

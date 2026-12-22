@@ -111,7 +111,8 @@ describe('on the paper', () => {
     expect(html).toContain(`font-family:${WRITING_FONTS.arial.stack.replaceAll('"', '&quot;')}`);
     expect(html).toContain('color:#c00000');
     expect(html).toContain('background-color:#ffff00');
-    expect(html).toContain('margin-inline-start:25.4mm');
+    // Two steps: 72 points, 25.4 mm, as Word's 1.27 cm steps.
+    expect(html).toContain('margin-inline-start:72pt');
     expect(html).toContain('margin-block-start:12pt');
     expect(html).toContain('margin-block-end:6pt');
   });

@@ -1,0 +1,787 @@
+{
+ "units": [
+  {
+   "key": "part:o-part",
+   "kind": "title",
+   "title": "Compréhension"
+  },
+  {
+   "key": "q:o-mcq",
+   "kind": "question",
+   "type": "mcq",
+   "points": 4
+  },
+  {
+   "key": "q:o-true",
+   "kind": "question",
+   "type": "true_false",
+   "points": 4
+  },
+  {
+   "key": "q:o-short",
+   "kind": "question",
+   "type": "short_answer",
+   "points": 4
+  },
+  {
+   "key": "part:o-write",
+   "kind": "title",
+   "title": "Écriture"
+  },
+  {
+   "key": "q:o-text",
+   "kind": "question",
+   "type": "writing",
+   "points": 8
+  }
+ ],
+ "points": {
+  "paper": 20,
+  "parts": [
+   12,
+   8
+  ]
+ },
+ "names": [
+  [
+   "o-mcq",
+   "1"
+  ],
+  [
+   "o-true",
+   "2"
+  ],
+  [
+   "o-short",
+   "3"
+  ],
+  [
+   "o-text",
+   "4"
+  ]
+ ],
+ "issues": {
+  "pupil": [],
+  "key": []
+ },
+ "word": {
+  "pupil": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "Examen normalisé local",
+    "Mathématiques",
+    "CE2   ·   Durée : 1h",
+    "École Test",
+    "Nom et prénom : …………………………    N° d’examen : …………………………",
+    "Note",
+    "…… / 20",
+    "Lisez attentivement le texte avant de répondre aux questions.",
+    "Samia va au marché avec sa mère.",
+    "Elle achète des oranges.",
+    "I. Compréhension (12p)",
+    "1. Où va Samia ? (4p)",
+    "☐ à l’école ☐ au marché",
+    "2. Elle achète des pommes. (4p)",
+    "☐ Vrai    ☐ Faux",
+    "3. Avec qui va-t-elle ? (4p)",
+    "II. Écriture (8p)",
+    "4. Décris un marché. (8p)"
+   ],
+   "notes": [],
+   "sources": 0,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 17,
+          "start": 23,
+          "end": 36
+         },
+         {
+          "pt": 8.5,
+          "start": 37,
+          "end": 53
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Note\n…… / 20"
+       ]
+      ],
+      "align": [
+       "left",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 26,
+          "end": 27
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 4
+         },
+         {
+          "bold": true,
+          "start": 5,
+          "end": 12
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Lisez attentivement le texte avant de répondre aux questions."
+      ],
+      "runs": [
+       {
+        "italic": true,
+        "size": "small",
+        "color": "374151",
+        "start": 0,
+        "end": 61
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Samia va au marché avec sa mère.\nElle achète des oranges."
+       ]
+      ],
+      "align": [
+       "left"
+      ],
+      "header": false,
+      "borders": "outside",
+      "shading": [
+       {
+        "row": 0,
+        "column": 0,
+        "color": "fafafa"
+       }
+      ],
+      "layout": true,
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 0,
+          "end": 32
+         },
+         {
+          "size": "large",
+          "start": 33,
+          "end": 57
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "spacing": "normal",
+          "align": "justify"
+         },
+         {
+          "index": 1,
+          "spacing": "normal",
+          "align": "justify"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "I. Compréhension (12p)",
+       "1. Où va Samia ?",
+       "☐ à l’école\t☐ au marché",
+       "2. Elle achète des pommes.",
+       "☐ Vrai    ☐ Faux",
+       "3. Avec qui va-t-elle ?"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 22
+       },
+       {
+        "bold": true,
+        "start": 23,
+        "end": 39
+       },
+       {
+        "bold": true,
+        "start": 64,
+        "end": 90
+       },
+       {
+        "bold": true,
+        "start": 108,
+        "end": 131
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       },
+       {
+        "index": 1,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 2,
+        "indent": 1
+       },
+       {
+        "index": 3,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 4,
+        "indent": 1
+       },
+       {
+        "index": 5,
+        "before": 4,
+        "points": 4
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "dotted",
+      "count": 2
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "II. Écriture (8p)",
+       "4. Décris un marché."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 17
+       },
+       {
+        "bold": true,
+        "start": 18,
+        "end": 38
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       },
+       {
+        "index": 1,
+        "before": 4,
+        "points": 8
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "dotted",
+      "count": 6
+     }
+    ],
+    "pictures": 0,
+    "notes": [
+     {
+      "kind": "headerLike",
+      "near": "Nom et prénom : ………………………… N° d’examen : …………………"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false
+    }
+   }
+  },
+  "key": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "Examen normalisé local",
+    "Mathématiques",
+    "CE2   ·   Durée : 1h",
+    "École Test",
+    "Nom et prénom : …………………………    N° d’examen : …………………………",
+    "Note",
+    "…… / 20",
+    "Lisez attentivement le texte avant de répondre aux questions.",
+    "Samia va au marché avec sa mère.",
+    "Elle achète des oranges.",
+    "I. Compréhension (12p)",
+    "1. Où va Samia ? (4p)",
+    "☐ à l’école ☑ au marché",
+    "2. Elle achète des pommes. (4p)",
+    "☐ Vrai    ☑ Faux",
+    "3. Avec qui va-t-elle ? (4p)",
+    "secret-ancien",
+    "II. Écriture (8p)",
+    "4. Décris un marché. (8p)",
+    "Critères : secret-critères"
+   ],
+   "notes": [],
+   "sources": 0,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 17,
+          "start": 23,
+          "end": 36
+         },
+         {
+          "pt": 8.5,
+          "start": 37,
+          "end": 53
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Note\n…… / 20"
+       ]
+      ],
+      "align": [
+       "left",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 26,
+          "end": 27
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 4
+         },
+         {
+          "bold": true,
+          "start": 5,
+          "end": 12
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Lisez attentivement le texte avant de répondre aux questions."
+      ],
+      "runs": [
+       {
+        "italic": true,
+        "size": "small",
+        "color": "374151",
+        "start": 0,
+        "end": 61
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Samia va au marché avec sa mère.\nElle achète des oranges."
+       ]
+      ],
+      "align": [
+       "left"
+      ],
+      "header": false,
+      "borders": "outside",
+      "shading": [
+       {
+        "row": 0,
+        "column": 0,
+        "color": "fafafa"
+       }
+      ],
+      "layout": true,
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "large",
+          "start": 0,
+          "end": 32
+         },
+         {
+          "size": "large",
+          "start": 33,
+          "end": 57
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "spacing": "normal",
+          "align": "justify"
+         },
+         {
+          "index": 1,
+          "spacing": "normal",
+          "align": "justify"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "I. Compréhension (12p)",
+       "1. Où va Samia ?",
+       "☐ à l’école\t☑ au marché",
+       "2. Elle achète des pommes.",
+       "☐ Vrai    ☑ Faux",
+       "3. Avec qui va-t-elle ?",
+       "secret-ancien"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 22
+       },
+       {
+        "bold": true,
+        "start": 23,
+        "end": 39
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 52,
+        "end": 54
+       },
+       {
+        "bold": true,
+        "start": 64,
+        "end": 90
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 101,
+        "end": 103
+       },
+       {
+        "bold": true,
+        "start": 108,
+        "end": 131
+       },
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 132,
+        "end": 145
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       },
+       {
+        "index": 1,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 2,
+        "indent": 1
+       },
+       {
+        "index": 3,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 4,
+        "indent": 1
+       },
+       {
+        "index": 5,
+        "before": 4,
+        "points": 4
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "dotted",
+      "count": 1
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "II. Écriture (8p)",
+       "4. Décris un marché."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 17
+       },
+       {
+        "bold": true,
+        "start": 18,
+        "end": 38
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       },
+       {
+        "index": 1,
+        "before": 4,
+        "points": 8
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "dotted",
+      "count": 6
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Critères : secret-critères"
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "color": "15803d",
+        "start": 0,
+        "end": 11
+       },
+       {
+        "color": "15803d",
+        "start": 11,
+        "end": 26
+       }
+      ]
+     }
+    ],
+    "pictures": 0,
+    "notes": [
+     {
+      "kind": "answerKey",
+      "near": ""
+     },
+     {
+      "kind": "headerLike",
+      "near": "Nom et prénom : ………………………… N° d’examen : …………………"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,134 @@
+{
+ "document": {
+  "schemaVersion": 1,
+  "language": "fr",
+  "page": {
+   "size": "A4",
+   "orientation": "portrait",
+   "margins": {
+    "top": 10,
+    "right": 9,
+    "bottom": 11,
+    "left": 9
+   }
+  },
+  "blocks": [
+   {
+    "id": "part:s-one",
+    "kind": "extension",
+    "type": "school.part",
+    "version": 1,
+    "data": {
+     "partId": "s-one"
+    }
+   },
+   {
+    "id": "q:s-head",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "s-head"
+    }
+   },
+   {
+    "id": "q:s-a",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "s-a"
+    }
+   },
+   {
+    "id": "q:s-b",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "s-b"
+    }
+   },
+   {
+    "id": "q:s-alone",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "s-alone"
+    }
+   },
+   {
+    "id": "part:s-two",
+    "kind": "extension",
+    "type": "school.part",
+    "version": 1,
+    "data": {
+     "partId": "s-two"
+    }
+   },
+   {
+    "id": "q:s-problem",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "s-problem"
+    }
+   },
+   {
+    "id": "q:s-last",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "s-last"
+    }
+   }
+  ]
+ },
+ "gaps": [],
+ "scores": {
+  "total": 20,
+  "parts": [
+   {
+    "id": "s-one",
+    "points": 10
+   },
+   {
+    "id": "s-two",
+    "points": 10
+   }
+  ],
+  "questions": [
+   {
+    "id": "s-head",
+    "points": 1.5
+   },
+   {
+    "id": "s-a",
+    "points": 2,
+    "sub": true
+   },
+   {
+    "id": "s-b",
+    "points": 2.5,
+    "sub": true
+   },
+   {
+    "id": "s-alone",
+    "points": 4
+   },
+   {
+    "id": "s-problem",
+    "points": 6
+   },
+   {
+    "id": "s-last",
+    "points": 4,
+    "sub": true
+   }
+  ],
+  "paragraphs": []
+ }
+}

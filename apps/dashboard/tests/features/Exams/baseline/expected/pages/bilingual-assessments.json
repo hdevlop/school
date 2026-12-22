@@ -1,0 +1,242 @@
+{
+ "pupil": {
+  "pages": 2,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "الامتحان الموحد المحليالرياضياتالسنة الثانية ابتدائيالدورة : دجنبر 2026مدة الإنجاز : 1hÉcole Testاسم التلميذ ونسبهرقم الامتحانالنقطة / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic rtl rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic rtl rgb(17, 17, 17) bold": 9,
+       "8.5pt PaperArabic rtl rgb(31, 41, 55) on rgb(243, 244, 246)": 48,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic rtl rgb(17, 17, 17) bold": 26,
+       "10pt PaperArabic rtl rgb(55, 65, 81) bold": 6,
+       "11pt PaperArabic rtl rgb(17, 17, 17) bold": 3
+      },
+      "top": 10,
+      "height": 39
+     },
+     {
+      "key": "free:b-title",
+      "words": "التمرين الأول : الكسورExercice en français : calcule 3/4 + 1/2.كلمة ABC بين كلمتين.",
+      "points": [
+       "(2 ن)",
+       "(1 ن)"
+      ],
+      "looks": {
+       "16.9pt PaperArabic rtl rgb(17, 17, 17) bold": 19,
+       "12.5pt PaperArabic ltr rgb(17, 17, 17)": 28,
+       "10.3pt PaperArabic ltr rgb(17, 17, 17)": 4,
+       "0pt PaperArabic ltr rgb(17, 17, 17)": 2,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 17
+      },
+      "top": 49.9,
+      "height": 23.8
+     },
+     {
+      "key": "free:b-maths",
+      "words": "3/4(x+1)/2س^2 + 512 - 5١/٢2025 - 2026Calcule 3/4 + (x+1)/(x−1) = ?√((x^2+1)/(2)) + ∛8u_n + u_(n+1) = CO_210^(−3) + 10^-3 + a^nاحسب 3/4 − 1/2 = ؟احسب س^2 + 5 ثم س_1 + 2/3احسب ٣/٤، ثم ١/٢.من 2025 - 2026 ثم ٣ + ٤التمرين 1: 3/4 kg + 1/2 kg1) 3/4 + 1/2 = ____le 2021/06/12, 3,4/5 et 1/ 345fichier_2, nom_de, ____ et ____(a)90 km/h et m/ssin 30° = 1/275 000 + 2 1/3 = ……(a3/^2",
+      "points": [],
+      "looks": {
+       "10.3pt PaperArabic ltr rgb(17, 17, 17)": 46,
+       "0pt PaperArabic ltr rgb(17, 17, 17)": 45,
+       "12.5pt PaperArabic ltr rgb(17, 17, 17)": 145,
+       "8.8pt PaperArabic ltr rgb(17, 17, 17)": 14,
+       "7.2pt PaperArabic ltr rgb(17, 17, 17)": 1,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 44
+      },
+      "top": 75.2,
+      "height": 180.1
+     }
+    ],
+    "running": [
+     "1 / 2"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "grid:b-grid",
+      "words": "Motالكلمةle livreالكتاب3/4 + x^2١/٢",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 3,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17) bold on rgb(241, 245, 249)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 9,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17) bold": 6,
+       "8.6pt PaperArabic ltr rgb(17, 17, 17)": 4,
+       "0pt PaperArabic ltr rgb(17, 17, 17)": 3,
+       "7.4pt PaperArabic ltr rgb(17, 17, 17)": 1
+      },
+      "top": 10,
+      "height": 28.5
+     },
+     {
+      "key": "part:b-part",
+      "words": "أولا. القسم الأول (5 ن)",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic rtl rgb(17, 17, 17) bold on rgb(243, 244, 246)": 19
+      },
+      "top": 42,
+      "height": 8.1
+     },
+     {
+      "key": "q:b-q1",
+      "words": "1ما مجموع 12 و 14 ؟(2 ن)2/63/4",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic rtl rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 9,
+       "10.3pt PaperArabic ltr rgb(17, 17, 17)": 4,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17) bold": 4,
+       "12.5pt PaperArabic ltr rgb(17, 17, 17)": 6
+      },
+      "top": 52.1,
+      "height": 18.4
+     },
+     {
+      "key": "q:b-q2",
+      "words": "2اكتب العدد بالحروف.(3 ن)",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic rtl rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 17,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17) bold": 4
+      },
+      "top": 72,
+      "height": 24.5
+     }
+    ],
+    "running": [
+     "2 / 2"
+    ]
+   }
+  ]
+ },
+ "key": {
+  "pages": 2,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "الامتحان الموحد المحليالرياضياتالسنة الثانية ابتدائيالدورة : دجنبر 2026مدة الإنجاز : 1hÉcole Testاسم التلميذ ونسبهرقم الامتحانالنقطة / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic rtl rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic rtl rgb(17, 17, 17) bold": 9,
+       "8.5pt PaperArabic rtl rgb(31, 41, 55) on rgb(243, 244, 246)": 48,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic rtl rgb(17, 17, 17) bold": 26,
+       "10pt PaperArabic rtl rgb(55, 65, 81) bold": 6,
+       "11pt PaperArabic rtl rgb(17, 17, 17) bold": 3
+      },
+      "top": 10,
+      "height": 39
+     },
+     {
+      "key": "free:b-title",
+      "words": "التمرين الأول : الكسورExercice en français : calcule 3/4 + 1/2.كلمة ABC بين كلمتين.",
+      "points": [
+       "(2 ن)",
+       "(1 ن)"
+      ],
+      "looks": {
+       "16.9pt PaperArabic rtl rgb(17, 17, 17) bold": 19,
+       "12.5pt PaperArabic ltr rgb(17, 17, 17)": 28,
+       "10.3pt PaperArabic ltr rgb(17, 17, 17)": 4,
+       "0pt PaperArabic ltr rgb(17, 17, 17)": 2,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 17
+      },
+      "top": 49.9,
+      "height": 23.8
+     },
+     {
+      "key": "free:b-maths",
+      "words": "3/4(x+1)/2س^2 + 512 - 5١/٢2025 - 2026Calcule 3/4 + (x+1)/(x−1) = ?√((x^2+1)/(2)) + ∛8u_n + u_(n+1) = CO_210^(−3) + 10^-3 + a^nاحسب 3/4 − 1/2 = ؟احسب س^2 + 5 ثم س_1 + 2/3احسب ٣/٤، ثم ١/٢.من 2025 - 2026 ثم ٣ + ٤التمرين 1: 3/4 kg + 1/2 kg1) 3/4 + 1/2 = ____le 2021/06/12, 3,4/5 et 1/ 345fichier_2, nom_de, ____ et ____(a)90 km/h et m/ssin 30° = 1/275 000 + 2 1/3 = ……(a3/^2",
+      "points": [],
+      "looks": {
+       "10.3pt PaperArabic ltr rgb(17, 17, 17)": 46,
+       "0pt PaperArabic ltr rgb(17, 17, 17)": 45,
+       "12.5pt PaperArabic ltr rgb(17, 17, 17)": 145,
+       "8.8pt PaperArabic ltr rgb(17, 17, 17)": 14,
+       "7.2pt PaperArabic ltr rgb(17, 17, 17)": 1,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 44
+      },
+      "top": 75.2,
+      "height": 180.1
+     }
+    ],
+    "running": [
+     "1 / 2"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "grid:b-grid",
+      "words": "Motالكلمةle livreالكتاب3/4 + x^2١/٢",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 3,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17) bold on rgb(241, 245, 249)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 9,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17) bold": 6,
+       "8.6pt PaperArabic ltr rgb(17, 17, 17)": 4,
+       "0pt PaperArabic ltr rgb(17, 17, 17)": 3,
+       "7.4pt PaperArabic ltr rgb(17, 17, 17)": 1
+      },
+      "top": 10,
+      "height": 28.5
+     },
+     {
+      "key": "part:b-part",
+      "words": "أولا. القسم الأول (5 ن)",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic rtl rgb(17, 17, 17) bold on rgb(243, 244, 246)": 19
+      },
+      "top": 42,
+      "height": 8.1
+     },
+     {
+      "key": "q:b-q1",
+      "words": "1ما مجموع 12 و 14 ؟(2 ن)2/6✓3/4",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic rtl rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 9,
+       "10.3pt PaperArabic ltr rgb(17, 17, 17)": 4,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17) bold": 4,
+       "12.5pt PaperArabic ltr rgb(17, 17, 17)": 6,
+       "8.5pt PaperArabic ltr rgb(21, 128, 61) bold": 1
+      },
+      "top": 52.1,
+      "height": 18.4
+     },
+     {
+      "key": "q:b-q2",
+      "words": "2اكتب العدد بالحروف.(3 ن)جواب-سري",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic rtl rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17)": 17,
+       "12.5pt PaperArabic rtl rgb(17, 17, 17) bold": 4,
+       "12.5pt PaperArabic rtl rgb(21, 128, 61) bold": 8
+      },
+      "top": 72,
+      "height": 24.5
+     }
+    ],
+    "running": [
+     "2 / 2"
+    ]
+   }
+  ]
+ }
+}

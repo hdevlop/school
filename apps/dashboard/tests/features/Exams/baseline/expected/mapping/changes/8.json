@@ -1,0 +1,193 @@
+{
+ "change": "a part is copied with its writing",
+ "order": [
+  "free:m-top",
+  "free:m-grid",
+  "part:m-one",
+  "free:m-before",
+  "free:m-picture",
+  "free:m-beside",
+  "q:m-q1",
+  "free:m-between",
+  "free:m-lines",
+  "q:m-q2",
+  "free:m-end",
+  "part:new-1",
+  "free:new-6",
+  "free:new-7",
+  "free:new-8",
+  "q:new-2",
+  "free:new-9",
+  "free:new-10",
+  "q:new-3",
+  "free:new-11",
+  "part:m-two",
+  "free:m-page",
+  "q:m-q3",
+  "free:m-box"
+ ],
+ "words": {
+  "m-top": [
+   "Exercice 1 : Les nombres",
+   "Lis puis calcule avec soin.",
+   "Première étape",
+   "Deuxième étape"
+  ],
+  "m-before": [
+   "Observe l’image puis réponds."
+  ],
+  "m-beside": [
+   "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe."
+  ],
+  "m-between": [
+   "Entre deux questions."
+  ],
+  "m-end": [
+   "À la fin de la première partie."
+  ],
+  "m-page": [
+   "La page suivante commence ici."
+  ],
+  "new-6": [
+   "Observe l’image puis réponds."
+  ],
+  "new-8": [
+   "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe."
+  ],
+  "new-9": [
+   "Entre deux questions."
+  ],
+  "new-11": [
+   "À la fin de la première partie."
+  ]
+ },
+ "gaps": [
+  {
+   "partId": null,
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-top",
+    "m-grid"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q1",
+   "blocks": [
+    "m-before",
+    "m-picture",
+    "m-beside"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q2",
+   "blocks": [
+    "m-between",
+    "m-lines"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-end"
+   ]
+  },
+  {
+   "partId": "new-1",
+   "beforeQuestionId": "new-2",
+   "blocks": [
+    "new-6",
+    "new-7",
+    "new-8"
+   ]
+  },
+  {
+   "partId": "new-1",
+   "beforeQuestionId": "new-3",
+   "blocks": [
+    "new-9",
+    "new-10"
+   ]
+  },
+  {
+   "partId": "new-1",
+   "beforeQuestionId": null,
+   "blocks": [
+    "new-11"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": "m-q3",
+   "blocks": [
+    "m-page"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-box"
+   ]
+  }
+ ],
+ "scores": {
+  "total": 25.5,
+  "parts": [
+   {
+    "id": "m-one",
+    "points": 9.5
+   },
+   {
+    "id": "new-1",
+    "points": 9.5
+   },
+   {
+    "id": "m-two",
+    "points": 4.5
+   }
+  ],
+  "questions": [
+   {
+    "id": "m-q1",
+    "points": 4
+   },
+   {
+    "id": "m-q2",
+    "points": 4
+   },
+   {
+    "id": "new-2",
+    "points": 4
+   },
+   {
+    "id": "new-3",
+    "points": 4
+   },
+   {
+    "id": "m-q3",
+    "points": 4.5
+   }
+  ],
+  "paragraphs": [
+   {
+    "block": "m-top",
+    "index": 1,
+    "points": 2
+   },
+   {
+    "block": "m-between",
+    "index": 0,
+    "points": 1.5
+   },
+   {
+    "block": "new-9",
+    "index": 0,
+    "points": 1.5
+   }
+  ]
+ },
+ "keys": []
+}

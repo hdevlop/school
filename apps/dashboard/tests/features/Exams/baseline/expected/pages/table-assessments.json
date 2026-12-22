@@ -1,0 +1,214 @@
+{
+ "pupil": {
+  "pages": 3,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "Examen normalisé localMathématiquesDeuxième année primaireSession : décembre 2026Durée : 1hÉcole TestNom et prénomN° d’examenNote / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic ltr rgb(17, 17, 17) bold": 13,
+       "8.5pt PaperArabic ltr rgb(31, 41, 55) on rgb(243, 244, 246)": 49,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold": 21,
+       "10pt PaperArabic ltr rgb(55, 65, 81) bold": 4,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold": 3
+      },
+      "top": 15,
+      "height": 39
+     },
+     {
+      "key": "free:t-before",
+      "words": "Complète le tableau.",
+      "points": [
+       "(10p)"
+      ],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 18
+      },
+      "top": 55,
+      "height": 6.1
+     },
+     {
+      "key": "grid:t-grid",
+      "words": "NuméroMotRéponse1mot numéro 1مرادف 12mot numéro 2مرادف 23mot numéro 3مرادف 34mot numéro 4مرادف 45mot numéro 5مرادف 56mot numéro 6مرادف 67mot numéro 7مرادف 78mot numéro 8مرادف 89mot numéro 9مرادف 910mot numéro 10مرادف 10mot numéro 11مرادف 1112mot numéro 12مرادف 1213mot numéro 13مرادف 1314mot numéro 14مرادف 1415mot numéro 15مرادف 1516mot numéro 16مرادف 1617mot numéro 17مرادف 1718mot numéro 18مرادف 1819mot numéro 19مرادف 1920mot numéro 20مرادف 2021mot numéro 21مرادف 21",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 10,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 248,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold": 3,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17)": 138,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) on rgb(255, 242, 204)": 2
+      },
+      "top": 62.5,
+      "height": 211.6
+     }
+    ],
+    "running": [
+     "1 / 3"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "grid:t-grid",
+      "words": "NuméroMotRéponse22mot numéro 22مرادف 2223mot numéro 23مرادف 2324mot numéro 24مرادف 2425mot numéro 25مرادف 2526mot numéro 26مرادف 2627mot numéro 27مرادف 2728mot numéro 28مرادف 2829mot numéro 29مرادف 2930mot numéro 30مرادف 3031mot numéro 31مرادف 3132mot numéro 32مرادف 3233mot numéro 33مرادف 3334mot numéro 34مرادف 3435mot numéro 35مرادف 3536mot numéro 36مرادف 3637mot numéro 37مرادف 3738mot numéro 38مرادف 3839mot numéro 39مرادف 3940mot numéro 40مرادف 4041mot numéro 41مرادف 4142mot numéro 42مرادف 4243mot numéro 43مرادف 4344mot numéro 44مرادف 4445mot numéro 45مرادف 4546mot numéro 46مرادف 4647mot numéro 47مرادف 47",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 10,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 332,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17)": 182,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) italic": 6
+      },
+      "top": 15,
+      "height": 258.6
+     }
+    ],
+    "running": [
+     "2 / 3"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "grid:t-grid",
+      "words": "NuméroMotRéponse48mot numéro 48مرادف 48",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 10,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 13,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17)": 7
+      },
+      "top": 15,
+      "height": 18.3
+     },
+     {
+      "key": "free:t-after",
+      "words": "Après le tableau.",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 15
+      },
+      "top": 34.8,
+      "height": 6.1
+     }
+    ],
+    "running": [
+     "3 / 3"
+    ]
+   }
+  ]
+ },
+ "key": {
+  "pages": 3,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "Examen normalisé localMathématiquesDeuxième année primaireSession : décembre 2026Durée : 1hÉcole TestNom et prénomN° d’examenNote / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic ltr rgb(17, 17, 17) bold": 13,
+       "8.5pt PaperArabic ltr rgb(31, 41, 55) on rgb(243, 244, 246)": 49,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold": 21,
+       "10pt PaperArabic ltr rgb(55, 65, 81) bold": 4,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold": 3
+      },
+      "top": 15,
+      "height": 39
+     },
+     {
+      "key": "free:t-before",
+      "words": "Complète le tableau.",
+      "points": [
+       "(10p)"
+      ],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 18
+      },
+      "top": 55,
+      "height": 6.1
+     },
+     {
+      "key": "grid:t-grid",
+      "words": "NuméroMotRéponse1mot numéro 1مرادف 12mot numéro 2مرادف 23mot numéro 3مرادف 34mot numéro 4مرادف 45mot numéro 5مرادف 56mot numéro 6مرادف 67mot numéro 7مرادف 78mot numéro 8مرادف 89mot numéro 9مرادف 910mot numéro 10مرادف 10mot numéro 11مرادف 1112mot numéro 12مرادف 1213mot numéro 13مرادف 1314mot numéro 14مرادف 1415mot numéro 15مرادف 1516mot numéro 16مرادف 1617mot numéro 17مرادف 1718mot numéro 18مرادف 1819mot numéro 19مرادف 1920mot numéro 20مرادف 2021mot numéro 21مرادف 21",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 10,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 248,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold": 3,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17)": 138,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) on rgb(255, 242, 204)": 2
+      },
+      "top": 62.5,
+      "height": 211.6
+     }
+    ],
+    "running": [
+     "1 / 3"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "grid:t-grid",
+      "words": "NuméroMotRéponse22mot numéro 22مرادف 2223mot numéro 23مرادف 2324mot numéro 24مرادف 2425mot numéro 25مرادف 2526mot numéro 26مرادف 2627mot numéro 27مرادف 2728mot numéro 28مرادف 2829mot numéro 29مرادف 2930mot numéro 30مرادف 3031mot numéro 31مرادف 3132mot numéro 32مرادف 3233mot numéro 33مرادف 3334mot numéro 34مرادف 3435mot numéro 35مرادف 3536mot numéro 36مرادف 3637mot numéro 37مرادف 3738mot numéro 38مرادف 3839mot numéro 39مرادف 3940mot numéro 40مرادف 4041mot numéro 41مرادف 4142mot numéro 42مرادف 4243mot numéro 43مرادف 4344mot numéro 44مرادف 4445mot numéro 45مرادف 4546mot numéro 46مرادف 4647mot numéro 47مرادف 47",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 10,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 332,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17)": 182,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) italic": 6
+      },
+      "top": 15,
+      "height": 258.6
+     }
+    ],
+    "running": [
+     "2 / 3"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "grid:t-grid",
+      "words": "NuméroMotRéponse48mot numéro 48مرادف 48",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 6,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 10,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17)": 13,
+       "10.5pt PaperArabic rtl rgb(17, 17, 17)": 7
+      },
+      "top": 15,
+      "height": 18.3
+     },
+     {
+      "key": "free:t-after",
+      "words": "Après le tableau.",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 15
+      },
+      "top": 34.8,
+      "height": 6.1
+     }
+    ],
+    "running": [
+     "3 / 3"
+    ]
+   }
+  ]
+ }
+}

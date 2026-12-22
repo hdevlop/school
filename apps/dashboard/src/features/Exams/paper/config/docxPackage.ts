@@ -28,6 +28,7 @@ export type DocxRunStyle = {
   /** Six hexadecimal digits. */
   color?: string;
   vertAlign?: 'superscript' | 'subscript';
+  strike?: boolean;
   /** A font by Word's name, for Latin and Arabic words alike. */
   font?: string;
   /** One of Word's highlight colours, by its name. */
@@ -81,6 +82,12 @@ export type DocxParagraph = {
   list?: number;
   /** Indented from the start of the line, in millimetres; a list's number with it. */
   indent?: number;
+  /** Indented from the end of the line, in millimetres. */
+  indentEnd?: number;
+  /** The first line further in, in millimetres; below zero, a hanging one. Not in a list, whose number hangs. */
+  firstLine?: number;
+  /** Word's tab stops, in order: their place from the start of the line, in millimetres. */
+  tabs?: { at: number; kind: 'start' | 'center' | 'end' | 'decimal' | 'bar'; leader?: string }[];
   shading?: string;
 };
 
@@ -163,6 +170,7 @@ function runProperties(style: DocxRunStyle) {
   }
   if (style.bold) out += '<w:b/><w:bCs/>';
   if (style.italic) out += '<w:i/><w:iCs/>';
+  if (style.strike) out += '<w:strike/>';
   if (style.color) out += `<w:color w:val="${style.color}"/>`;
   if (style.size) {
     const half = Math.round(style.size * 2);
@@ -302,6 +310,8 @@ export class DocxWriter {
       props += `<w:pBdr><w:bottom ${line}/><w:between ${line}/></w:pBdr>`;
     }
     if (paragraph.shading) props += `<w:shd w:val="clear" w:color="auto" w:fill="${paragraph.shading}"/>`;
+    // Word's « left » and « right » are a paragraph's start and end, from the right in an Arabic one.
+    if (paragraph.tabs?.length) props += `<w:tabs>${paragraph.tabs.map(({ at, kind, leader }) => `<w:tab w:val="${kind === 'start' ? 'left' : kind === 'end' ? 'right' : kind}"${leader ? ` w:leader="${leader}"` : ''} w:pos="${twips(at)}"/>`).join('')}</w:tabs>`;
     if (paragraph.rtl) props += '<w:bidi/>';
     else if (paragraph.ltr) props += '<w:bidi w:val="0"/>';
     const spacing = [
@@ -310,9 +320,13 @@ export class DocxWriter {
       paragraph.exact ? `w:line="${twips(paragraph.exact)}" w:lineRule="exact"` : paragraph.line ? `w:line="${Math.round(paragraph.line * 240)}" w:lineRule="auto"` : '',
     ].filter(Boolean).join(' ');
     if (spacing) props += `<w:spacing ${spacing}/>`;
-    if (paragraph.indent) {
-      props += paragraph.list ? `<w:ind w:left="${twips(LIST_MM.left + paragraph.indent)}" w:hanging="${twips(LIST_MM.hanging)}"/>` : `<w:ind w:left="${twips(paragraph.indent)}"/>`;
-    }
+    const ind = [
+      paragraph.indent ? `w:left="${twips((paragraph.list ? LIST_MM.left : 0) + paragraph.indent)}"` : '',
+      paragraph.indentEnd ? `w:right="${twips(paragraph.indentEnd)}"` : '',
+      paragraph.indent && paragraph.list ? `w:hanging="${twips(LIST_MM.hanging)}"`
+        : !paragraph.list && paragraph.firstLine ? (paragraph.firstLine < 0 ? `w:hanging="${twips(-paragraph.firstLine)}"` : `w:firstLine="${twips(paragraph.firstLine)}"`) : '',
+    ].filter(Boolean).join(' ');
+    if (ind) props += `<w:ind ${ind}/>`;
     if (paragraph.align) {
       // In a right-to-left paragraph Word's « left » is its start, the right of the page.
       const flip = { left: 'right', right: 'left' } as const;

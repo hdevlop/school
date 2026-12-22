@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { EXAM_PAPER_TEXT_SCALE, type FreeTextBlock, type WritingRun } from '@sms/contracts';
 import { WRITING_FONTS } from '../config/writingFonts';
-import { HIGHLIGHT_CSS, INDENT_MM } from '../config/writingColors';
+import { HIGHLIGHT_CSS } from '../config/writingColors';
+import { SCRIPT_SCALE, SCRIPT_SHIFT, decorationOf, indentsOf, lineHeightOf } from '../config/writingLayout';
 import { writingPieces } from '../config/writingFormat';
 import { leftToRight, mathTokens, type MathPart, type MathToken } from '../config/writingMath';
 import type { RowRange } from '../config/paperPages';
@@ -28,15 +29,17 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
     const end = Math.min(limit, range?.to ?? limit);
     if (start > limit || (range?.to != null && base >= range.to)) return null;
     const marker = start > base ? undefined : number ? number + '.' : attrs.list ? '•' : undefined;
-    const spacing = attrs.spacing === 'compact' ? 1.2 : attrs.spacing === 'airy' ? 2 : attrs.spacing === 'normal' ? 1.5 : undefined;
+    const indents = indentsOf(attrs);
     const trailingBreak = end === limit && paragraph.endsWith('\n') && (range?.to == null || range.to > end);
     return (
       <div key={index} data-paragraph={start} data-marker={marker} data-list={attrs.list} data-align={attrs.list && attrs.align} dir={attrs.direction ?? 'auto'}
         data-page-break={attrs.pageBreak && start === base ? '' : undefined}
         data-points={attrs.points && start === base ? points?.(attrs.points) : undefined}
         style={{
-          textAlign: attrs.align, lineHeight: spacing, fontWeight: attrs.title ? 700 : undefined, fontSize: attrs.title ? '1.35em' : undefined,
-          marginInlineStart: attrs.indent ? `${attrs.indent * INDENT_MM}mm` : undefined,
+          textAlign: attrs.align, lineHeight: lineHeightOf(attrs), fontWeight: attrs.title ? 700 : undefined, fontSize: attrs.title ? '1.35em' : undefined,
+          marginInlineStart: indents.start ? `${indents.start}pt` : undefined, marginInlineEnd: indents.end ? `${indents.end}pt` : undefined,
+          // A list's marker stands in its own room: its first line is where the others are.
+          textIndent: indents.firstLine && !attrs.list && start === base ? `${indents.firstLine}pt` : undefined,
           // A paragraph a page cuts keeps its room before on the first page, its room after on the last.
           marginBlockStart: attrs.before && start === base ? `${attrs.before}pt` : undefined,
           marginBlockEnd: attrs.after && end === limit ? `${attrs.after}pt` : undefined,
@@ -48,14 +51,19 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
   });
 }
 
-const runStyle = (run: WritingRun) => ({
-  fontWeight: run.bold ? 700 : undefined, fontStyle: run.italic ? 'italic' : undefined,
-  textDecoration: run.underline ? 'underline' : undefined,
-  fontSize: run.pt ? `${run.pt}pt` : run.size ? EXAM_PAPER_TEXT_SCALE[run.size] + 'em' : undefined,
-  fontFamily: run.font ? WRITING_FONTS[run.font].stack : undefined,
-  color: run.color ? `#${run.color}` : undefined,
-  backgroundColor: run.highlight ? HIGHLIGHT_CSS[run.highlight] : undefined,
-} as const);
+const runStyle = (run: WritingRun) => {
+  const scale = run.script ? SCRIPT_SCALE : 1;
+  return {
+    fontWeight: run.bold ? 700 : undefined, fontStyle: run.italic ? 'italic' : undefined,
+    textDecoration: decorationOf(run),
+    fontSize: run.pt ? `${run.pt * scale}pt` : run.size ? EXAM_PAPER_TEXT_SCALE[run.size] * scale + 'em' : run.script ? `${scale}em` : undefined,
+    fontFamily: run.font ? WRITING_FONTS[run.font].stack : undefined,
+    color: run.color ? `#${run.color}` : undefined,
+    backgroundColor: run.highlight ? HIGHLIGHT_CSS[run.highlight] : undefined,
+    // Moved, not set on another line: the line keeps its height, and the pages their breaks.
+    ...(run.script ? { position: 'relative' as const, top: SCRIPT_SHIFT[run.script], lineHeight: 0 } : {}),
+  } as const;
+};
 
 /**
  * A paragraph's words (or the part of it a page row shows) with its

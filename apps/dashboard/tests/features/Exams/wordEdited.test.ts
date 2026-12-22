@@ -221,8 +221,10 @@ describe('changes in Word the paper does not keep are told where they stand', ()
     expect(table).toMatchObject({ rows: [['a', 'x'], ['c', 'x']] });
   });
 
-  it('comments and words struck through', () => {
+  it('comments, while words struck through are kept', () => {
     expect(near(`<w:p>${run('Calcule.')}<w:r><w:commentReference w:id="0"/></w:r></w:p>`, 'comment')).toEqual(['Calcule.']);
-    expect(near(`<w:p>${run('Choisis ')}${run('faux', '<w:strike/>')}</w:p>`, 'strike')).toEqual(['Choisis faux']);
+    const struck = `<w:p>${run('Choisis ')}${run('faux', '<w:strike/>')}</w:p>`;
+    expect(near(struck, 'strike')).toEqual([]);
+    expect(read(struck).items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Choisis faux'], runs: [{ start: 8, end: 12, strike: true }] } }]);
   });
 });

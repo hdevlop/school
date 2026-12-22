@@ -1,0 +1,1434 @@
+{
+ "units": [
+  {
+   "key": "free:m-top",
+   "id": "m-top",
+   "kind": "text",
+   "partId": null,
+   "beforeQuestionId": null,
+   "paragraphs": [
+    "Exercice 1 : Les nombres",
+    "Lis puis calcule avec soin.",
+    "Première étape",
+    "Deuxième étape"
+   ],
+   "runs": [
+    {
+     "start": 0,
+     "end": 10,
+     "bold": true,
+     "underline": true
+    },
+    {
+     "start": 29,
+     "end": 33,
+     "color": "c00000",
+     "italic": true
+    },
+    {
+     "start": 34,
+     "end": 41,
+     "bold": true
+    }
+   ],
+   "layout": [
+    {
+     "index": 0,
+     "title": true,
+     "align": "center"
+    },
+    {
+     "index": 1,
+     "points": 2,
+     "after": 6
+    },
+    {
+     "index": 2,
+     "list": "number"
+    },
+    {
+     "index": 3,
+     "list": "number",
+     "indent": 1
+    }
+   ]
+  },
+  {
+   "key": "grid:m-grid",
+   "id": "m-grid",
+   "kind": "table",
+   "partId": null,
+   "beforeQuestionId": null,
+   "rows": [
+    [
+     "5 + 3",
+     "8 − 2"
+    ],
+    [
+     "",
+     ""
+    ]
+   ],
+   "align": [
+    "center",
+    "center"
+   ],
+   "header": true,
+   "shading": [
+    {
+     "row": 0,
+     "column": 0,
+     "color": "d9eaf7"
+    }
+   ]
+  },
+  {
+   "key": "part:m-one",
+   "kind": "title",
+   "title": "Première partie"
+  },
+  {
+   "key": "free:m-before",
+   "id": "m-before",
+   "kind": "text",
+   "partId": "m-one",
+   "beforeQuestionId": "m-q1",
+   "paragraphs": [
+    "Observe l’image puis réponds."
+   ]
+  },
+  {
+   "key": "pic:m-picture",
+   "id": "m-picture",
+   "kind": "image",
+   "partId": "m-one",
+   "beforeQuestionId": "m-q1",
+   "src": "data:…166",
+   "width": 30,
+   "ratio": 2,
+   "align": "left",
+   "wrap": true
+  },
+  {
+   "key": "free:m-beside",
+   "id": "m-beside",
+   "kind": "text",
+   "partId": "m-one",
+   "beforeQuestionId": "m-q1",
+   "paragraphs": [
+    "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe."
+   ]
+  },
+  {
+   "key": "q:m-q1",
+   "kind": "question",
+   "type": "fill_blank",
+   "points": 4
+  },
+  {
+   "key": "free:m-between",
+   "id": "m-between",
+   "kind": "text",
+   "partId": "m-one",
+   "beforeQuestionId": "m-q2",
+   "paragraphs": [
+    "Entre deux questions."
+   ],
+   "layout": [
+    {
+     "index": 0,
+     "points": 1.5
+    }
+   ]
+  },
+  {
+   "key": "ans:m-lines",
+   "id": "m-lines",
+   "kind": "lines",
+   "partId": "m-one",
+   "beforeQuestionId": "m-q2",
+   "count": 3,
+   "ruling": "seyes",
+   "keep": true
+  },
+  {
+   "key": "q:m-q2",
+   "kind": "question",
+   "type": "matching",
+   "points": 4
+  },
+  {
+   "key": "free:m-end",
+   "id": "m-end",
+   "kind": "text",
+   "partId": "m-one",
+   "beforeQuestionId": null,
+   "paragraphs": [
+    "À la fin de la première partie."
+   ]
+  },
+  {
+   "key": "part:m-two",
+   "kind": "title",
+   "title": ""
+  },
+  {
+   "key": "free:m-page",
+   "id": "m-page",
+   "kind": "text",
+   "partId": "m-two",
+   "beforeQuestionId": "m-q3",
+   "paragraphs": [
+    "La page suivante commence ici."
+   ],
+   "layout": [
+    {
+     "index": 0,
+     "pageBreak": true,
+     "align": "justify",
+     "spacing": "airy"
+    }
+   ]
+  },
+  {
+   "key": "q:m-q3",
+   "kind": "question",
+   "type": "operations",
+   "points": 4.5
+  },
+  {
+   "key": "ans:m-box",
+   "id": "m-box",
+   "kind": "lines",
+   "partId": "m-two",
+   "beforeQuestionId": null,
+   "count": 4,
+   "ruling": "box"
+  }
+ ],
+ "points": {
+  "paper": 16,
+  "parts": [
+   9.5,
+   4.5
+  ]
+ },
+ "names": [
+  [
+   "m-q1",
+   "1"
+  ],
+  [
+   "m-q2",
+   "2"
+  ],
+  [
+   "m-q3",
+   "3"
+  ]
+ ],
+ "issues": {
+  "pupil": [
+   {
+    "kind": "total",
+    "points": 16,
+    "expected": 20
+   },
+   {
+    "kind": "part",
+    "partId": "m-one",
+    "title": "Première partie",
+    "index": 0,
+    "points": 9.5,
+    "planned": 8
+   }
+  ],
+  "key": []
+ },
+ "word": {
+  "pupil": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/footer1.xml",
+    "word/footer2.xml",
+    "word/header1.xml",
+    "word/media/image1.png",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "Examen normalisé local",
+    "Mathématiques",
+    "CE2   ·   Durée : 1h",
+    "École Test",
+    "Nom et prénom : …………………………    N° d’examen : …………………………",
+    "Note",
+    "…… / 20",
+    "Exercice 1 : Les nombres",
+    "Lis puis calcule avec soin. (2p)",
+    "Première étape",
+    "Deuxième étape",
+    "5 + 3",
+    "8 − 2",
+    "I. Première partie (8p)",
+    "Observe l’image puis réponds.",
+    "left0Ce texte est à côté de l’image, avec une ligne coupée sans nouveau paragraphe.",
+    "1. Le chat  ……………………  la souris. (4p)",
+    "Entre deux questions. (1,5p)",
+    "2. Relie. (4p)",
+    "deux",
+    "•",
+    "•",
+    "3",
+    "trois",
+    "•",
+    "•",
+    "2",
+    "À la fin de la première partie.",
+    "II. …… (4,5p)",
+    "La page suivante commence ici.",
+    "3. Pose et effectue. (4,5p)",
+    "12 + 5 =",
+    "30 − 7 ="
+   ],
+   "notes": [
+    {
+     "kind": "wrapped",
+     "near": "Ce texte est à côté de l’image, avec une ligne coupée san…"
+    },
+    {
+     "kind": "seyes",
+     "near": ""
+    }
+   ],
+   "sources": 1,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 17,
+          "start": 23,
+          "end": 36
+         },
+         {
+          "pt": 8.5,
+          "start": 37,
+          "end": 53
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Note\n…… / 20"
+       ]
+      ],
+      "align": [
+       "left",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 26,
+          "end": 27
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 4
+         },
+         {
+          "bold": true,
+          "start": 5,
+          "end": 12
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Exercice 1 : Les nombres",
+       "Lis puis calcule avec soin.",
+       "Première étape",
+       "Deuxième étape"
+      ],
+      "runs": [
+       {
+        "underline": true,
+        "start": 0,
+        "end": 10
+       },
+       {
+        "italic": true,
+        "color": "c00000",
+        "start": 29,
+        "end": 33
+       },
+       {
+        "bold": true,
+        "start": 34,
+        "end": 41
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "title": true,
+        "align": "center"
+       },
+       {
+        "index": 1,
+        "after": 6,
+        "points": 2
+       },
+       {
+        "index": 2,
+        "list": "number"
+       },
+       {
+        "index": 3,
+        "indent": 1,
+        "list": "number"
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "5 + 3",
+        "8 − 2"
+       ],
+       [
+        "",
+        ""
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": true,
+      "shading": [
+       {
+        "row": 0,
+        "column": 0,
+        "color": "d9eaf7"
+       }
+      ],
+      "rightToLeft": false
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "I. Première partie (8p)",
+       "Observe l’image puis réponds."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 23
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       }
+      ]
+     },
+     {
+      "kind": "picture",
+      "picture": 0,
+      "width": 57.6,
+      "ratio": 2,
+      "near": "Ce texte est à côté de l’image, avec une ligne…",
+      "align": "left",
+      "wrap": true
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe.",
+       "1. Le chat  ……………………  la souris.",
+       "Entre deux questions."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 79,
+        "end": 90
+       },
+       {
+        "bold": true,
+        "start": 100,
+        "end": 111
+       }
+      ],
+      "layout": [
+       {
+        "index": 1,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 2,
+        "points": 1.5
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "seyes",
+      "count": 3,
+      "keep": true
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "2. Relie."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 9
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 4,
+        "points": 4
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "deux",
+        "•",
+        "•",
+        "3"
+       ],
+       [
+        "trois",
+        "•",
+        "•",
+        "2"
+       ]
+      ],
+      "align": [
+       "left",
+       "right",
+       "left",
+       "left"
+      ],
+      "header": true,
+      "widths": [
+       40,
+       10,
+       10,
+       40
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 4
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 3,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 5
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 2,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 3,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "À la fin de la première partie.",
+       "II. …… (4,5p)",
+       "La page suivante commence ici.",
+       "3. Pose et effectue."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 32,
+        "end": 45
+       },
+       {
+        "bold": true,
+        "start": 77,
+        "end": 97
+       }
+      ],
+      "layout": [
+       {
+        "index": 1,
+        "before": 6
+       },
+       {
+        "index": 2,
+        "align": "justify",
+        "spacing": "airy",
+        "pageBreak": true
+       },
+       {
+        "index": 3,
+        "before": 4,
+        "points": 4.5
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "12 + 5 =",
+        "30 − 7 ="
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": false,
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 8
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 8
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "box",
+      "count": 4
+     }
+    ],
+    "pictures": 1,
+    "notes": [
+     {
+      "kind": "header",
+      "near": ""
+     },
+     {
+      "kind": "headerLike",
+      "near": "Nom et prénom : ………………………… N° d’examen : …………………"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false,
+     "header": "Contrôle continu",
+     "footer": "Bon travail",
+     "numbers": "total"
+    }
+   }
+  },
+  "key": {
+   "entries": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/core.xml",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/footer1.xml",
+    "word/footer2.xml",
+    "word/header1.xml",
+    "word/media/image1.png",
+    "word/numbering.xml",
+    "word/settings.xml",
+    "word/styles.xml"
+   ],
+   "lines": [
+    "Examen normalisé local",
+    "Mathématiques",
+    "CE2   ·   Durée : 1h",
+    "École Test",
+    "Nom et prénom : …………………………    N° d’examen : …………………………",
+    "Note",
+    "…… / 20",
+    "Exercice 1 : Les nombres",
+    "Lis puis calcule avec soin. (2p)",
+    "Première étape",
+    "Deuxième étape",
+    "5 + 3",
+    "8 − 2",
+    "I. Première partie (8p)",
+    "Observe l’image puis réponds.",
+    "left0Ce texte est à côté de l’image, avec une ligne coupée sans nouveau paragraphe.",
+    "1. Le chat  secret-mange  la souris. (4p)",
+    "Entre deux questions. (1,5p)",
+    "2. Relie. (4p)",
+    "deux",
+    "•",
+    "•",
+    "3 ← trois",
+    "trois",
+    "•",
+    "•",
+    "2 ← deux",
+    "À la fin de la première partie.",
+    "II. …… (4,5p)",
+    "La page suivante commence ici.",
+    "3. Pose et effectue. (4,5p)",
+    "12 + 5 = 17",
+    "30 − 7 = 23"
+   ],
+   "notes": [
+    {
+     "kind": "wrapped",
+     "near": "Ce texte est à côté de l’image, avec une ligne coupée san…"
+    },
+    {
+     "kind": "seyes",
+     "near": ""
+    }
+   ],
+   "sources": 1,
+   "readBack": {
+    "items": [
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "",
+        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "École Test"
+       ]
+      ],
+      "align": [
+       "left",
+       "center",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       22.9,
+       54.2,
+       22.9
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "small",
+          "start": 0,
+          "end": 22
+         },
+         {
+          "bold": true,
+          "pt": 17,
+          "start": 23,
+          "end": 36
+         },
+         {
+          "pt": 8.5,
+          "start": 37,
+          "end": 53
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "pt": 8.5,
+          "start": 0,
+          "end": 10
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Note\n…… / 20"
+       ]
+      ],
+      "align": [
+       "left",
+       "center"
+      ],
+      "header": false,
+      "widths": [
+       76,
+       24
+      ],
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 26,
+          "end": 27
+         }
+        ],
+        "layout": [
+         {
+          "index": 0,
+          "before": 6
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "start": 0,
+          "end": 4
+         },
+         {
+          "bold": true,
+          "start": 5,
+          "end": 12
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Exercice 1 : Les nombres",
+       "Lis puis calcule avec soin.",
+       "Première étape",
+       "Deuxième étape"
+      ],
+      "runs": [
+       {
+        "underline": true,
+        "start": 0,
+        "end": 10
+       },
+       {
+        "italic": true,
+        "color": "c00000",
+        "start": 29,
+        "end": 33
+       },
+       {
+        "bold": true,
+        "start": 34,
+        "end": 41
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "title": true,
+        "align": "center"
+       },
+       {
+        "index": 1,
+        "after": 6,
+        "points": 2
+       },
+       {
+        "index": 2,
+        "list": "number"
+       },
+       {
+        "index": 3,
+        "indent": 1,
+        "list": "number"
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "5 + 3",
+        "8 − 2"
+       ],
+       [
+        "",
+        ""
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": true,
+      "shading": [
+       {
+        "row": 0,
+        "column": 0,
+        "color": "d9eaf7"
+       }
+      ],
+      "rightToLeft": false
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "I. Première partie (8p)",
+       "Observe l’image puis réponds."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 23
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 6
+       }
+      ]
+     },
+     {
+      "kind": "picture",
+      "picture": 0,
+      "width": 57.6,
+      "ratio": 2,
+      "near": "Ce texte est à côté de l’image, avec une ligne…",
+      "align": "left",
+      "wrap": true
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe.",
+       "1. Le chat  secret-mange  la souris.",
+       "Entre deux questions."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 79,
+        "end": 90
+       },
+       {
+        "bold": true,
+        "underline": true,
+        "color": "15803d",
+        "start": 90,
+        "end": 104
+       },
+       {
+        "bold": true,
+        "start": 104,
+        "end": 115
+       }
+      ],
+      "layout": [
+       {
+        "index": 1,
+        "before": 4,
+        "points": 4
+       },
+       {
+        "index": 2,
+        "points": 1.5
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "seyes",
+      "count": 3,
+      "keep": true
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "2. Relie."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 0,
+        "end": 9
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "before": 4,
+        "points": 4
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "deux",
+        "•",
+        "•",
+        "3 ← trois"
+       ],
+       [
+        "trois",
+        "•",
+        "•",
+        "2 ← deux"
+       ]
+      ],
+      "align": [
+       "left",
+       "right",
+       "left",
+       "left"
+      ],
+      "header": true,
+      "widths": [
+       40,
+       10,
+       10,
+       40
+      ],
+      "borders": "none",
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 4
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 2,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 3,
+        "runs": [
+         {
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         },
+         {
+          "size": "xlarge",
+          "color": "15803d",
+          "start": 1,
+          "end": 9
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 5
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 2,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         }
+        ]
+       },
+       {
+        "row": 1,
+        "column": 3,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 1
+         },
+         {
+          "bold": true,
+          "size": "xlarge",
+          "color": "15803d",
+          "start": 1,
+          "end": 8
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "text",
+      "paragraphs": [
+       "À la fin de la première partie.",
+       "II. …… (4,5p)",
+       "La page suivante commence ici.",
+       "3. Pose et effectue."
+      ],
+      "runs": [
+       {
+        "bold": true,
+        "start": 32,
+        "end": 45
+       },
+       {
+        "bold": true,
+        "start": 77,
+        "end": 97
+       }
+      ],
+      "layout": [
+       {
+        "index": 1,
+        "before": 6
+       },
+       {
+        "index": 2,
+        "align": "justify",
+        "spacing": "airy",
+        "pageBreak": true
+       },
+       {
+        "index": 3,
+        "before": 4,
+        "points": 4.5
+       }
+      ]
+     },
+     {
+      "kind": "table",
+      "rows": [
+       [
+        "12 + 5 = 17",
+        "30 − 7 = 23"
+       ]
+      ],
+      "align": [
+       "center",
+       "center"
+      ],
+      "header": false,
+      "rightToLeft": false,
+      "formats": [
+       {
+        "row": 0,
+        "column": 0,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 8
+         },
+         {
+          "bold": true,
+          "size": "xlarge",
+          "color": "15803d",
+          "start": 8,
+          "end": 11
+         }
+        ]
+       },
+       {
+        "row": 0,
+        "column": 1,
+        "runs": [
+         {
+          "bold": true,
+          "size": "xlarge",
+          "start": 0,
+          "end": 8
+         },
+         {
+          "bold": true,
+          "size": "xlarge",
+          "color": "15803d",
+          "start": 8,
+          "end": 11
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "ruling": "box",
+      "count": 4
+     }
+    ],
+    "pictures": 1,
+    "notes": [
+     {
+      "kind": "header",
+      "near": ""
+     },
+     {
+      "kind": "answerKey",
+      "near": ""
+     },
+     {
+      "kind": "headerLike",
+      "near": "Nom et prénom : ………………………… N° d’examen : …………………"
+     }
+    ],
+    "page": {
+     "orientation": "portrait",
+     "margins": {
+      "top": 10,
+      "right": 9,
+      "bottom": 11,
+      "left": 9
+     },
+     "clamped": false,
+     "header": "Contrôle continu",
+     "footer": "Bon travail",
+     "numbers": "total"
+    }
+   }
+  }
+ }
+}

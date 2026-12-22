@@ -1,0 +1,105 @@
+{
+ "document": {
+  "schemaVersion": 1,
+  "language": "fr",
+  "page": {
+   "size": "A4",
+   "orientation": "portrait",
+   "margins": {
+    "top": 10,
+    "right": 9,
+    "bottom": 11,
+    "left": 9
+   }
+  },
+  "blocks": [
+   {
+    "id": "part:o-part",
+    "kind": "extension",
+    "type": "school.part",
+    "version": 1,
+    "data": {
+     "partId": "o-part"
+    }
+   },
+   {
+    "id": "q:o-mcq",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "o-mcq"
+    }
+   },
+   {
+    "id": "q:o-true",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "o-true"
+    }
+   },
+   {
+    "id": "q:o-short",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "o-short"
+    }
+   },
+   {
+    "id": "part:o-write",
+    "kind": "extension",
+    "type": "school.part",
+    "version": 1,
+    "data": {
+     "partId": "o-write"
+    }
+   },
+   {
+    "id": "q:o-text",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "o-text"
+    }
+   }
+  ]
+ },
+ "gaps": [],
+ "scores": {
+  "total": 20,
+  "parts": [
+   {
+    "id": "o-part",
+    "points": 12
+   },
+   {
+    "id": "o-write",
+    "points": 8
+   }
+  ],
+  "questions": [
+   {
+    "id": "o-mcq",
+    "points": 4
+   },
+   {
+    "id": "o-true",
+    "points": 4
+   },
+   {
+    "id": "o-short",
+    "points": 4
+   },
+   {
+    "id": "o-text",
+    "points": 8
+   }
+  ],
+  "paragraphs": []
+ }
+}

@@ -74,3 +74,20 @@ describe('the colours of words pasted from elsewhere', () => {
     expect(['yellow', 'rgb(255, 255, 0)', 'lime', 'transparent', 'white', 'rgb(217, 234, 247)'].map(pastedHighlight)).toEqual(['yellow', 'yellow', 'green', null, null, undefined]);
   });
 });
+
+describe('copied to another program, the formatting najm-editor writes goes too', () => {
+  it('struck and raised words, exact indents and an exact line', () => {
+    const exact: WritingFragment = {
+      paragraphs: ['Nom H2O', 'suite'],
+      runs: [{ start: 0, end: 3, strike: true, underline: true }, { start: 5, end: 6, script: 'sub' }],
+      layout: [{ index: 0, indentStart: 36, indentEnd: 18, firstLine: -18, lineSpacing: { pt: 20 } }, { index: 1, indent: 1, lineSpacing: { lines: 2 } }],
+    };
+    const html = writingHtml(exact);
+    expect(html).toContain('text-decoration:underline line-through');
+    expect(html).toContain('vertical-align:sub');
+    expect(html).toContain('margin-inline-start:36pt;margin-inline-end:18pt;text-indent:-18pt');
+    expect(html).toContain('line-height:20pt');
+    expect(html).toContain('margin-inline-start:36pt');
+    expect(html).toContain('line-height:2.3');
+  });
+});

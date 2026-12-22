@@ -1,0 +1,131 @@
+{
+ "change": "an answer area goes before every part",
+ "order": [
+  "free:m-lines",
+  "free:m-top",
+  "free:m-grid",
+  "part:m-one",
+  "free:m-before",
+  "free:m-picture",
+  "free:m-beside",
+  "q:m-q1",
+  "free:m-between",
+  "q:m-q2",
+  "free:m-end",
+  "part:m-two",
+  "free:m-page",
+  "q:m-q3",
+  "free:m-box"
+ ],
+ "words": {
+  "m-between": [
+   "Entre deux questions."
+  ],
+  "m-top": [
+   "Exercice 1 : Les nombres",
+   "Lis puis calcule avec soin.",
+   "Première étape",
+   "Deuxième étape"
+  ],
+  "m-before": [
+   "Observe l’image puis réponds."
+  ],
+  "m-beside": [
+   "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe."
+  ],
+  "m-end": [
+   "À la fin de la première partie."
+  ],
+  "m-page": [
+   "La page suivante commence ici."
+  ]
+ },
+ "gaps": [
+  {
+   "partId": null,
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-lines",
+    "m-top",
+    "m-grid"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q1",
+   "blocks": [
+    "m-before",
+    "m-picture",
+    "m-beside"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q2",
+   "blocks": [
+    "m-between"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-end"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": "m-q3",
+   "blocks": [
+    "m-page"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-box"
+   ]
+  }
+ ],
+ "scores": {
+  "total": 16,
+  "parts": [
+   {
+    "id": "m-one",
+    "points": 9.5
+   },
+   {
+    "id": "m-two",
+    "points": 4.5
+   }
+  ],
+  "questions": [
+   {
+    "id": "m-q1",
+    "points": 4
+   },
+   {
+    "id": "m-q2",
+    "points": 4
+   },
+   {
+    "id": "m-q3",
+    "points": 4.5
+   }
+  ],
+  "paragraphs": [
+   {
+    "block": "m-between",
+    "index": 0,
+    "points": 1.5
+   },
+   {
+    "block": "m-top",
+    "index": 1,
+    "points": 2
+   }
+  ]
+ },
+ "keys": []
+}

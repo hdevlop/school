@@ -1,0 +1,48 @@
+import type { ExamPaper, FreeBlock } from '@sms/contracts';
+import type { Block, EditorDocument, Json } from 'najm-editor';
+import { pageSetup } from '@/features/Exams/paper/config/paperPage';
+import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
+import { BLOCK_ID, SCHOOL_TYPES } from './schoolHost';
+
+/** A field taken away: what the document does not hold of a paper's block. */
+function without<T extends object, K extends keyof T>(item: T, ...keys: K[]): Omit<T, K> {
+  const rest = { ...item };
+  for (const key of keys) delete rest[key];
+  return rest;
+}
+
+/** A writing block of the paper as the editor's: its place among the questions is where it stands, not a field. */
+export function writingBlock(block: FreeBlock): Block {
+  const id = `${BLOCK_ID.free}${block.id}`;
+  if (block.kind === 'lines') {
+    const { count, ruling, keep } = block;
+    return { id, kind: 'extension', type: SCHOOL_TYPES.answerArea, version: 1, data: { count, ruling, ...(keep ? { keep } : {}) } };
+  }
+  if (block.kind !== 'text') return { ...without(block, 'partId', 'beforeQuestionId'), id } as Block;
+  const { layout, ...rest } = without(block, 'partId', 'beforeQuestionId');
+  return {
+    ...rest, id,
+    ...(layout ? { layout: layout.map(({ points, ...item }) => ({ ...item, ...(points ? { annotations: { [SCHOOL_TYPES.points]: points } } : {}) })) } : {}),
+  } as Block;
+}
+
+/**
+ * The paper as the editor's document: its writing as the editor's own blocks,
+ * each part and question as a reference in its place, the page as the paper
+ * sets it (its margins written out: the package's own are others). The
+ * header, the reading text, the questions' words and answers, and every
+ * other field of the paper stay in School.
+ */
+export function toDocument(paper: ExamPaper): EditorDocument {
+  const { orientation, margins, header, footer, numbers } = pageSetup(paper.header);
+  return {
+    schemaVersion: 1,
+    language: paper.language,
+    page: { size: 'A4', orientation, margins, ...(header ? { header } : {}), ...(footer ? { footer } : {}), ...(numbers === 'auto' ? {} : { numbers }) },
+    blocks: paperUnits(paper).map((unit): Block => {
+      if (unit.kind === 'title') return { id: `${BLOCK_ID.part}${unit.part.id}`, kind: 'extension', type: SCHOOL_TYPES.part, version: 1, data: { partId: unit.part.id } satisfies Json };
+      if (unit.kind === 'question') return { id: `${BLOCK_ID.question}${unit.question.id}`, kind: 'extension', type: SCHOOL_TYPES.question, version: 1, data: { questionId: unit.question.id } satisfies Json };
+      return writingBlock(unit.block);
+    }),
+  } as EditorDocument;
+}

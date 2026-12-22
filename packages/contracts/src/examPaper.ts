@@ -805,7 +805,29 @@ export type WritingHighlight = (typeof WRITING_HIGHLIGHT_VALUES)[number];
  * steps a paragraph is indented (1.27 cm each, Word's), and the room before or
  * after a paragraph, in points.
  */
-export const WRITING_LIMITS = { pt: { min: 6, max: 72 }, indent: 6, space: 72 } as const;
+export const WRITING_LIMITS = {
+  pt: { min: 6, max: 72 }, indent: 6, space: 72,
+  /** An exact indent, the first line's or a tab stop's place, in points by twentieths (Word's twips), either way. */
+  length: 1584,
+  /** Line spacing said exactly: a multiple of a line by hundredths, or a height in points by twentieths. */
+  lines: { min: 0.5, max: 5 }, linePt: { min: 1, max: 400 },
+  /** Tab stops a paragraph keeps, as Word. */
+  tabs: 64,
+} as const;
+
+/** How the words after a tab stand on its stop: from it, around it, up to it, their decimal sign on it; or a line drawn there, no stop. */
+export const WRITING_TAB_KIND_VALUES = ['start', 'center', 'end', 'decimal', 'bar'] as const;
+export type WritingTabKind = (typeof WRITING_TAB_KIND_VALUES)[number];
+/** What fills the room a tab leaves before its stop. */
+export const WRITING_TAB_LEADER_VALUES = ['dot', 'hyphen', 'underscore', 'middleDot'] as const;
+export type WritingTabLeader = (typeof WRITING_TAB_LEADER_VALUES)[number];
+/** A tab stop: its place from the writing room's start in the paragraph's direction, in points (`WRITING_LIMITS.length`). */
+export type WritingTabStop = { at: number; kind: WritingTabKind; leader?: WritingTabLeader };
+/** Words raised or lowered, as « 1er », « H₂O ». */
+export const WRITING_SCRIPT_VALUES = ['sub', 'super'] as const;
+export type WritingScript = (typeof WRITING_SCRIPT_VALUES)[number];
+/** Line spacing said exactly: Word's multiple of a line, or an exact height in points. */
+export type WritingLineSpacing = { lines: number } | { pt: number };
 
 /** Unscored writing. A null part precedes all parts, a null question ends its part. */
 export interface WritingStyle {
@@ -819,6 +841,10 @@ export interface WritingStyle {
   /** The words' colour, six hexadecimal digits in lower case; none is the paper's black. */
   color?: string;
   highlight?: WritingHighlight;
+  /** Struck through. */
+  strike?: true;
+  /** Below or above the line, smaller. */
+  script?: WritingScript;
 }
 
 export type WritingRun = WritingStyle & { start: number; end: number };
@@ -833,6 +859,14 @@ export interface WritingLayout {
   /** Room before and after the paragraph, in points (`WRITING_LIMITS.space`), over its lines' own. */
   before?: number;
   after?: number;
+  /** Line spacing said exactly, over `spacing`. */
+  lineSpacing?: WritingLineSpacing;
+  /** Exact indents, in points (`WRITING_LIMITS.length`): the start, over `indent`; the end; the first line from the start, below zero a hanging one. */
+  indentStart?: number;
+  indentEnd?: number;
+  firstLine?: number;
+  /** Word's tab stops, in order, at most `WRITING_LIMITS.tabs`. */
+  tabs?: WritingTabStop[];
   /**
    * The paragraph is an instruction worth marks without being a guided
    * question: half points, more than 0, at most `EXAM_PAPER_LIMITS.points`.

@@ -87,9 +87,29 @@ const clean = <T extends object>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 
 /** Every formatting a run's words can have. */
-export const WRITING_STYLE_KEYS = ['bold', 'italic', 'underline', 'size', 'pt', 'font', 'color', 'highlight'] as const;
+export const WRITING_STYLE_KEYS = ['bold', 'italic', 'underline', 'size', 'pt', 'font', 'color', 'highlight', 'strike', 'script'] as const;
 /** What Clear formatting takes from a paragraph: its look, never its list, its points, its direction or its page break. */
-const PARAGRAPH_LOOK = ['title', 'align', 'spacing', 'indent', 'before', 'after'] as const;
+const PARAGRAPH_LOOK = ['title', 'align', 'spacing', 'lineSpacing', 'indent', 'indentStart', 'indentEnd', 'firstLine', 'tabs', 'before', 'after'] as const;
+/** One step of indent, Word's 1.27 cm, in points. */
+const INDENT_STEP_PT = 36;
+
+/**
+ * An indent button's step from where the paragraph's start is, said in steps
+ * (`indent`) or exactly (`indentStart`, as the shared editor writes it): to
+ * the next whole step, as Word goes; the exact indent given up for it.
+ */
+function steppedIndent(now: WritingLayout, by: number): WritingLayout {
+  const start = now.indentStart ?? (now.indent ?? 0) * INDENT_STEP_PT;
+  const steps = by > 0 ? Math.floor(start / INDENT_STEP_PT + 1e-9) + by : Math.ceil(start / INDENT_STEP_PT - 1e-9) + by;
+  return { indent: Math.min(WRITING_LIMITS.indent, Math.max(0, steps)) || undefined, indentStart: undefined };
+}
+
+/** A paragraph's change as it is given, the exact value it is said over given up: spacing over `lineSpacing`, an indent over `indentStart`. */
+const over = (change: WritingLayout): WritingLayout => ({
+  ...change,
+  ...('spacing' in change ? { lineSpacing: undefined } : {}),
+  ...('indent' in change ? { indentStart: undefined } : {}),
+});
 /**
  * The ribbon's styles, each one change to the paragraphs: what it gives them,
  * and what it takes back of the others. Their words' own formatting, their
@@ -245,8 +265,8 @@ export function formatWriting(block: FreeTextBlock, selection: TextRange, comman
     const layout = new Map(block.layout?.map(({ index, ...attrs }) => [index, attrs]));
     for (let index = first; index <= last; index++) {
       const now: WritingLayout = layout.get(index) ?? {};
-      const change: WritingLayout = 'paragraph' in command ? command.paragraph
-        : 'indent' in command ? { indent: Math.min(WRITING_LIMITS.indent, Math.max(0, (now.indent ?? 0) + command.indent)) || undefined }
+      const change: WritingLayout = 'paragraph' in command ? over(command.paragraph)
+        : 'indent' in command ? steppedIndent(now, command.indent)
         : Object.fromEntries(PARAGRAPH_LOOK.map((key) => [key, undefined]));
       const attrs = clean({ ...now, ...change });
       if (Object.keys(attrs).length) layout.set(index, attrs);

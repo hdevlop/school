@@ -1,0 +1,42 @@
+{
+ "size": {
+  "minified": 6124016,
+  "gzip": 1858677
+ },
+ "milliseconds": {
+  "open the mixed paper": {
+   "median": 717.5,
+   "slowest": 750.3,
+   "of": 7
+  },
+  "open the long table": {
+   "median": 751.7,
+   "slowest": 795.5,
+   "of": 7
+  },
+  "a letter in a table of 100 rows": {
+   "median": 21.4,
+   "slowest": 77,
+   "of": 59
+  },
+  "a selection step over 120 blocks": {
+   "median": 16.6,
+   "slowest": 17.8,
+   "of": 30
+  },
+  "a Word file to its preview": {
+   "median": 146.3,
+   "slowest": 179.4,
+   "of": 7
+  }
+ },
+ "environment": {
+  "browser": "Chrome 158.0.8127.108, headless",
+  "viewport": "1366 × 820",
+  "fonts": "the app’s own are not served: the system’s stand in",
+  "system": "win32 10.0.26200 x64",
+  "processor": "12th Gen Intel(R) Core(TM) i5-1235U × 12",
+  "memoryGB": 16,
+  "bun": "1.4.5"
+ }
+}

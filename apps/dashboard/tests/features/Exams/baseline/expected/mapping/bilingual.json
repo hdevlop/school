@@ -1,0 +1,195 @@
+{
+ "document": {
+  "schemaVersion": 1,
+  "language": "ar",
+  "page": {
+   "size": "A4",
+   "orientation": "portrait",
+   "margins": {
+    "top": 10,
+    "right": 9,
+    "bottom": 11,
+    "left": 9
+   }
+  },
+  "blocks": [
+   {
+    "id": "free:b-title",
+    "kind": "text",
+    "paragraphs": [
+     "التمرين الأول : الكسور",
+     "Exercice en français : calcule 3/4 + 1/2.",
+     "كلمة ABC بين كلمتين."
+    ],
+    "runs": [
+     {
+      "start": 0,
+      "end": 13,
+      "bold": true
+     }
+    ],
+    "layout": [
+     {
+      "index": 0,
+      "title": true
+     },
+     {
+      "index": 1,
+      "direction": "ltr",
+      "align": "left",
+      "annotations": {
+       "school.points": 2
+      }
+     },
+     {
+      "index": 2,
+      "annotations": {
+       "school.points": 1
+      }
+     }
+    ]
+   },
+   {
+    "id": "free:b-maths",
+    "kind": "text",
+    "paragraphs": [
+     "3/4",
+     "(x+1)/2",
+     "س^2 + 5",
+     "12 - 5",
+     "١/٢",
+     "2025 - 2026",
+     "Calcule 3/4 + (x+1)/(x−1) = ?",
+     "√((x^2+1)/(2)) + ∛8",
+     "u_n + u_(n+1) = CO_2",
+     "10^(−3) + 10^-3 + a^n",
+     "احسب 3/4 − 1/2 = ؟",
+     "احسب س^2 + 5 ثم س_1 + 2/3",
+     "احسب ٣/٤، ثم ١/٢.",
+     "من 2025 - 2026 ثم ٣ + ٤",
+     "التمرين 1: 3/4 kg + 1/2 kg",
+     "1) 3/4 + 1/2 = ____",
+     "le 2021/06/12, 3,4/5 et 1/ 345",
+     "fichier_2, nom_de, ____ et ____(a)",
+     "90 km/h et m/s",
+     "sin 30° = 1/2",
+     "75 000 + 2 1/3 = ……",
+     "(a",
+     "3/",
+     "^2"
+    ]
+   },
+   {
+    "id": "free:b-grid",
+    "kind": "table",
+    "rows": [
+     [
+      "Mot",
+      "الكلمة"
+     ],
+     [
+      "le livre",
+      "الكتاب"
+     ],
+     [
+      "3/4 + x^2",
+      "١/٢"
+     ]
+    ],
+    "align": [
+     "left",
+     "right"
+    ],
+    "header": true,
+    "formats": [
+     {
+      "row": 1,
+      "column": 1,
+      "runs": [
+       {
+        "start": 0,
+        "end": 6,
+        "bold": true
+       }
+      ],
+      "layout": [
+       {
+        "index": 0,
+        "direction": "rtl"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "part:b-part",
+    "kind": "extension",
+    "type": "school.part",
+    "version": 1,
+    "data": {
+     "partId": "b-part"
+    }
+   },
+   {
+    "id": "q:b-q1",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "b-q1"
+    }
+   },
+   {
+    "id": "q:b-q2",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "b-q2"
+    }
+   }
+  ]
+ },
+ "gaps": [
+  {
+   "partId": null,
+   "beforeQuestionId": null,
+   "blocks": [
+    "b-title",
+    "b-maths",
+    "b-grid"
+   ]
+  }
+ ],
+ "scores": {
+  "total": 8,
+  "parts": [
+   {
+    "id": "b-part",
+    "points": 5
+   }
+  ],
+  "questions": [
+   {
+    "id": "b-q1",
+    "points": 2
+   },
+   {
+    "id": "b-q2",
+    "points": 3
+   }
+  ],
+  "paragraphs": [
+   {
+    "block": "b-title",
+    "index": 1,
+    "points": 2
+   },
+   {
+    "block": "b-title",
+    "index": 2,
+    "points": 1
+   }
+  ]
+ }
+}

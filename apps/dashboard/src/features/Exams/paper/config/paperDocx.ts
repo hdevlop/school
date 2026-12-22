@@ -21,7 +21,7 @@ import { mathPieces } from './paperMath';
 import { printedSigns } from './paperCalc';
 import { writingPieces } from './writingFormat';
 import { WRITING_FONTS } from './writingFonts';
-import { INDENT_MM } from './writingColors';
+import { MM_PER_PT, indentsOf } from './writingLayout';
 import { leftToRight, mathExpressions, mathTokens, type MathPart, type MathToken } from './writingMath';
 
 /**
@@ -419,6 +419,7 @@ class PaperExport {
       const scale = layout.title ? TITLE_SCALE : 1;
       const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
       const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title || cell?.bold), rtl);
+      const indents = indentsOf(layout);
       if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true, points: true }));
       return this.paragraph(runs, { ...context, rtl }, {
         ...(layout.title ? { title: true } : {}),
@@ -426,8 +427,13 @@ class PaperExport {
         ...(layout.align ?? cell ? { align: layout.align ?? cell?.align } : {}),
         ...(layout.pageBreak ? { pageBreakBefore: true } : {}),
         ...(layout.list === 'number' ? { list } : layout.list === 'bullet' ? { list: this.bullets } : {}),
-        ...(layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : {}),
-        ...(layout.indent ? { indent: layout.indent * INDENT_MM } : {}),
+        // Said exactly, Word's own: a multiple of its line, or an exact height.
+        ...(layout.lineSpacing ? ('pt' in layout.lineSpacing ? { exact: layout.lineSpacing.pt * MM_PER_PT } : { line: layout.lineSpacing.lines })
+          : layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : {}),
+        ...(indents.start ? { indent: indents.start * MM_PER_PT } : {}),
+        ...(indents.end ? { indentEnd: indents.end * MM_PER_PT } : {}),
+        ...(indents.firstLine && !layout.list ? { firstLine: indents.firstLine * MM_PER_PT } : {}),
+        ...(layout.tabs?.length ? { tabs: layout.tabs.map((stop) => ({ ...stop, at: stop.at * MM_PER_PT })) } : {}),
         ...(layout.before !== undefined ? { before: layout.before } : {}),
         ...(layout.after !== undefined ? { after: layout.after } : cell ? { after: 0 } : {}),
       });
@@ -445,6 +451,8 @@ class PaperExport {
         ...(piece?.bold || title ? { bold: true } : {}),
         ...(piece?.italic ? { italic: true } : {}),
         ...(piece?.underline ? { underline: 'single' as const } : {}),
+        ...(piece?.strike ? { strike: true } : {}),
+        ...(piece?.script ? { vertAlign: piece.script === 'super' ? 'superscript' as const : 'subscript' as const } : {}),
         ...(piece?.font ? { font: WRITING_FONTS[piece.font].word } : {}),
         ...(piece?.color ? { color: piece.color.toUpperCase() } : {}),
         ...(piece?.highlight ? { highlight: piece.highlight } : {}),

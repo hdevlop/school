@@ -1,0 +1,241 @@
+{
+ "pupil": {
+  "pages": 1,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "Examen normalisé localMathématiquesDeuxième année primaireSession : décembre 2026Durée : 1hÉcole TestNom et prénomN° d’examenNote / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic ltr rgb(17, 17, 17) bold": 13,
+       "8.5pt PaperArabic ltr rgb(31, 41, 55) on rgb(243, 244, 246)": 49,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold": 21,
+       "10pt PaperArabic ltr rgb(55, 65, 81) bold": 4,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold": 3
+      },
+      "top": 10,
+      "height": 39
+     },
+     {
+      "key": "part:s-one",
+      "words": "I. Lecture (10p)",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 14
+      },
+      "top": 52.4,
+      "height": 8.1
+     },
+     {
+      "key": "q:s-head",
+      "words": "1Observe la figure.(6p)",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 16,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 4
+      },
+      "top": 62.5,
+      "height": 16.5
+     },
+     {
+      "key": "q:s-a",
+      "words": "a)C’est un carré.(2p)VraiFaux",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 6,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 21
+      },
+      "top": 80.5,
+      "height": 15.8
+     },
+     {
+      "key": "q:s-b",
+      "words": "b)Combien de côtés ?(2,5p)troisquatre",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 8,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 26
+      },
+      "top": 97.8,
+      "height": 15.8
+     },
+     {
+      "key": "q:s-alone",
+      "words": "2Remets en ordre.(4p).... Il part..... Il se lève..... Il mange.",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 38,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 16
+      },
+      "top": 115,
+      "height": 31.1
+     },
+     {
+      "key": "part:s-two",
+      "words": "II. Calcul (10p)",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 14
+      },
+      "top": 149.6,
+      "height": 8.1
+     },
+     {
+      "key": "q:s-problem",
+      "words": "1Un vendeur a 24 pommes.(10p)Combien par caisse ?OpérationsRéponse",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 36,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 5,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 17
+      },
+      "top": 159.7,
+      "height": 55.8
+     },
+     {
+      "key": "q:s-last",
+      "words": "a)Classe les mots.(4p)tablechaisecourirmangerNomsVerbes",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 6,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 37,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 10
+      },
+      "top": 217.1,
+      "height": 46.9
+     }
+    ],
+    "running": []
+   }
+  ]
+ },
+ "key": {
+  "pages": 1,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "Examen normalisé localMathématiquesDeuxième année primaireSession : décembre 2026Durée : 1hÉcole TestNom et prénomN° d’examenNote / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic ltr rgb(17, 17, 17) bold": 13,
+       "8.5pt PaperArabic ltr rgb(31, 41, 55) on rgb(243, 244, 246)": 49,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold": 21,
+       "10pt PaperArabic ltr rgb(55, 65, 81) bold": 4,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold": 3
+      },
+      "top": 10,
+      "height": 39
+     },
+     {
+      "key": "part:s-one",
+      "words": "I. Lecture (10p)",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 14
+      },
+      "top": 52.4,
+      "height": 8.1
+     },
+     {
+      "key": "q:s-head",
+      "words": "1Observe la figure.(6p)secret-tête",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 16,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 4,
+       "11.5pt PaperArabic ltr rgb(21, 128, 61) bold": 11
+      },
+      "top": 62.5,
+      "height": 16.5
+     },
+     {
+      "key": "q:s-a",
+      "words": "a)C’est un carré.(2p)✓VraiFaux",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 6,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 21,
+       "8.5pt PaperArabic ltr rgb(21, 128, 61) bold": 1
+      },
+      "top": 80.5,
+      "height": 15.8
+     },
+     {
+      "key": "q:s-b",
+      "words": "b)Combien de côtés ?(2,5p)trois✓quatre",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 8,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 26,
+       "8.5pt PaperArabic ltr rgb(21, 128, 61) bold": 1
+      },
+      "top": 97.8,
+      "height": 15.8
+     },
+     {
+      "key": "q:s-alone",
+      "words": "2Remets en ordre.(4p)3 Il part.1 Il se lève.2 Il mange.",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 38,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 7
+      },
+      "top": 115,
+      "height": 31.1
+     },
+     {
+      "key": "part:s-two",
+      "words": "II. Calcul (10p)",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 14
+      },
+      "top": 149.6,
+      "height": 8.1
+     },
+     {
+      "key": "q:s-problem",
+      "words": "1Un vendeur a 24 pommes.(10p)Combien par caisse ?OpérationsRéponsesecret-sixSolution : secret-démarche",
+      "points": [],
+      "looks": {
+       "9pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 36,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 5,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 17,
+       "11.5pt PaperArabic ltr rgb(21, 128, 61) bold": 34
+      },
+      "top": 159.7,
+      "height": 65.2
+     },
+     {
+      "key": "q:s-last",
+      "words": "a)Classe les mots.(4p)tablechaisecourirmangerNomsVerbestablemangerchaisecourir",
+      "points": [],
+      "looks": {
+       "11.5pt PaperArabic ltr rgb(17, 17, 17) bold": 6,
+       "11.5pt PaperArabic ltr rgb(17, 17, 17)": 37,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 10,
+       "11pt PaperArabic ltr rgb(21, 128, 61) bold": 23
+      },
+      "top": 226.4,
+      "height": 47.5
+     }
+    ],
+    "running": []
+   }
+  ]
+ }
+}

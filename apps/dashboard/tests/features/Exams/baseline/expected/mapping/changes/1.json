@@ -1,0 +1,127 @@
+{
+ "change": "an object goes from before a question to its part’s end",
+ "order": [
+  "free:m-top",
+  "free:m-grid",
+  "part:m-one",
+  "free:m-before",
+  "q:m-q1",
+  "free:m-between",
+  "free:m-lines",
+  "q:m-q2",
+  "free:m-end",
+  "free:m-picture",
+  "part:m-two",
+  "free:m-page",
+  "q:m-q3",
+  "free:m-box"
+ ],
+ "words": {
+  "m-before": [
+   "Observe l’image puis réponds.",
+   "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe."
+  ],
+  "m-end": [
+   "À la fin de la première partie."
+  ],
+  "m-top": [
+   "Exercice 1 : Les nombres",
+   "Lis puis calcule avec soin.",
+   "Première étape",
+   "Deuxième étape"
+  ],
+  "m-between": [
+   "Entre deux questions."
+  ],
+  "m-page": [
+   "La page suivante commence ici."
+  ]
+ },
+ "gaps": [
+  {
+   "partId": null,
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-top",
+    "m-grid"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q1",
+   "blocks": [
+    "m-before"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q2",
+   "blocks": [
+    "m-between",
+    "m-lines"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-end",
+    "m-picture"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": "m-q3",
+   "blocks": [
+    "m-page"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-box"
+   ]
+  }
+ ],
+ "scores": {
+  "total": 16,
+  "parts": [
+   {
+    "id": "m-one",
+    "points": 9.5
+   },
+   {
+    "id": "m-two",
+    "points": 4.5
+   }
+  ],
+  "questions": [
+   {
+    "id": "m-q1",
+    "points": 4
+   },
+   {
+    "id": "m-q2",
+    "points": 4
+   },
+   {
+    "id": "m-q3",
+    "points": 4.5
+   }
+  ],
+  "paragraphs": [
+   {
+    "block": "m-top",
+    "index": 1,
+    "points": 2
+   },
+   {
+    "block": "m-between",
+    "index": 0,
+    "points": 1.5
+   }
+  ]
+ },
+ "keys": []
+}

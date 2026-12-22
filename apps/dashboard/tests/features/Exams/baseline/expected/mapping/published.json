@@ -1,0 +1,312 @@
+{
+ "document": {
+  "schemaVersion": 1,
+  "language": "fr",
+  "page": {
+   "size": "A4",
+   "orientation": "portrait",
+   "margins": {
+    "top": 10,
+    "right": 9,
+    "bottom": 11,
+    "left": 9
+   },
+   "header": "Contrôle continu",
+   "footer": "Bon travail",
+   "numbers": "total"
+  },
+  "blocks": [
+   {
+    "id": "free:m-top",
+    "kind": "text",
+    "paragraphs": [
+     "Exercice 1 : Les nombres",
+     "Lis puis calcule avec soin.",
+     "Première étape",
+     "Deuxième étape"
+    ],
+    "runs": [
+     {
+      "start": 0,
+      "end": 10,
+      "bold": true,
+      "underline": true
+     },
+     {
+      "start": 29,
+      "end": 33,
+      "color": "c00000",
+      "italic": true
+     },
+     {
+      "start": 34,
+      "end": 41,
+      "bold": true
+     }
+    ],
+    "layout": [
+     {
+      "index": 0,
+      "title": true,
+      "align": "center"
+     },
+     {
+      "index": 1,
+      "after": 6,
+      "annotations": {
+       "school.points": 2
+      }
+     },
+     {
+      "index": 2,
+      "list": "number"
+     },
+     {
+      "index": 3,
+      "list": "number",
+      "indent": 1
+     }
+    ]
+   },
+   {
+    "id": "free:m-grid",
+    "kind": "table",
+    "rows": [
+     [
+      "5 + 3",
+      "8 − 2"
+     ],
+     [
+      "",
+      ""
+     ]
+    ],
+    "align": [
+     "center",
+     "center"
+    ],
+    "header": true,
+    "shading": [
+     {
+      "row": 0,
+      "column": 0,
+      "color": "d9eaf7"
+     }
+    ]
+   },
+   {
+    "id": "part:m-one",
+    "kind": "extension",
+    "type": "school.part",
+    "version": 1,
+    "data": {
+     "partId": "m-one"
+    }
+   },
+   {
+    "id": "free:m-before",
+    "kind": "text",
+    "paragraphs": [
+     "Observe l’image puis réponds."
+    ]
+   },
+   {
+    "id": "free:m-picture",
+    "kind": "image",
+    "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAMklEQVR42mP4tNEED9JvOIAHUaKXYdTiUYtHLR61mGyLaWc0fr2jFo9aPGrxqMVk6wUAkjYdrKQLtMwAAAAASUVORK5CYII=",
+    "width": 30,
+    "ratio": 2,
+    "align": "left",
+    "wrap": true
+   },
+   {
+    "id": "free:m-beside",
+    "kind": "text",
+    "paragraphs": [
+     "Ce texte est à côté de l’image, avec une ligne\ncoupée sans nouveau paragraphe."
+    ]
+   },
+   {
+    "id": "q:m-q1",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "m-q1"
+    }
+   },
+   {
+    "id": "free:m-between",
+    "kind": "text",
+    "paragraphs": [
+     "Entre deux questions."
+    ],
+    "layout": [
+     {
+      "index": 0,
+      "annotations": {
+       "school.points": 1.5
+      }
+     }
+    ]
+   },
+   {
+    "id": "free:m-lines",
+    "kind": "extension",
+    "type": "school.answerArea",
+    "version": 1,
+    "data": {
+     "count": 3,
+     "ruling": "seyes",
+     "keep": true
+    }
+   },
+   {
+    "id": "q:m-q2",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "m-q2"
+    }
+   },
+   {
+    "id": "free:m-end",
+    "kind": "text",
+    "paragraphs": [
+     "À la fin de la première partie."
+    ]
+   },
+   {
+    "id": "part:m-two",
+    "kind": "extension",
+    "type": "school.part",
+    "version": 1,
+    "data": {
+     "partId": "m-two"
+    }
+   },
+   {
+    "id": "free:m-page",
+    "kind": "text",
+    "paragraphs": [
+     "La page suivante commence ici."
+    ],
+    "layout": [
+     {
+      "index": 0,
+      "pageBreak": true,
+      "align": "justify",
+      "spacing": "airy"
+     }
+    ]
+   },
+   {
+    "id": "q:m-q3",
+    "kind": "extension",
+    "type": "school.question",
+    "version": 1,
+    "data": {
+     "questionId": "m-q3"
+    }
+   },
+   {
+    "id": "free:m-box",
+    "kind": "extension",
+    "type": "school.answerArea",
+    "version": 1,
+    "data": {
+     "count": 4,
+     "ruling": "box"
+    }
+   }
+  ]
+ },
+ "gaps": [
+  {
+   "partId": null,
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-top",
+    "m-grid"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q1",
+   "blocks": [
+    "m-before",
+    "m-picture",
+    "m-beside"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": "m-q2",
+   "blocks": [
+    "m-between",
+    "m-lines"
+   ]
+  },
+  {
+   "partId": "m-one",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-end"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": "m-q3",
+   "blocks": [
+    "m-page"
+   ]
+  },
+  {
+   "partId": "m-two",
+   "beforeQuestionId": null,
+   "blocks": [
+    "m-box"
+   ]
+  }
+ ],
+ "scores": {
+  "total": 16,
+  "parts": [
+   {
+    "id": "m-one",
+    "points": 9.5
+   },
+   {
+    "id": "m-two",
+    "points": 4.5
+   }
+  ],
+  "questions": [
+   {
+    "id": "m-q1",
+    "points": 4
+   },
+   {
+    "id": "m-q2",
+    "points": 4
+   },
+   {
+    "id": "m-q3",
+    "points": 4.5
+   }
+  ],
+  "paragraphs": [
+   {
+    "block": "m-top",
+    "index": 1,
+    "points": 2
+   },
+   {
+    "block": "m-between",
+    "index": 0,
+    "points": 1.5
+   }
+  ]
+ }
+}

@@ -1,0 +1,30 @@
+import type { WritingLayout, WritingStyle } from '@sms/contracts';
+
+/** A line of Word's, as a share of the words' size: what `lineSpacing: { lines: 1 }` draws. */
+export const WORD_LINE = 1.15;
+/** The paper's own steps of line spacing, as shares of the words' size. */
+export const SPACING_LINE = { compact: 1.2, normal: 1.5, airy: 2 } as const;
+/** One step of `indent`, Word's 1.27 cm, in points. */
+export const INDENT_STEP_PT = 36;
+/** Words below or above the line: smaller, and moved, not set on another line, so the line keeps its height. */
+export const SCRIPT_SCALE = 0.65;
+export const SCRIPT_SHIFT = { super: '-0.5em', sub: '0.22em' } as const;
+
+/** A paragraph's line height as CSS: said exactly (`lineSpacing`), else one of the paper's steps, else the paper's own. */
+export function lineHeightOf({ spacing, lineSpacing }: Pick<WritingLayout, 'spacing' | 'lineSpacing'>): number | string | undefined {
+  if (lineSpacing) return 'pt' in lineSpacing ? `${lineSpacing.pt}pt` : Math.round(lineSpacing.lines * WORD_LINE * 10_000) / 10_000;
+  return spacing && SPACING_LINE[spacing];
+}
+
+/** A paragraph's indents in points: its start said exactly over its steps, its end, its first line (below zero, hanging). */
+export function indentsOf({ indent, indentStart, indentEnd, firstLine }: Pick<WritingLayout, 'indent' | 'indentStart' | 'indentEnd' | 'firstLine'>) {
+  return { start: indentStart ?? (indent ?? 0) * INDENT_STEP_PT, end: indentEnd ?? 0, firstLine: firstLine ?? 0 };
+}
+
+/** The lines through or under words, as CSS. */
+export function decorationOf({ underline, strike }: Pick<WritingStyle, 'underline' | 'strike'>): string | undefined {
+  return [underline && 'underline', strike && 'line-through'].filter(Boolean).join(' ') || undefined;
+}
+
+/** Millimetres in a point. */
+export const MM_PER_PT = 25.4 / 72;

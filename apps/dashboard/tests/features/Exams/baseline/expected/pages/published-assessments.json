@@ -1,0 +1,397 @@
+{
+ "pupil": {
+  "pages": 2,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "Examen normalisé localMathématiquesDeuxième année primaireSession : décembre 2026Durée : 1hÉcole TestNom et prénomN° d’examenNote / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic ltr rgb(17, 17, 17) bold": 13,
+       "8.5pt PaperArabic ltr rgb(31, 41, 55) on rgb(243, 244, 246)": 49,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold": 21,
+       "10pt PaperArabic ltr rgb(55, 65, 81) bold": 4,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold": 3
+      },
+      "top": 10,
+      "height": 39
+     },
+     {
+      "key": "free:m-top",
+      "words": "Exercice 1 : Les nombresLis puis calcule avec soin.Première étapeDeuxième étape",
+      "points": [
+       "(2p)"
+      ],
+      "looks": {
+       "17.4pt PaperArabic ltr rgb(17, 17, 17) bold underlined": 9,
+       "17.4pt PaperArabic ltr rgb(17, 17, 17) bold": 11,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 38,
+       "12.9pt PaperArabic ltr rgb(192, 0, 0) italic": 4,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 7
+      },
+      "top": 49.9,
+      "height": 31.8
+     },
+     {
+      "key": "grid:m-grid",
+      "words": "5 + 38 − 2",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 3,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 3
+      },
+      "top": 83.2,
+      "height": 18.3
+     },
+     {
+      "key": "part:m-one",
+      "words": "I. Première partie (8p)",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20
+      },
+      "top": 105,
+      "height": 8.8
+     },
+     {
+      "key": "free:m-before",
+      "words": "Observe l’image puis réponds.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 26
+      },
+      "top": 115.8,
+      "height": 6.8
+     },
+     {
+      "key": "pic:m-picture",
+      "words": "",
+      "points": [],
+      "looks": {},
+      "top": 124.1,
+      "height": 28.8
+     },
+     {
+      "key": "free:m-beside",
+      "words": "Ce texte est à côté de l’image, avec une ligne coupée sans nouveau paragraphe.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 65
+      },
+      "top": 124.1,
+      "height": 29.8
+     },
+     {
+      "key": "q:m-q1",
+      "words": "1Le chat la souris.(4p)",
+      "points": [],
+      "looks": {
+       "10.1pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 15,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 4
+      },
+      "top": 155.4,
+      "height": 9.2
+     },
+     {
+      "key": "free:m-between",
+      "words": "Entre deux questions.",
+      "points": [
+       "(1,5p)"
+      ],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 19
+      },
+      "top": 166.1,
+      "height": 6.8
+     },
+     {
+      "key": "ans:m-lines",
+      "words": "",
+      "points": [],
+      "looks": {},
+      "top": 174.4,
+      "height": 24
+     },
+     {
+      "key": "q:m-q2",
+      "words": "2Relie.(4p)deux3trois2",
+      "points": [],
+      "looks": {
+       "10.1pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 6,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 15
+      },
+      "top": 199.9,
+      "height": 27.3
+     },
+     {
+      "key": "free:m-end",
+      "words": "À la fin de la première partie.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 25
+      },
+      "top": 228.8,
+      "height": 6.8
+     }
+    ],
+    "running": [
+     "Bon travail1 / 2"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "part:m-two",
+      "words": "II. …… (4,5p)",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 11
+      },
+      "top": 12.8,
+      "height": 8.8
+     },
+     {
+      "key": "free:m-page",
+      "words": "La page suivante commence ici.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 26
+      },
+      "top": 23.6,
+      "height": 9.1
+     },
+     {
+      "key": "q:m-q3",
+      "words": "3Pose et effectue.(4,5p)12 + 5 =30 − 7 =",
+      "points": [],
+      "looks": {
+       "10.1pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 15,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 6,
+       "12.3pt PaperArabic ltr rgb(17, 17, 17) bold": 10
+      },
+      "top": 34.2,
+      "height": 37.7
+     },
+     {
+      "key": "ans:m-box",
+      "words": "",
+      "points": [],
+      "looks": {},
+      "top": 73.4,
+      "height": 30
+     }
+    ],
+    "running": [
+     "Contrôle continu",
+     "Bon travail2 / 2"
+    ]
+   }
+  ]
+ },
+ "key": {
+  "pages": 2,
+  "sheets": [
+   {
+    "blocks": [
+     {
+      "key": "header",
+      "words": "Examen normalisé localMathématiquesDeuxième année primaireSession : décembre 2026Durée : 1hÉcole TestNom et prénomN° d’examenNote / 20",
+      "points": [],
+      "looks": {
+       "9.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20,
+       "17pt PaperArabic ltr rgb(17, 17, 17) bold": 13,
+       "8.5pt PaperArabic ltr rgb(31, 41, 55) on rgb(243, 244, 246)": 49,
+       "8.5pt PaperArabic ltr rgb(17, 17, 17) bold": 9,
+       "10pt PaperArabic ltr rgb(17, 17, 17) bold": 21,
+       "10pt PaperArabic ltr rgb(55, 65, 81) bold": 4,
+       "11pt PaperArabic ltr rgb(17, 17, 17) bold": 3
+      },
+      "top": 10,
+      "height": 39
+     },
+     {
+      "key": "free:m-top",
+      "words": "Exercice 1 : Les nombresLis puis calcule avec soin.Première étapeDeuxième étape",
+      "points": [
+       "(2p)"
+      ],
+      "looks": {
+       "17.4pt PaperArabic ltr rgb(17, 17, 17) bold underlined": 9,
+       "17.4pt PaperArabic ltr rgb(17, 17, 17) bold": 11,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 38,
+       "12.9pt PaperArabic ltr rgb(192, 0, 0) italic": 4,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 7
+      },
+      "top": 49.9,
+      "height": 31.8
+     },
+     {
+      "key": "grid:m-grid",
+      "words": "5 + 38 − 2",
+      "points": [],
+      "looks": {
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(217, 234, 247)": 3,
+       "10.5pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(241, 245, 249)": 3
+      },
+      "top": 83.2,
+      "height": 18.3
+     },
+     {
+      "key": "part:m-one",
+      "words": "I. Première partie (8p)",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 20
+      },
+      "top": 105,
+      "height": 8.8
+     },
+     {
+      "key": "free:m-before",
+      "words": "Observe l’image puis réponds.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 26
+      },
+      "top": 115.8,
+      "height": 6.8
+     },
+     {
+      "key": "pic:m-picture",
+      "words": "",
+      "points": [],
+      "looks": {},
+      "top": 124.1,
+      "height": 28.8
+     },
+     {
+      "key": "free:m-beside",
+      "words": "Ce texte est à côté de l’image, avec une ligne coupée sans nouveau paragraphe.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 65
+      },
+      "top": 124.1,
+      "height": 29.8
+     },
+     {
+      "key": "q:m-q1",
+      "words": "1Le chat secret-mange la souris.(4p)",
+      "points": [],
+      "looks": {
+       "10.1pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 15,
+       "12.9pt PaperArabic ltr rgb(21, 128, 61) bold": 12,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 4
+      },
+      "top": 155.4,
+      "height": 9.2
+     },
+     {
+      "key": "free:m-between",
+      "words": "Entre deux questions.",
+      "points": [
+       "(1,5p)"
+      ],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 19
+      },
+      "top": 166.1,
+      "height": 6.8
+     },
+     {
+      "key": "ans:m-lines",
+      "words": "",
+      "points": [],
+      "looks": {},
+      "top": 174.4,
+      "height": 24
+     },
+     {
+      "key": "q:m-q2",
+      "words": "2Relie.(4p)deux3 ← troistrois2 ← deux",
+      "points": [],
+      "looks": {
+       "10.1pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 6,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 15,
+       "12.9pt PaperArabic ltr rgb(21, 128, 61) bold": 11
+      },
+      "top": 199.9,
+      "height": 27.3
+     },
+     {
+      "key": "free:m-end",
+      "words": "À la fin de la première partie.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 25
+      },
+      "top": 228.8,
+      "height": 6.8
+     }
+    ],
+    "running": [
+     "Bon travail1 / 2"
+    ]
+   },
+   {
+    "blocks": [
+     {
+      "key": "part:m-two",
+      "words": "II. …… (4,5p)",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold on rgb(243, 244, 246)": 11
+      },
+      "top": 12.8,
+      "height": 8.8
+     },
+     {
+      "key": "free:m-page",
+      "words": "La page suivante commence ici.",
+      "points": [],
+      "looks": {
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 26
+      },
+      "top": 23.6,
+      "height": 9.1
+     },
+     {
+      "key": "q:m-q3",
+      "words": "3Pose et effectue.(4,5p)12 + 5 = 1730 − 7 = 23",
+      "points": [],
+      "looks": {
+       "10.1pt PaperArabic ltr rgb(255, 255, 255) bold on rgb(31, 41, 55)": 1,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17)": 15,
+       "12.9pt PaperArabic ltr rgb(17, 17, 17) bold": 6,
+       "12.3pt PaperArabic ltr rgb(17, 17, 17) bold": 10,
+       "12.3pt PaperArabic ltr rgb(21, 128, 61) bold": 4
+      },
+      "top": 34.2,
+      "height": 37.7
+     },
+     {
+      "key": "ans:m-box",
+      "words": "",
+      "points": [],
+      "looks": {},
+      "top": 73.4,
+      "height": 30
+     }
+    ],
+    "running": [
+     "Contrôle continu",
+     "Bon travail2 / 2"
+    ]
+   }
+  ]
+ }
+}
