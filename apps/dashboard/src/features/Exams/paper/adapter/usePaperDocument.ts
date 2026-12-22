@@ -76,5 +76,7 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused }: Op
     setShown(next);
     if (result.changed) change(() => result.paper, made.typing ? { typingId: made.typing } : { undoable: true });
   }, [change, latest, onRefused, owner]);
-  return { value, onChange };
+  /** The document on the sheet at this moment, the paper as it is now: with it, an empty paragraph the paper never keeps still has its place. */
+  const onSheet = useCallback(() => documentShown(has.current, latest()), [latest]);
+  return { value, onChange, onSheet };
 }

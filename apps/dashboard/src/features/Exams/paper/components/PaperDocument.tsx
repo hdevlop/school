@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { FREE_CELL_PICTURE, type ExamPaper } from '@sms/contracts';
-import type { RefusalReason } from 'najm-editor';
+import type { EditorDocument, RefusalReason } from 'najm-editor';
 import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type NDocumentEditorProps, type NDocumentPagesHandle } from 'najm-editor/react';
 import 'najm-editor/styles.css';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
 import type { DocumentRefusal } from '../adapter/applyDocumentChange';
-import { placeOf, selectionOf, wholeBlock } from '../adapter/places';
+import { placeOf, selectionOf, spanOf, wholeBlock } from '../adapter/places';
 import { schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
 import { toDocument } from '../adapter/toDocument';
 import { toOutput, type OutputAudience } from '../adapter/toOutput';
 import { firstPlace, usePaperDocument } from '../adapter/usePaperDocument';
 import type { FreeSelection } from '../config/paperFreeText';
+import type { PaperSpan } from '../config/paperSpan';
 import { cellPictureData, paperImageData } from '../config/paperImage';
 import { WRITING_FONTS } from '../config/writingFonts';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
@@ -38,6 +39,8 @@ export type PaperDocumentHandle = {
   print: (audience: OutputAudience, title?: string) => Promise<boolean>;
   /** Where the teacher is, or was last, as School's insertions take a place; null before anything was chosen. */
   place: () => FreeSelection | null;
+  /** What the teacher selected, when it is more than words of one text. */
+  span: () => PaperSpan | null;
   /** The keyboard to a place of the paper, as after something was put there. */
   goTo: (at: FreeSelection) => void;
   /** A block (`q:<id>`, `part:<id>`) chosen from outside the sheet, and shown: the keyboard stays in the field it is in. */
@@ -113,6 +116,9 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
   const [print, setPrint] = useState<Print | null>(null);
   const endPrint = useCallback(() => setPrint(null), []);
   const { latest } = editor;
+  // The writer's own, once there is one; to read, the paper's.
+  const written = useRef<(() => EditorDocument) | null>(null);
+  const sheet = useCallback(() => written.current?.() ?? toDocument(latest()), [latest]);
   const root = useRef<HTMLDivElement>(null);
   const show = useCallback((block: string) => {
     const element = root.current?.querySelector(`.ne-sheet [data-block="${CSS.escape(block)}"]`);
@@ -133,8 +139,9 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     if (box.top < view.top || box.bottom > view.bottom) desk.scrollBy({ top: box.top - view.top - view.height / 2 });
   }), []);
   useImperativeHandle(handle, () => ({
-    place: () => placeOf(toDocument(latest()), latest(), inner.current?.getState().selection ?? null),
-    goTo: (at) => { inner.current?.focus(selectionOf(toDocument(latest()), latest(), at) ?? firstPlace(toDocument(latest()))); showCaret(); },
+    place: () => placeOf(sheet(), latest(), inner.current?.getState().selection ?? null),
+    span: () => spanOf(sheet(), latest(), inner.current?.getState().selection ?? null),
+    goTo: (at) => { inner.current?.focus(selectionOf(sheet(), latest(), at) ?? firstPlace(sheet())); showCaret(); },
     show,
     find: (options) => inner.current?.find(options),
     select: (block) => {
@@ -150,7 +157,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
         show(block);
       });
     },
-    focus: () => { const at = inner.current; at?.focus(at.getState().selection ?? firstPlace(toDocument(latest()))); },
+    focus: () => { const at = inner.current; at?.focus(at.getState().selection ?? firstPlace(sheet())); },
     print: (audience, title) => new Promise<boolean>((done) => {
       // Taken now: what is written, shown or chosen after this changes nothing on paper.
       const output = toOutput(describe(latest()), audience, { canSeeKey });
@@ -158,14 +165,14 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
       const asked = { pages: schoolPages(output, labels, { logo, ministry }), title, done };
       setPrint((now) => { if (now) { done(false); return now; } return asked; });
     }),
-  }), [canSeeKey, describe, labels, latest, logo, ministry, show, showCaret]);
+  }), [canSeeKey, describe, labels, latest, logo, ministry, sheet, show, showCaret]);
 
   return (
     <div ref={root} className="h-full min-h-0">
       <style>{readOnly || !live ? PAPER_BLOCK_CSS : PAPER_BLOCK_CSS + LIVE_BLOCK_CSS}</style>
       {readOnly
         ? <PaperReader {...{ owner, paper, labels, locale, logo, ministry, status, onPages }} audience={showKey && canSeeKey ? 'key' : 'pupil'} canSeeKey={canSeeKey} />
-        : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, live, onChosen, tools, ribbon, status, onPages }} showKey={showKey && canSeeKey} onRefused={refused} />}
+        : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, written, live, onChosen, tools, ribbon, status, onPages }} showKey={showKey && canSeeKey} onRefused={refused} />}
       {print && <PrintedCopy print={print} locale={locale} onEnd={endPrint} />}
     </div>
   );
@@ -182,11 +189,12 @@ function PaperReader({ owner, paper, labels, locale, logo, ministry, status = tr
   return pages && <NDocumentEditor {...pages} documentId={`${owner}:${audience}`} readOnly permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} onPages={onPages} />;
 }
 
-function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, live, onChosen, tools, ribbon = true, status = true, onPages, onRefused }: Around & Pick<Props, 'live' | 'onChosen' | 'tools' | 'ribbon'> & {
-  editor: Props['editor']; showKey: boolean; inner: Ref<NDocumentEditorHandle> & { current: NDocumentEditorHandle | null }; onRefused: (reason: DocumentRefusal | RefusalReason) => void;
+function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, written, live, onChosen, tools, ribbon = true, status = true, onPages, onRefused }: Around & Pick<Props, 'live' | 'onChosen' | 'tools' | 'ribbon'> & {
+  editor: Props['editor']; showKey: boolean; inner: Ref<NDocumentEditorHandle> & { current: NDocumentEditorHandle | null }; written: Ref<() => EditorDocument>; onRefused: (reason: DocumentRefusal | RefusalReason) => void;
 }) {
   const { undo, redo, canUndo, canRedo, change, latest } = editor;
-  const { value, onChange } = usePaperDocument({ owner, paper: editor.paper, latest, change, onRefused });
+  const { value, onChange, onSheet } = usePaperDocument({ owner, paper: editor.paper, latest, change, onRefused });
+  useImperativeHandle(written, () => onSheet, [onSheet]);
   const extensions = useMemo(() => schoolExtensions(labels, tools), [labels, tools]);
   // From one block to another, the last one is let go and the next one chosen in one go: told once, of what is chosen in the end.
   const chosen = useRef<{ now: string | null; told: string | null; soon: boolean }>({ now: null, told: null, soon: false });

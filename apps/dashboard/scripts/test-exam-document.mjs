@@ -17,6 +17,10 @@ const q = (id, type, prompt, more = {}) => ({ ...question, id, type, prompt, ...
 const papers = () => ({
   ...Object.fromEntries(['mixed', 'old', 'bilingual'].map((name) => [name, structuredClone(BASELINE[name].paper)])),
   blank: paperOf({}),
+  words: paperOf({
+    freeBlocks: [{ ...text('all', { partId: 'p', beforeQuestionId: 'one' }, 'Avant', 'Cite deux fruits.', 'Après'), runs: [{ start: 0, end: 5, bold: true }, { start: 24, end: 29, italic: true }] }],
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [q('one', 'short_answer', 'Première question')] }],
+  }),
   kinds: paperOf({
     freeBlocks: [text('intro', gap, 'Bonjour à tous'), text('mid', { partId: 'p', beforeQuestionId: 'two' }, 'Un mot entre deux')],
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
@@ -355,6 +359,122 @@ const CHECKS = [
     await it.page.keyboard.press('Control+z');
     await it.until(() => it.questions().length === 5 && !it.paper().text.body);
   }, { ai: true }],
+  ['words selected become a question where they stand, both sides kept with their look, in one step', 'id=words', async (it) => {
+    const before = structuredClone(it.paper());
+    await it.words('Avant').click();
+    await it.page.keyboard.press('Control+Home');
+    await it.page.keyboard.press('ArrowDown');
+    await it.page.keyboard.press('Home');
+    await it.page.keyboard.press('Shift+End');
+    await it.tab(it.t.ribbon.home);
+    await it.shot('convert-tools');
+    await it.tool(it.t.ribbon.convert);
+    await it.dialog.getByText('Cite deux fruits', { exact: false }).first().waitFor();
+    // Cancelled: nothing changes, and the keyboard is back in the words.
+    await it.page.keyboard.press('Escape');
+    await it.dialog.waitFor({ state: 'detached' });
+    assert.equal(await it.page.evaluate(() => Boolean(document.activeElement.closest('.ne-desk'))), true);
+    await it.tool(it.t.ribbon.convert);
+    await it.shot('convert');
+    await it.dialog.getByRole('button', { name: it.t.convert.confirm, exact: true }).click();
+    await it.until(() => it.questions().length === 2);
+    assert.deepEqual(prompts(it), ['Cite deux fruits.', 'Première question']);
+    const texts = it.paper().freeBlocks.filter((block) => block.kind === 'text');
+    assert.deepEqual(texts.map((block) => [block.paragraphs, block.beforeQuestionId === 'one', block.runs?.map(({ start: _start, end: _end, ...style }) => style)]), [[['Avant'], false, [{ bold: true }]], [['Après'], true, [{ italic: true }]]]);
+    // The question made is the one chosen, its form open.
+    await it.panel.waitFor();
+    await it.page.waitForFunction(() => document.querySelector('.ne-extension[data-selected]')?.textContent.includes('Cite deux fruits'));
+    await it.words('Avant').click();
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => it.questions().length === 1);
+    assert.deepEqual(it.paper(), before);
+  }],
+  ['with nothing to turn into a question, it says so', 'id=blank', async (it) => {
+    await it.sheet.click({ position: { x: 300, y: 500 } });
+    await it.page.keyboard.type('a');
+    await it.page.keyboard.press('Backspace');
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.ribbon.convert);
+    await it.page.getByText(it.t.convert.noSelection).waitFor();
+  }],
+  ['what is selected is kept for another paper, and put back under other words', 'id=kinds', async (it) => {
+    // From the middle of the words to the question after them.
+    await it.words('Un mot').click();
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.press('Shift+ArrowDown');
+    await it.page.keyboard.press('Shift+ArrowDown');
+    await it.page.waitForFunction(() => document.querySelector('.ne-extension[data-selected]')?.textContent.includes('Deuxième'));
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.reuse.short);
+    await it.dialog.getByRole('button', { name: it.t.reuse.scope.selection, exact: true, pressed: true }).waitFor();
+    await it.shot('keep');
+    await it.page.keyboard.press('Escape');
+    await it.dialog.waitFor({ state: 'detached' });
+    // The words alone, saved.
+    await it.words('Un mot').click();
+    await it.page.keyboard.press('Home');
+    await it.page.keyboard.press('Shift+End');
+    const before = JSON.stringify(it.paper());
+    await it.tool(it.t.reuse.short);
+    await it.dialog.getByRole('button', { name: it.t.bank.confirmSave, exact: true }).click();
+    await it.dialog.waitFor({ state: 'detached' });
+    assert.deepEqual(it.school.bank.map((row) => row.selection.blocks.map((block) => block.paragraphs)), [[['Un mot entre deux']]]);
+    assert.equal(JSON.stringify(it.paper()), before);
+    // Still selected: typing takes its place.
+    assert.equal(await it.page.evaluate(() => window.getSelection().toString()), 'Un mot entre deux');
+    // Put back where the caret is: after its paragraph, never inside it.
+    await it.words('Bonjour').click();
+    await it.page.keyboard.press('Home');
+    for (let at = 0; at < 8; at++) await it.page.keyboard.press('ArrowRight');
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.toolbar.question);
+    await it.dialog.getByText(it.t.bank.tabBank, { exact: true }).click();
+    await it.dialog.getByRole('button', { name: /Un mot entre deux/u }).first().click();
+    await it.dialog.getByRole('button', { name: it.t.bank.insert, exact: true }).click();
+    await it.page.getByText(it.t.reuse.inserted).waitFor();
+    const opening = () => it.paper().freeBlocks.filter((block) => block.partId === null).flatMap((block) => block.paragraphs).join('|');
+    await it.until(() => opening().includes('Un mot entre deux'));
+    assert.equal(opening(), 'Bonjour à tous|Un mot entre deux');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => opening() === 'Bonjour à tous');
+  }],
+  ['a table is kept from any of its cells, a question from the question chosen', 'id=mixed', async (it) => {
+    await it.sheet.locator('.ne-table td, .ne-table th').first().click();
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.reuse.short);
+    await it.dialog.getByRole('button', { name: it.t.reuse.scope.selection, exact: true, pressed: true }).waitFor();
+    assert.equal(await it.dialog.locator('li [role=checkbox][data-state=checked]').count(), 1);
+    await it.page.keyboard.press('Escape');
+    await it.dialog.waitFor({ state: 'detached' });
+    await it.choose('Le chat');
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.reuse.short);
+    await it.dialog.locator('li', { hasText: 'Le chat' }).locator('[role=checkbox][data-state=checked]').waitFor();
+    assert.equal(await it.dialog.locator('li [role=checkbox][data-state=checked]').count(), 1);
+  }],
+  ['where all the words were deleted, what is inserted goes there', 'id=kinds', async (it) => {
+    await it.words('Un mot').click();
+    await it.page.keyboard.press('Home');
+    await it.page.keyboard.press('Shift+End');
+    await it.page.keyboard.press('Delete');
+    await it.until(() => it.paper().freeBlocks.length === 1);
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.toolbar.question);
+    await it.dialog.getByRole('button', { name: it.t.types.short_answer }).first().click();
+    await it.until(() => it.questions().length === 6);
+    assert.deepEqual(it.questions().map((each) => each.id).indexOf('two'), 2);
+  }],
+  ['on a phone, words are turned into a question from the tools at the foot', 'id=words', async (it) => {
+    await it.words('Avant').getByText('Cite deux').tap();
+    await it.page.locator('.ne-dock .ne-insert').tap();
+    await it.shot('phone-insert');
+    await it.page.locator('.ne-dock').getByRole('button', { name: it.t.ribbon.convert, exact: true }).tap();
+    await it.dialog.getByRole('button', { name: it.t.convert.confirm, exact: true }).waitFor();
+    await fits(it, 'convert');
+    await it.shot('convert-phone');
+    await it.dialog.getByRole('button', { name: it.t.convert.confirm, exact: true }).click();
+    await it.until(() => prompts(it)[0] === 'Cite deux fruits.');
+  }, { width: 412, height: 915, touch: true }],
   ['the checks open the question at what is missing', 'id=kinds', async (it) => {
     await it.choose('Première');
     await it.panel.locator('textarea').first().fill('');

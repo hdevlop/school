@@ -59,6 +59,7 @@ import { ImportPaperDialog } from './ImportPaperDialog';
 import { WordImportDialog, type WordRead } from './WordImportDialog';
 import { ConvertQuestionDialog } from './ConvertQuestionDialog';
 import { WrittenExercisesDialog } from './WrittenExercisesDialog';
+import { spanKept, spanRange } from '../config/paperSpan';
 import { convertSource, type ConvertSource } from '../config/writingQuestion';
 import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
 import { equationAt, placeEquation, type EquationStart, type PaperEquation } from '../config/equation';
@@ -1453,9 +1454,22 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         ribbonTools: questionRibbon,
       } : undefined,
   };
+  const nowhere: FreeSelection = { partId: null, beforeQuestionId: null, start: 0, end: 0 };
+  // On najm-editor's sheet: what is selected there turned into a question, or kept for another paper.
+  const writingActions = {
+    onConvert: () => onPaper.writing?.toQuestion?.(caret() ?? nowhere),
+    onKeep: () => {
+      const latest = editor.latest();
+      const span = onSheet.current?.span();
+      const range = span && spanRange(latest, span);
+      if (!range) { onPaper.writing?.toBank?.(caret() ?? nowhere); return; }
+      const { at, keys } = spanKept(latest, range);
+      onPaper.writing?.span?.toBank(at, keys);
+    },
+  };
   const preview = inDocument ? (
     <DocumentPanel {...panelProps} documentId={`${owner}:${examId}`} editor={editor} describe={describe} handle={onSheet} onPages={onSheetPages}
-      onSelectQuestion={selectFromPaper} onChoose={chooseOnSheet} question={questionActions || null} />
+      onSelectQuestion={selectFromPaper} onChoose={chooseOnSheet} question={questionActions || null} writing={canEdit ? writingActions : null} />
   ) : (
     <PreviewPanel {...panelProps} numbers={numbers} onSelectQuestion={selectFromPaper} onPageCount={setPageCount} onPages={setPageKeys} paperRef={paperRef} find={findBar} />
   );
@@ -1512,7 +1526,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       })()}
       {reusing && (() => {
         const part = paper.parts.find((item) => item.id === reusing.at.partId);
-        const close = () => { setReusing(null); setWritingFocus(reusing.at); };
+        // The paper did not change: on najm-editor's sheet, what was selected still is.
+        const close = () => { setReusing(null); if (inDocument) onSheet.current?.focus(); else setWritingFocus(reusing.at); };
         return (
           <PartLanguage language={part ? partCode(part) : paper.language === interfaceLanguage ? null : paper.language}>
             <ReuseDialog paper={paper} at={reusing.at} keys={reusing.keys} context={{ ...bankFiling, language: part ? partLanguage(part, paper.language) : paper.language }} onClose={close} />

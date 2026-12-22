@@ -26,6 +26,16 @@ export type QuestionActions = {
   onEdit: () => void; onMove: (delta: -1 | 1) => void; onDuplicate: () => void; onSaveToBank: () => void; onDelete: () => void;
 };
 
+/**
+ * Narrower than this, najm-editor has its tools at its foot, as on a phone
+ * (its own COMPACT_PX). Its Home tools there are its own alone (0.4.0): the
+ * host's go with what is inserted, which shows them.
+ */
+const FOOT_PX = 600;
+
+/** What is done with the words or the things selected on the sheet. */
+export type WritingActions = { onConvert: () => void; onKeep: () => void };
+
 type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelectQuestion' | 'onPages' | 'onPageCount'> & {
   /** The paper's owner as its undo steps name it: `exams:<id>`. */
   documentId: string;
@@ -39,6 +49,7 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelect
   onChoose: (questionId: string | null) => void;
   /** Given while a question is chosen. */
   question: QuestionActions | null;
+  writing: WritingActions | null;
 };
 
 const QUESTION = 'q:';
@@ -51,16 +62,19 @@ const QUESTION = 'q:';
  * they stand by the paper's own fields, and set in the builder's panel.
  */
 export function DocumentPanel({
-  documentId, editor, describe, handle, paper, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside,
+  documentId, editor, describe, handle, paper, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside,
 }: Props) {
   const { t } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const large = useMediaQuery('(min-width: 1280px)');
+  // The room of the panel over the sheets, and whether the editor's tools are at its foot.
+  const [room, setRoom] = useState({ top: 0, bottom: 0, foot: false });
 
   // The tools' names and icons are the list the editor keeps; what they do is this render's.
-  const act = useRef({ edit, question, onChoose });
-  useLayoutEffect(() => { act.current = { edit, question, onChoose }; });
+  const act = useRef({ edit, question, writing, onChoose });
+  useLayoutEffect(() => { act.current = { edit, question, writing, onChoose }; });
   const { latest } = editor;
+  const { foot } = room;
   const tools = useMemo((): SchoolBlockTools => {
     const icon = (Icon: typeof Plus) => <Icon className="size-4" aria-hidden />;
     const chosen = (state: Parameters<ExtensionTool['run']>[1]) => {
@@ -80,10 +94,13 @@ export function DocumentPanel({
       },
     });
     const canMove = (delta: -1 | 1): ExtensionTool['enabled'] => (state) => { const id = chosen(state); return Boolean(id && moveQuestionBy(latest(), id, delta) !== latest()); };
+    const writingTab = foot ? 'insert' : 'home';
     return {
       question: [
         insert('add', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert()),
         onQuestion('sub', t('examPaper.ribbon.addSub'), ListTree, (now) => now.edit?.onAddSub(), (state) => Boolean(chosen(state)), 'insert'),
+        { id: 'convert', label: t('examPaper.ribbon.convert'), icon: icon(ListChecks), tab: writingTab, run: () => act.current.writing?.onConvert(), enabled: ({ selection }) => Boolean(selection && 'start' in selection && !selection.cell) },
+        { id: 'keep', label: t('examPaper.reuse.short'), icon: icon(BookmarkPlus), tab: writingTab, run: () => act.current.writing?.onKeep(), enabled: ({ selection }) => Boolean(selection) },
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         onQuestion('edit', t('examPaper.onPaper.edit'), PenLine, (now) => now.question?.onEdit()),
         onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
@@ -98,7 +115,7 @@ export function DocumentPanel({
       text: [insert('add', t('examPaper.toolbar.addText'), BookOpenText, () => act.current.edit?.onAddText?.(), () => latest().text.none)],
       answerArea: [insert('add', t('examPaper.answer.label'), NotebookPen, () => act.current.edit?.onLines())],
     };
-  }, [latest, t]);
+  }, [foot, latest, t]);
 
   const checks = edit?.review?.checks;
   const flags = useMemo(() => {
@@ -127,15 +144,14 @@ export function DocumentPanel({
   }, [onPages]);
 
   // The panel is over the sheets, under the ribbon and over the status bar, whatever their height.
-  const [room, setRoom] = useState({ top: 0, bottom: 0 });
   useEffect(() => {
     const section = root.current;
     const body = section?.querySelector<HTMLElement>('.ne-body');
     if (!section || !body) return;
     const measure = () => {
       const [outer, inner] = [section.getBoundingClientRect(), body.getBoundingClientRect()];
-      const next = { top: Math.round(inner.top - outer.top), bottom: Math.round(outer.bottom - inner.bottom) };
-      setRoom((now) => (now.top === next.top && now.bottom === next.bottom ? now : next));
+      const next = { top: Math.round(inner.top - outer.top), bottom: Math.round(outer.bottom - inner.bottom), foot: section.clientWidth < FOOT_PX };
+      setRoom((now) => (now.top === next.top && now.bottom === next.bottom && now.foot === next.foot ? now : next));
     };
     measure();
     const observer = new ResizeObserver(measure);

@@ -500,6 +500,14 @@ export function formatSpan(paper: ExamPaper, range: SpanRange, command: WritingC
   return changed.size ? { ...paper, freeBlocks: paper.freeBlocks?.map((block) => changed.get(block.id) ?? block) } : paper;
 }
 
+/** What it takes, to keep for another paper (ReuseDialog): its items, and the place of the paper they are in. */
+export function spanKept(paper: ExamPaper, range: SpanRange): { at: FreeSelection; keys: string[] } {
+  const { partId, keys } = spanReuse(range);
+  const at = caretAt(paper, range.from);
+  const part = paper.parts.find((item) => item.id === partId);
+  return { at: at.partId === partId ? at : { partId, beforeQuestionId: part?.questions[0]?.id ?? null, start: 0, end: 0 }, keys };
+}
+
 /** What it takes as the bank names things (paperReuse), in the place of the paper it begins in: the opening, or one part. */
 export function spanReuse(range: SpanRange): { partId: string | null; keys: string[] } {
   const { units } = range;

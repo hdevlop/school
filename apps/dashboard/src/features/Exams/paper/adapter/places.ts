@@ -1,6 +1,7 @@
 import type { ExamPaper } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument } from 'najm-editor';
 import { writingAt, type FreeSelection } from '@/features/Exams/paper/config/paperFreeText';
+import { paperUnits, unitLength, type PaperSpan, type SpanPoint } from '@/features/Exams/paper/config/paperSpan';
 import { cellOfId } from '@/features/Exams/paper/config/tableWriting';
 import { BLOCK_ID, SCHOOL_TYPES } from './schoolHost';
 
@@ -43,6 +44,28 @@ export function placeOf({ blocks }: EditorDocument, paper: ExamPaper, at: Docume
     if (!beforeBlockId && own && paper.freeBlocks?.some((item) => item.id === own)) beforeBlockId = own;
   }
   return { partId, beforeQuestionId, ...(beforeBlockId ? { beforeBlockId } : {}), start: 0, end: 0 };
+}
+
+/**
+ * What a selection of the document takes, as School's own selection over the
+ * paper: null for words of one text, or a place with nothing taken. In a
+ * table, whichever of its cells, the table. The header, the reading text and
+ * an empty paragraph just begun are no part of it: it begins or ends beside them.
+ */
+export function spanOf({ blocks }: EditorDocument, paper: ExamPaper, at: DocumentSelection | null): PaperSpan | null {
+  if (!at || 'before' in at || ('start' in at && !at.cell)) return null;
+  const units = new Map(paperUnits(paper).map((unit) => ['block' in unit ? `${BLOCK_ID.free}${unit.block.id}` : unit.key, unit]));
+  if (!('anchor' in at)) { const unit = units.get(at.blockId); return unit ? { anchor: { key: unit.key, whole: true }, focus: { key: unit.key, whole: true } } : null; }
+  const place = (point: typeof at.anchor) => ({ index: blocks.findIndex((block) => block.id === point.blockId), point });
+  const [a, b] = [place(at.anchor), place(at.focus)];
+  if (a.index < 0 || b.index < 0) return null;
+  const offset = ({ point }: typeof a) => (point.whole ? 0.5 : point.offset);
+  const [first, last] = a.index < b.index || (a.index === b.index && offset(a) <= offset(b)) ? [a, b] : [b, a];
+  const known = blocks.slice(first.index, last.index + 1).flatMap((block) => units.get(block.id) ?? []);
+  if (!known.length) return null;
+  const end = ({ point }: typeof a, unit: (typeof known)[number], beside: number): SpanPoint => (units.get(point.blockId) !== unit ? { key: unit.key, offset: beside }
+    : point.whole ? { key: unit.key, whole: true } : { key: unit.key, offset: point.offset });
+  return { anchor: end(first, known[0], 0), focus: end(last, known.at(-1)!, unitLength(known.at(-1)!)) };
 }
 
 /** A place of the paper as the document's selection: where writing goes on after School put something there. Null when the document does not have it. */

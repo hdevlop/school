@@ -415,7 +415,10 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **Tested** by `bun apps/dashboard/scripts/test-exam-document.mjs`. Templates, Word exports, and the picture and shape tools are wired but have no check there yet.
 - **Imports (second slice, 2026-12-22):** Fichier opens the builder's own import (Word alone, or every kind of file where the account may use the AI), and Insertion › Reconnaître les exercices reads the writing. They change the paper itself, as one step, so nothing passes through najm-editor's own Word reader or its document-wide refusals. The same file gives the same paper on both sheets (`test-exam-document.mjs`, French on a computer, Arabic on a phone); the AI's answer is stood in for there.
 - **The page's border** is `schoolPageFrame` (`decoratePage`), on the sheet, in the preview and on paper. The comparison missed it until this slice: it now fails on a sheet without one.
-- **Not connected yet:** selected words turned into a question, an extract kept for the bank, equations, answer-area tools (more lines, ruling), spelling, and finding words inside questions (the editor's search reads the writing only).
+- **What is selected (third slice, 2026-12-22):** Accueil › Convertir turns words into a question, Accueil › Garder keeps what is selected for another paper. `spanOf` (`adapter/places.ts`) gives a selection over several blocks as School's own span, so what is kept follows the builder's rule (`spanKept`): a table from any of its cells, a question from the one chosen, nothing of the header.
+- **`PaperDocumentHandle` reads the document on the sheet,** not the paper's alone: an emptied paragraph, which the paper does not keep, is still where the next insertion goes.
+- **On a phone** both are under Insérer: najm-editor 0.4.0 shows no Home tools of a host's in its foot (`Dock`'s More sheet). A later Najm release should, and `FOOT_PX` then goes.
+- **Not connected yet:** equations, answer-area tools (more lines, ruling), spelling, and finding words inside questions (the editor's search reads the writing only).
 
 ### Regression matrix
 

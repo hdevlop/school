@@ -5,7 +5,7 @@ import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { freeValue, type WritingCommand } from '../config/writingFormat';
 import {
-  caretAt, copySpan, formatSpan, paperUnits, pointOf, removeSpan, spanCounts, spanFits, spanPieces, spanRange, spanReuse, spanState, stepSpan, unitText, wholeSpan,
+  caretAt, copySpan, formatSpan, paperUnits, pointOf, removeSpan, spanCounts, spanFits, spanPieces, spanRange, spanKept, spanState, stepSpan, unitText, wholeSpan,
   type PaperSpan as Span, type SpanContent, type SpanPoint, type SpanRange,
 } from '../config/paperSpan';
 import { shortcutKey } from '../config/shortcutKey';
@@ -196,12 +196,9 @@ export function PaperSpan({ paper, pages, editor, showKey, chosen }: {
     toBank: () => {
       const now = current();
       if (!now) return;
-      const latest = editor.latest();
-      const { partId, keys } = spanReuse(now);
-      const at = caretAt(latest, now.from);
-      const part = latest.parts.find((item) => item.id === partId);
+      const { at, keys } = spanKept(editor.latest(), now);
       choose(null);
-      editor.toBank(at.partId === partId ? at : { partId, beforeQuestionId: part?.questions[0]?.id ?? null, start: 0, end: 0 }, keys);
+      editor.toBank(at, keys);
     },
     span: range ? {
       grow: (direction) => { if (span) choose(stepSpan(editor.latest(), span, 'block', direction), { show: true }); },

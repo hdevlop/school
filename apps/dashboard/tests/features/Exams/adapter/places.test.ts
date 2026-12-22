@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import type { ExamPaper, ExamPaperQuestion } from '@sms/contracts';
-import { placeOf, selectionOf, wholeBlock } from '@/features/Exams/paper/adapter/places';
+import { placeOf, selectionOf, spanOf, wholeBlock } from '@/features/Exams/paper/adapter/places';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import type { FreeSelection } from '@/features/Exams/paper/config/paperFreeText';
+import { spanKept, spanRange } from '@/features/Exams/paper/config/paperSpan';
 import { BASELINE } from '../baseline/papers';
 
 const base = BASELINE.mixed.paper;
@@ -59,6 +60,37 @@ describe('where the editor’s selection is in the paper', () => {
     expect(place(null)).toBeNull();
     expect(place({ blockId: 'free:gone', start: 0, end: 0 })).toBeNull();
     expect(place(wholeBlock('q:gone'))).toBeNull();
+  });
+});
+
+describe('what the editor’s selection takes, as School’s own over the paper', () => {
+  const kept = (at: Parameters<typeof spanOf>[2], from = document) => { const span = spanOf(from, paper, at); return span && spanKept(paper, spanRange(paper, span)!); };
+  it('is nothing for words of one text, a gap, or no selection', () => {
+    for (const at of [{ blockId: 'free:mid', start: 0, end: 4 }, { before: 'q:two' }, null, wholeBlock('q:gone')]) expect(spanOf(document, paper, at)).toBeNull();
+  });
+  it('is the question or the area alone, in its part', () => {
+    expect(kept(wholeBlock('q:one'))).toMatchObject({ at: { partId: 'p1' }, keys: ['one'] });
+    expect(kept(wholeBlock('free:area'))).toMatchObject({ at: { partId: 'p1' }, keys: ['area'] });
+  });
+  it('is the table, from any of its cells', () => {
+    const grid = { ...paper, freeBlocks: [...paper.freeBlocks!, { id: 'grid', kind: 'table' as const, partId: 'p3', beforeQuestionId: null, rows: [['a', 'b']], align: ['left', 'left'] as ('left')[], header: false }] };
+    const blockId = 'free:grid';
+    for (const at of [{ blockId, cell: { row: 0, column: 1 }, start: 0, end: 1 }, wholeBlock(blockId)]) {
+      expect(spanKept(grid, spanRange(grid, spanOf(toDocument(grid), grid, at)!)!)).toMatchObject({ at: { partId: 'p3' }, keys: ['grid'] });
+    }
+  });
+  it('goes from the middle of words to a question, whichever way it was made', () => {
+    const [from, to] = [{ blockId: 'free:mid', offset: 8 }, { blockId: 'q:two', whole: true as const }];
+    const taken = { at: { partId: 'p1' }, keys: ['mid:1', 'area', 'two'] };
+    expect(kept({ anchor: from, focus: to })).toMatchObject(taken);
+    expect(kept({ anchor: to, focus: from })).toMatchObject(taken);
+  });
+  it('begins after the header, and beside a paragraph just begun', () => {
+    expect(kept({ anchor: { blockId: 'header', whole: true }, focus: { blockId: 'free:intro', offset: 7 } })).toMatchObject({ at: { partId: null }, keys: ['intro:0'] });
+    expect(spanOf(document, paper, wholeBlock('header'))).toBeNull();
+    const at = document.blocks.findIndex((block) => block.id === 'q:two');
+    const begun = { ...document, blocks: [...document.blocks.slice(0, at), { id: 'free:begun', kind: 'text' as const, paragraphs: [''] }, ...document.blocks.slice(at)] };
+    expect(kept({ anchor: { blockId: 'free:area', whole: true }, focus: { blockId: 'free:begun', offset: 0 } }, begun)).toMatchObject({ keys: ['area'] });
   });
 });
 
