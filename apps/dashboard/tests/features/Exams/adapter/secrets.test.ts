@@ -86,7 +86,7 @@ describe('a change the paper does not take is refused, and nothing is changed', 
   it('a language, a font or a size for the whole document, which the paper sets itself: named, never dropped', () => {
     for (const [change, said] of [[{ language: 'ar' }, 'language'], [{ defaults: { pt: 18 } }, 'defaults'], [{ language: 'ar', page: { ...base.page, orientation: 'landscape' } }, 'language']] as const) {
       const result = applyDocumentChange(owned(paper), { document: { ...base, ...change } as EditorDocument, from: owned(paper) });
-      expect(result.status === 'refused' && [result.reason, result.detail]).toEqual(['paper', `the paper keeps no ${said}`]);
+      expect(result.status === 'refused' && [result.reason, result.detail]).toEqual(['format', `the paper keeps no ${said}`]);
     }
   });
   it('not a document School’s blocks allow', () => {
@@ -103,17 +103,17 @@ describe('a change the paper does not take is refused, and nothing is changed', 
     if (text.kind !== 'text') throw new Error('not a text');
     const formatted = { ...text, layout: [{ index: 0, before: 100 }], runs: [{ start: 0, end: 3, pt: 100 }, { start: 3, end: 5, font: 'Papyrus' }] };
     const result = applyDocumentChange(owned(paper), { document: withBlocks(base.blocks.map((block) => (block === text ? formatted : block))), from: owned(paper) });
-    expect(result.status === 'refused' && [result.reason, result.detail]).toEqual(['paper', 'the paper keeps no before 100, font Papyrus, pt 100']);
+    expect(result.status === 'refused' && [result.reason, result.detail]).toEqual(['format', 'the paper keeps no before 100, font Papyrus, pt 100']);
   });
   it('a page a paper may not have', () => {
     const page = applyCommand(base, null, { type: 'page', page: { margins: { top: 50, right: 9, bottom: 11, left: 9 } } }, schoolHost);
     if (page.status !== 'done') throw new Error(page.status);
-    expect(reason(page.document)).toBe('paper');
+    expect(reason(page.document)).toBe('format');
     // As the server takes them: to the tenth of a millimetre, a line of 120 letters.
     const set = (page: Partial<EditorDocument['page']>) => reason({ ...base, page: { ...base.page, ...page } });
     const margins = base.page.margins!;
-    expect([10.1, 10.12, 8, 7.9, 40, 40.1].map((left) => set({ margins: { ...margins, left } }))).toEqual(['done', 'paper', 'done', 'paper', 'done', 'paper']);
-    expect([120, 121].flatMap((length) => [set({ header: 'a'.repeat(length) }), set({ footer: 'a'.repeat(length) })])).toEqual(['done', 'done', 'paper', 'paper']);
+    expect([10.1, 10.12, 8, 7.9, 40, 40.1].map((left) => set({ margins: { ...margins, left } }))).toEqual(['done', 'format', 'done', 'format', 'done', 'format']);
+    expect([120, 121].flatMap((length) => [set({ header: 'a'.repeat(length) }), set({ footer: 'a'.repeat(length) })])).toEqual(['done', 'done', 'format', 'format']);
   });
 });
 

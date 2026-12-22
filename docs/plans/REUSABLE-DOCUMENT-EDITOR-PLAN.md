@@ -2,7 +2,7 @@
 
 **21 December 2026 · Word-style editing for teachers · Proposed UI work**
 
-**Where it stands (22 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is done up to W5.5.4 and the layout of tab stops; the ruler's tab selector and numeric indent fields are left. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) step 1, the preview, is under way, and nothing in the live app uses the adapter yet. The sections below keep each step's text as it was written, with a dated status under it.
+**Where it stands (22 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is done up to W5.5.4 and the layout of tab stops; the ruler's tab selector and numeric indent fields are left. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 (the preview) and 2 (one live editor) are built, and nothing in the live app uses them yet: teachers write in School's own editor until step 4. The sections below keep each step's text as it was written, with a dated status under it.
 
 **First UI delivery · W0.** Keep the ribbon in reach while the paper scrolls. Then put font family, exact size and paragraph formatting where a Word user already looks for them. Preserve School’s two-row layout, commands and shortcuts when switching to the shared editor.
 
@@ -394,6 +394,17 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **The bilingual table stays on page 1** (decided by the owner, 2026-12-22): nothing is lost and the pages are as many. With 0.3 mm to spare, another font may still send it to page 2, as today.
 - **One print is one copy.** `schoolPages(output, labels, emblems)` (adapter) makes all that draws a copy from one `toOutput`: its document, its blocks, its marks and its look. najm-editor keeps them together from the moment a print is asked. `scripts/test-exam-print.mjs` asks for the pupils' copy and for the key, at once and from the preview, and chooses the other copy meanwhile: what is printed is what was asked, word for word, with no answer on a pupil's. With blocks that read the page's paper instead, it fails: the pupils' copy printed the answers.
 - **For step 2:** `SchoolBlocks` and `schoolExtensions` are for the editor a teacher writes in only. Turn its own print off (`permissions={{ print: false }}`) and print from `schoolPages`: `print({ document })` changes the document, not what draws its blocks.
+
+**Status, step 2 (one live editor), 2026-12-22.** Built and tested on its own page; no route opens it.
+
+- **`PaperDocument`** (components) is a paper in najm-editor, for either owner. It takes School's `useExamPaperEditor` and saves nothing itself: `usePaperDocument` (adapter) makes each change of the editor's one change there, typing that goes on one step (`typingId`), and the editor's undo and redo are School's. `documentId` is the owner (`exams:<id>`, `assessments:<id>`).
+- **The caret stays.** The document on the sheet is the editor's own while the paper says the same (`documentKept`), so an empty paragraph just begun is not lost; an undo or a question changed by School brings the paper's.
+- **What the paper cannot hold is refused and said** (`examPaper.editorRefused`), and changes nothing.
+- **It opens where writing begins,** after the header and the reading text. The places before them, where School takes nothing, are hidden.
+- **Pictures** are made lighter as in School's editor, and their width is a whole one the server takes.
+- **Printing** is `PaperDocumentHandle.print('pupil' | 'key')`, from `schoolPages`; the editor's own print is off. A reader without the key's permission gets no answer in the page and cannot print it.
+- **Tested** by `bun apps/dashboard/scripts/test-exam-live.mjs`: undo steps, slow and failed saves, A → B → A, a change by School while writing, copied and deleted questions, pictures, refusals, Arabic, reading and both prints.
+- **For step 3:** the question panels, Plan, Corrigé, bank, templates and Word import are not connected. A document-wide language or font is refused (`format`), so the Word import has to set these on the paper first.
 
 ### Regression matrix
 

@@ -9092,6 +9092,13 @@
       "question": "Pregunta",
       "answerArea": "Zona de respuesta"
     },
+    "editorRefused": {
+      "changed": "Esto ha cambiado mientras tanto. Revíselo y vuelva a hacer el cambio.",
+      "place": "Esto no puede ir en este lugar del examen.",
+      "format": "El examen no puede conservar esta fuente, este tamaño o esta configuración de página.",
+      "limit": "Es más de lo que el examen puede contener. Acórtelo e inténtelo de nuevo.",
+      "unreadable": "No se puede leer esta imagen."
+    },
     "undo": "Deshacer",
     "pointsShort": "{{count}} p",
     "status": {

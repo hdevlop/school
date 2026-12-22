@@ -1,10 +1,11 @@
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, WRITING_FONT_VALUES, WRITING_LIMITS, freeTextFits, paperItemPictureCount, paperMarginFits, paperPictureCount, paperRunningLineFits,
-  type ExamPaper, type ExamPaperPage, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeTextBlock,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, FREE_IMAGE_CROPPED_MIN, FREE_IMAGE_WRAP_MAX, WRITING_FONT_VALUES, WRITING_LIMITS, freeImageCroppedMaxWidth, freeImageMaxWidth, freeTextFits, paperItemPictureCount, paperMarginFits, paperPictureCount, paperRunningLineFits,
+  type ExamPaper, type ExamPaperPage, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeImageBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { checkDocument, type Block, type EditorDocument, type ExtensionBlock } from 'najm-editor';
 import { copyQuestion, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
 import { writingRequestFits } from '@/features/Exams/paper/config/paperFreeText';
+import { alike as same } from './alike';
 import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
 import { toDocument, writingBlock } from './toDocument';
 
@@ -14,10 +15,10 @@ import { toDocument, writingBlock } from './toDocument';
  * paper as it is now, or takes away a part or a question changed since;
  * `invalid`: it is not a document School's
  * blocks allow; `structure`: a question before every part, one twice, or one
- * the paper does not know; `paper`: the paper it gives is not one the server
- * takes (its limits, its page).
+ * the paper does not know; `format`: a font, a size or a page the paper does
+ * not keep; `paper`: more than a paper may hold.
  */
-export type DocumentRefusal = 'owner' | 'stale' | 'invalid' | 'structure' | 'paper';
+export type DocumentRefusal = 'owner' | 'stale' | 'invalid' | 'structure' | 'format' | 'paper';
 export type AppliedChange = { status: 'done'; paper: ExamPaper; changed: boolean } | { status: 'refused'; reason: DocumentRefusal; detail: string };
 
 /** A paper and whose it is: the exam's or the assessment's, `exams:<id>`. Two papers may hold the same ids; two owners are never the same. */
@@ -57,7 +58,6 @@ function unkept(block: Block): string[] {
   if (block.kind === 'table') for (const format of block.formats ?? []) look(format.layout, format.runs);
   return [...found].sort();
 }
-const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 const isFixed = (block: Block) => block.kind === 'extension' && (block.type === SCHOOL_TYPES.header || block.type === SCHOOL_TYPES.text);
 
 function refOf(block: Block): Ref | null {
@@ -165,7 +165,7 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
   }
 
   const unkeptFields = [...new Set([...unkeptWhole(document, base), ...document.blocks.flatMap(unkept)])];
-  if (unkeptFields.length) return refused('paper', `the paper keeps no ${unkeptFields.join(', ')}`);
+  if (unkeptFields.length) return refused('format', `the paper keeps no ${unkeptFields.join(', ')}`);
   const questions = new Map(paper.parts.flatMap((part) => part.questions.map((question) => [question.id, question] as const)));
   const ownParts = new Map(paper.parts.map((part) => [part.id, part]));
   const ownWriting = new Map((paper.freeBlocks ?? []).map((block) => [block.id, block]));
@@ -225,9 +225,9 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
   const lost = changedSince(from.paper, paper, { parts: usedParts, questions: usedQuestions });
   if (lost) return refused('stale', `${lost} is taken away, and changed since`);
 
-  const freeBlocks = writing.filter((block) => !(block.kind === 'text' && !block.layout?.length && block.paragraphs.length === 1 && !block.paragraphs[0]));
+  const freeBlocks = writing.filter((block) => !isEmptyText(block));
   const page = pageOf(paper, document, base);
-  if (page === null) return refused('paper', 'the page is not one a paper may have');
+  if (page === null) return refused('format', 'the page is not one a paper may have');
   const next: ExamPaper = {
     ...paper,
     header: page === paper.header.page ? paper.header : withPage(paper.header, page),
@@ -252,6 +252,23 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
 function withPage(header: ExamPaper['header'], page: ExamPaperPage | undefined): ExamPaper['header'] {
   const { page: _page, ...rest } = header;
   return page ? { ...rest, page } : rest;
+}
+
+/** A text begun with nothing in it yet: a place to write, which a paper does not keep. */
+export const isEmptyText = (block: { kind: string; layout?: readonly unknown[]; paragraphs?: readonly string[] }) =>
+  block.kind === 'text' && !block.layout?.length && block.paragraphs?.length === 1 && !block.paragraphs[0];
+
+/**
+ * A picture as wide as the paper takes it: whole per cents of the writing's
+ * room, no taller than a page, narrower beside words. The editor puts one in
+ * at its full width, and draws it to any size.
+ */
+function fittedImage(image: FreeImageBlock): FreeImageBlock {
+  const own = image.crop ? freeImageCroppedMaxWidth(image.ratio) : freeImageMaxWidth(image.ratio, image.wrap);
+  const most = image.wrap ? Math.min(own, FREE_IMAGE_WRAP_MAX) : own;
+  const free = image.crop || most < EXAM_PAPER_LIMITS.imageWidthMin;
+  const width = Math.min(most, Math.max(free ? FREE_IMAGE_CROPPED_MIN : EXAM_PAPER_LIMITS.imageWidthMin, free ? image.width : Math.round(image.width)));
+  return width === image.width ? image : { ...image, width };
 }
 
 const WRITING_ID = new RegExp(`^[a-zA-Z0-9_-]{1,${EXAM_PAPER_LIMITS.id}}$`, 'u');
@@ -282,5 +299,6 @@ function freeOf(block: Block, partId: string | null, used: Set<string>, own: Rea
     return text;
   }
   const { id: _id, ...rest } = block;
-  return { ...rest, id, ...gap } as FreeBlock;
+  const free = { ...rest, id, ...gap } as FreeBlock;
+  return free.kind === 'image' ? fittedImage(free) : free;
 }

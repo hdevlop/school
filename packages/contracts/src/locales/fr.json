@@ -9193,6 +9193,13 @@
       "question": "Question",
       "answerArea": "Zone de réponse"
     },
+    "editorRefused": {
+      "changed": "Ceci a changé entre-temps. Vérifiez, puis refaites votre modification.",
+      "place": "Ceci ne peut pas aller à cet endroit de la copie.",
+      "format": "La copie ne peut pas garder cette police, cette taille ou cette mise en page.",
+      "limit": "C’est plus que la copie ne peut contenir. Réduisez, puis réessayez.",
+      "unreadable": "Cette image est illisible."
+    },
     "undo": "Annuler",
     "pointsShort": "{{count}} p",
     "status": {

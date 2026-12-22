@@ -40,13 +40,14 @@ export function paperBlockOf({ block, data }: Pick<ExtensionViewProps, 'block' |
 
 /**
  * A School block as the paper prints it. A copy pasted in the editor names
- * the part or question it was copied from (`from`) until the paper takes it
- * with ids of its own: it draws as that one meanwhile.
+ * the part or question it was copied from (`from`): it draws as that one
+ * until the paper has it, with ids of its own.
  */
 function SchoolBlock({ source, ...props }: ExtensionViewProps & { source: SchoolBlocksSource | null }) {
   const own = paperBlockOf(props);
   if (!source || !own) return null;
-  const from = props.data && typeof props.data === 'object' && !Array.isArray(props.data) && typeof props.data.from === 'string' ? props.data.from : null;
+  const known = (id: string) => source.paper.parts.some((part) => BLOCK.part(part.id) === id || part.questions.some((question) => BLOCK.question(question.id) === id));
+  const from = !known(own) && props.data && typeof props.data === 'object' && !Array.isArray(props.data) && typeof props.data.from === 'string' ? props.data.from : null;
   const block = from && props.block.type === SCHOOL_TYPES.part ? BLOCK.part(from) : from && props.block.type === SCHOOL_TYPES.question ? BLOCK.question(from) : own;
   return <PaperBlock paper={source.paper} block={block} showKey={source.showKey} logo={source.logo} ministry={source.ministry} />;
 }

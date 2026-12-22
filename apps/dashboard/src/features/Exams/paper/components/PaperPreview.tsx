@@ -971,6 +971,8 @@ const BLOCK_CSS = `
 .najm-editor .ne-flow>.ne-extension:has(>.exam-paper.alone){margin-bottom:0}
 /* A part that starts a sheet starts at its top, as on the paper (.exam-paper > .frame + .part). */
 .najm-editor .ne-page .ne-flow>.ne-extension:first-child>.exam-paper.alone>.part{margin-top:0}
+/* No place to write above the header, nor between it and the reading text: they stand first (schoolHost's FIXED). */
+.najm-editor .ne-gap:has(+.ne-extension :is([data-block="header"],[data-block="text"])){display:none}
 /* The editor's tables as the paper's free tables: their words' size, a row at least 9 mm tall. */
 .najm-editor .ne-table table{font-size:10.5pt}
 .najm-editor .ne-table :is(td,th){height:9mm}

@@ -1,0 +1,80 @@
+'use client';
+
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ExamPaper } from '@sms/contracts';
+import type { Block, DocumentSelection, EditorDocument } from 'najm-editor';
+import type { DocumentChange as EditorChange } from 'najm-editor/react';
+import { alike } from './alike';
+import { applyDocumentChange, isEmptyText, type DocumentRefusal } from './applyDocumentChange';
+import { SCHOOL_TYPES } from './schoolHost';
+import { toDocument } from './toDocument';
+
+/** A paper, and the document najm-editor shows of it. */
+export type Shown = { paper: ExamPaper; document: EditorDocument };
+
+/**
+ * What stays on the sheet once the paper took the editor's document: that
+ * very document where the paper says the same, so the caret and an empty
+ * paragraph just begun (which a paper never keeps) stay; else the paper's own,
+ * as when a head question moved alone and its letters followed it.
+ */
+export function documentKept(document: EditorDocument, paper: ExamPaper): EditorDocument {
+  const own = toDocument(paper);
+  // A copied part or question is known by the id it holds: the paper names its block by it, and forgets what it was copied from.
+  const said = (block: Block, index: number) => {
+    if (block.kind !== 'extension') return block;
+    const { from: _from, ...data } = block.data as { from?: string };
+    const other = own.blocks[index];
+    return { ...block, data, id: other?.kind === 'extension' && other.type === block.type ? other.id : block.id };
+  };
+  return alike({ ...document, blocks: document.blocks.filter((block) => !isEmptyText(block)).map(said) }, own) ? document : own;
+}
+
+/** The document of the paper as it is now: the one already shown, unless what a document says of the paper changed (an undo, a question added). */
+export function documentShown(shown: Shown, paper: ExamPaper): EditorDocument {
+  if (paper === shown.paper) return shown.document;
+  const own = toDocument(paper);
+  return alike(own, toDocument(shown.paper)) ? shown.document : own;
+}
+
+/** Where writing begins: the first words after the header and the reading text, or the place before what stands there. */
+export function firstPlace({ blocks }: EditorDocument): DocumentSelection {
+  const first = blocks.find((block) => block.kind !== 'extension' || (block.type !== SCHOOL_TYPES.header && block.type !== SCHOOL_TYPES.text));
+  return first?.kind === 'text' ? { blockId: first.id, start: 0, end: 0 } : { before: first?.id ?? null };
+}
+
+type Options = {
+  /** Whose paper it is (`exams:<id>`): a change made from another's is refused. */
+  owner: string;
+  paper: ExamPaper;
+  /** The paper at this moment, a change made since the last render included. */
+  latest: () => ExamPaper;
+  /** School's own change (`useExamPaperEditor`): its undo step and its save. */
+  change: (update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string }) => boolean;
+  onRefused: (reason: DocumentRefusal) => void;
+};
+
+/**
+ * The paper as a document najm-editor writes in, and what it writes taken
+ * back into the paper. The paper, its undo steps and its saving stay
+ * `useExamPaperEditor`'s alone: each change of the editor's is one change
+ * there, typing that goes on one step, as the editor names it.
+ */
+export function usePaperDocument({ owner, paper, latest, change, onRefused }: Options) {
+  const [shown, setShown] = useState<Shown>(() => ({ paper, document: toDocument(paper) }));
+  const value = useMemo(() => documentShown(shown, paper), [shown, paper]);
+  // What the editor has: the paper it was drawn from, its document, and the one it gave last, which it goes on from until the next render.
+  const has = useRef<{ paper: ExamPaper; document: EditorDocument; given: EditorDocument }>({ paper, document: value, given: value });
+  useLayoutEffect(() => { has.current = { paper, document: value, given: value }; }, [paper, value]);
+  const onChange = useCallback((document: EditorDocument, made: EditorChange): false | void => {
+    const { paper: from, document: known, given } = has.current;
+    if (made.base !== known && made.base !== given) { onRefused('stale'); return false; }
+    const result = applyDocumentChange({ owner, paper: latest() }, { document, from: { owner, paper: from } });
+    if (result.status === 'refused') { onRefused(result.reason); return false; }
+    const next = { paper: result.paper, document: documentKept(document, result.paper) };
+    has.current = { ...next, given: document };
+    setShown(next);
+    if (result.changed) change(() => result.paper, made.typing ? { typingId: made.typing } : { undoable: true });
+  }, [change, latest, onRefused, owner]);
+  return { value, onChange };
+}

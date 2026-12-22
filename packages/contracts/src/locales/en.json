@@ -9799,6 +9799,13 @@
       "question": "Question",
       "answerArea": "Answer area"
     },
+    "editorRefused": {
+      "changed": "This changed since. Look at it again, then make your change.",
+      "place": "This can’t go here on the paper.",
+      "format": "The paper can’t keep this font, size or page setting.",
+      "limit": "This is more than the paper can hold. Shorten it and try again.",
+      "unreadable": "This picture can’t be read."
+    },
     "undo": "Undo",
     "pointsShort": "{{count}} pt",
     "status": {
