@@ -8,6 +8,7 @@ import {
   FREE_IMAGE_RATIO, FREE_LINES, FREE_LINES_RULING_VALUES,
   freeCellLength,
   paperItemPictureCount,
+  paperMarginFits,
   paperPictureCount,
   EXAM_PAPER_KIND_VALUES,
   EXAM_PAPER_LANGUAGE_VALUES,
@@ -32,6 +33,7 @@ import {
   EXAM_QUESTION_TYPE_VALUES,
   freeTextFits,
   paperRequestFits,
+  paperRunningLineFits,
   tidyBold,
 } from '@sms/contracts';
 
@@ -53,10 +55,9 @@ const tidyRuns = <T extends object, K extends string>(value: T, key: K, text: st
   return tidy.length ? { ...value, [key]: tidy } : value;
 };
 /** A margin, in millimetres to the tenth. */
-const margin = z.number().min(EXAM_PAPER_PAGE.marginMin).max(EXAM_PAPER_PAGE.marginMax)
-  .refine((value) => Math.abs(value * 10 - Math.round(value * 10)) < 1e-6);
+const margin = z.number().min(EXAM_PAPER_PAGE.marginMin).max(EXAM_PAPER_PAGE.marginMax).refine(paperMarginFits);
 /** A running header or footer: one line. */
-const runningLine = text(EXAM_PAPER_PAGE.running).regex(/^[^\r\n\u0000\u2028\u2029]*$/u);
+const runningLine = text(EXAM_PAPER_PAGE.running).refine(paperRunningLineFits);
 const unique = <T extends { id: string }>(items: T[]) => new Set(items.map((item) => item.id)).size === items.length;
 /** A picture as the paper keeps it: a data: URL, PNG, JPEG or WebP, at most `max` characters. */
 /** A side cut from a picture, in per cent of it. */

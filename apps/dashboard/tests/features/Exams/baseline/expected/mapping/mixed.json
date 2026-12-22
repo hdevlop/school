@@ -17,6 +17,13 @@
   },
   "blocks": [
    {
+    "id": "header",
+    "kind": "extension",
+    "type": "school.header",
+    "version": 1,
+    "data": {}
+   },
+   {
     "id": "free:m-top",
     "kind": "text",
     "paragraphs": [

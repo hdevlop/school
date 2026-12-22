@@ -1,6 +1,7 @@
 {
  "change": "a paragraph before a question goes to its part’s end",
  "order": [
+  "header",
   "free:m-top",
   "free:m-grid",
   "part:m-one",

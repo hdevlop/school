@@ -1,6 +1,7 @@
 {
  "change": "a part is copied with its writing",
  "order": [
+  "header",
   "free:m-top",
   "free:m-grid",
   "part:m-one",

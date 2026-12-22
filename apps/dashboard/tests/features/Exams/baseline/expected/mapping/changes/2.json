@@ -1,6 +1,7 @@
 {
  "change": "an answer area goes before every part",
  "order": [
+  "header",
   "free:m-lines",
   "free:m-top",
   "free:m-grid",

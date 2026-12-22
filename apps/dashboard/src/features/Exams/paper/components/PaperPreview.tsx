@@ -957,12 +957,56 @@ export function PaperSample({ part, text = null, blocks, language, showKey = fal
   );
 }
 
+/** The fonts free writing may choose, and the paper's Naskh, on screen. */
+const WRITING_FONT_FACES = writingFontFaces('', true);
+
+/** A block of the paper drawn alone, on a page that is not the paper's: no sheet around it, no room of its own. */
+const BLOCK_CSS = `
+.exam-paper.alone{width:auto;min-height:0;padding:0;background:transparent;box-shadow:none}
+.exam-paper.alone .q{cursor:auto}
+.exam-paper.alone .q:hover{background:none}
+/* A part's room before it stands before its title: a question or an answer area drawn alone is not a part's start. */
+.exam-paper.alone>.part:not(:has(>[data-block^="part:"])){margin-top:0}
+/* In najm-editor's flow, a School block keeps the room the paper gives it after itself (its questions' gap), never the editor's as well. */
+.najm-editor .ne-flow>.ne-extension:has(>.exam-paper.alone){margin-bottom:0}
+/* A part that starts a sheet starts at its top, as on the paper (.exam-paper > .frame + .part). */
+.najm-editor .ne-page .ne-flow>.ne-extension:first-child>.exam-paper.alone>.part{margin-top:0}
+/* The editor's tables as the paper's free tables: their words' size, a row at least 9 mm tall. */
+.najm-editor .ne-table table{font-size:10.5pt}
+.najm-editor .ne-table :is(td,th){height:9mm}
+`;
+
+/** What `PaperBlock` needs on the page once, for the screen and the printer: the paper's fonts and its look. */
+export const PAPER_BLOCK_CSS = `${WRITING_FONT_FACES}${PAPER_CSS}${BLOCK_CSS}`;
+
+/**
+ * One block of the paper, as the paper prints it, alone: its header, its
+ * reading text, a part's title, a question with its answer lines, an answer
+ * area. `block` names it as `data-block` does (paperPages' BLOCK). The page
+ * around it, the writing beside it and where pages break are another's:
+ * najm-editor draws School's blocks with it (E11 of the reusable editor plan).
+ * Read only; `PAPER_BLOCK_CSS` must be on the page.
+ */
+export function PaperBlock({ paper, block, showKey, logo, ministry }: {
+  paper: ExamPaper; block: string; showKey: boolean; logo?: string | null; ministry?: string | null;
+}) {
+  const numbers = useMemo(() => questionNumbers(paper), [paper]);
+  const pick = useCallback((key: string) => (key === block ? ALL_ROWS : null), [block]);
+  const { language, header } = paper;
+  return (
+    <div className={header.kind === 'continuous' ? 'exam-paper class-test alone' : 'exam-paper alone'} dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}
+      data-size={header.textSize && header.textSize !== 'normal' ? header.textSize : undefined}
+      data-spacing={header.spacing && header.spacing !== 'normal' ? header.spacing : undefined}
+      style={sheetStyle(header, 0, 0) as CSSProperties | undefined}>
+      <PaperBody paper={paper} numbers={numbers} activeQuestionId={null} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} measure />
+    </div>
+  );
+}
+
 /** A free block's place in the measured flow. */
 const freeKey = (block: FreeBlock) => (block.kind === 'table' ? BLOCK.table(block.id) : block.kind === 'image' ? BLOCK.image(block.id)
   : block.kind === 'lines' ? BLOCK.lines(block.id) : BLOCK.free(block.id));
 
-/** The fonts free writing may choose, and the paper's Naskh, on screen. */
-const WRITING_FONT_FACES = writingFontFaces('', true);
 
 const SHEETS_CSS = `
 .exam-pages .free-pic[tabindex]{cursor:pointer;outline-offset:1px}

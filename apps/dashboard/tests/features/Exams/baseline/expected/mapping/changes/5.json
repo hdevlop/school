@@ -1,6 +1,7 @@
 {
  "change": "a question goes to another part, its writing stays",
  "order": [
+  "header",
   "free:m-top",
   "free:m-grid",
   "part:m-one",

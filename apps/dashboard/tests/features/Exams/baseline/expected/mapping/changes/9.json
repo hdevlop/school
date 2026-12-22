@@ -1,6 +1,7 @@
 {
  "change": "a question is copied with its choices and its key",
  "order": [
+  "header",
   "part:s-one",
   "q:s-head",
   "q:s-a",

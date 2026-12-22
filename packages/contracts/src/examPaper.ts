@@ -582,6 +582,12 @@ export const EXAM_PAPER_PAGE = {
   running: 120,
 } as const;
 
+/** Whether a paper takes a margin: within its limits, in millimetres to the tenth. */
+export const paperMarginFits = (mm: number) => mm >= EXAM_PAPER_PAGE.marginMin && mm <= EXAM_PAPER_PAGE.marginMax
+  && Math.abs(mm * 10 - Math.round(mm * 10)) < 1e-6;
+/** Whether a paper takes a running header or footer: one line, not too long. */
+export const paperRunningLineFits = (line: string) => line.length <= EXAM_PAPER_PAGE.running && /^[^\r\n\u0000\u2028\u2029]*$/u.test(line);
+
 /** The paper's page setup. Each optional: absent means as every paper was before it could be set. */
 export interface ExamPaperPage {
   orientation?: ExamPaperOrientation;

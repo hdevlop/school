@@ -1,6 +1,7 @@
 {
  "change": "a part’s last question goes, what stood before it goes to the part’s end",
  "order": [
+  "header",
   "free:m-top",
   "free:m-grid",
   "part:m-one",

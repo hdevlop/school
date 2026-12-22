@@ -49,11 +49,15 @@ export function expectedDocument(paper: ExamPaper) {
     schemaVersion: 1,
     language: paper.language,
     page: { size: 'A4', orientation, margins, ...(header ? { header } : {}), ...(footer ? { footer } : {}), ...(numbers === 'auto' ? {} : { numbers }) },
-    blocks: paperUnits(paper).map((unit): Mapped => {
+    blocks: [
+      { id: 'header', kind: 'extension', type: 'school.header', version: 1, data: {} },
+      ...(paper.text.none ? [] : [{ id: 'text', kind: 'extension', type: 'school.text', version: 1, data: {} }]),
+      ...paperUnits(paper).map((unit): Mapped => {
       if (unit.kind === 'title') return { id: `part:${unit.part.id}`, kind: 'extension', type: 'school.part', version: 1, data: { partId: unit.part.id } };
       if (unit.kind === 'question') return { id: `q:${unit.question.id}`, kind: 'extension', type: 'school.question', version: 1, data: { questionId: unit.question.id } };
       return mapped(unit.block);
-    }),
+      }),
+    ],
   };
 }
 

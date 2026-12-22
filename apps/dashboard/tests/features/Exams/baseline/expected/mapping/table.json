@@ -15,6 +15,13 @@
   },
   "blocks": [
    {
+    "id": "header",
+    "kind": "extension",
+    "type": "school.header",
+    "version": 1,
+    "data": {}
+   },
+   {
     "id": "free:t-before",
     "kind": "text",
     "paragraphs": [

@@ -1,6 +1,7 @@
 {
  "change": "a question goes, what stood before it goes before the next",
  "order": [
+  "header",
   "free:m-top",
   "free:m-grid",
   "part:m-one",

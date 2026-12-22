@@ -1,6 +1,7 @@
 {
  "change": "a head question moves with its letters",
  "order": [
+  "header",
   "part:s-one",
   "q:s-alone",
   "part:s-two",

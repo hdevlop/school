@@ -1,6 +1,7 @@
 {
  "change": "a head question goes, its first letter heads the others",
  "order": [
+  "header",
   "part:s-one",
   "q:s-a",
   "q:s-b",

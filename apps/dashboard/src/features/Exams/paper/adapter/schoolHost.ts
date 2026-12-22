@@ -1,5 +1,5 @@
 import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES } from '@sms/contracts';
-import type { EditorHost, Json, PayloadProblem } from 'najm-editor';
+import type { EditorDocument, EditorHost, Json, PayloadProblem } from 'najm-editor';
 import { newPaperId } from '@/features/Exams/paper/config/examPaperModel';
 
 /**
@@ -12,13 +12,27 @@ import { newPaperId } from '@/features/Exams/paper/config/examPaperModel';
  * its history, its clipboard or a file made of it. A copied one names the one
  * it was copied from (`from`), for the paper to copy with new ids.
  */
-export const SCHOOL_TYPES = { part: 'school.part', question: 'school.question', answerArea: 'school.answerArea', points: 'school.points' } as const;
+export const SCHOOL_TYPES = {
+  header: 'school.header', text: 'school.text', part: 'school.part', question: 'school.question', answerArea: 'school.answerArea', points: 'school.points',
+} as const;
 
 /** A block's id names its kind: the paper's ids are unique among blocks and among questions, not between the two. */
-export const BLOCK_ID = { free: 'free:', part: 'part:', question: 'q:' } as const;
+export const BLOCK_ID = { header: 'header', text: 'text', free: 'free:', part: 'part:', question: 'q:' } as const;
+
+/**
+ * The paper's header and its reading text stand first, in this order, as on
+ * the paper: blocks with nothing in them, drawn from the paper, never
+ * deleted, written over or copied anywhere else.
+ */
+const FIXED = [SCHOOL_TYPES.header, SCHOOL_TYPES.text] as const;
+const fixedAt = (type: typeof FIXED[number]) => (document: EditorDocument, index: number) => {
+  const before = document.blocks.slice(0, index);
+  return type === SCHOOL_TYPES.header ? index === 0 : before.length === 1 && before[0].kind === 'extension' && before[0].type === SCHOOL_TYPES.header;
+};
 
 const isObject = (value: Json): value is { [key: string]: Json } => typeof value === 'object' && value !== null && !Array.isArray(value);
-const ID = /^[\w-]{1,64}$/u;
+/** As a block's id takes them: a paper's own are letters and digits, one written elsewhere may hold a point or a colon. */
+const ID = new RegExp(`^[a-zA-Z0-9_.:-]{1,${EXAM_PAPER_LIMITS.id}}$`, 'u');
 
 /** A payload of exactly these fields, the optional ones checked when there. */
 function fields(data: Json, needed: Record<string, (value: Json) => boolean>, optional: Record<string, (value: Json) => boolean> = {}): PayloadProblem[] {
@@ -44,6 +58,14 @@ const copied = (field: 'partId' | 'questionId') => (data: Json): Json => {
 
 export const schoolHost: EditorHost = {
   extensions: {
+    ...Object.fromEntries(FIXED.map((type) => [type, {
+      version: 1,
+      check: (data: Json) => fields(data, {}),
+      removable: () => false,
+      place: fixedAt(type),
+      // What follows the header or the reading text starts after it, never on a page of its own before it.
+      layout: () => ({ keepNext: true }),
+    }])),
     [SCHOOL_TYPES.part]: {
       version: 1,
       check: (data) => fields(data, { partId: anId }, { from: anId }),
@@ -69,4 +91,6 @@ export const schoolHost: EditorHost = {
       ? [] : [{ path: '', message: `must be half points, more than 0, at most ${EXAM_PAPER_LIMITS.points}` }]),
   },
   newId: () => `${BLOCK_ID.free}${newPaperId()}`,
+  // The first page has the school's header: the page's running header starts on the second, as on the paper.
+  firstPageHeader: false,
 };

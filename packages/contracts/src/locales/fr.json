@@ -9186,6 +9186,13 @@
     "rename": "Cliquer pour renommer",
     "breadcrumb": "Fil d’Ariane",
     "editor": "Éditeur de l’examen",
+    "editorBlocks": {
+      "header": "En-tête de la copie",
+      "text": "Texte de lecture",
+      "part": "Partie",
+      "question": "Question",
+      "answerArea": "Zone de réponse"
+    },
     "undo": "Annuler",
     "pointsShort": "{{count}} p",
     "status": {

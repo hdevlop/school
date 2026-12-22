@@ -1,6 +1,7 @@
 {
  "change": "a text is deleted, its neighbours stay",
  "order": [
+  "header",
   "free:m-top",
   "free:m-grid",
   "part:m-one",

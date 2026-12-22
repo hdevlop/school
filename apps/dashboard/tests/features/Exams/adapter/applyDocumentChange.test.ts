@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ExamPaper } from '@sms/contracts';
 import { applyCommand, copySelection, type DocumentSelection, type EditorCommand, type EditorDocument } from 'najm-editor';
-import { applyDocumentChange } from '@/features/Exams/paper/adapter/applyDocumentChange';
+import { applyDocumentChange, type OwnedPaper } from '@/features/Exams/paper/adapter/applyDocumentChange';
 import { schoolHost } from '@/features/Exams/paper/adapter/schoolHost';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import { paperTemplate, reuseContent, reuseItems, wholeExercise } from '@/features/Exams/paper/config/paperReuse';
@@ -89,8 +89,9 @@ function joinedAs(after: After, first: string, second: string): After {
 
 /** Every paper the adapter gives here, for the server's own paper check (`packages/server/tests/exams/EditedPapers.test.ts`). */
 const given: Record<string, ExamPaper> = {};
-const done = (paper: ExamPaper, next: EditorDocument, base = toDocument(paper)) => {
-  const result = applyDocumentChange(paper, next, base);
+const owned = (paper: ExamPaper, owner = 'exams:it'): OwnedPaper => ({ owner, paper });
+const done = (paper: ExamPaper, next: EditorDocument) => {
+  const result = applyDocumentChange(owned(paper), { document: next, from: owned(paper) });
   if (result.status !== 'done') throw new Error(`${result.reason}: ${result.detail}`);
   return result;
 };
@@ -130,7 +131,7 @@ describe('what the adapter gives, for the server to check', () => {
       if (block.id === 'free:m-grid' && block.kind === 'table') return { ...block, formats: [{ row: 0, column: 0, layout: [{ index: 0, lineSpacing: { lines: 1.15 }, tabs: [{ at: 36, kind: 'center' as const }] }], runs: [{ start: 0, end: 1, script: 'sub' as const }] }] };
       return block;
     });
-    given.formatting = done(paper, { ...base, blocks }, base).paper;
+    given.formatting = done(paper, { ...base, blocks }).paper;
   });
 
   /** UPDATE_BASELINE=1 records again, as the baseline does: only for a change meant to change it. */
@@ -142,6 +143,41 @@ describe('what the adapter gives, for the server to check', () => {
     if (process.env.UPDATE_BASELINE === '1') { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, `${JSON.stringify(recordedNow, null, 1)}\n`); }
     if (!existsSync(file)) throw new Error('Nothing recorded: run with UPDATE_BASELINE=1');
     expect(recordedNow).toEqual(JSON.parse(readFileSync(file, 'utf8')));
+  });
+});
+
+describe('the paper’s header and its reading text in the editor', () => {
+  // The mixed paper, with the old paper's reading text.
+  const paper: ExamPaper = { ...BASELINE.mixed.paper, text: BASELINE.old.paper.text };
+  const base = toDocument(paper);
+  const fixedFirst = base.blocks.slice(0, 2).map((block) => block.id);
+
+  it('stand first, the reading text only where the paper has one', () => {
+    expect(fixedFirst).toEqual(['header', 'text']);
+    expect(toDocument(BASELINE.mixed.paper).blocks.map((block) => block.id).slice(0, 2)).toEqual(['header', 'free:m-top']);
+  });
+
+  it('are never deleted, alone or with what follows', () => {
+    for (const at of [whole('header'), whole('text'), whole('header', 'free:m-top')]) {
+      const result = applyCommand(base, at, { type: 'delete' }, schoolHost);
+      const left = result.status === 'done' ? result.document.blocks.slice(0, 2).map((block) => block.id) : fixedFirst;
+      expect(left).toEqual(fixedFirst);
+    }
+  });
+
+  it('are never copied elsewhere', () => {
+    const copied = copySelection(base, whole('header', 'text'), schoolHost);
+    const pasted = copied && !copied.left ? applyCommand(base, { before: 'part:m-two' }, { type: 'insertContent', content: copied.content }, schoolHost) : null;
+    expect(pasted?.status === 'done' ? pasted.document.blocks.filter((block) => block.id === 'header' || block.id === 'text').length : 2).toBe(2);
+  });
+
+  it('give the paper back unchanged, and refuse a document where they moved', () => {
+    expect(applyDocumentChange(owned(paper), { document: base, from: owned(paper) })).toEqual({ status: 'done', paper, changed: false });
+    const [header, text, ...rest] = base.blocks;
+    for (const blocks of [[text, header, ...rest], [header, ...rest, text], [header, ...rest]]) {
+      const result = applyDocumentChange(owned(paper), { document: { ...base, blocks }, from: owned(paper) });
+      expect(result.status === 'refused' ? result.reason : result.status).toBe('structure');
+    }
   });
 });
 

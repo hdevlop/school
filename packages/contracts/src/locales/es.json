@@ -9085,6 +9085,13 @@
     "rename": "Haz clic para renombrar",
     "breadcrumb": "Ruta de navegación",
     "editor": "Editor del examen",
+    "editorBlocks": {
+      "header": "Encabezado del examen",
+      "text": "Texto de lectura",
+      "part": "Parte",
+      "question": "Pregunta",
+      "answerArea": "Zona de respuesta"
+    },
     "undo": "Deshacer",
     "pointsShort": "{{count}} p",
     "status": {

@@ -9792,6 +9792,13 @@
     "rename": "Click to rename",
     "breadcrumb": "Breadcrumb",
     "editor": "Exam editor",
+    "editorBlocks": {
+      "header": "The paper’s header",
+      "text": "Reading text",
+      "part": "Part",
+      "question": "Question",
+      "answerArea": "Answer area"
+    },
     "undo": "Undo",
     "pointsShort": "{{count}} pt",
     "status": {

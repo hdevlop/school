@@ -59,7 +59,8 @@ describe('what School’s adapter to najm-editor must give', () => {
     it(`nothing lost, doubled or out of order: ${name}`, () => {
       const ids = document.blocks.map((block) => block.id);
       expect(new Set(ids).size).toBe(ids.length);
-      expect(ids).toEqual(paperUnits(paper).map((unit) => ('block' in unit ? `free:${unit.block.id}` : unit.kind === 'title' ? `part:${unit.part.id}` : `q:${unit.question.id}`)));
+      expect(ids).toEqual(['header', ...(paper.text.none ? [] : ['text']),
+        ...paperUnits(paper).map((unit) => ('block' in unit ? `free:${unit.block.id}` : unit.kind === 'title' ? `part:${unit.part.id}` : `q:${unit.question.id}`))]);
       const marks = document.blocks.flatMap((block) => ((block.layout ?? []) as { annotations?: { 'school.points'?: number } }[]).map((item) => item.annotations?.['school.points'] ?? 0));
       const scores = expectedScores(paper);
       expect(marks.reduce((sum, mark) => sum + mark, 0)).toBe(scores.paragraphs.reduce((sum, item) => sum + item.points, 0));

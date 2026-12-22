@@ -9099,6 +9099,13 @@
     "rename": "انقر لإعادة التسمية",
     "breadcrumb": "مسار التنقل",
     "editor": "محرر الامتحان",
+    "editorBlocks": {
+      "header": "رأس الورقة",
+      "text": "نص القراءة",
+      "part": "جزء",
+      "question": "سؤال",
+      "answerArea": "مكان الجواب"
+    },
     "undo": "تراجع",
     "pointsShort": "{{count}} ن",
     "status": {

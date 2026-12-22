@@ -1,4 +1,7 @@
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, WRITING_FONT_VALUES, WRITING_LIMITS, freeTextFits, type ExamPaper, type ExamPaperPage, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
+import {
+  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, WRITING_FONT_VALUES, WRITING_LIMITS, freeTextFits, paperItemPictureCount, paperMarginFits, paperPictureCount, paperRunningLineFits,
+  type ExamPaper, type ExamPaperPage, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeTextBlock,
+} from '@sms/contracts';
 import { checkDocument, type Block, type EditorDocument, type ExtensionBlock } from 'najm-editor';
 import { copyQuestion, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
 import { writingRequestFits } from '@/features/Exams/paper/config/paperFreeText';
@@ -6,14 +9,21 @@ import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
 import { toDocument, writingBlock } from './toDocument';
 
 /**
- * Why a document is not taken back into its paper. `stale`: it was not made
- * from this paper as it is now; `invalid`: it is not a document School's
+ * Why a document is not taken back into its paper. `owner`: it was made from
+ * another exam's or assessment's paper; `stale`: it was not made from this
+ * paper as it is now, or takes away a part or a question changed since;
+ * `invalid`: it is not a document School's
  * blocks allow; `structure`: a question before every part, one twice, or one
  * the paper does not know; `paper`: the paper it gives is not one the server
  * takes (its limits, its page).
  */
-export type DocumentRefusal = 'stale' | 'invalid' | 'structure' | 'paper';
+export type DocumentRefusal = 'owner' | 'stale' | 'invalid' | 'structure' | 'paper';
 export type AppliedChange = { status: 'done'; paper: ExamPaper; changed: boolean } | { status: 'refused'; reason: DocumentRefusal; detail: string };
+
+/** A paper and whose it is: the exam's or the assessment's, `exams:<id>`. Two papers may hold the same ids; two owners are never the same. */
+export type OwnedPaper = { owner: string; paper: ExamPaper };
+/** A document the editor gives, and the paper it was made from, as it was then. */
+export type DocumentChange = { document: EditorDocument; from: OwnedPaper };
 
 type Ref = { kind: 'part' | 'question'; id: string; from?: string; block: ExtensionBlock };
 
@@ -48,6 +58,7 @@ function unkept(block: Block): string[] {
   return [...found].sort();
 }
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+const isFixed = (block: Block) => block.kind === 'extension' && (block.type === SCHOOL_TYPES.header || block.type === SCHOOL_TYPES.text);
 
 function refOf(block: Block): Ref | null {
   if (block.kind !== 'extension' || (block.type !== SCHOOL_TYPES.part && block.type !== SCHOOL_TYPES.question)) return null;
@@ -82,12 +93,38 @@ function regrouped(blocks: readonly Block[], paper: ExamPaper): Block[] {
   return list;
 }
 
+/**
+ * What the document says of itself that its paper has no place for: its main
+ * language, which is the paper's own (its labels and its direction go by it),
+ * and what its words are written in, which is the paper's font and text size.
+ */
+function unkeptWhole(document: EditorDocument, base: EditorDocument): string[] {
+  const keys = new Set([...Object.keys(document), ...Object.keys(base)]) as Set<keyof EditorDocument>;
+  return [...keys].filter((key) => key !== 'page' && key !== 'blocks' && !same(document[key], base[key])).sort();
+}
+
+/**
+ * The part or the question the document takes away though it changed since:
+ * its words, its marks and its answers are not in the document, so the editor
+ * could not know. A part's own fields; its questions are looked at one by one.
+ */
+function changedSince(from: ExamPaper, paper: ExamPaper, kept: { parts: ReadonlySet<string>; questions: ReadonlySet<string> }): string | null {
+  if (from === paper) return null;
+  const own = ({ questions: _questions, ...part }: ExamPaperPart) => part;
+  const [parts, questions] = [new Map(from.parts.map((part) => [part.id, own(part)])), new Map(from.parts.flatMap((part) => part.questions.map((question) => [question.id, question] as const)))];
+  for (const part of paper.parts) {
+    if (!kept.parts.has(part.id) && !same(own(part), parts.get(part.id))) return `the part ${part.id}`;
+    for (const question of part.questions) if (!kept.questions.has(question.id) && question !== questions.get(question.id) && !same(question, questions.get(question.id))) return `the question ${question.id}`;
+  }
+  return null;
+}
+
 /** The page the document sets, as the paper says it: only what differs from before is said. */
 function pageOf(paper: ExamPaper, document: EditorDocument, base: EditorDocument): ExamPaperPage | undefined | null {
   if (same(document.page, base.page)) return paper.header.page;
   const { orientation, margins, header, footer, numbers } = document.page;
   if (typeof document.page.size !== 'string' || !margins) return null;
-  if (Object.values(margins).some((side) => side < EXAM_PAPER_PAGE.marginMin || side > EXAM_PAPER_PAGE.marginMax)) return null;
+  if (!Object.values(margins).every(paperMarginFits) || ![header, footer].every((line) => paperRunningLineFits(line ?? ''))) return null;
   const page: ExamPaperPage = {
     ...(orientation === 'landscape' ? { orientation } : {}),
     ...(same(margins, EXAM_PAPER_PAGE.margins) ? {} : { margins }),
@@ -107,21 +144,32 @@ function pageOf(paper: ExamPaper, document: EditorDocument, base: EditorDocument
  * left with no words goes. What is not changed is the paper's own object,
  * and a document that changed nothing gives the paper itself.
  *
- * `base` is the document the change was made from: it must be this paper's,
- * or the change is refused as stale.
+ * `from` is the paper the change was made from: the same exam's or
+ * assessment's, whose document is still this paper's, or the change is
+ * refused. What only School knows (a question's words, its marks, its
+ * answers) may have changed since: it is kept, and a change that would take
+ * it away is refused.
  */
-export function applyDocumentChange(paper: ExamPaper, document: EditorDocument, base: EditorDocument): AppliedChange {
-  if (!same(base, toDocument(paper))) return refused('stale', 'the change was made from another state of the paper');
+export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, from }: DocumentChange): AppliedChange {
+  if (from.owner !== owner) return refused('owner', `the change was made from ${from.owner}, not ${owner}`);
+  const base = toDocument(paper);
+  if (from.paper !== paper && !same(toDocument(from.paper), base)) return refused('stale', 'the change was made from another state of the paper');
   if (same(document, base)) return { status: 'done', paper, changed: false };
   const problems = checkDocument(document, schoolHost);
   if (problems.length) return refused('invalid', problems.map((problem) => `${problem.path}: ${problem.message}`).join('; '));
 
-  const unkeptFields = [...new Set(document.blocks.flatMap(unkept))];
+  // The header, and the reading text where the paper has one, first and once: they are the paper's, not the editor's.
+  const fixed = base.blocks.filter(isFixed);
+  if (!same(document.blocks.slice(0, fixed.length), fixed) || document.blocks.slice(fixed.length).some(isFixed)) {
+    return refused('structure', 'the header and the reading text stay first, once');
+  }
+
+  const unkeptFields = [...new Set([...unkeptWhole(document, base), ...document.blocks.flatMap(unkept)])];
   if (unkeptFields.length) return refused('paper', `the paper keeps no ${unkeptFields.join(', ')}`);
   const questions = new Map(paper.parts.flatMap((part) => part.questions.map((question) => [question.id, question] as const)));
   const ownParts = new Map(paper.parts.map((part) => [part.id, part]));
   const ownWriting = new Map((paper.freeBlocks ?? []).map((block) => [block.id, block]));
-  const blocks = regrouped(document.blocks, paper);
+  const blocks = regrouped(document.blocks.slice(fixed.length), paper);
 
   // A head taken away: its first sub-question still there heads the others.
   const kept = new Set(blocks.map(refOf).filter((ref) => ref?.kind === 'question').map((ref) => ref!.id));
@@ -174,6 +222,8 @@ export function applyDocumentChange(paper: ExamPaper, document: EditorDocument, 
     if (free) pending.push(free);
   }
   settle(null);
+  const lost = changedSince(from.paper, paper, { parts: usedParts, questions: usedQuestions });
+  if (lost) return refused('stale', `${lost} is taken away, and changed since`);
 
   const freeBlocks = writing.filter((block) => !(block.kind === 'text' && !block.layout?.length && block.paragraphs.length === 1 && !block.paragraphs[0]));
   const page = pageOf(paper, document, base);
@@ -191,6 +241,10 @@ export function applyDocumentChange(paper: ExamPaper, document: EditorDocument, 
   if (next.parts.length > EXAM_PAPER_LIMITS.parts || next.parts.reduce((sum, part) => sum + part.questions.length, 0) > EXAM_PAPER_LIMITS.questions) {
     return refused('paper', 'more parts or questions than a paper takes');
   }
+  if (paperPictureCount(next) > EXAM_PAPER_LIMITS.images || paperItemPictureCount(next) > EXAM_PAPER_LIMITS.itemPictures) return refused('paper', 'more pictures than a paper takes');
+  const heavy = (next.freeBlocks ?? []).some((block) => (block.kind === 'image' && block.src.length > EXAM_PAPER_LIMITS.image)
+    || (block.kind === 'table' && block.pictures?.some((picture) => picture.src.length > EXAM_PAPER_LIMITS.itemPicture)));
+  if (heavy) return refused('paper', 'a picture heavier than a paper takes');
   // What the server takes of free writing and its pictures, as a paper's request.
   return freeTextFits(next.freeBlocks ?? []) && writingRequestFits(next) ? { status: 'done', paper: next, changed: true } : refused('paper', 'more writing or pictures than a paper takes');
 }
@@ -200,10 +254,12 @@ function withPage(header: ExamPaper['header'], page: ExamPaperPage | undefined):
   return page ? { ...rest, page } : rest;
 }
 
+const WRITING_ID = new RegExp(`^[a-zA-Z0-9_-]{1,${EXAM_PAPER_LIMITS.id}}$`, 'u');
 /** A writing block of the document as the paper's, in the part it stands in; its gap is set once the question after it is known. */
 function freeOf(block: Block, partId: string | null, used: Set<string>, own: ReadonlyMap<string, FreeBlock>): FreeBlock | null {
   const named = block.id.startsWith(BLOCK_ID.free) ? block.id.slice(BLOCK_ID.free.length) : '';
-  const id = named && !used.has(named) ? named : newPaperId();
+  // An id the server would refuse (another program's, a longer one) is given anew: nothing refers to a writing block by it.
+  const id = WRITING_ID.test(named) && !used.has(named) ? named : newPaperId();
   used.add(id);
   const gap = { partId, beforeQuestionId: null };
   const original = own.get(id);

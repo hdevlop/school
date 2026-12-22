@@ -14,6 +14,20 @@
   },
   "blocks": [
    {
+    "id": "header",
+    "kind": "extension",
+    "type": "school.header",
+    "version": 1,
+    "data": {}
+   },
+   {
+    "id": "text",
+    "kind": "extension",
+    "type": "school.text",
+    "version": 1,
+    "data": {}
+   },
+   {
     "id": "part:o-part",
     "kind": "extension",
     "type": "school.part",
