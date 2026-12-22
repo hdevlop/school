@@ -8953,7 +8953,7 @@
       "taller": "Fila más alta",
       "auto": "Auto",
       "autoHeight": "Altura automática",
-      "sizeHint": "Con el ratón, arrastra el borde de una columna.",
+      "sizeHint": "Arrastra el borde de una columna o de una fila.",
       "borders": "Bordes",
       "shading": "Sombreado",
       "shadingNone": "Sin sombreado",
@@ -10080,6 +10080,10 @@
         "right": "Borde derecho",
         "bottom": "Borde inferior"
       }
+    },
+    "move": {
+      "grip": "Arrastrar para mover (Alt ↑ / Alt ↓)",
+      "lines": "Arrastrar para cambiar el número de líneas"
     },
     "answer": {
       "label": "Líneas de respuesta",

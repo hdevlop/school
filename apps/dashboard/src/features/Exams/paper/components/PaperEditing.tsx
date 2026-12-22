@@ -29,7 +29,8 @@ import { useFieldStyleTarget, useStyleTarget } from './styleTarget';
  */
 export type PaperEdit = {
   writing?: import('./FreeWriting').FreeWritingEdit;
-  question: (questionId: string, update: QuestionEdit) => void;
+  /** `drag` names a drag whose changes are one. */
+  question: (questionId: string, update: QuestionEdit, drag?: string) => void;
   part: (partId: string, patch: Pick<ExamPaperPart, 'title'>) => void;
   text: (body: string) => void;
   /** A picture pasted in a question's words, made the question's. */
@@ -66,6 +67,7 @@ const PaperEditContext = createContext<PaperEdit | null>(null);
 
 /** Around the sheets shown on screen only: the measured flow and a reader's paper print their texts as they are. */
 export const PaperEditing = PaperEditContext.Provider;
+export const usePaperEdit = () => useContext(PaperEditContext);
 
 type CaretDocument = Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
 
@@ -719,6 +721,9 @@ function scrollView(node: HTMLElement): HTMLElement | null {
   return null;
 }
 
+/** The handles at a chosen block's lower edge. */
+const HANDLES = '.free-pic-handle, .lines-grip, [data-active] > .row-grip';
+
 /**
  * `children` floating by the open question, outside the sheets, so they are
  * never printed and unscaled by the paper's zoom: `above` its top, at the
@@ -750,16 +755,18 @@ export function FloatingTools({ frame, questionId, anchor, side, place: where, l
       const target = where === 'above' ? pieces[0] : pieces[pieces.length - 1];
       if (!target) { setPlace(null); return; }
       const box = target.getBoundingClientRect();
+      // Under it, clear of its handles too: a finger's reach past its edge (blockDrag).
+      const foot = Math.max(box.bottom, ...Array.from(target.querySelectorAll(HANDLES), (handle) => { const own = handle.getBoundingClientRect(); return own.height ? own.bottom : 0; }));
       const base = container.getBoundingClientRect();
       const width = own.current?.offsetWidth ?? 0;
       const height = own.current?.offsetHeight ?? 0;
       // Below: clear of the question, its last line (an answer, its boxes) left to read and click.
-      const top = where === 'above' ? box.top - base.top - height - GAP_PX : box.bottom - base.top + GAP_PX / 2;
+      const top = where === 'above' ? box.top - base.top - height - GAP_PX : foot - base.top + GAP_PX / 2;
       // Both at the paper's end side: a question's number and words start at the other, the next one's too.
       const x = side === 'left' ? box.left - base.left : box.right - base.left - width;
       // Under a block longer than the screen: at the foot of what is shown of it, never out of sight.
       const view = where === 'below' && anchor ? scrollView(container) : null;
-      const shown = view ? Math.max(pieces[0].getBoundingClientRect().top, Math.min(box.bottom + GAP_PX / 2, view.getBoundingClientRect().bottom - height - GAP_PX)) - base.top : top;
+      const shown = view ? Math.max(pieces[0].getBoundingClientRect().top, Math.min(foot + GAP_PX / 2, view.getBoundingClientRect().bottom - height - GAP_PX)) - base.top : top;
       const next = {
         top: Math.max(0, Math.min(shown, base.height - height)),
         left: Math.max(0, Math.min(x, base.width - width)),
@@ -780,7 +787,7 @@ export function FloatingTools({ frame, questionId, anchor, side, place: where, l
   if (!questionId && !anchor) return null;
   return (
     // Its clicks belong to the open question: they leave the builder's panel open (PreviewPanel).
-    <div ref={own} data-keep-panel="" className={cn('absolute z-10 w-max max-w-full overflow-x-auto rounded-lg [scrollbar-width:none]', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
+    <div ref={own} data-keep-panel="" data-floating-tools="" className={cn('absolute z-10 w-max max-w-full overflow-x-auto rounded-lg [scrollbar-width:none]', !place && 'invisible')} style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
       {children}
     </div>
   );

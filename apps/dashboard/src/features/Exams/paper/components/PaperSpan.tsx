@@ -20,7 +20,9 @@ import { readWritingRange } from './writingSelection';
 const DRAG_PX = 4;
 const EDGE_PX = 36;
 /** What a press acts on by itself: a handle, a button, a form's field. */
-const CONTROLS = 'button, input, select, textarea, a, .col-grip, .free-pic-handle';
+const CONTROLS = 'button, input, select, textarea, a, .col-grip, .row-grip, .lines-grip, .move-grip, .free-pic-handle';
+/** What a drag takes to another place itself (blockDrag), as in Word. */
+const MOVED = '.free-pic[tabindex], .free-lines[tabindex]';
 /** What the place the keyboard goes to holds, selected: a browser copies, cuts and replaces a selection only. */
 const HELD = '\u00a0';
 
@@ -284,7 +286,7 @@ export function PaperSpan({ paper, pages, editor, showKey, chosen }: {
       return;
     }
     if (span) choose(null);
-    if (event.pointerType !== 'mouse' || !pressed || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.pointerType !== 'mouse' || !pressed || event.ctrlKey || event.metaKey || event.altKey || event.target.closest(MOVED)) return;
     drag(event, root, pressed);
   }
 

@@ -3,14 +3,16 @@
 import { memo, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { EXAM_PAPER_LIMITS, type ExamPaper, type FreeCellFormat, type FreeCellPicture, type FreeTableBlock } from '@sms/contracts';
 import { BLOCK, type RowRange } from '../config/paperPages';
-import { cellAfter, cellPictures, cellPictureWidth, cellRoom, cellsState, clearCells, editTable, formatCells, insertFreeTable, mergeAt, ownerCell, resizeColumn, selectedRect, updateFreeTable, withCellPictures, type TableAction, type TableCell, type TablePaste } from '../config/freeTable';
+import { cellAfter, cellPictures, cellPictureWidth, cellRoom, cellsState, clearCells, editTable, formatCells, insertFreeTable, mergeAt, ownerCell, resizeColumn, resizeRow, selectedRect, updateFreeTable, withCellPictures, type TableAction, type TableCell, type TablePaste } from '../config/freeTable';
 import { newPaperId } from '../config/examPaperModel';
 import { freeValue, writingAt, type FreeSelection } from '../config/paperFreeText';
 import { clampRatio, pictureRatio } from '../config/freeImage';
 import { cellPictureData, paperItemPictureCount } from '../config/paperImage';
+import { moveFreeBlock } from '../config/paperMove';
 import { pageSetup } from '../config/paperPage';
 import { shortcutKey } from '../config/shortcutKey';
 import { cellFormat, cellId, cellText, type CellPlace } from '../config/tableWriting';
+import { followPointer, MoveGrip, type BlockMover } from './blockDrag';
 import { WritingField, type FreeWritingEdit } from './FreeWriting';
 import { refreshStyleTarget } from './styleTarget';
 import { placeWritingRange } from './writingSelection';
@@ -21,8 +23,9 @@ export type TableEditor = {
   label: (row: number, column: number) => string;
   choose: (cell: TableCell) => void;
   paste: (at: FreeSelection, content: TablePaste) => void;
-  commit: (next: FreeTableBlock, cell: TableCell, separate: boolean) => void;
-  action: (cell: TableCell, action: TableAction | 'remove' | 'exit') => void;
+  /** `separate`: a change of its own; a drag's name: one change with that drag's others. */
+  commit: (next: FreeTableBlock, cell: TableCell, separate: boolean | string) => void;
+  action: (cell: TableCell, action: TableAction | 'up' | 'down' | 'remove' | 'exit') => void;
   /** A picture file put in the cell, over its words, and chosen. */
   picture: (cell: TableCell, file: Blob) => Promise<void>;
   history: (redo: boolean) => void;
@@ -65,7 +68,7 @@ export function tableEditor(input: Pick<TableEditor, 'active' | 'label' | 'choos
     commit(table, cell, separate) {
       const next = updateFreeTable(latest(), cell.id, table);
       if (!next) return invalid();
-      save(next, separate ? undefined : [cell.id, cell.row, cell.column].join(':'));
+      save(next, typeof separate === 'string' ? separate : separate ? undefined : [cell.id, cell.row, cell.column].join(':'));
     },
     async picture(cell, file) {
       const at = { row: cell.row, column: cell.column };
@@ -111,6 +114,13 @@ export function tableEditor(input: Pick<TableEditor, 'active' | 'label' | 'choos
         const text = after?.kind === 'text' ? after : action === 'remove' && before?.kind === 'text' ? before : null;
         const offset = text && text === before ? freeValue(text).length : 0;
         write({ partId, beforeQuestionId, id: text?.id, beforeBlockId: text ? undefined : after?.id, start: offset, end: offset });
+        return;
+      }
+      if (action === 'up' || action === 'down') {
+        const moved = moveFreeBlock(paper, id, action);
+        if (!moved) return;
+        save(moved);
+        choose(cell);
         return;
       }
       const updated = editTable(table, cell, action);
@@ -203,9 +213,11 @@ function CellPictures({ pictures, below, align, chosen, onChoose }: {
 export function FreeTable({ block, range, edit, writing }: {
   block: FreeTableBlock; range: RowRange; edit?: TableEditor; writing?: FreeWritingEdit;
 }) {
+  const mover: BlockMover | undefined = writing?.mover;
   const table = useRef<HTMLTableElement>(null);
   const dragging = useRef<{ row: number; column: number } | null>(null);
-  const [grip, setGrip] = useState<number | null>(null);
+  /** The column's or the row's edge being dragged. */
+  const [grip, setGrip] = useState<{ column?: number; row?: number } | null>(null);
   const active = edit?.active?.id === block.id ? edit.active : null;
   const live = useRef<Live | null>(null);
   const fieldOf = (cell: CellPlace) => table.current?.querySelector<HTMLElement>(`[data-cell="${cell.row}:${cell.column}"]`);
@@ -258,21 +270,38 @@ export function FreeTable({ block, range, edit, writing }: {
     const rtl = getComputedStyle(table.current).direction === 'rtl';
     const start = event.clientX;
     const base = block;
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
-    setGrip(column);
-    const move = (moved: PointerEvent) => {
-      const delta = ((moved.clientX - start) / width) * 100 * (rtl ? -1 : 1);
-      const next = resizeColumn(base, column, delta);
-      if (next) edit.commit(next, { id: block.id, row: -1, column }, false);
-    };
-    const end = () => {
-      target.removeEventListener('pointermove', move);
-      setGrip(null);
-    };
-    target.addEventListener('pointermove', move);
-    target.addEventListener('pointerup', end, { once: true });
-    target.addEventListener('pointercancel', end, { once: true });
+    const drag = `drag:${block.id}:${event.timeStamp}`;
+    followPointer(event, {
+      begin: () => setGrip({ column }),
+      move(x) {
+        const next = resizeColumn(base, column, ((x - start) / width) * 100 * (rtl ? -1 : 1));
+        if (next) edit.commit(next, { id: block.id, row: -1, column }, drag);
+      },
+      end: () => setGrip(null),
+    });
+  };
+
+  /** A row's lower edge dragged: its least height, in one undo step; never less than its words need, which the page sees to. */
+  const resizeHeight = (event: ReactPointerEvent<HTMLSpanElement>, row: number) => {
+    const line = table.current?.querySelector<HTMLElement>(`tr[data-index="${row}"]`);
+    const pages = table.current?.closest<HTMLElement>('.exam-pages');
+    if (!edit || !line || !pages || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // A computed height is the one before the paper's zoom.
+    const height = parseFloat(getComputedStyle(line).height);
+    const zoom = line.getBoundingClientRect().height / height;
+    const from = event.clientY - pages.getBoundingClientRect().top;
+    const base = block;
+    const drag = `drag:${block.id}:${event.timeStamp}`;
+    followPointer(event, {
+      begin: () => setGrip({ row }),
+      move(_x, y) {
+        const now = height + (y - pages.getBoundingClientRect().top - from) / zoom;
+        edit.commit(resizeRow(base, row, (now * 25.4) / 96), { id: block.id, row, column: -1 }, drag);
+      },
+      end: () => setGrip(null),
+    });
   };
 
   /** A merged cell's part on a later page pressed: the cell itself, on the page its words are on, to go on after them. */
@@ -308,7 +337,12 @@ export function FreeTable({ block, range, edit, writing }: {
     const name = shortcutKey(event);
     const taken = () => { event.preventDefault(); event.stopPropagation(); return true; };
     if (event.ctrlKey || event.metaKey) return name === 'enter' ? taken() : false;
-    if (event.altKey) return event.shiftKey && (name === 'arrowup' || name === 'arrowdown') ? taken() : false;
+    if (event.altKey) {
+      if (name !== 'arrowup' && name !== 'arrowdown') return false;
+      // The table a paragraph up or down, as a picture; with Shift, the keys that move a text's paragraphs do nothing here.
+      if (!event.shiftKey) edit.action(cell, name === 'arrowup' ? 'up' : 'down');
+      return taken();
+    }
     if (name === 'escape') {
       // A menu of the table's tools open: Escape puts it away, the choice stays.
       if (document.querySelector('[data-radix-popper-content-wrapper] [role="dialog"]')) return false;
@@ -383,6 +417,7 @@ export function FreeTable({ block, range, edit, writing }: {
           const typing = edit && writing && (!heading || range.from === 0) && !continued;
           const asked = typing && writing.focus?.id === cellId(block.id, owner) ? writing.focus : null;
           const rightEdge = column + colSpan - 1;
+          const lowerEdge = row + rowSpan - 1;
           const pictures = continued ? [] : cellPictures(block, owner);
           const words = (
             <CellText tableId={block.id} partId={block.partId} beforeQuestionId={block.beforeQuestionId} row={owner.row} column={owner.column}
@@ -424,6 +459,7 @@ export function FreeTable({ block, range, edit, writing }: {
                 if (active) fieldOf(active)?.scrollIntoView({ block: 'nearest' });
               } : undefined}
               data-continued={continued && edit ? '' : undefined}
+              data-active={active?.row === owner.row && active.column === owner.column ? '' : undefined}
               onMouseDown={continued && edit ? (event) => event.preventDefault() : undefined}
               onClick={continued && edit ? (event) => { if (!event.shiftKey) goOn(event.currentTarget, cell); } : undefined}>
               {pictures.length ? (
@@ -433,9 +469,13 @@ export function FreeTable({ block, range, edit, writing }: {
                   <CellPictures {...look} below />
                 </>
               ) : words}
-              {edit && row === top && rightEdge < columns - 1 && (
-                <span className="col-grip" data-screen-only="" aria-hidden="true" data-dragging={grip === rightEdge ? '' : undefined}
+              {edit && rightEdge < columns - 1 && (
+                <span className="col-grip" data-screen-only="" aria-hidden="true" data-dragging={grip?.column === rightEdge ? '' : undefined}
                   onPointerDown={(event) => resize(event, rightEdge)} />
+              )}
+              {edit && (
+                <span className="row-grip" data-screen-only="" aria-hidden="true" data-dragging={grip?.row === lowerEdge ? '' : undefined}
+                  onPointerDown={(event) => resizeHeight(event, lowerEdge)} />
               )}
             </Cell>
           );
@@ -444,7 +484,10 @@ export function FreeTable({ block, range, edit, writing }: {
     );
   };
   return (
-    <div className="free-table" data-block={BLOCK.table(block.id)}>
+    <div className="free-table" data-block={BLOCK.table(block.id)} data-active={active ? '' : undefined}>
+      {edit && mover && range.from === 0 && (
+        <MoveGrip id={block.id} mover={mover} onPress={() => { if (!active) edit.choose({ id: block.id, row: 0, column: 0 }); }} />
+      )}
       <table ref={table} data-borders={block.borders && block.borders !== 'all' ? block.borders : undefined}>
         {block.widths && <colgroup>{block.widths.map((width, column) => <col key={column} style={{ width: `${width}%` }} />)}</colgroup>}
         {block.header && <thead>{render(block.rows[0], 0, true)}</thead>}

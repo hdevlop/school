@@ -9,7 +9,7 @@ import { formatPoints, paperPoints, questionNames, questionNumbers } from '../co
 import { sheetWidthPx } from '../config/paperPage';
 import { CONVERT_TYPES, type ConvertType } from '../config/writingQuestion';
 import {
-  framedExercises, initialChoices, readWrittenExercises, withWrittenExercises, writtenQuestion,
+  framedExercises, initialChoices, readWrittenExercises, withWrittenExercises, writtenQuestion, writtenScores,
   type WrittenChoice, type WrittenChoices, type WrittenQuestion, type WrittenResult,
 } from '../config/writtenExercises';
 import { PaperPreview } from './PaperPreview';
@@ -63,6 +63,8 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply }: Om
   const proposed = useMemo(() => initialChoices(reading), [reading]);
   const [changed, setChanged] = useState<WrittenChoices>({});
   const choices = useMemo<WrittenChoices>(() => ({ ...proposed, ...changed }), [proposed, changed]);
+  // Its points as they follow what is ticked, or as the teacher gave them.
+  const scores = useMemo(() => writtenScores(reading, choices), [reading, choices]);
   const restarts = reading.restarts && paper.header.numbering !== 'part';
   const [restart, setRestart] = useState(true);
   const [showPoints, setShowPoints] = useState(true);
@@ -106,8 +108,6 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply }: Om
     if (id) box.current?.querySelector(`[data-question="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
 
-  /** The questions over sub-questions, which carry the points. */
-  const heads = new Set(reading.items.flatMap((item) => (item.kind === 'question' && item.head ? [item.head] : [])));
   const score = (value: number) => formatPoints(value, paper.language);
   const count = { exercises: result?.exercises ?? 0, questions: result?.questions.size ?? 0 };
   const nothing = !count.exercises && !count.questions;
@@ -117,6 +117,9 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply }: Om
     const choice = choices[item.key];
     const made = writtenQuestion(reading.paper, item, choice);
     const refused = made?.refused;
+    const { points: given, pointsFrom } = scores.get(item.key)!;
+    // Without points of its own, its sub-questions carry them.
+    const hint = pointsFrom && (given ? pointsFrom !== 'written' && pointsFrom : 'subs');
     const placed = result?.questions.get(item.key);
     const name = placed && names.get(placed.id);
     const under = item.end > item.firstEnd && !NEEDS_ITS_WORDS.has(choice.type);
@@ -138,11 +141,9 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply }: Om
               onValue={(type) => change(item.key, { type, ...(NEEDS_ITS_WORDS.has(type) ? { whole: true } : {}) })} />
             <label className="flex items-center gap-1.5 text-xs">
               <span>{t('examPaper.convert.points')}</span>
-              <NumberField className="h-8 w-14 px-1 text-center" value={choice.points} step={0.5} min={0} max={EXAM_PAPER_LIMITS.points}
-                onValue={(value) => { const points = Math.round(value * 2) / 2; if (points !== choice.points) change(item.key, { points }); }} />
-              {choice.points === item.points && (heads.has(item.key) ? !item.points : item.pointsFrom !== 'written') && (
-                <span className="text-muted-foreground">{t(`examPaper.exercises.points.${heads.has(item.key) ? 'subs' : item.pointsFrom}`)}</span>
-              )}
+              <NumberField className="h-8 w-14 px-1 text-center" value={given} step={0.5} min={0} max={EXAM_PAPER_LIMITS.points}
+                onValue={(value) => { const points = Math.round(value * 2) / 2; if (points !== given) change(item.key, { points, typed: true }); }} />
+              {hint && <span className="text-muted-foreground">{t(`examPaper.exercises.points.${hint}`)}</span>}
             </label>
             {under && (
               <label className="flex cursor-pointer items-center gap-1.5 text-xs" title={t('examPaper.exercises.instructionHint')}>

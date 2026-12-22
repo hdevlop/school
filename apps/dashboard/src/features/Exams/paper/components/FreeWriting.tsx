@@ -23,6 +23,8 @@ export type FreeWritingEdit = {
   table?: import('./FreeTable').TableEditor;
   image?: import('./FreeImage').ImageEditor;
   lines?: import('./FreeLines').LinesEditor;
+  /** Tables, pictures and answer areas dragged to another place. */
+  mover?: import('./blockDrag').BlockMover;
   /** Several things of the paper selected together (PaperSpan), and pasted. */
   span?: SpanEditor;
   /** The selected paragraphs a paragraph up or down, the answer areas under them going along. */

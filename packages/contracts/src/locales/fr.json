@@ -9054,7 +9054,7 @@
       "taller": "Ligne plus haute",
       "auto": "Auto",
       "autoHeight": "Hauteur automatique",
-      "sizeHint": "Avec la souris, glissez le bord d’une colonne.",
+      "sizeHint": "Glissez le bord d’une colonne ou d’une ligne.",
       "borders": "Bordures",
       "shading": "Trame de fond",
       "shadingNone": "Sans trame",
@@ -10181,6 +10181,10 @@
         "right": "Bord droit",
         "bottom": "Bord bas"
       }
+    },
+    "move": {
+      "grip": "Glisser pour déplacer (Alt ↑ / Alt ↓)",
+      "lines": "Glisser pour changer le nombre de lignes"
     },
     "answer": {
       "label": "Lignes de réponse",

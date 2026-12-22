@@ -80,6 +80,18 @@ describe('exercises, questions and their points', () => {
   it.each([
     ['Calcule (2 pts)', 2], ['Calcule (/5)', 5], ['Calcule [1,5 point]', 1.5], ['احسب (٣ نقط)', 3], ['Note : ……… / 10', 10], ['Trouve : 2 pts', 2], ['Écris (sur 4)', 4],
   ])('reads the points of « %s »', (line, value) => expect(writtenPoints(line)?.value).toBe(value));
+  it.each(['Écris ton nom /2', 'Que vaut x ? /2', 'Complète (voir le texte) /3', 'Exercice 1 – Grammaire /4', '245 + 378 = /2', 'ضع علامة مناسبة /٢'])(
+    'reads a score after words, « %s »', (line) => expect(writtenPoints(line)).not.toBeNull());
+  it.each([
+    'Simplifie x/2', 'Simplifie x / 2', 'Calcule (x + 1)/3', 'Calcule (x + 1) / 3', 'احسب س/٢', 'احسب س / ٢', 'Simplifie x²/2', 'Simplifie √x / 2', 'Simplifie 2x / 3',
+    'Simplifie ab / 2', 'Calcule sin(alpha) / 2', 'Calcule (longueur + largeur) / 2', 'Calcule base × hauteur / 2', 'Mesure ABC / 3', 'Simplifie 5! / 2', 'احسب (س + ١)/٣',
+  ])('leaves a quotient whole, « %s »', (line) => {
+    expect(writtenPoints(line)).toBeNull();
+    const [question] = questionsOf(read([`1) ${line}`]));
+    expect(question).toMatchObject({ points: 1, pointsFrom: 'usual', words: line });
+    const { prompt } = made(read([`1) ${line} (2 pts)`])).paper.parts[0].questions[0];
+    expect(prompt).toBe(line);
+  });
   it.each(['Calcule 3 / 4', 'Place 3 points', 'Exercice (2)', 'La page 5', 'Écris (0 pt)', 'Trouve (1,3 pts)'])('finds none in « %s »', (line) => expect(writtenPoints(line)).toBeNull());
   it.each([['2) Calcule', 2, ')'], ['3- اكتب', 3, '-'], ['٤ – أكتب', 4, '-'], ['1/ Trace', 1, '/'], ['Question 4 : Lis', 4, 'question'], ['السؤال 2 : اقرأ', 2, 'question']])(
     'reads the number of « %s »', (line, value, style) => expect(leadingNumber(line)).toMatchObject({ value, style }));
@@ -166,6 +178,13 @@ describe('answers', () => {
     expect(result.paper.parts[0].questions[0].choices).toHaveLength(2);
     expect(writingOf(result.paper)).toEqual(['Justifie : ………………']);
     expect(result.paper.freeBlocks![0].beforeQuestionId).toBe(result.paper.parts[0].questions[1].id);
+  });
+  it('the last may go on to the next line, its mark with it', () => {
+    const result = made(read(['1) Quelle est la capitale ?', 'a) Paris', 'b) Le', 'Caire *', '', 'Justifie.']));
+    const [question] = result.paper.parts[0].questions;
+    expect(question.choices.map((choice) => choice.text)).toEqual(['Paris', 'Le Caire']);
+    expect(question.correctChoiceId).toBe(question.choices[1].id);
+    expect(writingOf(result.paper)).toEqual(['Justifie.']);
   });
   it('the same two beside each sentence are not one question’s answers', () => {
     expect(questionsOf(read(['1) Vrai ou faux :', 'La lune brille. Vrai ☐ Faux ☐', 'Le feu gèle. Vrai ☐ Faux ☐']))[0].type).not.toBe('mcq');
@@ -257,6 +276,129 @@ describe('the teacher’s choices', () => {
     const first = made(reading, choices).paper.parts[0].questions;
     expect(first[0]).toMatchObject({ type: 'fill_blank', prompt: 'Lis.', points: 2.5 });
     expect(made(reading, { ...choices, [ecris.key]: { ...start[ecris.key], points: 4 } }).paper.parts[0].questions[0].id).toBe(first[0].id);
+  });
+});
+
+describe('letters in capitals', () => {
+  it('are sub-questions', () => {
+    const reading = read(['Exercice 1', '1) Réponds aux questions.', 'A) Explique pourquoi.', 'B) Calcule le total.']);
+    expect(questionsOf(reading).map((item) => [item.label, item.words])).toEqual([['1)', 'Réponds aux questions.'], ['A)', 'Explique pourquoi.'], ['B)', 'Calcule le total.']]);
+    expect(shown(made(reading))).toEqual([['Exercice 1', '1 short_answer 0: Réponds aux questions.', '1a short_answer 1: Explique pourquoi.', '1b short_answer 1: Calcule le total.']]);
+  });
+  it.each([['A.', 'B.'], ['A -', 'B -'], ['A–', 'B–'], ['A)', 'B)']])('written « %s »', (a, b) => {
+    const { paper } = made(read(['Exercice 1', `${a} Explique pourquoi.`, `${b} Calcule le total.`]));
+    expect(paper.parts[0].questions.map((question) => question.prompt)).toEqual(['Explique pourquoi.', 'Calcule le total.']);
+  });
+  it('are answers when short, over answers of their own in small letters too', () => {
+    expect(shown(made(read(['1) Quelle est la capitale ?', 'A) Rabat', 'B) Paris'])))).toEqual([['', '1 mcq 1: Quelle est la capitale ?']]);
+    const { paper } = made(read(['1) Réponds.', 'A) Quelle est la capitale ?', 'a) Rabat *', 'b) Paris', 'B) Explique ton choix.']));
+    expect(shown({ paper } as WrittenResult)).toEqual([['', '1 short_answer 0: Réponds.', '1a mcq 1: Quelle est la capitale ?', '1b short_answer 1: Explique ton choix.']]);
+    expect(paper.parts[0].questions[1].choices.map((choice) => choice.text)).toEqual(['Rabat', 'Paris']);
+  });
+  it('are not a name’s initial', () => {
+    expect(shown(made(read(['Exercice 1', 'A. Dumas est un auteur.', 'Cite un roman.'])))).toEqual([['Exercice 1', '1 short_answer 1: A. Dumas est un auteur. / Cite un roman.']]);
+  });
+});
+
+describe('a question made another type', () => {
+  const asType = (paragraphs: string[], type: WrittenQuestion['type']) => {
+    const reading = read(paragraphs);
+    const [item] = questionsOf(reading);
+    const start = initialChoices(reading);
+    return made(reading, { ...start, [item.key]: { ...start[item.key], type } }).paper;
+  };
+  it.each(['short_answer', 'fill_blank', 'operations'] as const)('%s never shows which answer is right', (type) => {
+    for (const answers of [['a) Rabat *', 'b) Paris'], ['a)Rabat *', 'b)Paris'], ['a) Rabat **', 'b) Paris'], ['a) Rabat *    b) Paris'], ['☐ Rabat * ☐ Paris'], ['a) Paris', 'b) Le', 'Caire *'], ['a) Rabat * (2 pts)', 'b) Paris'], ['A) Rabat *', 'B) Paris']]) {
+      const paper = asType(['1) Quelle est la capitale ?', ...answers], type);
+      const [{ prompt }] = paper.parts[0].questions;
+      expect(prompt).not.toContain('*');
+      expect(prompt.match(/\p{L}{3,}/gu)).toEqual(['1) Quelle est la capitale ?', ...answers].join(' ').replace('(2 pts)', '').match(/\p{L}{3,}/gu));
+    }
+  });
+  it('keeps the stars that mark no answer', () => {
+    expect(asType(['1) Calcule 3 * 4 *', 'et explique *'], 'fill_blank').parts[0].questions[0].prompt).toBe('Calcule 3 * 4 *\net explique *');
+  });
+});
+
+describe('a long title', () => {
+  const sentence = `Lis le texte suivant puis ${'observe attentivement chaque image de la page '.repeat(6)}avant de commencer (5 pts)`;
+  it('is the exercise’s name; every other word stays written under it', () => {
+    const reading = read([`Exercice 1 : ${sentence}`, '1) Écris.']);
+    expect(exercisesOf(reading)[0]).toMatchObject({ title: 'Exercice 1', planned: 5 });
+    const { paper } = made(reading);
+    expect([paper.parts[0].title, writingOf(paper), paper.parts[0].questions[0].points]).toEqual(['Exercice 1', [sentence], 5]);
+    expect(paper.freeBlocks![0].beforeQuestionId).toBe(paper.parts[0].questions[0].id);
+  });
+  it('keeps its marks and page break once, its formatting on its words', () => {
+    const heading = `Exercice 1 : ${sentence}`;
+    const bold = { start: heading.indexOf('avant'), end: heading.indexOf('avant') + 5, bold: true as const };
+    const block = text([heading, '1) Écris.'], { layout: [{ index: 0, points: 5, pageBreak: true }], runs: [bold] });
+    const { paper } = made(readWrittenExercises(paperWith([block])));
+    const blocks = paper.freeBlocks as FreeTextBlock[];
+    expect(blocks.filter((item) => item.layout?.some((style) => style.pageBreak))).toHaveLength(1);
+    expect(blocks.some((item) => item.layout?.some((style) => style.points))).toBe(false);
+    expect(blocks.at(-1)!.runs).toEqual([{ start: sentence.indexOf('avant'), end: sentence.indexOf('avant') + 5, bold: true }]);
+    expect(paperPoints(paper)).toBe(5);
+  });
+  it('of 200 characters is kept as it is', () => {
+    const title = `Exercice 1 : ${'mot '.repeat(60)}`.slice(0, 199) + 'x';
+    expect(made(read([title, '1) Lis.'])).paper.parts[0].title).toBe(title);
+  });
+});
+
+describe('points follow what is ticked', () => {
+  const pointsAfter = (paragraphs: string[], labels: string[], more: (choices: WrittenChoices, items: WrittenQuestion[]) => WrittenChoices = (choices) => choices) => {
+    const reading = read(paragraphs);
+    const start = initialChoices(reading);
+    const items = questionsOf(reading);
+    const off = Object.fromEntries(items.filter((item) => labels.includes(item.label)).map((item) => [item.key, { ...start[item.key], on: false }]));
+    return made(reading, more({ ...start, ...off }, items)).paper.parts.flatMap((part) => part.questions.map((question) => question.points));
+  };
+  const group = ['1) Observe la carte. (4 pts)', 'a) Cite deux villes.', 'b) Explique leur place.'];
+  it.each([[[], [0, 2, 2]], [['a)'], [0, 4]], [['a)', 'b)'], [4]], [['1)'], [2, 2]]])('a question’s, shared among its sub-questions but %p', (labels, points) => {
+    expect(pointsAfter(group, labels)).toEqual(points);
+  });
+  it('what a left sub-question had goes to its question', () => {
+    const written = ['1) Observe la carte. (4 pts)', 'a) Cite deux villes. (1 pt)', 'b) Explique leur place. (3 pts)'];
+    expect(pointsAfter(written, ['a)'])).toEqual([1, 3]);
+    expect(pointsAfter(written, ['a)', 'b)'])).toEqual([4]);
+    expect(pointsAfter(['1) Observe la carte.', ...written.slice(1)], ['a)', 'b)'])).toEqual([4]);
+  });
+  it('an exercise’s, among the questions kept; marks still written on the paper are not given twice', () => {
+    expect(pointsAfter(['Exercice 1 (6 pts)', '1) Lis.', '2) Écris.', '3) Trace.'], ['2)'])).toEqual([3, 3]);
+    expect(pointsAfter(['Exercice 1 (6 pts)', '1) Lis. (2 pts)', '2) Écris.', '3) Trace.'], ['1)'])).toEqual([2, 2]);
+  });
+  it('never over those the teacher gave', () => {
+    expect(pointsAfter(group, ['b)'], (choices, [, first]) => ({ ...choices, [first.key]: { ...choices[first.key], points: 3 } }))).toEqual([0, 3]);
+    // The proposed number typed again is the teacher's too.
+    expect(pointsAfter(group, ['b)'], (choices, [, first]) => ({ ...choices, [first.key]: { ...choices[first.key], points: 2, typed: true } }))).toEqual([0, 2]);
+  });
+});
+
+describe('writing between a question and its sub-questions', () => {
+  const head = createQuestion('short_answer', { prompt: 'Observe la carte.', points: 0 });
+  const sub = { ...createQuestion('short_answer', { prompt: 'Cite deux pays.', points: 3 }), sub: true };
+  const inside = (paragraphs: string[], after: string[] = []) => readWrittenExercises(paperWith([
+    { ...text(paragraphs), partId: 'p', beforeQuestionId: sub.id }, ...(after.length ? [{ ...text(after), partId: 'p' }] : []),
+  ], {}, [{ ...createPart('', 0, [head, sub]), id: 'p' }]));
+  it('makes sub-questions of that question, which keeps its own', () => {
+    expect(shown(made(inside(['2) Calcule 3 + 4.'], ['2) Trace un carré.'])))).toEqual([[
+      '', '1 short_answer 0: Observe la carte.', '1a short_answer 1: Calcule 3 + 4.', '1b short_answer 3: Cite deux pays.', '2 short_answer 1: Trace un carré.',
+    ]]);
+  });
+  it('leaves written what cannot stand there: an instruction over letters, an exercise', () => {
+    const lettered = made(inside(['2) Lis le texte. (4 pts)', 'a) Explique le titre.', 'b) Cite un nom.']));
+    expect(shown(lettered)).toEqual([['', '1 short_answer 0: Observe la carte.', '1a short_answer 2: Explique le titre.', '1b short_answer 2: Cite un nom.', '1c short_answer 3: Cite deux pays.']]);
+    expect(writingOf(lettered.paper)).toEqual(['2) Lis le texte. (4 pts)']);
+    const exercise = inside(['2) Calcule 3 + 4.', 'Exercice 2 (5 pts)', '1) Écris.']);
+    expect(questionsOf(exercise).map((item) => item.words)).toEqual(['Calcule 3 + 4.']);
+    expect(writingOf(made(exercise).paper)).toEqual(['Exercice 2 (5 pts) / 1) Écris.']);
+  });
+  it('gives an instruction ticked there points of its own', () => {
+    const reading = inside(['2) Lis le texte. (4 pts)', 'a) Explique le titre.', 'b) Cite un nom.']);
+    const start = initialChoices(reading);
+    const { paper } = made(reading, { ...start, [questionsOf(reading)[0].key]: { ...start[questionsOf(reading)[0].key], on: true } });
+    expect(paper.parts[0].questions.map((question) => [question.points, Boolean(question.sub)])).toEqual([[0, false], [1, true], [1.5, true], [1.5, true], [3, true]]);
   });
 });
 

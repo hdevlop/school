@@ -4,13 +4,15 @@ import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent as React
 import type { ExamPaper, FreeImageBlock, FreeImageCrop } from '@sms/contracts';
 import { BLOCK } from '../config/paperPages';
 import {
-  cropImage, editImage, hasPictureRoom, imageMaxWidth, imageMinWidth, insertFreeImage, moveFreeImage, newFreeImage, pictureRatio, shownImage, shownShare, sizeImage, updateFreeImage,
+  cropImage, editImage, hasPictureRoom, imageMaxWidth, imageMinWidth, insertFreeImage, newFreeImage, pictureRatio, shownImage, shownShare, sizeImage, updateFreeImage,
   wrapImage, type ImageAction,
 } from '../config/freeImage';
 import { isPictureFile, paperImageData } from '../config/paperImage';
+import { moveFreeBlock } from '../config/paperMove';
 import { partLanguage } from '../config/examPaperModel';
 import { freeValue, writingAt, type FreeSelection } from '../config/paperFreeText';
 import { pageSetup } from '../config/paperPage';
+import { dragBlock, keepFocusUntilClick, MoveGrip, type BlockMover } from './blockDrag';
 
 export type ImageCommand = ImageAction | 'wrap' | 'remove' | 'exit';
 
@@ -104,7 +106,7 @@ export function imageEditor(input: {
         return;
       }
       let next: ExamPaper | null;
-      if (action === 'up' || action === 'down') next = moveFreeImage(paper, id, action);
+      if (action === 'up' || action === 'down') next = moveFreeBlock(paper, id, action);
       else if (action === 'smaller' || action === 'larger') {
         // On a page that shows it narrower than asked (one on its side), sizes go from what is shown.
         const setup = pageSetup(paper.header);
@@ -142,9 +144,9 @@ const cropStyle = (crop: FreeImageCrop): CSSProperties => {
   };
 };
 
-/** The picture as it prints; chosen on screen, its outline and a corner to resize it by. */
-export function FreeImage({ block, edit, beside }: {
-  block: FreeImageBlock; edit?: ImageEditor;
+/** The picture as it prints; on screen, dragged to another place with the mouse, and chosen, its outline and the handles to move and resize it by. */
+export function FreeImage({ block, edit, mover, beside }: {
+  block: FreeImageBlock; edit?: ImageEditor; mover?: BlockMover;
   /** The text after it runs beside it. */
   beside?: boolean;
 }) {
@@ -170,7 +172,7 @@ export function FreeImage({ block, edit, beside }: {
     const picture = frame.current;
     if (!own || !picture) return;
     handle.setPointerCapture(event.pointerId);
-    const id = `pic:${block.id}:${event.timeStamp}`;
+    const id = `drag:${block.id}:${event.timeStamp}`;
     const move = (pointer: PointerEvent) => {
       const box = picture.getBoundingClientRect();
       // The writing width: the row's, or, text beside the picture, what its share of it says.
@@ -196,6 +198,9 @@ export function FreeImage({ block, edit, beside }: {
       <span ref={frame} className="free-pic" style={{ width: beside ? '100%' : `${block.width}%` }}
         data-selected={selected ? '' : undefined}
         tabIndex={edit ? 0 : undefined} role={edit ? 'button' : undefined} aria-label={edit?.label} aria-pressed={edit ? selected : undefined}
+        // A finger on it scrolls the paper: the handle moves it there.
+        onPointerDown={mover ? (event) => { if (event.pointerType === 'mouse') dragBlock(event, block.id, mover); } : undefined}
+        onMouseDown={edit ? keepFocusUntilClick : undefined}
         onClick={edit ? (event) => { event.stopPropagation(); if (!selected) edit.choose(block.id); } : undefined}
         onKeyDown={edit ? (event) => {
           const key = event.key;
@@ -216,10 +221,11 @@ export function FreeImage({ block, edit, beside }: {
           // eslint-disable-next-line @next/next/no-img-element -- a data: URL kept in the paper
           <img src={block.src} alt="" draggable={false} style={{ aspectRatio: String(block.ratio) }} />
         )}
+        {selected && mover && <MoveGrip id={block.id} mover={mover} />}
         {edit && selected && (
           <span className="free-pic-handle" data-screen-only="" role="slider" tabIndex={-1} aria-label={edit.resizeLabel}
             aria-valuemin={imageMinWidth(block)} aria-valuemax={imageMaxWidth(block)} aria-valuenow={block.width} aria-valuetext={`${Math.round(block.width)} %`}
-            style={block.align === 'right' ? { left: -7 } : { right: -7 }} onPointerDown={drag} />
+            style={{ [block.align === 'right' ? 'left' : 'right']: 'calc(var(--size) / -2)' }} onPointerDown={drag} />
         )}
       </span>
     </div>

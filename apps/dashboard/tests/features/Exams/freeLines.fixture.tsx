@@ -28,7 +28,7 @@ function Fixture({ language }: { language: 'fr' | 'ar' }) {
   const at = useRef<FreeSelection>({ partId: null, beforeQuestionId: null, start: 0, end: 0 });
   const history = (forward: boolean) => { if (forward) editor.redo(); else editor.undo(); };
   const lines = linesEditor({
-    active, label: 'Answer lines', choose, latest: editor.latest,
+    active, label: 'Answer lines', resizeLabel: 'Resize', choose, latest: editor.latest,
     save: (next) => editor.change(() => next, { undoable: true }),
     write: (request) => { choose(null); setFocus(request); },
     refuse: () => { refused.push('limit'); },

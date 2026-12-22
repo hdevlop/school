@@ -20,6 +20,7 @@ import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt,
 import { breakPage } from '../config/writingFormat';
 import { takePaste, type PasteWarning } from '../config/writingPaste';
 import { moveFreeParagraphs } from '../config/freeLines';
+import { placeFreeBlock } from '../config/paperMove';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
@@ -960,12 +961,27 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
       lines: linesEditor({
         active: activeLines,
         label: t('examPaper.answer.label'),
+        resizeLabel: t('examPaper.move.lines'),
         choose: chooseLines,
         latest: editor.latest,
-        save: (next) => { change(() => next, { undoable: true }); },
+        save: (next, typingId) => { change(() => next, { undoable: !typingId, typingId }); },
         write: (at) => { openQuestion(null); setWritingFocus(at); },
         refuse: () => toast.error(t('examPaper.writing.limit')),
       }),
+      mover: {
+        latest: editor.latest,
+        label: t('examPaper.move.grip'),
+        place: (id, to, side) => {
+          const next = placeFreeBlock(editor.latest(), id, to, side);
+          if (!next) { toast.error(t('examPaper.writing.limit')); return; }
+          change(() => next, { undoable: true });
+          // Chosen where it is now: its tools by it, its keys ready.
+          const block = next.freeBlocks?.find((item) => item.id === id);
+          if (block?.kind === 'image') chooseImage(id);
+          else if (block?.kind === 'lines') chooseLines(id);
+          else if (block?.kind === 'table') chooseCell(activeCell?.id === id ? activeCell : { id, row: 0, column: 0 });
+        },
+      },
       toQuestion: (at) => {
         const source = convertSource(editor.latest(), at);
         if (!source) { toast.error(t('examPaper.convert.noSelection')); return; }
@@ -1026,7 +1042,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     focus: paperFocus,
     onFocused: () => setPaperFocus(null),
     letGo: () => openQuestion(null),
-    question: (questionId, update) => { change((current) => updateQuestion(current, questionId, update), { undoable: true }); },
+    question: (questionId, update, drag) => { change((current) => updateQuestion(current, questionId, update), drag ? { typingId: drag } : { undoable: true }); },
     picture: async (questionId, picture) => {
       const held = () => findQuestion(editor.latest(), questionId)?.question;
       // Its picture is changed in its panel, where the one it has is seen.
@@ -1046,7 +1062,7 @@ function Builder({ owner, state, examId, start, onExamChanged }: { owner: PaperO
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeLines, change, chooseLines, editor, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
+  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, editor, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {

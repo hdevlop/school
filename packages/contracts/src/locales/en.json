@@ -9660,7 +9660,7 @@
       "taller": "Taller row",
       "auto": "Auto",
       "autoHeight": "Automatic height",
-      "sizeHint": "With a mouse, drag a column’s edge.",
+      "sizeHint": "Drag the edge of a column or a row.",
       "borders": "Borders",
       "shading": "Shading",
       "shadingNone": "No shading",
@@ -10787,6 +10787,10 @@
         "right": "Right edge",
         "bottom": "Bottom edge"
       }
+    },
+    "move": {
+      "grip": "Drag to move (Alt ↑ / Alt ↓)",
+      "lines": "Drag to change the number of lines"
     },
     "answer": {
       "label": "Answer lines",

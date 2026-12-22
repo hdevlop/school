@@ -8,11 +8,12 @@ import {
 import { cn, toast } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES, FREE_CELL_PICTURE, FREE_TABLE_SIZE, type ExamPaper, type FreeTableBlock } from '@sms/contracts';
-import { imageMaxWidth, imageMinWidth, moveFreeImage, shownImage } from '../config/freeImage';
+import { imageMaxWidth, imageMinWidth, shownImage } from '../config/freeImage';
 import { pageSetup, widestImage } from '../config/paperPage';
 import { moveFreeLines } from '../config/freeLines';
 import { cellPictures, cellPictureWidth, cellRoom, headerAllowed, mergeAt, mergeCells, resizeColumn, resizeRow, selectedRect, setBorders, shadeCells, splitCell, withCellPictures, type TableCell } from '../config/freeTable';
 import { writingAt } from '../config/paperFreeText';
+import { moveFreeBlock } from '../config/paperMove';
 import { BLOCK } from '../config/paperPages';
 import { CropPictureDialog } from './CropPictureDialog';
 import type { PaperEdit } from './PaperEditing';
@@ -104,6 +105,7 @@ function useTable(paper: ExamPaper, edit: PaperEdit) {
       side: () => change({ below: picture.below ? undefined : true })(),
       remove: () => apply(withCellPictures(table, at, pictures.filter((_, index) => index !== chosen)), single),
     },
+    move: { up: Boolean(moveFreeBlock(paper, table.id, 'up')), down: Boolean(moveFreeBlock(paper, table.id, 'down')) },
     align: align[cell.column],
     shade: table.shading?.find((item) => item.row === rect.top && item.column === rect.left)?.color,
     setShade: (value: string | null) => apply(shadeCells(table, rect, value)),
@@ -218,6 +220,9 @@ export function TableLayoutTools({ paper, edit }: { paper: ExamPaper; edit: Pape
       <RibbonGroup label={t('examPaper.picture.label')} icon={ImagePlus} order={1}
         upper={<RibbonTool icon={ImagePlus} label={t('examPaper.grid.picture')} text={t('examPaper.grid.pictureShort')} onClick={c.picture.add} />}
         lower={<CellPicture c={c} />} />
+      <RibbonGroup label={t('examPaper.writing.move')}
+        upper={<RibbonTool icon={MoveUp} label={t('examPaper.picture.up')} hint="Alt ↑" text={null} disabled={!c.move.up} onClick={() => c.act('up')} />}
+        lower={<RibbonTool icon={MoveDown} label={t('examPaper.picture.down')} hint="Alt ↓" text={null} disabled={!c.move.down} onClick={() => c.act('down')} />} />
       <RibbonGroup label={t('examPaper.grid.label')}
         upper={<RibbonTool icon={ArrowDown} label={t('examPaper.grid.exit')} hint="Escape" onClick={() => c.act('exit')} />}
         lower={<RibbonTool icon={Trash2} label={t('examPaper.grid.remove')} text={t('examPaper.ribbon.remove')} danger onClick={() => c.act('remove')} />} />
@@ -294,6 +299,8 @@ export function TableTools({ paper, edit }: { paper: ExamPaper; edit: PaperEdit 
       ))}
       <Separator />
       <Tool keepFocus label={t('examPaper.grid.header')} pressed={c.table.header} disabled={!headerAllowed(c.table)} onClick={() => c.act('header')}><PanelTop className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.picture.up')} shortcut="Alt ↑" disabled={!c.move.up} onClick={() => c.act('up')}><MoveUp className="size-4" aria-hidden /></Tool>
+      <Tool keepFocus label={t('examPaper.picture.down')} shortcut="Alt ↓" disabled={!c.move.down} onClick={() => c.act('down')}><MoveDown className="size-4" aria-hidden /></Tool>
       <Tool keepFocus label={t('examPaper.grid.exit')} shortcut="Escape" onClick={() => c.act('exit')}><ArrowDown className="size-4" aria-hidden /></Tool>
       <Tool keepFocus label={t('examPaper.grid.remove')} className="text-destructive" onClick={() => c.act('remove')}><Trash2 className="size-4" aria-hidden /></Tool>
     </div>
@@ -320,8 +327,8 @@ export function ImageTools({ paper, edit, ribbon }: { paper: ExamPaper; edit: Pa
   const hasText = siblings[siblings.indexOf(kept) + 1]?.kind === 'text';
   const wrapLabel = t(hasText || image.wrap ? 'examPaper.picture.wrap' : 'examPaper.picture.wrapNoText');
   const wrapped = Boolean(image.wrap) && hasText;
-  const canUp = Boolean(moveFreeImage(paper, id, 'up'));
-  const canDown = Boolean(moveFreeImage(paper, id, 'down'));
+  const canUp = Boolean(moveFreeBlock(paper, id, 'up'));
+  const canDown = Boolean(moveFreeBlock(paper, id, 'down'));
   const size = (
     <>
       <Tool keepFocus label={t('examPaper.picture.smaller')} shortcut="-" disabled={image.width <= imageMinWidth(image)} onClick={act('smaller')}><ZoomOut className="size-4" aria-hidden /></Tool>

@@ -43,6 +43,24 @@ export function writeWhereClicked(event: MouseEvent<HTMLElement>) {
   if (at) placeWritingRange(field, { start: at.start, end: at.start });
 }
 
+/** What a click opens, on the sheets: a question, a title, the reading text, the header. */
+const OPENED = '[data-question], h4[data-block], [data-reading-text], .pick-header';
+
+/**
+ * On a touch screen, the writing's tools close when the caret leaves it, and
+ * the sheets move up. Left to happen at the press, that takes what was touched
+ * from under the finger and its click lands on something else: the caret leaves
+ * once the click is there.
+ */
+export function keepWritingUntilClick(event: MouseEvent<HTMLElement>) {
+  const writing = document.activeElement;
+  if (event.button !== 0 || !(writing instanceof HTMLElement) || !writing.matches('[data-writing]') || !window.matchMedia('(pointer: coarse)').matches) return;
+  const target = event.target as Element;
+  if (!target.closest(OPENED) || target.closest('input, textarea, select, [contenteditable]')) return;
+  event.preventDefault();
+  event.currentTarget.addEventListener('click', () => { if (document.activeElement === writing) writing.blur(); }, { once: true, capture: true });
+}
+
 function collapsed(range: Range, toStart: boolean) {
   range.collapse(toStart);
   return range;

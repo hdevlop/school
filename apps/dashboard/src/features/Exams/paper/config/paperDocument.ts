@@ -109,8 +109,6 @@ ${TEXT_SIZE_CSS}
 .exam-paper .free-table table:is([data-borders=outside],[data-borders=none]) :is(td,th){border:0}
 .exam-paper .free-table table[data-borders=rows] :is(td,th){border-inline:0}
 .exam-paper .free-table :is(td,th)[data-selected]{box-shadow:inset 0 0 0 9999px rgb(70 117 169 / 0.16)}
-.exam-paper .free-table .col-grip{position:absolute;top:0;bottom:0;inset-inline-end:-3px;width:6px;cursor:col-resize;z-index:2;touch-action:none}
-.exam-paper .free-table .col-grip:hover,.exam-paper .free-table .col-grip[data-dragging]{background:#4675a9}
 .exam-paper .free-writing{position:relative;margin:0 0 var(--q-gap);min-height:1lh}
 .exam-paper .free-copy,.exam-paper [data-writing]{font:inherit;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
 .exam-paper [data-paragraph]{position:relative;min-height:1lh}

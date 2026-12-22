@@ -2,7 +2,7 @@ import {
   EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperTextStyle,
   type FreeBlock, type FreeLinesBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { createPart, createQuestion, DEFAULT_LINES, hasBlank, newPaperId, questionCount, roundHalf } from './examPaperModel';
+import { createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
 import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
 import { freeValue, paragraphStyle, sliceWriting } from './writingFormat';
@@ -44,6 +44,8 @@ export type ConvertSource = {
   laterBreak: boolean;
   /** The answer area right after the selection, when it reaches its text's end. */
   area?: FreeLinesBlock;
+  /** Its first letter is known to number it, even in capitals: alone, « A. Dumas » is a name. */
+  lettered?: boolean;
 };
 
 export type ConvertNote =
@@ -87,6 +89,13 @@ const CHOICE = /^\s*(?:[a-hA-H]|[أبجدهوزح])\s*[).\-]\s+/u;
 /** « b) Explique », « ب- اكتب »: a sub-question's letter before its words. */
 export const SUB_LETTER = /^\s*([a-h]|[أابجدهوزح]|هـ)\s*[).\-–]\s*(?=\S)/u;
 export const SUB_LETTERS: readonly (readonly string[])[] = [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح']];
+/** « A) Explique », « B. Calcule »: in capitals, a dot or a dash needs a space after it (« A-t-il »). */
+const CAPITAL_LETTER = /^\s*([A-H])\s*(?:\)|[.\-–](?=\s))\s*(?=\S)/u;
+/** The letter a line begins with, small or capital, and the characters it takes. */
+export function letterMark(text: string): { letter: string; text: string } | null {
+  const found = SUB_LETTER.exec(text) ?? CAPITAL_LETTER.exec(text);
+  return found && { letter: found[1], text: found[0] };
+}
 /** The letter after `letter` in its alphabet: « b » after « a », « ب » after « أ ». */
 const nextLetter = (letter: string) => {
   const found = letter === 'ا' ? 'أ' : letter.toLowerCase();
@@ -97,7 +106,8 @@ const nextLetter = (letter: string) => {
   return undefined;
 };
 export const CHECKBOX = /[☐□❑]/u;
-const CORRECT_MARK = /\s*\*\s*$/u;
+/** « Rabat * »: the right answer. */
+export const CORRECT_MARK = /\s*\*+\s*$/u;
 // A slash or minus between numbers belongs to the calculation, even with spaces.
 const OPERATION_NUMBER = /^\s*\d{1,2}\s*[).]\s+/u;
 /** Only an operation's own number or letter before it: « b) ». */
@@ -108,11 +118,30 @@ const UNIT = '(?:pts?|points?|p|ن|نقط(?:ة|تان|ات)?|نقاط)';
 /** Points in brackets: « (2 pts) », « (/5) », « [1,5 point] », never « (2) », which may number something. */
 const BRACKETED_POINTS = new RegExp(`[(（\\[]\\s*(?:(?:sur|\\/)\\s*${AMOUNT}\\s*${UNIT}?|${AMOUNT}\\s*${UNIT})\\s*\\.?\\s*[)）\\]]`, 'giu');
 /** Points that end a line without brackets: « …… /5 », « : 2 pts ». « place 3 points » is not marks: the whole word needs to stand apart. */
-const TRAILING_POINTS = new RegExp(`(?:(?<![0-9٠-٩]\\s*)\\/\\s*${AMOUNT}|(?<=\\s)${AMOUNT}\\s*pts?|(?<=[:\\t.…–—]\\s*|\\s{2,})${AMOUNT}\\s*(?:points?|نقط(?:ة|تان|ات)?|نقاط))\\s*\\.?\\s*$`, 'iu');
+const TRAILING_POINTS = new RegExp(`(?:\\/\\s*${AMOUNT}|(?<=\\s)${AMOUNT}\\s*pts?|(?<=[:\\t.…–—]\\s*|\\s{2,})${AMOUNT}\\s*(?:points?|نقط(?:ة|تان|ات)?|نقاط))\\s*\\.?\\s*$`, 'iu');
+/** Words in brackets, « (voir le texte) », not a calculation. */
+const ASIDE = /(?:^|\s)[(（][^()（）\d٠-٩+×*·÷=−/]*\p{L}{3}[^()（）\d٠-٩+×*·÷=−/]*[)）]$/u;
+/**
+ * Whether a slash after these words divides them, « x/2 », « (x + 1) / 3 »,
+ * « س/٢ », rather than giving the line's marks, « …… /5 », « Écris ton nom
+ * /2 ». In doubt it divides: marks left in the words show, a changed
+ * calculation does not.
+ */
+function divides(before: string) {
+  const words = before.trimEnd();
+  const last = /\S+$/u.exec(words)?.[0] ?? '';
+  if (/[)）\]}|]$/u.test(last)) return words.length === before.length || !ASIDE.test(words);
+  if (/(?:\p{N}[!%°′']?|\p{Sk})$/u.test(last)) return true;
+  if (!/\p{L}\p{M}*$/u.test(last)) return false;
+  // A word and a slash without a space between them: « vitesse/2 ».
+  if (words.length === before.length || /[\p{N}√∛∜+×*·÷=^_−]/u.test(last)) return true;
+  const letters = last.replace(/^.*['’(]/u, '').replace(/\P{L}/gu, '');
+  return letters.length <= 2 || /^[A-Z]{3}$/u.test(letters) || /[+×*·÷^−]$/u.test(words.slice(0, words.length - last.length).trimEnd());
+}
 /** The marks a line gives, where they are written; the last in brackets, else what ends it. */
 export function writtenPoints(text: string): { start: number; end: number; text: string; value: number } | null {
   const mark = [...text.matchAll(BRACKETED_POINTS)].at(-1) ?? TRAILING_POINTS.exec(text);
-  if (!mark) return null;
+  if (!mark || (mark[0].startsWith('/') && divides(text.slice(0, mark.index)))) return null;
   const value = digitsOf(mark.slice(1).find((amount) => amount !== undefined) ?? '');
   if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) return null;
   return { start: mark.index, end: mark.index + mark[0].length, text: mark[0].trim(), value };
@@ -293,6 +322,38 @@ function splitChoices(line: Traced): Traced[] {
   }
   return [...pieces, sliceTraced(line, start)];
 }
+/**
+ * The lines without the « * » beside the right answer, for a question that
+ * shows its answers in its words: only the pupil would learn from it. The
+ * answers are those a multiple choice would have, two or more; a star
+ * anywhere else is the teacher's.
+ */
+function withoutAnswerMarks(lines: Traced[]): Traced[] {
+  let answers = 0;
+  const cleaned = lines.map((line) => {
+    const { text } = line;
+    const boxes = [...text.matchAll(new RegExp(CHECKBOX, 'gu'))].map((box) => box.index + box[0].length);
+    let starts = boxes;
+    if (!boxes.length && (CHOICE.test(text) || letterMark(text))) {
+      let from = 0;
+      starts = splitChoices(line).map((piece) => { const at = text.indexOf(piece.text, from); from = at + piece.text.length; return at; });
+    }
+    answers += starts.length;
+    // A line after the answers goes on with the last one.
+    if (!starts.length && answers && text.trim()) starts = [0];
+    const pieces: Traced[] = [];
+    let kept = 0;
+    starts.forEach((start, index) => {
+      const answer = text.slice(start, boxes.length && index + 1 < starts.length ? starts[index + 1] - 1 : starts[index + 1] ?? text.length);
+      const mark = CORRECT_MARK.exec(answer);
+      if (!mark) return;
+      pieces.push(sliceTraced(line, kept, start + mark.index));
+      kept = start + mark.index + mark[0].trimEnd().length;
+    });
+    return pieces.length ? joinTraced([...pieces, sliceTraced(line, kept)], '') : line;
+  });
+  return answers >= 2 ? cleaned : lines;
+}
 export const choicesOnLine = (text: string) => splitChoices(traced(text, 0)).map((piece) => piece.text);
 
 /**
@@ -377,14 +438,15 @@ function recognise(source: ConvertSource, type: ConvertType): Read {
     read.number = number.text.trim();
     lines[firstIndex] = sliceTraced(lines[firstIndex], number.text.length);
   }
+  if (type !== 'mcq') lines = withoutAnswerMarks(lines);
   // Else a letter: a sub-question's, unless the next line goes on with the next letter (answers a), b) to choose).
-  const letter = !number && firstIndex >= 0 ? lines[firstIndex].text.match(SUB_LETTER) : null;
-  if (letter) {
+  const letter = !number && firstIndex >= 0 ? letterMark(lines[firstIndex].text) : null;
+  if (letter && (source.lettered || !/[A-H]/u.test(letter.letter))) {
     const next = lines.slice(firstIndex + 1).find((line) => line.text.trim());
-    const following = next?.text.match(SUB_LETTER);
-    if (!following || following[1].toLowerCase() !== nextLetter(letter[1])) {
-      read.subLetter = letter[0].trim();
-      lines[firstIndex] = sliceTraced(lines[firstIndex], letter[0].length);
+    const following = next && letterMark(next.text);
+    if (!following || following.letter.toLowerCase() !== nextLetter(letter.letter)) {
+      read.subLetter = letter.text.trim();
+      lines[firstIndex] = sliceTraced(lines[firstIndex], letter.text.length);
     }
   }
 
@@ -517,7 +579,8 @@ export function guessConvertType(source: ConvertSource): ConvertType {
  * The paper with the question in the selection's place, as one change: the
  * words before it stay where they were, those after it follow the question,
  * and the answer area it took is gone. A selection in the opening writing
- * brings the question a part of its own, first, as inserting one there does.
+ * brings the question a part of its own, first, as inserting one there does;
+ * one between a question and its sub-questions makes another of them.
  * Null when the writing changed since it was read, or the paper has no room.
  */
 export function convertWriting(paper: ExamPaper, source: ConvertSource, proposal: ConvertProposal): ExamPaper | null {
@@ -544,7 +607,7 @@ export function convertWriting(paper: ExamPaper, source: ConvertSource, proposal
     if (item.id !== part.id) return item;
     const questions = [...item.questions];
     const before = questions.findIndex((q) => q.id === at.beforeQuestionId);
-    questions.splice(before < 0 ? questions.length : before, 0, question);
+    questions.splice(before < 0 ? questions.length : before, 0, isSubQuestion(item, before) ? { ...question, sub: true } : question);
     return { ...item, questions };
   });
   const beforeGap = at.partId === null ? { partId: null, beforeQuestionId: null } : { partId: part.id, beforeQuestionId: question.id };

@@ -41,13 +41,22 @@ function groupEnd(text: string, at: number, limit: number) {
   return -1;
 }
 
+/** The groups read so far, by where they open: a group is met again by the scan that goes into it, and read once. */
+type Groups = Map<number, MathPart>;
+
 /** What an operator takes at `at`: a number, a bracketed group or, for `letter`, one letter. */
-function operandAt(text: string, at: number, limit: number, letter: boolean): MathPart | null {
+function operandAt(text: string, at: number, limit: number, letter: boolean, groups: Groups): MathPart | null {
   const character = text[at];
   if (at >= limit || character === undefined) return null;
   if (character === '(') {
     const end = groupEnd(text, at, limit);
-    return end < 0 ? null : { start: at, end, grouped: true, inner: scan(text, at + 1, end - 1) };
+    if (end < 0) return null;
+    let group = groups.get(at);
+    if (!group) {
+      group = { start: at, end, grouped: true, inner: scan(text, at + 1, end - 1, groups) };
+      groups.set(at, group);
+    }
+    return group;
   }
   if (letter && ONE_LETTER.test(character)) return { start: at, end: at + 1, grouped: false, inner: [] };
   NUMBER_AT.lastIndex = at;
@@ -87,7 +96,7 @@ function lowers(text: string, at: number, index: MathPart) {
   return base === 1 && !/\p{L}/u.test(text[index.end] ?? '');
 }
 
-function scan(text: string, from: number, to: number): MathToken[] {
+function scan(text: string, from: number, to: number, groups: Groups): MathToken[] {
   const tokens: MathToken[] = [];
   let at = from;
   while (at < to) {
@@ -95,20 +104,20 @@ function scan(text: string, from: number, to: number): MathToken[] {
     let token: MathToken | null = null;
     let next = at + 1;
     if (character === '(' || DIGIT.test(character)) {
-      const num = operandAt(text, at, to, false);
-      const den = num && text[num.end] === '/' && startsFraction(text, num) ? operandAt(text, num.end + 1, to, false) : null;
+      const num = operandAt(text, at, to, false, groups);
+      const den = num && text[num.end] === '/' && startsFraction(text, num) ? operandAt(text, num.end + 1, to, false, groups) : null;
       if (num && den && endsFraction(text, den)) token = { kind: 'fraction', start: at, end: den.end, num, den };
       // A number is one: its last digits start nothing of their own.
       else if (num && !num.grouped) next = num.end;
     } else if (character === '^') {
       const sign = text[at + 1] === '-' || text[at + 1] === '−' ? 1 : 0;
-      const exponent = operandAt(text, at + 1 + sign, to, !sign);
+      const exponent = operandAt(text, at + 1 + sign, to, !sign, groups);
       if (exponent && !(sign && exponent.grouped)) token = { kind: 'power', start: at, end: exponent.end, exponent: { ...exponent, start: at + 1 } };
     } else if (character === '_') {
-      const index = operandAt(text, at + 1, to, true);
+      const index = operandAt(text, at + 1, to, true, groups);
       if (index && lowers(text, at, index)) token = { kind: 'index', start: at, end: index.end, index };
     } else if (character === '√' || character === '∛' || character === '∜') {
-      const radicand = operandAt(text, at + 1, to, true);
+      const radicand = operandAt(text, at + 1, to, true, groups);
       if (radicand) token = { kind: 'root', start: at, end: radicand.end, radicand };
     }
     if (token) { tokens.push(token); next = token.end; }
@@ -118,7 +127,7 @@ function scan(text: string, from: number, to: number): MathToken[] {
 }
 
 /** The mathematics in `text`, in order, never overlapping; what a group holds is in its operand. */
-export const mathTokens = (text: string): MathToken[] => (/[/^_√∛∜]/u.test(text) ? scan(text, 0, text.length) : []);
+export const mathTokens = (text: string): MathToken[] => (/[/^_√∛∜]/u.test(text) ? scan(text, 0, text.length, new Map()) : []);
 
 /** An exponent printed raised without brackets: a number, decimals and sign included, or one letter. */
 export const EXPONENT = new RegExp(`^(?:[-−]?${NUMBER}|[${LETTER}])$`, 'u');

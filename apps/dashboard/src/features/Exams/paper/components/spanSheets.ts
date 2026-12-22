@@ -76,7 +76,7 @@ function wordRanges(blocks: readonly HTMLElement[], start: number, end: number):
   });
 }
 
-function blocksByKey(pages: HTMLElement) {
+export function blocksByKey(pages: HTMLElement) {
   const blocks = new Map<string, HTMLElement[]>();
   for (const block of pages.querySelectorAll<HTMLElement>('[data-block]')) {
     const key = block.dataset.block!;

@@ -42,7 +42,7 @@ const standins = {
 };
 
 /** The app's own style sheet: what shows, wraps and scrolls is what a teacher gets. */
-async function styles() {
+export async function styles() {
   const here = createRequire(import.meta.url);
   const postcss = createRequire(here.resolve('@tailwindcss/postcss'))('postcss');
   const from = path('../src/styles/globals.css');
@@ -71,10 +71,10 @@ const start = () => ({
   ar: paperOf({ freeBlocks: writing(['التمرين الأول : احسب', 'أكمل الجدول.'], ['التمرين الثاني : اكتب', 'جملة عن المدرسة.']) }, 20, 'ar'),
 });
 
-const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true });
+export const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true });
 
-/** The papers and the bank, as the server keeps them: plain copies, never the page's own objects. */
-export function server({ papers: more = {}, bank = [], marks: totalMarks = 20 } = {}) {
+/** The papers and the bank, as the server keeps them: plain copies, never the page's own objects. `published`: the copies published, by paper. */
+export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20 } = {}) {
   const papers = { ...start(), ...more };
   const uses = [];
   let fail = null;
@@ -84,7 +84,7 @@ export function server({ papers: more = {}, bank = [], marks: totalMarks = 20 } 
       id, title: `Examen ${id}`, date: '2026-12-20', duration: 60, totalMarks, type: 'exam', planned: false, control: null, controls: [],
       subject: { id: 'S1', name: 'Mathématiques', nameAr: 'الرياضيات' }, class: { id: 'C1', name: 'CE1' }, teacher: null,
     },
-    targets: [{ id, section: { id: 'A', name: 'A' } }], draft: papers[id], published: null, status: 'draft', updatedAt: '2026-12-19T00:00:00Z', publishedAt: null, spellcheck: false, paperImport: false,
+    targets: [{ id, section: { id: 'A', name: 'A' } }], draft: papers[id], published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: '2026-12-19T00:00:00Z', publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, spellcheck: false, paperImport: false,
   });
   const blocksOf = (row) => row.exercise?.blocks ?? row.selection?.blocks ?? row.template?.freeBlocks ?? [];
   const summary = (row) => {
@@ -126,10 +126,11 @@ export function server({ papers: more = {}, bank = [], marks: totalMarks = 20 } 
   };
 }
 
-export async function open(app, school, query, { width = 1366, height = 820, touch = false, device } = {}) {
-  // `device`: the same computer again, what its browser keeps with it.
+export async function open(app, school, query, { width = 1366, height = 820, touch = false, device, init } = {}) {
+  // `device`: the same computer again, what its browser keeps with it. `init`: run in every window before the page's own code.
   const context = device ?? await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' });
   const page = await context.newPage();
+  if (init) await page.addInitScript(init);
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -170,14 +171,19 @@ export async function open(app, school, query, { width = 1366, height = 820, tou
 export const fits = (it, what) => it.page.evaluate(() => ({ page: document.documentElement.scrollWidth - innerWidth, dialog: [...document.querySelectorAll('[role=dialog]')].map((box) => { const { left, right, top, bottom } = box.getBoundingClientRect(); return Math.min(left, innerWidth - right, top, innerHeight - bottom); }) }))
   .then(({ page, dialog }) => { assert.ok(page <= 0, `${what}: the page scrolls sideways by ${page}`); assert.ok(dialog.every((room) => room >= -1), `${what}: the dialog leaves the screen (${dialog})`); });
 
+/** The builder's code for the browser, as one file. */
+export async function build(mode, more = {}) {
+  const result = await Bun.build({ entrypoints: [path('../tests/features/Exams/paperReuse.fixture.tsx')], target: 'browser', plugins: [standins], define: { 'process.env.NODE_ENV': JSON.stringify(mode) }, ...more });
+  if (!result.success) throw new AggregateError(result.logs, 'Could not build the fixture');
+  return result.outputs[0].text();
+}
+
 /** Every group of tests on both builds: a few pages at a time, as with more at once a slow computer makes one time out. */
 export async function run(groups) {
   try {
     const css = await styles();
     for (const mode of ['development', 'production']) {
-      const result = await Bun.build({ entrypoints: [path('../tests/features/Exams/paperReuse.fixture.tsx')], target: 'browser', plugins: [standins], define: { 'process.env.NODE_ENV': JSON.stringify(mode) } });
-      if (!result.success) throw new AggregateError(result.logs, 'Could not build the fixture');
-      const app = { css, source: await result.outputs[0].text() };
+      const app = { css, source: await build(mode) };
       const results = [];
       for (const tests of groups) {
         results.push(...await Promise.allSettled(tests.map((test) => test(app))));

@@ -1,7 +1,7 @@
 'use client';
 
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, rowShown, partLanguage, partTotal as partMarks,
   problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
@@ -9,12 +9,13 @@ import {
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { writingFontFaces } from '../config/writingFonts';
+import { DRAG_CSS, dragBlock, keepFocusUntilClick, LinesGrip, MoveGrip, type BlockMover } from './blockDrag';
 import { FreeTable } from './FreeTable';
 import { FreeImage } from './FreeImage';
 import { wrapsText } from '../config/freeImage';
 import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
-import { writeWhereClicked } from './clickToWrite';
+import { keepWritingUntilClick, writeWhereClicked } from './clickToWrite';
 import { listStarts, writingAt } from '../config/paperFreeText';
 import { numbersShown, pageNumberText, pageRoom, pageSetup, printedImage, PX_MM, sheetStyle } from '../config/paperPage';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange, type RowSpan } from '../config/paperPages';
@@ -25,7 +26,7 @@ import {
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
-import { EDITABLE_CSS, EditableText, FigureOnPaper, PaperEditing, TableOnPaper, useTableCell, type FieldStyling, type PaperEdit } from './PaperEditing';
+import { EDITABLE_CSS, EditableText, FigureOnPaper, PaperEditing, TableOnPaper, usePaperEdit, useTableCell, type FieldStyling, type PaperEdit } from './PaperEditing';
 
 /** A piece in its styles: a plain `<b>`, `<i>` or `<u>` sets no direction of its own, so a run beside a comma or a year reads in the text's order. */
 function inStyles(piece: StyledPiece, shown: ReactNode, key: number) {
@@ -190,14 +191,29 @@ function Lines({ count, first, range = ALL_ROWS, ruling }: { count: number; firs
   );
 }
 
+/** A question's lines to answer on. Open on the writer's screen, their lower edge is dragged for more or fewer. */
+function AnswerLines({ question, context, first, range }: { question: ExamPaperQuestion; context: Context; first?: string; range: RowRange }) {
+  const edit = usePaperEdit();
+  const lines = <Lines count={question.lines} first={first} range={range} ruling={question.ruling} />;
+  if (!context.open || !edit || question.lines <= 0 || range.to !== null) return lines;
+  return (
+    <div data-lines="">
+      {lines}
+      <LinesGrip count={question.lines} min={1} max={EXAM_PAPER_LIMITS.lines} label={edit.writing?.lines?.resizeLabel ?? ''}
+        onCount={(count, drag) => edit.question(question.id, (current) => ({ ...current, lines: count }), drag)} />
+    </div>
+  );
+}
+
 /** An answer area's line height, in mm, as a question's dotted lines: an empty box is as tall as its lines would be. */
 const ANSWER_LINE_MM = 7.5;
 
 /**
  * Room to answer under an instruction, as it prints: lines, a Seyès ruling or
- * an empty box. On screen it is chosen by a click, its tools then over the paper.
+ * an empty box. On screen it is dragged to another place with the mouse, and chosen by a click:
+ * its tools are then over the paper, its lower edge the handle for more lines.
  */
-function FreeAnswer({ block, range, edit }: { block: FreeLinesBlock; range: RowRange; edit?: LinesEditor }) {
+function FreeAnswer({ block, range, edit, mover }: { block: FreeLinesBlock; range: RowRange; edit?: LinesEditor; mover?: BlockMover }) {
   const frame = useRef<HTMLDivElement>(null);
   const selected = edit?.active === block.id;
   const first = range.from === 0;
@@ -208,9 +224,11 @@ function FreeAnswer({ block, range, edit }: { block: FreeLinesBlock; range: RowR
     }
   }, [selected, first, block.partId, block.beforeQuestionId]);
   return (
-    <div ref={frame} className="free-lines" data-block={BLOCK.lines(block.id)} data-selected={selected ? '' : undefined} data-keep={block.keep ? '' : undefined}
+    <div ref={frame} className="free-lines" data-lines={edit ? '' : undefined} data-block={BLOCK.lines(block.id)} data-selected={selected ? '' : undefined} data-keep={block.keep ? '' : undefined}
       tabIndex={edit ? 0 : undefined} role={edit ? 'button' : undefined} aria-pressed={edit ? selected : undefined}
       aria-label={edit ? `${edit.label} · ${block.count}` : undefined}
+      onPointerDown={mover ? (event) => { if (event.pointerType === 'mouse') dragBlock(event, block.id, mover); } : undefined}
+      onMouseDown={edit ? keepFocusUntilClick : undefined}
       onClick={edit ? (event) => { event.stopPropagation(); if (!selected) edit.choose(block.id); } : undefined}
       onKeyDown={edit ? (event) => {
         const act = (command: Parameters<LinesEditor['action']>[1]) => { event.preventDefault(); event.stopPropagation(); edit.action(block.id, command); };
@@ -225,6 +243,10 @@ function FreeAnswer({ block, range, edit }: { block: FreeLinesBlock; range: RowR
       {block.ruling === 'box'
         ? <div className="free-box" style={{ height: `${block.count * ANSWER_LINE_MM}mm` }} />
         : <Lines count={block.count} ruling={block.ruling} range={range} />}
+      {selected && first && mover && <MoveGrip id={block.id} mover={mover} />}
+      {edit && selected && range.to === null && (
+        <LinesGrip count={block.count} min={FREE_LINES.min} max={FREE_LINES.max} label={edit.resizeLabel} onCount={(count, drag) => edit.count(block.id, count, drag)} />
+      )}
     </div>
   );
 }
@@ -566,7 +588,7 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
           ))}
         </ol>
       )}
-      <Lines count={question.lines} first={showKey ? question.expected : undefined} range={after(range, first + points.length)} ruling={question.ruling} />
+      <AnswerLines question={question} context={context} first={showKey ? question.expected : undefined} range={after(range, first + points.length)} />
       {end && showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
     </>
   );
@@ -746,14 +768,14 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
     case 'short_answer':
       return (
         <>
-          <Lines count={question.lines} first={showKey ? question.expected : undefined} range={range} ruling={question.ruling} />
+          <AnswerLines question={question} context={context} first={showKey ? question.expected : undefined} range={range} />
           {showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
       );
     case 'writing':
       return (
         <>
-          <Lines count={question.lines} range={range} ruling={question.ruling} />
+          <AnswerLines question={question} context={context} range={range} />
           {end && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
         </>
       );
@@ -797,7 +819,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       return (
         <>
           {range.from === 0 && <Chart question={question} showKey={showKey} />}
-          <Lines count={question.lines} first={showKey ? question.expected : undefined} range={range} ruling={question.ruling} />
+          <AnswerLines question={question} context={context} first={showKey ? question.expected : undefined} range={range} />
           {showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
         </>
       );
@@ -949,8 +971,8 @@ const SHEETS_CSS = `
 .exam-pages .free-lines[tabindex]{cursor:pointer;outline-offset:1px;border-radius:2px}
 .exam-pages .free-lines[tabindex]:hover{outline:1px solid #7c99bf}
 .exam-pages .free-lines[data-selected]{outline:2px solid #4675a9}
-.exam-pages .free-pic-handle{position:absolute;bottom:-7px;width:13px;height:13px;box-sizing:border-box;background:#fff;border:2px solid #4675a9;border-radius:2px;cursor:nwse-resize;touch-action:none;z-index:2}
-@media (pointer:coarse){.exam-pages .free-pic-handle{width:24px;height:24px;bottom:-12px}}
+.exam-pages .free-pic-handle{--size:calc(13px / var(--zoom,1));position:absolute;bottom:calc(var(--size) / -2);width:var(--size);height:var(--size);box-sizing:border-box;background:#fff;border:2px solid #4675a9;border-radius:2px;cursor:nwse-resize;touch-action:none;z-index:2}
+@media (pointer:coarse){.exam-pages .free-pic-handle{--size:calc(26px / var(--zoom,1))}}
 /* Written on like a page in Word: the blinking caret alone shows where, no box around the text. */
 .exam-pages > .exam-paper[data-write]{cursor:text}
 /* A paragraph after a page break begins its sheet: the break is told in the margin above it, on screen only. */
@@ -1052,8 +1074,8 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
         if (!(prev ? pick(freeKey(prev))?.to === null : next ? pick(freeKey(next))?.from === 0 : after)) return null;
       }
       if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} writing={writing} />;
-      if (block.kind === 'image') return <FreeImage key={key} block={printedImage(block, setup)} edit={writing?.image} beside={wrapsText(block, blocks[blocks.indexOf(block) + 1])} />;
-      if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} />;
+      if (block.kind === 'image') return <FreeImage key={key} block={printedImage(block, setup)} edit={writing?.image} mover={writing?.mover} beside={wrapsText(block, blocks[blocks.indexOf(block) + 1])} />;
+      if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} mover={writing?.mover} />;
       return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} points={marks} listFrom={listStarts(paper).get(block.id)}
         beside={pictureBeside(block)} />;
     });
@@ -1355,7 +1377,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
   const numbered = numbersShown(setup, sheets.length);
   return (
     <>
-      <style>{WRITING_FONT_FACES}{PAPER_CSS}{SHEETS_CSS}{props.edit ? EDITABLE_CSS : ''}</style>
+      <style>{WRITING_FONT_FACES}{PAPER_CSS}{SHEETS_CSS}{props.edit?.writing ? DRAG_CSS : ''}{props.edit ? EDITABLE_CSS : ''}</style>
       <div ref={ref} className="exam-pages" style={style}>
         {sheets.map((keys, index) => (
           // Where the paper takes writing, a click on its empty space writes there (writeWhereClicked).
@@ -1364,7 +1386,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
               ...sheetStyle(header, index ? room.top : room.firstTop, room.bottom),
               ...(props.edit?.writing?.pageBreakLabel ? { '--page-break-label': JSON.stringify(props.edit.writing.pageBreakLabel) } : {}),
             } as CSSProperties}
-            data-write={props.edit?.writing ? '' : undefined} onMouseDown={props.edit?.writing ? writeWhereClicked : undefined}>
+            data-write={props.edit?.writing ? '' : undefined} onMouseDown={props.edit?.writing ? (event) => { keepWritingUntilClick(event); writeWhereClicked(event); } : undefined}>
             <div className="frame" aria-hidden />
             <PaperEditing value={props.edit ?? null}>
               <PaperBody {...props} assigned={assigned} pick={keys ? (key) => keys.get(key) ?? null : everything} />

@@ -1,6 +1,6 @@
 # Word import and editing for exams and assessments
 
-Revised 2026-12-19 · Steps 0 and 10–18 are implemented and await the owner's checks · **Next: Step 19, when the owner asks for it.**
+Revised 2026-12-19 · Steps 0 and 10–19 are implemented and await the owner's checks · **Next: Step 20, when the owner asks for it.**
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
@@ -296,9 +296,9 @@ Propose « Exercice 1 », « التمرين الأول », « 1) », « a) » an
 *Insertion › Reconnaître*, the Plan, or a phone's **…** menu opens the list of what was found, beside the paper it would make. The Word import can open it next. Everything is read on the device.
 
 - **Exercises** — « Exercice 1 », « Partie II », « Première partie », « الوضعية الثانية », and series such as « I- », « II- » or « أولا : ». Each becomes a part, with the points written beside it.
-- **Questions** — « 1) », « 2- », « 3. », « 1/ », « Question 4 », Word's automatic numbers. « a) b) » become sub-questions, or the answers of a multiple choice when they are short and ask nothing. Operations and dotted blanks are recognized too.
-- **Points** — « (2 pts) », « (/5) », « 1,5 pt », « (٣ نقط) ». An exercise's points are shared among its questions that have none.
-- **Choose** — tick, then change the type or the points. *Consigne seule* leaves the rest written under the question as it is.
+- **Questions** — « 1) », « 2- », « 3. », « 1/ », « Question 4 », Word's automatic numbers. « a) b) » or « A) B) » become sub-questions, or the answers of a multiple choice when they are short and ask nothing. Between a question the paper has and its sub-questions, they become sub-questions of it; an exercise written there stays written. Operations and dotted blanks are recognized too.
+- **Points** — « (2 pts) », « (/5) », « 1,5 pt », « (٣ نقط) ». An exercise's points are shared among its questions that have none. « x/2 », « (x + 1)/3 » and « س/٢ » are quotients, not marks.
+- **Choose** — tick, then change the type or the points. Points not changed by hand follow what is ticked: a question whose sub-questions are left out has them all. The « * » of a right answer is never printed, whatever the type. *Consigne seule* leaves the rest written under the question as it is.
 - **What is left** — tables, pictures, reading texts, coloured words and anything not recognized stay on the paper as written, in their place.
 - **Exercises in a frame** — taken out of their table only when asked, or when the paper has no others.
 - It is one change: one undo gives the writing back.
@@ -309,15 +309,50 @@ Known limits:
 - Four types are proposed: short answer, multiple choice, operations, words to complete. « Relie » and « Vrai ou faux » stay short answers, their words as written; the type can be changed on the question afterwards.
 - A line without a number is not a question, unless its exercise has no numbers at all.
 - An exam (not a class test) prints its own numeral before a part: « I. Exercice 1 ».
+- A title over 200 characters keeps the exercise's name; its other words stay written under it.
+- Marks need a space or dots before « /5 ». After one or two letters (« ab / 2 ») they stay in the words, to be given by hand.
+- What is left unticked, or under *Consigne seule*, stays exactly as typed, a « * » included.
 - A paper holds 20 parts. A file of several evaluations, such as « Evaluations SVT » with its 24 exercises, must be ticked one evaluation at a time.
 
 **Owner check.** Import « Contrôle continu ce2 » and « الصرف والتحويل » with *Proposer ensuite ses exercices* ticked. Change a type and some points, leave one question out, confirm, then undo. Write « Exercice 1 (5 pts) », « 1) » and « a) » on a new paper and do the same on a phone.
 
-## Steps 19–21. Next improvements
+## Step 19. Drag and drop
+
+Move and resize pictures, tables and answer areas on the sheet, with a keyboard and touch equivalent.
+
+**Status** — Implemented 2026-12-19, awaiting the owner's check below. Nothing new is stored: no contract change and no migration. `config/paperMove.ts` holds the rules of where a block may go, and `components/blockDrag.tsx` follows the pointer and draws the handles. `paperMove.test.ts` checks that nothing is lost or doubled wherever a block goes; `test-exam-drag.mjs` drags on the whole builder in French and Arabic, with a mouse and with a finger.
+
+| | Mouse | Keyboard | Touch |
+| --- | --- | --- | --- |
+| Move a picture or an answer area | Drag it | Alt ↑ / Alt ↓ | Its ✥ handle, once chosen |
+| Move a table | Its ✥ handle, at its corner as in Word | Alt ↑ / Alt ↓ from a cell | The same handle, once a cell is chosen |
+| Resize a picture | Its corner | + / − | Its corner |
+| Change the number of answer lines | The lower edge | + / − | The lower edge |
+| Resize a column or a row | Any border | The tools in *Disposition* | The round handles of the chosen cell |
+
+- **A line shows the landing place**, between two paragraphs, blocks or questions. For a picture, a thicker part shows its side: bring it to the left, the middle or the right.
+- The sheets scroll when the pointer is near the top or bottom edge, so a block can go to another page.
+- The paper changes only when the block is let go. Escape gives a move up. Each drag is one undo step, however long it rests on the way.
+- The lines of an open question are pulled by their lower edge too.
+- The *Disposition* tab, and a phone's table tools, have new *up* and *down* buttons.
+- Handles keep the same size on the screen at any zoom, and are never printed.
+- Fixed on the way: on a phone, the first touch on a picture, an answer area or a question just after writing was lost, and a picture's corner was too small for a finger.
+
+Known limits:
+
+- A block goes between paragraphs, not to a free position on the page. Text runs beside a picture only with *Texte à côté*.
+- A drag moves one block. To move several things, select them, then cut and paste.
+- Dragging an answer area moves it alone. Alt ↑ / Alt ↓ take its instruction along.
+- A drag that starts on a picture or an answer area now moves it. To select across them, start in a text, or use Shift + click.
+- A table is always as wide as the writing. Questions and their own pictures are moved from the Plan and their panel.
+- A word problem's box is sized in its question's tools, not by its edge.
+
+**Owner check.** On a paper with a picture, a table and answer lines: drag each one above another paragraph, then undo. Bring the picture to the right. Pull the area's lower edge, then a row's border. Do the same on a phone with the handles.
+
+## Steps 20–21. Next improvements
 
 Proposed by the owner on 2026-12-19, not started. Each one gets its own section, with its limits and check, when it begins.
 
-- **Step 19. Drag and drop.** Move and resize pictures, tables and answer areas on the sheet, with a keyboard and touch equivalent.
 - **Step 20. Versions.** Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
 - **Step 21. Full-screen writing.** Extend the existing focused view: the sheet alone, tools on demand, and a clear way out.
 

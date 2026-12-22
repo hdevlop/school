@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { EXAM_PAPER_LIMITS, freeImageMaxWidth, freeTextFits, paperPictureCount, type ExamPaper, type FreeTextBlock } from '@sms/contracts';
 import { clearedPaper, createQuestion, emptyPaper, insertPaperQuestion, isPaperBlank, questionCount } from '@/features/Exams/paper/config/examPaperModel';
-import { editImage, insertFreeImage, moveFreeImage, newFreeImage, updateFreeImage } from '@/features/Exams/paper/config/freeImage';
+import { editImage, insertFreeImage, newFreeImage, updateFreeImage } from '@/features/Exams/paper/config/freeImage';
+import { moveFreeBlock } from '@/features/Exams/paper/config/paperMove';
 import { withWritingBlock, writingAt } from '@/features/Exams/paper/config/paperFreeText';
 import { freeValue } from '@/features/Exams/paper/config/writingFormat';
 
@@ -52,27 +53,27 @@ describe('ordinary pictures', () => {
   });
 
   test('move a paragraph at a time, and back to the same text and styles', () => {
-    const up = moveFreeImage(base, 'pic', 'up')!;
+    const up = moveFreeBlock(base, 'pic', 'up')!;
     expect(flow(up)).toEqual(['Aa\nBb', '[pic]', 'Cc']);
-    const top = moveFreeImage(moveFreeImage(up, 'pic', 'up')!, 'pic', 'up')!;
+    const top = moveFreeBlock(moveFreeBlock(up, 'pic', 'up')!, 'pic', 'up')!;
     expect(flow(top)).toEqual(['[pic]', 'Aa\nBb\nCc']);
-    expect(moveFreeImage(top, 'pic', 'up')).toBeNull();
+    expect(moveFreeBlock(top, 'pic', 'up')).toBeNull();
     let back = top;
-    for (let i = 0; i < 3; i++) back = moveFreeImage(back, 'pic', 'down')!;
+    for (let i = 0; i < 3; i++) back = moveFreeBlock(back, 'pic', 'down')!;
     expect(back.freeBlocks).toEqual(base.freeBlocks);
-    expect(moveFreeImage(back, 'pic', 'down')).toBeNull();
+    expect(moveFreeBlock(back, 'pic', 'down')).toBeNull();
   });
 
   test('cross a question into the next gap, before it and then after it', () => {
     const paper = insertPaperQuestion(base, null, createQuestion('writing'));
     const part = paper.parts[0];
     const question = part.questions[0].id;
-    const before = moveFreeImage(paper, 'pic', 'down')!;
+    const before = moveFreeBlock(paper, 'pic', 'down')!;
     expect(flow(before)).toEqual(['Aa\nBb\nCc']);
     expect(flow(before, part.id, question)).toEqual(['[pic]']);
-    const after = moveFreeImage(before, 'pic', 'down')!;
+    const after = moveFreeBlock(before, 'pic', 'down')!;
     expect(flow(after, part.id, null)).toEqual(['[pic]']);
-    expect(moveFreeImage(moveFreeImage(after, 'pic', 'up')!, 'pic', 'up')!.freeBlocks).toEqual(paper.freeBlocks);
+    expect(moveFreeBlock(moveFreeBlock(after, 'pic', 'up')!, 'pic', 'up')!.freeBlocks).toEqual(paper.freeBlocks);
   });
 
   test('removing a picture leaves the text around it', () => {

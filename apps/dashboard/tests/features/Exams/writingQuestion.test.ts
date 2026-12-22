@@ -155,6 +155,17 @@ describe('a selection between questions', () => {
   });
 });
 
+describe('a selection between a question and its sub-question', () => {
+  it('becomes one of them: the sub-question keeps its question', () => {
+    const head = createQuestion('short_answer', { prompt: 'Observe' });
+    const sub = { ...createQuestion('short_answer', { prompt: 'Cite' }), sub: true };
+    const paper = paperWith([{ ...text('w', ['Calcule 3 + 4.']), partId: 'p', beforeQuestionId: sub.id }], [{ ...createPart('', 0, [head, sub]), id: 'p' }]);
+    const source = convertSource(paper, caretIn(paper, 'w', 'Calcule'))!;
+    const next = convertWriting(paper, source, proposeQuestion(source, 'short_answer', { recognise: false }))!;
+    expect(next.parts[0].questions.map((question) => [question.prompt, Boolean(question.sub)])).toEqual([['Observe', false], ['Calcule 3 + 4.', true], ['Cite', true]]);
+  });
+});
+
 describe('mathematics as a question prints it', () => {
   const paper = paperWith([text('w', ['Calcule x^2 + (3)/(4) et (x+1)/3'])]);
   const source = convertSource(paper, caretIn(paper, 'w', 'Calcule'))!;
@@ -193,6 +204,13 @@ describe('recognition preserves the selection', () => {
     expect(question.prompt).toBe('Choisis :');
     expect(question.choices.map((item) => item.text)).toEqual(['-3', '-4']);
     expect(question.correctChoiceId).toBe(question.choices[1].id);
+  });
+
+  it('never prints which answer is right in another type of question', () => {
+    const { source } = selection('Quelle est la capitale ?\na) Rabat *\nb) Paris');
+    expect(proposeQuestion(source, 'short_answer', { recognise: true }).question.prompt).toBe('Quelle est la capitale ?\na) Rabat\nb) Paris');
+    // Without recognition, the words are the teacher's, exactly as written.
+    expect(proposeQuestion(source, 'short_answer', { recognise: false }).question.prompt).toBe(source.text);
   });
 
   it('keeps the answer marker out of a choice that wraps to the next line', () => {

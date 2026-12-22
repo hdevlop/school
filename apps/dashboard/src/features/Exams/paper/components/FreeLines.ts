@@ -1,7 +1,7 @@
 'use client';
 
 import type { ExamPaper, FreeLinesBlock } from '@sms/contracts';
-import { editLines, insertFreeLines, moveFreeLines, newFreeLines, updateFreeLines, type LinesAction } from '../config/freeLines';
+import { clampLines, editLines, insertFreeLines, moveFreeLines, newFreeLines, updateFreeLines, type LinesAction } from '../config/freeLines';
 import { writingAt, type FreeSelection } from '../config/paperFreeText';
 import { freeValue } from '../config/writingFormat';
 
@@ -10,11 +10,14 @@ export type LinesCommand = LinesAction | 'up' | 'down' | 'remove' | 'exit';
 export type LinesEditor = {
   active: string | null;
   label: string;
+  /** What its lower edge does, dragged. */
+  resizeLabel: string;
   choose: (id: string) => void;
   /** Lines under the caret's instruction; the caret then goes under them. */
   insert: (at: FreeSelection) => void;
   action: (id: string, command: LinesCommand) => void;
-  count: (id: string, count: number) => void;
+  /** Its number of lines; the numbers of one drag (`drag`) are one change. */
+  count: (id: string, count: number, drag?: string) => void;
 };
 
 /** Where writing continues under an area: the text after it, else the gap there. */
@@ -30,20 +33,21 @@ function below(paper: ExamPaper, block: FreeLinesBlock): FreeSelection {
 export function linesEditor(input: {
   active: string | null;
   label: string;
+  resizeLabel: string;
   choose: (id: string) => void;
   latest: () => ExamPaper;
-  save: (paper: ExamPaper) => void;
+  save: (paper: ExamPaper, typingId?: string) => void;
   write: (at: FreeSelection) => void;
   /** Nothing changed: the paper has no room left for it. */
   refuse: () => void;
 }): LinesEditor {
-  const { active, label, choose, latest, save, write, refuse } = input;
+  const { active, label, resizeLabel, choose, latest, save, write, refuse } = input;
   const find = (id: string) => {
     const block = latest().freeBlocks?.find((item) => item.id === id);
     return block?.kind === 'lines' ? block : null;
   };
   return {
-    active, label, choose,
+    active, label, resizeLabel, choose,
     insert(at) {
       const lines = newFreeLines();
       const next = insertFreeLines(latest(), at, lines);
@@ -52,11 +56,11 @@ export function linesEditor(input: {
       const placed = next.freeBlocks?.find((item) => item.id === lines.id);
       if (placed?.kind === 'lines') write(below(next, placed));
     },
-    count(id, count) {
+    count(id, count, drag) {
       const block = find(id);
-      if (!block || count === block.count) return;
+      if (!block || clampLines(count) === block.count) return;
       const next = updateFreeLines(latest(), id, { ...block, count });
-      if (next) save(next);
+      if (next) save(next, drag);
     },
     action(id, command) {
       const paper = latest();

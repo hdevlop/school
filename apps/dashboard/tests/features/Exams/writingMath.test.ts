@@ -33,6 +33,14 @@ describe('the maths free writing prints', () => {
     expect(root).toMatchObject({ kind: 'root', radicand: { grouped: true, inner: [{ kind: 'fraction', num: { inner: [{ kind: 'power' }] } }] } });
   });
 
+  it('reads deeply nested brackets at once', () => {
+    // Each level read twice would take minutes here, and freeze the page, not milliseconds.
+    const text = `${'('.repeat(60)}x^2${')'.repeat(60)}/(2)`;
+    const started = performance.now();
+    expect(kinds(text)).toEqual([['fraction', text]]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('knows where an expression starts and ends in a sentence', () => {
     const found = (text: string) => mathExpressions(text).map((item) => text.slice(item.start, item.end));
     expect(found('Il y a 3/4 de l’eau et x = 3.')).toEqual(['3/4', 'x = 3']);

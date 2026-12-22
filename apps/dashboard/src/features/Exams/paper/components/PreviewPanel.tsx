@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import {
   BookOpenText, FileCheck2, FileText, ImageIcon, ImagePlus, IndentIncrease, Info, Keyboard, ListChecks, ListTree, MoreHorizontal, MousePointerClick, NotebookPen, Plus, Pointer, Printer, Redo2, Rows3, Search, Send,
   SeparatorHorizontal, Shapes, SlidersHorizontal, SpellCheck2, Table2, Undo2, ZoomIn, ZoomOut,
@@ -450,7 +450,7 @@ export function PreviewPanel({
                 placeholders={edit ? { text: t('examPaper.preview.textPlaceholder'), part: t('examPaper.preview.partPlaceholder') } : undefined}
                 onPageCount={reportPages}
                 onPages={onPages}
-                style={{ zoom }}
+                style={{ zoom, '--zoom': zoom } as CSSProperties}
               />
               {edit?.onPaper.writing?.span && (
                 <PaperSpan paper={paper} pages={paperRef} editor={edit.onPaper.writing.span} showKey={showKey}

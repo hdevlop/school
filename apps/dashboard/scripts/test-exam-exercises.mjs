@@ -3,7 +3,8 @@
 // confirmed and undone, in French and Arabic, on a computer and a phone; exercises in a frame; and after a Word import.
 // SHOTS=<folder> also writes what the screens look like.
 import assert from 'node:assert/strict';
-import { strToU8, zipSync } from 'fflate';
+import { readFileSync } from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { fits, gap, header, open, paperOf, question, run, server } from './exam-builder-page.mjs';
 
 const text = (id, paragraphs, more = {}) => ({ id, kind: 'text', ...gap, paragraphs, ...more });
@@ -67,7 +68,7 @@ async function testRecognise(app) {
     // Shown in the preview when it is chosen in the list.
     await row(it, say.last[1].slice(3)).getByRole('button', { name: new RegExp(say.last[1].slice(3).replace('.', '\\.')) }).click();
     await it.dialog.locator('.exam-paper .q.is-active').first().waitFor();
-    // One left as written, one worth other points.
+    // One left as written: the exercise's points go to those kept. One worth other points.
     await row(it, say.first[5].slice(3)).locator('input[type=checkbox]').first().uncheck();
     const points = row(it, say.last[2].slice(3)).locator('input[inputmode=decimal]');
     await points.fill('3');
@@ -76,7 +77,7 @@ async function testRecognise(app) {
     await it.saved(() => school.papers.c.parts.length === 2);
     const { parts, freeBlocks, header: saved } = school.papers.c;
     assert.deepEqual(parts.map((part) => [part.title, part.planned]), [[say.titles[0], 6], [say.titles[1], 4]]);
-    assert.deepEqual(parts[0].questions.map((q) => [q.type, q.points, q.pairs.map((pair) => pair.left)]), [['operations', 2, ['245 + 378', '12 × 4']], ['short_answer', 2, []]]);
+    assert.deepEqual(parts[0].questions.map((q) => [q.type, q.points, q.pairs.map((pair) => pair.left)]), [['operations', 2, ['245 + 378', '12 × 4']], ['short_answer', 4, []]]);
     assert.deepEqual(parts[1].questions.map((q) => [q.points, Boolean(q.sub)]), [[0, false], [3, true], [2, true]]);
     assert.equal(saved.numbering, 'part');
     const words = freeBlocks.flatMap((block) => block.paragraphs ?? [block.kind]);
@@ -163,4 +164,36 @@ async function testWord(app) {
   await it.close();
 }
 
-await run([[testRecognise], [testChoices, testFrames, testWord]]);
+/** Sub-questions in capitals, a quotient, and an answer whose type is changed: nothing of the answers is printed, on screen or in Word. */
+async function testAnswers(app) {
+  const school = server({ papers: { c: paperOf({ freeBlocks: [text('one', [
+    'Exercice 1', '1) Réponds aux questions. (4 pts)', 'A) Explique pourquoi.', 'B) Calcule le total.', '2) Simplifie x/2', '3) Quelle est la capitale ?', 'a) Rabat *', 'b) Paris'])] }) } });
+  const it = await open(app, school, 'id=c');
+  await start(it, false);
+  const given = (words) => row(it, words).locator('input[inputmode=decimal]').inputValue();
+  assert.deepEqual([await given('Réponds'), await given('Explique'), await given('Calcule'), await given('Simplifie')], ['0', '2', '2', '1']);
+  // Its sub-questions left as written, the question has its points; kept again, they share them.
+  await row(it, 'Explique').locator('input[type=checkbox]').first().uncheck();
+  assert.equal(await given('Calcule'), '4');
+  await row(it, 'Calcule').locator('input[type=checkbox]').first().uncheck();
+  assert.equal(await given('Réponds'), '4');
+  await row(it, 'Calcule').locator('input[type=checkbox]').first().check();
+  assert.deepEqual([await given('Réponds'), await given('Calcule')], ['0', '4']);
+  await row(it, 'Calcule').locator('input[type=checkbox]').first().uncheck();
+  const capital = row(it, 'capitale');
+  await capital.getByRole('combobox').click();
+  await it.page.getByRole('option', { name: it.t.types.short_answer, exact: true }).click();
+  await it.dialog.locator('.exam-pages .exam-paper', { hasText: 'b) Paris' }).first().waitFor();
+  assert.ok(!(await it.dialog.locator('.exam-pages .exam-paper').allInnerTexts()).join().includes('*'));
+  await confirm(it).click();
+  await it.saved(() => school.papers.c.parts.length === 1);
+  assert.deepEqual(school.papers.c.parts[0].questions.map((q) => [q.type, q.prompt, q.points]),
+    [['short_answer', 'Réponds aux questions.', 4], ['short_answer', 'Simplifie x/2', 1], ['short_answer', 'Quelle est la capitale ?\na) Rabat\nb) Paris', 1]]);
+  await it.page.getByRole('button', { name: it.t.preview.print, exact: true }).first().click();
+  const [download] = await Promise.all([it.page.waitForEvent('download'), it.page.getByRole('menuitem', { name: it.t.export.word }).click()]);
+  const printed = strFromU8(unzipSync(readFileSync(await download.path()))['word/document.xml']).replace(/<[^>]+>/g, '');
+  assert.ok(printed.includes('Rabat') && printed.includes('Paris') && !printed.includes('*'), printed);
+  await it.close();
+}
+
+await run([[testRecognise], [testChoices, testFrames, testWord, testAnswers]]);

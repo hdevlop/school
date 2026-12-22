@@ -5,12 +5,12 @@ import {
 import { DEFAULT_IMAGE_WIDTH, newPaperId } from './examPaperModel';
 import { insertFreeBlock } from './freeTable';
 import { printedImage, type PageSetup } from './paperPage';
-import { gaps, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
+import { writingRequestFits, type FreeSelection } from './paperFreeText';
 import { freeValue, joinWriting, sliceWriting } from './writingFormat';
 
 /**
  * Ordinary pictures in the paper's flow: inserted at the caret, sized in steps
- * of the writing width, never taller than a page, moved a paragraph at a time.
+ * of the writing width, never taller than a page. Moved by paperMove.
  */
 export type ImageAction = 'smaller' | 'larger' | 'left' | 'center' | 'right' | 'up' | 'down';
 export const IMAGE_WIDTH_STEP = 10;
@@ -114,7 +114,6 @@ export function updateFreeImage(paper: ExamPaper, id: string, next: FreeImageBlo
   return fits({ ...paper, freeBlocks: blocks.toSpliced(index, 1, ...(next ? [next] : [])) });
 }
 
-/** The paper's gaps in reading order: before the first part, then before each question and at each part's end. */
 /** Text blocks left side by side by a move become one, so the caret moves through them as one text. */
 export function mergeText(blocks: FreeBlock[]) {
   const merged: FreeBlock[] = [];
@@ -127,46 +126,11 @@ export function mergeText(blocks: FreeBlock[]) {
 }
 
 /** A text block cut before its last paragraph (`up`) or after its first (`down`); null when it has one paragraph. */
-function cutParagraph(block: FreeTextBlock, up: boolean): [FreeTextBlock, FreeTextBlock] | null {
+export function cutParagraph(block: FreeTextBlock, up: boolean): [FreeTextBlock, FreeTextBlock] | null {
   if (block.paragraphs.length < 2) return null;
   const value = freeValue(block);
   const at = up ? value.lastIndexOf('\n') : value.indexOf('\n');
   return [sliceWriting(block, 0, at), { ...sliceWriting(block, at + 1, value.length), id: newPaperId() }];
-}
-
-/**
- * The picture a paragraph up or down. Past the first or last paragraph of its
- * gap, it goes over the question beside it into the next gap. Null when it is
- * already first or last on the paper.
- */
-export function moveFreeImage(paper: ExamPaper, id: string, direction: 'up' | 'down') {
-  const image = paper.freeBlocks?.find((block) => block.id === id);
-  if (image?.kind !== 'image') return null;
-  const up = direction === 'up';
-  const siblings = writingAt(paper, image.partId, image.beforeQuestionId);
-  const index = siblings.indexOf(image);
-  const neighbour = siblings[index + (up ? -1 : 1)];
-  const others = (paper.freeBlocks ?? []).filter((block) => !siblings.includes(block));
-  let here: FreeBlock[];
-  let moved: FreeBlock[] = [];
-  if (neighbour) {
-    const rest = siblings.filter((block) => block !== image && block !== neighbour);
-    const cut = neighbour.kind === 'text' ? cutParagraph(neighbour, up) : null;
-    const around = cut ? [cut[0], image, cut[1]] : up ? [image, neighbour] : [neighbour, image];
-    const at = Math.min(index, siblings.indexOf(neighbour));
-    here = mergeText([...rest.slice(0, at), ...around, ...rest.slice(at)]);
-  } else {
-    const order = gaps(paper);
-    const place = order.findIndex((gap) => gap.partId === image.partId && gap.beforeQuestionId === image.beforeQuestionId);
-    const target = order[place + (up ? -1 : 1)];
-    if (!target) return null;
-    here = mergeText(siblings.filter((block) => block !== image));
-    const there = writingAt(paper, target.partId, target.beforeQuestionId);
-    const placed = { ...image, ...target };
-    moved = mergeText(up ? [...there, placed] : [placed, ...there]);
-    return fits({ ...paper, freeBlocks: [...here, ...moved, ...others.filter((block) => !there.includes(block))] });
-  }
-  return fits({ ...paper, freeBlocks: [...here, ...moved, ...others] });
 }
 
 /** A picture as the paper keeps it, its width over its height read from the data. */

@@ -16,7 +16,7 @@ import { freeValue, joinWriting, sliceWriting } from './writingFormat';
 export type LinesAction = 'more' | 'fewer' | 'keep' | FreeLinesRuling;
 type Gap = Pick<FreeBlock, 'partId' | 'beforeQuestionId'>;
 
-const fits = (paper: ExamPaper) => (freeTextFits(paper.freeBlocks ?? []) && writingRequestFits(paper) ? paper : null);
+export const paperFits = (paper: ExamPaper) => (freeTextFits(paper.freeBlocks ?? []) && writingRequestFits(paper) ? paper : null);
 
 export const clampLines = (count: number) => Math.max(FREE_LINES.min, Math.min(FREE_LINES.max, Math.round(count)));
 
@@ -38,7 +38,7 @@ export function insertFreeLines(paper: ExamPaper, at: FreeSelection, lines = new
     end = next < 0 ? value.length : next;
   }
   const next = insertFreeBlock(paper, { ...at, start: end, end }, lines);
-  return next && fits(next);
+  return next && paperFits(next);
 }
 
 export function editLines<T extends Pick<FreeLinesBlock, 'count' | 'ruling' | 'keep'>>(lines: T, action: LinesAction): T {
@@ -55,17 +55,17 @@ export function updateFreeLines(paper: ExamPaper, id: string, next: FreeLinesBlo
   const blocks = paper.freeBlocks ?? [];
   const index = blocks.findIndex((block) => block.id === id && block.kind === 'lines');
   if (index < 0) return null;
-  if (next) return fits({ ...paper, freeBlocks: blocks.toSpliced(index, 1, { ...next, count: clampLines(next.count) }) });
+  if (next) return paperFits({ ...paper, freeBlocks: blocks.toSpliced(index, 1, { ...next, count: clampLines(next.count) }) });
   const block = blocks[index];
   const siblings = writingAt(paper, block.partId, block.beforeQuestionId);
   const here = mergeText(siblings.filter((item) => item !== block));
-  return fits({ ...paper, freeBlocks: [...here, ...blocks.filter((item) => !siblings.includes(item))] });
+  return paperFits({ ...paper, freeBlocks: [...here, ...blocks.filter((item) => !siblings.includes(item))] });
 }
 
 /** A gap's content one paragraph or one block at a time. */
 type Item = { kind: 'para'; text: FreeTextBlock; source: string; index: number; start: number } | { kind: 'block'; block: FreeBlock };
 
-function explode(siblings: readonly FreeBlock[]) {
+export function explode(siblings: readonly FreeBlock[]) {
   const items: Item[] = [];
   for (const block of siblings) {
     if (block.kind !== 'text') { items.push({ kind: 'block', block }); continue; }
@@ -97,7 +97,7 @@ function unitStart(items: readonly Item[], end: number) {
 }
 
 /** Paragraphs joined back into text blocks, which take the gap's text ids in order. Also where `track` landed. */
-function rebuild(items: readonly Item[], gap: Gap, ids: readonly string[], track?: Item) {
+export function rebuild(items: readonly Item[], gap: Gap, ids: readonly string[], track?: Item) {
   const blocks: FreeBlock[] = [];
   let text: FreeTextBlock | null = null;
   let tracked: { index: number; offset: number } | null = null;
@@ -117,7 +117,7 @@ function rebuild(items: readonly Item[], gap: Gap, ids: readonly string[], track
   return { blocks: result, tracked: tracked && { id: result[tracked.index].id, offset: tracked.offset } };
 }
 
-const textIds = (blocks: readonly FreeBlock[]) => blocks.filter((block) => block.kind === 'text').map((block) => block.id);
+export const textIds = (blocks: readonly FreeBlock[]) => blocks.filter((block) => block.kind === 'text').map((block) => block.id);
 
 /**
  * Items `start` to `end` of a gap one unit up or down; `trackIndex` names the item whose new place is returned. At the gap's edge they
@@ -135,7 +135,7 @@ function moveItems(paper: ExamPaper, gap: Gap, start: number, end: number, direc
       ? (() => { const from = unitStart(items, start); return [...items.slice(0, from), ...moving, ...items.slice(from, start), ...items.slice(end)]; })()
       : (() => { const to = unitEnd(items, end); return [...items.slice(0, start), ...items.slice(end, to), ...moving, ...items.slice(to)]; })();
     const { blocks, tracked } = rebuild(order, gap, textIds(siblings), track);
-    const next = fits({ ...paper, freeBlocks: [...blocks, ...others] });
+    const next = paperFits({ ...paper, freeBlocks: [...blocks, ...others] });
     return next && { paper: next, gap, tracked };
   }
   const list = gaps(paper);
@@ -146,7 +146,7 @@ function moveItems(paper: ExamPaper, gap: Gap, start: number, end: number, direc
   const here = rebuild([...items.slice(0, start), ...items.slice(end)], gap, textIds(siblings)).blocks;
   const arrived = explode(there);
   const moved = rebuild(up ? [...arrived, ...moving] : [...moving, ...arrived], target, textIds(there), track);
-  const next = fits({ ...paper, freeBlocks: [...here, ...moved.blocks, ...others.filter((block) => !there.includes(block))] });
+  const next = paperFits({ ...paper, freeBlocks: [...here, ...moved.blocks, ...others.filter((block) => !there.includes(block))] });
   return next && { paper: next, gap: target, tracked: moved.tracked };
 }
 

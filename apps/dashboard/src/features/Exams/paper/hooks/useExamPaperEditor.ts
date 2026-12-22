@@ -122,7 +122,9 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
     // Any change, typing included, starts a new branch: what was undone cannot come back over it.
     if (future.current.length > 0) { future.current = []; setCanRedo(false); }
     const now = Date.now();
-    const typing = !options.undoable && typedField.current === options.typingId && typedAt.current !== null && now - typedAt.current < TYPING_STEP_MS;
+    // A drag has a name of its own: however long it rests on the way, it is one step.
+    const typing = !options.undoable && typedField.current === options.typingId && typedAt.current !== null
+      && (options.typingId?.startsWith('drag:') || now - typedAt.current < TYPING_STEP_MS);
     if (!typing) {
       history.current = [...history.current, before].slice(-UNDO_LIMIT);
       setCanUndo(true);

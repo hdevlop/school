@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { freeImageMaxWidth, freeTextFits, type ExamPaper, type FreeBlock, type FreeImageBlock, type FreeTextBlock } from '@sms/contracts';
 import { docxWritingFrom, readDocxWriting, type PictureLookup } from '@/features/Exams/paper/config/docxWriting';
-import { cropImage, editImage, fullRatio, moveFreeImage, wrapImage, wrapsText } from '@/features/Exams/paper/config/freeImage';
+import { cropImage, editImage, fullRatio, wrapImage, wrapsText } from '@/features/Exams/paper/config/freeImage';
+import { moveFreeBlock } from '@/features/Exams/paper/config/paperMove';
 import { emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { paperDocx, type ExportPicture } from '@/features/Exams/paper/config/paperDocx';
 import { writingAt } from '@/features/Exams/paper/config/paperFreeText';
@@ -117,7 +118,7 @@ describe('text beside a picture', () => {
     const paper = paperOf([text('a', 'Avant', 'Ajouté'), wrapped, text('b', 'Observe la figure.')]);
     const blocks = writingAt(paper, null);
     expect(wrapsText(blocks[1], blocks[2])).toBe(true);
-    const up = writingAt(moveFreeImage(paper, 'pic', 'up')!, null);
+    const up = writingAt(moveFreeBlock(paper, 'pic', 'up')!, null);
     expect(up[1]).toMatchObject({ id: 'pic', wrap: true });
     expect((up[2] as FreeTextBlock).paragraphs).toEqual(['Ajouté', 'Observe la figure.']);
   });
