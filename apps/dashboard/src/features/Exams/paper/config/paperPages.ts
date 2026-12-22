@@ -53,7 +53,7 @@ export type MeasuredBlock = Span & {
 export type RowRange = { from: number; to: number | null };
 
 /** A question's share of a page: its rows `from` to `to`, `to` empty to the end. */
-const sliceKey = (key: string, from: number, to: number | null) => (from === 0 && to === null ? key : `${key}@${from}-${to ?? ''}`);
+export const sliceKey = (key: string, from: number, to: number | null) => (from === 0 && to === null ? key : `${key}@${from}-${to ?? ''}`);
 
 /** A page's key read back: the block, and the rows of it the page shows. */
 export function readKey(key: string): { key: string; range: RowRange } {

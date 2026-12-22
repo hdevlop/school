@@ -113,7 +113,7 @@ function WritingRows({ paper, partId, before = null, actions }: {
           ? <span className="truncate">{t('examPaper.answer.summary', { count: block.count })} · {t(block.ruling === 'box' ? 'examPaper.answer.box' : `examPaper.question.rulings.${block.ruling}`)}</span>
           : <span dir="auto" className="truncate">{block.kind === 'table' ? block.rows[0].join(' · ') : block.paragraphs.join(' ')}</span>}
       {block.kind === 'text' && writingPoints([block]) > 0 && (
-        <span className="ms-auto shrink-0 text-xs font-semibold tabular-nums">{writingPoints([block])} {t('examPaper.pointsShort')}</span>
+        <span className="ms-auto shrink-0 text-xs font-semibold tabular-nums">{t('examPaper.pointsShort', { count: writingPoints([block]) })}</span>
       )}
     </button>
   ));

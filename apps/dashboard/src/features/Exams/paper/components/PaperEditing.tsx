@@ -428,8 +428,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   }
 
   const start = (event: MouseEvent<HTMLSpanElement>) => {
-    // Words selected to copy are left selected.
-    if (event.currentTarget.ownerDocument.getSelection()?.toString()) return;
+    // Words selected to copy are left selected; the space najm-editor holds the keyboard with is no word.
+    if (event.currentTarget.ownerDocument.getSelection()?.toString().trim()) return;
     started.current = value;
     piecesKind.current = pieces;
     caret.current = offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
@@ -701,9 +701,10 @@ export function TableOnPaper({ question, bar, sorting = false, children }: {
   );
   return (
     <div ref={frame} onPointerDownCapture={(event) => {
-      const cell = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-cell]') : null;
-      if (!cell?.dataset.cell) return;
-      const [row, column] = cell.dataset.cell.split(':').map(Number);
+      // Not `data-cell`: inside najm-editor, that names a cell of the editor's own tables.
+      const place = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-table-cell]')?.dataset.tableCell : undefined;
+      if (!place) return;
+      const [row, column] = place.split(':').map(Number);
       pickTableCell(question.id, { row, cell: column });
     }}>
       {children}

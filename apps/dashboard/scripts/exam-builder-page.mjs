@@ -126,7 +126,7 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
   };
 }
 
-export async function open(app, school, query, { width = 1366, height = 820, touch = false, device, init } = {}) {
+export async function open(app, school, query, { width = 1366, height = 820, touch = false, device, init, ready = '.exam-pages > .exam-paper' } = {}) {
   // `device`: the same computer again, what its browser keeps with it. `init`: run in every window before the page's own code.
   const context = device ?? await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' });
   const page = await context.newPage();
@@ -144,7 +144,7 @@ export async function open(app, school, query, { width = 1366, height = 820, tou
     return route.abort();
   });
   await page.goto('http://paper.test/?' + query);
-  await page.locator('.exam-pages > .exam-paper').first().waitFor().catch((error) => { throw errors.length ? new Error(errors.join('\n')) : error; });
+  await page.locator(ready).first().waitFor().catch((error) => { throw errors.length ? new Error(errors.join('\n')) : error; });
   const t = texts[query.includes('lang=ar') ? 'ar' : 'fr'];
   const field = (words) => page.locator('.exam-pages [data-writing]').filter({ hasText: words }).first();
   const it = {

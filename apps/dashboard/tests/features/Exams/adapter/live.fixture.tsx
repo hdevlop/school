@@ -35,7 +35,7 @@ function Open({ owner, name, showKey, onLive }: { owner: string; name: string; s
   const readOnly = asked.has('read');
   const [initial] = useState(() => structuredClone(PAPERS[name]));
   const editor = useExamPaperEditor({ initial, save: readOnly ? null : save, keep: { examId: owner, version: 'first' } });
-  useEffect(() => { onLive({ editor, paper: { focus: () => handle.current!.focus(), print: (...args) => handle.current!.print(...args) } }); });
+  useEffect(() => { onLive({ editor, paper: handle.current! }); });
   return (
     <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column' }}>
       <output id="status">{editor.status}</output>

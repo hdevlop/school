@@ -88,7 +88,7 @@ export type PaperEditBar = {
   ribbonTools: ReactNode;
 };
 
-type Props = {
+export type PreviewPanelProps = {
   paper: ExamPaper;
   numbers: Map<string, number>;
   activeQuestionId: string | null;
@@ -122,7 +122,7 @@ type Props = {
 };
 
 /** The panel's width: a tenth wider than the panel beside the paper was (23rem, 25rem from 1280 px, 34rem for the details). */
-const ASIDE_PX = { normal: 408, large: 440, wide: 600 } as const;
+export const ASIDE_PX = { normal: 408, large: 440, wide: 600 } as const;
 
 /** Kept on this device once read: the paper is typed on where it stands. */
 const TYPE_HINT_KEY = 'sms.examPaper.typeOnPaperHint';
@@ -240,7 +240,7 @@ function DockButton({ label, accent, className, children, ...props }: ComponentP
  */
 export function PreviewPanel({
   paper, numbers, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onPrint, onExport, exportKey, onPageCount, onPages, paperRef, logo, ministry, onShortcuts, summary, file, find, edit, aside,
-}: Props) {
+}: PreviewPanelProps) {
   const { t } = useTranslation();
   // « 2 », or « 2b » for a sub-question.
   const names = useMemo(() => questionNames(paper), [paper]);

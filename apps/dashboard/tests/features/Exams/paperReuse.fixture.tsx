@@ -17,7 +17,7 @@ createRoot(document.getElementById('app')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <I18nProvider translations={translations} initialLanguage={language}>
-        <div style={{ height: '100dvh' }}><ExamPaperBuilder examId={asked.get('id') ?? 'a'} owner={asked.has('assessment') ? 'assessments' : 'exams'} /></div>
+        <div style={{ height: '100dvh' }}><ExamPaperBuilder examId={asked.get('id') ?? 'a'} owner={asked.has('assessment') ? 'assessments' : 'exams'} view={asked.has('document') ? 'document' : 'paper'} /></div>
         <Toaster richColors position="top-center" />
       </I18nProvider>
     </QueryClientProvider>

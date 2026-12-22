@@ -623,7 +623,8 @@ export function FigureCanvas({ figure, onShapes, layer, onLayer, settings, paper
   if (paper) {
     // On the paper: the drawing where the printed figure stands, its tools floating above it, outside the zoomed sheet.
     return (
-      <div ref={frame} dir="ltr" className={paper.square === 10 ? 'figure cm relative' : 'figure relative'}>
+      // Not text to edit: inside najm-editor that also leaves the drawing its own presses and keys, Delete first of all.
+      <div ref={frame} dir="ltr" contentEditable={false} className={paper.square === 10 ? 'figure cm relative' : 'figure relative'}>
         {surface}
         {textField}
         {typeof document !== 'undefined' && createPortal(

@@ -1,9 +1,9 @@
 'use client';
 
-import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { EXAM_PAPER_TEXT_SCALE, type ExamPaper } from '@sms/contracts';
-import type { EditorExtension, ExtensionViewProps, NDocumentPagesProps } from 'najm-editor/react';
-import { PaperBlock } from '@/features/Exams/paper/components/PaperPreview';
+import type { EditorExtension, ExtensionTool, ExtensionViewProps, NDocumentPagesProps } from 'najm-editor/react';
+import { PaperBlock, type LiveBlock } from '@/features/Exams/paper/components/PaperPreview';
 import { formatPoints, partLanguage, showsPoints } from '@/features/Exams/paper/config/examPaperModel';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
 import { BLOCK } from '@/features/Exams/paper/config/paperPages';
@@ -13,7 +13,10 @@ import type { PaperOutput } from './toOutput';
 /** What School's blocks are drawn from: the paper as its audience gets it (toOutput), and the school's emblems. */
 export type SchoolBlocksSource = { paper: ExamPaper; showKey: boolean; logo?: string | null; ministry?: string | null };
 
-const Source = createContext<SchoolBlocksSource | null>(null);
+/** While a teacher writes: what the blocks' own texts and clicks do, and who is told which block is selected alone. */
+export type LiveSource = SchoolBlocksSource & { live?: LiveBlock; onSelected?: (block: string, selected: boolean) => void };
+
+const Source = createContext<LiveSource | null>(null);
 
 /**
  * The paper School's blocks draw in the editor below it, as it is now: the
@@ -21,7 +24,7 @@ const Source = createContext<SchoolBlocksSource | null>(null);
  * asks, and what changes is the paper they read here. For writing only: a
  * copy for the pupils or a key is drawn and printed from `schoolPages`.
  */
-export function SchoolBlocks({ value, children }: { value: SchoolBlocksSource; children: ReactNode }) {
+export function SchoolBlocks({ value, children }: { value: LiveSource; children: ReactNode }) {
   return <Source.Provider value={value}>{children}</Source.Provider>;
 }
 
@@ -43,17 +46,27 @@ export function paperBlockOf({ block, data }: Pick<ExtensionViewProps, 'block' |
  * the part or question it was copied from (`from`): it draws as that one
  * until the paper has it, with ids of its own.
  */
-function SchoolBlock({ source, ...props }: ExtensionViewProps & { source: SchoolBlocksSource | null }) {
+function SchoolBlock({ source, live, ...props }: ExtensionViewProps & { source: SchoolBlocksSource | null; live?: LiveBlock }) {
   const own = paperBlockOf(props);
   if (!source || !own) return null;
   const known = (id: string) => source.paper.parts.some((part) => BLOCK.part(part.id) === id || part.questions.some((question) => BLOCK.question(question.id) === id));
   const from = !known(own) && props.data && typeof props.data === 'object' && !Array.isArray(props.data) && typeof props.data.from === 'string' ? props.data.from : null;
   const block = from && props.block.type === SCHOOL_TYPES.part ? BLOCK.part(from) : from && props.block.type === SCHOOL_TYPES.question ? BLOCK.question(from) : own;
-  return <PaperBlock paper={source.paper} block={block} showKey={source.showKey} logo={source.logo} ministry={source.ministry} />;
+  return <PaperBlock paper={source.paper} block={block} showKey={source.showKey} logo={source.logo} ministry={source.ministry} live={from ? undefined : live} />;
 }
 
 function LiveSchoolBlock(props: ExtensionViewProps) {
-  return <SchoolBlock {...props} source={useContext(Source)} />;
+  const source = useContext(Source);
+  const own = paperBlockOf(props);
+  const writing = props.mode === 'edit';
+  const tell = writing && props.selected ? source?.onSelected : undefined;
+  useEffect(() => {
+    if (!tell || !own) return;
+    tell(own, true);
+    return () => tell(own, false);
+  }, [own, tell]);
+  // Where the pages are measured, and in a preview, a block is what is printed.
+  return <SchoolBlock {...props} source={source} live={writing ? source?.live : undefined} />;
 }
 const live = (props: ExtensionViewProps) => <LiveSchoolBlock {...props} />;
 
@@ -74,11 +87,14 @@ export function schoolPageStyle({ language, header }: Pick<ExamPaper, 'language'
 /** What each School block is called in the editor (`examPaper.editorBlocks`), in the language of its own words. */
 export type SchoolBlockLabels = Record<'header' | 'text' | 'part' | 'question' | 'answerArea', string>;
 
-const extensionsOf = (labels: SchoolBlockLabels, render: EditorExtension['render']): EditorExtension[] =>
-  (Object.keys(labels) as (keyof SchoolBlockLabels)[]).map((kind) => ({ type: SCHOOL_TYPES[kind], label: labels[kind], render }));
+/** The ribbon's tools of each School block: to put one on the paper, and what is done with the one selected. */
+export type SchoolBlockTools = Partial<Record<keyof SchoolBlockLabels, readonly ExtensionTool[]>>;
 
-/** School's blocks for the editor a teacher writes in, drawn from `SchoolBlocks`. Keep the list from one render to the next (useMemo on the labels). */
-export const schoolExtensions = (labels: SchoolBlockLabels) => extensionsOf(labels, live);
+const extensionsOf = (labels: SchoolBlockLabels, render: EditorExtension['render'], tools: SchoolBlockTools = {}): EditorExtension[] =>
+  (Object.keys(labels) as (keyof SchoolBlockLabels)[]).map((kind) => ({ type: SCHOOL_TYPES[kind], label: labels[kind], render, tools: tools[kind] }));
+
+/** School's blocks for the editor a teacher writes in, drawn from `SchoolBlocks`. Keep the list from one render to the next (useMemo on the labels and the tools). */
+export const schoolExtensions = (labels: SchoolBlockLabels, tools?: SchoolBlockTools) => extensionsOf(labels, live, tools);
 
 /**
  * A written instruction's points as the paper prints them at the end of its

@@ -213,7 +213,7 @@ const ANSWER_LINE_MM = 7.5;
  * an empty box. On screen it is dragged to another place with the mouse, and chosen by a click:
  * its tools are then over the paper, its lower edge the handle for more lines.
  */
-function FreeAnswer({ block, range, edit, mover }: { block: FreeLinesBlock; range: RowRange; edit?: LinesEditor; mover?: BlockMover }) {
+function FreeAnswer({ block, range, edit, mover, alone }: { block: FreeLinesBlock; range: RowRange; edit?: LinesEditor; mover?: BlockMover; alone?: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const selected = edit?.active === block.id;
   const first = range.from === 0;
@@ -224,7 +224,7 @@ function FreeAnswer({ block, range, edit, mover }: { block: FreeLinesBlock; rang
     }
   }, [selected, first, block.partId, block.beforeQuestionId]);
   return (
-    <div ref={frame} className="free-lines" data-lines={edit ? '' : undefined} data-block={BLOCK.lines(block.id)} data-selected={selected ? '' : undefined} data-keep={block.keep ? '' : undefined}
+    <div ref={frame} className="free-lines" data-lines={edit ? '' : undefined} data-block={alone ? undefined : BLOCK.lines(block.id)} data-selected={selected ? '' : undefined} data-keep={block.keep ? '' : undefined}
       tabIndex={edit ? 0 : undefined} role={edit ? 'button' : undefined} aria-pressed={edit ? selected : undefined}
       aria-label={edit ? `${edit.label} · ${block.count}` : undefined}
       onPointerDown={mover ? (event) => { if (event.pointerType === 'mouse') dragBlock(event, block.id, mover); } : undefined}
@@ -353,7 +353,7 @@ function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = 
   const height = Math.max(1, ...columns.map((column) => column.words.length), chosen ? table.rows.length : 0);
   // Open, each cell tells its tools where it is (a column's title is its row -1), the one clicked outlined.
   const cellProps = (row: number, cell: number) => (open
-    ? { 'data-cell': `${row}:${cell}`, className: picked?.row === row && picked.cell === cell ? 'is-picked' : undefined }
+    ? { 'data-table-cell': `${row}:${cell}`, className: picked?.row === row && picked.cell === cell ? 'is-picked' : undefined }
     : {});
   const grid = (
     <table className="fill-table classify">
@@ -484,7 +484,7 @@ function Table({ question, showKey, range = ALL_ROWS, open = false }: { question
   if (!columns.length) return null;
   // Open on the writer's screen: each cell tells its tools where it is, the one clicked outlined.
   const cellProps = (row: number, cell: number) => (open
-    ? { 'data-cell': `${row}:${cell}`, className: picked?.row === row && picked.cell === cell ? 'is-picked' : undefined }
+    ? { 'data-table-cell': `${row}:${cell}`, className: picked?.row === row && picked.cell === cell ? 'is-picked' : undefined }
     : {});
   // A table continued on the next page repeats its header row there.
   const table = (
@@ -964,7 +964,7 @@ const WRITING_FONT_FACES = writingFontFaces('', true);
 const BLOCK_CSS = `
 .exam-paper.alone{width:auto;min-height:0;padding:0;background:transparent;box-shadow:none}
 .exam-paper.alone .q{cursor:auto}
-.exam-paper.alone .q:hover{background:none}
+.exam-paper.alone .q:is(:hover,.is-active){background:none}
 /* A part's room before it stands before its title: a question or an answer area drawn alone is not a part's start. */
 .exam-paper.alone>.part:not(:has(>[data-block^="part:"])){margin-top:0}
 /* In najm-editor's flow, a School block keeps the room the paper gives it after itself (its questions' gap), never the editor's as well. */
@@ -980,6 +980,11 @@ const BLOCK_CSS = `
 
 /** What `PaperBlock` needs on the page once, for the screen and the printer: the paper's fonts and its look. */
 export const PAPER_BLOCK_CSS = `${WRITING_FONT_FACES}${PAPER_CSS}${BLOCK_CSS}`;
+/** The look of what is typed and set on a block itself (`live`), as on the builder's own sheets. */
+export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet');
+
+/** What a click on a block, and typing in it, do. Its `edit` has no `writing`: the words between the blocks are the editor's. */
+export type LiveBlock = Pick<Props, 'activeQuestionId' | 'onSelectQuestion' | 'onSelectHeader' | 'onSelectText' | 'onSelectMedia' | 'placeholders' | 'flags'> & { edit: Omit<PaperEdit, 'writing'> };
 
 /**
  * One block of the paper, as the paper prints it, alone: its header, its
@@ -987,10 +992,12 @@ export const PAPER_BLOCK_CSS = `${WRITING_FONT_FACES}${PAPER_CSS}${BLOCK_CSS}`;
  * area. `block` names it as `data-block` does (paperPages' BLOCK). The page
  * around it, the writing beside it and where pages break are another's:
  * najm-editor draws School's blocks with it (E11 of the reusable editor plan).
- * Read only; `PAPER_BLOCK_CSS` must be on the page.
+ * Read only, unless `live`: then its texts are typed, and its figure or table
+ * set, where they stand, as on the builder's own paper. `PAPER_BLOCK_CSS`
+ * must be on the page, and `LIVE_BLOCK_CSS` with `live`.
  */
-export function PaperBlock({ paper, block, showKey, logo, ministry }: {
-  paper: ExamPaper; block: string; showKey: boolean; logo?: string | null; ministry?: string | null;
+export function PaperBlock({ paper, block, showKey, logo, ministry, live }: {
+  paper: ExamPaper; block: string; showKey: boolean; logo?: string | null; ministry?: string | null; live?: LiveBlock;
 }) {
   const numbers = useMemo(() => questionNumbers(paper), [paper]);
   const pick = useCallback((key: string) => (key === block ? ALL_ROWS : null), [block]);
@@ -1000,7 +1007,9 @@ export function PaperBlock({ paper, block, showKey, logo, ministry }: {
       data-size={header.textSize && header.textSize !== 'normal' ? header.textSize : undefined}
       data-spacing={header.spacing && header.spacing !== 'normal' ? header.spacing : undefined}
       style={sheetStyle(header, 0, 0) as CSSProperties | undefined}>
-      <PaperBody paper={paper} numbers={numbers} activeQuestionId={null} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} measure />
+      {live
+        ? <PaperEditing value={live.edit}><PaperBody paper={paper} numbers={numbers} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} alone {...live} /></PaperEditing>
+        : <PaperBody paper={paper} numbers={numbers} activeQuestionId={null} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} measure />}
     </div>
   );
 }
@@ -1055,12 +1064,14 @@ const SHEETS_CSS = `
 `;
 
 /** The paper's blocks `pick` gives rows of: the whole paper in the measured flow, one page's share on a sheet. */
-function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, emptyText, onSelectQuestion, onSelectHeader, onSelectText, onSelectMedia, edit, placeholders, flags, pick, assigned, measure }: Omit<Props, 'style'> & {
+function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, emptyText, onSelectQuestion, onSelectHeader, onSelectText, onSelectMedia, edit, placeholders, flags, pick, assigned, measure, alone }: Omit<Props, 'style'> & {
   /** The rows of a block this sheet shows; null for a block it does not. */
   pick: (key: string) => RowRange | null;
   assigned?: Set<string>;
   /** The flow measured for the pages: no question in it answers a click or the editor's scrolling. */
   measure?: boolean;
+  /** A block written in najm-editor (PaperBlock's `live`): an answer area has another name there than on the sheet, and a click looks for that one. */
+  alone?: boolean;
 }) {
   const { language, header, text } = paper;
   const labels = PAPER_LABELS[language];
@@ -1121,7 +1132,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
       }
       if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} writing={writing} />;
       if (block.kind === 'image') return <FreeImage key={key} block={printedImage(block, setup)} edit={writing?.image} mover={writing?.mover} beside={wrapsText(block, blocks[blocks.indexOf(block) + 1])} />;
-      if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} mover={writing?.mover} />;
+      if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} mover={writing?.mover} alone={alone} />;
       return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} points={marks} listFrom={listStarts(paper).get(block.id)}
         beside={pictureBeside(block)} />;
     });
