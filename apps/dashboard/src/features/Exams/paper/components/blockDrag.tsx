@@ -25,6 +25,9 @@ const FINGER_PX = 24;
 
 const swallow = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
 
+/** The sheets a drag is on: the builder's own, or najm-editor's. */
+const SHEETS = '.exam-pages, .ne-sheet';
+
 /**
  * A press on a handle followed until it is let go, the sheets scrolling under
  * it at their edges. `move` is told where the pointer is, in pixels of the
@@ -34,7 +37,7 @@ const swallow = (event: Event) => { event.preventDefault(); event.stopPropagatio
 export function followPointer(event: ReactPointerEvent<HTMLElement>, { begin, move, end }: {
   begin?: () => void; move: (x: number, y: number) => void; end?: (dropped: boolean) => void;
 }) {
-  const root = event.currentTarget.closest<HTMLElement>('.exam-pages');
+  const root = event.currentTarget.closest<HTMLElement>(SHEETS);
   if (!root) return;
   const view = scrollerOf(root);
   const { pointerId, clientX, clientY } = event;
@@ -277,7 +280,7 @@ export function LinesGrip({ count, min, max, label, onCount }: {
     <span className="lines-grip" data-screen-only="" aria-hidden="true" title={label} onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => {
         const area = event.currentTarget.closest<HTMLElement>('[data-lines]');
-        const root = event.currentTarget.closest<HTMLElement>('.exam-pages');
+        const root = event.currentTarget.closest<HTMLElement>(SHEETS);
         if (event.button !== 0 || !area || !root) return;
         event.preventDefault();
         event.stopPropagation();
@@ -297,6 +300,12 @@ export function LinesGrip({ count, min, max, label, onCount }: {
   );
 }
 
+const GRIP_CSS = `.exam-pages .lines-grip{position:absolute;z-index:2;inset-inline:0;bottom:calc(-5px / var(--zoom,1));height:calc(10px / var(--zoom,1));cursor:ns-resize;touch-action:none}
+.exam-pages .lines-grip::after{content:'';position:absolute;left:50%;top:50%;width:calc(28px / var(--zoom,1));height:calc(7px / var(--zoom,1));transform:translate(-50%,-50%);box-sizing:border-box;border:calc(1.5px / var(--zoom,1)) solid #4675a9;border-radius:calc(4px / var(--zoom,1));background:#fff}
+`;
+/** The same edge on najm-editor's sheet. */
+export const SHEET_GRIP_CSS = GRIP_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet');
+
 /** A handle's size stays the same on screen at any zoom of the sheets (`--zoom`); on a touch screen, a finger's. */
 export const DRAG_CSS = `
 .exam-pages .free-table,.exam-pages [data-lines]{position:relative}
@@ -307,9 +316,7 @@ export const DRAG_CSS = `
 .exam-pages .move-grip svg{width:70%;height:70%}
 .exam-pages .free-table:is(:hover,[data-active]) > .move-grip{display:grid}
 .exam-pages :is(.free-pic,.free-lines)[data-selected]{cursor:move}
-.exam-pages .lines-grip{position:absolute;z-index:2;inset-inline:0;bottom:calc(-5px / var(--zoom,1));height:calc(10px / var(--zoom,1));cursor:ns-resize;touch-action:none}
-.exam-pages .lines-grip::after{content:'';position:absolute;left:50%;top:50%;width:calc(28px / var(--zoom,1));height:calc(7px / var(--zoom,1));transform:translate(-50%,-50%);box-sizing:border-box;border:calc(1.5px / var(--zoom,1)) solid #4675a9;border-radius:calc(4px / var(--zoom,1));background:#fff}
-.exam-pages [data-moving]{opacity:.4}
+${GRIP_CSS}.exam-pages [data-moving]{opacity:.4}
 /* Where it may go is not under its tools. */
 .exam-pages:has([data-moving]) ~ [data-floating-tools]{visibility:hidden}
 .exam-pages[data-dragging-block],.exam-pages[data-dragging-block] *{user-select:none}

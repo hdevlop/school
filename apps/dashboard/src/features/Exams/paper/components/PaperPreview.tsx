@@ -9,7 +9,7 @@ import {
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { writingFontFaces } from '../config/writingFonts';
-import { DRAG_CSS, dragBlock, keepFocusUntilClick, LinesGrip, MoveGrip, type BlockMover } from './blockDrag';
+import { DRAG_CSS, dragBlock, keepFocusUntilClick, LinesGrip, MoveGrip, SHEET_GRIP_CSS, type BlockMover } from './blockDrag';
 import { FreeTable } from './FreeTable';
 import { FreeImage } from './FreeImage';
 import { wrapsText } from '../config/freeImage';
@@ -981,7 +981,7 @@ const BLOCK_CSS = `
 /** What `PaperBlock` needs on the page once, for the screen and the printer: the paper's fonts and its look. */
 export const PAPER_BLOCK_CSS = `${WRITING_FONT_FACES}${PAPER_CSS}${BLOCK_CSS}`;
 /** The look of what is typed and set on a block itself (`live`), as on the builder's own sheets. */
-export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet');
+export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet') + SHEET_GRIP_CSS;
 
 /** What a click on a block, and typing in it, do. Its `edit` has no `writing`: the words between the blocks are the editor's. */
 export type LiveBlock = Pick<Props, 'activeQuestionId' | 'onSelectQuestion' | 'onSelectHeader' | 'onSelectText' | 'onSelectMedia' | 'placeholders' | 'flags'> & { edit: Omit<PaperEdit, 'writing'> };

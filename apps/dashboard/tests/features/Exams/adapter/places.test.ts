@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { ExamPaper, ExamPaperQuestion } from '@sms/contracts';
-import { placeOf, selectionOf, spanOf, wholeBlock } from '@/features/Exams/paper/adapter/places';
+import { placeOf, selectionOf, spanOf, wholeBlock, writingPlaceOf } from '@/features/Exams/paper/adapter/places';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import type { FreeSelection } from '@/features/Exams/paper/config/paperFreeText';
 import { spanKept, spanRange } from '@/features/Exams/paper/config/paperSpan';
@@ -115,6 +115,23 @@ describe('a place of the paper as the editor’s selection', () => {
     for (const at of [wholeBlock('q:one'), wholeBlock('q:two'), wholeBlock('part:p1'), { blockId: 'free:mid', start: 3, end: 6 }]) {
       const there = place(at)!;
       expect(place(selectionOf(document, paper, there))).toEqual(there);
+    }
+  });
+});
+
+describe('where an equation is written', () => {
+  const grid = { id: 'grid', kind: 'table' as const, partId: 'p1', beforeQuestionId: 'two', rows: [['a', '3/4']], align: ['left' as const, 'left' as const], header: false };
+  const tabled: ExamPaper = { ...paper, freeBlocks: [...paper.freeBlocks!, grid] };
+  const sheet = toDocument(tabled);
+  it('is the cell, and back to the same place of the document', () => {
+    const at = { blockId: 'free:grid', cell: { row: 0, column: 1 }, start: 1, end: 3 };
+    const found = writingPlaceOf(sheet, tabled, at)!;
+    expect(found).toEqual({ partId: 'p1', beforeQuestionId: 'two', id: 'grid:0:1', start: 1, end: 3 });
+    expect(selectionOf(sheet, tabled, found)).toEqual(at);
+  });
+  it('is the place of anything else, a cell the table no longer has included', () => {
+    for (const at of [{ blockId: 'free:mid', start: 3, end: 6 }, wholeBlock('q:one'), null, { blockId: 'free:grid', cell: { row: 4, column: 0 }, start: 0, end: 0 }]) {
+      expect(writingPlaceOf(sheet, tabled, at)).toEqual(placeOf(sheet, tabled, at));
     }
   });
 });

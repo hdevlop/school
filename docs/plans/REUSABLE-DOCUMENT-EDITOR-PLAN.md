@@ -418,7 +418,8 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **What is selected (third slice, 2026-12-22):** Accueil › Convertir turns words into a question, Accueil › Garder keeps what is selected for another paper. `spanOf` (`adapter/places.ts`) gives a selection over several blocks as School's own span, so what is kept follows the builder's rule (`spanKept`): a table from any of its cells, a question from the one chosen, nothing of the header.
 - **`PaperDocumentHandle` reads the document on the sheet,** not the paper's alone: an emptied paragraph, which the paper does not keep, is still where the next insertion goes.
 - **On a phone** both are under Insérer: najm-editor 0.4.0 shows no Home tools of a host's in its foot (`Dock`'s More sheet). A later Najm release should, and `FOOT_PX` then goes.
-- **Not connected yet:** equations, answer-area tools (more lines, ruling), spelling, and finding words inside questions (the editor's search reads the writing only).
+- **Equations and answer lines (fourth slice, 2026-12-22):** Insertion › Équation (Alt+=), or two clicks on a drawn one, opens School's `EquationDialog` in the writing or a table's cell (`writingPlaceOf`). Answer lines chosen have their own tab: lines, ruling, kept together, moved with their instruction, writing after, removed; `+`, `-`, Alt+↑/↓ and Enter as in the builder, and the lower edge is pulled for more. Each is one step.
+- **Not connected yet:** spelling, and finding words inside questions (the editor's search reads the writing only).
 
 ### Regression matrix
 

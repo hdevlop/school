@@ -21,6 +21,15 @@ const papers = () => ({
     freeBlocks: [{ ...text('all', { partId: 'p', beforeQuestionId: 'one' }, 'Avant', 'Cite deux fruits.', 'Après'), runs: [{ start: 0, end: 5, bold: true }, { start: 24, end: 29, italic: true }] }],
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [q('one', 'short_answer', 'Première question')] }],
   }),
+  sums: paperOf({
+    freeBlocks: [
+      text('sum', { partId: 'p', beforeQuestionId: 'one' }, 'Calcule 1/2 + 3.', 'Montre ton travail'),
+      { id: 'area', kind: 'lines', partId: 'p', beforeQuestionId: 'one', count: 4, ruling: 'dotted' },
+      text('after', { partId: 'p', beforeQuestionId: 'one' }, 'Puis relis.'),
+      { id: 'grid', kind: 'table', partId: 'p', beforeQuestionId: 'one', rows: [['aire', '3/4 + 1'], ['', '']], align: ['left', 'left'], header: false },
+    ],
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [q('one', 'short_answer', 'Première question')] }],
+  }),
   kinds: paperOf({
     freeBlocks: [text('intro', gap, 'Bonjour à tous'), text('mid', { partId: 'p', beforeQuestionId: 'two' }, 'Un mot entre deux')],
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
@@ -86,6 +95,11 @@ async function start(query, options) {
     t,
   });
 }
+const free = (it, id) => it.paper().freeBlocks.find((block) => block.id === id);
+const board = (it) => it.dialog.locator('[data-equation]');
+const put = async (it) => { await it.page.keyboard.press('Enter'); await board(it).waitFor({ state: 'detached' }); };
+const area = (it) => it.sheet.locator('.ne-extension[data-type="school.answerArea"]');
+const kindsOf = (it) => it.paper().freeBlocks.map((block) => (block.kind === 'text' ? block.paragraphs.join('|') : block.kind));
 const prompts = (it) => it.questions().map((each) => each.prompt.split('\n')[0]);
 
 const CHECKS = [
@@ -474,6 +488,130 @@ const CHECKS = [
     await it.shot('convert-phone');
     await it.dialog.getByRole('button', { name: it.t.convert.confirm, exact: true }).click();
     await it.until(() => prompts(it)[0] === 'Cite deux fruits.');
+  }, { width: 412, height: 915, touch: true }],
+  ['an equation is written where the teacher is, from the keys and the ribbon, one step', 'id=sums', async (it) => {
+    await it.words('Montre').getByText('Montre').click();
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.press('Alt+=');
+    await board(it).waitFor();
+    await it.page.keyboard.type('7/8');
+    await put(it);
+    await it.until(() => /^Montre ton travail 7\/8$/u.test(free(it, 'sum').paragraphs[1]));
+    // The caret goes on right after it.
+    await it.page.keyboard.type(' fin');
+    await it.until(() => free(it, 'sum').paragraphs[1] === 'Montre ton travail 7/8 fin');
+    for (let at = 0; at < 2; at++) await it.page.keyboard.press('Control+z');
+    await it.until(() => free(it, 'sum').paragraphs[1] === 'Montre ton travail');
+    // From the ribbon, then given up: nothing changed, and writing goes on where it was.
+    await it.words('Puis').click();
+    await it.page.keyboard.press('Home');
+    await it.tab(it.t.ribbon.insert);
+    await it.shot('equation-tools');
+    await it.tool(it.t.math.equation);
+    await board(it).waitFor();
+    await it.page.keyboard.type('5');
+    await it.dialog.getByRole('button', { name: it.t.grid.cancel, exact: true }).click();
+    await board(it).waitFor({ state: 'detached' });
+    await it.page.keyboard.type('Et ');
+    await it.until(() => free(it, 'after').paragraphs[0] === 'Et Puis relis.');
+  }],
+  ['an equation clicked twice is changed, in the writing and in a table’s cell', 'id=sums', async (it) => {
+    const change = async (within, digit) => {
+      await within.locator('.ne-frac').first().dblclick();
+      await board(it).waitFor();
+      const field = board(it).getByRole('textbox', { name: it.t.math.slots.den, exact: true });
+      await field.click();
+      await field.press('End');
+      await it.page.keyboard.type(digit);
+      await it.shot(`equation-${digit}`);
+      await put(it);
+    };
+    await change(it.words('Calcule'), '5');
+    await it.until(() => free(it, 'sum').paragraphs[0] === 'Calcule 1/25 + 3.');
+    await change(it.sheet.locator('.ne-table'), '6');
+    await it.until(() => free(it, 'grid').rows[0][1] === '3/46 + 1');
+    assert.equal(kindsOf(it).length, 4);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => free(it, 'grid').rows[0][1] === '3/4 + 1');
+    // A new one in an empty cell.
+    await it.sheet.locator('.ne-table td, .ne-table th').nth(3).click();
+    await it.page.keyboard.press('Alt+=');
+    await board(it).waitFor();
+    await it.page.keyboard.type('x^2');
+    await put(it);
+    await it.until(() => free(it, 'grid').rows[1][1] === 'x^2');
+  }],
+  ['answer lines chosen are set from the ribbon and the keys, each one step', 'id=sums', async (it) => {
+    await area(it).click();
+    await it.shot('lines-tools');
+    const selected = () => it.page.locator('.ne-ribbon').getByRole('tab', { name: it.t.editorBlocks.answerArea, exact: true });
+    await selected().waitFor();
+    await selected().click();
+    await it.tool(it.t.answer.more);
+    await it.until(() => free(it, 'area').count === 5);
+    await it.tool(it.t.answer.box);
+    await it.until(() => free(it, 'area').ruling === 'box');
+    await it.tool(it.t.question.rulings.seyes);
+    await it.tool(it.t.answer.keep);
+    await it.until(() => free(it, 'area').ruling === 'seyes' && free(it, 'area').keep === true);
+    await it.shot('lines-set');
+    await area(it).click();
+    await it.page.keyboard.press('-');
+    await it.page.keyboard.press('-');
+    await it.page.keyboard.press('+');
+    await it.until(() => free(it, 'area').count === 4);
+    for (let at = 0; at < 3; at++) await it.page.keyboard.press('Control+z');
+    await it.until(() => free(it, 'area').count === 5);
+    await area(it).click();
+    // Up with its instruction, still chosen; then down again.
+    await it.page.keyboard.press('Alt+ArrowUp');
+    await it.until(() => kindsOf(it).slice(0, 3).join('/') === 'Montre ton travail/lines/Calcule 1/2 + 3.|Puis relis.');
+    await it.page.keyboard.press('Alt+ArrowDown');
+    await it.until(() => kindsOf(it).slice(0, 3).join('/') === 'Calcule 1/2 + 3.|Montre ton travail/lines/Puis relis.');
+    // Enter writes after it.
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('Enfin, ');
+    await it.until(() => kindsOf(it)[2] === 'Enfin, Puis relis.');
+    await area(it).click();
+    await selected().click();
+    await it.tool(it.t.answer.remove);
+    await it.until(() => !kindsOf(it).includes('lines'));
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => kindsOf(it).includes('lines'));
+  }],
+  ['the lower edge of answer lines is pulled for more of them, one drag one step', 'id=sums', async (it) => {
+    await area(it).click();
+    const grip = area(it).locator('.lines-grip');
+    const [box, all] = [await grip.boundingBox(), await area(it).locator('[data-lines]').boundingBox()];
+    const x = box.x + box.width / 2; const y = box.y + box.height / 2;
+    await it.page.mouse.move(x, y);
+    await it.page.mouse.down();
+    await it.page.mouse.move(x, y + all.height / 2, { steps: 6 });
+    await it.page.mouse.move(x, y + all.height * 0.75, { steps: 6 });
+    await it.page.mouse.up();
+    await it.until(() => free(it, 'area').count === 7);
+    // Still chosen: its keys go on.
+    await it.page.keyboard.press('+');
+    await it.until(() => free(it, 'area').count === 8);
+    await it.page.keyboard.press('Control+z');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => free(it, 'area').count === 4);
+  }],
+  ['on a phone, an equation and the answer lines are set from the tools at the foot', 'id=sums', async (it) => {
+    await area(it).tap();
+    await it.page.waitForTimeout(300);
+    await it.shot('phone-lines');
+    await it.page.locator('.ne-dock').getByRole('button', { name: it.t.answer.more, exact: true }).first().tap();
+    await it.until(() => free(it, 'area').count === 5);
+    await it.words('Puis').tap();
+    await it.page.locator('.ne-dock .ne-insert').tap();
+    await it.page.locator('.ne-dock').getByRole('button', { name: it.t.math.equation, exact: true }).tap();
+    await board(it).waitFor();
+    await fits(it, 'equation');
+    await it.shot('phone-equation');
+    await it.page.keyboard.type('2/3');
+    await it.dialog.getByRole('button', { name: it.t.math.put, exact: true }).tap();
+    await it.until(() => free(it, 'after').paragraphs[0].includes('2/3'));
   }, { width: 412, height: 915, touch: true }],
   ['the checks open the question at what is missing', 'id=kinds', async (it) => {
     await it.choose('Première');

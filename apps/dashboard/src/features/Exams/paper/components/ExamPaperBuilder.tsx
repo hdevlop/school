@@ -50,7 +50,8 @@ import { usePaperHeaderFields } from './PaperHeaderForm';
 import { PaperSummary, type PaperFile } from './BuilderHeader';
 import { tableEditor } from './FreeTable';
 import { imageEditor } from './FreeImage';
-import { linesEditor } from './FreeLines';
+import { linesEditor, type LinesCommand } from './FreeLines';
+import { BLOCK_ID } from '../adapter/schoolHost';
 import { blankTable, type TableCell } from '../config/freeTable';
 import { cellId, cellOfId, writingOf } from '../config/tableWriting';
 import { hasPictureRoom, pictureRatio } from '../config/freeImage';
@@ -1466,6 +1467,12 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const { at, keys } = spanKept(latest, range);
       onPaper.writing?.span?.toBank(at, keys);
     },
+    onEquation: () => onPaper.writing?.equation?.(onSheet.current?.writing() ?? nowhere),
+    onLines: (id: string, command: LinesCommand) => {
+      onPaper.writing?.lines?.action(id, command);
+      // Moved, still chosen and in sight.
+      if (command === 'up' || command === 'down') onSheet.current?.select(`${BLOCK_ID.free}${id}`);
+    },
   };
   const preview = inDocument ? (
     <DocumentPanel {...panelProps} documentId={`${owner}:${examId}`} editor={editor} describe={describe} handle={onSheet} onPages={onSheetPages}
@@ -1536,7 +1543,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       })()}
       {equation && (
         <EquationDialog text={equation.found.text} start={equation.start}
-          onClose={() => { setEquation(null); setWritingFocus(equation.at); }}
+          onClose={() => { setEquation(null); if (inDocument) onSheet.current?.focus(); else setWritingFocus(equation.at); }}
           onApply={(text) => {
             const { at, found } = equation;
             const gap = { partId: at.partId, beforeQuestionId: at.beforeQuestionId };

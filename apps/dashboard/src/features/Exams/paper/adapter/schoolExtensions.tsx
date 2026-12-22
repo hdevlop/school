@@ -1,8 +1,10 @@
 'use client';
 
 import { createContext, useContext, useEffect, type CSSProperties, type ReactNode } from 'react';
-import { EXAM_PAPER_TEXT_SCALE, type ExamPaper } from '@sms/contracts';
+import { useTranslation } from 'najm-i18n/react';
+import { EXAM_PAPER_TEXT_SCALE, FREE_LINES, type ExamPaper } from '@sms/contracts';
 import type { EditorExtension, ExtensionTool, ExtensionViewProps, NDocumentPagesProps } from 'najm-editor/react';
+import { LinesGrip } from '@/features/Exams/paper/components/blockDrag';
 import { PaperBlock, type LiveBlock } from '@/features/Exams/paper/components/PaperPreview';
 import { formatPoints, partLanguage, showsPoints } from '@/features/Exams/paper/config/examPaperModel';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
@@ -66,7 +68,23 @@ function LiveSchoolBlock(props: ExtensionViewProps) {
     return () => tell(own, false);
   }, [own, tell]);
   // Where the pages are measured, and in a preview, a block is what is printed.
-  return <SchoolBlock {...props} source={source} live={writing ? source?.live : undefined} />;
+  const drawn = <SchoolBlock {...props} source={source} live={writing ? source?.live : undefined} />;
+  return writing && props.block.type === SCHOOL_TYPES.answerArea ? <LiveLines {...props}>{drawn}</LiveLines> : drawn;
+}
+/** Answer lines while they are written: chosen, their lower edge is pulled for more or fewer, one drag one step. */
+function LiveLines({ data, selected, update, children }: ExtensionViewProps & { children: ReactNode }) {
+  const { t } = useTranslation();
+  const lines = data as { count: number; ruling: string };
+  return (
+    <div data-lines="" style={{ position: 'relative' }}>
+      {children}
+      {selected && (
+        <span contentEditable={false}>
+          <LinesGrip count={lines.count} min={FREE_LINES.min} max={FREE_LINES.max} label={t('examPaper.move.lines')} onCount={(count, drag) => { update({ ...lines, count }, drag); }} />
+        </span>
+      )}
+    </div>
+  );
 }
 const live = (props: ExtensionViewProps) => <LiveSchoolBlock {...props} />;
 

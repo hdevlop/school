@@ -2,7 +2,7 @@ import type { ExamPaper } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument } from 'najm-editor';
 import { writingAt, type FreeSelection } from '@/features/Exams/paper/config/paperFreeText';
 import { paperUnits, unitLength, type PaperSpan, type SpanPoint } from '@/features/Exams/paper/config/paperSpan';
-import { cellOfId } from '@/features/Exams/paper/config/tableWriting';
+import { cellId, cellOfId } from '@/features/Exams/paper/config/tableWriting';
 import { BLOCK_ID, SCHOOL_TYPES } from './schoolHost';
 
 /** What a School block of the document refers to in the paper; null for another block. */
@@ -44,6 +44,14 @@ export function placeOf({ blocks }: EditorDocument, paper: ExamPaper, at: Docume
     if (!beforeBlockId && own && paper.freeBlocks?.some((item) => item.id === own)) beforeBlockId = own;
   }
   return { partId, beforeQuestionId, ...(beforeBlockId ? { beforeBlockId } : {}), start: 0, end: 0 };
+}
+
+/** Where words are written, as `placeOf`, but in a table the cell itself: an equation goes there, a question or a file never does. */
+export function writingPlaceOf(document: EditorDocument, paper: ExamPaper, at: DocumentSelection | null): FreeSelection | null {
+  const id = at && 'start' in at && at.cell ? writingId(document.blocks.find((block) => block.id === at.blockId)) : null;
+  const table = id ? paper.freeBlocks?.find((block) => block.id === id) : undefined;
+  if (table?.kind !== 'table' || !at || !('start' in at) || !at.cell || table.rows[at.cell.row]?.[at.cell.column] === undefined) return placeOf(document, paper, at);
+  return { partId: table.partId, beforeQuestionId: table.beforeQuestionId, id: cellId(table.id, at.cell), start: at.start, end: at.end };
 }
 
 /**

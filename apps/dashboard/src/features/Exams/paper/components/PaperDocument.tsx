@@ -9,7 +9,7 @@ import 'najm-editor/styles.css';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
 import type { DocumentRefusal } from '../adapter/applyDocumentChange';
-import { placeOf, selectionOf, spanOf, wholeBlock } from '../adapter/places';
+import { placeOf, selectionOf, spanOf, wholeBlock, writingPlaceOf } from '../adapter/places';
 import { schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
 import { toDocument } from '../adapter/toDocument';
@@ -39,6 +39,8 @@ export type PaperDocumentHandle = {
   print: (audience: OutputAudience, title?: string) => Promise<boolean>;
   /** Where the teacher is, or was last, as School's insertions take a place; null before anything was chosen. */
   place: () => FreeSelection | null;
+  /** The same for words written there: in a table, the cell. */
+  writing: () => FreeSelection | null;
   /** What the teacher selected, when it is more than words of one text. */
   span: () => PaperSpan | null;
   /** The keyboard to a place of the paper, as after something was put there. */
@@ -140,6 +142,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
   }), []);
   useImperativeHandle(handle, () => ({
     place: () => placeOf(sheet(), latest(), inner.current?.getState().selection ?? null),
+    writing: () => writingPlaceOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     span: () => spanOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     goTo: (at) => { inner.current?.focus(selectionOf(sheet(), latest(), at) ?? firstPlace(sheet())); showCaret(); },
     show,

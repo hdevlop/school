@@ -3,17 +3,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, Plus, Printer, Rows3, Send, Shapes, Trash2,
+  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Send, Shapes, Sigma, Trash2,
 } from 'lucide-react';
 import { cn, NButton, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import type { ExamPaper } from '@sms/contracts';
+import { FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper, type FreeLinesRuling } from '@sms/contracts';
 import type { ExtensionTool, NDocumentEditorProps } from 'najm-editor/react';
 import type { SchoolBlockTools } from '../adapter/schoolExtensions';
-import { SCHOOL_TYPES } from '../adapter/schoolHost';
+import { BLOCK_ID, SCHOOL_TYPES } from '../adapter/schoolHost';
 import { findQuestion, moveQuestionBy, paperKeyCount } from '../config/examPaperModel';
-import { sliceKey } from '../config/paperPages';
+import { moveFreeLines } from '../config/freeLines';
+import { BLOCK, sliceKey } from '../config/paperPages';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
+import type { LinesCommand } from './FreeLines';
 import { BackLink, PaperStatusBadge, PaperTitle, SaveState } from './BuilderHeader';
 import { PaperDocument, type PaperDocumentHandle } from './PaperDocument';
 import type { LiveBlock } from './PaperPreview';
@@ -33,8 +35,8 @@ export type QuestionActions = {
  */
 const FOOT_PX = 600;
 
-/** What is done with the words or the things selected on the sheet. */
-export type WritingActions = { onConvert: () => void; onKeep: () => void };
+/** What is done with the words or the things selected on the sheet, and with the answer lines chosen there. */
+export type WritingActions = { onConvert: () => void; onKeep: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void };
 
 type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelectQuestion' | 'onPages' | 'onPageCount'> & {
   /** The paper's owner as its undo steps name it: `exams:<id>`. */
@@ -53,6 +55,11 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelect
 };
 
 const QUESTION = 'q:';
+const LINES = BLOCK.lines('');
+/** The keys of answer lines chosen, as on the builder's own paper; Delete and Escape are the editor's. */
+const LINES_KEYS: Record<string, LinesCommand> = { '+': 'more', '=': 'more', '-': 'fewer', Enter: 'exit' };
+/** Mathematics as najm-editor draws it in the writing. */
+const DRAWN_MATH = '.ne-frac, .ne-root, sup, sub';
 
 /**
  * The paper in najm-editor, in the builder: the same panels, dialogs, undo
@@ -94,6 +101,16 @@ export function DocumentPanel({
       },
     });
     const canMove = (delta: -1 | 1): ExtensionTool['enabled'] => (state) => { const id = chosen(state); return Boolean(id && moveQuestionBy(latest(), id, delta) !== latest()); };
+    // The answer lines selected on the sheet.
+    const area = ({ extension }: Parameters<ExtensionTool['run']>[1]) => (extension?.type === SCHOOL_TYPES.answerArea
+      ? { ...(extension.data as { count: number; ruling: FreeLinesRuling; keep?: true }), id: extension.blockId.slice(BLOCK_ID.free.length) } : null);
+    type Area = NonNullable<ReturnType<typeof area>>;
+    const onLines = (command: LinesCommand, label: string, Icon: typeof Plus | null, can: (lines: Area) => boolean = () => true, on?: (lines: Area) => boolean): ExtensionTool => ({
+      id: command, label, icon: Icon ? icon(Icon) : undefined, tab: 'selected',
+      enabled: (state) => { const lines = area(state); return Boolean(lines && can(lines)); },
+      pressed: on && ((state) => { const lines = area(state); return Boolean(lines && on(lines)); }),
+      run: (_editor, state) => { const lines = area(state); if (lines) act.current.writing?.onLines(lines.id, command); },
+    });
     const writingTab = foot ? 'insert' : 'home';
     return {
       question: [
@@ -101,6 +118,7 @@ export function DocumentPanel({
         onQuestion('sub', t('examPaper.ribbon.addSub'), ListTree, (now) => now.edit?.onAddSub(), (state) => Boolean(chosen(state)), 'insert'),
         { id: 'convert', label: t('examPaper.ribbon.convert'), icon: icon(ListChecks), tab: writingTab, run: () => act.current.writing?.onConvert(), enabled: ({ selection }) => Boolean(selection && 'start' in selection && !selection.cell) },
         { id: 'keep', label: t('examPaper.reuse.short'), icon: icon(BookmarkPlus), tab: writingTab, run: () => act.current.writing?.onKeep(), enabled: ({ selection }) => Boolean(selection) },
+        { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection))), shortcut: 'Alt+=' },
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         onQuestion('edit', t('examPaper.onPaper.edit'), PenLine, (now) => now.question?.onEdit()),
         onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
@@ -113,7 +131,17 @@ export function DocumentPanel({
       ],
       part: [insert('add', t('examPaper.part.addPart'), Rows3, () => act.current.edit?.onAddPart())],
       text: [insert('add', t('examPaper.toolbar.addText'), BookOpenText, () => act.current.edit?.onAddText?.(), () => latest().text.none)],
-      answerArea: [insert('add', t('examPaper.answer.label'), NotebookPen, () => act.current.edit?.onLines())],
+      answerArea: [
+        insert('add', t('examPaper.answer.label'), NotebookPen, () => act.current.edit?.onLines()),
+        onLines('fewer', t('examPaper.answer.fewer'), Minus, ({ count }) => count > FREE_LINES.min),
+        onLines('more', t('examPaper.answer.more'), Plus, ({ count }) => count < FREE_LINES.max),
+        ...FREE_LINES_RULING_VALUES.map((ruling) => onLines(ruling, t(ruling === 'box' ? 'examPaper.answer.box' : `examPaper.question.rulings.${ruling}`), null, undefined, (lines) => lines.ruling === ruling)),
+        onLines('keep', t('examPaper.answer.keep'), Link2, undefined, ({ keep }) => keep === true),
+        onLines('up', t('examPaper.answer.up'), MoveUp, ({ id }) => Boolean(moveFreeLines(latest(), id, 'up'))),
+        onLines('down', t('examPaper.answer.down'), MoveDown, ({ id }) => Boolean(moveFreeLines(latest(), id, 'down'))),
+        onLines('exit', t('examPaper.answer.exit'), ArrowDown),
+        onLines('remove', t('examPaper.answer.remove'), Trash2),
+      ],
     };
   }, [foot, latest, t]);
 
@@ -137,7 +165,11 @@ export function DocumentPanel({
       placeholders: { text: t('examPaper.preview.textPlaceholder'), part: t('examPaper.preview.partPlaceholder') },
     };
   }, [activeQuestionId, flags, onDetails, onMedia, onPaper, onSelectQuestion, onText, t]);
-  const onChosen = useCallback((block: string | null) => onChoose(block?.startsWith(QUESTION) ? block.slice(QUESTION.length) : null), [onChoose]);
+  const lines = useRef<string | null>(null);
+  const onChosen = useCallback((block: string | null) => {
+    lines.current = block?.startsWith(LINES) ? block.slice(LINES.length) : null;
+    onChoose(block?.startsWith(QUESTION) ? block.slice(QUESTION.length) : null);
+  }, [onChoose]);
 
   const pagesTold = useCallback<NonNullable<NDocumentEditorProps['onPages']>>(({ pages }) => {
     onPages(pages.map((page) => page.map(({ blockId, from, to }) => sliceKey(blockId, from, to))));
@@ -179,6 +211,19 @@ export function DocumentPanel({
         if (event.shiftKey || !(event.target instanceof Element) || !event.target.closest('.ne-desk')) return;
         if (event.target.closest('[data-question], [data-reading-text], [data-keep-panel]')) return;
         aside.onClose();
+      } : undefined}
+      onKeyDownCapture={writing ? (event) => {
+        const id = lines.current;
+        if (!id || event.ctrlKey || event.metaKey || !(event.target instanceof Element) || !event.target.closest('.ne-holder')) return;
+        const command = event.altKey ? (event.shiftKey ? undefined : ({ ArrowUp: 'up', ArrowDown: 'down' } as Record<string, LinesCommand>)[event.key]) : LINES_KEYS[event.key];
+        if (!command) return;
+        event.preventDefault();
+        event.stopPropagation();
+        writing.onLines(id, command);
+      } : undefined}
+      // Twice on a fraction, a power or a root of the writing: the equation it is in, to change.
+      onDoubleClick={writing ? (event) => {
+        if (event.target instanceof Element && event.target.closest(DRAWN_MATH)?.closest('.ne-sheet [data-ne-field]')) writing.onEquation();
       } : undefined}>
       {!edit && (
         <div className="flex min-h-11 shrink-0 items-center gap-1 border-b px-1.5">
