@@ -31,8 +31,8 @@ export function usePlanningSubjects(enabled: boolean) {
     data, missing: data?.missing ?? [], plannable: data ? data.plannable ?? null : undefined, isLoading: read.isLoading, error: read.error, add: mutation.mutateAsync, adding: mutation.isPending,
     /** The subjects as one class (its level: the class name) is taught them. */
     forClass: (className: string) => data ? subjectsForLevel(data.subjects, levels, className) : undefined,
-    /** Every name that finds a subject: the school's list and every level's own (and Arabic names). */
-    resolvable: data?.subjects.map(subject => ({ ...subject, subSubjects: [...subject.subSubjects, ...levels.filter(list => list.subjectId === subject.id).flatMap(list => list.names.map(name => ({ name })))] })),
+    /** What a Planning name is read against, as the server reads it (`resolveClassPlanningSubject`). */
+    catalog: data ? { subjects: data.subjects, levels } : undefined,
   };
 }
 

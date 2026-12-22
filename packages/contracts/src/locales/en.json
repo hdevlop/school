@@ -8352,6 +8352,11 @@
     "loadFailed": "Could not load the exam planning. Please try again.",
     "paperFormat": "A4 portrait · Original document style",
     "previewTip": "Check the revision lessons, then print or save your class schedule as PDF.",
+    "printedSubjects": {
+      "title": "Subjects to print",
+      "all": "Print every subject",
+      "hint": "Unticked subjects are left off the printed calendar."
+    },
     "selectSubject": "Select a subject to edit its revision lessons.",
     "json": {
       "export": "Export JSON",

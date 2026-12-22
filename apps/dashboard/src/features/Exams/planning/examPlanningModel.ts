@@ -1,4 +1,4 @@
-import { classControlNumber, controlNumbers, examPlanningMonths, examPlanningSemester, resolvePlanningSubject, type ExamControl, type ExamPlanningClass, type ExamPlanningEntry } from '@sms/contracts';
+import { classControlNumber, controlNumbers, examPlanningMonths, examPlanningSemester, foldSubjectName, resolveClassPlanningSubject, type ExamControl, type ExamPlanningClass, type ExamPlanningEntry, type PlanningSubjectCatalog } from '@sms/contracts';
 import type { PlanningAssessment } from '@/features/Assessments/planning/planningModel';
 
 export type PlanningDateRange = { from: string; to: string };
@@ -6,7 +6,6 @@ export type ExamPlanningDrafts = Record<string, Record<string, ExamPlanningEntry
 export type PlanningEntrySelection = { classId: string; month: string; entryId: string };
 /** What this account may plan in each class (GET /exam-planning/subjects): null is every subject. */
 export type PlannableSubjects = Record<string, string[]> | null;
-type PlanningSubjectCatalog = ReadonlyArray<{ id: string; name: string; nameAr?: string | null; subSubjects: ReadonlyArray<{ name: string }> }>;
 
 /**
  * The subjects a planner may plan in one class: null for every subject (the
@@ -18,14 +17,14 @@ export function plannableInClass(plannable: PlannableSubjects | undefined, class
 }
 
 /**
- * Whether a planner may change an entry: one of their subjects, or a new
- * entry with no subject picked yet. The server checks the same rule on save
- * (ExamPlanningValidator.ensureMayChange).
+ * Whether a planner may change an entry of one class (its level is its
+ * name): one of their subjects, or a new entry with no subject picked yet.
+ * The name is read as the server reads it on save
+ * (ExamPlanningValidator.ensureMayChange), so what is offered saves.
  */
-export function mayPlanEntry(allowed: ReadonlySet<string> | null, subjects: PlanningSubjectCatalog | undefined, subject: string) {
+export function mayPlanEntry(allowed: ReadonlySet<string> | null, catalog: PlanningSubjectCatalog | undefined, subject: string, level: string) {
   if (!allowed || !subject.trim()) return true;
-  const list = subjects ?? [];
-  const subjectId = resolvePlanningSubject(subject.trim(), list.flatMap(item => item.subSubjects.map(part => ({ subjectId: item.id, name: part.name }))), list);
+  const subjectId = catalog ? resolveClassPlanningSubject(subject, catalog, level) : null;
   return !!subjectId && allowed.has(subjectId);
 }
 
@@ -106,6 +105,41 @@ export function examPlanningRecords(classes: ExamPlanningClass[], range: Plannin
     subject: { id: entry.subject, name: entry.subject },
     planning: { round: '', semester: examPlanningSemester(entry.date), groups: [{ label: '', language: planningTextLanguage(entry.lessons), lessons: entry.lessons }] },
   })));
+}
+
+/**
+ * Which subject an exam of the A4 is, for leaving subjects off it: a
+ * sub-subject counts as its subject wherever Subjects knows the name (read as
+ * the server reads it for the class), a name Subjects lacks as itself.
+ */
+export function printedSubjectKey(record: Pick<PlanningAssessment, 'title' | 'subject' | 'class'>, catalog?: PlanningSubjectCatalog) {
+  const name = record.subject?.name ?? record.title;
+  return (catalog && resolveClassPlanningSubject(name, catalog, record.class?.name ?? '')) || `name:${foldSubjectName(name)}`;
+}
+
+/** Words (folded, as `foldSubjectName` gives them) of the subjects the A4 leaves out until ticked: sport and computing. */
+const UNPRINTED_BY_DEFAULT = ['sport', 'education physique', 'educacion fisica', 'physical education', 'التربيه البدنيه', 'الرياضه',
+  'informatique', 'informatica', 'computer', 'المعلوميات', 'الاعلاميات', 'المعلوماتيه'];
+
+/** Whether a subject is printed until the planner says otherwise: every one but sport and computing. */
+export function printedByDefault(names: readonly string[]) {
+  return !names.some(name => { const folded = foldSubjectName(name); return folded === 'eps' || UNPRINTED_BY_DEFAULT.some(word => folded.includes(word)); });
+}
+
+/**
+ * The subjects the shown exams are of, each once, by name: what the A4 may
+ * leave out, and whether it prints each one until ticked or unticked.
+ */
+export function printedSubjectChoices(records: readonly PlanningAssessment[], catalog?: PlanningSubjectCatalog) {
+  const found = new Map<string, { label: string; names: string[] }>();
+  for (const record of records) {
+    const key = printedSubjectKey(record, catalog), name = record.subject?.name ?? record.title;
+    const choice = found.get(key) ?? { label: catalog?.subjects.find(subject => subject.id === key)?.name ?? name, names: [] };
+    choice.names.push(name);
+    found.set(key, choice);
+  }
+  return [...found].map(([key, { label, names }]) => ({ key, label, printedByDefault: printedByDefault([label, ...names]) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export type PlanningClassGroup = { id: string | null; label: string | null; order: number; classIds: string[] };

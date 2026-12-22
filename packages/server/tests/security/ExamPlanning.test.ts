@@ -11,7 +11,7 @@ function service(catalog = [{ id: 'cp', name: 'CP' }]) {
   const writes: unknown[] = [];
   const instance = Object.create(ExamPlanningService.prototype) as ExamPlanningService;
   Object.defineProperty(instance, 'year', { value: { id: 'year', label: '2026-2027' } });
-  Object.assign(instance, { t: (key: string) => key, validator: { ensureMayChange: async () => {}, plannableSubjects: async () => null }, repository: {
+  Object.assign(instance, { t: (key: string) => key, validator: { ensureMayChange: async () => {}, plannableSubjects: async () => null, subjectCatalog: async () => ({ subjects: [], levels: [] }) }, repository: {
     getAll: async () => catalog.map(cls => ({ ...cls, visible: null, months: null })),
     saveMonth: async (...args: unknown[]) => { writes.push(args); },
     saveVisibility: async (...args: unknown[]) => { writes.push(args); },
@@ -20,7 +20,7 @@ function service(catalog = [{ id: 'cp', name: 'CP' }]) {
     storedControls: async () => [],
     yearPlans: async () => [],
     massarLists: async () => [],
-    syncContext: async () => ({ classes: [], sections: [], assignments: [], subjects: [], subSubjects: [], planned: [] }),
+    syncContext: async () => ({ classes: [], sections: [], assignments: [], planned: [] }),
     deleteExams: async () => {},
   } });
   return { instance, writes };
@@ -112,43 +112,45 @@ describe('a teacher plans the subjects they teach in their own classes', () => {
   const french = { id: 'fr-1', date: '2026-11-10', subject: 'Grammaire', lessons: ['Le nom'] };
   const arabic = { id: 'ar-1', date: '2026-11-11', subject: 'الإملاء', lessons: ['الهمزة'] };
   const teacher = { id: 'teacher-user', role: 'teacher' };
+  const CP = { id: 'cp', name: 'CP' }, CE1 = { id: 'ce1', name: 'CE1' };
+  type Lists = { massar?: Array<{ subjectId: string; level: string; names: string[]; massar: true }>; levels?: Array<{ subjectId: string; level: string; names: string[] }>; subjects?: typeof subjects };
 
-  function validator(taught: Array<{ classId: string; subjectId: string }>, supervised: string[] = []) {
+  function validator(taught: Array<{ classId: string; subjectId: string }>, supervised: string[] = [], lists: Lists = {}) {
     const asked: unknown[] = [];
     const instance = Object.create(ExamPlanningValidator.prototype) as ExamPlanningValidator;
     Object.assign(instance, { et: (key: string) => key,
       repository: {
         taughtSubjects: async (...args: unknown[]) => { asked.push(args); return taught; },
         supervisedClassIds: async (_userId: string, classIds: string[]) => classIds.filter(id => supervised.includes(id)),
-        massarLists: async () => [],
+        massarLists: async () => lists.massar ?? [],
       },
-      // Every list's names, as the repository reads them for Planning.
+      // Each subject with the school's list, and each level's own, as the repository reads them for Planning.
       subjectRepository: {
-        getAll: async () => subjects,
-        allNames: async () => ({ subjects, subSubjects: subjects.flatMap(subject => subject.subSubjects.map(part => ({ subjectId: subject.id, name: part.name }))) }),
+        getAll: async () => lists.subjects ?? subjects,
+        levelLists: async () => lists.levels ?? [],
       } });
     return { instance, asked };
   }
   it('lets the school-wide roles plan every subject without looking up assignments', async () => {
     const { instance, asked } = validator([]);
-    await instance.ensureMayChange({ id: 'u', role: 'principal' }, 'cp', [french], [arabic]);
+    await instance.ensureMayChange({ id: 'u', role: 'principal' }, CP, [french], [arabic]);
     expect(await instance.plannableSubjects({ id: 'u', role: 'secretary' }, ['cp'])).toBeNull();
     expect(asked).toHaveLength(0);
   });
 
   it('lets a teacher write the lessons of their own subjects\' exams', async () => {
     const { instance, asked } = validator([{ classId: 'cp', subjectId: 'fr' }]);
-    await instance.ensureMayChange(teacher, 'cp', [arabic, french], [arabic, { ...french, lessons: ['Les accents'] }]);
+    await instance.ensureMayChange(teacher, CP, [arabic, french], [arabic, { ...french, lessons: ['Les accents'] }]);
     // An exam the school has timed, or not placed yet: its lessons all the same.
     const timed = { ...french, startTime: '08:30', endTime: '09:30' };
-    await instance.ensureMayChange(teacher, 'cp', [timed], [{ ...timed, lessons: ['Le verbe'] }]);
-    await instance.ensureMayChange(teacher, 'cp', [{ ...french, toPlace: true }], [{ ...french, toPlace: true, lessons: ['Le verbe'] }]);
+    await instance.ensureMayChange(teacher, CP, [timed], [{ ...timed, lessons: ['Le verbe'] }]);
+    await instance.ensureMayChange(teacher, CP, [{ ...french, toPlace: true }], [{ ...french, toPlace: true, lessons: ['Le verbe'] }]);
     expect(asked[0]).toEqual([teacher.id, ['cp']]);
   });
 
   it("accepts another subject's entry sent back unchanged, in any order, with whitespace trimmed", async () => {
     const { instance } = validator([{ classId: 'cp', subjectId: 'fr' }]);
-    await instance.ensureMayChange(teacher, 'cp', [arabic, french], [french, { ...arabic, subject: ' الإملاء ' }]);
+    await instance.ensureMayChange(teacher, CP, [arabic, french], [french, { ...arabic, subject: ' الإملاء ' }]);
   });
 
   it("refuses a change to another subject's entry, moving an entry to another subject, and a name Subjects lacks", async () => {
@@ -160,7 +162,7 @@ describe('a teacher plans the subjects they teach in their own classes', () => {
       [[french], [{ ...french, subject: 'Mathématiques' }]],
       [[], [{ ...french, id: 'new', subject: 'Robotique' }]],
     ] as const) {
-      await expect(instance.ensureMayChange(teacher, 'cp', before, after)).rejects.toThrow('notYourSubject');
+      await expect(instance.ensureMayChange(teacher, CP, before, after)).rejects.toThrow('notYourSubject');
     }
   });
 
@@ -177,23 +179,43 @@ describe('a teacher plans the subjects they teach in their own classes', () => {
       [[{ ...french, toPlace: true }], [french]],
       [[french], [{ ...french, toPlace: true }]],
     ] as const) {
-      await expect(instance.ensureMayChange(teacher, 'cp', before, after), JSON.stringify(after)).rejects.toThrow('lessonsOnly');
+      await expect(instance.ensureMayChange(teacher, CP, before, after), JSON.stringify(after)).rejects.toThrow('lessonsOnly');
     }
   });
 
   it('lets the school-wide roles set any day and time', async () => {
     const { instance } = validator([]);
-    await instance.ensureMayChange({ id: 'u', role: 'principal' }, 'cp', [{ ...french, toPlace: true }], [{ ...french, date: '2026-11-20', startTime: '10:00', endTime: '11:00' }]);
+    await instance.ensureMayChange({ id: 'u', role: 'principal' }, CP, [{ ...french, toPlace: true }], [{ ...french, date: '2026-11-20', startTime: '10:00', endTime: '11:00' }]);
+  });
+
+  it("reads a name as the class's subject picker does, not as another level's list calls it", async () => {
+    // 2AC is described by Massar, so the school's own 2AC list (Histoire-géographie under Sciences
+    // sociales) is not in force there: the name is the Histoire-géographie subject, whose exam the
+    // teacher's phone offers. CP has a list of its own, in force, with the same name.
+    const named = [...subjects, { id: 'hg', name: 'Histoire-géographie', subSubjects: [] }, { id: 'social', name: 'Sciences sociales', subSubjects: [] }];
+    const lists: Lists = {
+      subjects: named,
+      massar: [{ subjectId: 'hg', level: '2AC', names: [], massar: true }],
+      levels: [{ subjectId: 'social', level: '2AC', names: ['Histoire-géographie'] }, { subjectId: 'social', level: 'CP', names: ['Histoire-géographie'] }],
+    };
+    const history = { id: 'hg-1', date: '2027-01-05', subject: 'Histoire-géographie', lessons: ['La Méditerranée'] };
+    const { instance } = validator([{ classId: '2ac', subjectId: 'hg' }, { classId: 'cp', subjectId: 'hg' }], [], lists);
+    await instance.ensureMayChange(teacher, { id: '2ac', name: '2AC' }, [history], [{ ...history, lessons: ['Le Maroc'] }]);
+    // A subject of that very name wins over another subject's sub-subject in the class's own lists too.
+    await instance.ensureMayChange(teacher, CP, [history], [{ ...history, lessons: ['Le Maroc'] }]);
+    // The name is not the teacher's in a class whose lists give it only to Sciences sociales.
+    const social = validator([{ classId: 'ce1', subjectId: 'hg' }], [], { ...lists, subjects: named.filter(subject => subject.id !== 'hg'), massar: [] });
+    await expect(social.instance.ensureMayChange(teacher, CE1, [history], [{ ...history, lessons: ['Le Maroc'] }])).rejects.toThrow('notYourSubject');
   });
 
   it('refuses a subject the teacher teaches only in another class', async () => {
     const { instance } = validator([{ classId: 'ce1', subjectId: 'ar' }]);
-    await expect(instance.ensureMayChange(teacher, 'cp', [], [arabic])).rejects.toThrow('notYourSubject');
+    await expect(instance.ensureMayChange(teacher, CP, [], [arabic])).rejects.toThrow('notYourSubject');
   });
 
   it('refuses any other role granted the permission, and offers it nothing to plan', async () => {
     const { instance, asked } = validator([{ classId: 'cp', subjectId: 'fr' }]);
-    await expect(instance.ensureMayChange({ id: 'u', role: 'monitor' }, 'cp', [], [french])).rejects.toThrow('notAllowed');
+    await expect(instance.ensureMayChange({ id: 'u', role: 'monitor' }, CP, [], [french])).rejects.toThrow('notAllowed');
     expect(await instance.plannableSubjects({ id: 'u', role: 'monitor' }, ['cp'])).toEqual({ cp: [] });
     // A supervisor supervising no class has nothing to plan.
     expect(await instance.plannableSubjects({ id: 'u', role: 'supervisor' }, ['cp'])).toEqual({ cp: [] });
@@ -204,8 +226,8 @@ describe('a teacher plans the subjects they teach in their own classes', () => {
     const supervisor = { id: 'supervisor-user', role: 'supervisor' };
     const { instance, asked } = validator([], ['cp']);
     expect(await instance.plannableSubjects(supervisor, ['cp', 'ce1'])).toEqual({ cp: ['fr', 'ar', 'math'], ce1: [] });
-    await instance.ensureMayChange(supervisor, 'cp', [french], [{ ...french, date: '2026-11-20', startTime: '10:00', endTime: '11:00' }, { ...arabic, id: 'new' }]);
-    await expect(instance.ensureMayChange(supervisor, 'ce1', [], [french])).rejects.toThrow('notYourClass');
+    await instance.ensureMayChange(supervisor, CP, [french], [{ ...french, date: '2026-11-20', startTime: '10:00', endTime: '11:00' }, { ...arabic, id: 'new' }]);
+    await expect(instance.ensureMayChange(supervisor, CE1, [], [french])).rejects.toThrow('notYourClass');
     expect(asked).toHaveLength(0);
   });
 
@@ -245,7 +267,7 @@ describe('a teacher plans the subjects they teach in their own classes', () => {
         // No Contrôle saved: November of Planning is one, its first day the Contrôle's.
         storedControls: async () => [], yearPlans: async () => [{ classId: 'cp', months: { '2026-11': [arabic] } }] } });
     await expect(instance.saveMonth('cp', { month: '2026-11', entries: [] }, teacher)).rejects.toThrow('notYourSubject');
-    expect(checked).toEqual([[teacher, 'cp', [arabic], []]]);
+    expect(checked).toEqual([[teacher, expect.objectContaining(CP), [arabic], []]]);
     expect(writes).toHaveLength(0);
   });
 });

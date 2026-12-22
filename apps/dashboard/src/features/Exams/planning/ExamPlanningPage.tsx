@@ -19,20 +19,21 @@ import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { MobileFeatureActions } from '@/shared/FeatureActions';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { classDocumentColors } from '@/features/Assessments/planning/planningModel';
-import { buildPlanningDocument, printPlanningDocument, type PlanningDocumentOptions } from '@/features/Assessments/planning/planningDocument';
+import { buildPlanningDocument, fitPlanningSheets, printPlanningDocument, type PlanningDocumentOptions } from '@/features/Assessments/planning/planningDocument';
 import { PlanningPreview } from '@/features/Assessments/planning/PlanningPreview';
 import { useExamPlanning } from './useExamPlanning';
 import { useExamControls } from './useExamControls';
 import { ExamControlDialog } from './ExamControlDialog';
 import { ControlPicker } from './ControlPicker';
 import { useDialog } from '@/shared/useDialog';
-import { periodControls, examPlanningControlNumbers, teacherControls, examPlanningEntries, examPlanningRecords, mayPlanEntry, plannableInClass, planningTextLanguage, updatePlanningMonthDraft, type ExamPlanningDrafts, type PlanningEntrySelection } from './examPlanningModel';
+import { periodControls, examPlanningControlNumbers, teacherControls, examPlanningEntries, examPlanningRecords, mayPlanEntry, plannableInClass, planningTextLanguage, printedSubjectChoices, printedSubjectKey, updatePlanningMonthDraft, type ExamPlanningDrafts, type PlanningEntrySelection } from './examPlanningModel';
 import { PlanningEntryEditor } from './PlanningEntryEditor';
 import { PlanningClassSettings } from './PlanningClassSettings';
 import { PlanningMissingSubjects, usePlanningSubjects } from './PlanningSubjects';
 import { PlanningSchedule } from './PlanningSchedule';
 import { usePlanningJson } from './PlanningJsonActions';
 import { PlanningClearAction } from './PlanningClearAction';
+import { PlanningPrintedSubjects } from './PlanningPrintedSubjects';
 import styles from './ExamPlanning.module.css';
 
 /** The calendar (a teacher's lessons) where exams are added subject by subject, then the A4. */
@@ -62,6 +63,8 @@ function PlanningContent() {
   const [drafts, setDrafts] = useState<ExamPlanningDrafts>({});
   const [classSettings, setClassSettings] = useState<string[] | null>(null);
   const [isPrinting, setPrinting] = useState(false);
+  // Which subjects the A4 prints, as the planner ticked them (printedSubjectKey); kept while the class and Contrôle change.
+  const [printedSubjects, setPrintedSubjects] = useState<Record<string, boolean>>({});
   const [savingDrafts, setSavingDrafts] = useState(false);
   const saving = isSaving || savingDrafts;
   const classes = [...catalog].sort((a, b) => compareClassNames(a.name, b.name));
@@ -107,7 +110,7 @@ function PlanningContent() {
   const monthEntriesFor = (cls: ExamPlanningClass, month: string) => drafts[cls.id]?.[month] ?? cls.months[month] ?? [];
   const shownClasses = visibleClasses.filter(cls => !classId || cls.id === classId);
   const allowedIn = (cls: ExamPlanningClass) => plannableInClass(planningSubjects.plannable, cls.id);
-  const canChange = (cls: ExamPlanningClass, entry: ExamPlanningEntry) => mayPlanEntry(allowedIn(cls), planningSubjects.resolvable, entry.subject);
+  const canChange = (cls: ExamPlanningClass, entry: ExamPlanningEntry) => mayPlanEntry(allowedIn(cls), planningSubjects.catalog, entry.subject, cls.name);
   // The school plans the exams; a teacher writes their lessons, adding and removing none.
   const canAdd = (cls: ExamPlanningClass) => { const allowed = allowedIn(cls); return !teacherPlanner && (!allowed || allowed.size > 0); };
   const canRemove = (cls: ExamPlanningClass, entry: ExamPlanningEntry) => !teacherPlanner && canChange(cls, entry);
@@ -136,7 +139,13 @@ function PlanningContent() {
   const planningJson = usePlanningJson({ classes, schoolYear: viewingYear ?? '', disabled: dirty || saving || isLoading || !!error, saving,
     onImport: async document => { await save({ document }); setSelected(null); } });
   const invalidDraft = Object.values(drafts).some(months => Object.entries(months).some(([month, entries]) => entries.some(entry => !entry.subject.trim() || !isDateOnly(entry.date) || !entry.date.startsWith(`${month}-`) || entry.lessons.filter(line => line.trim()).length > 40 || entry.lessons.some(line => line.trim().length > 500))));
-  const records = activeControl ? examPlanningRecords(shownClasses, range, drafts) : [];
+  const shownRecords = activeControl ? examPlanningRecords(shownClasses, range, drafts) : [];
+  const subjectChoices = printedSubjectChoices(shownRecords, planningSubjects.catalog);
+  // Every subject prints but sport and computing, until ticked or unticked.
+  const excludedSubjects = subjectChoices.filter(choice => !(printedSubjects[choice.key] ?? choice.printedByDefault)).map(choice => choice.key);
+  const setExcludedSubjects = (excluded: string[]) => setPrintedSubjects(current => ({ ...current, ...Object.fromEntries(subjectChoices.map(choice => [choice.key, !excluded.includes(choice.key)])) }));
+  // What the preview and the printout show: the exams of the subjects still ticked.
+  const records = shownRecords.filter(record => !excludedSubjects.includes(printedSubjectKey(record, planningSubjects.catalog)));
   const outputDisabled = !records.length || dirty || !!error || isLoading || isSettingsLoading || !!settingsError || isPrinting || saving;
   const semesters = [...new Set(records.map(record => record.planning?.semester))];
   // The Contrôle these exams are, numbered the way Massar opens them.
@@ -244,7 +253,7 @@ function PlanningContent() {
   };
   const print = async () => {
     setPrinting(true);
-    try { if (!await printPlanningDocument(buildPlanningDocument(records, documentOptions))) toast.error(t('assessmentPlanning.popupBlocked')); }
+    try { if (!await printPlanningDocument(buildPlanningDocument(records, documentOptions), fitPlanningSheets)) toast.error(t('assessmentPlanning.popupBlocked')); }
     catch { toast.error(t('examPlanning.printFailed')); }
     finally { setPrinting(false); }
   };
@@ -318,6 +327,7 @@ function PlanningContent() {
                 <DropdownMenuItem disabled={planningJson.unavailable} onSelect={planningJson.openImport}><Upload className="size-4" aria-hidden="true" />{t('examPlanning.json.import')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>}
+            <PlanningPrintedSubjects choices={subjectChoices} excluded={excludedSubjects} onChange={setExcludedSubjects} />
             <NButton variant="outline" size="icon" aria-label={t('assessmentPlanning.print')} title={t('assessmentPlanning.print')} disabled={outputDisabled} onClick={print} leftIcon={<Printer className="size-4" />} />
           </div></MobileFeatureActions>
           </div>
@@ -332,10 +342,12 @@ function PlanningContent() {
                 : !shownClasses.length ? <NEmptyState icon={FEATURE_ICONS.assessmentPlanning} surface="panel" title={t('examPlanning.noClasses')} description={canManage ? t('examPlanning.chooseClasses') : undefined} />
                 : <TabsContent value={view} className="mt-0 min-w-0">
                   {view === 'preview' ? invalidDraft ? <p role="alert" className={styles.alert}>{t('examPlanning.invalidDraft')}</p>
+                    : !records.length && shownRecords.length ? <NEmptyState icon={FEATURE_ICONS.assessmentPlanning} surface="panel" title={t('examPlanning.printedSubjects.title')} description={t('examPlanning.printedSubjects.hint')}
+                      action={<NButton type="button" variant="outline" onClick={() => setExcludedSubjects([])}>{t('examPlanning.printedSubjects.all')}</NButton>} />
                     : !records.length ? <NEmptyState icon={FEATURE_ICONS.assessmentPlanning} surface="panel" title={t('examPlanning.emptyTitle')} description={canEdit ? t('examPlanning.emptyDescription') : undefined} />
                     : settingsError ? <NErrorState surface="panel" /> : isSettingsLoading ? <NLoadingState surface="panel" label={t('common.loading')} />
                     : <>
-                      <div className={styles.paperStage}><PlanningPreview html={buildPlanningDocument(records, documentOptions)} title={t('assessmentPlanning.previewTab')} /></div>
+                      <div className={styles.paperStage}><PlanningPreview html={buildPlanningDocument(records, documentOptions)} title={t('assessmentPlanning.previewTab')} prepare={fitPlanningSheets} /></div>
                       <p className={styles.previewTip}>{t('examPlanning.previewTip')}</p>
                     </>
                     : <div className={styles.editorLayout}>

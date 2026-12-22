@@ -7645,6 +7645,11 @@
     "loadFailed": "No se pudo cargar el calendario de exámenes. Inténtelo de nuevo.",
     "paperFormat": "A4 vertical · Estilo del documento original",
     "previewTip": "Revisa las lecciones y después imprime o guarda el calendario de la clase en PDF.",
+    "printedSubjects": {
+      "title": "Asignaturas a imprimir",
+      "all": "Imprimir todas las asignaturas",
+      "hint": "Las asignaturas desmarcadas no aparecen en el calendario impreso."
+    },
     "selectSubject": "Selecciona una asignatura para editar las lecciones de repaso.",
     "json": {
       "export": "Exportar JSON",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { derivedExamControls, examPlanningMonths, examPlanningSemester, type ExamControl, type ExamPlanningClass } from '@sms/contracts';
-import { examControlLabel, examPlanningControlNumbers, teacherControls, examPlanningEntries, examPlanningRecords, initialPlanningMonth, mayPlanEntry, plannableInClass, controlClassGroups, controlDayCount, currentControl, periodControls, planningClassGroups, planningMonthRange, planningTextLanguage, updatePlanningMonthDraft } from '@/features/Exams/planning/examPlanningModel';
+import { examControlLabel, examPlanningControlNumbers, teacherControls, examPlanningEntries, examPlanningRecords, initialPlanningMonth, mayPlanEntry, plannableInClass, controlClassGroups, controlDayCount, currentControl, periodControls, planningClassGroups, planningMonthRange, planningTextLanguage, printedByDefault, printedSubjectChoices, printedSubjectKey, updatePlanningMonthDraft } from '@/features/Exams/planning/examPlanningModel';
 
 const classes: ExamPlanningClass[] = [
   { id: 'ps', name: 'PS', visible: true, months: {} },
@@ -127,7 +127,7 @@ describe('exam planning Contrôle numbers', () => {
 });
 
 describe('what a teacher may plan', () => {
-  const subjects = [{ id: 'fr', name: 'Langue française', subSubjects: [{ name: 'Grammaire' }] }, { id: 'ar', name: 'اللغة العربية', subSubjects: [] }];
+  const subjects = { subjects: [{ id: 'fr', name: 'Langue française', subSubjects: [{ name: 'Grammaire' }] }, { id: 'ar', name: 'اللغة العربية', subSubjects: [] }], levels: [] };
   it('plans every subject school-wide, nothing until the list loads, and a teacher their own per class', () => {
     expect(plannableInClass(null, 'cp')).toBeNull();
     expect([...plannableInClass(undefined, 'cp') ?? ['x']]).toEqual([]);
@@ -136,12 +136,23 @@ describe('what a teacher may plan', () => {
   });
   it('changes an entry of their subject or sub-subject, or a new one with none picked, and reads the others', () => {
     const allowed = plannableInClass({ cp: ['fr'] }, 'cp');
-    expect(mayPlanEntry(allowed, subjects, ' grammaire ')).toBe(true);
-    expect(mayPlanEntry(allowed, subjects, 'Langue française')).toBe(true);
-    expect(mayPlanEntry(allowed, subjects, '')).toBe(true);
-    expect(mayPlanEntry(allowed, subjects, 'اللغة العربية')).toBe(false);
-    expect(mayPlanEntry(allowed, subjects, 'Robotique')).toBe(false);
-    expect(mayPlanEntry(null, subjects, 'Robotique')).toBe(true);
+    expect(mayPlanEntry(allowed, subjects, ' grammaire ', 'CP')).toBe(true);
+    expect(mayPlanEntry(allowed, subjects, 'Langue française', 'CP')).toBe(true);
+    expect(mayPlanEntry(allowed, subjects, '', 'CP')).toBe(true);
+    expect(mayPlanEntry(allowed, subjects, 'اللغة العربية', 'CP')).toBe(false);
+    expect(mayPlanEntry(allowed, subjects, 'Robotique', 'CP')).toBe(false);
+    expect(mayPlanEntry(null, subjects, 'Robotique', 'CP')).toBe(true);
+  });
+  it("reads a name in the class's own lists first, as the server does on save", () => {
+    // 2AC's own list puts the name under Sciences sociales; elsewhere it is the subject of that name.
+    const catalog = { subjects: [{ id: 'hg', name: 'Histoire-géographie', subSubjects: [] }, { id: 'social', name: 'Sciences sociales', subSubjects: [] }],
+      levels: [{ subjectId: 'social', level: '2AC', names: ['Histoire-géographie'] }] };
+    const allowed = plannableInClass({ '1ac': ['hg'], '2ac': ['hg'] }, '1ac');
+    expect(mayPlanEntry(allowed, catalog, 'Histoire-géographie', '1AC')).toBe(true);
+    // The subject of that very name still wins in 2AC: its picker shows it.
+    expect(mayPlanEntry(allowed, catalog, 'Histoire-géographie', '2AC')).toBe(true);
+    expect(mayPlanEntry(plannableInClass({ '2ac': ['social'] }, '2ac'), { ...catalog, subjects: catalog.subjects.slice(1) }, 'Histoire-géographie', '2AC')).toBe(true);
+    expect(mayPlanEntry(allowed, undefined, 'Histoire-géographie', '1AC')).toBe(false);
   });
 });
 
@@ -192,5 +203,26 @@ describe('the period Planning shows', () => {
     expect(currentControl(periods, '2026-11-25')?.id).toBe('dec');
     expect(currentControl(periods, '2027-03-01')?.id).toBe('dec');
     expect(currentControl([], '2027-03-01')).toBeUndefined();
+  });
+});
+
+describe('subjects left off the printed calendar', () => {
+  const catalog = { subjects: [{ id: 'fr', name: 'Langue française', subSubjects: [{ name: 'Grammaire' }, { name: 'Dictée' }] }, { id: 'ar', name: 'اللغة العربية', subSubjects: [] }], levels: [] };
+  const record = (id: string, subject: string) => ({ id, title: subject, date: '2026-11-09', status: 'scheduled', class: { id: 'cp', name: 'CP' }, subject: { id: subject, name: subject } });
+  const records = [record('a', 'Grammaire'), record('b', ' dictée '), record('c', 'اللغة العربية'), record('d', 'Robotique'), record('e', 'robotique')];
+  it('counts a sub-subject as its subject, and a name Subjects lacks as itself, each once', () => {
+    expect(printedSubjectKey(records[0], catalog)).toBe('fr');
+    expect(printedSubjectKey(records[1], catalog)).toBe('fr');
+    expect(printedSubjectKey(records[3], catalog)).toBe(printedSubjectKey(records[4], catalog));
+    expect(printedSubjectChoices(records, catalog).map(choice => choice.label).sort()).toEqual(['Langue française', 'Robotique', 'اللغة العربية'].sort());
+  });
+  it('leaves sport and computing off until ticked, in every language, and prints the rest', () => {
+    expect(['Éducation physique', 'Sport', 'EPS', 'التربية البدنية', 'Informatique', 'المعلوميات'].map(name => printedByDefault([name]))).toEqual([false, false, false, false, false, false]);
+    expect(['Langue française', 'Mathématiques', 'اللغة العربية', 'Activité scientifique'].map(name => printedByDefault([name]))).toEqual([true, true, true, true]);
+    const choices = printedSubjectChoices([...records, record('f', 'Informatique')], catalog);
+    expect(choices.filter(choice => !choice.printedByDefault).map(choice => choice.label)).toEqual(['Informatique']);
+  });
+  it('reads every name as itself until Subjects loads', () => {
+    expect(printedSubjectChoices(records).map(choice => choice.label)).toHaveLength(4);
   });
 });

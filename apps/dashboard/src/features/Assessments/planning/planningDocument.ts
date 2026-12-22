@@ -77,15 +77,15 @@ export function buildPlanningDocument(records: readonly PlanningAssessment[], op
     @font-face{font-family:PlanningArabic;src:url('${e(fontBase)}FreeSerifBold.ttf') format('truetype');font-weight:700;font-display:swap}
     *{box-sizing:border-box}html{color-scheme:light}body{margin:0;background:#e9edf2;color:#263244;font:11pt/1.3 PlanningCarlito,Calibri,Arial,sans-serif;padding:16px}
     .sheet{display:flex;flex-direction:column;width:100%;max-width:210mm;min-height:297mm;margin:0 auto 16px;padding:12mm;background:#fff;box-shadow:0 2px 9px #0001}
-    .document-header{display:grid;grid-template-columns:25mm minmax(0,1fr) 30mm;align-items:center;gap:4mm;border-bottom:1.5pt solid var(--document-accent);padding-bottom:7mm;margin-bottom:4mm}
+    .document-header{display:grid;grid-template-columns:25mm minmax(0,1fr) 30mm;align-items:center;gap:4mm;border-bottom:1.5pt solid var(--document-accent);padding-bottom:calc(7mm*var(--fit,1));margin-bottom:calc(4mm*var(--fit,1))}
     .document-header img{width:25mm;height:24mm;object-fit:contain}.school-identity{color:#15519B;font-weight:700;font-size:10pt;overflow-wrap:anywhere}
     h1{font-size:20pt;line-height:1.12;margin:0 0 2mm;color:#15519B}.heading p{font-size:10pt;color:#65728a;margin:0}.heading p b{color:var(--document-accent)}
     .class-badge{background:var(--document-accent);color:#fff;text-align:center;padding:4mm 1mm;overflow-wrap:anywhere}.class-badge small{font-size:8pt;display:block}.class-badge strong{font-size:22pt;display:block}.class-badge span{font-size:10pt;display:block}
-    table,.document-header{flex-shrink:0}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:0.5pt solid #d4dfed}th{background:#15519B;color:#fff;text-align:center;padding:2.5mm 1mm;font-weight:400}th span{display:block;font:700 11pt PlanningArabic,serif}th small{display:block;font-size:8pt}
-    td{padding:1.2mm 2mm;vertical-align:middle;overflow-wrap:anywhere}.day-start td{border-top:1.5pt solid var(--document-accent)}tbody:nth-of-type(even) .lessons,tbody:nth-of-type(even) .subject{background:#F6F8FB}
-    .lessons{font-size:var(--document-latin-size);line-height:1.05;white-space:pre-wrap}.lessons[lang=ar]{font-family:PlanningArabic,serif;font-size:var(--document-arabic-size);line-height:1.05;text-align:right}.lessons ul{margin:0;padding-inline-start:4mm}.lessons li::marker{color:var(--document-accent)}
-    .subject{color:#15519B;text-align:center;font-weight:700;font-family:PlanningCarlito,PlanningArabic,serif;font-size:10pt}.subject small{display:block;margin-top:1mm;font-size:8pt;font-weight:400;color:#5e6b80}
-    .date{background:var(--document-pale);text-align:center;color:var(--document-accent);font-size:10pt}.date span{display:block}.date span[lang=ar]{font-family:PlanningArabic,serif;font-size:11pt}.date strong{display:block;margin-top:1.5mm;color:#15519B;font-size:10pt}
+    table,.document-header{flex-shrink:0}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:0.5pt solid #d4dfed}th{background:#15519B;color:#fff;text-align:center;padding:calc(2.5mm*var(--fit,1)) 1mm;font-weight:400}th span{display:block;font:700 11pt PlanningArabic,serif}th small{display:block;font-size:8pt}
+    td{padding:calc(1.2mm*var(--fit,1)) 2mm;vertical-align:middle;overflow-wrap:anywhere}.day-start td{border-top:1.5pt solid var(--document-accent)}tbody:nth-of-type(even) .lessons,tbody:nth-of-type(even) .subject{background:#F6F8FB}
+    .lessons{font-size:calc(var(--document-latin-size)*var(--fit,1));line-height:1.05;white-space:pre-wrap}.lessons[lang=ar]{font-family:PlanningArabic,serif;font-size:calc(var(--document-arabic-size)*var(--fit,1));line-height:1.05;text-align:right}.lessons ul{margin:0;padding-inline-start:4mm}.lessons li::marker{color:var(--document-accent)}
+    .subject{color:#15519B;text-align:center;font-weight:700;font-family:PlanningCarlito,PlanningArabic,serif;font-size:calc(10pt*var(--fit,1))}.subject small{display:block;margin-top:calc(1mm*var(--fit,1));font-size:calc(8pt*var(--fit,1));font-weight:400;color:#5e6b80}
+    .date{background:var(--document-pale);text-align:center;color:var(--document-accent);font-size:calc(10pt*var(--fit,1))}.date span{display:block}.date span[lang=ar]{font-family:PlanningArabic,serif;font-size:calc(11pt*var(--fit,1))}.date strong{display:block;margin-top:calc(1.5mm*var(--fit,1));color:#15519B;font-size:calc(10pt*var(--fit,1))}
     footer{flex-shrink:0;border-top:0.5pt solid #d4dfed;margin-top:auto;padding-top:3mm;text-align:center;color:#65728a;font-size:8pt}footer strong{color:#15519B}
     @page{size:A4 portrait;margin:12mm}thead{display:table-header-group}tr{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     @media print{body{background:#fff;padding:0}.sheet{max-width:none;min-height:272mm;padding:0;margin:0;box-shadow:none;break-after:page}.sheet:last-child{break-after:auto}.document-header,footer{break-inside:avoid}}
@@ -93,8 +93,56 @@ export function buildPlanningDocument(records: readonly PlanningAssessment[], op
   </style></head><body>${pages}</body></html>`;
 }
 
-/** Open during the click, then wait for the document's fonts and logo before printing. */
-export async function printPlanningDocument(html: string): Promise<boolean> {
+const MM = 96 / 25.4;
+/** What one sheet's header, table and footer must fit in: the A4 page less its 12 mm margins, and 4 mm to spare for the printer's rounding. */
+const SHEET_HEIGHT = (297 - 24 - 4) * MM;
+
+/**
+ * The largest scale, between `min` and 1, at which `height(scale)` is at most
+ * `limit`: type shrinks only as much as the page needs, and not at all when
+ * it already fits. Past `min` the sheet is left to run over.
+ */
+export function fittingScale(height: (scale: number) => number, limit: number, min = 0.5): number {
+  if (height(1) <= limit) return 1;
+  let low = min, high = 1;
+  for (let step = 0; step < 8; step++) {
+    const middle = (low + high) / 2;
+    if (height(middle) <= limit) low = middle; else high = middle;
+  }
+  return Math.floor(low * 1000) / 1000;
+}
+
+/**
+ * Each class's calendar on one A4 sheet: a sheet whose exams would run onto
+ * a second page has its lessons, subjects, dates and row spacing scaled down
+ * (`--fit`) until it fits. Measured at the printed width (210 mm less the
+ * margins) whatever the window, so the preview shows what prints. A phone's
+ * preview, laid out for its screen, is left as it is.
+ */
+export function fitPlanningSheets(doc: Document) {
+  const view = doc.defaultView;
+  if (!view || view.matchMedia('(max-width:620px)').matches) return;
+  for (const sheet of Array.from(doc.querySelectorAll<HTMLElement>('.sheet'))) {
+    const header = sheet.querySelector('.document-header'), table = sheet.querySelector('table'), footer = sheet.querySelector('footer');
+    if (!header || !table || !footer) continue;
+    const { width, maxWidth } = sheet.style;
+    sheet.style.width = '210mm'; sheet.style.maxWidth = 'none';
+    const height = (scale: number) => {
+      sheet.style.setProperty('--fit', String(scale));
+      return table.getBoundingClientRect().bottom - header.getBoundingClientRect().top + footer.getBoundingClientRect().height;
+    };
+    const scale = fittingScale(height, SHEET_HEIGHT);
+    sheet.style.width = width; sheet.style.maxWidth = maxWidth;
+    if (scale < 1) sheet.style.setProperty('--fit', String(scale)); else sheet.style.removeProperty('--fit');
+  }
+}
+
+/**
+ * Open during the click, then wait for the document's fonts and logo before
+ * printing. `prepare` runs on the laid-out document just before the print
+ * dialog (Exam planning fits each sheet to one page with `fitPlanningSheets`).
+ */
+export async function printPlanningDocument(html: string, prepare?: (doc: Document) => void): Promise<boolean> {
   const win = window.open('', '_blank', 'width=1000,height=850');
   if (!win) return false;
   win.document.write(html);
@@ -106,6 +154,6 @@ export async function printPlanningDocument(html: string): Promise<boolean> {
       image.addEventListener('error', () => resolve(), { once: true });
     })),
   ]);
-  if (!win.closed) { win.focus(); win.print(); }
+  if (!win.closed) { prepare?.(win.document); win.focus(); win.print(); }
   return true;
 }

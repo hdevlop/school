@@ -1,5 +1,5 @@
 import { getBusinessDateOnly } from '../../shared/businessDate';
-import { derivedExamControls, examControlTerm, levelListParts, sameSubjectLevel, examStatusOn, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
+import { derivedExamControls, examControlTerm, resolveClassPlanningSubject, examStatusOn, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
 import { Err, EventService, Events, I18n, Service, Transaction } from '../../najm';
 import { Year } from '../academicYears/requestYear';
 import { EXAM_CONTROLS_CHANGED } from './examPlanningEvents';
@@ -8,7 +8,7 @@ import { ExamPlanningRepository } from './ExamPlanningRepository';
 import type { SaveExamPlanningDto } from './ExamPlanningDto';
 import { SubjectRepository } from '../subjects/SubjectRepository';
 import { SubjectValidator } from '../subjects/SubjectValidator';
-import { resolveSubject, suggestSubject } from './planningSubjects';
+import { suggestSubject } from './planningSubjects';
 import { ExamPlanningValidator, type PlanningActor } from './ExamPlanningValidator';
 
 /** Collège is marked out of 20, primary out of 10, as Massar does. */
@@ -41,7 +41,7 @@ export class ExamPlanningService {
     if (!target) Err(404, this.t('classes.errors.notFound'));
     if (!examPlanningMonths(this.year.label).includes(data.month)) Err(400, this.t('validation.theDateMustFallInsideThisSchoolYear'));
     // A teacher writes only the lessons of their subjects' exams; the school plans the exams themselves.
-    await this.validator.ensureMayChange(actor, classId, target.months[data.month] ?? [], data.entries);
+    await this.validator.ensureMayChange(actor, target, target.months[data.month] ?? [], data.entries);
     await this.repository.saveMonth(classId, data);
     await this.syncExams([classId]);
     // A teacher's lessons move no exam; the school's exams number collège's fards.
@@ -92,18 +92,13 @@ export class ExamPlanningService {
   async subjectOptions(actor: PlanningActor) {
     const classes = await this.getAll();
     const plannable = await this.validator.plannableSubjects(actor, classes.map(cls => cls.id));
-    const subjects = await this.subjectRepository.getAll();
-    // A name of any list (the school's or a level's) finds its subject.
-    // Massar's parts first: a level Massar describes is planned in Massar's words.
-    const massar = await this.repository.massarLists();
-    const parts = [...levelListParts(massar), ...(await this.subjectRepository.allNames()).subSubjects];
+    // Each subject's school list, and the level lists in force: a level the
+    // year's Massar files describe uses Massar's lists only.
+    const { subjects, levels } = await this.validator.subjectCatalog();
     const names = [...new Set(classes.flatMap(cls => Object.values(cls.months).flat().map(entry => entry.subject.trim())).filter(Boolean))].sort((x, y) => x.localeCompare(y));
-    const missing = names.filter(name => !resolveSubject(name, parts, subjects)).map(name => ({ name, suggestedSubjectId: suggestSubject(name, subjects) }));
-    // Each subject's school list, and each level's own list (a class name: CE2,
-    // 3APG). A level the year's Massar files describe uses Massar's lists only.
-    const own = (await this.subjectRepository.levelLists()).filter(list => !massar.some(item => sameSubjectLevel(item.level, list.level)));
-    const levels = [...massar, ...own];
-    return { subjects: subjects.map(({ id, name, nameAr, subSubjects }) => ({ id, name, nameAr, subSubjects })), levels, missing, plannable };
+    // Missing: a name no list has, for any class (no level matches '').
+    const missing = names.filter(name => !resolveClassPlanningSubject(name, { subjects, levels }, '')).map(name => ({ name, suggestedSubjectId: suggestSubject(name, subjects) }));
+    return { subjects, levels, missing, plannable };
   }
 
   /** The year's Contrôles: the saved ones, or Planning's months until one is saved. */
@@ -239,13 +234,13 @@ export class ExamPlanningService {
   private async syncYear(yearId: string, all: Array<{ id: string; visible: boolean; months: Record<string, ExamPlanningEntry[]> }>, classIds?: string[]) {
     const targets = classIds ? all.filter(cls => classIds.includes(cls.id)) : all;
     const context = await this.repository.syncContext(targets.map(cls => cls.id));
-    // Massar's parts first: a level Massar describes is planned in Massar's words.
-    const parts = [...levelListParts(await this.repository.massarLists(yearId)), ...context.subSubjects];
+    // A name means in each class what it means to the server check and the dashboard.
+    const catalog = await this.validator.subjectCatalog(yearId);
     const wanted = new Map<string, { entryId: string; sectionId: string; assignmentId: string; title: string; description: string | null; date: string; startTime: string | null; endTime: string | null; outOf: number }>();
     for (const cls of targets.filter(cls => cls.visible)) {
       const info = context.classes.find(row => row.id === cls.id), sections = context.sections.filter(section => section.classId === cls.id);
       for (const entry of Object.values(cls.months).flat()) {
-        const subjectId = resolveSubject(entry.subject.trim(), parts, context.subjects);
+        const subjectId = resolveClassPlanningSubject(entry.subject, catalog, info?.name ?? '');
         if (!subjectId) continue; // Not in Subjects yet: no exam until it is added.
         for (const section of sections) {
           const candidates = context.assignments.filter(row => row.classId === cls.id && row.sectionId === section.id && row.subjectId === subjectId);

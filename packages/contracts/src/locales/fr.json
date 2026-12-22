@@ -7746,6 +7746,11 @@
     "loadFailed": "Impossible de charger le planning des examens. Veuillez réessayer.",
     "paperFormat": "A4 portrait · Modèle de votre document",
     "previewTip": "Vérifiez les leçons, puis imprimez ou enregistrez le calendrier de la classe en PDF.",
+    "printedSubjects": {
+      "title": "Matières à imprimer",
+      "all": "Imprimer toutes les matières",
+      "hint": "Les matières décochées ne figurent pas sur le calendrier imprimé."
+    },
     "selectSubject": "Sélectionnez une matière pour modifier les leçons à réviser.",
     "json": {
       "export": "Exporter en JSON",

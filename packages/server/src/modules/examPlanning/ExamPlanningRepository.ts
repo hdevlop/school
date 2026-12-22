@@ -11,7 +11,6 @@ import { examControls, examPlanning } from './ExamPlanningSchema';
 import { supervisesClass } from '../staff/supervisorScope';
 import { cycles } from '../cycles/cycleSchema';
 import { sections } from '../sections/sectionSchema';
-import { subjects, subSubjects } from '../subjects/subjectSchema';
 import { foldSubjectName } from '@sms/contracts';
 import { teacherAssignments, teachers } from '../teachers/teacherSchema';
 import { staff } from '../staff/staffSchema';
@@ -121,18 +120,16 @@ export class ExamPlanningRepository {
    * sync runs inside the save's transaction, where parallel queries hang.
    */
   async syncContext(classIds: string[]) {
-    if (!classIds.length) return { classes: [], sections: [], assignments: [], subjects: [], subSubjects: [], planned: [] };
-    const classRows = await this.db.select({ id: classes.id, level: classes.level, cycle: cycles.name }).from(classes).leftJoin(cycles, eq(cycles.id, classes.cycleId)).where(inArray(classes.id, classIds));
+    if (!classIds.length) return { classes: [], sections: [], assignments: [], planned: [] };
+    const classRows = await this.db.select({ id: classes.id, name: classes.name, level: classes.level, cycle: cycles.name }).from(classes).leftJoin(cycles, eq(cycles.id, classes.cycleId)).where(inArray(classes.id, classIds));
     const sectionRows = await this.db.select({ id: sections.id, classId: sections.classId }).from(sections).where(inArray(sections.classId, classIds));
     const assignmentRows = await this.db.select({ id: teacherAssignments.id, classId: teacherAssignments.classId, sectionId: teacherAssignments.sectionId, subjectId: teacherAssignments.subjectId, teacherId: teacherAssignments.teacherId })
       .from(teacherAssignments).where(inArray(teacherAssignments.classId, classIds));
-    const subjectRows = await this.db.select({ id: subjects.id, name: subjects.name, nameAr: subjects.nameAr }).from(subjects).orderBy(subjects.name);
-    const partRows = await this.db.select({ id: subSubjects.id, subjectId: subSubjects.subjectId, name: subSubjects.name }).from(subSubjects).orderBy(subSubjects.position, subSubjects.name);
     const planned = await this.db.select({ id: exams.id, planningEntryId: exams.planningEntryId, sectionIds: exams.sectionIds, teacherAssignmentId: exams.teacherAssignmentId, title: exams.title, description: exams.description, date: exams.date, status: exams.status, startTime: exams.startTime, endTime: exams.endTime,
       graded: sql<boolean>`exists (select 1 from grades mark where mark.exam_id = ${exams.id})` })
       .from(exams).innerJoin(teacherAssignments, eq(teacherAssignments.id, exams.teacherAssignmentId))
       .where(and(isNotNull(exams.planningEntryId), inArray(teacherAssignments.classId, classIds)));
-    return { classes: classRows, sections: sectionRows, assignments: assignmentRows, subjects: subjectRows, subSubjects: partRows, planned };
+    return { classes: classRows, sections: sectionRows, assignments: assignmentRows, planned };
   }
   /** A class's subject that has no teacher yet: Planning's exams use it until one is assigned. */
   async createSlot(classId: string, sectionId: string, subjectId: string) {

@@ -1,10 +1,12 @@
-import { changedPlanningEntries, examControlProblem, levelListParts, resolvePlanningSubject, type ExamControl, type ExamControlInput, type ExamPlanningEntry } from '@sms/contracts';
+import { changedPlanningEntries, examControlProblem, planningCatalogLevels, resolveClassPlanningSubject, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type PlanningSubjectCatalog } from '@sms/contracts';
 import { Err, I18n, Service } from '../../najm';
 import { SCHOOL_WIDE_ROLES } from '../../auth';
 import { SubjectRepository } from '../subjects/SubjectRepository';
 import { ExamPlanningRepository } from './ExamPlanningRepository';
 
 export type PlanningActor = { id: string; role?: string | null };
+/** A Planning class: its level is its name. */
+export type PlanningClassRef = { id: string; name: string };
 
 /** Which subjects an account may plan in each class; null is every subject of every class. */
 export type PlannableSubjects = Record<string, string[]> | null;
@@ -38,6 +40,17 @@ export class ExamPlanningValidator {
   }
 
   /**
+   * What Planning names mean (`resolveClassPlanningSubject`): the dashboard
+   * reads this same catalog, so the exams a teacher is offered are the ones
+   * this check lets them write.
+   */
+  async subjectCatalog(yearId?: string): Promise<PlanningSubjectCatalog> {
+    const massar = await this.repository.massarLists(yearId);
+    const subjects = (await this.subjectRepository.getAll()).map(({ id, name, nameAr, subSubjects }) => ({ id, name, nameAr, subSubjects }));
+    return { subjects, levels: planningCatalogLevels(massar, await this.subjectRepository.levelLists()) };
+  }
+
+  /**
    * The school plans each exam: its subject, day and time, added and removed
    * by the school-wide roles and by a supervisor in the classes they
    * supervise. A teacher writes the lessons of their own subjects' exams and
@@ -45,22 +58,20 @@ export class ExamPlanningValidator {
    * placed, is refused (`lessonsOnly`). Another subject's exams must come back
    * as they were (`notYourSubject`).
    */
-  async ensureMayChange(actor: PlanningActor, classId: string, before: readonly ExamPlanningEntry[], after: readonly ExamPlanningEntry[]) {
+  async ensureMayChange(actor: PlanningActor, cls: PlanningClassRef, before: readonly ExamPlanningEntry[], after: readonly ExamPlanningEntry[]) {
     if (SCHOOL_WIDE_ROLES.includes(actor.role ?? '')) return;
     if (actor.role === 'supervisor') {
-      if (!(await this.repository.supervisedClassIds(actor.id, [classId])).length) Err(403, this.et('notYourClass'));
+      if (!(await this.repository.supervisedClassIds(actor.id, [cls.id])).length) Err(403, this.et('notYourClass'));
       return;
     }
-    const plannable = await this.plannableSubjects(actor, [classId]);
+    const plannable = await this.plannableSubjects(actor, [cls.id]);
     if (!plannable) return;
     if (actor.role !== 'teacher') Err(403, this.et('notAllowed'));
     const changed = changedPlanningEntries(before, after);
     if (!changed.length) return;
-    const allowed = new Set(plannable[classId] ?? []);
-    // Every list counts: the school's and each level's.
-    const { subjects, subSubjects } = await this.subjectRepository.allNames();
-    const parts = [...levelListParts(await this.repository.massarLists()), ...subSubjects];
-    const subjectOf = (entry: ExamPlanningEntry) => resolvePlanningSubject(entry.subject.trim(), parts, subjects) ?? null;
+    const allowed = new Set(plannable[cls.id] ?? []);
+    const catalog = await this.subjectCatalog();
+    const subjectOf = (entry: ExamPlanningEntry) => resolveClassPlanningSubject(entry.subject, catalog, cls.name);
     if (changed.some(entry => { const subjectId = subjectOf(entry); return !subjectId || !allowed.has(subjectId); })) {
       Err(403, this.et('notYourSubject'));
     }

@@ -19,7 +19,7 @@ const SUGGESTIONS: Array<[RegExp, string[]]> = [
 ];
 const ARABIC = /[؀-ۿ]/;
 
-export function suggestSubject(name: string, subjects: Array<{ id: string; name: string; nameAr?: string | null }>) {
+export function suggestSubject(name: string, subjects: ReadonlyArray<{ id: string; name: string; nameAr?: string | null }>) {
   const folded = fold(name), named = subjects.map(subject => ({ ...subject, folded: fold(subject.name) }));
   const exact = named.find(subject => subject.folded === folded || (!!subject.nameAr && fold(subject.nameAr) === folded));
   if (exact) return exact.id;
@@ -32,6 +32,3 @@ export function suggestSubject(name: string, subjects: Array<{ id: string; name:
   if (ARABIC.test(name)) return named.find(subject => /العربيه|arab/.test(subject.folded))?.id ?? null;
   return null;
 }
-
-/** The subject a Planning name is an exam of; the dashboard resolves names the same way. */
-export { resolvePlanningSubject as resolveSubject } from '@sms/contracts';

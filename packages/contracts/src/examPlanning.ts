@@ -52,16 +52,6 @@ export function examPlanningMonths(academicYear: string): string[] {
   });
 }
 
-/**
- * The subject a Planning name is an exam of: its sub-subject's subject, or
- * the subject of that name; null while Subjects has neither.
- */
-export function resolvePlanningSubject(name: string, subSubjects: ReadonlyArray<{ subjectId: string; name: string }>, subjects: ReadonlyArray<{ id: string; name: string; nameAr?: string | null }>) {
-  const folded = foldSubjectName(name);
-  return subSubjects.find(part => foldSubjectName(part.name) === folded)?.subjectId
-    ?? subjects.find(subject => foldSubjectName(subject.name) === folded || (!!subject.nameAr && foldSubjectName(subject.nameAr) === folded))?.id ?? null;
-}
-
 /** A level is a class name (CE2, 3APG), compared without case or outer spaces. */
 export const sameSubjectLevel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -88,8 +78,39 @@ export function subjectsForLevel<S extends { id: string; subSubjects: ReadonlyAr
   });
 }
 
-/** Every name a level list gives, with its subject: what a Planning name is resolved against. */
-export const levelListParts = (lists: readonly SubjectLevelList[]) => lists.flatMap(list => list.names.map(name => ({ subjectId: list.subjectId, name })));
+type CatalogSubject = { id: string; name: string; nameAr?: string | null; subSubjects: ReadonlyArray<{ name: string }> };
+
+/**
+ * What Planning reads a name against (GET /exam-planning/subjects): every
+ * subject with the school's sub-subjects, and the level lists in force,
+ * Massar's for a level it describes and the level's own otherwise.
+ */
+export type PlanningSubjectCatalog = { subjects: readonly CatalogSubject[]; levels: readonly SubjectLevelList[] };
+
+/** The level lists in force: Massar's, and each level's own where Massar describes no such level. */
+export const planningCatalogLevels = (massar: readonly SubjectLevelList[], own: readonly SubjectLevelList[]): SubjectLevelList[] =>
+  [...massar, ...own.filter(list => !massar.some(item => sameSubjectLevel(item.level, list.level)))];
+
+/**
+ * The subject a Planning name is an exam of in one class (its level is its
+ * name). The class's own subjects decide first, as its subject picker shows
+ * them: a subject of that name, then one with a sub-subject of that name.
+ * Only a name the class's lists lack is looked up in every list. The server
+ * check, the exam it makes and the dashboard read names only through this,
+ * so a teacher is never offered an exam the server then calls another
+ * subject's. Null while Subjects has the name nowhere.
+ */
+export function resolveClassPlanningSubject(name: string, catalog: PlanningSubjectCatalog, level: string): string | null {
+  const folded = foldSubjectName(name);
+  if (!folded) return null;
+  const named = (list: readonly CatalogSubject[]) => list.find(subject => foldSubjectName(subject.name) === folded || (!!subject.nameAr && foldSubjectName(subject.nameAr) === folded))?.id;
+  const partOf = (list: readonly CatalogSubject[]) => list.find(subject => subject.subSubjects.some(part => foldSubjectName(part.name) === folded))?.id;
+  const own = subjectsForLevel(catalog.subjects, catalog.levels, level);
+  const everywhere = catalog.subjects.map(subject => ({
+    ...subject, subSubjects: [...subject.subSubjects, ...catalog.levels.filter(list => list.subjectId === subject.id).flatMap(list => list.names.map(part => ({ name: part })))],
+  }));
+  return named(own) ?? partOf(own) ?? named(everywhere) ?? partOf(everywhere) ?? null;
+}
 
 const sameEntry = (a: ExamPlanningEntry, b: ExamPlanningEntry) => a.date === b.date && a.subject.trim() === b.subject.trim()
   && (a.startTime ?? null) === (b.startTime ?? null) && (a.endTime ?? null) === (b.endTime ?? null) && !!a.toPlace === !!b.toPlace

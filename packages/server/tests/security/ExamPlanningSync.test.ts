@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { examStatusOn } from '@sms/contracts';
+import { examStatusOn, resolveClassPlanningSubject } from '@sms/contracts';
 import { getBusinessDateOnly } from '../../src/shared/businessDate';
 import { ExamPlanningService } from '../../src/modules/examPlanning/ExamPlanningService';
-import { resolveSubject, suggestSubject } from '../../src/modules/examPlanning/planningSubjects';
+import { suggestSubject } from '../../src/modules/examPlanning/planningSubjects';
+import { ExamPlanningValidator } from '../../src/modules/examPlanning/ExamPlanningValidator';
 import { SubjectService } from '../../src/modules/subjects/SubjectService';
 import { SubjectValidator } from '../../src/modules/subjects/SubjectValidator';
 
@@ -16,7 +17,9 @@ function syncing(options: { visible?: boolean; entries?: typeof entry[]; planned
   const months = { '2026-11': options.entries ?? [entry] };
   const instance = Object.create(ExamPlanningService.prototype) as ExamPlanningService;
   Object.defineProperty(instance, 'year', { value: { id: 'year', label: '2026-2027' } });
-  Object.assign(instance, { t: (key: string) => key, validator: { ensureMayChange: async () => {}, plannableSubjects: async () => null }, repository: {
+  // "اللغة العربية" is a sub-subject of العربية.
+  const parts = options.subSubjects ?? [{ id: 'p1', subjectId: 'arabic', name: 'اللغة العربية' }];
+  const repository = {
     getAll: async () => [{ id: 'cp', name: 'CP', visible: options.visible ?? true, months }],
     openPlans: async () => [{ academicYearId: 'next-year', id: 'cp', visible: options.visible ?? true, months }],
     renameEverywhere: async (renames: unknown[]) => { calls.push(`rename ${JSON.stringify(renames)}`); },
@@ -26,26 +29,26 @@ function syncing(options: { visible?: boolean; entries?: typeof entry[]; planned
     yearPlans: async () => [],
     massarLists: async () => options.massar ?? [],
     syncContext: async () => ({
-      classes: [{ id: 'cp', level: options.cycle ?? 'Primaire', cycle: options.cycle ?? 'Primaire' }],
+      classes: [{ id: 'cp', name: 'CP', level: options.cycle ?? 'Primaire', cycle: options.cycle ?? 'Primaire' }],
       sections: [{ id: 'cp-a', classId: 'cp' }, { id: 'cp-b', classId: 'cp' }],
       // CP A has an Arabic teacher; CP B does not.
       assignments: [{ id: 'arabic-a', classId: 'cp', sectionId: 'cp-a', subjectId: 'arabic', teacherId: 'salma' },
         ...(options.slot ? [{ id: 'slot-cp-b', classId: 'cp', sectionId: 'cp-b', subjectId: 'arabic', teacherId: null }] : [])],
-      subjects: [{ id: 'arabic', name: 'العربية' }, { id: 'french', name: 'Français' }],
-      // "اللغة العربية" is a sub-subject of العربية.
-      subSubjects: options.subSubjects ?? [{ id: 'p1', subjectId: 'arabic', name: 'اللغة العربية' }],
       planned: options.planned ?? [],
     }),
     createSlot: async (classId: string, sectionId: string, subjectId: string) => { calls.push(`slot ${classId} ${sectionId} ${subjectId}`); return `slot-${sectionId}`; },
     insertExam: async (values: unknown) => { inserted.push(values); },
     updateExam: async (id: string, values: object) => { calls.push(`update ${id} ${JSON.stringify(values)}`); },
     deleteExams: async (ids: string[]) => { if (ids.length) calls.push(`delete ${ids.join(',')}`); },
-  }, subjectRepository: {
-    getAll: async () => [{ id: 'arabic', name: 'العربية', subSubjects: (options.subSubjects ?? []).filter(part => part.subjectId === 'arabic') }, { id: 'french', name: 'Français', subSubjects: [] }],
-    allNames: async () => ({ subjects: [{ id: 'arabic', name: 'العربية' }, { id: 'french', name: 'Français' }], subSubjects: options.subSubjects ?? [] }),
+  };
+  const subjectRepository = {
+    getAll: async () => [{ id: 'arabic', name: 'العربية', subSubjects: parts.filter(part => part.subjectId === 'arabic') }, { id: 'french', name: 'Français', subSubjects: [] }],
     levelLists: async () => options.levels ?? [],
     addSubSubjects: async (items: unknown[]) => { options.added?.push(...items); },
-  }, subjectValidator: { ensureNamesFree: async () => {} } });
+  };
+  // The real catalog over the same rows: the sync reads names as the save check does.
+  const validator = Object.assign(Object.create(ExamPlanningValidator.prototype) as ExamPlanningValidator, { repository, subjectRepository, ensureMayChange: async () => {}, plannableSubjects: async () => null });
+  Object.assign(instance, { t: (key: string) => key, validator, repository, subjectRepository, subjectValidator: { ensureNamesFree: async () => {} } });
   return { instance, calls, inserted };
 }
 const planned = (values: Partial<Planned> = {}): Planned => ({ id: 'exam-a', planningEntryId: 'arabic', sectionIds: ['cp-a'], teacherAssignmentId: 'arabic-a', title: 'اللغة العربية', description: 'الجملة الاسمية', date: '2026-11-09', status: 'scheduled', graded: false, startTime: null, endTime: null, ...values });
@@ -143,16 +146,17 @@ describe('Planning subject suggestions', () => {
     const cases: Array<[string, string | null]> = [['Mathématiques', 'math'], ['Grammaire', 'fr'], ['Dictée', 'fr'], ['Étude du son', 'fr'], ['الإملاء', 'ar'], ['التعبير الكتابي', 'ar'], ['التربية الإسلامية', 'islam'], ['التربية الفنية', 'art'], ['Sciences', 'sci'], ['الاجتماعيات', 'hist'], ['Robotique', null]];
     for (const [name, expected] of cases) expect([name, suggestSubject(name, subjects)]).toEqual([name, expected]);
   });
+  const parts: Record<string, string[]> = { fr: ['Grammaire'], ar: ['الإملاء'] };
+  const catalog = (list: Array<{ id: string; name: string; nameAr?: string }>) => ({ subjects: list.map(subject => ({ ...subject, subSubjects: (parts[subject.id] ?? []).map(name => ({ name })) })), levels: [] });
   it('finds the subject through its sub-subject, or a subject of the same name, ignoring case and accents', () => {
-    const parts = [{ subjectId: 'fr', name: 'Grammaire' }, { subjectId: 'ar', name: 'الإملاء' }];
-    expect(resolveSubject(' grammaire ', parts, subjects)).toBe('fr');
-    expect(resolveSubject('الاملاء', parts, subjects)).toBe('ar');
-    expect(resolveSubject('Mathematiques', parts, subjects)).toBe('math');
-    expect(resolveSubject('Robotique', parts, subjects)).toBeNull();
+    expect(resolveClassPlanningSubject(' grammaire ', catalog(subjects), 'CP')).toBe('fr');
+    expect(resolveClassPlanningSubject('الاملاء', catalog(subjects), 'CP')).toBe('ar');
+    expect(resolveClassPlanningSubject('Mathematiques', catalog(subjects), 'CP')).toBe('math');
+    expect(resolveClassPlanningSubject('Robotique', catalog(subjects), 'CP')).toBeNull();
   });
   it('finds a subject by its Arabic name, which no longer has to be one of its sub-subjects', () => {
     const named = subjects.map(subject => subject.id === 'islam' ? { ...subject, nameAr: 'التربية الإسلامية' } : subject);
-    expect(resolveSubject('التربية الاسلامية', [], named)).toBe('islam');
+    expect(resolveClassPlanningSubject('التربية الاسلامية', catalog(named), 'CP')).toBe('islam');
     expect(suggestSubject('التربية الإسلامية', named)).toBe('islam');
   });
 });
