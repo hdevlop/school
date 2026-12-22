@@ -114,8 +114,11 @@ export function schoolParagraphMark(paper: ExamPaper) {
   };
 }
 
+/** The border the paper prints around each of its pages, for najm-editor to draw (`decoratePage`). */
+export const schoolPageFrame = () => <div className="exam-page-frame" aria-hidden />;
+
 /** All that draws and prints one copy of a paper, for `NDocumentPages` or an editor that only reads. */
-export type SchoolPages = Required<Pick<NDocumentPagesProps, 'value' | 'host' | 'extensions' | 'style'>> & Pick<NDocumentPagesProps, 'paragraphMark'>;
+export type SchoolPages = Required<Pick<NDocumentPagesProps, 'value' | 'host' | 'extensions' | 'style' | 'decoratePage'>> & Pick<NDocumentPagesProps, 'paragraphMark'>;
 
 /**
  * One copy of a paper, for its audience, from one `toOutput`: its document,
@@ -130,6 +133,6 @@ export function schoolPages(output: Extract<PaperOutput, { status: 'done' }>, la
   return {
     value: output.document, host: schoolHost, style: schoolPageStyle(output.paper),
     extensions: extensionsOf(labels, (props) => <SchoolBlock {...props} source={source} />),
-    paragraphMark: schoolParagraphMark(output.paper),
+    paragraphMark: schoolParagraphMark(output.paper), decoratePage: schoolPageFrame,
   };
 }

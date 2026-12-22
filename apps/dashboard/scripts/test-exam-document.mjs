@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { strToU8, zipSync } from 'fflate';
 import { BASELINE } from '../tests/features/Exams/baseline/papers.ts';
 import { browser, build, fits, gap, open, paperOf, question, server, styles } from './exam-builder-page.mjs';
 
@@ -27,8 +28,27 @@ const papers = () => ({
   }),
 });
 
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const edited = (language) => readFileSync(new URL(`../tests/features/Exams/word/${language}-word.docx`, import.meta.url));
+/** A Word file of these lines, its page set by `section`. */
+const wordOf = (lines, section = '') => Buffer.from(zipSync({
+  '[Content_Types].xml': strToU8('<Types/>'),
+  'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${lines.map((line) => `<w:p><w:r><w:t>${line}</w:t></w:r></w:p>`).join('')}${section}</w:body></w:document>`),
+}));
+/** What the AI is said to have read. */
+const READ = { text: { title: '', body: 'Le chat dort.' }, parts: [{ title: 'Compréhension', questions: [{
+  type: 'short_answer', prompt: 'Que fait le chat ?', points: 2, choices: [], expected: 'Il dort.', lines: 0, sentences: [], pairs: [], table: { columns: [], rows: [] }, example: false,
+  mark: 'underline', match: 'line', chart: 'read', figure: null, picture: null, shape: null, underline: [], order: [], review: null,
+}] }] };
+/** A paper as it reads: its ids named by where they come first, so that two papers made apart compare. */
+const read = (paper) => {
+  const ids = new Map();
+  for (const item of [...paper.parts, ...paper.parts.flatMap((part) => part.questions), ...paper.freeBlocks]) ids.set(item.id, `#${ids.size}`);
+  return JSON.parse(JSON.stringify(paper, (key, value) => (['id', 'partId', 'beforeQuestionId'].includes(key) ? ids.get(value) ?? value : value)));
+};
+
 async function start(query, options) {
-  const school = server({ papers: papers(), marks: query.startsWith('id=kinds') ? 5 : 20 });
+  const school = server({ papers: papers(), marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai ? READ : null });
   const it = await open(app, school, `document&${query}`, { ready: '.ne-sheet .ne-extension', ...options });
   const { page, t } = it;
   const id = new URLSearchParams(query).get('id');
@@ -36,6 +56,19 @@ async function start(query, options) {
   await page.waitForTimeout(200);
   return Object.assign(it, {
     school, sheet,
+    /** Fichier › its import, a Word file given: read on this device, its preview open. */
+    word: async (name, buffer) => {
+      await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: t.word.menu, exact: true }).click()]);
+      await chooser.setFiles({ name, mimeType: DOCX, buffer });
+      await it.dialog.locator('.exam-paper').first().waitFor();
+    },
+    /** The exercises proposed, turned into questions. */
+    turn: () => it.dialog.getByRole('button', { name: t.exercises.confirm, exact: true }).click(),
+    submit: async () => {
+      await it.dialog.getByRole('button', { name: new RegExp(`^(${t.word.submit}|${t.word.submitSimplified})`) }).click();
+      await it.dialog.locator('input[name=word-placement], section[aria-live]').first().waitFor({ state: 'detached' });
+    },
     panel: page.locator('[data-builder-panel]'),
     paper: () => school.papers[id],
     questions: () => school.papers[id].parts.flatMap((part) => part.questions),
@@ -218,6 +251,110 @@ const CHECKS = [
     await it.dialog.getByRole('button', { name: it.t.bank.insert, exact: true }).click();
     await it.until(() => prompts(it)[1] === 'Première question' && it.questions()[1].id !== 'one');
   }],
+  ['a Word file changed in Word gives the paper it gives on the builder’s own sheet, drawn whole, in one step', 'id=blank', async (it) => {
+    await sameWord(it, 'fr', 'blank');
+    // The teacher is taken to the end of what came in, where writing goes on.
+    await it.page.waitForFunction(() => { const [box, view] = [document.activeElement, document.querySelector('.ne-desk')].map((item) => item.getBoundingClientRect()); return document.querySelector('.ne-desk').scrollTop > 200 && box.top >= view.top && box.bottom <= view.bottom; });
+    // Each page has the paper's border, 5 mm from its edges.
+    const edges = await it.page.evaluate(() => [...document.querySelectorAll('.ne-edge')].map((page) => { const [own, frame] = [page, page.querySelector('.exam-page-frame')].map((item) => item.getBoundingClientRect()); return [frame.left - own.left, own.right - frame.right, frame.top - own.top, own.bottom - frame.bottom].map((px) => Math.round((px * 25.4) / 96)); }));
+    assert.deepEqual(edges, [[5, 5, 5, 5], [5, 5, 5, 5]]);
+    await it.shot('word');
+    await it.page.keyboard.type('Suite. ');
+    await it.until(() => JSON.stringify(it.paper().freeBlocks).includes('Suite. '), 'writing goes on');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => !JSON.stringify(it.paper().freeBlocks).includes('Suite. '));
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => it.paper().freeBlocks.length === 0);
+  }],
+  ['a Word file in Arabic, on a phone', 'id=blank&lang=ar', async (it) => {
+    await sameWord(it, 'ar', 'blank');
+    await fits(it, 'word');
+    await it.shot('word-phone');
+  }, { width: 360, height: 740, touch: true }],
+  ['a Word file goes in the middle of the words where the teacher is, both sides kept', 'id=kinds', async (it) => {
+    const before = structuredClone(it.paper().freeBlocks);
+    await it.words('Un mot').click();
+    await it.page.keyboard.press('Home');
+    for (let at = 0; at < 6; at++) await it.page.keyboard.press('ArrowRight');
+    await it.word('deux.docx', wordOf(['Première ligne', 'Seconde ligne']));
+    assert.equal(await it.dialog.locator('input[value=caret]').isChecked(), true);
+    await it.submit();
+    const lines = () => it.paper().freeBlocks.filter((block) => block.partId === 'p').flatMap((block) => { assert.equal(block.beforeQuestionId, 'two'); return block.paragraphs; });
+    await it.until(() => lines().length > 1);
+    // As words pasted there: the first line goes on with those before, the last with those after.
+    assert.deepEqual(lines(), ['Un motPremière ligne', 'Seconde ligne entre deux']);
+    await it.sheet.locator('.ne-text', { hasText: 'Seconde ligne' }).waitFor();
+    assert.equal(prompts(it).length, 5);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => lines().length === 1);
+    assert.deepEqual(it.paper().freeBlocks, before);
+  }],
+  ['with a question chosen, a Word file goes after it; cancelled, it changes nothing', 'id=kinds', async (it) => {
+    const before = JSON.stringify(it.paper());
+    await it.choose('Deuxième');
+    await it.word('un.docx', wordOf(['Une consigne']));
+    await it.page.keyboard.press('Escape');
+    await it.dialog.waitFor({ state: 'detached' });
+    await it.page.waitForTimeout(700);
+    assert.equal(JSON.stringify(it.paper()), before);
+    await it.choose('Deuxième');
+    await it.word('un.docx', wordOf(['Une consigne']));
+    await it.submit();
+    await it.until(() => it.paper().freeBlocks.some((block) => block.beforeQuestionId === 'sort' && block.paragraphs?.join() === 'Une consigne'));
+  }],
+  ['Word’s page is taken when asked, and the sheet turns', 'id=blank', async (it) => {
+    await it.word('page.docx', wordOf(['Une ligne'], '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>'));
+    await it.dialog.getByRole('checkbox', { name: new RegExp(it.t.word.pageTake) }).check();
+    await it.submit();
+    await it.until(() => it.paper().header.page?.orientation === 'landscape');
+    const box = await it.sheet.boundingBox();
+    assert.ok(box.width > 1000, `a landscape sheet, ${box.width} wide`);
+  }],
+  ['a Word file’s exercises are proposed after it, and become questions', 'id=blank', async (it) => {
+    await it.word('essai.docx', wordOf(['1) Cite deux fruits. (2 pts)', '2) Écris ton nom.']));
+    await it.dialog.getByRole('checkbox', { name: new RegExp(it.t.exercises.afterImport) }).check();
+    await it.submit();
+    await it.dialog.locator('li[data-written]').first().waitFor();
+    await it.shot('recognised');
+    await it.turn();
+    await it.until(() => it.paper().parts.length === 1);
+    assert.deepEqual(it.questions().map((each) => [each.prompt, each.points]), [['Cite deux fruits.', 2], ['Écris ton nom.', 1]]);
+    await it.block('Cite deux fruits').waitFor();
+    // Undone once, the writing; twice, the paper before it.
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => !it.paper().parts.length && it.paper().freeBlocks.length === 1);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => !it.paper().freeBlocks.length);
+  }],
+  ['exercises typed on the sheet are read from the ribbon; with none, it says so', 'id=blank', async (it) => {
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.exercises.action);
+    await it.page.getByText(it.t.exercises.none).waitFor();
+    await it.sheet.click({ position: { x: 300, y: 500 } });
+    await it.page.keyboard.type('1) Cite deux fruits. (2 pts)');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('2) Nomme un arbre.');
+    await it.tool(it.t.exercises.action);
+    await it.dialog.locator('li[data-written]').first().waitFor();
+    await it.turn();
+    await it.until(() => prompts(it).join() === 'Cite deux fruits.,Nomme un arbre.');
+  }],
+  ['a paper the AI read is added, the writing already there kept', 'id=kinds', async (it) => {
+    await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
+    await it.page.getByRole('menuitem', { name: it.t.paste.menu, exact: true }).click();
+    await it.dialog.getByRole('tab', { name: it.t.paste.modes.text }).click();
+    await it.dialog.locator('textarea').fill('Le chat dort. Que fait le chat ?');
+    await it.dialog.getByRole('button', { name: it.t.paste.import, exact: true }).click();
+    await it.dialog.waitFor({ state: 'detached' });
+    await it.until(() => it.questions().some((each) => each.prompt === 'Que fait le chat ?'));
+    assert.equal(it.paper().text.body, 'Le chat dort.');
+    assert.equal(it.paper().freeBlocks.length, 2);
+    await it.block('Que fait le chat').waitFor();
+    // Its answer is the key's: not on the sheet until the key is shown.
+    assert.ok(!(await it.sheet.innerText()).includes('Il dort.'));
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => it.questions().length === 5 && !it.paper().text.body);
+  }, { ai: true }],
   ['the checks open the question at what is missing', 'id=kinds', async (it) => {
     await it.choose('Première');
     await it.panel.locator('textarea').first().fill('');
@@ -242,6 +379,7 @@ const CHECKS = [
       await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
       await it.page.getByRole('menuitem', { name: it.t.menu.printKey, exact: true }).click();
     });
+    for (const copy of [pupil, key]) assert.ok(copy.includes('exam-page-frame'), 'the border is printed');
     for (const secret of BASELINE.old.secrets) { assert.ok(!pupil.includes(secret), secret); assert.ok(key.includes(secret), secret); }
   }],
   ['on a phone, a tap chooses; the form opens from the tools, over the paper', 'id=kinds', async (it) => {
@@ -271,6 +409,27 @@ const CHECKS = [
     assert.equal(await it.sheet.locator('[contenteditable="true"], .ed').count(), 0);
   }],
 ];
+
+/** A file imported at the end of a paper on both sheets: the same paper, and all its words on najm-editor's. */
+async function sameWord(it, language, id) {
+  const { width, height } = it.page.viewportSize();
+  const school = server({ papers: papers() });
+  const own = await open(app, school, `id=${id}&lang=${language}`, { width, height, touch: width < 600 });
+  await own.page.getByRole('button', { name: own.t.ribbon.file, exact: true }).click();
+  const [chooser] = await Promise.all([own.page.waitForEvent('filechooser'), own.page.getByRole('menuitem').first().click()]);
+  await chooser.setFiles({ name: 'a.docx', mimeType: DOCX, buffer: edited(language) });
+  await own.dialog.getByRole('button', { name: new RegExp(`^(${own.t.word.submit}|${own.t.word.submitSimplified})`) }).click();
+  await own.saved(() => school.papers[id].freeBlocks.length >= 7);
+  await own.close();
+  await it.word(`${language}.docx`, edited(language));
+  await it.submit();
+  await it.until(() => it.paper().freeBlocks.length >= 7);
+  assert.deepEqual(read(it.paper()), read(school.papers[id]));
+  const kinds = it.paper().freeBlocks.map((block) => block.kind);
+  const drawn = await it.sheet.evaluate((sheet) => ({ tables: sheet.querySelectorAll('.ne-table').length, pictures: sheet.querySelectorAll('.ne-frame img, .ne-image img').length, words: sheet.textContent }));
+  assert.equal(drawn.tables, kinds.filter((kind) => kind === 'table').length);
+  for (const block of it.paper().freeBlocks) for (const cell of (block.rows ?? []).flat()) for (const word of cell.match(/\p{L}{3,}/gu) ?? []) assert.ok(drawn.words.includes(word), word);
+}
 
 const wanted = process.argv.slice(2).join(' ').toLowerCase();
 const queue = CHECKS.filter(([name]) => name.toLowerCase().includes(wanted));

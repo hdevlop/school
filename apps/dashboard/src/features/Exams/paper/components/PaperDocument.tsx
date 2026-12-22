@@ -11,7 +11,7 @@ import { useTranslation } from 'najm-i18n/react';
 import type { DocumentRefusal } from '../adapter/applyDocumentChange';
 import { placeOf, selectionOf, wholeBlock } from '../adapter/places';
 import { schoolHost } from '../adapter/schoolHost';
-import { SchoolBlocks, schoolExtensions, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
+import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
 import { toDocument } from '../adapter/toDocument';
 import { toOutput, type OutputAudience } from '../adapter/toOutput';
 import { firstPlace, usePaperDocument } from '../adapter/usePaperDocument';
@@ -121,9 +121,20 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     const [box, view] = [element.getBoundingClientRect(), desk.getBoundingClientRect()];
     if (box.top < view.top || box.bottom > view.bottom) element.scrollIntoView({ block: box.height < view.height ? 'center' : 'start' });
   }, []);
+  /** The caret brought into sight, once it is drawn: what was put on the paper may be pages away. */
+  const showCaret = useCallback(() => requestAnimationFrame(() => {
+    const desk = root.current?.querySelector('.ne-desk');
+    const field = document.activeElement;
+    if (!desk || !field || !desk.contains(field)) return;
+    const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+    // An empty paragraph gives its caret no box: its own is as good.
+    const box = (range && field.contains(range.startContainer) && range.getClientRects()[0]) || field.getBoundingClientRect();
+    const view = desk.getBoundingClientRect();
+    if (box.top < view.top || box.bottom > view.bottom) desk.scrollBy({ top: box.top - view.top - view.height / 2 });
+  }), []);
   useImperativeHandle(handle, () => ({
     place: () => placeOf(toDocument(latest()), latest(), inner.current?.getState().selection ?? null),
-    goTo: (at) => { inner.current?.focus(selectionOf(toDocument(latest()), latest(), at) ?? firstPlace(toDocument(latest()))); },
+    goTo: (at) => { inner.current?.focus(selectionOf(toDocument(latest()), latest(), at) ?? firstPlace(toDocument(latest()))); showCaret(); },
     show,
     find: (options) => inner.current?.find(options),
     select: (block) => {
@@ -147,7 +158,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
       const asked = { pages: schoolPages(output, labels, { logo, ministry }), title, done };
       setPrint((now) => { if (now) { done(false); return now; } return asked; });
     }),
-  }), [canSeeKey, describe, labels, latest, logo, ministry, show]);
+  }), [canSeeKey, describe, labels, latest, logo, ministry, show, showCaret]);
 
   return (
     <div ref={root} className="h-full min-h-0">
@@ -202,7 +213,7 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   return (
     <SchoolBlocks value={source}>
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={schoolHost} extensions={extensions}
-        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} locale={locale} paragraphMark={paragraphMark} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
+        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
     </SchoolBlocks>
   );
 }

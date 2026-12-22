@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Copy, FileCheck2, FileDown, FileText, ImagePlus, Info, Keyboard, LayoutTemplate, ListTree, NotebookPen, PenLine, Plus, Printer, Rows3, Send, Shapes, Trash2,
+  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, Plus, Printer, Rows3, Send, Shapes, Trash2,
 } from 'lucide-react';
 import { cn, NButton, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -84,6 +84,7 @@ export function DocumentPanel({
       question: [
         insert('add', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert()),
         onQuestion('sub', t('examPaper.ribbon.addSub'), ListTree, (now) => now.edit?.onAddSub(), (state) => Boolean(chosen(state)), 'insert'),
+        insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         onQuestion('edit', t('examPaper.onPaper.edit'), PenLine, (now) => now.question?.onEdit()),
         onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
         onQuestion('down', t('examPaper.onPaper.moveDown'), ArrowDown, (now) => now.question?.onMove(1), canMove(1)),
@@ -188,6 +189,7 @@ export function DocumentPanel({
             file: {
               label: t('examPaper.ribbon.file'), print: false,
               actions: [
+                file.onImport ? { key: 'import', label: file.importLabel ?? t('examPaper.paste.menu'), icon: <FileUp className="size-4" aria-hidden />, run: file.onImport } : null,
                 file.onTemplates ? { key: 'templates', label: t('examPaper.templates.open'), icon: <LayoutTemplate className="size-4" aria-hidden />, run: file.onTemplates } : null,
                 ...printing,
                 { key: 'shortcuts', label: t('examPaper.menu.shortcuts'), icon: <Keyboard className="size-4" aria-hidden />, run: onShortcuts },

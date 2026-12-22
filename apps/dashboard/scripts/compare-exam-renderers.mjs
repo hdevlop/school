@@ -39,6 +39,8 @@ const pagesOf = (page) => page.evaluate(() => [...document.querySelectorAll('.ne
       return [{ key, words: words(block), points: [...block.querySelectorAll('[data-points], [data-note]')].map((node) => node.dataset.points ?? node.dataset.note), top: mm(box.top - top), height: mm(box.height) }];
     }),
     running: [...sheet.querySelectorAll('.ne-head, .ne-foot')].map(words),
+    // The border around the page, as far from its edges as on the paper's own sheets.
+    framed: (() => { const [own, frame] = [sheet, sheet.querySelector('.exam-page-frame')].map((item) => item?.getBoundingClientRect()); return Boolean(frame) && [frame.left - own.left, own.right - frame.right, frame.top - own.top, own.bottom - frame.bottom].every((px) => Math.abs(mm(px) - 5) < 0.2); })(),
   };
 }));
 
@@ -100,6 +102,7 @@ function compare(before, now) {
   }
   const running = (sheets, field) => sheets.map((sheet) => sheet[field].filter(Boolean).join(' | '));
   if (running(before.sheets, 'running').join('\n') !== running(now.pages, 'running').join('\n')) place.push(`running lines: ${JSON.stringify(running(before.sheets, 'running'))} before, ${JSON.stringify(running(now.pages, 'running'))} now`);
+  now.pages.forEach((sheet, index) => { if (!sheet.framed) content.push(`sheet ${index + 1} has no border`); });
   if (now.problems.length) content.push(`najm-editor says: ${JSON.stringify(now.problems)}`);
   return { content, place };
 }

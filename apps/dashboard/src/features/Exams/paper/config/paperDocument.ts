@@ -34,7 +34,7 @@ ${TEXT_SIZE_CSS}
 .exam-paper[data-spacing="compact"]{--q-gap:0.5mm;line-height:1.4}
 .exam-paper[data-spacing="airy"]{--q-gap:6mm;line-height:1.7}
 .exam-paper *{box-sizing:border-box}
-.exam-paper .frame{position:absolute;inset:5mm;border:2.5pt double #1f2937;border-radius:2mm;pointer-events:none}
+.exam-paper .frame,.exam-page-frame{position:absolute;box-sizing:border-box;inset:5mm;border:2.5pt double #1f2937;border-radius:2mm;pointer-events:none}
 
 /* The letterhead: the Ministry's emblem, what the paper is, the school. */
 .exam-paper .lh{display:grid;grid-template-columns:38mm minmax(0,1fr) 38mm;align-items:center;gap:4mm;padding-bottom:2.5mm;border-bottom:2.4pt double #1f2937}

@@ -404,7 +404,7 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **Pictures** are made lighter as in School's editor, and their width is a whole one the server takes.
 - **Printing** is `PaperDocumentHandle.print('pupil' | 'key')`, from `schoolPages`; the editor's own print is off. A reader without the key's permission gets no answer in the page and cannot print it.
 - **Tested** by `bun apps/dashboard/scripts/test-exam-live.mjs`: undo steps, slow and failed saves, A → B → A, a change by School while writing, copied and deleted questions, pictures, refusals, Arabic, reading and both prints.
-- **For step 3:** a document-wide language or font is refused (`format`), so the Word import has to set these on the paper first.
+- **For step 3:** a document-wide language or font is refused (`format`), so whatever sets them has to do it on the paper, as School's Word import does.
 
 **Status, step 3 (teacher actions), first slice, 2026-12-22: the question panels.** Built and tested on its own page; no route opens it.
 
@@ -413,7 +413,9 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **Places** are translated by `adapter/places.ts` (tested): the editor's selection is School's place for an insertion, and back.
 - **What a School block needs in najm-editor:** no `data-cell` of its own (question tables use `data-table-cell`), no other `data-block` name than the document's while it is written (answer areas), and `contentEditable={false}` around what takes its own keys and presses (the figure). A later Najm release should ignore a host block's inside by itself.
 - **Tested** by `bun apps/dashboard/scripts/test-exam-document.mjs`. Templates, Word exports, and the picture and shape tools are wired but have no check there yet.
-- **Not connected yet:** Word and AI import, recognising exercises, selected words turned into a question, an extract kept for the bank, equations, answer-area tools (more lines, ruling), spelling, and finding words inside questions (the editor's search reads the writing only).
+- **Imports (second slice, 2026-12-22):** Fichier opens the builder's own import (Word alone, or every kind of file where the account may use the AI), and Insertion › Reconnaître les exercices reads the writing. They change the paper itself, as one step, so nothing passes through najm-editor's own Word reader or its document-wide refusals. The same file gives the same paper on both sheets (`test-exam-document.mjs`, French on a computer, Arabic on a phone); the AI's answer is stood in for there.
+- **The page's border** is `schoolPageFrame` (`decoratePage`), on the sheet, in the preview and on paper. The comparison missed it until this slice: it now fails on a sheet without one.
+- **Not connected yet:** selected words turned into a question, an extract kept for the bank, equations, answer-area tools (more lines, ruling), spelling, and finding words inside questions (the editor's search reads the writing only).
 
 ### Regression matrix
 
