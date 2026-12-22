@@ -185,6 +185,8 @@ describe('seeded permissions', () => {
     const keptBySupervisor = ['read:massar', 'sidebar:massar', 'read:insurance', 'update:students', 'read:parents', 'read:visit-requests', 'update:visit-requests', 'create:alerts', 'create:announcements', 'update:announcements',
       // The supervisor opens Contrôles and sets exam days for their classes (0144); a monitor does not plan.
       'update:exam-planning', 'create:exam-controls', 'update:exam-controls', 'delete:exam-controls',
+      // The supervisor opens and prints their sections' exam papers (0171); a monitor does not.
+      'read:exam-papers',
       // The supervisor sees staff attendance (0154) and notes justifications on it (0157); a monitor does not.
       'read:staff-attendance', 'note:staff-attendance'];
     expect([...grants.monitor].sort()).toEqual(grants.supervisor.filter((permission: string) => !keptBySupervisor.includes(permission)).sort());

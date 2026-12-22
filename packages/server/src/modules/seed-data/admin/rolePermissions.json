@@ -396,6 +396,7 @@
       "read:reward-templates",
       "read:grades",
       "read:exams",
+      "read:exam-papers",
       "update:exam-planning",
       "create:exam-controls",
       "update:exam-controls",

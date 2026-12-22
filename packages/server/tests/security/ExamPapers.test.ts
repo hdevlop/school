@@ -47,6 +47,17 @@ describe('exam papers', () => {
     }
   });
 
+  it('are opened and printed by a supervisor, who writes none, on a new school and an existing one', () => {
+    expect(grants('supervisor')).toContain('read:exam-papers');
+    expect(grants('supervisor')).not.toContain('update:exam-papers');
+    const migration = readFileSync(new URL('../../src/database/migrations/0171_supervisor_exam_papers.sql', import.meta.url), 'utf8');
+    expect(migration).toContain(`grant_."name" = 'read:exam-papers'`);
+    expect(migration).toContain(`role."name" = 'supervisor'`);
+    expect(migration).not.toContain('update:exam-papers');
+    const journal = JSON.parse(readFileSync(new URL('../../src/database/migrations/meta/_journal.json', import.meta.url), 'utf8'));
+    expect(journal.entries.some((entry: { tag: string }) => entry.tag === '0171_supervisor_exam_papers')).toBe(true);
+  });
+
   it('reach an existing school on deploy, with the columns they are stored in', () => {
     const migration = readFileSync(new URL('../../src/database/migrations/0161_exam_papers.sql', import.meta.url), 'utf8');
     for (const name of PAPER) expect(migration).toContain(`'${name}'`);
