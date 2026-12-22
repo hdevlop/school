@@ -2,7 +2,7 @@
 
 **21 December 2026 · Word-style editing for teachers · Proposed UI work**
 
-**Next release · [E10a](#najm-release)** covers the tested 0.2.2 fixes. Once published and verified, School can build the [E10b adapter](#school-adapter) alongside Najm’s [W0 writing screen](#w0-open-straight-into-writing).
+**Where it stands (22 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is done up to W5.5.4 and the layout of tab stops; the ruler's tab selector and numeric indent fields are left. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) step 1, the preview, is under way, and nothing in the live app uses the adapter yet. The sections below keep each step's text as it was written, with a dated status under it.
 
 **First UI delivery · W0.** Keep the ribbon in reach while the paper scrolls. Then put font family, exact size and paragraph formatting where a Word user already looks for them. Preserve School’s two-row layout, commands and shortcuts when switching to the shared editor.
 
@@ -312,7 +312,13 @@ The 0.2.2 candidate at `50b05e6` passed both targeted Playwright checks. Typing 
 - **What it holds:** W0–W5, with tab layout, from Najm commit `182c12c` (`chore(editor): release 0.3.0`). That commit merges the 0.2.2 release into `feat/najm-editor-ui`, and master was moved forward to it.
 - **Archive:** sha256 `670f3845…af4e30`, integrity `sha512-h2LaZQQw…gY8CQQ==`.
 - **Checks:** the pack's tests and API check passed. So did the four clean-install checks (archive contents, a Bun/Node script, React 19.2.4 and React 18.2.0 apps), and the whole browser suite on React 18.2.0 (121 of 121). `--verify-published 0.3.0` passed.
-- **Versions:** `latest` is 0.3.0; 0.2.2 is deprecated. Nothing is pushed.
+- **Versions:** 0.2.2 is deprecated.
+
+**Status — 0.4.0, published (2026-12-22, approved by the owner).**
+- **What it holds:** a host's mark of a paragraph (`paragraphMark`), from Najm commit `275916e` (`chore(editor): release 0.4.0`) on `feat/najm-editor-ui`. Nothing new in the document format.
+- **Archive:** sha256 `95550b76…8abfe`; the registry's integrity `sha512-VeXo5cPc…0zer7w==` is the archive's.
+- **Checks:** the pack's tests and API check, the four clean-install checks, and the whole browser suite (122 of 122) on React 19.2.4 and on 18.2.0.
+- **Versions:** `latest` is 0.4.0. The commits are local: not pushed, and Najm's master is still at 0.3.0.
 
 ### School adapter
 
@@ -332,14 +338,19 @@ Moving a paragraph from before Q1 in part A to the end of A changes `beforeQuest
 
 **Status — E10a, done (2026-12-22).** `najm-editor@0.2.2` is published from Najm commit `a1155a4` (`chore(editor): release 0.2.2`, master fast-forwarded to it). The archive's sha256 is `daf1cdbf…b6477179`. The four clean-install checks passed (archive contents, a Bun/Node script, React 19.2.4 and React 18.2.0 apps), and `--verify-published 0.2.2` passed. `latest` is 0.2.2; 0.1.0, 0.2.0 and 0.2.1 are deprecated. Nothing is pushed.
 
-**Status — E10b, adapter built against 0.2.2 (uncommitted).**
-- **Pin:** `najm-editor` is `0.3.0` in the root and dashboard manifests (first `0.2.2`; re-pinned when 0.3.0 was published, the adapter's tests passing on both), with `"$najm-editor"` as the root override. `bun.lock`'s integrity matches the registry, a frozen install changes nothing, and the pin checks and `test:boundaries` pass. A frozen install in CI is still to be seen.
+**Status — E10b, adapter built (committed as `4f7b7fe3`, the review's fixes of 2026-12-22 after it).**
+- **Pin:** `najm-editor` is `0.4.0` in the root and dashboard manifests (first `0.2.2`, then `0.3.0`), with `"$najm-editor"` as the root override. `bun.lock`'s integrity matches the registry, a frozen install changes nothing, and the pin checks and `test:boundaries` pass. A frozen install in CI is still to be seen.
 - **[adapter/](../../apps/dashboard/src/features/Exams/paper/adapter/):**
   - `schoolHost` registers `school.part`, `school.question` and `school.answerArea`, plus the `school.points` annotation. A part or question block holds its id alone; a copy gets a new id and names its original as `from`. A part's title keeps with what follows.
   - `toDocument` gives exactly the six recorded mapping documents, and the installed editor accepts each.
-  - `applyDocumentChange(paper, next, base)` refuses a stale base, an invalid document, a broken structure, and a paper or page outside School's limits (margins 8–40 mm). A document that changed nothing gives the paper itself, so opening and closing saves nothing. Untouched parts, questions, writing blocks and unknown fields are the paper's own objects. A copied part or question is the paper's copy (`copyQuestion`), with new choice ids and its key remapped. A head question moved alone takes its sub-questions along; a head deleted leaves its first sub-question heading the others.
+  - `applyDocumentChange({ owner, paper }, { document, from: { owner, paper } })` refuses a change made from another exam's or assessment's paper (`owner`), from another state of this one (`stale`), an invalid document, a broken structure, and a paper or page outside School's limits. A document that changed nothing gives the paper itself, so opening and closing saves nothing. Untouched parts, questions, writing blocks and unknown fields are the paper's own objects. A copied part or question is the paper's copy (`copyQuestion`), with new choice ids and its key remapped. A head question moved alone takes its sub-questions along; a head deleted leaves its first sub-question heading the others.
   - `toOutput(paper, audience, { canSeeKey })` refuses the key to a caller not allowed it. For pupils it takes away the answers their copy never draws: the correct choice, true or false, the expected answer and the key's figure. Blanks, sentence order and pairs stay, since the pupil copy draws from them, and the renderer hides them as today.
-- **Tests** (69, in `tests/features/Exams/adapter/`):
+- **After the review of 2026-12-22:**
+  - **Stale changes.** A question's words, marks and answers are not in the document. When School changes them after the editor took the paper, a change that takes that question or part away is refused; any other change goes through and keeps the new words.
+  - **What the server refuses is refused first.** Margins go to the tenth of a millimetre and running lines to 120 letters, by one rule in `@sms/contracts` that the server's DTO uses too (`paperMarginFits`, `paperRunningLineFits`). Pictures too heavy or too many are refused, and a writing block's id the server would not take is given anew.
+  - **Nothing dropped in silence.** Another language, or a font or size for the whole document, is refused by name: the paper sets its own. E11.3's Word import must set them aside, or map them, before it replaces a document.
+  - **Ids** holding a point or a colon open. School makes letters and digits only; an id in another alphabet still does not open, and such a paper stays in the present editor.
+- **Tests** (in `tests/features/Exams/adapter/`):
   - the maths tokens equal School's;
   - the 6 mapping documents;
   - the 11 recorded changes, each made with the editor's own commands (move, delete, copy and paste);
@@ -367,6 +378,22 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 2. **One live editor.** Keep `useExamPaperEditor.ts` and `paperUndoStore.ts` in charge of School persistence and history. Bind the editor's `documentId` to a stable owner-scoped identity and connect the host history interface. Never mount a second saver or independent undo stack for the same change. In standalone examples using `useAutosave`, use a document-scoped `key`, display its `draft` on reopen, and surface failures and retry.
 3. **Teacher actions.** Reuse the [existing insertion choices](editor-ui/school-insert.png), Plan, Corrigé, `writtenExercises.ts`, `writingQuestion.ts`, `paperReuse.ts`, question bank and templates. Keep guided questions optional. Converting selected text, inserting a question into styled text or reusing an exercise is one undo step. Preserve formatting on both sides. Keep local Word import independent of AI.
 4. **Rollout.** Choose the implementation once when opening a paper. Start with test drafts. Verify published and read-only paths for both owners, then enable the new view for teachers. Stop on lost or duplicated content, wrong marks, wrong-owner writes, leaked answers or missing printed material. Preserve pending edits, recover safely and rehearse reopening with the prior build. Remove the fallback and duplicate components only after both workflows pass.
+
+**Status, step 1 (preview first), 2026-12-22.**
+
+- **The header and the reading text are blocks of the document.** `school.header` and `school.text` stand first, hold nothing (the paper keeps their words), and can be neither deleted, written over nor copied (`removable`, `place`); `applyDocumentChange` refuses a document where they moved (`structure`). The recorded mapping gained these two blocks only; the eleven recorded changes give the same papers.
+- **School's blocks are drawn by the paper's own renderer.** `PaperBlock` (PaperPreview) draws one block alone; `schoolExtensions` (adapter) gives najm-editor a view for each School block, reading the paper from `SchoolBlocks`; `schoolPageStyle` gives the editor the paper's font, size (language × text size) and line height. `PAPER_BLOCK_CSS` carries the paper's look into the editor: no editor gap under a School block, a part at a sheet's top without its room above, tables at 10.5 pt with 9 mm rows. `schoolHost.firstPageHeader` is false.
+- **Compared** by `bun apps/dashboard/scripts/compare-exam-renderers.mjs` against E0's recorded sheets (an exam and an assessment draw the same), pupil and key:
+  | Paper | Content | Place |
+  | --- | --- | --- |
+  | old, letters | same | same (0.6 mm) |
+  | table | same | same |
+  | mixed, published | same | text beside a picture measures to its words, not the picture's foot; what follows stands 1 mm higher |
+  | bilingual | same | its table fits page 1's foot (0.3 mm to spare); the paper's renderer sent it to page 2 |
+- **Paragraph points** (« (2p) », « (2 ن) ») are drawn since `najm-editor@0.4.0`: `schoolParagraphMark` (adapter, tested) gives `paragraphMark` School's words, in the part's language, none where a continuous assessment hides its points. With it, all six papers, pupil and key, have the same content as the paper's renderer (2026-12-22).
+- **The bilingual table stays on page 1** (decided by the owner, 2026-12-22): nothing is lost and the pages are as many. With 0.3 mm to spare, another font may still send it to page 2, as today.
+- **Left in step 1:**
+  - One print holds one audience's document, paper and blocks together. The print preview keeps the document it was asked with, but School's blocks read the paper from `SchoolBlocks` as it is now, so changing the copy while the preview is open would change what it draws.
 
 ### Regression matrix
 

@@ -4,7 +4,7 @@ import { NDocumentPages, type PageLayout } from 'najm-editor/react';
 import { examPaperFacts, withExamFacts, type ExamPaper } from '@sms/contracts';
 import { translations } from '@sms/contracts/locales';
 import { schoolHost } from '../../../../src/features/Exams/paper/adapter/schoolHost';
-import { SchoolBlocks, schoolExtensions, schoolPageStyle, type SchoolBlockLabels } from '../../../../src/features/Exams/paper/adapter/schoolExtensions';
+import { SchoolBlocks, schoolExtensions, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels } from '../../../../src/features/Exams/paper/adapter/schoolExtensions';
 import { toOutput, type OutputAudience } from '../../../../src/features/Exams/paper/adapter/toOutput';
 import { PaperBlock, PAPER_BLOCK_CSS } from '../../../../src/features/Exams/paper/components/PaperPreview';
 import { MINISTRY_EMBLEM } from '../../../../src/features/Exams/paper/config/paperDocument';
@@ -44,11 +44,12 @@ function Pages() {
   if (output.status !== 'done') throw new Error('refused');
   const labels = (translations[paper.language] as { examPaper: { editorBlocks: SchoolBlockLabels } }).examPaper.editorBlocks;
   const extensions = useMemo(() => schoolExtensions(labels), [labels]);
+  const paragraphMark = useMemo(() => schoolParagraphMark(source.paper), []);
 
   return (
     <SchoolBlocks value={source}>
       <style>{PAPER_BLOCK_CSS}</style>
-      <NDocumentPages value={output.document} host={schoolHost} extensions={extensions} fonts={FONTS} locale={paper.language} style={TYPE}
+      <NDocumentPages value={output.document} host={schoolHost} extensions={extensions} fonts={FONTS} locale={paper.language} style={TYPE} paragraphMark={paragraphMark}
         onPages={(laid) => { window.laid = laid; }} />
       {/* `?old=<block>`: that block drawn by the paper's own renderer as well, under the pages, to measure both on one page. */}
       {asked.get('old') && <div id="old" style={{ width: '192mm' }}><PaperBlock paper={output.paper} block={asked.get('old')!} showKey={output.showKey} /></div>}
