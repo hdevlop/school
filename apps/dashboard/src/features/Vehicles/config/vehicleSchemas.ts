@@ -10,6 +10,13 @@ const numberField = (schema: z.ZodNumber): any =>
     return trimmed === '' ? value : Number(trimmed);
   }, schema);
 
+/**
+ * How many years ahead the inspection, insurance and tax pickers offer. These
+ * papers run out in the future, and a date picker with no limit stops at the
+ * current year.
+ */
+export const VEHICLE_PAPER_YEARS_AHEAD = 5;
+
 /** The vehicle form's schema; it takes `t` so a refused field reads in the page's language. */
 export const createVehicleSchema = (t: T) => {
   const optionalId = z.preprocess(

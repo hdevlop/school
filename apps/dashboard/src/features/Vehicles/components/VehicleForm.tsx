@@ -9,7 +9,8 @@ import { useWatch } from 'react-hook-form'
 import { vehicleDrawing } from './VehiclePhoto'
 import { Car, Hash, Calendar, DollarSign, Gauge, Tag, Truck, Users, Activity, User, FileText, Wrench, ShieldCheck, ClipboardCheck, Receipt } from 'lucide-react'
 import { useDialog } from '@/shared/useDialog'
-import { createVehicleSchema } from '../config/vehicleSchemas'
+import { createVehicleSchema, VEHICLE_PAPER_YEARS_AHEAD } from '../config/vehicleSchemas'
+import { yearsAheadISODate } from '@/lib/utils'
 import { buildVehicleStatusOptions, buildVehicleTypeOptions } from '../config/vehicleOptions'
 import { useTranslation } from 'najm-i18n/react'
 import { DEFAULT_OIL_CHANGE_INTERVAL_KM, DEFAULT_OIL_CHANGE_INTERVAL_MONTHS } from '@sms/contracts'
@@ -229,18 +230,21 @@ const VehicleFormContent = ({ drivers }) => {
                type='date'
                formLabel={t('vehicles.form.technicalInspectionExpiresOn')}
                icon={ClipboardCheck}
+               max={yearsAheadISODate(VEHICLE_PAPER_YEARS_AHEAD)}
             />
             <FormInput
                name='insuranceExpiresOn'
                type='date'
                formLabel={t('vehicles.form.insuranceExpiresOn')}
                icon={ShieldCheck}
+               max={yearsAheadISODate(VEHICLE_PAPER_YEARS_AHEAD)}
             />
             <FormInput
                name='taxExpiresOn'
                type='date'
                formLabel={t('vehicles.form.taxExpiresOn')}
                icon={Receipt}
+               max={yearsAheadISODate(VEHICLE_PAPER_YEARS_AHEAD)}
             />
          </div>
 
