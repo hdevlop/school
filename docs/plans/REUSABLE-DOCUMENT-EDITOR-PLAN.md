@@ -392,8 +392,8 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
   | bilingual | same | its table fits page 1's foot (0.3 mm to spare); the paper's renderer sent it to page 2 |
 - **Paragraph points** (« (2p) », « (2 ن) ») are drawn since `najm-editor@0.4.0`: `schoolParagraphMark` (adapter, tested) gives `paragraphMark` School's words, in the part's language, none where a continuous assessment hides its points. With it, all six papers, pupil and key, have the same content as the paper's renderer (2026-12-22).
 - **The bilingual table stays on page 1** (decided by the owner, 2026-12-22): nothing is lost and the pages are as many. With 0.3 mm to spare, another font may still send it to page 2, as today.
-- **Left in step 1:**
-  - One print holds one audience's document, paper and blocks together. The print preview keeps the document it was asked with, but School's blocks read the paper from `SchoolBlocks` as it is now, so changing the copy while the preview is open would change what it draws.
+- **One print is one copy.** `schoolPages(output, labels, emblems)` (adapter) makes all that draws a copy from one `toOutput`: its document, its blocks, its marks and its look. najm-editor keeps them together from the moment a print is asked. `scripts/test-exam-print.mjs` asks for the pupils' copy and for the key, at once and from the preview, and chooses the other copy meanwhile: what is printed is what was asked, word for word, with no answer on a pupil's. With blocks that read the page's paper instead, it fails: the pupils' copy printed the answers.
+- **For step 2:** `SchoolBlocks` and `schoolExtensions` are for the editor a teacher writes in only. Turn its own print off (`permissions={{ print: false }}`) and print from `schoolPages`: `print({ document })` changes the document, not what draws its blocks.
 
 ### Regression matrix
 

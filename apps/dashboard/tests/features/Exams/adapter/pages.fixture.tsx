@@ -1,10 +1,9 @@
-import { StrictMode, useMemo } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { NDocumentPages, type PageLayout } from 'najm-editor/react';
+import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type NDocumentPagesHandle, type PageLayout } from 'najm-editor/react';
 import { examPaperFacts, withExamFacts, type ExamPaper } from '@sms/contracts';
 import { translations } from '@sms/contracts/locales';
-import { schoolHost } from '../../../../src/features/Exams/paper/adapter/schoolHost';
-import { SchoolBlocks, schoolExtensions, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels } from '../../../../src/features/Exams/paper/adapter/schoolExtensions';
+import { schoolPages, type SchoolBlockLabels } from '../../../../src/features/Exams/paper/adapter/schoolExtensions';
 import { toOutput, type OutputAudience } from '../../../../src/features/Exams/paper/adapter/toOutput';
 import { PaperBlock, PAPER_BLOCK_CSS } from '../../../../src/features/Exams/paper/components/PaperPreview';
 import { MINISTRY_EMBLEM } from '../../../../src/features/Exams/paper/config/paperDocument';
@@ -30,30 +29,45 @@ const copy = (asked.get('copy') ?? 'pupil') as OutputAudience;
 document.documentElement.lang = paper.language;
 
 const FONTS = Object.fromEntries(Object.entries(WRITING_FONTS).map(([name, font]) => [name, font.stack]));
-const TYPE = schoolPageStyle(paper);
+const labels = (translations[paper.language] as { examPaper: { editorBlocks: SchoolBlockLabels } }).examPaper.editorBlocks;
 
-declare global { interface Window { laid?: PageLayout; kinds?: Record<string, string> } }
+declare global {
+  interface Window {
+    laid?: PageLayout; kinds?: Record<string, string>;
+    /** The other copy is chosen, as a teacher would, and a print is asked: `at once`, or `shown` first. */
+    turn?: (copy: OutputAudience) => void; send?: (how: 'at once' | 'shown') => void;
+  }
+}
 
-const output = toOutput(paper, copy, { canSeeKey: true });
-if (output.status !== 'done') throw new Error('refused');
+/** One copy, whole: what is drawn of it is made together, once. */
+function copyFor(audience: OutputAudience) {
+  const output = toOutput(paper, audience, { canSeeKey: true });
+  if (output.status !== 'done') throw new Error('refused');
+  return { output, pages: schoolPages(output, labels, { logo: null, ministry: new URL(MINISTRY_EMBLEM, window.location.origin).href }) };
+}
+const copies = { pupil: copyFor('pupil'), key: copyFor('key') };
 // What each block of the document is, for the measure to name it as the paper's renderer does (grid:, pic:).
-window.kinds = Object.fromEntries(output.document.blocks.map((block) => [block.id, block.kind]));
-const source = { paper: output.paper, showKey: output.showKey, logo: null, ministry: new URL(MINISTRY_EMBLEM, window.location.origin).href };
+window.kinds = Object.fromEntries(copies[copy].output.document.blocks.map((block) => [block.id, block.kind]));
 
 function Pages() {
-  if (output.status !== 'done') throw new Error('refused');
-  const labels = (translations[paper.language] as { examPaper: { editorBlocks: SchoolBlockLabels } }).examPaper.editorBlocks;
-  const extensions = useMemo(() => schoolExtensions(labels), [labels]);
-  const paragraphMark = useMemo(() => schoolParagraphMark(source.paper), []);
+  const [chosen, setChosen] = useState(copy);
+  const sheets = useRef<NDocumentPagesHandle>(null);
+  const editor = useRef<NDocumentEditorHandle>(null);
+  const { output, pages } = copies[chosen];
+  useEffect(() => {
+    window.turn = setChosen;
+    window.send = (how) => { void (editor.current ? editor.current.print({ preview: how === 'shown' }) : sheets.current!.print({ anyway: true })); };
+  }, []);
+  const drawn = { ...pages, fonts: FONTS, locale: paper.language, onPages: (laid: PageLayout) => { window.laid = laid; } };
 
   return (
-    <SchoolBlocks value={source}>
+    <>
       <style>{PAPER_BLOCK_CSS}</style>
-      <NDocumentPages value={output.document} host={schoolHost} extensions={extensions} fonts={FONTS} locale={paper.language} style={TYPE} paragraphMark={paragraphMark}
-        onPages={(laid) => { window.laid = laid; }} />
+      {/* `?reader`: in an editor that only reads, with its own print preview. */}
+      {asked.has('reader') ? <NDocumentEditor ref={editor} {...drawn} readOnly /> : <NDocumentPages ref={sheets} {...drawn} />}
       {/* `?old=<block>`: that block drawn by the paper's own renderer as well, under the pages, to measure both on one page. */}
       {asked.get('old') && <div id="old" style={{ width: '192mm' }}><PaperBlock paper={output.paper} block={asked.get('old')!} showKey={output.showKey} /></div>}
-    </SchoolBlocks>
+    </>
   );
 }
 

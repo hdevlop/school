@@ -2,12 +2,13 @@
 
 import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import { EXAM_PAPER_TEXT_SCALE, type ExamPaper } from '@sms/contracts';
-import type { EditorExtension, ExtensionViewProps } from 'najm-editor/react';
+import type { EditorExtension, ExtensionViewProps, NDocumentPagesProps } from 'najm-editor/react';
 import { PaperBlock } from '@/features/Exams/paper/components/PaperPreview';
 import { formatPoints, partLanguage, showsPoints } from '@/features/Exams/paper/config/examPaperModel';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
 import { BLOCK } from '@/features/Exams/paper/config/paperPages';
-import { BLOCK_ID, SCHOOL_TYPES } from './schoolHost';
+import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
+import type { PaperOutput } from './toOutput';
 
 /** What School's blocks are drawn from: the paper as its audience gets it (toOutput), and the school's emblems. */
 export type SchoolBlocksSource = { paper: ExamPaper; showKey: boolean; logo?: string | null; ministry?: string | null };
@@ -15,9 +16,10 @@ export type SchoolBlocksSource = { paper: ExamPaper; showKey: boolean; logo?: st
 const Source = createContext<SchoolBlocksSource | null>(null);
 
 /**
- * The paper School's blocks draw in the editor or its pages below it. The
- * extensions stay the same list from one render to the next, as najm-editor
- * asks; what changes is the paper they read here.
+ * The paper School's blocks draw in the editor below it, as it is now: the
+ * extensions stay the same list while the teacher writes, as najm-editor
+ * asks, and what changes is the paper they read here. For writing only: a
+ * copy for the pupils or a key is drawn and printed from `schoolPages`.
  */
 export function SchoolBlocks({ value, children }: { value: SchoolBlocksSource; children: ReactNode }) {
   return <Source.Provider value={value}>{children}</Source.Provider>;
@@ -41,8 +43,7 @@ export function paperBlockOf({ block, data }: Pick<ExtensionViewProps, 'block' |
  * the part or question it was copied from (`from`) until the paper takes it
  * with ids of its own: it draws as that one meanwhile.
  */
-function SchoolBlock(props: ExtensionViewProps) {
-  const source = useContext(Source);
+function SchoolBlock({ source, ...props }: ExtensionViewProps & { source: SchoolBlocksSource | null }) {
   const own = paperBlockOf(props);
   if (!source || !own) return null;
   const from = props.data && typeof props.data === 'object' && !Array.isArray(props.data) && typeof props.data.from === 'string' ? props.data.from : null;
@@ -50,7 +51,10 @@ function SchoolBlock(props: ExtensionViewProps) {
   return <PaperBlock paper={source.paper} block={block} showKey={source.showKey} logo={source.logo} ministry={source.ministry} />;
 }
 
-const render = (props: ExtensionViewProps) => <SchoolBlock {...props} />;
+function LiveSchoolBlock(props: ExtensionViewProps) {
+  return <SchoolBlock {...props} source={useContext(Source)} />;
+}
+const live = (props: ExtensionViewProps) => <LiveSchoolBlock {...props} />;
 
 /** The paper's own line heights, by its spacing (PAPER_CSS: `.exam-paper[data-spacing]`). */
 const LINE_HEIGHT = { compact: 1.4, normal: 1.5, airy: 1.7 } as const;
@@ -69,10 +73,11 @@ export function schoolPageStyle({ language, header }: Pick<ExamPaper, 'language'
 /** What each School block is called in the editor (`examPaper.editorBlocks`), in the language of its own words. */
 export type SchoolBlockLabels = Record<'header' | 'text' | 'part' | 'question' | 'answerArea', string>;
 
-/** School's blocks for najm-editor: each drawn by the paper's own renderer. Keep the list from one render to the next (useMemo on the labels). */
-export function schoolExtensions(labels: SchoolBlockLabels): EditorExtension[] {
-  return (Object.keys(labels) as (keyof SchoolBlockLabels)[]).map((kind) => ({ type: SCHOOL_TYPES[kind], label: labels[kind], render }));
-}
+const extensionsOf = (labels: SchoolBlockLabels, render: EditorExtension['render']): EditorExtension[] =>
+  (Object.keys(labels) as (keyof SchoolBlockLabels)[]).map((kind) => ({ type: SCHOOL_TYPES[kind], label: labels[kind], render }));
+
+/** School's blocks for the editor a teacher writes in, drawn from `SchoolBlocks`. Keep the list from one render to the next (useMemo on the labels). */
+export const schoolExtensions = (labels: SchoolBlockLabels) => extensionsOf(labels, live);
 
 /**
  * A written instruction's points as the paper prints them at the end of its
@@ -89,5 +94,25 @@ export function schoolParagraphMark(paper: ExamPaper) {
     const part = partOf.get(blockId);
     const language = part ? partLanguage(part, paper.language) : paper.language;
     return `(${PAPER_LABELS[language].points(formatPoints(value, language))})`;
+  };
+}
+
+/** All that draws and prints one copy of a paper, for `NDocumentPages` or an editor that only reads. */
+export type SchoolPages = Required<Pick<NDocumentPagesProps, 'value' | 'host' | 'extensions' | 'style'>> & Pick<NDocumentPagesProps, 'paragraphMark'>;
+
+/**
+ * One copy of a paper, for its audience, from one `toOutput`: its document,
+ * its blocks and its marks hold the same paper, and read nothing else.
+ * najm-editor keeps them together from the moment a print is asked, so
+ * choosing the other copy then, or while the preview is open, changes nothing
+ * on paper: the pupils' copy can never be drawn with the key's paper. Keep it
+ * from one render to the next (useMemo on the output and the labels).
+ */
+export function schoolPages(output: Extract<PaperOutput, { status: 'done' }>, labels: SchoolBlockLabels, emblems: Pick<SchoolBlocksSource, 'logo' | 'ministry'> = {}): SchoolPages {
+  const source: SchoolBlocksSource = { ...emblems, paper: output.paper, showKey: output.showKey };
+  return {
+    value: output.document, host: schoolHost, style: schoolPageStyle(output.paper),
+    extensions: extensionsOf(labels, (props) => <SchoolBlock {...props} source={source} />),
+    paragraphMark: schoolParagraphMark(output.paper),
   };
 }
