@@ -7571,6 +7571,8 @@
     "examPaperHalfPoints": "Los puntos van de medio en medio",
     "examPaperFreeText": "Revise el texto libre y su posición en la hoja.",
     "examPaperDuplicateId": "El examen repite un identificador",
+    "examPaperWritingStep": "Un valor de interlineado o sangría es más fino de lo que guarda el examen",
+    "examPaperTabOrder": "Las tabulaciones van en orden, cada una después de la anterior",
     "examPaperTooManyQuestions": "El examen tiene demasiadas preguntas",
     "examPaperImage": "Una imagen del examen no es PNG, JPEG ni WebP",
     "examPaperImageTooLarge": "Una imagen del examen es demasiado grande",

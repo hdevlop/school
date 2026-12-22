@@ -208,7 +208,7 @@ const writingRun = z.object({
 }).strict();
 /** A number from `min` to `max` by `1/parts`, read without the float's dust (1.15 by hundredths). */
 const shares = (min: number, max: number, parts: number) => z.number().min(min).max(max)
-  .refine((value) => Math.abs(Math.round(value * parts) - value * parts) < 1e-9, { message: `by 1/${parts}` });
+  .refine((value) => Math.abs(Math.round(value * parts) - value * parts) < 1e-9, { message: 'validationMessages.examPaperWritingStep' });
 /** An exact indent, a first line or a tab stop's place, in points by twentieths (Word's twips). */
 const length = shares(-WRITING_LIMITS.length, WRITING_LIMITS.length, 20);
 const lineSpacing = z.union([
@@ -217,7 +217,7 @@ const lineSpacing = z.union([
 ]);
 const tabStops = z.array(z.object({ at: length, kind: z.enum(WRITING_TAB_KIND_VALUES), leader: z.enum(WRITING_TAB_LEADER_VALUES).optional() }).strict())
   .max(WRITING_LIMITS.tabs)
-  .refine((stops) => stops.every((stop, index) => index === 0 || stop.at > stops[index - 1].at), { message: 'Tab stops are in order, each past the one before it' });
+  .refine((stops) => stops.every((stop, index) => index === 0 || stop.at > stops[index - 1].at), { message: 'validationMessages.examPaperTabOrder' });
 /** A paragraph's layout, in both. */
 const paragraphLayout = z.object({
   index: z.number().int().nonnegative(),

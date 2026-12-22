@@ -8278,6 +8278,8 @@
     "examPaperHalfPoints": "Points go in steps of half a point",
     "examPaperFreeText": "Check the free text and its position in the paper.",
     "examPaperDuplicateId": "The paper repeats an identifier",
+    "examPaperWritingStep": "A spacing or indent value is finer than the paper keeps",
+    "examPaperTabOrder": "Tab stops go in order, each past the one before it",
     "examPaperTooManyQuestions": "The paper has too many questions",
     "examPaperImage": "A picture of the paper is not a PNG, JPEG or WebP image",
     "examPaperImageTooLarge": "A picture of the paper is too large",

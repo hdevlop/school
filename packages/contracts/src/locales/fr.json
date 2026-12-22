@@ -7672,6 +7672,8 @@
     "examPaperHalfPoints": "Les points vont par demi-point",
     "examPaperFreeText": "Vérifiez le texte libre et sa position dans la copie.",
     "examPaperDuplicateId": "La copie répète un identifiant",
+    "examPaperWritingStep": "Une valeur d’interligne ou de retrait est plus fine que ce que la copie garde",
+    "examPaperTabOrder": "Les taquets de tabulation vont dans l’ordre, chacun après le précédent",
     "examPaperTooManyQuestions": "La copie contient trop de questions",
     "examPaperImage": "Une image de la copie n’est pas au format PNG, JPEG ou WebP",
     "examPaperImageTooLarge": "Une image de la copie est trop lourde",

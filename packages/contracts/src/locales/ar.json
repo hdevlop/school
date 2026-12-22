@@ -7585,6 +7585,8 @@
     "examPaperHalfPoints": "النقط تكون بأنصاف النقطة",
     "examPaperFreeText": "تحقق من النص الحر وموقعه في الورقة.",
     "examPaperDuplicateId": "الورقة تكرر معرّفا",
+    "examPaperWritingStep": "قيمة التباعد أو الإزاحة أدق مما تحفظه الورقة",
+    "examPaperTabOrder": "مواضع الجدولة تأتي بالترتيب، كل واحد بعد الذي قبله",
     "examPaperTooManyQuestions": "الورقة تحتوي على أسئلة كثيرة جدا",
     "examPaperImage": "صورة في الورقة ليست بصيغة PNG أو JPEG أو WebP",
     "examPaperImageTooLarge": "صورة في الورقة كبيرة جدا",
