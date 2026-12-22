@@ -5,6 +5,8 @@
  * whatever arrives again and decides what is stored.
  */
 
+import { PHOTO_MAX_EDGE, type PhotoKind } from '@sms/contracts';
+
 export type CompressImageOptions = {
   /** Longest edge of the result, in pixels. */
   maxEdge: number;
@@ -93,6 +95,19 @@ export async function compressImage(file: File, { maxEdge, webpQuality = 0.75, j
   const blob = await render(file, { maxEdge, quarterTurns: 0, webpQuality, jpegQuality });
   if (!blob || blob.size >= file.size) return file;
   return new File([blob], renamedFor(file.name, blob.type), { type: blob.type, lastModified: file.lastModified });
+}
+
+/**
+ * A form payload whose `image` is a newly picked file, with that file shrunk
+ * to the stored size of its kind (PHOTO_MAX_EDGE) so a phone photo uploads in
+ * a moment. A stored path, null or no image is sent as it was; so is the file
+ * itself if the browser cannot shrink it. The server shrinks again.
+ */
+export async function withShrunkPhoto<T>(data: T, kind: PhotoKind): Promise<T> {
+  const image = (data as { image?: unknown } | null)?.image;
+  if (typeof File === 'undefined' || !(image instanceof File)) return data;
+  const shrunk = await compressImage(image, { maxEdge: PHOTO_MAX_EDGE[kind] }).catch(() => image);
+  return { ...data, image: shrunk };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { api, formApi } from './http'
+import { withShrunkPhoto } from '@/lib/compressImage'
 
 export const getStaffApi = async () => {
   const res = await api.get('/staff')
@@ -47,12 +48,12 @@ export const getStaffByCinApi = async (cin) => {
 }
 
 export const createStaffApi = async (data) => {
-  const res = await formApi.post('/staff', data)
+  const res = await formApi.post('/staff', await withShrunkPhoto(data, 'staff'))
   return res.data
 }
 
 export const updateStaffApi = async (data) => {
-  const res = await formApi.put(`/staff/${data.id}`, data)
+  const res = await formApi.put(`/staff/${data.id}`, await withShrunkPhoto(data, 'staff'))
   return res.data
 }
 

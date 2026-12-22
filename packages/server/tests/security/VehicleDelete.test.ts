@@ -27,6 +27,6 @@ describe('vehicle deletion preserves transport history', () => {
   it('locks and deletes an unreferenced vehicle', async () => {
     const { service, calls } = harness(false);
     expect(await service.delete('owned-vehicle')).toEqual({ id: 'owned-vehicle' });
-    expect(calls).toEqual(['lock', 'references', 'delete', 'photo vehicles/owned-vehicle_photo.png']);
+    expect(calls).toEqual(['lock', 'references', 'delete', 'photo vehicles/owned-vehicle_photo.webp', 'photo vehicles/owned-vehicle_photo.png']);
   });
 });

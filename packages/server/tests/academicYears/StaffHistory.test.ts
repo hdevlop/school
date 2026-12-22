@@ -50,6 +50,7 @@ function service(calls: Calls, options: { role?: string; history?: Partial<Recor
     } as any,
     { deleteByDriverIdAcrossYears: async () => { calls.push('delete vehicle history'); } } as any,
     { assignDriverFromToday: async (driverId: string, vehicleId: string) => { calls.push(`assign ${driverId} ${vehicleId}`); } } as any,
+    {} as any,
   );
 }
 
@@ -125,6 +126,7 @@ describe('staff: shared identity with dated assignments', () => {
         { processFile: async () => '/images/a.png' } as any,
         {} as any,
         { endCurrentForRole: async () => undefined, syncCurrentForRole: async () => undefined } as any,
+        {} as any,
         {} as any,
         {} as any,
       );

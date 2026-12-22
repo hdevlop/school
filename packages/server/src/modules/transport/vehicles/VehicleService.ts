@@ -1,6 +1,8 @@
 import { Service, Transaction } from '../../../najm';
 import { StorageService } from 'najm-storage';
 import { nanoid } from 'nanoid';
+import { legacyPhotoFileName, photoFileName } from '../../../shared/photos';
+import { PhotoService } from '../../photos/PhotoService';
 import { VehicleRepository } from './VehicleRepository';
 import { VehicleValidator } from './VehicleValidator';
 import { VehicleAssignmentService } from '../vehicleAssignments/VehicleAssignmentService';
@@ -13,6 +15,7 @@ export class VehicleService {
     private vehicleValidator: VehicleValidator,
     private vehicleAssignmentService: VehicleAssignmentService,
     private storage: StorageService,
+    private photos: PhotoService,
   ) { }
 
   async getAll() {
@@ -95,19 +98,23 @@ export class VehicleService {
   }
 
   /**
-   * An uploaded photo is saved under the bus's id. A text path from the
-   * client is never stored, so a photo can only be one this server saved.
-   * The stored path changes with each upload, so a replaced photo is not
-   * served from the browser's cache.
+   * An uploaded photo is shrunk (shared/photos) and saved under the bus's id.
+   * A text path from the client is never stored, so a photo can only be one
+   * this server saved. The stored path changes with each upload, so a
+   * replaced photo is not served from the browser's cache.
    */
   private async processImage(id: string, input: CreateVehicleDto['image']) {
     if (!(input instanceof Blob)) return null;
-    const image = await this.storage.processFile('vehicles', input, { filePath: `${id}_photo.png` });
+    const image = await this.storage.processFile('vehicles', await this.photos.shrink(input, 'vehicle'), { filePath: photoFileName(id, 'photo') });
+    // A photo uploaded before photos were shrunk is stored under its old name.
+    await this.storage.delete('vehicles', legacyPhotoFileName(id, 'photo')).catch(() => {});
     return image ? `${image}?v=${nanoid(8)}` : null;
   }
 
   private async removeImage(id: string) {
-    await this.storage.delete('vehicles', `${id}_photo.png`).catch(() => {});
+    for (const name of [photoFileName(id, 'photo'), legacyPhotoFileName(id, 'photo')]) {
+      await this.storage.delete('vehicles', name).catch(() => {});
+    }
   }
 
 

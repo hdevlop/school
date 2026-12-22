@@ -10,6 +10,8 @@ import { DriverRepository } from '../transport/drivers/DriverRepository';
 import { VehicleAssignmentRepository } from '../transport/vehicleAssignments/VehicleAssignmentRepository';
 import { VehicleAssignmentService } from '../transport/vehicleAssignments/VehicleAssignmentService';
 import { getBusinessDateOnly } from '../../shared/businessDate';
+import { legacyPhotoFileName, photoFileName } from '../../shared/photos';
+import { PhotoService } from '../photos/PhotoService';
 import { StaffAssignmentRepository } from './StaffAssignmentRepository';
 import { StaffRepository } from './StaffRepository';
 import { StaffValidator, type StaffActor } from './StaffValidator';
@@ -40,6 +42,7 @@ export class StaffService {
     private staffAssignmentRepository: StaffAssignmentRepository,
     private vehicleAssignmentRepository: VehicleAssignmentRepository,
     private vehicleAssignments: VehicleAssignmentService,
+    private photos: PhotoService,
   ) {
     this.roleSupport = {
       driver: {
@@ -70,10 +73,15 @@ export class StaffService {
     };
   }
 
+  /** An uploaded photo shrunk as it is stored (shared/photos); a stored path or nothing as it was. */
+  private async shrunk<T>(image: T) {
+    return image instanceof Blob ? await this.photos.shrink(image, 'staff') : image;
+  }
+
   private async provisionUser(data: CreateStaffDto, staffId: string) {
     this.staffValidator.ensureLoginEmail(data.email);
-    const image = await this.storage.processFile('staff', data.image, {
-      filePath: `${staffId}_avatar.png`,
+    const image = await this.storage.processFile('staff', await this.shrunk(data.image), {
+      filePath: photoFileName(staffId, 'avatar'),
       fallback: getStaffAvatar(data.role, data.gender),
     });
     const role = await this.staffValidator.ensureRoleExists(data.role);
@@ -371,10 +379,14 @@ export class StaffService {
     const imageInput = data.image !== undefined ? data.image : existing.image;
     const usesDefaultImage = !imageInput || isDefaultStaffAvatar(imageInput);
     if (existing.userId && (data.image !== undefined || (usesDefaultImage && (data.gender !== undefined || roleChanged)))) {
-      const image = await this.storage.processFile('staff', usesDefaultImage ? null : imageInput, {
-        filePath: `${id}_avatar.png`,
+      // Multipart validation restores the uploaded File the DTO types as a string.
+      const uploaded = !usesDefaultImage && (imageInput as unknown) instanceof Blob;
+      const image = await this.storage.processFile('staff', usesDefaultImage ? null : await this.shrunk(imageInput), {
+        filePath: photoFileName(id, 'avatar'),
         fallback: getStaffAvatar(data.role ?? existing.role, data.gender ?? existing.gender),
       });
+      // A photo uploaded before photos were shrunk is stored under its old name.
+      if (uploaded) await this.storage.delete('staff', legacyPhotoFileName(id, 'avatar')).catch(() => {});
       await this.userService.update(existing.userId, { image });
     }
 
@@ -452,7 +464,9 @@ export class StaffService {
     if (staffMember.userId) {
       await this.userService.delete(staffMember.userId);
     }
-    this.storage.delete('staff', `${id}_avatar.png`).catch(() => {});
+    for (const name of [photoFileName(id, 'avatar'), legacyPhotoFileName(id, 'avatar')]) {
+      this.storage.delete('staff', name).catch(() => {});
+    }
     return deleted;
   }
 

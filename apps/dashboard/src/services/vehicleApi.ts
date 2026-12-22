@@ -1,4 +1,5 @@
 import { api, formApi } from './http';
+import { withShrunkPhoto } from '@/lib/compressImage';
 
 export const getVehiclesApi = async () => {
   const res = await api.get('/vehicles');
@@ -27,12 +28,12 @@ export const getAssignedVehiclesApi = async () => {
 
 // A new photo goes as a file, so these send multipart when one is attached.
 export const createVehicleApi = async (data: any) => {
-  const res = await formApi.post('/vehicles', data);
+  const res = await formApi.post('/vehicles', await withShrunkPhoto(data, 'vehicle'));
   return res.data;
 };
 
 export const updateVehicleApi = async (data) => {
-  const res = await formApi.put(`/vehicles/${data.id}`, data);
+  const res = await formApi.put(`/vehicles/${data.id}`, await withShrunkPhoto(data, 'vehicle'));
   return res.data;
 };
 

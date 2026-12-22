@@ -17,6 +17,7 @@ export * from './payroll';
 export * from './receipts';
 export * from './schoolDefaults';
 export * from './staffAvatar';
+export * from './photos';
 export * from './academicStructure';
 export * from './assessmentPlanning';
 export * from './testParts';

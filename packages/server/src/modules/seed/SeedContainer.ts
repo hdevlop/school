@@ -259,6 +259,7 @@ import { ParentRepository } from '../parents/ParentRepository';
 import { ParentChildrenRepository } from '../parents/ParentChildrenRepository';
 import { ParentValidator } from '../parents/ParentValidator';
 
+import { PhotoService } from '../photos/PhotoService';
 import { StaffService } from '../staff/StaffService';
 import { StaffRepository } from '../staff/StaffRepository';
 import { StaffValidator } from '../staff/StaffValidator';
@@ -392,7 +393,8 @@ export function configureSeedContainer(seedContainer: Container) {
   registerSeedDeps(seedContainer, StaffAssignmentRepository, []);
   registerSeedDeps(seedContainer, MonitorScopeRepository, []);
   registerSeedDeps(seedContainer, SupervisorScopeRepository, []);
-  registerSeedDeps(seedContainer, StaffService, [StaffRepository, StaffValidator, UserService, AuthService, StorageService, DriverRepository, StaffAssignmentRepository, VehicleAssignmentRepository, VehicleAssignmentService]);
+  registerSeedDeps(seedContainer, PhotoService, []);
+  registerSeedDeps(seedContainer, StaffService, [StaffRepository, StaffValidator, UserService, AuthService, StorageService, DriverRepository, StaffAssignmentRepository, VehicleAssignmentRepository, VehicleAssignmentService, PhotoService]);
 
   registerSeedDeps(seedContainer, DriverValidator, [DriverRepository, UserValidator]);
   registerSeedDeps(seedContainer, DriverService, [DriverRepository, DriverValidator, UserService, StorageService, StaffService]);
@@ -401,7 +403,7 @@ export function configureSeedContainer(seedContainer: Container) {
   registerSeedDeps(seedContainer, VehicleAssignmentService, [VehicleAssignmentRepository, VehicleAssignmentValidator, AcademicYearValidator]);
 
   registerSeedDeps(seedContainer, VehicleValidator, [VehicleRepository]);
-  registerSeedDeps(seedContainer, VehicleService, [VehicleRepository, VehicleValidator, VehicleAssignmentService, StorageService]);
+  registerSeedDeps(seedContainer, VehicleService, [VehicleRepository, VehicleValidator, VehicleAssignmentService, StorageService, PhotoService]);
 
   registerSeedDeps(seedContainer, TeacherValidator, [
     TeacherRepository,
