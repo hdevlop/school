@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
-import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery, useNSidebar } from 'najm-kit';
+import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
@@ -18,7 +18,7 @@ import {
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
 import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
-import { breakPage } from '../config/writingFormat';
+import { breakPage, formatWriting, writingState, type WritingState } from '../config/writingFormat';
 import { takePaste, type PasteWarning } from '../config/writingPaste';
 import { moveFreeParagraphs } from '../config/freeLines';
 import { placeFreeBlock } from '../config/paperMove';
@@ -50,6 +50,7 @@ import { usePaperHeaderFields } from './PaperHeaderForm';
 import { PaperSummary, type PaperFile } from './BuilderHeader';
 import { tableEditor } from './FreeTable';
 import { imageEditor } from './FreeImage';
+import { sheetClipboard } from './sheetClipboard';
 import { linesEditor, type LinesCommand } from './FreeLines';
 import { BLOCK_ID } from '../adapter/schoolHost';
 import { blankTable, type TableCell } from '../config/freeTable';
@@ -65,6 +66,7 @@ import { convertSource, type ConvertSource } from '../config/writingQuestion';
 import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
 import { equationAt, placeEquation, type EquationStart, type PaperEquation } from '../config/equation';
 import { EquationDialog } from './EquationDialog';
+import { PointsDialog } from './PointsDialog';
 import { SpellingDialog } from './SpellingDialog';
 import { applyCorrection, type SpellFinding, type SpellPlace } from '../config/paperSpelling';
 import { patchText, withTextStyleToggled } from '../config/paperBold';
@@ -100,11 +102,14 @@ const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperL
 const ON_PAPER_TOOLS: readonly ExamQuestionType[] = ['figure', 'table', 'classify'];
 
 /**
- * What the paper is written in: the builder's own sheets (`paper`), or
- * najm-editor (`document`, E11 of the reusable editor plan), chosen once when
- * it is opened. Both write the same paper, with the same steps and saves.
+ * What the paper is written in: najm-editor (`document`, E11 of the reusable
+ * editor plan), or the builder's own sheets (`paper`), chosen once when it is
+ * opened. Both write the same paper, with the same steps and saves.
  */
 export type PaperView = 'paper' | 'document';
+
+/** The view a paper's address asks for: najm-editor's, unless `?editor=old`, kept to compare until the builder's own sheets go. */
+export const paperViewOf = (search: { get: (name: string) => string | null }): PaperView => (search.get('editor') === 'old' ? 'paper' : 'document');
 
 /** What the exam's creation chose for its first paper: whether it prints points. */
 export type PaperStart = { showPoints: boolean | null };
@@ -177,23 +182,6 @@ function useExamTypeFollowsPaper(kind: ExamPaperKind, current: string, targetIds
   }, [kind, current, targetIds, enabled, onChanged, mutateAsync, t]);
 }
 
-/**
- * The builder takes the sidebar's room for the questions and the paper: it
- * folds the sidebar while it is open and opens it again on leaving, unless it
- * was folded already. The sidebar's own button still opens it meanwhile.
- */
-function useRoomFromSidebar() {
-  const sidebar = useNSidebar();
-  const latest = useRef(sidebar);
-  useEffect(() => { latest.current = sidebar; });
-  useEffect(() => {
-    const start = latest.current;
-    if (!start || start.collapsed) return;
-    start.setCollapsed(true);
-    return () => latest.current?.setCollapsed(false);
-  }, []);
-}
-
 function useUndoToast() {
   const { t } = useTranslation();
   return useCallback((message: string, undo?: () => void) => {
@@ -228,7 +216,6 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // Publishing is an edit: whoever writes the paper publishes it.
   const canPublish = canEdit;
   const notify = useUndoToast();
-  useRoomFromSidebar();
   const { savePaper, publishPaper, isPublishing, spellcheckPaper, readPaper } = useExamPaperMutations(examId, owner);
   const canSpellcheck = canEdit && state.spellcheck;
   const canReadPaper = canEdit && state.paperImport;
@@ -308,6 +295,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const [recognising, setRecognising] = useState(false);
   // The question being saved to the bank, its dialog open.
   const [bankSaving, setBankSaving] = useState<string | null>(null);
+  // The instruction being given points on najm-editor's sheet.
+  const [marking, setMarking] = useState<{ at: FreeSelection; state: WritingState } | null>(null);
   // The equation being written or changed, its editor open, and where it goes.
   const [equation, setEquation] = useState<{ at: FreeSelection; found: PaperEquation; start?: EquationStart } | null>(null);
   // Where the teacher was writing when they asked to keep some of it for another paper, the dialog open.
@@ -1079,6 +1068,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     focus: paperFocus,
     onFocused: () => setPaperFocus(null),
     letGo: () => openQuestion(null),
+    remove: deleteQuestion,
     question: (questionId, update, drag) => { change((current) => updateQuestion(current, questionId, update), drag ? { typingId: drag } : { undoable: true }); },
     picture: async (questionId, picture) => {
       const held = () => findQuestion(editor.latest(), questionId)?.question;
@@ -1099,7 +1089,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, editor, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
+  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {
@@ -1230,8 +1220,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
   // The Word import's preview is a dialog too: the paper's shortcuts wait while it is open.
   const wordOpen = word !== null;
-  const keys = useRef({ save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, recognising, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey });
-  useEffect(() => { keys.current = { save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, recognising, inserting, bankSaving, reusing, equation, panel, docked, notify, canEdit, canSpellcheck, onFindKey }; });
+  const keys = useRef({ save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, recognising, inserting, bankSaving, reusing, equation, marking, panel, docked, notify, canEdit, canSpellcheck, onFindKey });
+  useEffect(() => { keys.current = { save, requestPrint, undo, redo, actions, openQuestionId, openQuestion, addQuestionOf, facts, dialog, wordOpen, converting, recognising, inserting, bankSaving, reusing, equation, marking, panel, docked, notify, canEdit, canSpellcheck, onFindKey }; });
   // The pages of a paper imported here are this paper's: another exam's builder does not cut from them.
   useEffect(() => forgetImportPages, []);
   useEffect(() => {
@@ -1241,7 +1231,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const key = shortcutKey(event);
       // In the document, its own keys first: what it did with one is done.
       if (inDocument && event.defaultPrevented) return;
-      if (event.isComposing || k.dialog || k.wordOpen || k.converting || k.recognising || k.inserting || k.bankSaving || k.reusing || k.equation) return;
+      if (event.isComposing || k.dialog || k.wordOpen || k.converting || k.recognising || k.inserting || k.bankSaving || k.reusing || k.equation || k.marking) return;
       if (mod && key === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
       // The pupils' paper, even with the answer key shown: the key is printed from its own menu entry only.
       if (mod && key === 'p') { event.preventDefault(); k.requestPrint('pupil'); return; }
@@ -1467,6 +1457,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const { at, keys } = spanKept(latest, range);
       onPaper.writing?.span?.toBank(at, keys);
     },
+    onPoints: () => {
+      const at = onSheet.current?.place();
+      const block = at?.id ? writingOf(editor.latest(), at.id) : undefined;
+      if (at && block) setMarking({ at, state: writingState(block, at) });
+    },
     onEquation: () => onPaper.writing?.equation?.(onSheet.current?.writing() ?? nowhere),
     onLines: (id: string, command: LinesCommand) => {
       onPaper.writing?.lines?.action(id, command);
@@ -1474,9 +1469,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       if (command === 'up' || command === 'down') onSheet.current?.select(`${BLOCK_ID.free}${id}`);
     },
   };
+  const clipboard = canEdit ? sheetClipboard(() => onSheet.current, () => onPaper.writing?.span) : undefined;
   const preview = inDocument ? (
     <DocumentPanel {...panelProps} documentId={`${owner}:${examId}`} editor={editor} describe={describe} handle={onSheet} onPages={onSheetPages}
-      onSelectQuestion={selectFromPaper} onChoose={chooseOnSheet} question={questionActions || null} writing={canEdit ? writingActions : null} />
+      onSelectQuestion={selectFromPaper} onChoose={chooseOnSheet} question={questionActions || null} writing={canEdit ? writingActions : null} clipboard={clipboard} />
   ) : (
     <PreviewPanel {...panelProps} numbers={numbers} onSelectQuestion={selectFromPaper} onPageCount={setPageCount} onPages={setPageKeys} paperRef={paperRef} find={findBar} />
   );
@@ -1541,6 +1537,20 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           </PartLanguage>
         );
       })()}
+      {marking && (
+        <PointsDialog state={marking.state} onClose={() => { setMarking(null); onSheet.current?.focus(); }}
+          onApply={(points) => {
+            const { at } = marking;
+            const block = writingOf(editor.latest(), at.id);
+            setMarking(null);
+            if (!block) return;
+            // Points typed in its words are taken out of them first: one change, one step to undo.
+            const said = points === null ? block : formatWriting(block, at, { typedPoints: true });
+            const length = said.paragraphs.join('\n').length;
+            const caret = { start: Math.min(at.start, length), end: Math.min(at.end, length) };
+            if (onPaper.writing?.commit(formatWriting(said, caret, { points }), true)) setWritingFocus({ ...at, ...caret });
+          }} />
+      )}
       {equation && (
         <EquationDialog text={equation.found.text} start={equation.start}
           onClose={() => { setEquation(null); if (inDocument) onSheet.current?.focus(); else setWritingFocus(equation.at); }}
@@ -1606,7 +1616,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
 /** Évaluations › Examens (or Évaluations) › its paper. */
 /** `start`: what the exam's creation chose for its first paper, read once when it has none yet. */
-export default function ExamPaperBuilder({ examId, start = null, owner = 'exams', view = 'paper' }: { examId: string; start?: PaperStart | null; owner?: PaperOwner; view?: PaperView }) {
+export default function ExamPaperBuilder({ examId, start = null, owner = 'exams', view = 'document' }: { examId: string; start?: PaperStart | null; owner?: PaperOwner; view?: PaperView }) {
   const { data, isLoading, error, refetch } = useExamPaper(examId, owner);
   // A first paper takes the school's name from the settings: they are read first.
   const { isSettingsLoading } = useSchoolPrintBranding('fr');

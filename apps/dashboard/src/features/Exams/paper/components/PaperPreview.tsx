@@ -1223,7 +1223,8 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         lang={questionLang}
                         data-size={question.textSize}
                         style={afterStyle(question.spaceAfter)}
-                        onClick={onSelectQuestion && !measure ? () => onSelectQuestion(question.id) : undefined}
+                        // Its floating tools stand outside it (a portal), yet React brings their clicks here: « close » would choose it again.
+                        onClick={onSelectQuestion && !measure ? (event) => { if (event.currentTarget.contains(event.target as Node)) onSelectQuestion(question.id); } : undefined}
                       >
                         {/* A question continued from the page before goes on with its rows alone. */}
                         {range.from === 0 && (

@@ -9,7 +9,7 @@ import { BackLink, PaperStatusBadge, PaperTitle, SaveState, type PaperFile } fro
 import { ImageTools, TableDesignTools, TableLayoutTools } from './ObjectTools';
 import type { PaperFindBar } from './PaperFind';
 import type { PaperEditBar, PrintKind } from './PreviewPanel';
-import { Tool, TOOL } from './paperTools';
+import { HINT_DELAY, Tool, TOOL } from './paperTools';
 import { RibbonFit, RibbonTool, useFit } from './ribbonLayout';
 import { HomeTools, InsertTools, LayoutTools, QuestionContent, ReviewTools } from './ribbonTabs';
 import { useStyleTarget } from './styleTarget';
@@ -46,7 +46,7 @@ export function PrintItems({ onPrint, onExport, exportKey }: FileActions) {
 }
 
 /** A menu of the strip. Escape puts the caret back in the text it was in, as Word's menus do. */
-function StripMenu({ trigger, children, ...content }: { trigger: ReactNode } & ComponentProps<typeof DropdownMenuContent>) {
+export function StripMenu({ trigger, children, ...content }: { trigger: ReactNode } & ComponentProps<typeof DropdownMenuContent>) {
   const { target } = useStyleTarget();
   const typing = useRef<Target | null>(null);
   const escaped = useRef(false);
@@ -267,7 +267,7 @@ export function PaperRibbon({ paper, file, actions, questionId, questionName, sh
           </button>
         )}><PrintItems {...actions} /></StripMenu>
         {file.onPublish && (
-          <SimpleTooltip content={t('examPaper.actions.publish')}>
+          <SimpleTooltip delayDuration={HINT_DELAY} content={t('examPaper.actions.publish')}>
             <NButton type="button" size="sm" autoLoading={false} className="h-7 shrink-0 gap-1.5 px-2.5" onClick={file.onPublish} aria-label={t('examPaper.actions.publish')}>
               <Send className="size-3.5" aria-hidden />{strip.level < 5 && t('examPaper.actions.publish')}
             </NButton>

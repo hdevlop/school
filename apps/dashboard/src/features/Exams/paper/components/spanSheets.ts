@@ -1,5 +1,5 @@
 import type { ExamPaperQuestion } from '@sms/contracts';
-import { markPieces } from '../config/examPaperModel';
+import { questionWords } from '../config/examPaperModel';
 import { displayWriting } from '../config/paperFreeText';
 import { spanPieces, unitLength, unitText, type SpanPoint, type SpanRange, type SpanUnit } from '../config/paperSpan';
 import { escaped, tableCopy, writingBody } from '../config/writingCopy';
@@ -145,7 +145,7 @@ export function showPoint(pages: HTMLElement, view: HTMLElement | null, point: S
  * without the braces that say which words are the ones to mark.
  */
 function questionCopy(element: HTMLElement | undefined, question: ExamPaperQuestion, showKey: boolean) {
-  const prompt = question.type === 'mark' ? markPieces(question.prompt).join('') : question.prompt;
+  const prompt = questionWords(question);
   if (!element || showKey) return { plain: prompt, html: `<p dir="auto">${escaped(prompt)}</p>` };
   const copy = element.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('[data-screen-only], button, input, select, textarea').forEach((node) => node.remove());

@@ -17,8 +17,11 @@ const PLACES = '.free-gap, .free-start, .free-writing';
 export function writeWhereClicked(event: MouseEvent<HTMLElement>) {
   if (event.button !== 0 || event.defaultPrevented || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
   const sheet = event.currentTarget;
+  const target = event.target as Element;
+  // A figure's or a table's tools float over the sheet from outside it (a portal): React brings their presses here too.
+  if (!sheet.contains(target)) return;
   // Only what is on the sheet: the editor around it can be focusable too.
-  const hit = (event.target as Element).closest(CONTENT);
+  const hit = target.closest(CONTENT);
   if (hit && sheet.contains(hit)) return;
   const y = event.clientY;
   let nearest: { place: HTMLElement; box: DOMRect; distance: number } | undefined;

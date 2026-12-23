@@ -9,7 +9,7 @@ import type { ExamPaperStatus } from '@sms/contracts';
 import type { SaveStatus } from '../hooks/useExamPaperEditor';
 import { EXAM_PAPER_STATUS_COLORS } from '../../examBadgeColors';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
-import { TOOL } from './paperTools';
+import { HINT_DELAY, TOOL } from './paperTools';
 
 /** What the strip over the paper says of it, and the file's actions its reader or writer has. */
 export type PaperFile = {
@@ -35,7 +35,7 @@ export function BackLink({ owner = 'exams' }: Pick<PaperFile, 'owner'>) {
   const { t } = useTranslation();
   const { list, navigation } = PAPER_OWNERS[owner];
   return (
-    <SimpleTooltip content={t(navigation)}>
+    <SimpleTooltip delayDuration={HINT_DELAY} content={t(navigation)}>
       <Link href={list} aria-label={t(navigation)} className={TOOL}><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden /></Link>
     </SimpleTooltip>
   );
@@ -47,7 +47,7 @@ export function PaperTitle({ examLabel, onDetails, className }: Pick<PaperFile, 
   const look = cn('min-w-0 truncate rounded text-start text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary', className);
   if (!examLabel) return null;
   return (
-    <SimpleTooltip content={<span dir="auto">{examLabel}{onDetails && <span className="block font-normal opacity-80">{t('examPaper.meta.openDetails')}</span>}</span>}>
+    <SimpleTooltip delayDuration={HINT_DELAY} content={<span dir="auto">{examLabel}{onDetails && <span className="block font-normal opacity-80">{t('examPaper.meta.openDetails')}</span>}</span>}>
       {onDetails
         ? <button type="button" onClick={onDetails} dir="auto" className={cn(look, 'hover:text-primary hover:underline')}>{examLabel}</button>
         : <span tabIndex={0} dir="auto" className={look}>{examLabel}</span>}
@@ -60,7 +60,7 @@ export function PaperStatusBadge({ status }: Pick<PaperFile, 'status'>) {
   const { t } = useTranslation();
   const label = t(`examPaper.status.paper.${status === 'none' ? 'draft' : status}`);
   return (
-    <SimpleTooltip content={t('examPaper.status.hint')}>
+    <SimpleTooltip delayDuration={HINT_DELAY} content={t('examPaper.status.hint')}>
       <span className="inline-flex shrink-0 whitespace-nowrap">
         <NBadge color={EXAM_PAPER_STATUS_COLORS[status]} look="soft" label={status === 'published' ? `${label} ✓` : label} />
       </span>
@@ -149,7 +149,7 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
       </span>
       {/* Only the questions' points are brought to the total: an instruction's stay as the teacher set them. */}
       {wrongTotal && onFit && points > 0 && count > 0 && (
-        <SimpleTooltip content={t('examPaper.meta.fitHint', { points, total })}>
+        <SimpleTooltip delayDuration={HINT_DELAY} content={t('examPaper.meta.fitHint', { points, total })}>
           <button type="button" onClick={onFit} aria-label={t('examPaper.meta.fit', { total })}
             className="flex h-6 items-center gap-1 rounded-md border border-input bg-background px-1.5 font-medium text-foreground hover:border-primary hover:text-primary">
             <Scale className="size-3" aria-hidden /><span className="max-sm:hidden">{t('examPaper.meta.fit', { total })}</span>

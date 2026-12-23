@@ -522,6 +522,8 @@ const MARKS = /\{([^{}\n]*)\}/gu;
 export const markedWords = (prompt: string) => [...prompt.matchAll(MARKS)].map((match) => match[1]).filter((word) => word.trim());
 /** A line of a « mark » question in pieces: its text, then each marked word and the text after it, so the odd pieces are marked. */
 export const markPieces = (line: string) => line.split(MARK);
+/** A question's instruction for another program: without the braces that say which words are the ones to mark. */
+export const questionWords = ({ type, prompt }: Pick<ExamPaperQuestion, 'type' | 'prompt'>) => (type === 'mark' ? markPieces(prompt).join('') : prompt);
 
 const wordSegments = new Intl.Segmenter(undefined, { granularity: 'word' });
 

@@ -19,10 +19,19 @@ import type { FreeSelection } from '../config/paperFreeText';
 import type { PaperSpan } from '../config/paperSpan';
 import { cellPictureData, paperImageData } from '../config/paperImage';
 import { WRITING_FONTS } from '../config/writingFonts';
+import { WRITING_PRESETS } from '../config/writingFormat';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { LIVE_BLOCK_CSS, PAPER_BLOCK_CSS, type LiveBlock } from './PaperPreview';
 
 const FONTS = Object.fromEntries(Object.entries(WRITING_FONTS).map(([name, font]) => [name, font.stack]));
+/**
+ * The styles after Normal and Titre, as the builder's ribbon names them, with
+ * the room `WRITING_PRESETS` gives them and the look their names have there.
+ */
+const styleSet = (t: (key: string) => string): NonNullable<NDocumentEditorProps['styles']> => [
+  { key: 'subtitle', label: t('examPaper.ribbon.presets.subtitle'), preset: { paragraph: { before: WRITING_PRESETS.subtitle.before, after: WRITING_PRESETS.subtitle.after }, style: { bold: true } }, preview: { fontWeight: 700 } },
+  { key: 'instruction', label: t('examPaper.ribbon.presets.instruction'), preset: { paragraph: { after: WRITING_PRESETS.instruction.after }, style: { italic: true } }, preview: { fontStyle: 'italic' } },
+];
 /** Printing is School's: one copy, for its audience, never what the editor shows. */
 const PERMISSIONS = { print: false };
 
@@ -43,6 +52,8 @@ export type PaperDocumentHandle = {
   writing: () => FreeSelection | null;
   /** What the teacher selected, when it is more than words of one text. */
   span: () => PaperSpan | null;
+  /** The same, only when things are selected as such, never the table of the cell being written in. */
+  range: () => PaperSpan | null;
   /** The keyboard to a place of the paper, as after something was put there. */
   goTo: (at: FreeSelection) => void;
   /** A block (`q:<id>`, `part:<id>`) chosen from outside the sheet, and shown: the keyboard stays in the field it is in. */
@@ -144,6 +155,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     place: () => placeOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     writing: () => writingPlaceOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     span: () => spanOf(sheet(), latest(), inner.current?.getState().selection ?? null),
+    range: () => { const at = inner.current?.getState().selection ?? null; return at && 'anchor' in at ? spanOf(sheet(), latest(), at) : null; },
     goTo: (at) => { inner.current?.focus(selectionOf(sheet(), latest(), at) ?? firstPlace(sheet())); showCaret(); },
     show,
     find: (options) => inner.current?.find(options),
@@ -198,6 +210,8 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   const { undo, redo, canUndo, canRedo, change, latest } = editor;
   const { value, onChange, onSheet } = usePaperDocument({ owner, paper: editor.paper, latest, change, onRefused });
   useImperativeHandle(written, () => onSheet, [onSheet]);
+  const { t } = useTranslation();
+  const styles = useMemo(() => styleSet(t), [t]);
   const extensions = useMemo(() => schoolExtensions(labels, tools), [labels, tools]);
   // From one block to another, the last one is let go and the next one chosen in one go: told once, of what is chosen in the end.
   const chosen = useRef<{ now: string | null; told: string | null; soon: boolean }>({ now: null, told: null, soon: false });
@@ -224,7 +238,7 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   return (
     <SchoolBlocks value={source}>
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={schoolHost} extensions={extensions}
-        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
+        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
     </SchoolBlocks>
   );
 }

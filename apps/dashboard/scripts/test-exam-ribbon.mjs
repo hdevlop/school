@@ -389,12 +389,29 @@ async function testSaveAndReading(source, mode) {
   console.log(mode + ' failed save, phone and read-only paper passed');
 }
 
+/** The pointer crossing the tools shows no hint; resting on one shows its own. */
+async function testHints(source, mode) {
+  const it = await open(source);
+  const { page } = it;
+  const hint = page.locator('[data-slot="tooltip-content"]');
+  await it.tab('insert').click();
+  const tools = page.locator('#ribbon-tools').getByRole('button', { disabled: false });
+  await page.evaluate(() => { window.hints = 0; new MutationObserver(() => { if (document.querySelector('[data-slot="tooltip-content"]')) window.hints += 1; }).observe(document.body, { childList: true, subtree: true }); });
+  for (let at = 0; at < 4; at++) { await tools.nth(at).hover(); await page.waitForTimeout(450); }
+  assert.equal(await page.evaluate(() => window.hints), 0);
+  await hint.waitFor();
+  assert.ok((await hint.innerText()).startsWith(await tools.nth(3).getAttribute('aria-label')));
+  assert.deepEqual(it.errors, []);
+  await it.context.close();
+  console.log(mode + ' hints passed');
+}
+
 try {
   for (const mode of ['development', 'production']) {
     const result = await Bun.build({ entrypoints: [entry], target: 'browser', plugins: [plainLink], define: { 'process.env.NODE_ENV': JSON.stringify(mode) } });
     if (!result.success) throw new AggregateError(result.logs, 'Could not build the ribbon fixture');
     const source = await result.outputs[0].text();
-    await Promise.all([testBlank, testTabs, testFold, testSaveAndReading].map((test) => test(source, mode)));
+    await Promise.all([testBlank, testTabs, testFold, testSaveAndReading, testHints].map((test) => test(source, mode)));
   }
 } finally {
   await browser.close();

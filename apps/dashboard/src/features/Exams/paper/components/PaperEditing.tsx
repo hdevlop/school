@@ -45,6 +45,8 @@ export type PaperEdit = {
   onFocused?: () => void;
   /** The open question let go, from those tools. */
   letGo?: () => void;
+  /** The whole question taken off the paper, from the tools of one set on it (a figure, a table). */
+  remove?: (questionId: string) => void;
 };
 
 /**
@@ -561,7 +563,21 @@ export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoin
   );
 }
 
-/** Under the open question: a new question goes right after it. */
+/** The whole question deleted, as from a question's dark bar, which a figure's and a table's own tools replace: red, unlike what acts on the drawing or the cells. */
+function RemoveQuestion({ id }: { id: string }) {
+  const edit = useContext(PaperEditContext);
+  const { t } = usePartTranslation();
+  if (!edit?.remove) return null;
+  return (
+    <SimpleTooltip content={t('examPaper.actions.deleteQuestion')}>
+      <button type="button" aria-label={t('examPaper.actions.deleteQuestion')} onClick={() => edit.remove?.(id)}
+        className="flex size-7 shrink-0 items-center justify-center rounded-md text-destructive hover:bg-destructive/10">
+        <Trash2 className="size-4" aria-hidden />
+      </button>
+    </SimpleTooltip>
+  );
+}
+
 /**
  * The open figure question drawn on the paper itself, where it prints and at
  * its size, rather than in the narrow side panel: its tools float just above
@@ -583,6 +599,7 @@ export function FigureOnPaper({ question, showKey }: { question: ExamPaperQuesti
       <span className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />
       <PointsBadge points={question.points} compact onPoints={(points) => onChange({ points })}
         className="h-7 px-1.5 text-xs" />
+      <RemoveQuestion id={question.id} />
       {edit.letGo && (
         <SimpleTooltip content={t('examPaper.onPaper.close')}>
           <button type="button" aria-label={t('examPaper.onPaper.close')} onClick={edit.letGo}
@@ -696,6 +713,7 @@ export function TableOnPaper({ question, bar, sorting = false, children }: {
         { disabled: !at || (inHeader && rows.length === 0), pressed: answerOn, words: t('examPaper.question.answerPlaceholder') },
       )}
       {divider}
+      <RemoveQuestion id={question.id} />
       {edit.letGo && button(t('examPaper.onPaper.close'), () => edit.letGo?.(), <X className="size-4" aria-hidden />)}
     </div>
   );

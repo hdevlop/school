@@ -6,6 +6,7 @@ import { checkDocument, type Block, type EditorDocument, type ExtensionBlock } f
 import { copyQuestion, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
 import { writingRequestFits } from '@/features/Exams/paper/config/paperFreeText';
 import { alike as same } from './alike';
+import type { CopiedBlocks } from './copied';
 import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
 import { toDocument, writingBlock } from './toDocument';
 
@@ -149,8 +150,11 @@ function pageOf(paper: ExamPaper, document: EditorDocument, base: EditorDocument
  * refused. What only School knows (a question's words, its marks, its
  * answers) may have changed since: it is kept, and a change that would take
  * it away is refused.
+ *
+ * `copied`: the parts and questions copied last, as they were then. A pasted
+ * one is taken from there first: the paper may have it no more, or changed.
  */
-export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, from }: DocumentChange): AppliedChange {
+export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, from }: DocumentChange, copied?: CopiedBlocks): AppliedChange {
   if (from.owner !== owner) return refused('owner', `the change was made from ${from.owner}, not ${owner}`);
   const base = toDocument(paper);
   if (from.paper !== paper && !same(toDocument(from.paper), base)) return refused('stale', 'the change was made from another state of the paper');
@@ -198,7 +202,7 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
     if (ref?.kind === 'part') {
       settle(null);
       const own = ownParts.get(ref.id);
-      const source = own ?? (ref.from ? ownParts.get(ref.from) : undefined);
+      const source = own ?? (ref.from ? copied?.part(ref.from) ?? ownParts.get(ref.from) : undefined);
       if (!source || usedParts.has(ref.id)) return refused('structure', `the part ${ref.id} is not one of the paper's`);
       usedParts.add(ref.id);
       parts.push({ ...source, id: ref.id, questions: [] });
@@ -209,7 +213,7 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
       if (!part) return refused('structure', 'a question stands before every part');
       if (usedQuestions.has(ref.id)) return refused('structure', `the question ${ref.id} is there twice`);
       const own = questions.get(ref.id);
-      const source = own ?? (ref.from ? questions.get(ref.from) : undefined);
+      const source = own ?? (ref.from ? copied?.question(ref.from) ?? questions.get(ref.from) : undefined);
       if (!source) return refused('structure', `the question ${ref.id} is not one of the paper's`);
       usedQuestions.add(ref.id);
       let question: ExamPaperQuestion = own ?? { ...copyQuestion(source), id: ref.id };

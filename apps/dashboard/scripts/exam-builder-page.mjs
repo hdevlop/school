@@ -74,7 +74,7 @@ const start = () => ({
 export const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true });
 
 /** The papers and the bank, as the server keeps them: plain copies, never the page's own objects. `published`: the copies published, by paper. `ai`: what the AI import reads, whatever it is given; without it, the account has none. */
-export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null } = {}) {
+export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null, spelling = null } = {}) {
   const papers = { ...start(), ...more };
   const uses = [];
   let fail = null;
@@ -84,7 +84,7 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
       id, title: `Examen ${id}`, date: '2026-12-20', duration: 60, totalMarks, type: 'exam', planned: false, control: null, controls: [],
       subject: { id: 'S1', name: 'Mathématiques', nameAr: 'الرياضيات' }, class: { id: 'C1', name: 'CE1' }, teacher: null,
     },
-    targets: [{ id, section: { id: 'A', name: 'A' } }], draft: papers[id], published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: '2026-12-19T00:00:00Z', publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, spellcheck: false, paperImport: Boolean(ai),
+    targets: [{ id, section: { id: 'A', name: 'A' } }], draft: papers[id], published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: '2026-12-19T00:00:00Z', publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, spellcheck: Boolean(spelling), paperImport: Boolean(ai),
   });
   const blocksOf = (row) => row.exercise?.blocks ?? row.selection?.blocks ?? row.template?.freeBlocks ?? [];
   const summary = (row) => {
@@ -100,6 +100,7 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
   const answer = (method, url, body) => {
     const [, resource, id, action] = url.pathname.replace('/api', '').split('/');
     if (ai && id === 'paper' && action === 'import') return { data: ai };
+    if (spelling && id === 'paper' && action === 'spellcheck') return { data: spelling(body.texts) };
     if (action === 'paper') {
       if (method === 'PUT') papers[id] = body.paper;
       return { data: state(id) };

@@ -7,7 +7,10 @@ import { cn, Popover, PopoverContent, PopoverTrigger, SimpleTooltip } from 'najm
 /** A flat button of the paper's bars: the same look in the ribbon, the strip above it, the status bar and a phone's rows. */
 export const TOOL = 'flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary active:bg-muted-foreground/20 disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary/10 aria-pressed:text-primary data-[state=open]:bg-muted data-[state=open]:text-foreground';
 
-/** A tool of the paper's bars: an icon, or an icon and a word; its full name and its keys said on hover. */
+/** How long the pointer rests on a tool before its hint shows: crossing the bars shows none. */
+export const HINT_DELAY = 1000;
+
+/** A tool of the paper's bars: an icon, or an icon and a word; its full name and its keys said when the pointer rests on it. */
 export function Tool({ label, shortcut, disabled, pressed, onClick, keepFocus, className, children }: {
   label: string; shortcut?: string; disabled?: boolean; pressed?: boolean; onClick?: () => void;
   /** A click leaves the focus, and the selection, in the text typed in. */
@@ -15,7 +18,7 @@ export function Tool({ label, shortcut, disabled, pressed, onClick, keepFocus, c
   className?: string; children: ReactNode;
 }) {
   return (
-    <SimpleTooltip content={shortcut ? `${label} (${shortcut})` : label}>
+    <SimpleTooltip delayDuration={HINT_DELAY} content={shortcut ? `${label} (${shortcut})` : label}>
       <button type="button" aria-label={label} aria-pressed={pressed} aria-keyshortcuts={shortcut?.replace(/ /g, '+')}
         disabled={disabled} onClick={onClick} onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
         className={cn(TOOL, className)}>

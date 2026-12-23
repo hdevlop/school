@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import type { ExamPaper } from '@sms/contracts';
 import { applyCommand, copySelection, type DocumentSelection, type EditorCommand, type EditorDocument } from 'najm-editor';
 import { applyDocumentChange, type OwnedPaper } from '@/features/Exams/paper/adapter/applyDocumentChange';
-import { schoolHost } from '@/features/Exams/paper/adapter/schoolHost';
+import { keepCopied, type CopiedBlocks } from '@/features/Exams/paper/adapter/copied';
+import { SCHOOL_TYPES, schoolHost } from '@/features/Exams/paper/adapter/schoolHost';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import { paperTemplate, reuseContent, reuseItems, wholeExercise } from '@/features/Exams/paper/config/paperReuse';
 import { CHANGES, expectedAfter, named } from '../baseline/mapping';
@@ -205,3 +206,35 @@ function withNamedIds<T>(value: T, source: unknown): T {
   for (const id of ids(value)) if (!known.has(id) && !names.has(id)) names.set(id, `new-${names.size + 1}`);
   return JSON.parse(JSON.stringify(value, (_key, item: unknown) => (typeof item === 'string' ? names.get(item) ?? item : item))) as T;
 }
+
+describe('a question pasted is the one that was copied', () => {
+  const { paper } = BASELINE.mixed;
+  const copy = { id: 'q:new', kind: 'extension' as const, type: SCHOOL_TYPES.question, version: 1, data: { questionId: 'new', from: 'm-q1' } };
+  const original = paper.parts[0].questions[0];
+  const without = { ...paper, parts: paper.parts.map((part) => ({ ...part, questions: part.questions.filter((question) => question.id !== 'm-q1') })) };
+  const changed = { ...paper, parts: paper.parts.map((part) => ({ ...part, questions: part.questions.map((question) => (question.id === 'm-q1' ? { ...question, prompt: 'Autre' } : question)) })) };
+  const pasted = (own: ExamPaper, copied?: CopiedBlocks) => {
+    const document = toDocument(own);
+    return applyDocumentChange(owned(own), { document: { ...document, blocks: [...document.blocks, copy] }, from: owned(own) }, copied);
+  };
+  it('cut from the paper, or changed since, with ids of its own', () => {
+    for (const own of [without, changed]) {
+      const result = pasted(own, { question: (id) => (id === 'm-q1' ? original : undefined), part: () => undefined });
+      if (result.status !== 'done') throw new Error(result.detail);
+      expect(result.paper.parts.at(-1)!.questions.at(-1)).toEqual({ ...original, id: 'new' });
+    }
+  });
+  it('and refused once nothing says what it was', () => {
+    const result = pasted(without);
+    expect(result.status === 'refused' && result.reason).toBe('structure');
+  });
+  it('gives other programs its instruction alone, and only while it is the last copy', () => {
+    const said = () => schoolHost.extensions![SCHOOL_TYPES.question].text!({ questionId: 'm-q1' });
+    keepCopied([{ key: 'q:m-q1', kind: 'question', question: original }]);
+    expect(said()).toBe('Le chat ____ la souris.');
+    keepCopied([{ key: 'q:m-q1', kind: 'question', question: { ...original, type: 'mark', prompt: 'Le {chat} dort' } }]);
+    expect(said()).toBe('Le chat dort');
+    keepCopied([]);
+    expect(said()).toBe('');
+  });
+});

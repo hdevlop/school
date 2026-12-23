@@ -5,6 +5,7 @@ import type { ExamPaper } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument } from 'najm-editor';
 import type { DocumentChange as EditorChange } from 'najm-editor/react';
 import { alike } from './alike';
+import { lastCopied } from './copied';
 import { applyDocumentChange, isEmptyText, type DocumentRefusal } from './applyDocumentChange';
 import { SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
@@ -69,7 +70,7 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused }: Op
   const onChange = useCallback((document: EditorDocument, made: EditorChange): false | void => {
     const { paper: from, document: known, given } = has.current;
     if (made.base !== known && made.base !== given) { onRefused('stale'); return false; }
-    const result = applyDocumentChange({ owner, paper: latest() }, { document, from: { owner, paper: from } });
+    const result = applyDocumentChange({ owner, paper: latest() }, { document, from: { owner, paper: from } }, lastCopied);
     if (result.status === 'refused') { onRefused(result.reason); return false; }
     const next = { paper: result.paper, document: documentKept(document, result.paper) };
     has.current = { ...next, given: document };

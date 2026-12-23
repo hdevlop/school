@@ -2,7 +2,7 @@
 
 **21 December 2026 · Word-style editing for teachers · Proposed UI work**
 
-**Where it stands (22 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is done up to W5.5.4 and the layout of tab stops; the ruler's tab selector and numeric indent fields are left. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 (the preview) and 2 (one live editor) are built, and nothing in the live app uses them yet: teachers write in School's own editor until step 4. The sections below keep each step's text as it was written, with a dated status under it.
+**Where it stands (22 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is done up to W5.5.4 and the layout of tab stops; the ruler's tab selector and numeric indent fields are left. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 to 3 are built, and since 23 December 2026 exams and assessments open in it by default in development (step 4, below); `?editor=old` opens School's own editor. The sections below keep each step's text as it was written, with a dated status under it.
 
 **First UI delivery · W0.** Keep the ribbon in reach while the paper scrolls. Then put font family, exact size and paragraph formatting where a Word user already looks for them. Preserve School’s two-row layout, commands and shortcuts when switching to the shared editor.
 
@@ -419,7 +419,19 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **`PaperDocumentHandle` reads the document on the sheet,** not the paper's alone: an emptied paragraph, which the paper does not keep, is still where the next insertion goes.
 - **On a phone** both are under Insérer: najm-editor 0.4.0 shows no Home tools of a host's in its foot (`Dock`'s More sheet). A later Najm release should, and `FOOT_PX` then goes.
 - **Equations and answer lines (fourth slice, 2026-12-22):** Insertion › Équation (Alt+=), or two clicks on a drawn one, opens School's `EquationDialog` in the writing or a table's cell (`writingPlaceOf`). Answer lines chosen have their own tab: lines, ruling, kept together, moved with their instruction, writing after, removed; `+`, `-`, Alt+↑/↓ and Enter as in the builder, and the lower edge is pulled for more. Each is one step.
-- **Not connected yet:** spelling, and finding words inside questions (the editor's search reads the writing only).
+- **Copy, cut and paste of parts and questions (2026-12-23):** the document names them by id alone, so a question cut was lost and one changed since came back changed. `sheetClipboard.ts` keeps them as they were when copied, with the current editor's own copy (`spanClipboard.ts`): in this paper, another one or another tab, one step each. Answers stay in the page's memory; the clipboard is given a question's instruction alone. The ribbon's Coller reads the clipboard without a paste event, so `applyDocumentChange` also takes the last copy (`copied.ts`): it does not reach another tab.
+- **Still refused:** Delete after everything is selected, since the fixed header is in the selection. A later Najm release should leave out of `selectAll` what cannot be removed.
+- **Not connected yet:** finding words inside questions (the editor's search reads the writing only).
+
+**Status, step 4 (rollout), begun 2026-12-23.** The owner chose to open it now: no real exam is written yet. Not deployed.
+
+- **The default.** Both paper pages take `paperViewOf` (ExamPaperBuilder): `document`, or the builder's own sheets with `?editor=old`, kept to compare until they are removed.
+- **The look of [the proposed screen](editor-ui/proposed-light.png):** the app's own colours for the tools in both themes, the ruler shown at first, Sous-titre and Consigne as styles, Imprimer beside Publier, and Question, Points, Corrigé and Plan on Accueil (on a phone, Corrigé and Plan stay on the top line). The title gives way at its end.
+- **Points** opens `PointsDialog`: a written instruction's points, set, changed or taken away in one step; « (2 pts) » typed in its words becomes its points.
+- **Spelling** is Révision › Vérifier l'orthographe, or F7.
+- **Narrower than about 1,525 px** Presse-papiers, Édition, then Styles fold to menus.
+- **Not as proposed yet:** Concentration and the page views are under Affichage, not in the status bar: najm-editor 0.4.0 gives a host no command for its focus mode.
+- **Before a deploy:** published and read-only papers of both owners in the running app, a real phone, and a printed copy.
 
 ### Regression matrix
 

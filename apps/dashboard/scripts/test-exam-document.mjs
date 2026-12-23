@@ -1,7 +1,7 @@
 // Run with bun apps/dashboard/scripts/test-exam-document.mjs [words of a check's name]
 // E11 of the reusable editor plan, step 3: the whole builder with the paper in najm-editor. A question is chosen, typed
 // and set where it stands, in its panel and from the ribbon; what is put on the paper goes where the teacher is; each
-// is one step to undo. SHOTS=<folder>: the screens.
+// is one step to undo. SHOTS=<folder>: the screens. PART=1/2 and PART=2/2: half of the checks each, to run side by side.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -16,6 +16,7 @@ const text = (id, place, ...paragraphs) => ({ id, kind: 'text', ...place, paragr
 const q = (id, type, prompt, more = {}) => ({ ...question, id, type, prompt, ...more });
 const papers = () => ({
   ...Object.fromEntries(['mixed', 'old', 'bilingual'].map((name) => [name, structuredClone(BASELINE[name].paper)])),
+  twin: (() => { const paper = structuredClone(BASELINE.mixed.paper); paper.parts[0].questions[0].prompt = 'Autre copie'; return paper; })(),
   blank: paperOf({}),
   words: paperOf({
     freeBlocks: [{ ...text('all', { partId: 'p', beforeQuestionId: 'one' }, 'Avant', 'Cite deux fruits.', 'Après'), runs: [{ start: 0, end: 5, bold: true }, { start: 24, end: 29, italic: true }] }],
@@ -61,7 +62,7 @@ const read = (paper) => {
 };
 
 async function start(query, options) {
-  const school = server({ papers: papers(), marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai ? READ : null });
+  const school = server({ papers: papers(), marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai ? READ : null, spelling: options.spelling ?? null });
   const it = await open(app, school, `document&${query}`, { ready: '.ne-sheet .ne-extension', ...options });
   const { page, t } = it;
   const id = new URLSearchParams(query).get('id');
@@ -207,7 +208,8 @@ const CHECKS = [
     await it.page.keyboard.press('Delete');
     await it.until(() => JSON.stringify(it.questions()[3]?.figure) !== drawn);
     assert.equal(it.questions().length, 5);
-    await it.page.getByRole('button', { name: it.t.preview.answerKey, exact: true }).click();
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.preview.answerKey);
     await it.block('Un problème').locator('.ed').last().click();
     await it.page.keyboard.type('12 billes');
     await it.words('Bonjour').click();
@@ -244,7 +246,7 @@ const CHECKS = [
     await it.until(() => kinds() === 'text,lines');
   }],
   ['the outline goes to a question, and to a page', 'id=mixed', async (it) => {
-    await it.page.getByRole('button', { name: it.t.panel.plan, exact: true }).click();
+    await it.tool(it.t.panel.plan);
     await it.panel.waitFor();
     await it.shot('plan');
     assert.doesNotMatch(await it.panel.innerText(), /\{\{/u);
@@ -613,6 +615,194 @@ const CHECKS = [
     await it.dialog.getByRole('button', { name: it.t.math.put, exact: true }).tap();
     await it.until(() => free(it, 'after').paragraphs[0].includes('2/3'));
   }, { width: 412, height: 915, touch: true }],
+  ['a question cut is pasted elsewhere, whole, and never lost', 'id=mixed', async (it) => {
+    const END = 'À la fin de la première partie';
+    const paste = async () => { await it.words(END).click(); await it.page.keyboard.press('End'); await it.page.keyboard.press('Control+v'); };
+    const order = () => prompts(it).join('/');
+    const [cat, match, sums] = prompts(it);
+    await it.choose('Le chat');
+    await it.page.keyboard.press('Control+x');
+    await it.until(() => order() === [match, sums].join('/'));
+    await paste();
+    await it.until(() => order() === [match, cat, sums].join('/'));
+    assert.equal(it.questions()[1].expected, 'secret-mange');
+    assert.notEqual(it.questions()[1].id, 'm-q1');
+    // Pasted again: another one. Then each step back, to the paper as it was.
+    await it.page.keyboard.press('Control+v');
+    await it.until(() => order() === [match, cat, cat, sums].join('/'));
+    assert.equal(new Set(it.questions().map((question) => question.id)).size, 4);
+    for (let at = 0; at < 3; at++) await it.page.keyboard.press('Control+z');
+    await it.until(() => order() === [cat, match, sums].join('/') && it.questions()[0].id === 'm-q1');
+    // Copied, then deleted.
+    await it.choose('Le chat');
+    await it.page.keyboard.press('Control+c');
+    await it.page.keyboard.press('Delete');
+    await it.until(() => order() === [match, sums].join('/'));
+    await paste();
+    await it.until(() => order() === [match, cat, sums].join('/'));
+  }, { clipboard: true }],
+  ['a question copied is pasted as it was then, and an edited copy as it is', 'id=mixed', async (it) => {
+    const paste = async () => { await it.words('À la fin de la première partie').click(); await it.page.keyboard.press('End'); await it.page.keyboard.press('Control+v'); };
+    const field = it.panel.locator('textarea').first();
+    await it.choose('Le chat');
+    await it.page.keyboard.press('Control+c');
+    await field.fill('Le loup ____ la lune.');
+    await it.until(() => prompts(it)[0].startsWith('Le loup'));
+    await paste();
+    await it.until(() => prompts(it)[2] === 'Le chat ____ la souris.');
+    // The copy changed in turn, then copied: its own words.
+    await it.choose('Le chat');
+    await field.fill('Le renard ____ la poule.');
+    await it.until(() => prompts(it)[2].startsWith('Le renard'));
+    await it.choose('Le renard');
+    await it.page.keyboard.press('Control+c');
+    await paste();
+    await it.until(() => prompts(it).filter((words) => words === 'Le renard ____ la poule.').length === 2);
+  }, { clipboard: true }],
+  ['the ribbon’s cut and paste do the same', 'id=mixed', async (it) => {
+    await it.choose('Le chat');
+    await it.tab(it.t.ribbon.home);
+    const tool = (name) => it.page.locator('.ne-ribbon .ne-panel').getByRole('button', { name }).first().click();
+    await tool(/^Couper/u);
+    await it.until(() => prompts(it).length === 2);
+    const clip = await it.page.evaluate(() => JSON.stringify(window.clip));
+    assert.ok(clip.includes('Le chat ____ la souris.'), 'its words are there for other programs');
+    assert.ok(!clip.includes('secret-mange'), 'its answer is not');
+    await it.words('À la fin de la première partie').click();
+    await it.page.keyboard.press('End');
+    await tool(/^Coller/u);
+    await it.until(() => prompts(it)[1] === 'Le chat ____ la souris.' && it.questions()[1].expected === 'secret-mange');
+    // Wide enough for the clipboard's group to be open.
+  }, { width: 1720, clipboard: true, init: () => {
+    // This page is not served over https, where a browser lets a button read the clipboard: what was copied, as it gives it.
+    window.addEventListener('copy', ({ clipboardData }) => { window.clip = Object.fromEntries([...clipboardData.types].map((type) => [type, clipboardData.getData(type)])); });
+    Object.defineProperty(navigator, 'clipboard', { value: { read: async () => [{ types: Object.keys(window.clip), getType: async (type) => new Blob([window.clip[type]], { type }) }] } });
+  } }],
+  ['a part cut with its questions is pasted whole, and what is selected gives its place', 'id=mixed', async (it) => {
+    const titles = () => it.paper().parts.map((part) => part.title).join('/');
+    await it.sheet.locator('.ne-extension[data-type="school.part"]').first().click({ position: { x: 4, y: 4 } });
+    await it.words('À la fin de la première partie').click({ modifiers: ['Shift'], position: { x: 2, y: 4 } });
+    // Not all of it: its title stays.
+    await it.page.keyboard.press('Control+x');
+    await it.until(() => titles() === 'Première partie/' && it.questions().length === 1);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => it.questions().length === 3);
+    await it.sheet.locator('.ne-extension[data-type="school.part"]').first().click({ position: { x: 4, y: 4 } });
+    const last = it.words('À la fin de la première partie');
+    await last.click({ modifiers: ['Shift'], position: { x: (await last.boundingBox()).width - 4, y: 4 } });
+    await it.page.keyboard.press('Control+x');
+    await it.until(() => it.paper().parts.length === 1 && it.questions().length === 1);
+    await it.choose('Pose et effectue');
+    await it.page.keyboard.press('ArrowRight');
+    await it.page.keyboard.press('Control+v');
+    await it.until(() => it.paper().parts.length === 2 && titles() === '/Première partie');
+    assert.deepEqual(prompts(it), ['Pose et effectue.', 'Le chat ____ la souris.', 'Relie.']);
+    assert.equal(it.questions()[1].expected, 'secret-mange');
+    // Everything, then back.
+    await it.words('Exercice 1').click();
+    for (let at = 0; at < 2; at++) await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.press('Control+x');
+    await it.until(() => it.questions().length === 0 && it.paper().parts.length === 0);
+    await it.page.keyboard.press('Control+v');
+    await it.until(() => it.questions().length === 3 && titles() === '/Première partie');
+    // Over a question selected: it goes, said with a way back.
+    await it.choose('Relie');
+    await it.page.keyboard.press('Control+c');
+    await it.choose('Le chat');
+    await it.page.keyboard.press('Control+v');
+    await it.until(() => prompts(it).filter((words) => words === 'Relie.').length === 2 && !prompts(it).some((words) => words.startsWith('Le chat')));
+    await it.page.locator('[data-sonner-toast]').first().waitFor();
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => prompts(it).some((words) => words.startsWith('Le chat')));
+  }, { clipboard: true }],
+  ['a question is pasted in another paper, in another tab', 'id=mixed', async (it) => {
+    await it.choose('Le chat');
+    await it.page.keyboard.press('Control+c');
+    const other = await open(app, it.school, 'document&id=twin', { ready: '.ne-sheet .ne-extension', device: it.context });
+    const twin = () => it.school.papers.twin.parts[0].questions;
+    await other.page.bringToFront();
+    await other.page.locator('.ne-sheet .ne-text', { hasText: 'À la fin de la première partie' }).first().click();
+    await other.page.keyboard.press('End');
+    await other.page.keyboard.press('Control+v');
+    // Its ids are the same as the first paper's: the question copied, not the one there.
+    await other.saved(() => twin().length === 3 && twin()[2].prompt === 'Le chat ____ la souris.' && twin()[2].expected === 'secret-mange');
+    assert.equal(twin()[0].prompt, 'Autre copie');
+    await other.page.close();
+  }, { clipboard: true }],
+  ['an instruction is given points from Accueil, changed and taken away, each one step', 'id=words', async (it) => {
+    const points = () => free(it, 'all').layout?.find((item) => item.index === 1)?.points;
+    const mark = async (value) => {
+      await it.tool(it.t.marks.add);
+      const field = it.dialog.getByRole('textbox', { name: it.t.marks.value });
+      await field.fill(value);
+      await field.press('Enter');
+      await it.dialog.waitFor({ state: 'detached' });
+    };
+    await it.words('Cite deux').getByText('Cite deux').click();
+    await mark('2,5');
+    await it.until(() => points() === 2.5);
+    await it.sheet.locator('[data-note="(2,5p)"]').waitFor();
+    // The keyboard is back in the words.
+    await it.page.waitForFunction(() => document.activeElement?.closest('.ne-desk'));
+    await mark('3');
+    await it.until(() => points() === 3);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => points() === 2.5);
+    await it.tool(it.t.marks.add);
+    await it.dialog.getByRole('button', { name: it.t.marks.remove }).click();
+    await it.until(() => points() === undefined);
+    assert.deepEqual(free(it, 'all').paragraphs, ['Avant', 'Cite deux fruits.', 'Après']);
+  }],
+  ['points typed in an instruction become its points, their text gone, in one step', 'id=words', async (it) => {
+    await it.words('Cite deux').getByText('Cite deux').click();
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.type(' (4 pts)');
+    await it.until(() => free(it, 'all').paragraphs[1].endsWith('(4 pts)'));
+    await it.tool(it.t.marks.add);
+    const field = it.dialog.getByRole('textbox', { name: it.t.marks.value });
+    assert.equal(await field.inputValue(), '4');
+    await field.press('Enter');
+    await it.until(() => free(it, 'all').layout?.find((item) => item.index === 1)?.points === 4);
+    assert.equal(free(it, 'all').paragraphs[1], 'Cite deux fruits.');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => free(it, 'all').paragraphs[1].endsWith('(4 pts)') && !free(it, 'all').layout?.some((item) => item.points));
+  }],
+  ['the styles Sous-titre and Consigne are the paper’s, one step each', 'id=words', async (it) => {
+    const layout = () => free(it, 'all').layout?.find((item) => item.index === 2);
+    const run = (look) => free(it, 'all').runs?.some((item) => item[look] && item.start === 24 && item.end === 29);
+    await it.words('Après').getByText('Après').click();
+    await it.tool(it.t.ribbon.presets.subtitle);
+    await it.until(() => layout()?.before === 12 && layout()?.after === 6 && run('bold'));
+    await it.tool(it.t.ribbon.presets.instruction);
+    await it.until(() => layout()?.before === undefined && layout()?.after === 6 && run('italic') && !run('bold'));
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => layout()?.before === 12 && run('bold'));
+  }, { width: 1720 }],
+  ['Accueil puts a question, and the strip prints the pupils’ copy', 'id=kinds', async (it) => {
+    await it.words('Un mot').click();
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.toolbar.question);
+    await it.dialog.or(it.panel).first().waitFor();
+    await it.page.keyboard.press('Escape');
+    await it.page.evaluate(() => { window.printed = []; });
+    await it.page.locator('.ne-strip').getByRole('button', { name: it.t.preview.print, exact: true }).click();
+    await it.page.getByRole('menuitem', { name: it.t.menu.print, exact: true }).click();
+    const sent = it.page.waitForFunction(() => window.printed.length > 0);
+    await Promise.race([sent, it.dialog.getByRole('button', { name: /imprimer/iu }).last().click().catch(() => {})]);
+    await sent;
+  }],
+  ['the spelling check opens from Révision, and a correction is on the sheet, one step', 'id=kinds', async (it) => {
+    await it.words('Un mot').click();
+    await it.tab(it.t.ribbon.review);
+    await it.tool(it.t.spelling.open);
+    await it.dialog.getByRole('button', { name: 'Dernière', exact: true }).click();
+    await it.until(() => prompts(it)[1] === 'Dernière question');
+    await it.dialog.getByRole('button', { name: it.t.spelling.close, exact: true }).first().click();
+    await it.block('Dernière question').waitFor();
+    await it.words('Un mot').click();
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => prompts(it)[1] === 'Deuxième question');
+  }, { spelling: (texts) => texts.flatMap(({ text }, index) => (text.startsWith('Deuxième') ? [{ index, offset: 0, length: 8, issue: 'spelling', message: 'Un autre mot', replacements: ['Dernière'] }] : [])) }],
   ['the checks open the question at what is missing', 'id=kinds', async (it) => {
     await it.choose('Première');
     await it.panel.locator('textarea').first().fill('');
@@ -690,13 +880,19 @@ async function sameWord(it, language, id) {
 }
 
 const wanted = process.argv.slice(2).join(' ').toLowerCase();
-const queue = CHECKS.filter(([name]) => name.toLowerCase().includes(wanted));
+const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);
+// The checks that use the clipboard stay together, in the first part.
+const queue = CHECKS.filter(([name, , , options], index) => name.toLowerCase().includes(wanted) && (options?.clipboard ? part === 1 : index % parts === part - 1));
 let failed = 0;
 const init = () => { if (window !== window.top) window.print = () => { (window.top.printed ??= []).push(document.body.innerHTML); window.dispatchEvent(new Event('afterprint')); }; };
+// One browser has one clipboard: the checks that use it go one after the other.
+let turn = Promise.resolve();
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let check = queue.shift(); check; check = queue.shift()) {
     const [name, query, body, options] = check;
     let it;
+    let free = () => {};
+    if (options?.clipboard) { const before = turn; turn = new Promise((resolve) => { free = resolve; }); await before; }
     try {
       it = await start(query, { init, ...options });
       await body(it);
@@ -707,6 +903,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
       console.log(`FAIL  ${name}\n${error.stack ?? error}\n${it?.errors.join('\n') ?? ''}`);
       if (it) await it.shot(`FAIL-${name.replace(/\W+/gu, '-')}`).catch(() => {});
     }
+    free();
   }
 }));
 await browser.close();

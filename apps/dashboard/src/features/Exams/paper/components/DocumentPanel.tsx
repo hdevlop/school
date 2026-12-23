@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Send, Shapes, Sigma, Trash2,
+  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Send, Shapes, Sigma, Trash2,
 } from 'lucide-react';
 import { cn, NButton, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -19,8 +19,10 @@ import type { LinesCommand } from './FreeLines';
 import { BackLink, PaperStatusBadge, PaperTitle, SaveState } from './BuilderHeader';
 import { PaperDocument, type PaperDocumentHandle } from './PaperDocument';
 import type { LiveBlock } from './PaperPreview';
+import type { SheetClipboard } from './sheetClipboard';
 import { ReviewChip } from './PaperStatusBar';
-import { Tool } from './paperTools';
+import { PrintItems, StripMenu } from './PaperRibbon';
+import { Tool, TOOL } from './paperTools';
 import { ASIDE_PX, type PreviewPanelProps } from './PreviewPanel';
 
 /** What is done with the chosen question, as its tools on the builder's own paper do. */
@@ -36,7 +38,7 @@ export type QuestionActions = {
 const FOOT_PX = 600;
 
 /** What is done with the words or the things selected on the sheet, and with the answer lines chosen there. */
-export type WritingActions = { onConvert: () => void; onKeep: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void };
+export type WritingActions = { onConvert: () => void; onKeep: () => void; onPoints: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void };
 
 type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelectQuestion' | 'onPages' | 'onPageCount'> & {
   /** The paper's owner as its undo steps name it: `exams:<id>`. */
@@ -52,12 +54,25 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelect
   /** Given while a question is chosen. */
   question: QuestionActions | null;
   writing: WritingActions | null;
+  /** Parts and questions copied, cut and pasted whole; none to read. */
+  clipboard?: SheetClipboard;
 };
 
 const QUESTION = 'q:';
 const LINES = BLOCK.lines('');
 /** The keys of answer lines chosen, as on the builder's own paper; Delete and Escape are the editor's. */
 const LINES_KEYS: Record<string, LinesCommand> = { '+': 'more', '=': 'more', '-': 'fewer', Enter: 'exit' };
+/** The app's own colours for the editor's tools, in either theme; the sheet stays white. */
+const EDITOR_COLORS = {
+  '--ne-accent': 'var(--primary)', '--ne-surface': 'var(--card)', '--ne-text': 'var(--foreground)', '--ne-border': 'var(--border)', '--ne-muted': 'var(--muted-foreground)', '--ne-field': 'var(--background)',
+  '--ne-desk': 'color-mix(in srgb, var(--muted) 94%, var(--foreground))',
+} as CSSProperties;
+/**
+ * The ribbon's words a little smaller and its style tiles narrower, so that
+ * more groups of Accueil stay open before any folds; the title gives way at its
+ * end, never on both sides.
+ */
+const EDITOR_FIT = '[&_.ne-ribbon]:text-[13px] [&_.ne-tiles_button]:min-w-15! [&_.ne-tiles_button]:px-1.5! [&_.ne-group]:px-1.5! [&_.ne-title>*]:min-w-0! [&_.ne-title>*]:shrink! [&_.ne-title>*]:px-0!';
 /** Mathematics as najm-editor draws it in the writing. */
 const DRAWN_MATH = '.ne-frac, .ne-root, sup, sub';
 
@@ -69,7 +84,7 @@ const DRAWN_MATH = '.ne-frac, .ne-root, sup, sub';
  * they stand by the paper's own fields, and set in the builder's panel.
  */
 export function DocumentPanel({
-  documentId, editor, describe, handle, paper, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside,
+  documentId, editor, describe, handle, paper, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, clipboard, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside,
 }: Props) {
   const { t } = useTranslation();
   const root = useRef<HTMLElement>(null);
@@ -78,10 +93,11 @@ export function DocumentPanel({
   const [room, setRoom] = useState({ top: 0, bottom: 0, foot: false });
 
   // The tools' names and icons are the list the editor keeps; what they do is this render's.
-  const act = useRef({ edit, question, writing, onChoose });
-  useLayoutEffect(() => { act.current = { edit, question, writing, onChoose }; });
+  const act = useRef({ edit, question, writing, onChoose, showKey, onShowKeyChange });
+  useLayoutEffect(() => { act.current = { edit, question, writing, onChoose, showKey, onShowKeyChange }; });
   const { latest } = editor;
   const { foot } = room;
+  const planOpen = edit?.panel === 'plan';
   const tools = useMemo((): SchoolBlockTools => {
     const icon = (Icon: typeof Plus) => <Icon className="size-4" aria-hidden />;
     const chosen = (state: Parameters<ExtensionTool['run']>[1]) => {
@@ -112,12 +128,24 @@ export function DocumentPanel({
       run: (_editor, state) => { const lines = area(state); if (lines) act.current.writing?.onLines(lines.id, command); },
     });
     const writingTab = foot ? 'insert' : 'home';
+    // Accueil's own, as on the builder's ribbon; at the foot, Insertion and the strip have them.
+    const home = (...own: ExtensionTool[]): ExtensionTool[] => (foot ? [] : own.map((tool) => ({ ...tool, tab: 'home' })));
     return {
       question: [
         insert('add', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert()),
         onQuestion('sub', t('examPaper.ribbon.addSub'), ListTree, (now) => now.edit?.onAddSub(), (state) => Boolean(chosen(state)), 'insert'),
+        ...home(insert('homeAdd', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert())),
+        {
+          id: 'points', label: t('examPaper.marks.add'), icon: icon(SquareCheckBig), tab: writingTab, run: () => act.current.writing?.onPoints(),
+          enabled: ({ selection }) => Boolean(selection && 'start' in selection && !selection.cell),
+          pressed: ({ text }) => Boolean(text?.paragraph.annotations?.[SCHOOL_TYPES.points]),
+        },
         { id: 'convert', label: t('examPaper.ribbon.convert'), icon: icon(ListChecks), tab: writingTab, run: () => act.current.writing?.onConvert(), enabled: ({ selection }) => Boolean(selection && 'start' in selection && !selection.cell) },
         { id: 'keep', label: t('examPaper.reuse.short'), icon: icon(BookmarkPlus), tab: writingTab, run: () => act.current.writing?.onKeep(), enabled: ({ selection }) => Boolean(selection) },
+        ...home(
+          { ...insert('key', t('examPaper.preview.answerKey'), FileCheck2, () => act.current.onShowKeyChange(!act.current.showKey)), pressed: () => showKey },
+          { ...insert('plan', t('examPaper.panel.plan'), ListTree, () => act.current.edit?.onPlan()), pressed: () => planOpen },
+        ),
         { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection))), shortcut: 'Alt+=' },
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         onQuestion('edit', t('examPaper.onPaper.edit'), PenLine, (now) => now.question?.onEdit()),
@@ -143,7 +171,7 @@ export function DocumentPanel({
         onLines('remove', t('examPaper.answer.remove'), Trash2),
       ],
     };
-  }, [foot, latest, t]);
+  }, [foot, latest, planOpen, showKey, t]);
 
   const checks = edit?.review?.checks;
   const flags = useMemo(() => {
@@ -205,7 +233,7 @@ export function DocumentPanel({
   const status = { end: <span className="flex min-w-0 items-center gap-3">{summary}{edit?.review && <ReviewChip review={edit.review} paper={paper} checklist />}</span> };
 
   return (
-    <section ref={root} aria-label={t('examPaper.preview.title')} className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
+    <section ref={root} {...clipboard} aria-label={t('examPaper.preview.title')} className={cn('relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card', EDITOR_FIT)} style={EDITOR_COLORS}
       // A click on the sheets, beside a question or the reading text, closes the panel, as outside a sheet; the ribbon's leave it open.
       onPointerDownCapture={aside ? (event) => {
         if (event.shiftKey || !(event.target instanceof Element) || !event.target.closest('.ne-desk')) return;
@@ -256,15 +284,24 @@ export function DocumentPanel({
                 { key: 'shortcuts', label: t('examPaper.menu.shortcuts'), icon: <Keyboard className="size-4" aria-hidden />, run: onShortcuts },
               ],
             },
+            checks: edit?.onSpellcheck ? [{ key: 'spelling', label: t('examPaper.spelling.open'), icon: <SpellCheck2 className="size-4" aria-hidden />, keys: 'F7', run: edit.onSpellcheck }] : undefined,
             title: <PaperTitle examLabel={file.examLabel} onDetails={file.onDetails} />,
             end: (
               <span className="flex items-center gap-1">
-                <SaveState {...file.save} short keepRoom />
+                <SaveState {...file.save} short={!large} keepRoom />
                 {badge}
-                {keyTool}
-                {edit && <Tool label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan}><ListTree className="size-4" aria-hidden /></Tool>}
+                {foot && keyTool}
+                {foot && edit && <Tool label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan}><ListTree className="size-4" aria-hidden /></Tool>}
+                {!foot && (
+                  <StripMenu align="end" trigger={(
+                    <button type="button" className={cn(TOOL, 'flex! items-center gap-1.5 px-2!')} aria-label={t('examPaper.preview.print')}>
+                      <Printer className="size-4" aria-hidden /><span className="max-lg:hidden">{t('examPaper.preview.print')}</span><ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+                    </button>
+                  )}><PrintItems onPrint={onPrint} onExport={onExport} exportKey={exportKey} /></StripMenu>
+                )}
                 {file.onPublish && (
-                  <NButton type="button" size="sm" autoLoading={false} className="h-8 shrink-0 gap-1.5 px-2.5" onClick={file.onPublish} aria-label={t('examPaper.actions.publish')}>
+                  // Over the look najm-editor gives every button of its strip.
+                  <NButton type="button" size="sm" autoLoading={false} className="flex! h-8 shrink-0 items-center gap-1.5 bg-primary! px-2.5! text-primary-foreground! hover:bg-primary/90!" onClick={file.onPublish} aria-label={t('examPaper.actions.publish')}>
                     <Send className="size-4" aria-hidden /><span className="max-md:hidden">{t('examPaper.actions.publish')}</span>
                   </NButton>
                 )}

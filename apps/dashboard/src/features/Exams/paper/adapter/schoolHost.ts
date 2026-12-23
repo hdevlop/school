@@ -1,6 +1,7 @@
 import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES } from '@sms/contracts';
 import type { EditorDocument, EditorHost, Json, PayloadProblem } from 'najm-editor';
 import { newPaperId } from '@/features/Exams/paper/config/examPaperModel';
+import { copiedWords } from './copied';
 
 /**
  * What School adds to `najm-editor`'s documents (step E10b of the reusable
@@ -10,7 +11,8 @@ import { newPaperId } from '@/features/Exams/paper/config/examPaperModel';
  * A part or a question is a reference to the paper, never a copy: its block
  * holds its id alone, so no prompt, answer or mark of it enters the document,
  * its history, its clipboard or a file made of it. A copied one names the one
- * it was copied from (`from`), for the paper to copy with new ids.
+ * it was copied from (`from`), for the paper to copy with new ids, from what
+ * it was then (`copied.ts`).
  */
 export const SCHOOL_TYPES = {
   header: 'school.header', text: 'school.text', part: 'school.part', question: 'school.question', answerArea: 'school.answerArea', points: 'school.points',
@@ -51,9 +53,8 @@ const anId = (value: Json) => typeof value === 'string' && ID.test(value);
 /** A reference's copy: a new id of its own, and the one it was copied from. */
 const copied = (field: 'partId' | 'questionId') => (data: Json): Json => {
   const own = isObject(data) ? data[field] : null;
-  // A copy of a copy is of the same original: the paper has no other.
-  const from = isObject(data) && typeof data.from === 'string' ? data.from : own;
-  return { [field]: newPaperId(), ...(typeof from === 'string' ? { from } : {}) };
+  // A copy of a copy is of that copy: it may have been changed since.
+  return { [field]: newPaperId(), ...(typeof own === 'string' ? { from: own } : {}) };
 };
 
 export const schoolHost: EditorHost = {
@@ -70,6 +71,7 @@ export const schoolHost: EditorHost = {
       version: 1,
       check: (data) => fields(data, { partId: anId }, { from: anId }),
       copy: copied('partId'),
+      text: (data) => copiedWords.part((data as { partId: string }).partId),
       // A part's title is a heading: never the last line of a page.
       layout: () => ({ keepNext: true }),
     },
@@ -77,6 +79,7 @@ export const schoolHost: EditorHost = {
       version: 1,
       check: (data) => fields(data, { questionId: anId }, { from: anId }),
       copy: copied('questionId'),
+      text: (data) => copiedWords.question((data as { questionId: string }).questionId),
     },
     [SCHOOL_TYPES.answerArea]: {
       version: 1,
