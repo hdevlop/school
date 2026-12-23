@@ -3,15 +3,20 @@
 import { PermissionButton } from '@/components/PermissionButton';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
-import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, toast, useMediaQuery, type NTableProps } from 'najm-kit';
+import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, toast, useMediaQuery } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpenCheck, CopyPlus, Plus } from 'lucide-react';
+import { BookOpenCheck, CopyPlus, FilePenLine, FolderOpen, LayoutGrid, Plus } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import ExamForm from './ExamForm';
 import ExamCard from './ExamCard';
+import { TableFilesView } from '@/components/TableFilesView';
+import { useExamFiles } from '../hooks/useExamFiles';
+import { useFolderPath } from '@/hooks/useFolderPath';
+import { useRememberedTableMode } from '@/hooks/useRememberedTableMode';
+import { NO_FOLDER } from '@/shared/folderTree';
 import { ExamCardPaperContext, ExamMobileCard, withPhoneSkeleton } from './ExamMobileCard';
 import { ExamMobileControls, ExamSearchButton, type ExamPhoneFilter } from './ExamMobileControls';
 import styles from './ExamsMobile.module.css';
@@ -36,6 +41,7 @@ import * as examApi from '@/services/examApi';
 import { examCopyInput, type CopiedExam } from '../config/examCopy';
 
 const ExamSkeleton = withPhoneSkeleton(ExamCardSkeleton);
+const EXAM_VIEWS = ['table', 'cards', 'files'] as const;
 
 function ExamsTable() {
   const { t } = useTranslation();
@@ -55,7 +61,11 @@ function ExamsTable() {
   const columns = useExamsTableColumns(paperAccess);
   // A phone lists compact cards under one filter button, as Homework does; the search is in the top bar.
   const isPhone = useMediaQuery('(max-width: 767px)');
-  const [desktopMode, setDesktopMode] = useState<NonNullable<NTableProps['mode']>>('table');
+  // The view chosen, table, cards or files, and the open folder are found again on coming back from an exam.
+  const { mode: chosenMode, onModeChange } = useRememberedTableMode('exams', 'table');
+  const mode = isPhone && chosenMode !== 'files' ? 'cards' : chosenMode;
+  const { path, setPath } = useFolderPath('exams');
+  const files = useExamFiles(paperAccess.canRead);
   const [search, setSearch] = useState('');
   const [phoneType, setPhoneType] = useState('');
   const [phoneStatus, setPhoneStatus] = useState('');
@@ -83,6 +93,8 @@ function ExamsTable() {
   const { matches: inScope } = scope, { matches: inPeople } = people;
   const rawFilters = useMemo(() => [...people.cycleFilters, ...scope.filters, ...people.teacherFilters, ...typeFilters],
     [people.cycleFilters, people.teacherFilters, scope.filters, typeFilters]);
+  // The Files view is browsed by folder: it leaves out the search and the type.
+  const fileFilters = useMemo(() => rawFilters.filter(({ name }) => name !== 'title' && name !== 'type'), [rawFilters]);
   // On a phone the type, status and search are filtered here: the table's own filters are not shown.
   const query = isPhone ? normalizeSearch(search.trim()) : '';
   const type = isPhone ? phoneType : '', status = isPhone ? phoneStatus : '';
@@ -98,15 +110,17 @@ function ExamsTable() {
     return time(a).localeCompare(time(b)) || compareClassNames(a.class?.name ?? '', b.class?.name ?? '') || examTitle(a).localeCompare(examTitle(b));
   }), [examRows, inScope, inPeople, today, type, status, query]);
 
-  const handleAddClick = () => {
+  // From a Files folder, the new exam starts with that folder's class.
+  const createExamIn = ([folder]: readonly string[] = []) => {
+    const classId = folder === NO_FOLDER ? undefined : folder;
     // Where its paper can be written, a new exam is made in the exam builder: its first tab is this form.
     if (viewer.can('read:exam-papers')) {
-      router.push('/exams/new');
+      router.push(classId ? `/exams/new?class=${encodeURIComponent(classId)}` : '/exams/new');
       return;
     }
     openDialog({
       title: t('exams.dialogs.createTitle'),
-      children: <ExamForm />,
+      children: <ExamForm initialClass={classId} />,
       primaryButton: {
         form: 'exam-form',
         text: t('exams.dialogs.createButton'),
@@ -120,6 +134,9 @@ function ExamsTable() {
       },
     });
   };
+
+  // The add button too, once a folder is open: its class must still be the list's.
+  const handleAddClick = () => createExamIn(mode === 'files' && examRows.some((exam) => exam.class?.id === path[0]) ? path : []);
 
   const handleView = (exam) => {
     openDialog({
@@ -169,6 +186,16 @@ function ExamsTable() {
     label: t('exams.duplicate'), icon: CopyPlus, onSelect: () => { void handleDuplicate(exam); },
   })];
 
+  // A paper never written opens only for whoever may write it.
+  const canOpenPaper = (exam: ExamRow) => paperAccess.canRead && ((exam.paperStatus ?? 'none') !== 'none' || paperAccess.canWrite);
+  const openPaper = (exam: ExamRow) => router.push(`/exams/${exam.id}/paper`);
+  const openActions = (exam: ExamRow) => (canOpenPaper(exam) ? [{
+    label: t((exam.paperStatus ?? 'none') === 'none' ? 'examPaper.prepare' : 'examPaper.open'), icon: FilePenLine, onSelect: () => openPaper(exam),
+  }] : []);
+  const folderMenu = (folder: readonly string[]) => (isFamily ? [] : [permissionMenuItem(viewer, 'create:exams', {
+    label: t('exams.newHere'), icon: Plus, onSelect: () => createExamIn(folder),
+  })]);
+
   const handleDelete = (exam) => {
     // Planning owns its exams: one deleted here would come back with the next
     // Planning save, so the entry is deleted there.
@@ -200,6 +227,13 @@ function ExamsTable() {
     { name: 'status', placeholder: statusFilter?.placeholder ?? '', options: statusFilter?.options, value: phoneStatus, onChange: setPhoneStatus },
   ];
   const createLabel = t('exams.dialogs.createButton');
+  const otherView = mode === 'files' ? 'cards' : 'files';
+  const viewLabel = t('common.table.modeOption', { mode: t(otherView === 'files' ? 'common.table.modeFiles' : 'common.table.modeCards') });
+  const phoneView = (
+    <NButton type="button" size="icon" variant="outline" className="size-10 shrink-0 p-0" aria-label={viewLabel} title={viewLabel} onClick={() => onModeChange(otherView)}>
+      {otherView === 'files' ? <FolderOpen className="size-5" aria-hidden /> : <LayoutGrid className="size-5" aria-hidden />}
+    </NButton>
+  );
   const phoneAction = isFamily ? undefined : plansInPlanning ? (
     <NButton size="icon" asChild autoLoading={false} className="size-10 shrink-0 p-0">
       <Link href="/exam-planning" aria-label={t('examPlanning.myLessons')} title={t('examPlanning.myLessons')}><BookOpenCheck className="size-5" aria-hidden /></Link>
@@ -209,6 +243,49 @@ function ExamsTable() {
       <Plus className="size-5" aria-hidden />
     </PermissionButton>
   );
+
+  // The Files view shows the same states: NTable leaves them to it.
+  const renderError = (currentError: unknown) => (
+    isAuthorizationError(currentError)
+      ? <NForbiddenState surface="panel" />
+      : <NErrorState surface="panel" />
+  );
+  const renderEmpty = () => (
+    <NEmptyState
+      surface="panel"
+      icon={FEATURE_ICONS.exams}
+      title={hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.exams.title')}
+      description={hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.exams.description')}
+      action={hasSelection || isFamily ? undefined : planExamButton ?? (
+        <PermissionButton permission="create:exams" size="sm" onClick={handleAddClick}>
+          <Plus className="h-4 w-4" />
+          {t('exams.dialogs.createButton')}
+        </PermissionButton>
+      )}
+    />
+  );
+  const renderFilteredEmpty = () => (
+    <NEmptyState
+      surface="panel"
+      icon={FEATURE_ICONS.exams}
+      title={t('emptyStates.filtered.title')}
+      description={t('emptyStates.filtered.description')}
+    />
+  );
+
+  // Every exam listed is only planned: they are read, and their papers begun, in the list.
+  const renderNoFiles = () => (
+    <NEmptyState
+      surface="panel"
+      icon={FEATURE_ICONS.exams}
+      title={t('exams.noPapers.title')}
+      description={t('exams.noPapers.description')}
+      action={(
+        <NButton type="button" size="sm" variant="outline" onClick={() => onModeChange(isPhone ? 'cards' : 'table')}>{t('exams.noPapers.showAll')}</NButton>
+      )}
+    />
+  );
+  const listed = mode === 'files' ? filteredExams.filter(files.include) : filteredExams;
 
   return (
     <div className='flex flex-col gap-2 w-full h-full min-h-0'>
@@ -228,7 +305,7 @@ function ExamsTable() {
         </NPageHeaderActions>
       </NPageHeader>
 
-      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : filteredExams.length} action={phoneAction} />}
+      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : listed.length} action={<>{phoneView}{phoneAction}</>} />}
 
       <ExamCardPaperContext.Provider value={paperAccess}>
       <NTable
@@ -238,49 +315,43 @@ function ExamsTable() {
         className={`min-h-0 flex-1 ${styles.table}`}
         data={filteredExams}
         columns={columns}
-        filters={isPhone ? undefined : rawFilters}
+        filters={isPhone ? undefined : mode === 'files' ? fileFilters : rawFilters}
         showCheckbox={isPhone ? false : undefined}
         onCreate={isFamily ? undefined : handleAddClick}
         onView={handleView}
         onEdit={isFamily ? undefined : handleEdit}
         onDelete={isFamily ? undefined : handleDelete}
+        rowOpenActions={openActions}
         rowActions={isFamily ? undefined : duplicateAction}
         loading={isExamsLoading}
         error={hasFailedToLoad(error, exams) ? error : null}
-        renderError={(currentError) => (
-          isAuthorizationError(currentError)
-            ? <NForbiddenState surface="panel" />
-            : <NErrorState surface="panel" />
-        )}
+        renderError={renderError}
         renderCard={isPhone ? ExamMobileCard : ExamCard}
         renderCardSkeleton={ExamSkeleton}
         isFilteredEmpty={hasSelection && total > 0 && filteredExams.length === 0}
         addButtonText={t('exams.dialogs.createButton')}
         renderToolbar={planExamButton ? () => planExamButton : undefined}
-        renderEmpty={() => (
-          <NEmptyState
-            surface="panel"
-            icon={FEATURE_ICONS.exams}
-            title={hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.exams.title')}
-            description={hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.exams.description')}
-            action={hasSelection || isFamily ? undefined : planExamButton ?? (
-              <PermissionButton permission="create:exams" size="sm" onClick={handleAddClick}>
-                <Plus className="h-4 w-4" />
-                {t('exams.dialogs.createButton')}
-              </PermissionButton>
-            )}
+        renderEmpty={renderEmpty}
+        renderFilteredEmpty={renderFilteredEmpty}
+        mode={mode}
+        onModeChange={onModeChange}
+        availableModes={EXAM_VIEWS}
+        showPagination={mode !== 'files'}
+        renderCustomMode={{ files: () => (
+          <TableFilesView<ExamRow>
+            rootLabel={t('navigation.exams')}
+            {...files}
+            path={path}
+            onPathChange={setPath}
+            onOpenFile={(exam) => (canOpenPaper(exam) ? openPaper(exam) : handleView(exam))}
+            folderMenu={folderMenu}
+            searching={Boolean(query)}
+            renderError={renderError}
+            renderEmpty={renderEmpty}
+            renderFilteredEmpty={renderFilteredEmpty}
+            renderNoFiles={renderNoFiles}
           />
-        )}
-        renderFilteredEmpty={() => (
-          <NEmptyState
-            surface="panel"
-            icon={FEATURE_ICONS.exams}
-            title={t('emptyStates.filtered.title')}
-            description={t('emptyStates.filtered.description')}
-          />
-        )}
-        mode={isPhone ? 'cards' : desktopMode}
-        onModeChange={setDesktopMode}
+        ) }}
         dynamicHeight={true}
       />
       </ExamCardPaperContext.Provider>

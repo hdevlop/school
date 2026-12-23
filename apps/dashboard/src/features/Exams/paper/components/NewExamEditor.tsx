@@ -27,7 +27,11 @@ const TABS: readonly EditorTab[] = ['infos', 'questions'];
  * the paper is written (Texte support, Questions) and a template chosen. An
  * assessment is created the same way, its own form in the first tab.
  */
-export default function NewExamEditor({ owner = 'exams' }: { owner?: PaperOwner }) {
+export default function NewExamEditor({ owner = 'exams', initialClass }: {
+  owner?: PaperOwner;
+  /** The class an exam created from a Files folder starts with. */
+  initialClass?: string;
+}) {
   const { t } = useTranslation();
   const router = useRouter();
   const { createExam, isCreating: isCreatingExam } = useExams({ enabled: false });
@@ -99,7 +103,7 @@ export default function NewExamEditor({ owner = 'exams' }: { owner?: PaperOwner 
           </div>
           <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4">
             {owner === 'exams'
-              ? <ExamForm onSubmit={create} embedded statusAside={statusAside} />
+              ? <ExamForm onSubmit={create} embedded statusAside={statusAside} initialClass={initialClass} />
               : <AssessmentForm onSubmit={create} embedded statusAside={statusAside} />}
             <div className="justify-self-end">{createButton}</div>
           </div>

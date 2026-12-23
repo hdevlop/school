@@ -14,6 +14,8 @@ type NamedRef = { id?: string; name?: string | null } | null;
 /** An exam as the list reads it. */
 export type ExamRow = Named & { id: string; date: string; planningEntryId?: string | null; class?: NamedRef; section?: NamedRef; teacher?: NamedRef; sectionIds?: string[] | null;
   startTime?: string | null; endTime?: string | null; duration?: number | null; paperStatus?: ExamPaperStatus;
+  /** Its paper has content: imported, or something written in it. */
+  hasPaper?: boolean;
   type?: string | null; status?: string | null };
 
 /** The exam's own name (a Planning sub-subject, a manual title), else its subject's. */

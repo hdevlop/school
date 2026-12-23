@@ -1,0 +1,48 @@
+import { useMemo } from 'react';
+import { useTranslation } from 'najm-i18n/react';
+import { compareClassNames } from '@sms/contracts';
+import { WordFileIcon } from '@/components/FileIcons';
+import type { FileTile } from '@/components/TableFilesView';
+import { useSchoolFormat } from '@/hooks/useSchoolFormat';
+import type { FolderLevel } from '@/shared/folderTree';
+import { examSectionNames, examSubjectLine, examTitle, type ExamRow } from './useExamsTableColumns';
+
+type FiledExam = ExamRow & { members?: ExamRow[] };
+
+const folder = (ref: { id?: string | null; name?: string | null } | null | undefined) =>
+  (ref?.id && ref.name ? { key: ref.id, label: ref.name } : null);
+
+/** The Exams list's folders: a class, holding all its papers. */
+export const EXAM_FOLDERS: ReadonlyArray<FolderLevel<FiledExam>> = [
+  { of: (exam) => folder(exam.class), compare: compareClassNames },
+];
+
+/**
+ * A file is a paper: an exam only planned, or whose paper is still blank, is
+ * not one yet, and stays in Planning and the table. Whoever may not open
+ * papers sees every exam.
+ */
+export const isExamFile = (exam: FiledExam, canReadPaper: boolean) =>
+  !canReadPaper || (exam.members ?? [exam]).some((member) => member.hasPaper);
+
+/** An exam as a file: its name alone; the rest is read by resting the mouse on it. */
+export function useExamFiles(canReadPaper: boolean) {
+  const { t } = useTranslation();
+  const { displayDateOnly } = useSchoolFormat();
+  return useMemo(() => ({
+    levels: EXAM_FOLDERS,
+    include: (exam: FiledExam) => isExamFile(exam, canReadPaper),
+    file: (exam: FiledExam): FileTile => {
+      const title = examTitle(exam);
+      const day = exam.date ? displayDateOnly(exam.date) : undefined;
+      const state = canReadPaper ? exam.paperStatus && t(`examPaper.status.${exam.paperStatus}`) : exam.status && t(`exams.status.${exam.status}`);
+      return {
+        icon: <WordFileIcon />,
+        title,
+        distinction: day,
+        location: exam.class?.name ?? undefined,
+        details: [title, examSubjectLine(exam), [exam.class?.name, examSectionNames(exam).join(', ')].filter(Boolean).join(' '), day, state].filter(Boolean).join('\n'),
+      };
+    },
+  }), [t, displayDateOnly, canReadPaper]);
+}

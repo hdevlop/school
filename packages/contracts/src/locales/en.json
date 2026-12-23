@@ -1376,6 +1376,13 @@
     },
     "deleteConfirm": "Are you sure you want to delete?",
     "inactive": "Inactive",
+    "files": {
+      "open": "Open folder",
+      "up": "Up one folder",
+      "path": "Folder path",
+      "countOne": "{{count}} file",
+      "count": "{{count}} files"
+    },
     "table": {
       "settings": "Table settings",
       "view": "View",
@@ -4773,6 +4780,12 @@
       "remove": "Remove this question",
       "empty": "No questions yet."
     },
+    "noPapers": {
+      "title": "No papers yet",
+      "description": "Exams planned without a paper are in the list.",
+      "showAll": "Show all exams"
+    },
+    "newHere": "New exam here",
     "duplicate": "Duplicate",
     "copyTitle": "{{title}} (copy)",
     "duplicated": "Exam duplicated: change its name or class in Details",
@@ -9787,6 +9800,7 @@
       "softBreak": "Line break"
     },
     "column": "Paper",
+    "open": "Open paper",
     "prepare": "Prepare",
     "name": "Exam name",
     "rename": "Click to rename",
@@ -10833,6 +10847,8 @@
     },
     "marks": {
       "add": "Points",
+      "apply": "Apply",
+      "none": "Remove",
       "addHint": "Give this instruction points without making it a question",
       "label": "Points",
       "value": "Points of the instruction",

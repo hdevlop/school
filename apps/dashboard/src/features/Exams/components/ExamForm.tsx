@@ -207,8 +207,10 @@ const mergeDescriptionAndInstructions = (description?: string, instructions?: st
  * type follows the paper's) and no description; what Planning owns shows
  * locked, and only a school-wide account creating an exam picks its teacher.
  */
-const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null }: {
+const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null, initialClass = '' }: {
   exam?: any;
+  /** A new exam's class, already chosen: the Files folder it is created from. */
+  initialClass?: string;
   onSubmit?: ((data: any) => unknown) | null;
   /** In the exam builder: no Planning note, and no questions of the test, which the paper's parts give on publishing. */
   embedded?: boolean;
@@ -262,7 +264,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
   const typeOptions = buildExamTypeOptions(t);
   const statusOptions = buildExamStatusOptions(t);
 
-  const initialClassId = exam?.classId || exam?.class?.id || '';
+  const initialClassId = exam?.classId || exam?.class?.id || initialClass;
   const initialSectionId = exam?.sectionId || exam?.section?.id || '';
   const initialSectionIds = Array.isArray(exam?.sectionIds) && exam.sectionIds.length > 0
     ? exam.sectionIds

@@ -34,7 +34,11 @@ export class ExamService {
     if (filters.sectionId) await this.examValidator.ensureSectionExists(filters.sectionId);
     if (filters.subjectId) await this.examValidator.ensureSubjectExists(filters.subjectId);
     if (filters.teacherId) await this.examValidator.ensureTeacherExists(filters.teacherId);
-    return withDatedStatus(await this.examRepository.getAll(filters));
+    const exams = withDatedStatus(await this.examRepository.getAll(filters));
+    if (!exams.length) return [];
+    // `paperStatus` cannot say it: a held exam's paper reads as published even when none was written.
+    const written = new Set(await this.examRepository.getWrittenPaperIds(exams.map((exam) => exam.id)));
+    return exams.map((exam) => ({ ...exam, hasPaper: written.has(exam.id) }));
   }
 
   async getById(id: string) {

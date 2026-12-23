@@ -19,6 +19,13 @@ describe('Students and Parents layout preferences', () => {
     expect(createTableModePreferences(() => storage).read(key)).toBe('cards');
   });
 
+  it('restores the files view', () => {
+    const storage = browserStorage();
+    const key = tableModeKey('admin', 'exams');
+    createTableModePreferences(() => storage).write(key, 'files');
+    expect(createTableModePreferences(() => storage).read(key, 'table')).toBe('files');
+  });
+
   it('keeps features and accounts independent', () => {
     const storage = browserStorage();
     const preferences = createTableModePreferences(() => storage);

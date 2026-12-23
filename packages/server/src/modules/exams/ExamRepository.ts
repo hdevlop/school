@@ -18,6 +18,19 @@ const examPaperStatusSql = sql<ExamPaperStatus>`CASE
   WHEN ${exams.paperUpdatedAt} > ${exams.paperPublishedAt} THEN 'modified'
   ELSE 'published' END`;
 
+/**
+ * Whether a stored paper holds anything: a question, a reading text, or free
+ * writing. Opening the builder saves a paper with none of them. A blank paper
+ * is under 1 kB, so a large one, its pictures with it, is never unpacked.
+ */
+const paperHasContent = (paper: typeof exams.paper | typeof exams.publishedPaper) => sql`CASE
+  WHEN ${paper} IS NULL THEN false
+  WHEN pg_column_size(${paper}) > 8000 THEN true
+  ELSE jsonb_path_exists(${paper}, '$.parts[*].questions[*]')
+    OR jsonb_path_exists(${paper}, '$.text.body ? (@ like_regex "[^[:space:]]")')
+    OR jsonb_path_exists(${paper}, '$.freeBlocks[*] ? (@.kind != "text" || exists (@.paragraphs[*] ? (@ like_regex "[^[:space:]]")))')
+  END`;
+
 export type ExamListFilters = {
   sectionId?: string;
   subjectId?: string;
@@ -116,6 +129,14 @@ export class ExamRepository {
       teacherId ? eq(teacherAssignments.teacherId, teacherId) : undefined,
     )
       .orderBy(desc(exams.date));
+  }
+
+  /** Among exams already read as the reader's own, those whose paper has content. */
+  async getWrittenPaperIds(ids: string[]) {
+    if (!ids.length) return [];
+    const rows = await this.db.select({ id: exams.id }).from(exams)
+      .where(and(inArray(exams.id, ids), or(paperHasContent(exams.paper), paperHasContent(exams.publishedPaper))));
+    return rows.map((row) => row.id);
   }
 
   /** One student's exams in the year, from `onOrAfter` when given: those of a section they sat in on the date. */

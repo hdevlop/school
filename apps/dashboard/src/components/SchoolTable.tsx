@@ -10,6 +10,7 @@ import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { canPerformAction, permissionMenuItem, protectMenuItems } from '@/shared/actionPermissions';
 import { MobileFeatureActions, useFeatureActions } from '@/shared/FeatureActions';
 import { TableFeatureActions } from './TableFeatureActions';
+import { TableFilesToolbar } from './TableFilesToolbar';
 import styles from './SchoolTable.module.css';
 
 function DeleteSelection({ onDelete, loading, disabled }: { onDelete: (ids: string[]) => void; loading?: boolean; disabled?: boolean }) {
@@ -51,10 +52,13 @@ export function SchoolTable<T = any>({
   mobileContextualActions = true,
   inlinePhoneFilters = true,
   rowActions,
+  rowOpenActions,
   ...props
 }: Omit<NTableProps<T>, 'columns'> & {
   /** The row menu's own actions, between Modifier and Supprimer; each states its permission (`permissionMenuItem`). */
   rowActions?: (row: T) => ContextMenuItem[];
+  /** The row menu's first actions, before Voir: opening what the row holds. */
+  rowOpenActions?: (row: T) => ContextMenuItem[];
   columns: ReadonlyArray<ColumnDef<NoInfer<T>, any>>;
   classNameColumns?: readonly string[];
   showDeleteSelection?: boolean;
@@ -89,7 +93,8 @@ export function SchoolTable<T = any>({
   // Importing asks for edit as well as add, as the import routes do.
   const canImport = canCreate && canUpdate;
   // Najm owns menus and their rendering; School supplies disabled action items.
-  const defaultMenu = permissionResource && !props.menu && (props.onView || props.onEdit || props.onDelete || rowActions) ? { row: (row: T) => [
+  const defaultMenu = permissionResource && !props.menu && (props.onView || props.onEdit || props.onDelete || rowActions || rowOpenActions) ? { row: (row: T) => [
+    ...(rowOpenActions?.(row) ?? []),
     ...(props.onView ? [{ label: t('common.view'), icon: Eye, onSelect: () => props.onView?.(row) }] : []),
     ...(props.onEdit ? [permissionMenuItem(viewer, `update:${permissionResource}`, {
       label: t('common.edit'), icon: Pencil, onSelect: () => props.onEdit?.(row),
@@ -106,6 +111,7 @@ export function SchoolTable<T = any>({
     background: menu.background ? () => protectMenuItems(viewer, menu.background!()) : undefined,
     header: menu.header ? () => protectMenuItems(viewer, menu.header!()) : undefined,
   } : defaultMenu;
+  const headerSlot = props.mode === 'files' ? <><TableFilesToolbar />{props.headerSlot}</> : props.headerSlot;
   const columns = useMemo(() => withSchoolExports(props.columns, classNameColumns), [props.columns, classNameColumns]);
   return (
     <NTable
@@ -114,8 +120,8 @@ export function SchoolTable<T = any>({
       filters={filters}
       headerSlot={contextual ? <>
         <MobileFeatureActions><div className="md:hidden"><TableFeatureActions onDelete={showDeleteSelection ? props.onBulkDelete : undefined} canDelete={canDelete} /></div></MobileFeatureActions>
-        {props.headerSlot}
-      </> : props.headerSlot}
+        {headerSlot}
+      </> : headerSlot}
       columns={columns}
       // Every list exports (Excel, CSV) and prints from the settings menu; import stays opt-in.
       showExportButton={props.showExportButton ?? true}

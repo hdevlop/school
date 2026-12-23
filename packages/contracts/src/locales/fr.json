@@ -948,6 +948,13 @@
     "deleteConfirm": "Êtes-vous sûr de vouloir supprimer ?",
     "amount": "Montant",
     "inactive": "Inactif",
+    "files": {
+      "open": "Ouvrir le dossier",
+      "up": "Dossier parent",
+      "path": "Chemin du dossier",
+      "countOne": "{{count}} fichier",
+      "count": "{{count}} fichiers"
+    },
     "table": {
       "settings": "Paramètres du tableau",
       "view": "Affichage",
@@ -4772,6 +4779,12 @@
       "remove": "Retirer cette question",
       "empty": "Aucune question pour l’instant."
     },
+    "noPapers": {
+      "title": "Aucune copie pour le moment",
+      "description": "Les examens planifiés sans copie sont dans la liste.",
+      "showAll": "Voir tous les examens"
+    },
+    "newHere": "Nouvel examen ici",
     "duplicate": "Dupliquer",
     "copyTitle": "{{title}} (copie)",
     "duplicated": "Examen dupliqué : changez son nom ou sa classe dans Infos",
@@ -9181,6 +9194,7 @@
       "softBreak": "Saut de ligne"
     },
     "column": "Copie",
+    "open": "Ouvrir la copie",
     "prepare": "Préparer",
     "name": "Nom de l’examen",
     "rename": "Cliquer pour renommer",
@@ -10227,6 +10241,8 @@
     },
     "marks": {
       "add": "Points",
+      "apply": "Appliquer",
+      "none": "Retirer",
       "addHint": "Donner des points à cette consigne, sans en faire une question",
       "label": "Points",
       "value": "Points de la consigne",

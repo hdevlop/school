@@ -1484,6 +1484,13 @@
     "amount": "Importe",
     "inactive": "Inactivo",
     "none": "Ninguno",
+    "files": {
+      "open": "Abrir la carpeta",
+      "up": "Carpeta superior",
+      "path": "Ruta de la carpeta",
+      "countOne": "{{count}} archivo",
+      "count": "{{count}} archivos"
+    },
     "table": {
       "settings": "Configuración de la tabla",
       "view": "Vista",
@@ -3864,6 +3871,12 @@
       "remove": "Quitar esta pregunta",
       "empty": "Aún no hay preguntas."
     },
+    "noPapers": {
+      "title": "Aún no hay hojas",
+      "description": "Los exámenes planificados sin hoja están en la lista.",
+      "showAll": "Ver todos los exámenes"
+    },
+    "newHere": "Nuevo examen aquí",
     "duplicate": "Duplicar",
     "copyTitle": "{{title}} (copia)",
     "duplicated": "Examen duplicado: cambie su nombre o su clase en Datos",
@@ -9080,6 +9093,7 @@
       "softBreak": "Salto de línea"
     },
     "column": "Examen escrito",
+    "open": "Abrir la hoja",
     "prepare": "Preparar",
     "name": "Nombre del examen",
     "rename": "Haz clic para renombrar",
@@ -10126,6 +10140,8 @@
     },
     "marks": {
       "add": "Puntos",
+      "apply": "Aplicar",
+      "none": "Quitar",
       "addHint": "Dar puntos a esta consigna sin convertirla en pregunta",
       "label": "Puntos",
       "value": "Puntos de la consigna",

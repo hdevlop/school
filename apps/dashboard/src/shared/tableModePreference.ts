@@ -8,7 +8,7 @@ export function tableModeKey(accountId: string, feature: string) {
 }
 
 function readTableMode(value: string | null): TableMode | undefined {
-  return value === 'table' || value === 'cards' || value === 'json' ? value : undefined;
+  return value === 'table' || value === 'cards' || value === 'json' || value === 'files' ? value : undefined;
 }
 
 /** Store only the layout choice, with memory fallback when storage is blocked. */
