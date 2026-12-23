@@ -27,6 +27,7 @@ const FEATURE_DETAILS: Partial<Record<PageAccess, FeatureDetails>> = {
   behaviorRewards: { resources: ['behavior-rewards'], tone: 'green' },
   assessments: { resources: ['assessments'], tone: 'blue' },
   exams: { resources: ['exams'], tone: 'teal' },
+  teacherFiles: { resources: ['teacher-files'], tone: 'amber' },
   grades: { resources: ['grades'], tone: 'violet' },
   fees: { resources: ['fees', 'payments', 'installments'], tone: 'amber' },
   expenses: { resources: ['expenses'], tone: 'rose' },

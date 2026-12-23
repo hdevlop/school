@@ -114,6 +114,11 @@ export class StaffValidator {
     }
   }
 
+  // The files they keep in their documents would go with the record, unseen.
+  ensureNoFiles(hasFiles: boolean) {
+    if (hasFiles) Err(409, this.t('hasFiles'));
+  }
+
   // Leaving the driver role deletes the driver profile, and its vehicle
   // assignments with it, in every year.
   ensureDriverRoleChangeKeepsHistory(vehicleAssignments: number) {

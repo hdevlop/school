@@ -12,7 +12,9 @@ import { BookOpenCheck, CopyPlus, FilePenLine, Plus } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import ExamForm from './ExamForm';
 import ExamCard from './ExamCard';
+import { FileDropZone } from '@/components/FileDropZone';
 import { TableFilesView } from '@/components/TableFilesView';
+import { usePaperImport } from '../import/usePaperImport';
 import { usePaperFileExport } from '../paper/hooks/usePaperFileExport';
 import { FilesViewButton } from '@/components/FilesViewButton';
 import { isExamFile, useExamFiles } from '../hooks/useExamFiles';
@@ -198,12 +200,14 @@ function ExamsTable() {
   }] : []),
   // A paper with something written in it is a file: it exports as one.
   ...(paperAccess.canRead && isExamFile(exam, true) ? exportActions(exam.id) : [])];
+  const paperImport = usePaperImport();
+  const importPlace = (folder: readonly string[]) => ({ owner: 'exams' as const, classId: folder[0] === NO_FOLDER ? undefined : folder[0] });
   // A teacher who plans in Planning adds there, not here.
-  const folderMenu = (folder: readonly string[]) => (isFamily ? [] : plansInPlanning ? [{
+  const folderMenu = (folder: readonly string[]) => (isFamily ? [] : [...paperImport.menuItem(importPlace(folder)), ...(plansInPlanning ? [{
     label: t('examPlanning.myLessons'), icon: BookOpenCheck, onSelect: () => router.push('/exam-planning'),
   }] : [permissionMenuItem(viewer, 'create:exams', {
     label: t('exams.newHere'), icon: Plus, onSelect: () => createExamIn(folder),
-  })]);
+  })])]);
 
   const handleDelete = (exam) => {
     // Planning owns its exams: one deleted here would come back with the next
@@ -340,6 +344,7 @@ function ExamsTable() {
         availableModes={EXAM_VIEWS}
         showPagination={mode !== 'files'}
         renderCustomMode={{ files: () => (
+          <FileDropZone label={t('examPaper.folderImport.drop')} onFiles={paperImport.can('exams') ? (files) => paperImport.start(importPlace(path), files) : undefined}>
           <TableFilesView<ExamRow>
             rootLabel={t('navigation.exams')}
             {...files}
@@ -354,11 +359,13 @@ function ExamsTable() {
             renderFilteredEmpty={renderFilteredEmpty}
             renderNoFiles={renderNoFiles}
           />
+          </FileDropZone>
         ) }}
         dynamicHeight={true}
       />
       </ExamCardPaperContext.Provider>
       {paperExport}
+      {paperImport.element}
     </div>
   );
 }

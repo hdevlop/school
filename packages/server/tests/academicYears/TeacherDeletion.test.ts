@@ -11,7 +11,7 @@ function harness() {
   const repository = {
     getById: async () => ({ id: 'teacher', staffId: 'staff' }),
     hasAnyAssignments: async () => true,
-    recordedHistory: async () => ({ exams: 3, assessments: 0, grades: 22, attendance: 0, lessons: 0, homework: 2, competencies: 0 }),
+    recordedHistory: async () => ({ exams: 3, assessments: 0, grades: 22, attendance: 0, lessons: 0, homework: 2, competencies: 0, files: 0 }),
     eraseRecordedHistory: async () => { calls.push('recorded history'); },
     delete: async () => { calls.push('teacher and assignments'); return { id: 'teacher' }; },
   };
@@ -37,7 +37,7 @@ describe('teacher deletion policy', () => {
 
   it('counts what a deletion would erase, for the confirmation', async () => {
     const { calls, service } = harness();
-    expect(await service.deletionImpact('teacher')).toEqual({ exams: 3, assessments: 0, grades: 22, attendance: 0, lessons: 0, homework: 2, competencies: 0 });
+    expect(await service.deletionImpact('teacher')).toEqual({ exams: 3, assessments: 0, grades: 22, attendance: 0, lessons: 0, homework: 2, competencies: 0, files: 0 });
     expect(calls).toEqual([]);
   });
 
@@ -71,8 +71,8 @@ describe('teacher deletion policy', () => {
 
   it('counts assignment-dependent records in all years without needing a selected-year scope', async () => {
     const { captured, repo } = capture();
-    expect(await repo.recordedHistory('teacher')).toEqual({ exams: 0, assessments: 0, grades: 22, attendance: 0, lessons: 0, homework: 0, competencies: 0 });
-    expect(captured).toHaveLength(7);
+    expect(await repo.recordedHistory('teacher')).toEqual({ exams: 0, assessments: 0, grades: 22, attendance: 0, lessons: 0, homework: 0, competencies: 0, files: 0 });
+    expect(captured).toHaveLength(8);
     for (const statement of captured) {
       expect(statement.sql).not.toContain('academic_year');
       expect(statement.params).toContain('teacher');

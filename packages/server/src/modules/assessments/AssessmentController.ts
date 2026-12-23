@@ -118,10 +118,11 @@ export class AssessmentController {
   }
 
   // The assessment's paper, written in the exam builder with the exam papers'
-  // permissions. REST only: staff write and print it; pupils and families never read it.
+  // permissions. Reading has its own, so the secretary opens and prints an assessment's
+  // paper and no exam's. REST only: staff read it; pupils and families never do.
   // The builder's spelling check is the exams' (POST /exams/paper/spellcheck).
   @Get('/:id/paper')
-  @Can('read:exam-papers')
+  @Can('read:assessment-papers')
   @Validate({ params: assessmentIdParam })
   @ResMsg('assessments.success.paperRetrieved')
   async getPaper(@Params('id') id: string) {

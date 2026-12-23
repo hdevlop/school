@@ -62,6 +62,7 @@ function harness({ taught = false, accessRoleId = 'supervisor-role', userId = 't
   const teacherRepository = {
     getById: async () => ({ id: 'teacher', staffId: 'staff', name: 'Sara' }),
     hasTaught: async () => taught,
+    hasFiles: async () => false,
     delete: async () => { calls.push('delete teacher'); return { id: 'teacher' }; },
   };
   const teacherValidator = withEnglishMessages(new TeacherValidator(teacherRepository as any, {} as any, {} as any, {} as any, {} as any));

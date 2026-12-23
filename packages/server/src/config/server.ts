@@ -67,7 +67,7 @@ export const schoolServerOptions = () => ({
     maxFileSize: 10 * 1024 * 1024,
     // Union for the shared provider; SchoolStorageValidator restricts each
     // write to its namespace's categories before StorageService saves it.
-    allowedCategories: [FileCategory.IMAGE, FileCategory.PDF, FileCategory.DOCUMENT, FileCategory.SPREADSHEET, FileCategory.TEXT],
+    allowedCategories: [FileCategory.IMAGE, FileCategory.PDF, FileCategory.DOCUMENT, FileCategory.SPREADSHEET, FileCategory.PRESENTATION, FileCategory.TEXT],
     validator: SchoolStorageValidator,
     enableCascadeDelete: true,
     // Every file here is served behind sign-in: photos, documents, receipts.

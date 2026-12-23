@@ -9,8 +9,8 @@ const permissionOf = (method: string) => getGuardMetadata(AssessmentController, 
   .find(([name]) => name === 'PermissionGuard')?.[1];
 
 describe('assessment papers', () => {
-  it('are opened, written and published with the exam papers\' permissions (publishing is an edit)', () => {
-    expect(permissionOf('getPaper')).toBe('read:exam-papers');
+  it('are opened with a permission of their own, written and published with the exam papers\' (publishing is an edit)', () => {
+    expect(permissionOf('getPaper')).toBe('read:assessment-papers');
     expect(permissionOf('savePaper')).toBe('update:exam-papers');
     expect(permissionOf('publishPaper')).toBe('update:exam-papers');
   });
@@ -23,5 +23,19 @@ describe('assessment papers', () => {
     expect(migration).not.toContain('role_permissions');
     const journal = JSON.parse(readFileSync(new URL('../../src/database/migrations/meta/_journal.json', import.meta.url), 'utf8'));
     expect(journal.entries.some((entry: { tag: string }) => entry.tag === '0163_assessment_papers')).toBe(true);
+  });
+
+  it('are viewed by the secretary, who writes none and opens no exam\'s; whoever opened papers still does', () => {
+    const seeded: Array<{ roleName: string; permissions: string[] }> = JSON.parse(readFileSync(
+      new URL('../../src/modules/seed-data/admin/rolePermissions.json', import.meta.url), 'utf8'));
+    const of = (role: string) => seeded.find(({ roleName }) => roleName === role)?.permissions ?? [];
+    expect(of('secretary')).toContain('read:assessment-papers');
+    for (const refused of ['read:exam-papers', 'update:exam-papers', 'create:assessments', 'update:assessments']) expect(of('secretary'), refused).not.toContain(refused);
+    const readers = seeded.filter(({ permissions }) => permissions.includes('read:exam-papers'));
+    expect(readers.length).toBeGreaterThan(0);
+    for (const { roleName, permissions } of readers) expect(permissions, roleName).toContain('read:assessment-papers');
+    const migration = readFileSync(new URL('../../src/database/migrations/0175_assessment_paper_reading.sql', import.meta.url), 'utf8');
+    expect(migration).toContain(`role."name" = 'secretary' OR EXISTS`);
+    expect(migration).toContain(`papers."name" = 'read:exam-papers'`);
   });
 });

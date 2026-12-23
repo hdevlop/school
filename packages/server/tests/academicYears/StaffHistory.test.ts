@@ -23,6 +23,7 @@ function service(calls: Calls, options: { role?: string; history?: Partial<Recor
     getLinkedDriver: async () => (options.linkedDriver ? { id: 'driver-1' } : null),
     delete: async () => { calls.push('delete staff'); return { id: 'staff-1' }; },
     getAttendanceRoster: async (date: string) => { calls.push(`roster ${date}`); return []; },
+    hasFiles: async () => false,
     countRecordedHistory: async () => ({ payslips: 0, attendance: 0, duties: 0, vehicleAssignments: 0, ...options.history }),
   };
   const permissionService = { getPermissionsByRole: async () => [] };

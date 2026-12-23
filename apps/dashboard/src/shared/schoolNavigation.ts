@@ -119,6 +119,7 @@ export const createNavigationItems = (t: (key: string) => string, viewer: PageVi
     },
     homework,
     evaluations,
+    { id: '/teacher-files', label: t('navigation.teacherFiles'), icon: FEATURE_ICONS.teacherFiles, href: '/teacher-files', access: 'teacherFiles' },
     { id: '/grades', label: t('navigation.grades'), icon: FEATURE_ICONS.grades, href: '/grades', access: 'grades' },
     competencies,
     { id: '/massar', label: t('massar.title'), icon: FEATURE_ICONS.massar, href: '/massar', access: 'massarSheets' },

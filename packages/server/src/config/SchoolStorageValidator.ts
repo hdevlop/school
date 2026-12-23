@@ -12,6 +12,8 @@ const NAMESPACE_CATEGORIES: Record<string, FileCategory[]> = {
   homework: HOMEWORK_CATEGORIES,
   // What TransportReceiptService writes: processed WebP invoices and PDFs.
   transport: HOMEWORK_CATEGORIES,
+  // The lessons and worksheets a teacher keeps (TeacherFileValidator narrows them further).
+  'teacher-files': [...SCHOOL_CATEGORIES, FileCategory.SPREADSHEET, FileCategory.PRESENTATION],
   'desk-card-backgrounds': IMAGE_CATEGORIES,
   // Bus photos.
   vehicles: IMAGE_CATEGORIES,

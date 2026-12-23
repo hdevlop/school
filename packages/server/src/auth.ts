@@ -88,6 +88,7 @@ export const {
 // ============================================================================
 
 const ADMINISTRATOR_ROLE_KEYS = ['PRINCIPAL', 'ADMIN'] as const;
+export const ADMINISTRATOR_ROLES: readonly string[] = ADMINISTRATOR_ROLE_KEYS.map((key) => ROLES[key]);
 export const isAdministrator = createGroupGuard([...ADMINISTRATOR_ROLE_KEYS]);
 export const isAdministratorRole = (role?: string | null) => hasRole(role, ...ADMINISTRATOR_ROLE_KEYS);
 export const isFinancial = createGroupGuard(['ACCOUNTING', 'PRINCIPAL', 'ADMIN']);
@@ -140,7 +141,10 @@ export const CanNoteStaffAttendance = () =>
  * najm-auth's `own` with School's school-wide roles. Rules are join chains
  * ending at the user (`join`, `where`) and/or `when()` conditions on the owned
  * row; `ownedIds()` turns another token's rule into an id subquery.
+ *
+ * `readers` narrows who reads every row, for what is personal even among
+ * staff (the files each keeps): the other school-wide roles then need a rule.
  */
-export function own(table: unknown): OwnershipToken {
-  return najmOwn(table, { adminRoles: [...SCHOOL_WIDE_ROLES] });
+export function own(table: unknown, { readers = SCHOOL_WIDE_ROLES }: { readers?: readonly string[] } = {}): OwnershipToken {
+  return najmOwn(table, { adminRoles: [...readers] });
 }

@@ -368,7 +368,7 @@ export class TeacherService {
     // linked staff/login deletion share the transaction; a refusal rolls it all back.
     if (actorRole === 'admin') await this.teacherRepository.eraseRecordedHistory(id);
     const deletedTeacher = await this.teacherRepository.delete(id);
-    if (teacher.staffId) await this.staffService.delete(teacher.staffId);
+    if (teacher.staffId) await this.staffService.delete(teacher.staffId, { allowLinked: true });
     this.storage.delete('teachers', `${id}_avatar.png`).catch(() => {});
     return deletedTeacher;
   }

@@ -78,6 +78,11 @@ export class TeacherValidator {
     if (await this.teacherRepository.hasTaught(id)) Err(409, this.tt('taughtKeepsTeacher'));
   }
 
+  /** The files a teacher keeps go with their record: only an administrator, who is told how many, erases them. */
+  async ensureNoFiles(id: string) {
+    if (await this.teacherRepository.hasFiles(id)) Err(409, this.tt('hasFiles'));
+  }
+
   /**
    * An administrator may delete any teacher: what the teacher recorded is
    * erased with them (TeacherService.delete), after a confirmation that counts
@@ -85,7 +90,9 @@ export class TeacherValidator {
    * who never had an assignment.
    */
   async ensureDeletionAllowed(id: string, actorRole?: string) {
-    if (actorRole !== 'admin') return this.ensureNoAssignmentHistory(id);
+    if (actorRole === 'admin') return;
+    await this.ensureNoAssignmentHistory(id);
+    await this.ensureNoFiles(id);
   }
 
   async ensureUserIdUnique(id: string) {

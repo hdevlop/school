@@ -18,6 +18,9 @@ const SCHOOL_WIDE = ['admin', 'principal', 'accounting', 'secretary', 'driver', 
 /** A role whose reads are school-wide, as `SCHOOL_WIDE_ROLES` on the server. */
 export const isSchoolWideRole = (role: string | null | undefined) => !!role && SCHOOL_WIDE.includes(role.toLowerCase());
 
+/** Who opens everyone's documents, as `OwnTeacherFile` on the server; the rest of the staff has their own. */
+export const readsAllDocuments = (role: string | null | undefined) => !!role && ['admin', 'principal'].includes(role.toLowerCase());
+
 const inRoles = (roles: readonly string[]): PageRule => ({ role }) => !!role && roles.includes(role.toLowerCase());
 const can = (permission: string): PageRule => (viewer) => viewer.can(permission);
 const schoolWide = (permission: string): PageRule => (viewer) => isSchoolWideRole(viewer.role) && viewer.can(permission);
@@ -56,6 +59,10 @@ export const PAGE_ACCESS = {
   exams: can('read:exams'),
   // The exam builder, nested in the exams' layout: both rules apply.
   examPapers: can('read:exam-papers'),
+  // The same builder on an assessment's paper: the secretary opens these and no exam's.
+  assessmentPapers: can('read:assessment-papers'),
+  // Papers and the files each keeps: one's own, or everyone's for the principal.
+  teacherFiles: can('read:teacher-files'),
   grades: can('read:grades'),
   competencies: can('read:competencies'),
   massarSetup: schoolWide('manage:massar'),

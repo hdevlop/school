@@ -480,6 +480,12 @@
     "action": "update"
   },
   {
+    "name": "read:assessment-papers",
+    "description": "Permission to open and print the papers of the assessments one may see, without the exams'",
+    "resource": "assessment-papers",
+    "action": "read"
+  },
+  {
     "name": "create:assessments",
     "description": "Permission to create new assessments",
     "resource": "assessments",
@@ -1036,5 +1042,35 @@
     "resource": "sidebar",
     "action": "show",
     "description": "Show diagnostics in sidebar"
+  },
+  {
+    "name": "read:teacher-files",
+    "description": "Permission to view the files teachers keep",
+    "resource": "teacher-files",
+    "action": "read"
+  },
+  {
+    "name": "create:teacher-files",
+    "description": "Permission to add files to a teacher's folder",
+    "resource": "teacher-files",
+    "action": "create"
+  },
+  {
+    "name": "update:teacher-files",
+    "description": "Permission to rename the files teachers keep",
+    "resource": "teacher-files",
+    "action": "update"
+  },
+  {
+    "name": "delete:teacher-files",
+    "description": "Permission to delete the files teachers keep",
+    "resource": "teacher-files",
+    "action": "delete"
+  },
+  {
+    "name": "sidebar:teacher-files",
+    "resource": "sidebar",
+    "action": "show",
+    "description": "Show teacher files in sidebar"
   }
 ]

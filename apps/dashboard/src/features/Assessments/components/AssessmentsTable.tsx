@@ -8,7 +8,9 @@ import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import { FilePenLine, Plus } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import { FileDropZone } from '@/components/FileDropZone';
 import { TableFilesView } from '@/components/TableFilesView';
+import { usePaperImport } from '@/features/Exams/import/usePaperImport';
 import { usePaperFileExport } from '@/features/Exams/paper/hooks/usePaperFileExport';
 import { FilesViewButton } from '@/components/FilesViewButton';
 import { useFolderPath } from '@/hooks/useFolderPath';
@@ -45,8 +47,8 @@ function AssessmentsTable() {
   const viewer = useViewerRole();
   const { isFamily } = viewer;
   const router = useRouter();
-  // The exam builder opens from each assessment's paper column, with the exam papers' permissions.
-  const canReadPaper = !isFamily && viewer.can('read:exam-papers');
+  // The exam builder opens from each assessment's paper column: read with its own permission, written with the exam papers'.
+  const canReadPaper = !isFamily && viewer.can('read:assessment-papers');
   const paperAccess = useMemo(() => ({ canRead: canReadPaper, canWrite: viewer.can('update:exam-papers') }), [canReadPaper, viewer]);
   const columns = useAssessmentsTableColumns(paperAccess);
   // A phone lists compact cards under one filter button, as the Exams list does; the search is in the top bar.
@@ -145,9 +147,11 @@ function AssessmentsTable() {
   }] : []),
   // A paper with something written in it is a file: it exports as one.
   ...(paperAccess.canRead && isExamFile(assessment, true) ? exportActions(assessment.id) : [])];
+  const paperImport = usePaperImport();
+  const importPlace = (folder: readonly string[]) => ({ owner: 'assessments' as const, classId: folder[0] === NO_FOLDER ? undefined : folder[0] });
   const folderMenu = (folder: readonly string[]) => (isFamily ? [] : [permissionMenuItem(viewer, 'create:assessments', {
     label: t('assessments.newHere'), icon: Plus, onSelect: () => createAssessmentIn(folder),
-  })]);
+  }), ...paperImport.menuItem(importPlace(folder))]);
 
   const handleDelete = (assessment) => {
     confirmDelete({
@@ -272,6 +276,7 @@ function AssessmentsTable() {
         availableModes={ASSESSMENT_VIEWS}
         showPagination={mode !== 'files'}
         renderCustomMode={{ files: () => (
+          <FileDropZone label={t('examPaper.folderImport.drop')} onFiles={paperImport.can('assessments') ? (files) => paperImport.start(importPlace(path), files) : undefined}>
           <TableFilesView<AssessmentRow>
             rootLabel={t('navigation.assessments')}
             {...files}
@@ -286,11 +291,13 @@ function AssessmentsTable() {
             renderFilteredEmpty={renderFilteredEmpty}
             renderNoFiles={renderNoFiles}
           />
+          </FileDropZone>
         ) }}
         dynamicHeight={true}
       />
       </AssessmentCardPaperContext.Provider>
       {paperExport}
+      {paperImport.element}
     </div>
   );
 }

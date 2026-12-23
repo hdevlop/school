@@ -28,6 +28,7 @@ export const SIDEBAR_ENTRIES = [
   ['homework', '/homework', 'navigation.homework'],
   ['assessments', '/assessments', 'navigation.assessments'],
   ['exams', '/exams', 'navigation.exams'],
+  ['teacher-files', '/teacher-files', 'navigation.teacherFiles'],
   ['grades', '/grades', 'navigation.grades'],
   ['competencies', '/competencies', 'navigation.competencies'],
   ['massar', '/massar/sheets', 'massar.title'],

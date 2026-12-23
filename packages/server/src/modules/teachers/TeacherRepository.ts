@@ -1,5 +1,5 @@
 import { DB } from '../../database/db';
-import { teachers, users, teacherAssignments, sections, subjects, students, classes, staff, studentEnrollments, studentEnrollmentPlacements, assessments, exams, attendance, routineEntries, grades, homework, massarSheets, alerts, competencyDomains, competencies, competencyRemarks } from '../../database/schema';
+import { teachers, users, teacherAssignments, sections, subjects, students, classes, staff, studentEnrollments, studentEnrollmentPlacements, assessments, exams, attendance, routineEntries, grades, homework, massarSheets, alerts, competencyDomains, competencies, competencyRemarks, teacherFiles } from '../../database/schema';
 import { Repository } from '../../najm';
 import { getBusinessDateOnly } from '../../shared/businessDate';
 import { Owned, type OwnedWhere } from '../../auth';
@@ -590,6 +590,16 @@ export class TeacherRepository {
     return !!taken;
   }
 
+  /** The files this teacher keeps, which are their staff record's. */
+  private filesOf(id: string) {
+    return inArray(teacherFiles.staffId, this.db.select({ id: teachers.staffId }).from(teachers).where(eq(teachers.id, id)));
+  }
+
+  /** Whether this teacher keeps files in their documents. */
+  async hasFiles(id: string) {
+    return (await this.db.select({ id: teacherFiles.id }).from(teacherFiles).where(this.filesOf(id)).limit(1)).length > 0;
+  }
+
   /**
    * The records a teacher's assignments hold in every year: what deleting the
    * teacher erases with them. Shared identity deletion affects every year, so
@@ -609,7 +619,7 @@ export class TeacherRepository {
   async recordedHistory(id: string) {
     const { assignmentIds, examIds, assessmentIds } = this.historyScope(id);
     const total = async (query: Promise<Array<{ n: number }>>) => Number((await query)[0]?.n ?? 0);
-    const [examCount, assessmentCount, gradeCount, attendanceCount, lessonCount, homeworkCount, competencyCount] = await Promise.all([
+    const [examCount, assessmentCount, gradeCount, attendanceCount, lessonCount, homeworkCount, competencyCount, fileCount] = await Promise.all([
       total(this.db.select({ n: count() }).from(exams).where(inArray(exams.teacherAssignmentId, assignmentIds))),
       total(this.db.select({ n: count() }).from(assessments).where(inArray(assessments.teacherAssignmentId, assignmentIds))),
       total(this.db.select({ n: count() }).from(grades).where(or(inArray(grades.examId, examIds), inArray(grades.assessmentId, assessmentIds)))),
@@ -617,10 +627,11 @@ export class TeacherRepository {
       total(this.db.select({ n: count() }).from(routineEntries).where(inArray(routineEntries.teacherAssignmentId, assignmentIds))),
       total(this.db.select({ n: count() }).from(homework).where(inArray(homework.teacherAssignmentId, assignmentIds))),
       this.competenciesUnder((column) => inArray(column, assignmentIds)),
+      total(this.db.select({ n: count() }).from(teacherFiles).where(this.filesOf(id))),
     ]);
     return {
       exams: examCount, assessments: assessmentCount, grades: gradeCount, attendance: attendanceCount, lessons: lessonCount, homework: homeworkCount,
-      competencies: competencyCount,
+      competencies: competencyCount, files: fileCount,
     };
   }
 

@@ -9,6 +9,7 @@ import { examPaperFacts, type ExamPaper, type ExamPaperState } from '@sms/contra
 import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
+import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { downloadPaperWord } from '../components/paperWordFile';
 import type { ExportNote } from '../config/paperDocx';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
@@ -31,6 +32,8 @@ export function usePaperFileExport(owner: PaperOwner) {
   const { t } = useTranslation();
   const { academicYear } = useAcademicYearScope();
   const { school } = useSchoolPrintBranding('fr');
+  // A Word file is a copy to change: not for who only views and prints the assessments' papers (the secretary).
+  const canExportWord = useViewerRole().can('read:exam-papers');
   const busy = useRef(false);
   const [print, setPrint] = useState<PrintJob | null>(null);
   const [notes, setNotes] = useState<ExportNote[]>([]);
@@ -72,11 +75,11 @@ export function usePaperFileExport(owner: PaperOwner) {
     }
   }, [academicYear, owner, school, t]);
 
-  /** The two entries of a written paper's menu. */
+  /** The entries of a written paper's menu. */
   const exportActions = useCallback((id: string): ContextMenuItem[] => [
     { label: t('examPaper.export.pdf'), icon: FileText, separatorBefore: true, onSelect: () => { void exportPaper(id, 'pdf'); } },
-    { label: t('examPaper.export.word'), icon: FileDown, onSelect: () => { void exportPaper(id, 'word'); } },
-  ], [exportPaper, t]);
+    ...(canExportWord ? [{ label: t('examPaper.export.word'), icon: FileDown, onSelect: () => { void exportPaper(id, 'word'); } }] : []),
+  ], [canExportWord, exportPaper, t]);
 
   const element = (
     <>

@@ -453,6 +453,8 @@ export class StaffService {
     // driver left none deletable.
     this.staffValidator.ensureDeletionAllowed(Boolean(linkedTeacher), options.allowLinked);
     this.staffValidator.ensureNoRecordedHistory(await this.staffRepository.countRecordedHistory(id));
+    // A teacher's own deletion (`allowLinked`) has already told how many go with it.
+    if (!options.allowLinked) this.staffValidator.ensureNoFiles(await this.staffRepository.hasFiles(id));
 
     // Role assignment FKs are onDelete: 'restrict', so clear them first.
     await this.staffAssignmentRepository.deleteAllForStaff(id);

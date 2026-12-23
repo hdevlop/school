@@ -22,3 +22,15 @@ export function FolderFileIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** Any other file: a white page with its type on a band of its own colour. */
+export function TypedFileIcon({ type, color, className }: { type: string; color: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={cn('size-14 shrink-0 drop-shadow-sm', className)} aria-hidden>
+      <path d="M12 3h18l9 9v31a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="#fff" stroke="#b6c2d6" />
+      <path d="M30 3v7a2 2 0 0 0 2 2h7" fill="#e3eaf5" stroke="#b6c2d6" strokeLinejoin="round" />
+      <rect x="5" y="22" width="32" height="14" rx="2.5" fill={color} />
+      <text x="21" y="32.4" textAnchor="middle" fontSize="9.5" fontWeight="700" fontFamily="Arial, sans-serif" fill="#fff">{type}</text>
+    </svg>
+  );
+}

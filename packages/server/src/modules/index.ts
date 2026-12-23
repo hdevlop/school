@@ -27,6 +27,7 @@ export * from './homework';
 export * from './competencies';
 export * from './exams';
 export * from './questionBank';
+export * from './teacherFiles';
 export * from './examPlanning';
 export * from './grades';
 

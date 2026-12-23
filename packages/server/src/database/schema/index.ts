@@ -218,6 +218,7 @@ export {
   rolloverRunStatusEnum,
 } from '../../modules/financial/rollover/rolloverSchema';
 export { schoolLanding } from '../../modules/landing/LandingSchema';
+export { teacherFiles } from '../../modules/teacherFiles/teacherFileSchema';
 export { examPlanning, examControls } from '../../modules/examPlanning/ExamPlanningSchema';
 export { visitRequests, visitRequestStatusEnum } from '../../modules/visitRequests/VisitRequestSchema';
 export { diagnosticReports } from '../../modules/diagnostics/DiagnosticSchema';

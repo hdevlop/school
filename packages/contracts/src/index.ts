@@ -34,6 +34,7 @@ export * from './routineJson';
 export type { StudentFinancialImport, FinancialImportDateCorrection, FinancialImportDatePreview } from './financialImport';
 export * from './massar';
 export * from './homework';
+export * from './teacherFiles';
 export * from './fleet';
 export * from './competencies';
 export * from './diagnostics';

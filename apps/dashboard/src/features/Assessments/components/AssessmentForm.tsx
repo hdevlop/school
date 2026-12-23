@@ -38,7 +38,7 @@ type Option = { value: string; label: string };
 const withKnown = (options: Option[], value: string | undefined, label: string | undefined): Option[] =>
   value && label && !options.some((option) => option.value === value) ? [...options, { value, label }] : options;
 
-const AssessmentTeacherSelect = ({ known }: { known?: string }) => {
+const AssessmentTeacherSelect = ({ known, preferred }: { known?: string; /** Chosen as soon as they teach what is chosen above. */ preferred?: string }) => {
   const { t } = useTranslation();
   const { setValue } = useFormContext();
   const { teachers, isTeachersLoading } = useTeachers();
@@ -56,6 +56,11 @@ const AssessmentTeacherSelect = ({ known }: { known?: string }) => {
       setValue('teacherId', '', { shouldValidate: true, shouldDirty: true });
     }
   }, [teachers, isTeachersLoading, teacherId, teacherOptions, setValue]);
+  useEffect(() => {
+    if (!teacherId && preferred && teacherOptions.some((option) => option.value === preferred)) {
+      setValue('teacherId', preferred, { shouldValidate: true });
+    }
+  }, [teacherId, preferred, teacherOptions, setValue]);
 
   return <FormInput
     name="teacherId"
@@ -167,10 +172,14 @@ const mergeDescriptionAndInstructions = (description?: string, instructions?: st
  * paper's parts give on publishing, and the paper's own fields beside its
  * name and its status.
  */
-const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null, initialClass = '' }: {
+const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null, initialClass = '', initialTeacher = '', initialTitle }: {
   assessment?: any;
   /** A new assessment's class, already chosen: the Files folder it is created from. */
   initialClass?: string;
+  /** A new assessment's teacher, already chosen: whose documents it is imported into. */
+  initialTeacher?: string;
+  /** A new assessment's name, already given: the file it is imported from. It is then typed, not chosen from the subjects. */
+  initialTitle?: string;
   defaultPlanning?: AssessmentPlanning;
   onSubmit?: ((data: any) => unknown) | null;
   embedded?: boolean;
@@ -194,8 +203,9 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
   const { classes, isClassesLoading } = useClasses();
   // In the builder an assessment is named as an exam is: its subject or one of the parts its class's
   // level is taught (Dictée, Expression orale). Without that catalog (not readable here), by hand.
-  const planningSubjects = usePlanningSubjects(embedded);
-  const catalog = embedded && !planningSubjects.error ? planningSubjects.data : null;
+  const named = embedded && initialTitle === undefined;
+  const planningSubjects = usePlanningSubjects(named);
+  const catalog = named && !planningSubjects.error ? planningSubjects.data : null;
 
   const typeOptions = buildAssessmentTypeOptions(t);
   const titleField = catalog ? (
@@ -224,7 +234,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
 
   const defaultValues = {
     ...(assessment?.id && { id: assessment.id }),
-    title: assessment?.title || '',
+    title: assessment?.title || initialTitle || '',
     description: mergeDescriptionAndInstructions(assessment?.description, assessment?.instructions),
     type: assessment?.type || 'mock',
     classId: initialClassId,
@@ -337,7 +347,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
               <AssessmentSubjectSelect own={own}
                 known={assessment?.subject?.name && (assessment.subject.code ? `${assessment.subject.name} (${assessment.subject.code})` : assessment.subject.name)} />
 
-              {!isTeacher && <AssessmentTeacherSelect known={assessment?.teacher?.name} />}
+              {!isTeacher && <AssessmentTeacherSelect preferred={initialTeacher} known={assessment?.teacher?.name} />}
             </div>
 
             <FormSectionHeader

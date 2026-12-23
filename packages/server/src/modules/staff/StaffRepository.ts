@@ -14,6 +14,7 @@ import {
   securityAssignments,
   staff,
   staffRoles,
+  teacherFiles,
   supervisorAssignments,
   teacherAssignments,
   teachers,
@@ -468,6 +469,11 @@ export class StaffRepository {
         .where(eq(drivers.staffId, staffId)),
     ]);
     return { payslips: pay.count, attendance: marks.count, duties: duties.count, vehicleAssignments: vehicles.count };
+  }
+
+  /** Whether this person keeps files in their documents, which go with their record. */
+  async hasFiles(staffId: string) {
+    return (await this.db.select({ id: teacherFiles.id }).from(teacherFiles).where(eq(teacherFiles.staffId, staffId)).limit(1)).length > 0;
   }
 
   async getLinkedDriver(staffId: string) {

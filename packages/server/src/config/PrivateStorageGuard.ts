@@ -8,9 +8,11 @@ import { PhotoAccessRepository } from '../modules/students/PhotoAccessRepository
  * names, so they are read only through their homework, which checks who is
  * asking (GET /homework/:id/attachments/:attachmentId). Bus invoices and
  * fuel tickets are read through their visit or fill-up
- * (GET /maintenance/:id/receipt, GET /refuels/:id/receipt).
+ * (GET /maintenance/:id/receipt, GET /refuels/:id/receipt). A teacher's own
+ * files are read through their row, which knows whose they are
+ * (GET /teacher-files/:id/content).
  */
-export const PRIVATE_STORAGE_NAMESPACES: readonly string[] = ['massar', 'homework', 'transport'];
+export const PRIVATE_STORAGE_NAMESPACES: readonly string[] = ['massar', 'homework', 'transport', 'teacher-files'];
 
 /**
  * Namespaces of personal photos, `<owner id>_avatar.<ext>`, served only to

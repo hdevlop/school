@@ -7,6 +7,7 @@ import { useTranslation } from 'najm-i18n/react';
 import { distinctNames } from '@/shared/fileNames';
 import { openFolder, type FolderLevel } from '@/shared/folderTree';
 import { useFilesFilters } from '@/hooks/useFilesFilters';
+import { useTableViews } from '@/hooks/useTableViews';
 import { FolderFileIcon } from './FileIcons';
 import { FilesMenu, type MenuPoint } from './FilesMenu';
 
@@ -96,7 +97,7 @@ function Tile({ label, details, icon, selected, onSelect, onOpen, onMenu, menuLa
  * NTable leaves its loading, error and empty states to a custom mode, so the
  * list passes the same ones here.
  */
-export function TableFilesView<T>({ rootLabel, levels, path, onPathChange, include, file, onOpenFile, folderMenu, filterNames, searching = false, renderError, renderEmpty, renderFilteredEmpty, renderNoFiles }: {
+export function TableFilesView<T>({ rootLabel, levels, path, onPathChange, include, file, onOpenFile, folderMenu, filterNames, searching = false, renderError, renderEmpty, renderFilteredEmpty, renderNoFiles, renderEmptyFolder }: {
   rootLabel: string;
   levels: readonly FolderLevel<T>[];
   path: readonly string[];
@@ -116,6 +117,8 @@ export function TableFilesView<T>({ rootLabel, levels, path, onPathChange, inclu
   renderFilteredEmpty: () => ReactNode;
   /** Shown when the list has rows and none is a file. */
   renderNoFiles?: () => ReactNode;
+  /** For folders that exist even when empty: what an open one with nothing in it shows. The list's empty states are then not used. */
+  renderEmptyFolder?: (path: readonly string[]) => ReactNode;
 }) {
   const { t } = useTranslation();
   const table = useTableStore.use.table();
@@ -151,10 +154,12 @@ export function TableFilesView<T>({ rootLabel, levels, path, onPathChange, inclu
     ...(folderMenu?.(target) ?? []),
   ]);
   const actions = folderMenu?.(here) ?? [];
+  const { views } = useTableViews();
+  const hasMenu = actions.length > 0 || filters.length > 0 || views.length > 1;
   const isFirstLoad = Boolean(isLoading) && hasNoData;
   const openViewMenu = (event: MouseEvent) => {
-    // A phone's page has its own filters and actions menu: only the folder's own actions are left to offer.
-    if (isPhone && !actions.length) return;
+    // A phone's page has its own filters and views: only the folder's actions are left to offer, here and under ⋮ (an iPhone has no long press).
+    if (isPhone ? !actions.length : !hasMenu) return;
     event.preventDefault();
     setMenuAt({ x: event.clientX, y: event.clientY });
   };
@@ -168,9 +173,13 @@ export function TableFilesView<T>({ rootLabel, levels, path, onPathChange, inclu
         </div>
       );
     }
-    if (noFilterMatches) return renderFilteredEmpty();
-    if (hasNoData || !table) return renderEmpty();
-    if (!rows.length) return (renderNoFiles ?? renderEmpty)();
+    if (renderEmptyFolder) {
+      if (!shownFolders.length && !shownFiles.length) return renderEmptyFolder(here);
+    } else {
+      if (noFilterMatches) return renderFilteredEmpty();
+      if (hasNoData || !table) return renderEmpty();
+      if (!rows.length) return (renderNoFiles ?? renderEmpty)();
+    }
     return (
       <ul className="grid grid-cols-3 sm:grid-cols-[repeat(auto-fill,7.5rem)] gap-1 pb-4">
         {shownFolders.map((folder) => {
@@ -235,14 +244,14 @@ export function TableFilesView<T>({ rootLabel, levels, path, onPathChange, inclu
             </ul>
           )}
           {!error && !isFirstLoad && <span className="shrink-0 px-1.5 text-xs text-muted-foreground">{count(inside.length)}</span>}
-          <NButton type="button" size="icon" variant="ghost" className="hidden size-8 shrink-0 p-0 md:inline-flex"
+          {hasMenu && <NButton type="button" size="icon" variant="ghost" className={cn('shrink-0 p-0', actions.length ? 'size-11 md:size-8' : 'hidden size-8 md:inline-flex')}
             aria-haspopup="menu" aria-label={t('common.files.menu')} title={t('common.files.menu')}
             onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               setMenuAt({ x: box.left, y: box.bottom });
             }}>
             <MoreVertical className="size-4" aria-hidden />
-          </NButton>
+          </NButton>}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
