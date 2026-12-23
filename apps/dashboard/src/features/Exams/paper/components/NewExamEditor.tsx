@@ -29,7 +29,7 @@ const TABS: readonly EditorTab[] = ['infos', 'questions'];
  */
 export default function NewExamEditor({ owner = 'exams', initialClass }: {
   owner?: PaperOwner;
-  /** The class an exam created from a Files folder starts with. */
+  /** The class an exam or assessment created from a Files folder starts with. */
   initialClass?: string;
 }) {
   const { t } = useTranslation();
@@ -104,7 +104,7 @@ export default function NewExamEditor({ owner = 'exams', initialClass }: {
           <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4">
             {owner === 'exams'
               ? <ExamForm onSubmit={create} embedded statusAside={statusAside} initialClass={initialClass} />
-              : <AssessmentForm onSubmit={create} embedded statusAside={statusAside} />}
+              : <AssessmentForm onSubmit={create} embedded statusAside={statusAside} initialClass={initialClass} />}
             <div className="justify-self-end">{createButton}</div>
           </div>
         </section>

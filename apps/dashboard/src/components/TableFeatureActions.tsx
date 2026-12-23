@@ -1,16 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Code, FolderOpen, LayoutGrid, List, Plus, Settings, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, Settings, Trash2 } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
-  NButton, useResolvedToolbarLabels, useTableStore, type ContextMenuItem, type NTableProps,
+  NButton, useResolvedToolbarLabels, useTableStore, type ContextMenuItem,
 } from 'najm-kit';
 import type { Table } from '@tanstack/react-table';
 import { useTranslation } from 'najm-i18n/react';
-
-type ViewMode = NonNullable<NTableProps['mode']>;
+import { useTableViews } from '@/hooks/useTableViews';
 
 function ActionItem({ action, disabled, count }: { action: ContextMenuItem; disabled: boolean; count?: number }) {
   const [expanded, setExpanded] = useState(false);
@@ -31,23 +30,10 @@ function ActionItem({ action, disabled, count }: { action: ContextMenuItem; disa
 }
 
 function TableOptions({ disabled }: { disabled: boolean }) {
-  const labels = useResolvedToolbarLabels(useTableStore.use.toolbarLabels());
+  const { labels, views: modes, view, setView } = useTableViews();
   const table: Table<any> | null = useTableStore.use.table();
-  const showView = useTableStore.use.showViewToggle();
   const showColumns = useTableStore.use.showColumnVisibility();
-  const available: readonly ViewMode[] | undefined = useTableStore.use.availableModes();
-  const view: ViewMode = useTableStore.use.viewMode();
-  const setView = useTableStore.use.setViewMode();
-  const cards = useTableStore.use.CardComponent();
-  const json = useTableStore.use.jsonValue();
-  const renderJson = useTableStore.use.renderJson();
   const columns = showColumns ? table?.getAllColumns().filter(column => column.getCanHide()) ?? [] : [];
-  const modes = showView ? [
-    { value: 'table' as const, label: labels.modeTable ?? 'Table', icon: List, enabled: true },
-    { value: 'cards' as const, label: labels.modeCards ?? 'Cards', icon: LayoutGrid, enabled: !!cards },
-    { value: 'json' as const, label: labels.modeJson ?? 'JSON', icon: Code, enabled: json !== undefined || !!renderJson },
-    { value: 'files' as const, label: labels.modeFiles ?? 'Files', icon: FolderOpen, enabled: true },
-  ].filter(mode => mode.enabled && (!available || available.includes(mode.value))) : [];
   if (!modes.length && !columns.length) return null;
 
   return <DropdownMenu>

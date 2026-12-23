@@ -10,6 +10,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { Exam, ExamForPlacedStudent, ExamForPlacedParent } from './ExamGuards';
 import { sourceAssignmentColumns, sourceTeachingColumns } from '../academicSources/academicSourceContext';
 import { studentPlacedOnSourceDate } from '../academicSources/placedOnSourceDate';
+import { paperHasContent } from './paperContent';
 import type { ExamControl, ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
 
 /** The paper's state, as `examPaperStatus` in @sms/contracts derives it. */
@@ -17,19 +18,6 @@ const examPaperStatusSql = sql<ExamPaperStatus>`CASE
   WHEN ${exams.publishedPaper} IS NULL THEN CASE WHEN ${exams.paper} IS NULL THEN 'none' ELSE 'draft' END
   WHEN ${exams.paperUpdatedAt} > ${exams.paperPublishedAt} THEN 'modified'
   ELSE 'published' END`;
-
-/**
- * Whether a stored paper holds anything: a question, a reading text, or free
- * writing. Opening the builder saves a paper with none of them. A blank paper
- * is under 1 kB, so a large one, its pictures with it, is never unpacked.
- */
-const paperHasContent = (paper: typeof exams.paper | typeof exams.publishedPaper) => sql`CASE
-  WHEN ${paper} IS NULL THEN false
-  WHEN pg_column_size(${paper}) > 8000 THEN true
-  ELSE jsonb_path_exists(${paper}, '$.parts[*].questions[*]')
-    OR jsonb_path_exists(${paper}, '$.text.body ? (@ like_regex "[^[:space:]]")')
-    OR jsonb_path_exists(${paper}, '$.freeBlocks[*] ? (@.kind != "text" || exists (@.paragraphs[*] ? (@ like_regex "[^[:space:]]")))')
-  END`;
 
 export type ExamListFilters = {
   sectionId?: string;

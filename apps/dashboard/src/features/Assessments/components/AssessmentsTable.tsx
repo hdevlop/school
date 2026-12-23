@@ -3,11 +3,18 @@
 import { PermissionButton } from '@/components/PermissionButton';
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
-import { NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, useMediaQuery, type NTableProps } from 'najm-kit';
+import { NButton, NPageHeaderActions, NErrorState, NForbiddenState, NEmptyState, useMediaQuery } from 'najm-kit';
 import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
-import { Plus } from 'lucide-react';
+import { FilePenLine, Plus } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import { TableFilesView } from '@/components/TableFilesView';
+import { usePaperFileExport } from '@/features/Exams/paper/hooks/usePaperFileExport';
+import { FilesViewButton } from '@/components/FilesViewButton';
+import { useFolderPath } from '@/hooks/useFolderPath';
+import { useRememberedTableMode } from '@/hooks/useRememberedTableMode';
+import { NO_FOLDER } from '@/shared/folderTree';
+import { permissionMenuItem } from '@/shared/actionPermissions';
 import { useRouter } from 'next/navigation';
 import AssessmentForm from './AssessmentForm';
 import AssessmentCard from './AssessmentCard';
@@ -19,6 +26,8 @@ import { HeaderActionsMenu } from '@/components/HeaderActionsMenu';
 import { HeaderSearchButton, normalizeSearch } from '@/components/HeaderSearchButton';
 import { AssessmentCardSkeleton } from '@/shared/CardSkeletons';
 import { useAssessments } from '../hooks/useAssessments';
+import { useAssessmentFiles, type AssessmentRow } from '../hooks/useAssessmentFiles';
+import { isExamFile } from '@/features/Exams/hooks/useExamFiles';
 import { useTranslation } from 'najm-i18n/react';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useAssessmentsTableColumns } from '../hooks/useAssessmentsTableColumns';
@@ -28,6 +37,7 @@ import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
 import { hasFailedToLoad, isCountUnknown, isAuthorizationError } from '@/services/apiError';
 
 const AssessmentSkeleton = withPhoneSkeleton(AssessmentCardSkeleton);
+const ASSESSMENT_VIEWS = ['table', 'cards', 'files'] as const;
 
 function AssessmentsTable() {
   const { t } = useTranslation();
@@ -41,13 +51,20 @@ function AssessmentsTable() {
   const columns = useAssessmentsTableColumns(paperAccess);
   // A phone lists compact cards under one filter button, as the Exams list does; the search is in the top bar.
   const isPhone = useMediaQuery('(max-width: 767px)');
-  const [desktopMode, setDesktopMode] = useState<NonNullable<NTableProps['mode']>>('table');
+  // Every role starts on the folders, as in the Exams list. The view chosen since, table, cards or files,
+  // and the open folder are found again on coming back from an assessment.
+  const { mode: chosenMode, onModeChange } = useRememberedTableMode('assessments', 'files');
+  const mode = isPhone && chosenMode !== 'files' ? 'cards' : chosenMode;
+  const { path, setPath } = useFolderPath('assessments');
+  const files = useAssessmentFiles(canReadPaper);
   const [search, setSearch] = useState('');
   const [phoneType, setPhoneType] = useState('');
   const [phoneStatus, setPhoneStatus] = useState('');
   const scope = useClassSectionTableScope();
   const typeFilters = useAssessmentsTableFilters();
   const rawFilters = useMemo(() => [...scope.filters, ...typeFilters], [scope.filters, typeFilters]);
+  // The Files view is browsed by folder: it leaves out the search and the type.
+  const fileFilters = useMemo(() => rawFilters.filter(({ name }) => name !== 'title' && name !== 'type'), [rawFilters]);
 
   const {
     assessments,
@@ -70,15 +87,17 @@ function AssessmentsTable() {
 
   const { openDialog, confirmDelete } = useDialog();
 
-  const handleAddClick = () => {
+  // From a Files folder, the new assessment starts with that folder's class.
+  const createAssessmentIn = ([folder]: readonly string[] = []) => {
+    const classId = folder === NO_FOLDER ? undefined : folder;
     // Where its paper can be written, a new assessment is made in the exam builder: its first tab is this form.
     if (canReadPaper) {
-      router.push('/assessments/new');
+      router.push(classId ? `/assessments/new?class=${encodeURIComponent(classId)}` : '/assessments/new');
       return;
     }
     openDialog({
       title: t('assessments.dialogs.createTitle'),
-      children: <AssessmentForm />,
+      children: <AssessmentForm initialClass={classId} />,
       primaryButton: {
         form: 'assessment-form',
         text: t('assessments.dialogs.createButton'),
@@ -89,6 +108,10 @@ function AssessmentsTable() {
       },
     });
   };
+
+  // The add button too, once a folder is open: its class must still be the list's.
+  const handleAddClick = () => createAssessmentIn(
+    mode === 'files' && (assessments || []).some((assessment) => assessment.class?.id === path[0]) ? path : []);
 
   const handleView = (assessment) => {
     openDialog({
@@ -112,6 +135,19 @@ function AssessmentsTable() {
       },
     });
   };
+
+  // A paper never written opens only for whoever may write it.
+  const canOpenPaper = (assessment: AssessmentRow) => canReadPaper && ((assessment.paperStatus ?? 'none') !== 'none' || paperAccess.canWrite);
+  const openPaper = (assessment: AssessmentRow) => router.push(`/assessments/${assessment.id}/paper`);
+  const { exportActions, element: paperExport } = usePaperFileExport('assessments');
+  const openActions = (assessment: AssessmentRow) => [...(canOpenPaper(assessment) ? [{
+    label: t((assessment.paperStatus ?? 'none') === 'none' ? 'examPaper.prepare' : 'examPaper.open'), icon: FilePenLine, onSelect: () => openPaper(assessment),
+  }] : []),
+  // A paper with something written in it is a file: it exports as one.
+  ...(paperAccess.canRead && isExamFile(assessment, true) ? exportActions(assessment.id) : [])];
+  const folderMenu = (folder: readonly string[]) => (isFamily ? [] : [permissionMenuItem(viewer, 'create:assessments', {
+    label: t('assessments.newHere'), icon: Plus, onSelect: () => createAssessmentIn(folder),
+  })]);
 
   const handleDelete = (assessment) => {
     confirmDelete({
@@ -144,6 +180,49 @@ function AssessmentsTable() {
     </PermissionButton>
   );
 
+  // The Files view shows the same states: NTable leaves them to it.
+  const renderError = (currentError: unknown) => (
+    isAuthorizationError(currentError)
+      ? <NForbiddenState surface="panel" />
+      : <NErrorState surface="panel" />
+  );
+  const renderEmpty = () => (
+    <NEmptyState
+      surface="panel"
+      icon={FEATURE_ICONS.assessments}
+      title={hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.assessments.title')}
+      description={hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.assessments.description')}
+      action={hasSelection || isFamily ? undefined : (
+        <PermissionButton permission="create:assessments" size="sm" onClick={handleAddClick}>
+          <Plus className="h-4 w-4" />
+          {t('assessments.dialogs.createButton')}
+        </PermissionButton>
+      )}
+    />
+  );
+  const renderFilteredEmpty = () => (
+    <NEmptyState
+      surface="panel"
+      icon={FEATURE_ICONS.assessments}
+      title={t('emptyStates.filtered.title')}
+      description={t('emptyStates.filtered.description')}
+    />
+  );
+
+  // No assessment listed has a paper yet: they are read, and their papers begun, in the list.
+  const renderNoFiles = () => (
+    <NEmptyState
+      surface="panel"
+      icon={FEATURE_ICONS.assessments}
+      title={t('assessments.noPapers.title')}
+      description={t('assessments.noPapers.description')}
+      action={(
+        <NButton type="button" size="sm" variant="outline" onClick={() => onModeChange(isPhone ? 'cards' : 'table')}>{t('assessments.noPapers.showAll')}</NButton>
+      )}
+    />
+  );
+  const listed = mode === 'files' ? filteredAssessments.filter(files.include) : filteredAssessments;
+
   return (
     <div className='flex flex-col gap-2 w-full h-full min-h-0'>
       <NPageHeader
@@ -162,7 +241,7 @@ function AssessmentsTable() {
         </NPageHeaderActions>
       </NPageHeader>
 
-      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : filteredAssessments.length} action={phoneAction} />}
+      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : listed.length} action={<><FilesViewButton isFiles={mode === 'files'} onChange={onModeChange} />{phoneAction}</>} />}
 
       <AssessmentCardPaperContext.Provider value={paperAccess}>
       <NTable
@@ -172,50 +251,46 @@ function AssessmentsTable() {
         className={`min-h-0 flex-1 ${styles.table}`}
         data={filteredAssessments}
         columns={columns}
-        filters={isPhone ? undefined : rawFilters}
+        filters={isPhone ? undefined : mode === 'files' ? fileFilters : rawFilters}
         showCheckbox={isPhone ? false : undefined}
         onCreate={isFamily ? undefined : handleAddClick}
         onView={handleView}
         onEdit={isFamily ? undefined : handleEdit}
         onDelete={isFamily ? undefined : handleDelete}
+        rowOpenActions={openActions}
         loading={isAssessmentsLoading}
         error={hasFailedToLoad(error, assessments) ? error : null}
-        renderError={(currentError) => (
-          isAuthorizationError(currentError)
-            ? <NForbiddenState surface="panel" />
-            : <NErrorState surface="panel" />
-        )}
+        renderError={renderError}
         renderCard={isPhone ? AssessmentMobileCard : AssessmentCard}
         renderCardSkeleton={AssessmentSkeleton}
         isFilteredEmpty={hasSelection && total > 0 && filteredAssessments.length === 0}
         addButtonText={t('assessments.dialogs.createButton')}
-        renderEmpty={() => (
-          <NEmptyState
-            surface="panel"
-            icon={FEATURE_ICONS.assessments}
-            title={hasSelection ? t('emptyStates.filtered.title') : t('emptyStates.assessments.title')}
-            description={hasSelection ? t('emptyStates.filtered.description') : isFamily ? t('emptyStates.familyDescription') : t('emptyStates.assessments.description')}
-            action={hasSelection || isFamily ? undefined : (
-              <PermissionButton permission="create:assessments" size="sm" onClick={handleAddClick}>
-                <Plus className="h-4 w-4" />
-                {t('assessments.dialogs.createButton')}
-              </PermissionButton>
-            )}
+        renderEmpty={renderEmpty}
+        renderFilteredEmpty={renderFilteredEmpty}
+        mode={mode}
+        onModeChange={onModeChange}
+        availableModes={ASSESSMENT_VIEWS}
+        showPagination={mode !== 'files'}
+        renderCustomMode={{ files: () => (
+          <TableFilesView<AssessmentRow>
+            rootLabel={t('navigation.assessments')}
+            {...files}
+            path={path}
+            onPathChange={setPath}
+            onOpenFile={(assessment) => (canOpenPaper(assessment) ? openPaper(assessment) : handleView(assessment))}
+            folderMenu={folderMenu}
+            filterNames={{ status: t('assessments.table.status') }}
+            searching={Boolean(query)}
+            renderError={renderError}
+            renderEmpty={renderEmpty}
+            renderFilteredEmpty={renderFilteredEmpty}
+            renderNoFiles={renderNoFiles}
           />
-        )}
-        renderFilteredEmpty={() => (
-          <NEmptyState
-            surface="panel"
-            icon={FEATURE_ICONS.assessments}
-            title={t('emptyStates.filtered.title')}
-            description={t('emptyStates.filtered.description')}
-          />
-        )}
-        mode={isPhone ? 'cards' : desktopMode}
-        onModeChange={setDesktopMode}
+        ) }}
         dynamicHeight={true}
       />
       </AssessmentCardPaperContext.Provider>
+      {paperExport}
     </div>
   );
 }

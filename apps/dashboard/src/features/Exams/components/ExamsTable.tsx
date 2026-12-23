@@ -8,12 +8,14 @@ import { useDialog } from '@/shared/useDialog';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpenCheck, CopyPlus, FilePenLine, FolderOpen, LayoutGrid, Plus } from 'lucide-react';
+import { BookOpenCheck, CopyPlus, FilePenLine, Plus } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import ExamForm from './ExamForm';
 import ExamCard from './ExamCard';
 import { TableFilesView } from '@/components/TableFilesView';
-import { useExamFiles } from '../hooks/useExamFiles';
+import { usePaperFileExport } from '../paper/hooks/usePaperFileExport';
+import { FilesViewButton } from '@/components/FilesViewButton';
+import { isExamFile, useExamFiles } from '../hooks/useExamFiles';
 import { useFolderPath } from '@/hooks/useFolderPath';
 import { useRememberedTableMode } from '@/hooks/useRememberedTableMode';
 import { NO_FOLDER } from '@/shared/folderTree';
@@ -61,8 +63,9 @@ function ExamsTable() {
   const columns = useExamsTableColumns(paperAccess);
   // A phone lists compact cards under one filter button, as Homework does; the search is in the top bar.
   const isPhone = useMediaQuery('(max-width: 767px)');
-  // The view chosen, table, cards or files, and the open folder are found again on coming back from an exam.
-  const { mode: chosenMode, onModeChange } = useRememberedTableMode('exams', 'table');
+  // Every role starts on the folders. The view chosen since, table, cards or files, and the open folder
+  // are found again on coming back from an exam.
+  const { mode: chosenMode, onModeChange } = useRememberedTableMode('exams', 'files');
   const mode = isPhone && chosenMode !== 'files' ? 'cards' : chosenMode;
   const { path, setPath } = useFolderPath('exams');
   const files = useExamFiles(paperAccess.canRead);
@@ -189,10 +192,16 @@ function ExamsTable() {
   // A paper never written opens only for whoever may write it.
   const canOpenPaper = (exam: ExamRow) => paperAccess.canRead && ((exam.paperStatus ?? 'none') !== 'none' || paperAccess.canWrite);
   const openPaper = (exam: ExamRow) => router.push(`/exams/${exam.id}/paper`);
-  const openActions = (exam: ExamRow) => (canOpenPaper(exam) ? [{
+  const { exportActions, element: paperExport } = usePaperFileExport('exams');
+  const openActions = (exam: ExamRow) => [...(canOpenPaper(exam) ? [{
     label: t((exam.paperStatus ?? 'none') === 'none' ? 'examPaper.prepare' : 'examPaper.open'), icon: FilePenLine, onSelect: () => openPaper(exam),
-  }] : []);
-  const folderMenu = (folder: readonly string[]) => (isFamily ? [] : [permissionMenuItem(viewer, 'create:exams', {
+  }] : []),
+  // A paper with something written in it is a file: it exports as one.
+  ...(paperAccess.canRead && isExamFile(exam, true) ? exportActions(exam.id) : [])];
+  // A teacher who plans in Planning adds there, not here.
+  const folderMenu = (folder: readonly string[]) => (isFamily ? [] : plansInPlanning ? [{
+    label: t('examPlanning.myLessons'), icon: BookOpenCheck, onSelect: () => router.push('/exam-planning'),
+  }] : [permissionMenuItem(viewer, 'create:exams', {
     label: t('exams.newHere'), icon: Plus, onSelect: () => createExamIn(folder),
   })]);
 
@@ -227,13 +236,6 @@ function ExamsTable() {
     { name: 'status', placeholder: statusFilter?.placeholder ?? '', options: statusFilter?.options, value: phoneStatus, onChange: setPhoneStatus },
   ];
   const createLabel = t('exams.dialogs.createButton');
-  const otherView = mode === 'files' ? 'cards' : 'files';
-  const viewLabel = t('common.table.modeOption', { mode: t(otherView === 'files' ? 'common.table.modeFiles' : 'common.table.modeCards') });
-  const phoneView = (
-    <NButton type="button" size="icon" variant="outline" className="size-10 shrink-0 p-0" aria-label={viewLabel} title={viewLabel} onClick={() => onModeChange(otherView)}>
-      {otherView === 'files' ? <FolderOpen className="size-5" aria-hidden /> : <LayoutGrid className="size-5" aria-hidden />}
-    </NButton>
-  );
   const phoneAction = isFamily ? undefined : plansInPlanning ? (
     <NButton size="icon" asChild autoLoading={false} className="size-10 shrink-0 p-0">
       <Link href="/exam-planning" aria-label={t('examPlanning.myLessons')} title={t('examPlanning.myLessons')}><BookOpenCheck className="size-5" aria-hidden /></Link>
@@ -305,7 +307,7 @@ function ExamsTable() {
         </NPageHeaderActions>
       </NPageHeader>
 
-      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : listed.length} action={<>{phoneView}{phoneAction}</>} />}
+      {isPhone && <ExamMobileControls filters={phoneFilters} count={countUnknown ? undefined : listed.length} action={<><FilesViewButton isFiles={mode === 'files'} onChange={onModeChange} />{phoneAction}</>} />}
 
       <ExamCardPaperContext.Provider value={paperAccess}>
       <NTable
@@ -345,6 +347,7 @@ function ExamsTable() {
             onPathChange={setPath}
             onOpenFile={(exam) => (canOpenPaper(exam) ? openPaper(exam) : handleView(exam))}
             folderMenu={folderMenu}
+            filterNames={{ cycleScope: t('classes.form.cycle'), teacherScope: t('exams.table.teacher'), status: t('exams.table.status') }}
             searching={Boolean(query)}
             renderError={renderError}
             renderEmpty={renderEmpty}
@@ -355,6 +358,7 @@ function ExamsTable() {
         dynamicHeight={true}
       />
       </ExamCardPaperContext.Provider>
+      {paperExport}
     </div>
   );
 }

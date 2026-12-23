@@ -20,7 +20,11 @@ export class AssessmentService {
     if (filters.subjectId) await this.assessmentValidator.ensureSubjectExists(filters.subjectId);
     if (filters.teacherId) await this.assessmentValidator.ensureTeacherExists(filters.teacherId);
     if (filters.classId) await this.assessmentValidator.ensureClassExists(filters.classId);
-    return this.assessmentRepository.getAll(filters);
+    const assessments = await this.assessmentRepository.getAll(filters);
+    if (!assessments.length) return [];
+    // A paper only opened in the builder is saved blank: `paperStatus` calls it a draft all the same.
+    const written = new Set(await this.assessmentRepository.getWrittenPaperIds(assessments.map((assessment) => assessment.id)));
+    return assessments.map((assessment) => ({ ...assessment, hasPaper: written.has(assessment.id) }));
   }
 
   async getById(id: string) {

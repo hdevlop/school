@@ -10,7 +10,6 @@ import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { canPerformAction, permissionMenuItem, protectMenuItems } from '@/shared/actionPermissions';
 import { MobileFeatureActions, useFeatureActions } from '@/shared/FeatureActions';
 import { TableFeatureActions } from './TableFeatureActions';
-import { TableFilesToolbar } from './TableFilesToolbar';
 import styles from './SchoolTable.module.css';
 
 function DeleteSelection({ onDelete, loading, disabled }: { onDelete: (ids: string[]) => void; loading?: boolean; disabled?: boolean }) {
@@ -111,7 +110,6 @@ export function SchoolTable<T = any>({
     background: menu.background ? () => protectMenuItems(viewer, menu.background!()) : undefined,
     header: menu.header ? () => protectMenuItems(viewer, menu.header!()) : undefined,
   } : defaultMenu;
-  const headerSlot = props.mode === 'files' ? <><TableFilesToolbar />{props.headerSlot}</> : props.headerSlot;
   const columns = useMemo(() => withSchoolExports(props.columns, classNameColumns), [props.columns, classNameColumns]);
   return (
     <NTable
@@ -120,12 +118,13 @@ export function SchoolTable<T = any>({
       filters={filters}
       headerSlot={contextual ? <>
         <MobileFeatureActions><div className="md:hidden"><TableFeatureActions onDelete={showDeleteSelection ? props.onBulkDelete : undefined} canDelete={canDelete} /></div></MobileFeatureActions>
-        {headerSlot}
-      </> : headerSlot}
+        {props.headerSlot}
+      </> : props.headerSlot}
       columns={columns}
       // Every list exports (Excel, CSV) and prints from the settings menu; import stays opt-in.
-      showExportButton={props.showExportButton ?? true}
-      showPrintButton={props.showPrintButton ?? true}
+      // Not as folders: there, a file has its own export.
+      showExportButton={props.mode !== 'files' && (props.showExportButton ?? true)}
+      showPrintButton={props.mode !== 'files' && (props.showPrintButton ?? true)}
       toolbarActionDisplay={props.toolbarActionDisplay ?? 'settings'}
       onCreate={canCreate ? props.onCreate : undefined}
       showAddButton={canCreate ? props.showAddButton : false}
@@ -139,7 +138,8 @@ export function SchoolTable<T = any>({
       menuButton={defaultMenu ? true : props.menuButton}
       classNames={{
         ...props.classNames,
-        header: `${props.classNames?.header ?? ''} [&_.lucide-settings]:text-foreground`,
+        // The Files view has no bar above it: its right-click menu holds the filters, settings and add.
+        header: `${props.classNames?.header ?? ''} [&_.lucide-settings]:text-foreground ${props.mode === 'files' ? 'md:hidden' : ''}`,
         pagination: `${props.classNames?.pagination ?? ''} pr-24`,
       }}
       renderToolbar={showDeleteSelection && props.onBulkDelete ? state => <>

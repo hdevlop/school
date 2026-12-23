@@ -167,8 +167,10 @@ const mergeDescriptionAndInstructions = (description?: string, instructions?: st
  * paper's parts give on publishing, and the paper's own fields beside its
  * name and its status.
  */
-const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null }: {
+const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null, initialClass = '' }: {
   assessment?: any;
+  /** A new assessment's class, already chosen: the Files folder it is created from. */
+  initialClass?: string;
   defaultPlanning?: AssessmentPlanning;
   onSubmit?: ((data: any) => unknown) | null;
   embedded?: boolean;
@@ -210,7 +212,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
   );
   const statusOptions = buildAssessmentStatusOptions(t);
 
-  const initialClassId = assessment?.classId || assessment?.class?.id || '';
+  const initialClassId = assessment?.classId || assessment?.class?.id || initialClass;
   const initialSectionId = assessment?.sectionId || assessment?.section?.id || '';
   const initialSectionIds = Array.isArray(assessment?.sectionIds) && assessment.sectionIds.length > 0
     ? assessment.sectionIds

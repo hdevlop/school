@@ -109,6 +109,25 @@ function PrintedCopy({ print, locale, onEnd }: { print: Print; locale: string; o
   );
 }
 
+/** The names of School's blocks on the paper, for a screen reader. */
+function useBlockLabels() {
+  const { t } = useTranslation();
+  return useMemo(() => Object.fromEntries((['header', 'text', 'part', 'question', 'answerArea'] as const)
+    .map((kind) => [kind, t(`examPaper.editorBlocks.${kind}`)])) as SchoolBlockLabels, [t]);
+}
+
+/** Prints the pupils' copy of a paper that is not open, as it shows (`paperShown`): from a list. */
+export function PaperPrint({ paper, title, logo, ministry, done, onEnd }: { paper: ExamPaper; title: string; logo: string | null; ministry: string; done: (printed: boolean) => void; onEnd: () => void }) {
+  const { language: locale } = useTranslation();
+  const labels = useBlockLabels();
+  // Taken once: what the list does meanwhile changes nothing on paper.
+  const [print] = useState<Print | null>(() => {
+    const output = toOutput(paper, 'pupil', { canSeeKey: false });
+    return output.status === 'done' ? { pages: schoolPages(output, labels, { logo, ministry }), title, done } : null;
+  });
+  return print && <><style>{PAPER_BLOCK_CSS}</style><PrintedCopy print={print} locale={locale} onEnd={onEnd} /></>;
+}
+
 /**
  * The paper in najm-editor (E11 of the reusable editor plan). The paper, its
  * undo steps and its saving are the builder's (`useExamPaperEditor`): the
@@ -117,8 +136,7 @@ function PrintedCopy({ print, locale, onEnd }: { print: Print; locale: string; o
 export function PaperDocument({ owner, editor, describe, readOnly = false, showKey, canSeeKey, logo, ministry, handle, live, onChosen, tools, ribbon, status, onPages }: Props) {
   const { t, language: locale } = useTranslation();
   const inner = useRef<NDocumentEditorHandle>(null);
-  const labels = useMemo(() => Object.fromEntries((['header', 'text', 'part', 'question', 'answerArea'] as const)
-    .map((kind) => [kind, t(`examPaper.editorBlocks.${kind}`)])) as SchoolBlockLabels, [t]);
+  const labels = useBlockLabels();
   const paper = useMemo(() => describe(editor.paper), [describe, editor.paper]);
 
   const refused = useCallback((reason: DocumentRefusal | RefusalReason) => {

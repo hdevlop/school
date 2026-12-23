@@ -31,8 +31,10 @@ import { DOCX_LIMITS, DocxRefused, pictureTooLarge, readDocxWriting, type DocxPa
 import { hasWordContent, placeWordItems, resolveDocxPictures, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
+import { paperShown, suggestedPaperTitle } from '../config/paperShown';
+import { downloadPaperWord } from './paperWordFile';
 import { WordExportDialog } from './WordExportDialog';
-import { PAPER_LABELS, assessmentKind } from '../config/paperLabels';
+import { assessmentKind } from '../config/paperLabels';
 import { MINISTRY_EMBLEM, paperPrintHtml } from '../config/paperDocument';
 import { BLOCK, readKey } from '../config/paperPages';
 import { shortcutKey } from '../config/shortcutKey';
@@ -248,13 +250,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // The school's name is the settings', in the paper's language.
   const branding = useSchoolPrintBranding(written.language).school;
   // The paper as it shows and prints, from what is written: the screen and the Word export read it the same way.
-  const describe = useCallback((written: ExamPaper): ExamPaper => {
-    const described = withExamFacts(written, facts);
-    const school = (described.language === 'ar' ? branding.nameAr : null) || branding.name;
-    // An assessment's paper with no line typed heads with its type (« Arrêt bilan »), never « Contrôle continu ».
-    const session = described.header.session.trim() || (owner === 'assessments' ? assessmentKind(state.exam.type, described.language) : '');
-    return { ...described, header: { ...described.header, session, ...(school ? { school } : {}) } };
-  }, [facts, branding.name, branding.nameAr, owner, state.exam.type]);
+  const describe = useCallback((written: ExamPaper): ExamPaper => paperShown(written, {
+    facts, school: { name: branding.name, nameAr: branding.nameAr }, assessmentType: owner === 'assessments' ? state.exam.type : null,
+  }), [facts, branding.name, branding.nameAr, owner, state.exam.type]);
   const paper = useMemo(() => describe(written), [describe, written]);
   // An exam's type follows its paper's; an assessment keeps the type chosen in its form.
   useExamTypeFollowsPaper(paper.header.kind, state.exam.type, targetIds, owner === 'exams' && can('update:exams'), onExamChanged);
@@ -346,7 +344,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     subjectName: (interfaceLanguage === 'ar' && state.exam.subject?.nameAr) || state.exam.subject?.name || '',
     level: state.exam.class?.name ?? '',
   }), [state.exam.subject, state.exam.class, interfaceLanguage]);
-  const suggestedTitle = `${PAPER_LABELS[paper.language].kinds[paper.header.kind]} – ${paper.header.subject || state.exam.subject?.name || ''}`.replace(/ – $/u, '');
+  const suggestedTitle = suggestedPaperTitle(paper, state.exam.subject?.name);
   // A paper without a subject yet offers every type; another subject's keeps operations, figures and charts under "Other types".
   const mathPaper = !paper.header.subject.trim() || isMathSubject(paper.header.subject);
   const types = mathPaper ? EXAM_QUESTION_TYPE_VALUES : EXAM_QUESTION_TYPE_VALUES.filter((type) => !MATH_QUESTION_TYPES.includes(type));
@@ -1291,16 +1289,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     const working = toast.loading(t('examPaper.export.preparing'));
     try {
       const key = kind === 'key';
-      // Loaded on the first export: the Word writer and the drawing of pictures are not needed before.
-      const [{ paperDocx, paperExportSources }, { docxFileName, downloadDocx, prepareExportPictures }] = await Promise.all([
-        import('../config/paperDocx'), import('./paperDocxPictures'),
-      ]);
       // As it prints: the exam's subject, level, control and total, and the school's name.
       const current = describe(editor.latest());
-      const pictures = await prepareExportPictures(current, paperExportSources(current, key, { logo, ministry }), key);
       const title = current.title.trim() || suggestedTitle;
-      const { bytes, notes } = paperDocx(current, { key, pictures, title, logo, ministry });
-      downloadDocx(bytes, docxFileName(key ? `${title} – ${t('examPaper.export.keySuffix')}` : title));
+      const notes = await downloadPaperWord(current, { key, title, name: key ? `${title} – ${t('examPaper.export.keySuffix')}` : title, logo, ministry });
       if (notes.length) setExported({ key, notes });
       else toast.success(t(key ? 'examPaper.export.keyDone' : 'examPaper.export.done'));
     } catch {

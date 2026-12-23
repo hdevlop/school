@@ -8,6 +8,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { Assessment, AssessmentForPlacedStudent, AssessmentForPlacedParent } from './AssessmentGuards';
 import { sourceAssignmentColumns, sourceTeachingColumns } from '../academicSources/academicSourceContext';
 import { studentPlacedOnSourceDate } from '../academicSources/placedOnSourceDate';
+import { paperHasContent } from '../exams/paperContent';
 import { Year } from '../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../academicYears/AcademicYearValidator';
 import type { ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
@@ -122,6 +123,14 @@ export class AssessmentRepository {
         classId ? eq(classes.id, classId) : undefined,
       ))
       .orderBy(desc(assessments.date));
+  }
+
+  /** Among assessments already read as the reader's own, those whose paper has content. */
+  async getWrittenPaperIds(ids: string[]) {
+    if (!ids.length) return [];
+    const rows = await this.db.select({ id: assessments.id }).from(assessments)
+      .where(and(inArray(assessments.id, ids), or(paperHasContent(assessments.paper), paperHasContent(assessments.publishedPaper))));
+    return rows.map((row) => row.id);
   }
 
   /** One student's assessments in the year: those of a section they sat in on the date. */
