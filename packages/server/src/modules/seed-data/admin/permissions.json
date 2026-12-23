@@ -990,6 +990,12 @@
     "description": "Manage Massar imports, mappings, rounds and exports"
   },
   {
+    "name": "update:own-profile",
+    "resource": "own-profile",
+    "action": "update",
+    "description": "Lets a teacher change their own name, CIN, contacts and diplomas"
+  },
+  {
     "name": "update:desk-card-backgrounds",
     "resource": "desk-card-backgrounds",
     "action": "update",

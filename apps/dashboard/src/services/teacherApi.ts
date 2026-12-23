@@ -1,3 +1,4 @@
+import type { AcademicDegree } from '@sms/contracts'
 import { api, formApi } from './http'
 
 export const getTeachersApi = async () => {
@@ -36,6 +37,31 @@ export const getTeacherClassesApi = async (id) => {
 export const getTeacherTeachersApi = async (id) => {
   const res = await api.get(`/teachers/${id}/teachers`)
   return res.data
+}
+
+/** The details a teacher may change on their own record. */
+export type OwnTeacherProfile = {
+  name: string
+  nameAr: string | null
+  cin: string | null
+  phone: string | null
+  address: string | null
+  academicDegrees: AcademicDegree[]
+  emergencyContact: string | null
+  emergencyPhone: string | null
+  /** They sign in with the phone, so only the school changes it. */
+  phoneIsLogin: boolean
+}
+export type OwnTeacherProfileChanges = Partial<Omit<OwnTeacherProfile, 'phoneIsLogin'>>
+
+export const getOwnTeacherProfileApi = async (): Promise<OwnTeacherProfile> => {
+  const res = await api.get('/teachers/my-profile')
+  return res.data.data
+}
+
+export const updateOwnTeacherProfileApi = async (data: OwnTeacherProfileChanges): Promise<OwnTeacherProfile> => {
+  const res = await api.put('/teachers/my-profile', data)
+  return res.data.data
 }
 
 export const createTeacherApi = async (data) => {

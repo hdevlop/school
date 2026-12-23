@@ -7,7 +7,7 @@ import { useDialog } from '@/shared/useDialog'
 import type { StepConfig } from 'najm-kit'
 import { AvatarFormInput, FormInput } from 'najm-kit';
 import { NFormSectionHeader as FormHeader } from 'najm-kit';
-import { Briefcase, IdCard, Languages, User,UserRound, Mail, Activity, UserPlus, BookOpen, Award, Calendar, Wallet, Landmark, Clock, GraduationCap, Phone, MapPin, Loader2 } from 'lucide-react'
+import { Briefcase, IdCard, Languages, User,UserRound, Mail, Activity, UserPlus, BookOpen, Award, Calendar, Wallet, Landmark, Clock, Phone, MapPin, Loader2 } from 'lucide-react'
 import { useTranslation } from 'najm-i18n/react'
 import { createTeacherSchemas } from '../config/teacherSchemas'
 import { expandTeacherAssignments, groupTeacherAssignments } from '../config/teacherAssignments'
@@ -17,6 +17,7 @@ import {
   buildTeacherStatusOptionsFor,
   buildTeacherTypeOptions,
 } from '../config/teacherOptions'
+import { AcademicDegreesField } from './AcademicDegreesField'
 import { AssignmentFormContent } from './BulkAssignmentForm'
 import { useWatch } from 'react-hook-form'
 
@@ -56,7 +57,7 @@ export const getTeacherProfessionalDefaultValues = (teacher = null) => ({
    bankAccount: teacher?.bankAccount ?? '',
    employmentType: teacher?.employmentType ?? 'fullTime',
    workloadHours: teacher?.workloadHours ?? 40,
-   academicDegrees: teacher?.academicDegrees ?? '',
+   academicDegrees: teacher?.academicDegrees ?? [],
 })
 
 export const getTeacherAssignmentsDefaultValues = (teacher = null) => ({
@@ -378,13 +379,9 @@ export const ProfessionalInfoContent = () => {
                icon={Clock}
             />
 
-            <FormInput
-               name='academicDegrees'
-               type='text'
-               formLabel={t('teachers.form.academicDegrees')}
-               placeholder={t('teachers.form.academicDegreesPlaceholder')}
-               icon={GraduationCap}
-            />
+            <div className='md:col-span-2'>
+               <AcademicDegreesField />
+            </div>
          </div>
       </>
    )

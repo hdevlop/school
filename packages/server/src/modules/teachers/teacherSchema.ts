@@ -1,4 +1,6 @@
-import { integer, pgTable, text } from 'drizzle-orm/pg-core';
+import type { AcademicDegree } from '@sms/contracts';
+import { sql } from 'drizzle-orm';
+import { integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 
 import {
   createRef, idField, timestamps,
@@ -12,7 +14,8 @@ export const teachers = pgTable('teachers', {
   id: idField(),
   specialization: text('specialization'),
   yearsOfExperience: integer('years_of_experience'),
-  academicDegrees: text('academic_degrees'),
+  /** The diplomas held, each with its year, for the school's reports. */
+  academicDegrees: jsonb('academic_degrees').$type<AcademicDegree[]>().notNull().default(sql`'[]'::jsonb`),
   staffId: text('staff_id').notNull().references(() => staff.id, { onDelete: 'restrict' }).unique(),
   ...timestamps,
 });

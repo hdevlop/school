@@ -412,7 +412,7 @@ export function configureSeedContainer(seedContainer: Container) {
     ClassValidator,
     SubjectValidator,
   ]);
-  registerSeedDeps(seedContainer, TeacherService, [TeacherRepository, TeacherValidator, UserService, AuthService, StorageService, StaffService]);
+  registerSeedDeps(seedContainer, TeacherService, [TeacherRepository, TeacherValidator, UserService, AuthService, StorageService, StaffService, SessionInvalidationService]);
 
   registerSeedDeps(seedContainer, StudentValidator, [
     StudentRepository,

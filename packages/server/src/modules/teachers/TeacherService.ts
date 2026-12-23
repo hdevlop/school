@@ -3,6 +3,7 @@ import { Service, Transaction, Events, EventService } from '../../najm';
 import { TeacherRepository } from './TeacherRepository';
 import { TeacherValidator } from './TeacherValidator';
 import { AuthService, UserService } from '../../auth';
+import { SessionInvalidationService } from 'najm-auth';
 import { StorageService } from 'najm-storage';
 import { formatDate, isEmpty, pickProps } from '../../shared';
 import { resolveUserPassword, isSeeding } from '../../shared/userPassword';
@@ -23,6 +24,7 @@ import type {
   DeleteBulkTeacherDto,
   TeacherAssignmentDto,
   UnassignClassDto,
+  UpdateOwnTeacherProfileDto,
   UpdateTeacherDto,
 } from './TeacherDto';
 
@@ -38,13 +40,54 @@ export class TeacherService {
     private userService: UserService,
     private authService: AuthService,
     private storage: StorageService,
-    private staffService: StaffService
+    private staffService: StaffService,
+    private sessions: SessionInvalidationService,
   ) { }
 
   /** Resolve the authenticated account through this module's owned repository. */
   async getMyIdentity(userId: string) {
     const record = await this.teacherRepository.getByUserId(userId);
     return { id: record?.id ?? null, name: record?.name ?? null };
+  }
+
+  /** The details a teacher may change themselves (updateOwnTeacherProfileDto), as they are now. */
+  async getOwnProfile(userId: string) {
+    const teacher = this.teacherValidator.ensureOwnRecord(await this.teacherRepository.getByUserId(userId));
+    return {
+      name: teacher.name,
+      nameAr: teacher.nameAr,
+      cin: teacher.cin,
+      phone: teacher.phone,
+      address: teacher.address,
+      academicDegrees: teacher.academicDegrees,
+      emergencyContact: teacher.emergencyContact,
+      emergencyPhone: teacher.emergencyPhone,
+      // With no email the phone is the login (shared/loginIdentity).
+      phoneIsLogin: !teacher.email,
+    };
+  }
+
+  @Transaction()
+  async updateOwnProfile(userId: string, data: UpdateOwnTeacherProfileDto) {
+    const teacher = this.teacherValidator.ensureOwnRecord(await this.teacherRepository.getByUserId(userId));
+    this.teacherValidator.ensureLoginPhoneKept(data.phone, teacher);
+    await this.teacherValidator.ensurePhoneUnique(data.phone, teacher.id);
+
+    // Named one by one, whatever the caller passes: nothing else is theirs to write.
+    const staffData = pickProps(data, ['name', 'nameAr', 'cin', 'phone', 'address', 'emergencyContact', 'emergencyPhone']);
+    // Staff checks the CIN against every staff member, not only teachers.
+    if (Object.keys(staffData).length > 0) await this.staffService.update(teacher.staffId, staffData);
+    // The account carries the name too. The sign-in keeps a copy of the account
+    // that a new name does not clear, so access tokens are renewed; the session
+    // itself stays, and repeats this after the commit.
+    if (data.name !== undefined) {
+      await this.userService.update(teacher.userId, { name: data.name });
+      await this.sessions.invalidateAccessTokens(teacher.userId);
+    }
+    if (data.academicDegrees !== undefined) {
+      await this.teacherRepository.update(teacher.id, { academicDegrees: data.academicDegrees });
+    }
+    return this.getOwnProfile(userId);
   }
 
 

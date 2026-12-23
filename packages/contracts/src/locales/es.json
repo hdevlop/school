@@ -145,6 +145,7 @@
       "massar": "Massar",
       "massar-marks": "Notas de Massar",
       "exam-planning": "Planificación de exámenes",
+      "own-profile": "Datos propios del profesor",
       "desk-card-backgrounds": "Fondos de tarjetas de mesa",
       "sub-subjects": "Subasignaturas por nivel",
       "exam-papers": "Exámenes escritos"
@@ -1488,6 +1489,11 @@
       "open": "Abrir la carpeta",
       "up": "Carpeta superior",
       "path": "Ruta de la carpeta",
+      "menu": "Opciones de la carpeta",
+      "removeFilter": "Quitar el filtro {{filter}}",
+      "clearFilters": "Borrar los filtros",
+      "search": "Buscar…",
+      "noMatch": "Sin resultados",
       "countOne": "{{count}} archivo",
       "count": "{{count}} archivos"
     },
@@ -3341,6 +3347,12 @@
     }
   },
   "assessments": {
+    "noPapers": {
+      "title": "Aún no hay hojas",
+      "description": "Las evaluaciones sin hoja están en la lista.",
+      "showAll": "Ver todas las evaluaciones"
+    },
+    "newHere": "Nueva evaluación aquí",
     "subtitle": {
       "count": "Total: {{count}}"
     },
@@ -5876,6 +5888,7 @@
       "cinExists": "Ya existe un docente con este DNI",
       "emailExists": "Ya existe un docente con este correo electrónico",
       "alreadyTeacher": "Elija un puesto distinto de Profesor",
+      "phoneIsLogin": "Usted inicia sesión con este número de teléfono, así que solo la escuela puede cambiarlo",
       "taughtKeepsTeacher": "Este profesor tiene clases o asistencia registrada en un curso escolar, así que sigue siendo profesor. Quite primero sus clases, o elimine al profesor"
     },
     "subtitle": {
@@ -5909,7 +5922,11 @@
     },
     "form": {
       "academicDegrees": "Títulos académicos",
-      "academicDegreesPlaceholder": "Ingrese los títulos",
+      "addDegree": "Añadir un título",
+      "noDegrees": "No hay títulos registrados.",
+      "degree": "Título",
+      "degreePlaceholder": "Ej.: Máster en matemáticas",
+      "degreeYear": "Año de obtención",
       "address": "Dirección",
       "addressPlaceholder": "Ingrese la dirección",
       "assignment": "Asignación",
@@ -6042,6 +6059,7 @@
       "seeded": "Profesor inicializado correctamente",
       "unassigned": "Profesor desasignado correctamente",
       "updated": "Profesor actualizado correctamente",
+      "ownProfileUpdated": "Sus datos se han guardado",
       "jobTitleChanged": "Puesto cambiado. Esta persona está ahora en la página Personal"
     },
     "invitation": {
@@ -6109,6 +6127,15 @@
     "teacherType": {
       "monthly": "Fijo",
       "hourly": "Por horas"
+    },
+    "ownProfile": {
+      "title": "Mis datos",
+      "edit": "Editar mis datos",
+      "description": "La escuela cambia su correo, puesto y salario.",
+      "name": "Nombre en francés",
+      "phoneIsLogin": "Usted inicia sesión con este número, así que solo la escuela puede cambiarlo.",
+      "loadFailed": "No se pudieron cargar sus datos.",
+      "saveFailed": "No se pudieron guardar sus datos."
     },
     "jobTitle": {
       "action": "Cambiar de puesto",
@@ -7325,6 +7352,9 @@
     "aRealYyyyMmDdYearlyEnrollmentDateIs": "Se requiere una fecha real de matrícula anual con formato AAAA-MM-DD",
     "aStaffAttendanceRosterCannotExceed1000Records": "Una lista de asistencia del personal no puede superar los 1000 registros",
     "aTargetUserIdIsRequired": "El identificador del usuario de destino es obligatorio",
+    "degreeIsRequired": "El título es obligatorio",
+    "invalidDegreeYear": "Indique el año de obtención, de 1950 a este año",
+    "tooManyDegrees": "Demasiados títulos",
     "academicDegreesDescriptionTooLong": "La descripción de las titulaciones es demasiado larga",
     "academicYearIsRequired": "El curso escolar es obligatorio",
     "academicYearMustBeInYyyyYyyyFormat": "El curso escolar debe tener el formato AAAA-AAAA",
@@ -10159,6 +10189,10 @@
       "none": "Aún no hay títulos: un título o una línea como «Ejercicio 1» aparece aquí."
     },
     "export": {
+      "pdf": "Exportar en PDF",
+      "preparingPdf": "Preparando el PDF…",
+      "pdfHint": "En la ventana de impresión, elija «Guardar como PDF».",
+      "pdfFailed": "No se pudo crear el PDF.",
       "word": "Exportar a Word (.docx)",
       "key": "Exportar las respuestas a Word",
       "keySuffix": "respuestas",

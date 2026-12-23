@@ -145,6 +145,7 @@
       "massar": "Massar",
       "massar-marks": "Notes Massar",
       "exam-planning": "Planification des examens",
+      "own-profile": "Informations personnelles de l'enseignant",
       "desk-card-backgrounds": "Fonds des chevalets",
       "sub-subjects": "Sous-matières par niveau",
       "exam-papers": "Copies d’examen"
@@ -952,6 +953,11 @@
       "open": "Ouvrir le dossier",
       "up": "Dossier parent",
       "path": "Chemin du dossier",
+      "menu": "Options du dossier",
+      "removeFilter": "Retirer le filtre {{filter}}",
+      "clearFilters": "Effacer les filtres",
+      "search": "Rechercher…",
+      "noMatch": "Aucun résultat",
       "countOne": "{{count}} fichier",
       "count": "{{count}} fichiers"
     },
@@ -4201,6 +4207,12 @@
     }
   },
   "assessments": {
+    "noPapers": {
+      "title": "Aucune copie pour le moment",
+      "description": "Les évaluations sans copie sont dans la liste.",
+      "showAll": "Voir toutes les évaluations"
+    },
+    "newHere": "Nouvelle évaluation ici",
     "subtitle": {
       "count": "Total : {{count}}"
     },
@@ -5977,6 +5989,7 @@
       "cinExists": "Un enseignant avec cette CIN existe déjà",
       "emailExists": "Un enseignant avec cet e-mail existe déjà",
       "alreadyTeacher": "Choisissez un poste autre qu'Enseignant",
+      "phoneIsLogin": "Vous vous connectez avec ce numéro de téléphone : seule l'école peut le modifier",
       "taughtKeepsTeacher": "Cet enseignant a des classes ou des présences enregistrées dans une année scolaire : il reste enseignant. Retirez d'abord ses classes, ou supprimez l'enseignant"
     },
     "subtitle": {
@@ -6010,7 +6023,11 @@
     },
     "form": {
       "academicDegrees": "Diplômes académiques",
-      "academicDegreesPlaceholder": "Entrez les diplômes",
+      "addDegree": "Ajouter un diplôme",
+      "noDegrees": "Aucun diplôme enregistré.",
+      "degree": "Diplôme",
+      "degreePlaceholder": "Ex. : Master en mathématiques",
+      "degreeYear": "Année d'obtention",
       "address": "Adresse",
       "addressPlaceholder": "Entrez l'adresse",
       "assignment": "Affectation",
@@ -6143,6 +6160,7 @@
       "seeded": "Enseignant initialisé avec succès",
       "unassigned": "Enseignant désaffecté avec succès",
       "updated": "Enseignant mis à jour avec succès",
+      "ownProfileUpdated": "Vos informations sont enregistrées",
       "jobTitleChanged": "Poste modifié. Cette personne figure maintenant sur la page Personnel"
     },
     "invitation": {
@@ -6210,6 +6228,15 @@
     "teacherType": {
       "monthly": "Permanent",
       "hourly": "Vacataire"
+    },
+    "ownProfile": {
+      "title": "Mes informations",
+      "edit": "Modifier mes informations",
+      "description": "Votre e-mail, votre poste et votre salaire sont modifiés par l'école.",
+      "name": "Nom en français",
+      "phoneIsLogin": "Vous vous connectez avec ce numéro : seule l'école peut le modifier.",
+      "loadFailed": "Vos informations n'ont pas pu être chargées.",
+      "saveFailed": "Vos informations n'ont pas pu être enregistrées."
     },
     "jobTitle": {
       "action": "Changer de poste",
@@ -7426,6 +7453,9 @@
     "aRealYyyyMmDdYearlyEnrollmentDateIs": "Une date d'inscription annuelle réelle au format AAAA-MM-JJ est requise",
     "aStaffAttendanceRosterCannotExceed1000Records": "Une liste de présence du personnel ne peut pas dépasser 1000 enregistrements",
     "aTargetUserIdIsRequired": "L'identifiant de l'utilisateur cible est obligatoire",
+    "degreeIsRequired": "Le diplôme est obligatoire",
+    "invalidDegreeYear": "Saisissez l'année d'obtention, de 1950 à cette année",
+    "tooManyDegrees": "Trop de diplômes",
     "academicDegreesDescriptionTooLong": "La description des diplômes est trop longue",
     "academicYearIsRequired": "L'année scolaire est obligatoire",
     "academicYearMustBeInYyyyYyyyFormat": "L'année scolaire doit être au format AAAA-AAAA",
@@ -10260,6 +10290,10 @@
       "none": "Aucun titre pour l’instant : un titre ou une ligne comme « Exercice 1 » apparaît ici."
     },
     "export": {
+      "pdf": "Exporter en PDF",
+      "preparingPdf": "Préparation du PDF…",
+      "pdfHint": "Dans la fenêtre d’impression, choisissez « Enregistrer au format PDF ».",
+      "pdfFailed": "Le PDF n’a pas pu être créé.",
       "word": "Exporter en Word (.docx)",
       "key": "Exporter le corrigé en Word",
       "keySuffix": "corrigé",

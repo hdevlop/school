@@ -286,7 +286,8 @@ export function generateTeacher(options = null) {
 
    const specialization = options?.specialization || fake.teacherSpecialization();
    const employmentType = options?.employmentType || fake.teacherEmploymentType();
-   const academicDegrees = options?.academicDegrees || fake.teacherAcademicDegree();
+   const academicDegrees = options?.academicDegrees
+      || [{ title: fake.teacherAcademicDegree(), year: Number(String(hireDate).slice(0, 4)) }];
    const workloadHours = options?.workloadHours ?? fake.teacherWorkloadHours();
 
    const assignments = options?.assignments !== undefined 

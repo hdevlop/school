@@ -145,6 +145,7 @@
       "massar": "مسار",
       "massar-marks": "نقط مسار",
       "exam-planning": "تخطيط الامتحانات",
+      "own-profile": "المعلومات الشخصية للأستاذ",
       "desk-card-backgrounds": "خلفيات بطاقات المكتب",
       "sub-subjects": "المكونات حسب المستوى",
       "exam-papers": "أوراق الامتحانات"
@@ -1502,6 +1503,11 @@
       "open": "فتح المجلد",
       "up": "المجلد الأعلى",
       "path": "مسار المجلد",
+      "menu": "خيارات المجلد",
+      "removeFilter": "إزالة الفلتر {{filter}}",
+      "clearFilters": "مسح الفلاتر",
+      "search": "بحث…",
+      "noMatch": "لا توجد نتائج",
       "countOne": "ملف واحد",
       "count": "{{count}} ملف"
     },
@@ -3355,6 +3361,12 @@
     }
   },
   "assessments": {
+    "noPapers": {
+      "title": "لا توجد أوراق تقييم بعد",
+      "description": "التقييمات بدون ورقة موجودة في اللائحة.",
+      "showAll": "عرض كل التقييمات"
+    },
+    "newHere": "تقييم جديد هنا",
     "subtitle": {
       "count": "الإجمالي: {{count}}"
     },
@@ -5890,6 +5902,7 @@
       "cinExists": "يوجد مسبقًا أستاذ بهذا الرقم للبطاقة الوطنية",
       "emailExists": "يوجد مسبقًا أستاذ بهذا البريد الإلكتروني",
       "alreadyTeacher": "اختر مسمى وظيفيا غير أستاذ",
+      "phoneIsLogin": "أنت تسجل الدخول بهذا الرقم، لذلك لا يمكن تغييره إلا من طرف المدرسة",
       "taughtKeepsTeacher": "لدى هذا الأستاذ أقسام أو غياب مسجل في سنة دراسية، لذلك يبقى أستاذا. أزل أقسامه أولاً، أو احذف الأستاذ"
     },
     "subtitle": {
@@ -5923,7 +5936,11 @@
     },
     "form": {
       "academicDegrees": "الشهادات الأكاديمية",
-      "academicDegreesPlaceholder": "أدخل الشهادات الأكاديمية",
+      "addDegree": "إضافة شهادة",
+      "noDegrees": "لا توجد شهادات مسجلة.",
+      "degree": "الشهادة",
+      "degreePlaceholder": "مثال: ماستر في الرياضيات",
+      "degreeYear": "سنة الحصول عليها",
       "address": "العنوان",
       "addressPlaceholder": "أدخل العنوان",
       "assignment": "تعيين",
@@ -6056,6 +6073,7 @@
       "seeded": "تم إنشاء بيانات الأستاذ بنجاح",
       "unassigned": "تم إلغاء تعيين الأستاذ بنجاح",
       "updated": "تم تحديث الأستاذ بنجاح",
+      "ownProfileUpdated": "تم حفظ معلوماتك",
       "jobTitleChanged": "تم تغيير المسمى الوظيفي. هذا الشخص الآن في صفحة الموظفين"
     },
     "invitation": {
@@ -6123,6 +6141,15 @@
     "teacherType": {
       "monthly": "رسمي",
       "hourly": "عرضي (بالساعة)"
+    },
+    "ownProfile": {
+      "title": "معلوماتي",
+      "edit": "تعديل معلوماتي",
+      "description": "البريد الإلكتروني والوظيفة والأجر تغيرها المدرسة.",
+      "name": "الاسم بالفرنسية",
+      "phoneIsLogin": "أنت تسجل الدخول بهذا الرقم، لذلك لا يمكن تغييره إلا من طرف المدرسة.",
+      "loadFailed": "تعذر تحميل معلوماتك.",
+      "saveFailed": "تعذر حفظ معلوماتك."
     },
     "jobTitle": {
       "action": "تغيير المسمى الوظيفي",
@@ -7339,6 +7366,9 @@
     "aRealYyyyMmDdYearlyEnrollmentDateIs": "يلزم تاريخ تسجيل سنوي حقيقي بصيغة YYYY-MM-DD",
     "aStaffAttendanceRosterCannotExceed1000Records": "لا يمكن أن تتجاوز قائمة حضور الموظفين 1000 سجل",
     "aTargetUserIdIsRequired": "معرّف المستخدم المستهدف مطلوب",
+    "degreeIsRequired": "الشهادة مطلوبة",
+    "invalidDegreeYear": "أدخل سنة الحصول على الشهادة، من 1950 إلى السنة الحالية",
+    "tooManyDegrees": "عدد الشهادات كبير جدًا",
     "academicDegreesDescriptionTooLong": "وصف الشهادات طويل جدًا",
     "academicYearIsRequired": "السنة الدراسية مطلوبة",
     "academicYearMustBeInYyyyYyyyFormat": "يجب أن تكون السنة الدراسية بصيغة YYYY-YYYY",
@@ -10173,6 +10203,10 @@
       "none": "لا عناوين بعد: يظهر هنا كل عنوان أو سطر مثل « التمرين 1 »."
     },
     "export": {
+      "pdf": "تصدير بصيغة PDF",
+      "preparingPdf": "جارٍ تحضير ملف PDF…",
+      "pdfHint": "في نافذة الطباعة، اختر «حفظ بتنسيق PDF».",
+      "pdfFailed": "تعذر إنشاء ملف PDF.",
       "word": "تصدير إلى Word (.docx)",
       "key": "تصدير عناصر الإجابة إلى Word",
       "keySuffix": "عناصر الإجابة",

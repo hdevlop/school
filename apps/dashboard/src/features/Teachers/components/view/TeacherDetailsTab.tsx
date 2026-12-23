@@ -3,6 +3,7 @@
 import { FEATURE_ICONS } from '@/shared/featureIcons';
 
 import React, { useMemo } from 'react';
+import { formatAcademicDegree, type AcademicDegree } from '@sms/contracts';
 import { Briefcase, GraduationCap, UserRound, UsersRound } from 'lucide-react';
 import { NBadge, NCard, NEmptyState, NErrorState } from 'najm-kit';
 import { SchoolTable as NTable } from '@/components/SchoolTable';
@@ -82,6 +83,7 @@ const TeacherDetailsTab: React.FC<TeacherDetailsTabProps> = ({ teacher, classes,
 
   const personal: Field[] = [
     { label: t('teachers.form.fullName'), value: teacher?.name },
+    { label: t('teachers.form.nameAr'), value: teacher?.nameAr ? <bdi lang="ar">{teacher.nameAr}</bdi> : null },
     { label: t('teachers.form.cin'), value: teacher?.cin },
     { label: t('teachers.form.gender'), value: teacher?.gender ? t(`${GENDER_TRANSLATION_PREFIX}.${teacher.gender}`) : null },
     { label: t('teachers.form.address'), value: teacher?.address },
@@ -108,7 +110,9 @@ const TeacherDetailsTab: React.FC<TeacherDetailsTabProps> = ({ teacher, classes,
 
   const academic: Field[] = [
     { label: t('teachers.form.specialization'), value: teacher?.specialization },
-    { label: t('teachers.form.academicDegrees'), value: teacher?.academicDegrees },
+    { label: t('teachers.form.academicDegrees'), value: teacher?.academicDegrees?.length
+      ? teacher.academicDegrees.map((degree: AcademicDegree, index: number) => <span key={index} className="block truncate"><bdi>{formatAcademicDegree(degree)}</bdi></span>)
+      : null },
     {
       label: t('teachers.profile.experience'),
       value: teacher?.yearsOfExperience != null

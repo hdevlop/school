@@ -7,6 +7,7 @@ import { NButton, NEmptyState, NErrorState, NForbiddenState } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { isAuthorizationError, isNotFoundError } from '@/services/apiError';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
+import { useCanEditOwnProfile, useEditOwnProfile } from '@/features/Teachers/hooks/useOwnTeacherProfile';
 import { useTeacherOverview } from '../../hooks/useTeacherDashboard';
 import TeacherKpis from './TeacherKpis';
 import TeacherInfoCard from './TeacherInfoCard';
@@ -47,6 +48,8 @@ const TeacherOverview = ({ teacherId, onViewDetails }: TeacherOverviewProps) => 
   const retry = () => { void refetch(); };
   const cardState = { loading: isLoading, error: loadError, onRetry: retry };
   const { t } = useTranslation();
+  const canEditOwnProfile = useCanEditOwnProfile();
+  const editOwnProfile = useEditOwnProfile();
   // Each class once, in the order the overview lists them.
   const taughtClasses = [...new Set((overview?.classes ?? []).map((item) => item.className))];
 
@@ -92,6 +95,7 @@ const TeacherOverview = ({ teacherId, onViewDetails }: TeacherOverviewProps) => 
             </>
           ) : null}
           onViewDetails={onViewDetails}
+          onEdit={!teacherId && canEditOwnProfile ? editOwnProfile : undefined}
           {...cardState}
         />
         <TodayScheduleCard

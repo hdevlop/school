@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Briefcase, Mail, MapPin, MessageCircle, Phone, UserRound, type LucideIcon } from 'lucide-react';
+import { Briefcase, Mail, MapPin, MessageCircle, Pencil, Phone, UserRound, type LucideIcon } from 'lucide-react';
 import { NAvatar, NButton, NCard, NCardAction, NSkeleton, SimpleTooltip, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 
@@ -23,6 +23,8 @@ type TeacherInfoCardProps = {
   jobTitle?: string;
   // Set when the page has a Details tab to open.
   onViewDetails?: () => void;
+  // Set on the teacher's own page, when they may change their details.
+  onEdit?: () => void;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
@@ -80,7 +82,7 @@ const Portrait = ({ src, fallbackSrc, name }: { src: string | null; fallbackSrc?
   </div>
 );
 
-const TeacherInfoCard = ({ person: teacher, subtitle, fallbackSrc, jobTitle, onViewDetails, loading, error, onRetry, className }: TeacherInfoCardProps) => {
+const TeacherInfoCard = ({ person: teacher, subtitle, fallbackSrc, jobTitle, onViewDetails, onEdit, loading, error, onRetry, className }: TeacherInfoCardProps) => {
   const { t } = useTranslation();
 
   const actions: ContactAction[] = teacher ? [
@@ -120,6 +122,14 @@ const TeacherInfoCard = ({ person: teacher, subtitle, fallbackSrc, jobTitle, onV
         <NCardAction>
           <NButton type="button" variant="link" size="sm" className="h-auto p-0 text-xs font-medium lg:text-sm" onClick={onViewDetails}>
             {t('dashboard.teacher.info.viewDetails')}
+          </NButton>
+        </NCardAction>
+      ) : null}
+      {onEdit ? (
+        <NCardAction>
+          <NButton type="button" variant="link" size="sm" className="h-auto gap-1.5 p-0 text-xs font-medium lg:text-sm" onClick={onEdit}>
+            <Pencil className="size-3.5" aria-hidden="true" />
+            {t('teachers.ownProfile.edit')}
           </NButton>
         </NCardAction>
       ) : null}

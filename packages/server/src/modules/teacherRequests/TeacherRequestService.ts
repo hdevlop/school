@@ -69,7 +69,8 @@ export class TeacherRequestService {
       gender: request.gender ?? undefined,
       specialization: request.specialization ?? undefined,
       yearsOfExperience: request.yearsOfExperience ?? undefined,
-      academicDegrees: request.academicDegrees ?? undefined,
+      // The sign-up holds one line of text; the year is added on the record.
+      academicDegrees: request.academicDegrees ? [{ title: request.academicDegrees, year: null }] : undefined,
       hireDate: getBusinessDateOnly(),
     });
     await this.repository.delete(id);

@@ -18,7 +18,7 @@ function harness() {
   const validator = withEnglishMessages(new TeacherValidator(repository as any, {} as any, {} as any, {} as any, {} as any));
   const service = new TeacherService(repository as any, validator, {} as any, {} as any,
     { delete: async () => { calls.push('avatar'); } } as any,
-    { delete: async () => { calls.push('staff and login'); } } as any);
+    { delete: async () => { calls.push('staff and login'); } } as any, {} as any);
   return { calls, service };
 }
 

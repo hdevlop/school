@@ -39,3 +39,4 @@ export * from './competencies';
 export * from './diagnostics';
 export * from './subjectNames';
 export * from './personNames';
+export * from './academicDegrees';

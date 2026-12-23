@@ -123,6 +123,20 @@ export class TeacherValidator {
     }
   }
 
+  /** The signed-in account's own teacher record; an account that is not a teacher has none. */
+  ensureOwnRecord<T>(teacher: T | null | undefined): T {
+    if (!teacher) Err(404, this.tt('notFound'));
+    return teacher;
+  }
+
+  /**
+   * With no email a teacher signs in with their phone. Changing it alone would
+   * lock out whoever mistypes it, so that number stays with the school.
+   */
+  ensureLoginPhoneKept(phone: string | undefined, stored: { email?: string | null; phone?: string | null }) {
+    if (phone !== undefined && !stored.email && phone !== stored.phone) Err(409, this.tt('phoneIsLogin'));
+  }
+
   async ensureExists(id: string) {
     const teacher = await this.teacherRepository.getById(id);
     if (!teacher) {

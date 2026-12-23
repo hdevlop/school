@@ -22,7 +22,7 @@ function harness() {
     Object.assign(withEnglishMessages(new TeacherValidator({} as any, {} as any, {} as any, {} as any, {} as any)), {
       ensureExists: async () => ({ id: 'teacher-1' }),
     }) as any,
-    {} as any, {} as any, {} as any, {} as any,
+    {} as any, {} as any, {} as any, {} as any, {} as any,
   );
   Object.defineProperty(service, 'year', { get: () => year });
   return { service, calls };

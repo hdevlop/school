@@ -1205,6 +1205,20 @@
       "when": 1797940627905,
       "tag": "0171_supervisor_exam_papers",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798027027905,
+      "tag": "0172_own_teacher_profile_permission",
+      "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798027127905,
+      "tag": "0173_teacher_degrees_with_years",
+      "breakpoints": true
     }
   ]
 }

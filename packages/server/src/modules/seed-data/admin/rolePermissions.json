@@ -23,6 +23,7 @@
       "create:teachers",
       "read:teachers",
       "update:teachers",
+      "update:own-profile",
       "update:desk-card-backgrounds",
       "delete:teachers",
       "create:parents",
@@ -248,6 +249,7 @@
     "permissions": [
       "read:dashboard",
       "read:teachers",
+      "update:own-profile",
       "read:students",
       "read:parents",
       "read:classes",

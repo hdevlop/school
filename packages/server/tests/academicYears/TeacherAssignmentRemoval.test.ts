@@ -26,7 +26,7 @@ function harness() {
     createAssignment: async () => {},
   };
   const validator = withEnglishMessages(new TeacherValidator(repository as any, {} as any, {} as any, {} as any, {} as any));
-  const service = new TeacherService(repository as any, validator, {} as any, {} as any, {} as any, {} as any);
+  const service = new TeacherService(repository as any, validator, {} as any, {} as any, {} as any, {} as any, {} as any);
   const replace = (subjectIds: string[], role?: string) =>
     (service as any).replaceTeacherAssignments('teacher', [{ classId: 'cm1', sectionIds: ['cm1-b'], subjectIds }], role);
   return { replace, deleted, vacated };

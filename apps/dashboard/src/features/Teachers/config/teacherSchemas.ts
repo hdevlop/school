@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COMPENSATION_MODE_VALUES, EMPLOYMENT_TYPE_VALUES, GENDER_VALUES, TEACHER_STATUS_VALUES } from '@sms/contracts';
+import { ACADEMIC_DEGREES_MAX, ACADEMIC_DEGREE_FIRST_YEAR, ACADEMIC_DEGREE_TITLE_MAX, COMPENSATION_MODE_VALUES, EMPLOYMENT_TYPE_VALUES, GENDER_VALUES, TEACHER_STATUS_VALUES } from '@sms/contracts';
 import { classesWithoutSection } from './teacherAssignments';
 
 type T = (key: string) => string;
@@ -72,6 +72,16 @@ export const createTeacherSchemas = (t: T, { requireEmail = true } = {}) => {
     image: z.union([z.string(), z.instanceof(File), z.null()]).optional(),
   });
 
+  const degreeYear = z.number({ error: t('validationMessages.invalidDegreeYear') }).int(t('validationMessages.mustBeAnInteger'))
+    .min(ACADEMIC_DEGREE_FIRST_YEAR, t('validationMessages.invalidDegreeYear'))
+    .max(new Date().getFullYear(), t('validationMessages.invalidDegreeYear'));
+  const degreesWith = (year: any) => z.array(z.object({
+    title: z.string().trim().min(1, t('validationMessages.degreeIsRequired')).max(ACADEMIC_DEGREE_TITLE_MAX, t('validationMessages.academicDegreesDescriptionTooLong')),
+    year,
+  })).max(ACADEMIC_DEGREES_MAX, t('validationMessages.tooManyDegrees'));
+  /** The teacher knows the year of their own diplomas, and the school's reports need it. */
+  const datedDegrees = degreesWith(z.preprocess((value) => (value === '' || value === null ? undefined : value), numberField(degreeYear)));
+
   /** Step 2 — the terms of their employment. */
   const professional = z.object({
     specialization: z.string().max(100, t('validationMessages.specializationTooLong')).optional(),
@@ -87,7 +97,8 @@ export const createTeacherSchemas = (t: T, { requireEmail = true } = {}) => {
     workloadHours: optionalNumberField(validNumber().int(t('validationMessages.mustBeAnInteger'))
       .min(0, t('validationMessages.workloadHoursMustBeNonNegative'))
       .max(60, t('validationMessages.workloadHoursCannotExceed60'))),
-    academicDegrees: z.string().max(500, t('validationMessages.academicDegreesDescriptionTooLong')).optional(),
+    // A diploma recorded before years were asked may have none yet.
+    academicDegrees: degreesWith(optionalNumberField(degreeYear)).optional(),
   });
 
   /**
@@ -125,7 +136,7 @@ export const createTeacherSchemas = (t: T, { requireEmail = true } = {}) => {
     ...assignmentsStep.shape,
   });
 
-  return { personal, professional, assignment, assignments, assignmentsStep, full };
+  return { personal, professional, datedDegrees, assignment, assignments, assignmentsStep, full };
 };
 
 type TeacherSchemas = ReturnType<typeof createTeacherSchemas>;

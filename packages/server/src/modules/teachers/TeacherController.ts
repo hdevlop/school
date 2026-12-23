@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Params, Post, Put, Query, ResMsg, User, 
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { TeacherService } from './TeacherService';
 import { Teacher, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './TeacherGuards';
-import { isAdmin, CanSchoolWide } from '../../auth';
+import { Can, isAdmin, CanSchoolWide } from '../../auth';
 import {
   assignClassDto,
   assignSubjectDto,
@@ -17,6 +17,7 @@ import {
   teacherStudentsQuery,
   unassignClassDto,
   unassignSubjectDto,
+  updateOwnTeacherProfileDto,
   updateTeacherDto,
   type AssignClassDto,
   type ChangeTeacherJobTitleDto,
@@ -24,6 +25,7 @@ import {
   type CreateTeacherDto,
   type DeleteBulkTeacherDto,
   type UnassignClassDto,
+  type UpdateOwnTeacherProfileDto,
   type UpdateTeacherDto,
   type TeacherStudentsQuery,
 } from './TeacherDto';
@@ -40,6 +42,23 @@ export class TeacherController {
   @ResMsg('teachers.success.retrieved')
   async getMyIdentity(@User('id') userId: string) {
     return this.teacherService.getMyIdentity(userId);
+  }
+
+  // The caller's own record, found by their account and never by an ID they
+  // send. `update:teachers` stays the whole record, pay and classes included.
+  @Get('/my-profile')
+  @Can('update:own-profile')
+  @ResMsg('teachers.success.retrieved')
+  async getOwnProfile(@User('id') userId: string) {
+    return this.teacherService.getOwnProfile(userId);
+  }
+
+  @Put('/my-profile')
+  @Can('update:own-profile')
+  @Validate(updateOwnTeacherProfileDto)
+  @ResMsg('teachers.success.ownProfileUpdated')
+  async updateOwnProfile(@User('id') userId: string, @Body() body: UpdateOwnTeacherProfileDto) {
+    return this.teacherService.updateOwnProfile(userId, body);
   }
 
   @Get()

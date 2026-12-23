@@ -145,6 +145,7 @@
       "massar": "Massar",
       "massar-marks": "Massar marks",
       "exam-planning": "Exam planning",
+      "own-profile": "Teacher's own details",
       "desk-card-backgrounds": "Desk card backgrounds",
       "sub-subjects": "Sub-subjects by level",
       "exam-papers": "Exam papers"
@@ -1380,6 +1381,11 @@
       "open": "Open folder",
       "up": "Up one folder",
       "path": "Folder path",
+      "menu": "Folder options",
+      "removeFilter": "Remove the filter {{filter}}",
+      "clearFilters": "Clear filters",
+      "search": "Search…",
+      "noMatch": "No results",
       "countOne": "{{count}} file",
       "count": "{{count}} files"
     },
@@ -3553,6 +3559,7 @@
       "assigned": "Teacher assigned successfully",
       "bulkDeleted": "Teacher records deleted successfully",
       "unassigned": "Teacher unassigned successfully",
+      "ownProfileUpdated": "Your details are saved",
       "jobTitleChanged": "Job title changed. This person is now on the Staff page"
     },
     "errors": {
@@ -3570,6 +3577,7 @@
       "phoneExists": "A teacher with this phone number already exists",
       "notInSection": "Teacher does not teach this section",
       "alreadyTeacher": "Choose a job title other than Teacher",
+      "phoneIsLogin": "You sign in with this phone number, so only the school can change it",
       "taughtKeepsTeacher": "This teacher has classes or recorded attendance in a school year, so they stay a teacher. Remove their classes first, or delete the teacher"
     },
     "validation": {
@@ -3645,7 +3653,11 @@
       "workloadHours": "Workload Hours (per week)",
       "workloadHoursPlaceholder": "Enter weekly workload hours",
       "academicDegrees": "Academic Degrees",
-      "academicDegreesPlaceholder": "e.g., Bachelor's in Mathematics, Master's in Education",
+      "addDegree": "Add a degree",
+      "noDegrees": "No degrees recorded.",
+      "degree": "Degree",
+      "degreePlaceholder": "e.g., Master's in Education",
+      "degreeYear": "Year obtained",
       "addAssignment": "Add Assignment",
       "sections": "Sections",
       "sectionsPlaceholder": "Select sections",
@@ -3870,6 +3882,15 @@
     "teacherType": {
       "monthly": "Permanent",
       "hourly": "Vacataire"
+    },
+    "ownProfile": {
+      "title": "My details",
+      "edit": "Edit my details",
+      "description": "Your email, job and pay are changed by the school.",
+      "name": "Name in French",
+      "phoneIsLogin": "You sign in with this number, so only the school can change it.",
+      "loadFailed": "Your details could not be loaded.",
+      "saveFailed": "Your details could not be saved."
     },
     "jobTitle": {
       "action": "Change job title",
@@ -4805,6 +4826,12 @@
     }
   },
   "assessments": {
+    "noPapers": {
+      "title": "No papers yet",
+      "description": "Assessments without a paper are in the list.",
+      "showAll": "Show all assessments"
+    },
+    "newHere": "New assessment here",
     "subtitle": {
       "count": "Total: {{count}}"
     },
@@ -8032,6 +8059,9 @@
     "aRealYyyyMmDdYearlyEnrollmentDateIs": "A real YYYY-MM-DD yearly enrollment date is required",
     "aStaffAttendanceRosterCannotExceed1000Records": "A staff attendance roster cannot exceed 1000 records",
     "aTargetUserIdIsRequired": "A target user id is required",
+    "degreeIsRequired": "Degree is required",
+    "invalidDegreeYear": "Enter the year the degree was obtained, from 1950 to this year",
+    "tooManyDegrees": "Too many degrees",
     "academicDegreesDescriptionTooLong": "Academic degrees description too long",
     "academicYearIsRequired": "Academic year is required",
     "academicYearMustBeInYyyyYyyyFormat": "Academic year must be in YYYY-YYYY format",
@@ -10866,6 +10896,10 @@
       "none": "No headings yet: a heading or a line such as “Exercise 1” appears here."
     },
     "export": {
+      "pdf": "Export as PDF",
+      "preparingPdf": "Preparing the PDF…",
+      "pdfHint": "In the print window, choose “Save as PDF”.",
+      "pdfFailed": "The PDF could not be created.",
       "word": "Export to Word (.docx)",
       "key": "Export the answer key to Word",
       "keySuffix": "answer key",

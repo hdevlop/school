@@ -15,7 +15,9 @@ import { useCoversWholeSchool } from '@/features/Staff/hooks/useCoversWholeSchoo
 import { usesTeacherDashboard } from '@/features/Dashboard/config/dashboardAudience';
 import { useTeacherOverview } from '@/features/Dashboard/hooks/useTeacherDashboard';
 import { accountAvatar, accountRoleLabelKey } from '../config/accountAvatar';
+import { useCanEditOwnProfile } from '@/features/Teachers/hooks/useOwnTeacherProfile';
 import { ProfileContact } from './profile/ProfileContact';
+import { ProfileOwnDetails } from './profile/ProfileOwnDetails';
 import { ProfilePreferences } from './profile/ProfilePreferences';
 
 /** The portrait inside a ring in the theme's colours. */
@@ -108,6 +110,7 @@ export default function HomeProfileSheet({ open, onOpenChange }: { open: boolean
   const assignments = coversWholeSchool(staff) ? t('staff.table.wholeSchool') : formatAssignments(staff, language);
   const name = person?.name || person?.email || '—';
   const isTeacher = usesTeacherDashboard(accountRole);
+  const canEditOwnProfile = useCanEditOwnProfile();
 
   // Only what this account's record holds: an administrator with no staff
   // record has no card rather than a card of empty cells.
@@ -168,6 +171,7 @@ export default function HomeProfileSheet({ open, onOpenChange }: { open: boolean
         {isTeacher && <TeacherStats enabled={open} />}
 
         <ProfileContact email={person?.email} phone={staff?.phone || person?.phone} />
+        {canEditOwnProfile && <ProfileOwnDetails enabled={open} />}
         <ProfilePreferences />
       </div>
     </NSheet>
