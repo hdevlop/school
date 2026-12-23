@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
@@ -18,14 +18,15 @@ import {
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
 import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
-import { breakPage, formatWriting, writingState, type WritingState } from '../config/writingFormat';
+import { applyInstructionPoints, breakPage, writingState, type WritingState } from '../config/writingFormat';
 import { takePaste, type PasteWarning } from '../config/writingPaste';
 import { moveFreeParagraphs } from '../config/freeLines';
 import { placeFreeBlock } from '../config/paperMove';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
-import { withImportedPaper } from '../config/paperImport';
+import { isDocx, withImportedPaper } from '../config/paperImport';
+import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
 import { withWordLeftovers } from '../config/paperImportMerge';
 import { DOCX_LIMITS, DocxRefused, pictureTooLarge, readDocxWriting, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
 import { hasWordContent, placeWordItems, resolveDocxPictures, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
@@ -36,6 +37,7 @@ import { downloadPaperWord } from './paperWordFile';
 import { WordExportDialog } from './WordExportDialog';
 import { assessmentKind } from '../config/paperLabels';
 import { MINISTRY_EMBLEM, paperPrintHtml } from '../config/paperDocument';
+import { issueOnPaper } from '../config/paperEdits';
 import { BLOCK, readKey } from '../config/paperPages';
 import { shortcutKey } from '../config/shortcutKey';
 import { defaultPrompt } from '../config/paperPrompts';
@@ -77,7 +79,8 @@ import type { PaperDocumentHandle } from './PaperDocument';
 import { PreviewPanel, type PreviewPanelProps, type PrintKind } from './PreviewPanel';
 import { QuestionRibbonTools } from './ribbonTabs';
 import { PartLanguage } from './partLanguage';
-import { QuestionTools, type PaperEdit } from './PaperEditing';
+import { fieldKey, QuestionTools, type PaperEdit } from './PaperEditing';
+import { QuestionBar, TextBar } from './QuestionBar';
 import type { PaperLayout, QuestionLayout } from './PaperFormat';
 import { BuilderPanel, FormatChoices, InPartLanguage, PanelTip, type BuilderPanelKind, type PanelView } from './BuilderPanel';
 import { MediaPlaceChoice, QuestionEditor } from './QuestionRow';
@@ -98,6 +101,9 @@ const DocumentPanel = dynamic(() => import('./DocumentPanel').then((module) => m
 
 /** A subject read as Arabic: its name in Arabic letters, or named "Arabe". */
 const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperLanguage => subjectPaperLanguage(subject?.name);
+
+/** A text on the paper to type in at once, by its name (PaperEdit.focus), and where in it. */
+type PaperFocus = { key: string; at?: number | 'all' };
 
 /** The paper a first opening starts from; the exam's own facts (subject, level, session, duration, total) are laid over it. */
 /** The types set on the paper itself, with tools of their own over them in place of the question's dark bar and form. */
@@ -274,11 +280,15 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // What the open question's form opens on, when it opens to mend a warning: that warning's field, or the answer key's.
   const [focusIssue, setFocusIssue] = useState<QuestionIssue | 'key' | null>(null);
   // A text on the paper to type in at once (a part or a reading text just added), by its block.
-  const [paperFocus, setPaperFocus] = useState<string | null>(null);
+  const [paperFocus, setPaperFocus] = useState<PaperFocus | null>(null);
+  // A text of a question to type in once the question is chosen on najm-editor's sheet: what shows only then moves it.
+  const [asked, setAsked] = useState<PaperFocus | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [showKey, setShowKey] = useState(false);
   // Templates open from their button only, never by themselves.
-  const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(null);
+  // Files sent from a folder open the import on them.
+  const [given] = useState(() => (canEdit ? filesForPaper(owner, examId) : null));
+  const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(given && canReadPaper ? 'import' : null);
   // The types offered for a new question, and where it goes: after the open question, or at its part's end.
   // An empty paper's `partId` is null: its part is made with the question chosen, so closing the types adds nothing.
   const selection = useRef<FreeSelection | null>(null);
@@ -363,8 +373,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
    * The question chosen, and its form opened (`panel`, the default): beside
    * the paper, or in a sheet on a phone. A click on the paper only chooses it
    * on a phone, where its tools' Edit opens the form. None closes the form.
+   * On najm-editor's sheet a question is set where it stands: only `form`,
+   * asked for by name, opens its form, and `field` opens one of its texts.
    */
-  const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean; issue?: QuestionIssue | 'key' } = {}) => {
+  const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean; issue?: QuestionIssue | 'key'; form?: boolean; field?: { at: string; words?: boolean } } = {}) => {
     selection.current = null;
     setActiveCell(null);
     setActiveImage(null);
@@ -372,14 +384,24 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     setOpenQuestionId(questionId);
     setFocusQuestionId(options.focus ? questionId : null);
     setFocusIssue(options.focus ? options.issue ?? null : null);
-    if (!questionId) { setPanel((current) => (current === 'question' ? null : current)); return; }
-    if (options.panel ?? true) setPanel('question');
+    if (!questionId) { setAsked(null); setPaperFocus(null); setPanel((current) => (current === 'question' ? null : current)); return; }
+    if (inDocument) {
+      setPanel((current) => (options.form ? 'question' : current === 'plan' ? current : null));
+      if (options.field) setAsked({ key: fieldKey(questionId, options.field.at), at: options.field.words ? 'all' : undefined });
+    } else if (options.panel ?? true) setPanel('question');
     const place = findQuestion(editor.latest(), questionId);
     if (place) setFolded((current) => (current.has(place.part.id) ? new Set([...current].filter((id) => id !== place.part.id)) : current));
-  }, [editor]);
+  }, [editor, inDocument]);
 
   // In the document, what the builder chooses is selected on the sheet, where the ribbon's tools and the keys act on it.
-  useEffect(() => { if (inDocument && openQuestionId) onSheet.current?.select(BLOCK.question(openQuestionId)); }, [inDocument, openQuestionId]);
+  // The text asked for opens after it: the sheet takes the keyboard as it selects.
+  const selected = useRef<string | null>(null);
+  useEffect(() => {
+    if (!inDocument || !openQuestionId) { selected.current = null; return; }
+    if (!asked && selected.current === openQuestionId) return;
+    selected.current = openQuestionId;
+    onSheet.current?.select(BLOCK.question(openQuestionId), asked ? () => { setAsked(null); setPaperFocus(asked); } : undefined);
+  }, [asked, inDocument, openQuestionId]);
   useEffect(() => {
     if (!inDocument || !writingFocus) return;
     onSheet.current?.goTo(writingFocus);
@@ -406,7 +428,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       return;
     }
     change(() => next, { undoable: true });
-    openQuestion(question.id, { focus: true, issue: 'prompt' });
+    openQuestion(question.id, { focus: true, issue: 'prompt', field: { at: 'prompt', words: true } });
   }, [change, editor, openQuestion, t]);
 
   // From the bank: a question after the open question or at its part's end, a part (an exercise) after the part
@@ -678,6 +700,20 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     setDialog('import');
   };
   const chooseImport = canReadPaper ? openImport : chooseWord;
+  // Without the AI, a Word file from a folder opens its own preview; nothing else can be read.
+  const receiveFiles = useEffectEvent(() => {
+    if (!given) return;
+    clearPaperFiles();
+    if (canReadPaper) return;
+    if (given.length === 1 && isDocx(given[0])) void readWord(given[0], null);
+    else toast.error(t('examPaper.paste.problems.off'));
+  });
+  const received = useRef(false);
+  useEffect(() => {
+    if (received.current) return;
+    received.current = true;
+    receiveFiles();
+  }, []);
   const importWord = (placement: WordPlacement, items: WordItem[], page: DocxPage | null, review: boolean) => {
     if (!word) return;
     // Nothing left to import (everything left out by the teacher's choices): the paper stays as it is.
@@ -785,44 +821,54 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   };
 
   // From the bar: a new part or reading text shows on the paper at once, open to type its title or its words.
+  // On najm-editor's sheet it is selected first: the sheet takes the keyboard with it, then the field does.
+  const typeIn = (key: string) => {
+    if (inDocument && onSheet.current) onSheet.current.select(key, () => setPaperFocus({ key }));
+    else setPaperFocus({ key });
+  };
   const addPartOnPaper = () => {
     let partId: string | undefined;
     if (change((current) => { const next = addPart(current); partId = next.parts.at(-1)?.id; return next; }, { undoable: true }) && partId) {
       openQuestion(null);
-      setPaperFocus(BLOCK.part(partId));
+      typeIn(BLOCK.part(partId));
     }
   };
   const addTextOnPaper = () => {
     changeText({ none: false });
     openQuestion(null);
     // Beside the paper, its panel too: its line numbers, and the way to take it off again.
-    if (docked) setPanel('text');
-    setPaperFocus(BLOCK.text);
+    if (docked && !inDocument) setPanel('text');
+    typeIn(BLOCK.text);
   };
   // The Insert menu's picture: chosen from the files, put under the chosen question's instruction, its settings
   // (width, cut from the paper) then in its form. One step to undo.
-  const insertPicture = () => {
-    const questionId = openQuestionId;
-    if (!questionId) return;
+  // In the document it is set on the paper, where it prints.
+  const roomForPicture = (questionId: string) => {
     const had = Boolean(findQuestion(editor.latest(), questionId)?.question.image);
-    if (!had && paperImageCount(editor.latest()) >= EXAM_PAPER_LIMITS.images) { toast.error(t('examPaper.insert.noRoom')); return; }
+    if (had || paperImageCount(editor.latest()) < EXAM_PAPER_LIMITS.images) return true;
+    toast.error(t('examPaper.insert.noRoom'));
+    return false;
+  };
+  const setPicture = async (questionId: string, file: Blob) => {
+    if (!isPictureFile(file)) { toast.error(t('examPaper.question.pictureNotPicture')); return; }
+    try {
+      const src = await paperImageData(file);
+      if (!roomForPicture(questionId)) return;
+      actions.changeQuestion(questionId, (current) => ({ ...current, image: { src, width: current.image?.width ?? DEFAULT_IMAGE_WIDTH } }), { undoable: true });
+      if (!inDocument) showMedia(questionId, 'image');
+    } catch {
+      toast.error(t('examPaper.question.pictureUnreadable'));
+    }
+  };
+  const pickPicture = (questionId: string) => {
+    if (!roomForPicture(questionId)) return;
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (!isPictureFile(file)) { toast.error(t('examPaper.question.pictureNotPicture')); return; }
-      try {
-        const src = await paperImageData(file);
-        actions.changeQuestion(questionId, (current) => ({ ...current, image: { src, width: current.image?.width ?? DEFAULT_IMAGE_WIDTH } }), { undoable: true });
-        showMedia(questionId, 'image');
-      } catch {
-        toast.error(t('examPaper.question.pictureUnreadable'));
-      }
-    };
+    input.onchange = () => { const file = input.files?.[0]; if (file) void setPicture(questionId, file); };
     input.click();
   };
+  const insertPicture = () => { if (openQuestionId) pickPicture(openQuestionId); };
   // The Insert menu's shape: an empty one under the chosen question's instruction, chosen and sized in its form.
   const insertShape = () => {
     const questionId = openQuestionId;
@@ -837,6 +883,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     openQuestion(questionId, { panel: false });
     setPanel(kind);
   };
+  // What the paper's own fields call on: they are made once, these with each change.
+  const media = useRef<{ pickPicture: typeof pickPicture; setPicture: typeof setPicture; showMedia: typeof showMedia } | null>(null);
+  useLayoutEffect(() => { media.current = { pickPicture, setPicture, showMedia }; });
   // A click on the reading text, where the panel has room beside the paper: the text's panel. A phone types on the paper.
   const showTextPanel = () => {
     openQuestion(null);
@@ -857,7 +906,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     // A problem's answers are typed on the paper, its key shown.
     if (issue.kind === 'key' && findQuestion(editor.latest(), issue.questionId)?.question.type === 'problem') setShowKey(true);
     if (issue.kind === 'question' || issue.kind === 'key') {
-      openQuestion(issue.questionId, { focus: true, issue: issue.kind === 'key' ? 'key' : code ?? issue.issues[0] });
+      const about = issue.kind === 'key' ? 'key' : code ?? issue.issues[0];
+      const question = findQuestion(editor.latest(), issue.questionId)?.question;
+      const place = question ? issueOnPaper(question, about) : null;
+      openQuestion(issue.questionId, { focus: true, issue: about, field: place ?? undefined });
       return;
     }
     if (issue.kind === 'total') { openQuestion(null); setPanel('details'); return; }
@@ -891,7 +943,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
   const showSpelling = (place: SpellPlace) => {
     setDialog(null);
-    if (place.kind === 'question') openQuestion(place.questionId, { focus: true });
+    if (place.kind === 'question') openQuestion(place.questionId, { focus: true, field: place.field === 'prompt' || place.field === 'expected' ? { at: place.field } : undefined });
     else showPlan(place.kind === 'text' ? TEXT_FOLD : place.partId);
   };
 
@@ -1063,8 +1115,14 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         return change(() => next, { undoable: separate, typingId: block.id });
       },
     },
-    focus: paperFocus,
+    focus: paperFocus?.key ?? null,
+    focusAt: paperFocus?.at,
     onFocused: () => setPaperFocus(null),
+    open: inDocument ? (key, at) => setAsked({ key, at }) : undefined,
+    history: inDocument ? (forward) => { if (forward ? redo() : undo()) notify(t(forward ? 'examPaper.toast.redone' : 'examPaper.toast.undone')); } : undefined,
+    pickPicture: inDocument ? (questionId) => media.current?.pickPicture(questionId) : undefined,
+    setPicture: inDocument ? (questionId, picture) => { void media.current?.setPicture(questionId, picture); } : undefined,
+    shape: inDocument ? (questionId) => media.current?.showMedia(questionId, 'shape') : undefined,
     letGo: () => openQuestion(null),
     remove: deleteQuestion,
     question: (questionId, update, drag) => { change((current) => updateQuestion(current, questionId, update), drag ? { typingId: drag } : { undoable: true }); },
@@ -1087,7 +1145,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
+  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {
@@ -1175,7 +1233,17 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // A figure or a table has its own tools on the paper, the form and letting go among them: no dark bar over it.
   const toolsOnPaper = open !== null && ON_PAPER_TOOLS.includes(open.question.type);
   const questionTools = questionActions && !toolsOnPaper && (
-    <PartLanguage language={openLanguage}><QuestionTools {...questionActions} number={names.get(questionActions.question.id)} /></PartLanguage>
+    <PartLanguage language={openLanguage}>
+      {inDocument
+        ? <QuestionBar {...questionActions} number={names.get(questionActions.question.id)}
+          onChange={(update, options) => actions.changeQuestion(questionActions.question.id, update, options)}
+          onWords={() => openQuestion(questionActions.question.id, { field: { at: 'prompt' } })} />
+        : <QuestionTools {...questionActions} number={names.get(questionActions.question.id)} />}
+    </PartLanguage>
+  );
+  // The reading text is typed on the sheet: what else it has is over it, as a question's.
+  const textTools = inDocument && canEdit && panel === 'text' && !paper.text.none && (
+    <TextBar lineNumbers={paper.text.lineNumbers === true} onLineNumbers={(lineNumbers) => changeText({ lineNumbers })} onRemove={() => changeText({ none: true })} onClose={() => setPanel(null)} />
   );
   // On a computer, in the ribbon, which speaks the interface's language.
   const questionRibbon = questionActions && (
@@ -1188,8 +1256,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     paper, latest: editor.latest, readOnly: !canEdit, pages: paperRef, showKey, onShowKey: setShowKey,
     change: (next) => { change(() => next, { undoable: true }); },
     from: () => {
-      if (activeCell) return { key: `${BLOCK.table(activeCell.id)}:${activeCell.row}:${activeCell.column}`, start: 0 };
-      const at = selection.current;
+      if (!inDocument && activeCell) return { key: `${BLOCK.table(activeCell.id)}:${activeCell.row}:${activeCell.column}`, start: 0 };
+      const at = inDocument ? onSheet.current?.writing() : selection.current;
+      const cell = cellOfId(at?.id);
+      if (cell && at) return { key: `${BLOCK.table(cell.tableId)}:${cell.row}:${cell.column}`, start: at.start };
       if (at?.id) return { key: BLOCK.free(at.id), start: at.start };
       return openQuestionId ? { key: BLOCK.question(openQuestionId), start: 0 } : null;
     },
@@ -1233,9 +1303,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       if (mod && key === 's') { event.preventDefault(); if (k.canEdit) void k.save(); return; }
       // The pupils' paper, even with the answer key shown: the key is printed from its own menu entry only.
       if (mod && key === 'p') { event.preventDefault(); k.requestPrint('pupil'); return; }
-      if (inDocument) {
-        if (mod && !event.shiftKey && (key === 'f' || (key === 'h' && k.canEdit))) { event.preventDefault(); onSheet.current?.find({ replace: key === 'h' }); return; }
-      } else if (k.onFindKey(event)) return;
+      if (k.onFindKey(event)) return;
       if (event.key === '?' && !isTyping(event.target)) { event.preventDefault(); setDialog('shortcuts'); return; }
       if (!k.canEdit) return;
       if (event.key === 'F7' && k.canSpellcheck) { event.preventDefault(); setDialog('spelling'); return; }
@@ -1373,7 +1441,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       };
     }
     // The reading text: its words and line numbers, and its removal, which the toast's Undo brings back.
-    if (panel === 'text' && !paper.text.none) {
+    if (panel === 'text' && !paper.text.none && !inDocument) {
       return {
         title: t('examPaper.text.title'),
         lead: <BookOpenText className="size-5 shrink-0 text-primary" aria-hidden />,
@@ -1404,7 +1472,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   };
   const panelProps: Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPageCount' | 'onPages' | 'paperRef' | 'find'> = {
     file, paper, activeQuestionId: openQuestionId, showKey, onShowKeyChange: (next) => { void editor.flush(); setShowKey(next); },
-    onPrint: requestPrint, onExport: (kind) => void exportWord(kind), exportKey: canEdit, logo, ministry, onShortcuts: () => setDialog('shortcuts'), summary,
+    onPrint: requestPrint, onExport: can('read:exam-papers') ? (kind) => void exportWord(kind) : undefined, exportKey: canEdit, logo, ministry, onShortcuts: () => setDialog('shortcuts'), summary,
     aside: canEdit && docked && panelView ? { wide: panelView.wide === true, node: <BuilderPanel docked view={panelView} onClose={closePanel} />, onClose: closePanel } : null,
     edit: canEdit ? {
         canUndo: editor.canUndo, canRedo: editor.canRedo,
@@ -1428,7 +1496,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         onMedia: (questionId, kind) => showMedia(questionId, kind),
         onInsertShape: insertShape,
         onDetails: () => { openQuestion(null); setPanel((current) => (current === 'details' && docked ? null : 'details')); },
-        onText: docked ? showTextPanel : undefined,
+        onText: docked || inDocument ? showTextPanel : undefined,
         onPlan: () => { openQuestion(null); setPanel((current) => (current === 'plan' && docked ? null : 'plan')); },
         onFormat: () => setPanel('format'),
         review: checks.length ? { checks, onNext: nextIssue, onGo: fix } : null,
@@ -1463,8 +1531,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   };
   const clipboard = canEdit ? sheetClipboard(() => onSheet.current, () => onPaper.writing?.span) : undefined;
   const preview = inDocument ? (
-    <DocumentPanel {...panelProps} documentId={`${owner}:${examId}`} editor={editor} describe={describe} handle={onSheet} onPages={onSheetPages}
-      onSelectQuestion={selectFromPaper} onChoose={chooseOnSheet} question={questionActions || null} writing={canEdit ? writingActions : null} clipboard={clipboard} />
+    <DocumentPanel {...panelProps} documentId={`${owner}:${examId}`} editor={editor} describe={describe} handle={onSheet} onPages={onSheetPages} paperRef={paperRef} find={findBar} onFindKey={onFindKey}
+      onSelectQuestion={selectFromPaper} onChoose={chooseOnSheet} question={questionActions || null} writing={canEdit ? writingActions : null} clipboard={clipboard}
+      textTools={textTools || null} onTextClose={() => setPanel(null)} />
   ) : (
     <PreviewPanel {...panelProps} numbers={numbers} onSelectQuestion={selectFromPaper} onPageCount={setPageCount} onPages={setPageKeys} paperRef={paperRef} find={findBar} />
   );
@@ -1536,11 +1605,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
             const block = writingOf(editor.latest(), at.id);
             setMarking(null);
             if (!block) return;
-            // Points typed in its words are taken out of them first: one change, one step to undo.
-            const said = points === null ? block : formatWriting(block, at, { typedPoints: true });
-            const length = said.paragraphs.join('\n').length;
-            const caret = { start: Math.min(at.start, length), end: Math.min(at.end, length) };
-            if (onPaper.writing?.commit(formatWriting(said, caret, { points }), true)) setWritingFocus({ ...at, ...caret });
+            const marked = applyInstructionPoints(block, at, points);
+            if (onPaper.writing?.commit(marked.block, true)) setWritingFocus({ ...at, ...marked.caret });
           }} />
       )}
       {equation && (
@@ -1563,7 +1629,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       <PrintCheckDialog open={dialog === 'print'} onClose={() => setDialog(null)} issues={pendingPrint === 'key' ? checks : issues} answerKey={pendingPrint === 'key'}
         onFix={fix} onPrint={() => { setDialog(null); void printNow(pendingPrint); }} />
       {canReadPaper && (
-        <ImportPaperDialog open={dialog === 'import'} onClose={() => setDialog(null)} language={paper.language} read={readPaper} onRead={importRead}
+        <ImportPaperDialog open={dialog === 'import'} onClose={() => setDialog(null)} language={paper.language} read={readPaper} onRead={importRead} given={given}
           onWord={(file) => void readWord(file, importCaret.current)} />
       )}
       {canEdit && (
@@ -1572,6 +1638,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       )}
       {canEdit && (
         <ConvertQuestionDialog source={converting} paper={paper} logo={logo} ministry={ministry} onClose={() => setConverting(null)}
+          onRestoreSelection={inDocument ? (at) => onSheet.current?.goTo(at) : undefined}
           onConvert={(next, question) => {
             setConverting(null);
             // One change: Ctrl+Z, or the toast's Undo, gives the words back as they were.

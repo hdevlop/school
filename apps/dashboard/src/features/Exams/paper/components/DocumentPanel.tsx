@@ -1,20 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
-import { flushSync } from 'react-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import {
-  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Send, Shapes, Sigma, Trash2,
+  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2,
 } from 'lucide-react';
 import { cn, NButton, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper, type FreeLinesRuling } from '@sms/contracts';
 import type { ExtensionTool, NDocumentEditorProps } from 'najm-editor/react';
 import type { SchoolBlockTools } from '../adapter/schoolExtensions';
-import { BLOCK_ID, SCHOOL_TYPES } from '../adapter/schoolHost';
+import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
 import { findQuestion, moveQuestionBy, paperKeyCount } from '../config/examPaperModel';
 import { moveFreeLines } from '../config/freeLines';
+import { EDITOR_COLORS, EDITOR_FIT } from '../config/editorLook';
 import { BLOCK, sliceKey } from '../config/paperPages';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
+import { FloatingBar } from './FigureCanvas';
 import type { LinesCommand } from './FreeLines';
 import { BackLink, PaperStatusBadge, PaperTitle, SaveState } from './BuilderHeader';
 import { PaperDocument, type PaperDocumentHandle } from './PaperDocument';
@@ -40,7 +42,9 @@ const FOOT_PX = 600;
 /** What is done with the words or the things selected on the sheet, and with the answer lines chosen there. */
 export type WritingActions = { onConvert: () => void; onKeep: () => void; onPoints: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void };
 
-type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelectQuestion' | 'onPages' | 'onPageCount'> & {
+type Props = Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPages' | 'onPageCount'> & {
+  find: NonNullable<PreviewPanelProps['find']>;
+  onFindKey: (event: KeyboardEvent) => boolean;
   /** The paper's owner as its undo steps name it: `exams:<id>`. */
   documentId: string;
   editor: ReturnType<typeof useExamPaperEditor>;
@@ -56,23 +60,18 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'paperRef' | 'find' | 'onSelect
   writing: WritingActions | null;
   /** Parts and questions copied, cut and pasted whole; none to read. */
   clipboard?: SheetClipboard;
+  /** The reading text's few settings, over it while it is the one chosen. */
+  textTools?: ReactNode;
+  onTextClose?: () => void;
 };
+
+/** How long after a press its click is waited for. */
+const RELEASE_MS = 80;
 
 const QUESTION = 'q:';
 const LINES = BLOCK.lines('');
 /** The keys of answer lines chosen, as on the builder's own paper; Delete and Escape are the editor's. */
 const LINES_KEYS: Record<string, LinesCommand> = { '+': 'more', '=': 'more', '-': 'fewer', Enter: 'exit' };
-/** The app's own colours for the editor's tools, in either theme; the sheet stays white. */
-const EDITOR_COLORS = {
-  '--ne-accent': 'var(--primary)', '--ne-surface': 'var(--card)', '--ne-text': 'var(--foreground)', '--ne-border': 'var(--border)', '--ne-muted': 'var(--muted-foreground)', '--ne-field': 'var(--background)',
-  '--ne-desk': 'color-mix(in srgb, var(--muted) 94%, var(--foreground))',
-} as CSSProperties;
-/**
- * The ribbon's words a little smaller and its style tiles narrower, so that
- * more groups of Accueil stay open before any folds; the title gives way at its
- * end, never on both sides.
- */
-const EDITOR_FIT = '[&_.ne-ribbon]:text-[13px] [&_.ne-tiles_button]:min-w-15! [&_.ne-tiles_button]:px-1.5! [&_.ne-group]:px-1.5! [&_.ne-title>*]:min-w-0! [&_.ne-title>*]:shrink! [&_.ne-title>*]:px-0!';
 /** Mathematics as najm-editor draws it in the writing. */
 const DRAWN_MATH = '.ne-frac, .ne-root, sup, sub';
 
@@ -84,7 +83,7 @@ const DRAWN_MATH = '.ne-frac, .ne-root, sup, sub';
  * they stand by the paper's own fields, and set in the builder's panel.
  */
 export function DocumentPanel({
-  documentId, editor, describe, handle, paper, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, clipboard, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside,
+  documentId, editor, describe, handle, paper, paperRef, find, onFindKey, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, clipboard, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside, textTools, onTextClose,
 }: Props) {
   const { t } = useTranslation();
   const root = useRef<HTMLElement>(null);
@@ -194,13 +193,39 @@ export function DocumentPanel({
     };
   }, [activeQuestionId, flags, onDetails, onMedia, onPaper, onSelectQuestion, onText, t]);
   const lines = useRef<string | null>(null);
+  // The sheet selects as it is pressed, and a question chosen shows more than it prints: told once the press is a
+  // click, so that nothing moves from under the pointer between the two.
+  const press = useRef<{ down: boolean; tell: (() => void) | null }>({ down: false, tell: null });
+  useEffect(() => {
+    const { current } = press;
+    let timer = 0;
+    const free = () => { current.down = false; const { tell } = current; current.tell = null; tell?.(); };
+    const down = () => { window.clearTimeout(timer); current.down = true; };
+    // After the click it makes: at once with a mouse, a little later with a finger.
+    const up = () => { window.clearTimeout(timer); timer = window.setTimeout(free, RELEASE_MS); };
+    const click = () => { window.clearTimeout(timer); timer = window.setTimeout(free); };
+    window.addEventListener('pointerdown', down, true);
+    for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListener(name, up, true);
+    window.addEventListener('click', click, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', down, true);
+      for (const name of ['pointerup', 'pointercancel'] as const) window.removeEventListener(name, up, true);
+      window.removeEventListener('click', click, true);
+    };
+  }, []);
   const onChosen = useCallback((block: string | null) => {
     lines.current = block?.startsWith(LINES) ? block.slice(LINES.length) : null;
-    onChoose(block?.startsWith(QUESTION) ? block.slice(QUESTION.length) : null);
-  }, [onChoose]);
+    const tell = () => act.current.onChoose(block?.startsWith(QUESTION) ? block.slice(QUESTION.length) : null);
+    if (press.current.down) press.current.tell = tell; else tell();
+  }, []);
+  const overQuestion = useCallback(() => (activeQuestionId
+    ? root.current?.querySelector<HTMLElement>(`.ne-sheet [data-question="${CSS.escape(activeQuestionId)}"]`) ?? null : null), [activeQuestionId]);
+  const overText = useCallback(() => root.current?.querySelector<HTMLElement>('.ne-sheet [data-reading-text]') ?? null, []);
+  const closes = aside?.onClose ?? (textTools ? onTextClose : undefined);
 
   const pagesTold = useCallback<NonNullable<NDocumentEditorProps['onPages']>>(({ pages }) => {
-    onPages(pages.map((page) => page.map(({ blockId, from, to }) => sliceKey(blockId, from, to))));
+    onPages(pages.map((page) => page.map(({ blockId, from, to }) => sliceKey(paperBlockId(blockId), from, to))));
   }, [onPages]);
 
   // The panel is over the sheets, under the ribbon and over the status bar, whatever their height.
@@ -229,18 +254,37 @@ export function DocumentPanel({
     onExport && exportKey ? { key: 'wordKey', label: t('examPaper.export.key'), icon: <FileDown className="size-4" aria-hidden />, run: () => onExport('key') } : null,
   ];
   const keyTool = <Tool label={t('examPaper.preview.answerKey')} pressed={showKey} onClick={() => onShowKeyChange(!showKey)}><FileCheck2 className="size-4" aria-hidden /></Tool>;
-  const badge = <span className="flex shrink-0 max-md:hidden"><PaperStatusBadge status={file.status} /></span>;
+  const badge = <span className="flex shrink-0 max-lg:hidden"><PaperStatusBadge status={file.status} /></span>;
   const status = { end: <span className="flex min-w-0 items-center gap-3">{summary}{edit?.review && <ReviewChip review={edit.review} paper={paper} checklist />}</span> };
 
   return (
     <section ref={root} {...clipboard} aria-label={t('examPaper.preview.title')} className={cn('relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card', EDITOR_FIT)} style={EDITOR_COLORS}
       // A click on the sheets, beside a question or the reading text, closes the panel, as outside a sheet; the ribbon's leave it open.
-      onPointerDownCapture={aside ? (event) => {
+      onPointerDownCapture={closes ? (event) => {
         if (event.shiftKey || !(event.target instanceof Element) || !event.target.closest('.ne-desk')) return;
         if (event.target.closest('[data-question], [data-reading-text], [data-keep-panel]')) return;
-        aside.onClose();
+        closes();
       } : undefined}
+      // 0.4.0 has no hook for a host's search. Route the existing Home, Review and phone
+      // controls by their shortcuts so they search question fields as well as writing.
+      onClickCapture={(event) => {
+        if (!(event.target instanceof Element)) return;
+        const button = event.target.closest<HTMLButtonElement>('.ne-toolbar button[aria-keyshortcuts]');
+        const keys = button?.getAttribute('aria-keyshortcuts');
+        if (!button || (keys !== 'Ctrl+F' && keys !== 'Ctrl+H')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        button.closest('.ne-drawer')?.querySelector<HTMLButtonElement>('.ne-close')?.click();
+        button.closest('.ne-group[data-folded]')?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.click();
+        find.open(keys === 'Ctrl+H');
+      }}
       onKeyDownCapture={writing ? (event) => {
+        if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.target instanceof Element &&
+            event.target.closest('.najm-editor') && onFindKey(event.nativeEvent)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         const id = lines.current;
         if (!id || event.ctrlKey || event.metaKey || !(event.target instanceof Element) || !event.target.closest('.ne-holder')) return;
         const command = event.altKey ? (event.shiftKey ? undefined : ({ ArrowUp: 'up', ArrowDown: 'down' } as Record<string, LinesCommand>)[event.key]) : LINES_KEYS[event.key];
@@ -257,6 +301,7 @@ export function DocumentPanel({
         <div className="flex min-h-11 shrink-0 items-center gap-1 border-b px-1.5">
           <BackLink owner={file.owner} />
           <div className="flex min-w-0 flex-1 items-center gap-2"><PaperTitle examLabel={file.examLabel} />{badge}</div>
+          <Tool label={t('examPaper.find.title')} onClick={() => find.open(false)}><Search className="size-4" aria-hidden /></Tool>
           {keyTool}
           <Tool label={t('examPaper.menu.print')} onClick={() => onPrint('pupil')}><Printer className="size-4" aria-hidden /></Tool>
           <Tool label={t('examPaper.menu.printKey')} onClick={() => onPrint('key')}><FileCheck2 className="size-4" aria-hidden /><Printer className="size-4" aria-hidden /></Tool>
@@ -270,7 +315,13 @@ export function DocumentPanel({
             : t('examPaper.preview.keyMissing', { keyed: keyCount.keyed, total: keyCount.total })}
         </p>
       )}
-      <div className="min-h-0 flex-1">
+      {find.node && (
+        <div className="absolute inset-x-2 z-40 max-h-[60%] overflow-auto sm:inset-x-auto sm:w-96"
+          style={{ top: room.top + 6, ...(!foot && { insetInlineEnd: asideWidth + 14, maxWidth: `calc(100% - ${asideWidth + 22}px)` }) }}>
+          {find.node}
+        </div>
+      )}
+      <div ref={paperRef} className="min-h-0 flex-1">
         <PaperDocument handle={handle} owner={documentId} editor={editor} describe={describe} readOnly={!edit} showKey={showKey} canSeeKey logo={logo} ministry={ministry}
           live={live} onChosen={onChosen} tools={tools} onPages={pagesTold} status={status}
           ribbon={{
@@ -302,13 +353,16 @@ export function DocumentPanel({
                 {file.onPublish && (
                   // Over the look najm-editor gives every button of its strip.
                   <NButton type="button" size="sm" autoLoading={false} className="flex! h-8 shrink-0 items-center gap-1.5 bg-primary! px-2.5! text-primary-foreground! hover:bg-primary/90!" onClick={file.onPublish} aria-label={t('examPaper.actions.publish')}>
-                    <Send className="size-4" aria-hidden /><span className="max-md:hidden">{t('examPaper.actions.publish')}</span>
+                    <Send className="size-4" aria-hidden /><span className="max-lg:hidden">{t('examPaper.actions.publish')}</span>
                   </NButton>
                 )}
               </span>
             ),
           }} />
       </div>
+      {/* Over the question chosen, unless its form is open: they set the same. */}
+      {edit?.tools && edit.panel !== 'question' && createPortal(<FloatingBar bare target={overQuestion}>{edit.tools}</FloatingBar>, document.body)}
+      {textTools && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
       {aside && (
         <div data-builder-panel="" className={cn('absolute end-0 z-30 flex max-w-full')} style={{ width: asideWidth, top: room.top, bottom: room.bottom }}>{aside.node}</div>
       )}

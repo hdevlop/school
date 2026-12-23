@@ -471,3 +471,10 @@ export function chartScale(max: number): { top: number; step: number } {
   const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => max / candidate <= 10) ?? 10 * power;
   return { top: Math.ceil(max / step) * step, step };
 }
+
+/** What a bar pulled by hand stops at: whole values between two graduations, never finer than a hand can hold. */
+export function chartSnap(step: number): number {
+  const lead = Math.round(step / 10 ** Math.floor(Math.log10(step) + 1e-9));
+  if (lead === 1) return step >= 10 ? step / 2 : step;
+  return step / lead;
+}

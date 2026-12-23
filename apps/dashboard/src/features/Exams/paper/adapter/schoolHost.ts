@@ -33,8 +33,22 @@ const fixedAt = (type: typeof FIXED[number]) => (document: EditorDocument, index
 };
 
 const isObject = (value: Json): value is { [key: string]: Json } => typeof value === 'object' && value !== null && !Array.isArray(value);
-/** As a block's id takes them: a paper's own are letters and digits, one written elsewhere may hold a point or a colon. */
-const ID = new RegExp(`^[a-zA-Z0-9_.:-]{1,${EXAM_PAPER_LIMITS.id}}$`, 'u');
+
+/**
+ * School keeps the original part and question IDs in the extension data. Only
+ * the editor's block names need ASCII. The separate prefix cannot collide with
+ * q: or part:, and 24 UTF-16 units fit under the editor's 128-character limit.
+ */
+export function documentBlockId(key: string): string {
+  if (/^[a-zA-Z0-9_.:-]+$/u.test(key)) return key;
+  return 'encoded:' + key.split('').map((unit) => unit.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+}
+
+/** Restore the paper's key when the editor reports the blocks on a page. */
+export function paperBlockId(id: string): string {
+  if (!id.startsWith('encoded:')) return id;
+  return id.slice('encoded:'.length).replace(/[0-9a-f]{4}/gu, (unit) => String.fromCharCode(parseInt(unit, 16)));
+}
 
 /** A payload of exactly these fields, the optional ones checked when there. */
 function fields(data: Json, needed: Record<string, (value: Json) => boolean>, optional: Record<string, (value: Json) => boolean> = {}): PayloadProblem[] {
@@ -48,7 +62,7 @@ function fields(data: Json, needed: Record<string, (value: Json) => boolean>, op
   }
   return problems;
 }
-const anId = (value: Json) => typeof value === 'string' && ID.test(value);
+const anId = (value: Json) => typeof value === 'string' && value.length > 0 && value.length <= EXAM_PAPER_LIMITS.id && value.trim() === value;
 
 /** A reference's copy: a new id of its own, and the one it was copied from. */
 const copied = (field: 'partId' | 'questionId') => (data: Json): Json => {

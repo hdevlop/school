@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
+import { EXAM_PAPER_LIMITS } from '@sms/contracts';
 import { addQuestion, createQuestion, emptyPaper, findQuestion, unmarkBlanks, updateQuestion } from '@/features/Exams/paper/config/examPaperModel';
 import {
+  addChoice, addPair, addPoint, addProblemRow, barText, movePoint, removePoint, withImageWidth, withoutImage, withPointName, withOperation, withResults, addSentence, issueOnPaper, problemPairs, removeChoice, removeSentence, toggleBlankAt, together, withCorrectChoice, withTruth,
   printedSentences, promptSource, promptStyles, stylesAt, typedText, withCell, withChoice, withPair, withPrompt, withSentence, withStyleToggled,
 } from '@/features/Exams/paper/config/paperEdits';
 
@@ -97,5 +99,95 @@ describe('typing on the paper', () => {
     expect(typedText('Complète :\r\nLe chat {saute}.\n\n', true)).toBe('Complète :\nLe chat {saute}.');
     // The paper's own non-breaking space before a colon stays.
     expect(typedText('Complète :', false)).toBe('Complète :');
+  });
+});
+
+describe('setting a question on the paper', () => {
+  it('adds a row after the one typed in, as one change, up to what the paper takes', () => {
+    const question = { ...createQuestion('mcq'), choices: [{ id: 'a', text: 'Un' }, { id: 'b', text: 'Deux' }] };
+    const added = edited(question, together(withChoice('a', 'Une'), addChoice('new', 'a')));
+    expect(added.choices.map(({ id, text }) => `${id}:${text}`)).toEqual(['a:Une', 'new:', 'b:Deux']);
+    const full = Array.from({ length: 12 }, (_, index) => addChoice(`c${index}`)).reduce((current, edit) => edit(current), question);
+    expect(full.choices).toHaveLength(8);
+    expect(edited({ ...createQuestion('reorder'), sentences: ['1', '2'] }, addSentence(0)).sentences).toEqual(['1', '', '2']);
+    expect(edited({ ...createQuestion('reorder'), sentences: ['1', '2'] }, removeSentence(0)).sentences).toEqual(['2']);
+  });
+
+  it('ticks the right answer, and forgets it with its choice', () => {
+    const question = { ...createQuestion('mcq'), choices: [{ id: 'a', text: 'Un' }, { id: 'b', text: 'Deux' }] };
+    const ticked = edited(question, withCorrectChoice('b'));
+    expect(ticked.correctChoiceId).toBe('b');
+    expect(removeChoice('a')(ticked).correctChoiceId).toBe('b');
+    expect(removeChoice('b')(ticked).correctChoiceId).toBeNull();
+    const statements = { ...createQuestion('true_false'), pairs: [{ id: 's', left: 'La lune', right: '' }] };
+    expect(edited(statements, withTruth('s', false)).pairs[0].right).toBe('false');
+    expect(edited(statements, withTruth('s', null)).pairs[0].right).toBe('');
+    expect(edited(createQuestion('true_false'), withTruth(null, true)).answer).toBe(true);
+    expect(edited(statements, addPair('t', 's')).pairs.map(({ id }) => id)).toEqual(['s', 't']);
+  });
+
+  it('keeps the boxes of a problem saved before they were rows when a question is added', () => {
+    const old = { ...createQuestion('problem'), pairs: [{ id: 'q1', left: 'Combien ?', right: '3' }] };
+    expect(problemPairs(old).map(({ box }) => Boolean(box))).toEqual([false, true]);
+    expect(edited(old, addProblemRow({ id: 'q2', left: '', right: '' })).pairs.map(({ left, box }) => (box ? 'box' : left))).toEqual(['Combien ?', 'box', '']);
+  });
+
+  it('makes a blank of the words selected, and words of the blank again', () => {
+    const made = toggleBlankAt('Le chat dort.', 3, 8);
+    expect(made?.value).toBe('Le {chat} dort.');
+    expect(toggleBlankAt(made!.value, 3, 9)?.value).toBe('Le chat dort.');
+    expect(toggleBlankAt('Le  dort.', 3, 3)?.value).toBe('Le {} dort.');
+    expect(toggleBlankAt('Le {chat} dort.', 0, 12)).toBeNull();
+    expect(toggleBlankAt('Un\nDeux', 0, 5)).toBeNull();
+  });
+
+  it('works an operation out as it is typed, and leaves a result the teacher typed', () => {
+    const sums = { ...createQuestion('operations'), pairs: [{ id: 'a', left: '', right: '' }, { id: 'b', left: '7 : 3', right: '2,33' }] };
+    const typed = edited(sums, withOperation('a', '245 + 37', 'reste'));
+    expect(typed.pairs[0]).toEqual({ id: 'a', left: '245 + 37', right: '282' });
+    expect(edited(typed, withOperation('a', '437 : 12', 'reste')).pairs[0].right).toBe('36 (reste 5)');
+    expect(edited(typed, withOperation('a', 'pose', 'reste')).pairs[0].right).toBe('');
+    expect(edited(typed, withOperation('b', '8 : 3', 'reste')).pairs[1].right).toBe('2,33');
+    expect(edited({ ...sums, pairs: [{ id: 'a', left: '3 x 4', right: '' }, sums.pairs[1]] }, withResults('reste')).pairs.map((pair) => pair.right)).toEqual(['12', '2,33']);
+  });
+
+  it('puts, moves, names and takes away a picture’s points', () => {
+    const question = { ...createQuestion('label'), image: { src: 'data:,', width: 70 } };
+    const put = edited(question, together(addPoint('a', 10.04, 120), addPoint('b', 50, 50)));
+    expect(put.labels).toEqual([{ id: 'a', x: 10, y: 100, text: '' }, { id: 'b', x: 50, y: 50, text: '' }]);
+    const set = edited(put, together(movePoint('a', -3, 40), withPointName('b', 'La tige')));
+    expect(set.labels).toEqual([{ id: 'a', x: 0, y: 40, text: '' }, { id: 'b', x: 50, y: 50, text: 'La tige' }]);
+    expect(edited(set, removePoint('a')).labels?.map((point) => point.id)).toEqual(['b']);
+    expect(edited(set, withImageWidth(48.6)).image?.width).toBe(49);
+    expect(edited(set, withImageWidth(1000)).image?.width).toBe(EXAM_PAPER_LIMITS.imageWidthMax);
+    const bare = edited(set, withoutImage);
+    expect(bare.image).toBeUndefined();
+    expect(bare.labels).toHaveLength(2);
+    const full = { ...question, labels: Array.from({ length: EXAM_PAPER_LIMITS.labels }, (_, at) => ({ id: `p${at}`, x: 0, y: 0, text: '' })) };
+    expect(edited(full, addPoint('more', 1, 1)).labels).toHaveLength(EXAM_PAPER_LIMITS.labels);
+  });
+
+  it('writes a bar’s value with a comma', () => {
+    expect(barText(7.5)).toBe('7,5');
+    expect(barText(0.1 + 0.2)).toBe('0,3');
+  });
+
+  it('finds on the paper what a warning is about, and the form only for what is not set there', () => {
+    const choices = { ...createQuestion('mcq'), choices: [{ id: 'a', text: 'Un' }, { id: 'b', text: '' }] };
+    expect(issueOnPaper(choices, 'prompt')).toEqual({ at: 'prompt' });
+    expect(issueOnPaper(choices, 'choices')).toEqual({ at: 'choice:b' });
+    expect(issueOnPaper(choices, 'correct')).toBeNull();
+    expect(issueOnPaper(createQuestion('short_answer'), 'key')).toEqual({ at: 'expected' });
+    const picture = { ...createQuestion('label'), labels: [{ id: 'a', x: 1, y: 1, text: 'Un' }, { id: 'b', x: 2, y: 2, text: '' }] };
+    expect(issueOnPaper(picture, 'image')).toBeNull();
+    expect(issueOnPaper(picture, 'labels')).toEqual({ at: 'label:b' });
+    const sums = { ...createQuestion('operations'), pairs: [{ id: 'a', left: '2 + 2', right: '5' }, { id: 'b', left: '3 + 1', right: '' }] };
+    expect(issueOnPaper(sums, 'result')).toEqual({ at: 'pair:a:right' });
+    expect(issueOnPaper(sums, 'key')).toEqual({ at: 'pair:b:right' });
+    expect(issueOnPaper({ ...sums, pairs: [{ id: 'a', left: '', right: '' }] }, 'operations')).toEqual({ at: 'pair:a:left' });
+    const bars = { ...createQuestion('chart'), pairs: [{ id: 'a', left: 'Lundi', right: '4' }, { id: 'b', left: 'Mardi', right: 'x' }] };
+    expect(issueOnPaper(bars, 'bars')).toEqual({ at: 'pair:b:right' });
+    expect(issueOnPaper(bars, 'key')).toEqual({ at: 'expected' });
+    expect(issueOnPaper(createQuestion('operations'), 'points')).toBeNull();
   });
 });

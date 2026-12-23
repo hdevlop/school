@@ -146,9 +146,11 @@
       "massar-marks": "Notas de Massar",
       "exam-planning": "Planificación de exámenes",
       "own-profile": "Datos propios del profesor",
+      "teacher-files": "Documentos de los profesores",
       "desk-card-backgrounds": "Fondos de tarjetas de mesa",
       "sub-subjects": "Subasignaturas por nivel",
-      "exam-papers": "Exámenes escritos"
+      "exam-papers": "Exámenes escritos",
+      "assessment-papers": "Evaluaciones escritas"
     },
     "errors": {
       "notFound": "Rol no encontrado.",
@@ -1719,6 +1721,7 @@
     "homework": "Deberes",
     "competencies": "Competencias",
     "homeworkFollowUp": "Tareas no hechas",
+    "teacherFiles": "Documentos",
     "diagnostics": "Diagnósticos",
     "fuel": "Combustible",
     "fleetReminders": "Avisos bus"
@@ -4816,7 +4819,8 @@
       "driverKeepsRole": "Un conductor con historial de asignación de vehículos conserva su rol; finalice en su lugar la asignación y el empleo",
       "driverOneVehicle": "Un conductor tiene un solo vehículo a la vez",
       "emailExists": "Ya existe un miembro del personal con este correo electrónico",
-      "confirmLoginRemoval": "Este puesto no da acceso a la aplicación: confirme que se elimina la cuenta de esta persona"
+      "confirmLoginRemoval": "Este puesto no da acceso a la aplicación: confirme que se elimina la cuenta de esta persona",
+      "hasFiles": "Esta persona guarda archivos en sus documentos. Elimínelos primero"
     },
     "stats": {
       "total": "Total Personal",
@@ -5872,6 +5876,82 @@
       "noSubSubjects": "Sin subasignaturas: la asignatura se imparte completa."
     }
   },
+  "teacherFiles": {
+    "mine": "Mis documentos",
+    "all": "Documentos de los profesores",
+    "subtitle": {
+      "assessments": "Las evaluaciones del centro y sus archivos",
+      "mine": "Sus exámenes, sus evaluaciones y sus otros archivos",
+      "all": "Una carpeta por profesor"
+    },
+    "folders": {
+      "exams": "Exámenes",
+      "assessments": "Evaluaciones",
+      "other": "Varios"
+    },
+    "add": "Añadir archivos",
+    "adding": "Añadiendo {{number}} de {{count}}…",
+    "added": "{{count}} archivo(s) añadido(s)",
+    "drop": "Suelte los archivos para añadirlos a Varios",
+    "refused": "{{name}}: {{reason}}",
+    "open": "Abrir",
+    "download": "Descargar",
+    "rename": "Cambiar nombre",
+    "name": "Nombre del archivo",
+    "nameRequired": "Dé un nombre al archivo",
+    "deleted": "Archivo eliminado",
+    "openFailed": "No se pudo abrir el archivo",
+    "addFailed": "No se pudo añadir el archivo",
+    "empty": {
+      "exams": "Todavía no hay hojas de examen",
+      "examsHint": "Una hoja aparece aquí en cuanto se escribe algo en ella.",
+      "assessments": "Todavía no hay hojas de evaluación",
+      "assessmentsHint": "Balance, control continuo… Una hoja aparece aquí en cuanto se escribe algo en ella.",
+      "other": "Todavía no hay archivos",
+      "teachers": "Todavía no hay profesores",
+      "teachersHint": "Cada profesor tendrá aquí su carpeta."
+    },
+    "showExams": "Ver todos los exámenes",
+    "showAssessments": "Ver todas las evaluaciones",
+    "success": {
+      "retrieved": "Archivos recuperados",
+      "added": "Archivo añadido",
+      "renamed": "Nombre cambiado",
+      "removed": "Archivo eliminado",
+      "saved": "Clase guardada"
+    },
+    "errors": {
+      "notFound": "Este archivo ya no existe",
+      "ownFolderOnly": "Solo puede añadir archivos a sus propios documentos",
+      "teacherNotFound": "No se encontró a esta persona",
+      "noFile": "Elija un archivo",
+      "empty": "Este archivo está vacío",
+      "tooLarge": "Este archivo supera {max} MB",
+      "type": "Este tipo de archivo no se acepta: Word, PDF, Excel, PowerPoint o imagen",
+      "name": "Dé un nombre al archivo",
+      "full": "El espacio de esta carpeta está lleno ({max} MB). Elimine archivos para añadir más",
+      "lesson": "Este documento no se puede guardar",
+      "lessonChanged": "Esta clase se modificó en otro lugar: recargue la página"
+    },
+    "lesson": {
+      "new": "Nueva clase",
+      "create": "Crear y escribir",
+      "title": "Título de la clase",
+      "language": "Idioma de la clase",
+      "type": "CLASE",
+      "edit": "Abrir y modificar",
+      "editCopy": "Modificar una copia aquí",
+      "reading": "Abriendo el archivo Word…",
+      "copied": "Copia creada: su archivo Word no ha cambiado.",
+      "copiedPart": "Copia creada, su archivo Word no ha cambiado. Elementos no incluidos: {{count}}. Revise la copia.",
+      "back": "Volver a los documentos",
+      "conflict": "Esta clase se modificó en otra ventana. Lo que escriba aquí ya no se guarda.",
+      "reload": "Abrir la última versión",
+      "unreadable": "Esta clase no se puede abrir aquí.",
+      "wordPictures": "Archivo Word descargado sin algunas imágenes que no se pudieron preparar.",
+      "addHint": "Escriba una clase aquí o añada sus archivos: Word, PDF, Excel, PowerPoint o imagen, 10 MB como máximo cada uno."
+    }
+  },
   "teachers": {
     "errors": {
       "hasAssignmentHistory": "Este docente tiene asignaciones de clase en un curso escolar. Elimínelas antes de borrar al docente",
@@ -5889,6 +5969,7 @@
       "emailExists": "Ya existe un docente con este correo electrónico",
       "alreadyTeacher": "Elija un puesto distinto de Profesor",
       "phoneIsLogin": "Usted inicia sesión con este número de teléfono, así que solo la escuela puede cambiarlo",
+      "hasFiles": "Este profesor guarda archivos en sus documentos. Elimínelos primero, o pídaselo a un administrador",
       "taughtKeepsTeacher": "Este profesor tiene clases o asistencia registrada en un curso escolar, así que sigue siendo profesor. Quite primero sus clases, o elimine al profesor"
     },
     "subtitle": {
@@ -5905,7 +5986,8 @@
         "attendance": "registros de asistencia",
         "lessons": "clases del horario",
         "homework": "deberes",
-        "competencies": "competencias"
+        "competencies": "competencias",
+        "files": "archivos del profesor"
       },
       "bulkDeleteItemName": "elemento",
       "createButton": "Crear",
@@ -9195,6 +9277,33 @@
       "duplicatePart": "Duplicar la parte"
     },
     "onPaper": {
+      "pictureDrop": "Haga clic para elegir la imagen, o suéltela aquí",
+      "pictureSize": "Ancho de la imagen: tire de la esquina",
+      "pictureAfter": "Poner después de la respuesta",
+      "pictureBefore": "Poner bajo la consigna",
+      "setShape": "Cambiar la forma…",
+      "pointsHint": "Haga clic en la imagen para poner un punto, tire de él para moverlo. Los nombres en verde no están en la copia de los alumnos.",
+      "operation": "ej. 245 + 37",
+      "result": "resultado",
+      "addOperation": "Operación",
+      "removeOperation": "Quitar la operación",
+      "operationsHint": "Escriba la operación: su resultado se calcula, solo para el solucionario.",
+      "barName": "Nombre",
+      "addBar": "Barra",
+      "removeBar": "Quitar la barra",
+      "pullBar": "Barra «{{name}}»: tire de ella, o haga clic para escribir su valor",
+      "chartHint": "Tire de una barra o escriba su valor: la copia de los alumnos no muestra los valores en verde.",
+      "chartDrawHint": "La copia de los alumnos muestra la tabla y un gráfico vacío.",
+      "mixedPairs": "Cada palabra frente a la suya: la copia de los alumnos las mezcla.",
+      "fewerPoints": "Menos puntos",
+      "morePoints": "Más puntos",
+      "settings": "Ajustes de la pregunta",
+      "allSettings": "Todos los ajustes, en la ficha",
+      "blankHint": "Convertir la palabra seleccionada en una respuesta por completar, o añadir un hueco",
+      "answerHere": "escriba aquí la respuesta correcta (solo en la clave)",
+      "tickHint": "Marque la casilla correcta: la copia de los alumnos no la muestra.",
+      "mixed": "Escríbalas en el orden correcto: la copia de los alumnos las mezcla.",
+      "sentence": "Frase {{number}}",
       "toolbar": "Pregunta {{number}} en la hoja",
       "moveUp": "Subir",
       "moveDown": "Bajar",
@@ -10428,6 +10537,26 @@
       },
       "preview": "En el examen",
       "insertLead": "Un extracto va en el lugar del cursor; una parte, después de las demás."
+    },
+    "folderImport": {
+      "action": "Importar un examen aquí",
+      "drop": "Suelte el examen para importarlo",
+      "title": "Importar un examen",
+      "examHint": "Compruebe para qué examen es. La fecha, la duración y la nota vienen de Planificación.",
+      "assessmentHint": "Complete la evaluación: después el examen se abrirá en el editor.",
+      "class": "Clase",
+      "subject": "Asignatura",
+      "planned": "Examen previsto",
+      "past": "Exámenes pasados ({{count}})",
+      "noneAhead": "Ningún examen próximo para esta asignatura.",
+      "none": "Todavía no hay ningún examen previsto.",
+      "missing": "¿El examen no está en la lista?",
+      "planning": "Abrir Planificación",
+      "asAssessment": "Crear como evaluación",
+      "minutes": "{{count}} min",
+      "written": "Ya hay un examen escrito",
+      "writtenHint": "Ya hay un examen escrito. El importado se añadirá y nada se borrará sin su acuerdo.",
+      "submit": "Importar y abrir"
     }
   },
   "connection": {

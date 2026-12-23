@@ -48,13 +48,13 @@ export function paperBlockOf({ block, data }: Pick<ExtensionViewProps, 'block' |
  * the part or question it was copied from (`from`): it draws as that one
  * until the paper has it, with ids of its own.
  */
-function SchoolBlock({ source, live, ...props }: ExtensionViewProps & { source: SchoolBlocksSource | null; live?: LiveBlock }) {
+function SchoolBlock({ source, live, measured, ...props }: ExtensionViewProps & { source: SchoolBlocksSource | null; live?: LiveBlock; measured?: boolean }) {
   const own = paperBlockOf(props);
   if (!source || !own) return null;
   const known = (id: string) => source.paper.parts.some((part) => BLOCK.part(part.id) === id || part.questions.some((question) => BLOCK.question(question.id) === id));
   const from = !known(own) && props.data && typeof props.data === 'object' && !Array.isArray(props.data) && typeof props.data.from === 'string' ? props.data.from : null;
   const block = from && props.block.type === SCHOOL_TYPES.part ? BLOCK.part(from) : from && props.block.type === SCHOOL_TYPES.question ? BLOCK.question(from) : own;
-  return <PaperBlock paper={source.paper} block={block} showKey={source.showKey} logo={source.logo} ministry={source.ministry} live={from ? undefined : live} />;
+  return <PaperBlock paper={source.paper} block={block} showKey={source.showKey} logo={source.logo} ministry={source.ministry} live={from ? undefined : live} measured={measured} />;
 }
 
 function LiveSchoolBlock(props: ExtensionViewProps) {
@@ -67,8 +67,8 @@ function LiveSchoolBlock(props: ExtensionViewProps) {
     tell(own, true);
     return () => tell(own, false);
   }, [own, tell]);
-  // Where the pages are measured, and in a preview, a block is what is printed.
-  const drawn = <SchoolBlock {...props} source={source} live={writing ? source?.live : undefined} />;
+  // Where the pages are measured, a block is as it shows on the sheet: the question chosen takes its tools' room there too.
+  const drawn = <SchoolBlock {...props} source={source} live={source?.live} measured={!writing} />;
   return writing && props.block.type === SCHOOL_TYPES.answerArea ? <LiveLines {...props}>{drawn}</LiveLines> : drawn;
 }
 /** Answer lines while they are written: chosen, their lower edge is pulled for more or fewer, one drag one step. */

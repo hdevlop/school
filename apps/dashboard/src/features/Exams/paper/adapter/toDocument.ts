@@ -2,7 +2,7 @@ import type { ExamPaper, FreeBlock } from '@sms/contracts';
 import type { Block, EditorDocument, Json } from 'najm-editor';
 import { pageSetup } from '@/features/Exams/paper/config/paperPage';
 import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
-import { BLOCK_ID, SCHOOL_TYPES } from './schoolHost';
+import { BLOCK_ID, documentBlockId, SCHOOL_TYPES } from './schoolHost';
 
 /** A field taken away: what the document does not hold of a paper's block. */
 function without<T extends object, K extends keyof T>(item: T, ...keys: K[]): Omit<T, K> {
@@ -44,9 +44,9 @@ export function toDocument(paper: ExamPaper): EditorDocument {
       { id: BLOCK_ID.header, kind: 'extension', type: SCHOOL_TYPES.header, version: 1, data: {} },
       ...(paper.text.none ? [] : [{ id: BLOCK_ID.text, kind: 'extension', type: SCHOOL_TYPES.text, version: 1, data: {} } satisfies Block]),
       ...paperUnits(paper).map((unit): Block => {
-      if (unit.kind === 'title') return { id: `${BLOCK_ID.part}${unit.part.id}`, kind: 'extension', type: SCHOOL_TYPES.part, version: 1, data: { partId: unit.part.id } satisfies Json };
-      if (unit.kind === 'question') return { id: `${BLOCK_ID.question}${unit.question.id}`, kind: 'extension', type: SCHOOL_TYPES.question, version: 1, data: { questionId: unit.question.id } satisfies Json };
-      return writingBlock(unit.block);
+        if (unit.kind === 'title') return { id: documentBlockId(unit.key), kind: 'extension', type: SCHOOL_TYPES.part, version: 1, data: { partId: unit.part.id } satisfies Json };
+        if (unit.kind === 'question') return { id: documentBlockId(unit.key), kind: 'extension', type: SCHOOL_TYPES.question, version: 1, data: { questionId: unit.question.id } satisfies Json };
+        return writingBlock(unit.block);
       }),
     ],
   } as EditorDocument;

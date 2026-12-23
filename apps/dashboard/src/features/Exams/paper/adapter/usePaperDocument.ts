@@ -6,8 +6,7 @@ import type { Block, DocumentSelection, EditorDocument } from 'najm-editor';
 import type { DocumentChange as EditorChange } from 'najm-editor/react';
 import { alike } from './alike';
 import { lastCopied } from './copied';
-import { applyDocumentChange, isEmptyText, type DocumentRefusal } from './applyDocumentChange';
-import { SCHOOL_TYPES } from './schoolHost';
+import { applyDocumentChange, isEmptyText, isFixed, type DocumentRefusal } from './applyDocumentChange';
 import { toDocument } from './toDocument';
 
 /** A paper, and the document najm-editor shows of it. */
@@ -40,7 +39,7 @@ export function documentShown(shown: Shown, paper: ExamPaper): EditorDocument {
 
 /** Where writing begins: the first words after the header and the reading text, or the place before what stands there. */
 export function firstPlace({ blocks }: EditorDocument): DocumentSelection {
-  const first = blocks.find((block) => block.kind !== 'extension' || (block.type !== SCHOOL_TYPES.header && block.type !== SCHOOL_TYPES.text));
+  const first = blocks.find((block) => !isFixed(block));
   return first?.kind === 'text' ? { blockId: first.id, start: 0, end: 0 } : { before: first?.id ?? null };
 }
 

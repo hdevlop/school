@@ -146,9 +146,11 @@
       "massar-marks": "Massar marks",
       "exam-planning": "Exam planning",
       "own-profile": "Teacher's own details",
+      "teacher-files": "Teachers' documents",
       "desk-card-backgrounds": "Desk card backgrounds",
       "sub-subjects": "Sub-subjects by level",
-      "exam-papers": "Exam papers"
+      "exam-papers": "Exam papers",
+      "assessment-papers": "Assessment papers"
     },
     "errors": {
       "notFound": "Role not found.",
@@ -3263,7 +3265,8 @@
       "driverKeepsRole": "A driver with vehicle assignment history keeps the driver role; end the assignment and the employment instead",
       "driverOneVehicle": "A driver has one current vehicle",
       "emailExists": "A staff member with this email already exists",
-      "confirmLoginRemoval": "This job title does not grant app access: confirm that this person's login is deleted"
+      "confirmLoginRemoval": "This job title does not grant app access: confirm that this person's login is deleted",
+      "hasFiles": "This person keeps files in their documents. Delete them first"
     },
     "stats": {
       "total": "Total Staff",
@@ -3544,6 +3547,82 @@
       "location": "No location details"
     }
   },
+  "teacherFiles": {
+    "mine": "My documents",
+    "all": "Teachers' documents",
+    "subtitle": {
+      "assessments": "The school’s assessments and your files",
+      "mine": "Your exams, your assessments and your other files",
+      "all": "One folder for each teacher"
+    },
+    "folders": {
+      "exams": "Exams",
+      "assessments": "Assessments",
+      "other": "Other"
+    },
+    "add": "Add files",
+    "adding": "Adding {{number}} of {{count}}…",
+    "added": "{{count}} file(s) added",
+    "drop": "Drop the files to add them to Other",
+    "refused": "{{name}}: {{reason}}",
+    "open": "Open",
+    "download": "Download",
+    "rename": "Rename",
+    "name": "File name",
+    "nameRequired": "Give the file a name",
+    "deleted": "File deleted",
+    "openFailed": "The file could not be opened",
+    "addFailed": "The file could not be added",
+    "empty": {
+      "exams": "No exam paper yet",
+      "examsHint": "A paper appears here as soon as something is written in it.",
+      "assessments": "No assessment paper yet",
+      "assessmentsHint": "Progress checks, tests… A paper appears here as soon as something is written in it.",
+      "other": "No file yet",
+      "teachers": "No teacher yet",
+      "teachersHint": "Each teacher will have a folder here."
+    },
+    "showExams": "Show all exams",
+    "showAssessments": "Show all assessments",
+    "success": {
+      "retrieved": "Files retrieved",
+      "added": "File added",
+      "renamed": "File renamed",
+      "removed": "File deleted",
+      "saved": "Lesson saved"
+    },
+    "errors": {
+      "notFound": "This file no longer exists",
+      "ownFolderOnly": "You can only add files to your own documents",
+      "teacherNotFound": "This person was not found",
+      "noFile": "Choose a file",
+      "empty": "This file is empty",
+      "tooLarge": "This file is larger than {max} MB",
+      "type": "This type of file is not accepted: Word, PDF, Excel, PowerPoint or picture",
+      "name": "Give the file a name",
+      "full": "This folder's space is full ({max} MB). Delete files to add more",
+      "lesson": "This document cannot be saved",
+      "lessonChanged": "This lesson was changed elsewhere: reload the page"
+    },
+    "lesson": {
+      "new": "New lesson",
+      "create": "Create and write",
+      "title": "Lesson title",
+      "language": "Lesson language",
+      "type": "LESSON",
+      "edit": "Open and edit",
+      "editCopy": "Edit a copy here",
+      "reading": "Opening the Word file…",
+      "copied": "Copy created: your Word file has not changed.",
+      "copiedPart": "Copy created, your Word file has not changed. Items left out: {{count}}. Check the copy.",
+      "back": "Back to documents",
+      "conflict": "This lesson was changed in another window. What you write here is no longer saved.",
+      "reload": "Open the latest version",
+      "unreadable": "This lesson cannot be opened here.",
+      "wordPictures": "Word file downloaded without some pictures that could not be prepared.",
+      "addHint": "Write a lesson here, or add your files: Word, PDF, Excel, PowerPoint or picture, up to 10 MB each."
+    }
+  },
   "teachers": {
     "subtitle": {
       "count": "Total: {{count}}"
@@ -3578,6 +3657,7 @@
       "notInSection": "Teacher does not teach this section",
       "alreadyTeacher": "Choose a job title other than Teacher",
       "phoneIsLogin": "You sign in with this phone number, so only the school can change it",
+      "hasFiles": "This teacher keeps files in their documents. Delete them first, or ask an administrator",
       "taughtKeepsTeacher": "This teacher has classes or recorded attendance in a school year, so they stay a teacher. Remove their classes first, or delete the teacher"
     },
     "validation": {
@@ -3702,7 +3782,8 @@
         "attendance": "attendance records",
         "lessons": "timetable lessons",
         "homework": "homework",
-        "competencies": "competencies"
+        "competencies": "competencies",
+        "files": "files kept by the teacher"
       },
       "bulkDeleteItemName": "{{count}} teacher(s)"
     },
@@ -5864,6 +5945,7 @@
     "homework": "Homework",
     "competencies": "Competencies",
     "homeworkFollowUp": "Missed homework",
+    "teacherFiles": "Documents",
     "diagnostics": "Diagnostics",
     "maintenance": "Maintenance",
     "fuel": "Fuel",
@@ -9902,6 +9984,33 @@
       "duplicatePart": "Duplicate the part"
     },
     "onPaper": {
+      "pictureDrop": "Click to choose the picture, or drop it here",
+      "pictureSize": "Picture width: pull the corner",
+      "pictureAfter": "Put after the answer",
+      "pictureBefore": "Put under the instruction",
+      "setShape": "Change the shape…",
+      "pointsHint": "Click the picture to put a point, pull it to move it. The green names are not on the pupils’ copy.",
+      "operation": "e.g. 245 + 37",
+      "result": "result",
+      "addOperation": "Operation",
+      "removeOperation": "Remove the operation",
+      "operationsHint": "Type the operation: its result is worked out, for the answer key only.",
+      "barName": "Name",
+      "addBar": "Bar",
+      "removeBar": "Remove the bar",
+      "pullBar": "Bar “{{name}}”: pull it, or click to type its value",
+      "chartHint": "Pull a bar or type its value: the pupils’ copy does not show the green values.",
+      "chartDrawHint": "The pupils’ copy shows the table and an empty chart.",
+      "mixedPairs": "Each word in front of its match: the pupils’ copy mixes them.",
+      "fewerPoints": "Fewer points",
+      "morePoints": "More points",
+      "settings": "Question settings",
+      "allSettings": "All settings in the form",
+      "blankHint": "Make the selected word an answer to fill in, or add an empty blank",
+      "answerHere": "type the right answer here (answer key only)",
+      "tickHint": "Tick the right box: the pupils’ copy does not show it.",
+      "mixed": "Write them in the right order: the pupils’ copy mixes them.",
+      "sentence": "Sentence {{number}}",
       "toolbar": "Question {{number}} on the paper",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -11135,6 +11244,26 @@
       },
       "preview": "On the paper",
       "insertLead": "An extract goes at the cursor, a part after the others."
+    },
+    "folderImport": {
+      "action": "Import a paper here",
+      "drop": "Drop the paper to import it",
+      "title": "Import a paper",
+      "examHint": "Check which exam this paper is for. Its date, length and marks come from Planning.",
+      "assessmentHint": "Fill in the assessment: the paper then opens in the editor.",
+      "class": "Class",
+      "subject": "Subject",
+      "planned": "Planned exam",
+      "past": "Past exams ({{count}})",
+      "noneAhead": "No exam ahead for this subject.",
+      "none": "No exam is planned yet.",
+      "missing": "Is the exam not in the list?",
+      "planning": "Open Planning",
+      "asAssessment": "Create as an assessment",
+      "minutes": "{{count}} min",
+      "written": "A paper is already written",
+      "writtenHint": "A paper is already written for this exam. The imported one is added to it, and nothing is erased unless you agree.",
+      "submit": "Import and open"
     }
   },
   "connection": {

@@ -1,5 +1,6 @@
 import { findInText, type FindMatch, type FindOptions } from '../config/paperFind';
 import { BLOCK } from '../config/paperPages';
+import { documentBlockId } from '../adapter/schoolHost';
 
 /**
  * Where what was found stands on the sheets, coloured by the browser's own
@@ -15,7 +16,7 @@ const MOST = 400;
 export const FIND_CSS = `
 ::highlight(${ALL}){background-color:#fde68a;color:#111}
 ::highlight(${NOW}){background-color:#f97316;color:#fff}
-.exam-pages [data-found]{outline:2px solid #f97316;outline-offset:2px;border-radius:2px}
+:is(.exam-pages,.ne-sheet) [data-found]{outline:2px solid #f97316;outline-offset:2px;border-radius:2px}
 `;
 
 /** Answers and what the paper writes itself (points, numbers), which are not the words of a text. */
@@ -74,7 +75,14 @@ function locator(pages: HTMLElement, matches: readonly FindMatch[], { query, opt
     if (!known.has(key)) known.set(key, read());
     return known.get(key) as T;
   };
-  const blocks = (key: string) => once(`b|${key}`, () => Array.from(pages.querySelectorAll<HTMLElement>(`[data-block="${CSS.escape(key)}"]`)));
+  // On the shared sheet the extension wraps School's own block, often with the same id.
+  // Read it once, away from the hidden measuring and print copies.
+  const sheet = pages.querySelector<HTMLElement>('.ne-desk .ne-sheet');
+  const blocks = (key: string) => once(`b|${key}`, () => {
+    const id = sheet ? documentBlockId(key) : key;
+    return Array.from((sheet ?? pages).querySelectorAll<HTMLElement>(`[data-block="${CSS.escape(id)}"]`))
+      .filter((item) => !sheet || !item.parentElement?.closest('.ne-extension'));
+  });
   // A match's rank among its question's, for a text the paper shows without saying which one it is.
   const ranks = new Map<FindMatch, number>();
   const counted = new Map<string, number>();
@@ -87,12 +95,13 @@ function locator(pages: HTMLElement, matches: readonly FindMatch[], { query, opt
   return (match: FindMatch): { range: Range | null; block: HTMLElement | null } => {
     const { place } = match;
     if (place.kind === 'writing') {
-      const pieces = once(match.key, () => blocks(match.key).flatMap((block) => piecesIn(block, '.free-copy')));
+      const pieces = once(match.key, () => blocks(match.key).flatMap((block) => piecesIn(block, sheet ? '.ne-text' : '.free-copy')));
       return rangeOf(pieces, match.start, match.end) ?? { range: null, block: blocks(match.key)[0] ?? null };
     }
     if (place.kind === 'grid') {
-      const [block] = blocks(BLOCK.table(place.blockId)).flatMap((item) => Array.from(item.querySelectorAll<HTMLElement>(`[data-at="${place.row}:${place.column}"]`)));
-      const found = block && rangeOf(once(match.key, () => piecesIn(block, '.cell-copy')), match.start, match.end);
+      const table = sheet ? BLOCK.free(place.blockId) : BLOCK.table(place.blockId);
+      const [block] = blocks(table).flatMap((item) => Array.from(item.querySelectorAll<HTMLElement>(`[data-${sheet ? 'cell' : 'at'}="${place.row}:${place.column}"]`)));
+      const found = block && rangeOf(once(match.key, () => piecesIn(block, sheet ? '[data-cell]' : '.cell-copy')), match.start, match.end);
       return { range: found?.range ?? null, block: block ?? null };
     }
     const key = place.kind === 'text' ? BLOCK.text : place.kind === 'part' ? BLOCK.part(place.partId) : BLOCK.question(place.questionId);
@@ -115,6 +124,8 @@ function locator(pages: HTMLElement, matches: readonly FindMatch[], { query, opt
 
 /** What scrolls the sheets. */
 export function scrollerOf(node: HTMLElement) {
+  const desk = node.querySelector<HTMLElement>('.ne-desk');
+  if (desk) return desk;
   for (let at = node.parentElement; at; at = at.parentElement) if (/auto|scroll/u.test(getComputedStyle(at).overflowY)) return at;
   return null;
 }
@@ -126,7 +137,7 @@ export function scrollerOf(node: HTMLElement) {
  */
 export function roomAbove(pages: HTMLElement, bar: HTMLElement): () => void {
   const view = scrollerOf(pages);
-  const frame = pages.parentElement;
+  const frame = pages.querySelector<HTMLElement>('.ne-desk .ne-seen') ?? pages.parentElement;
   if (!view || !frame) return () => {};
   const height = bar.offsetHeight + 8;
   frame.style.marginTop = `${height}px`;

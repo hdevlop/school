@@ -6,10 +6,11 @@ import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, Radi
 import { usePartTranslation } from './partLanguage';
 import { EXAM_PAPER_CHART_VALUES, EXAM_PAPER_FIGURE_AXIS_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_MEDIA_PLACE_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES, EXAM_PAPER_TEXT_STYLES, styledPiecesAt, type ExamPaperBold, type ExamPaperStyles, type ExamPaperTextStyle, type ExamPaperFigureAxis, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
-  blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, MATH_QUESTION_TYPES, newPaperId, PAIRED_TYPES, problemBox, problemFlows, problemRows,
+  blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, MATH_QUESTION_TYPES, newPaperId, PAIRED_TYPES, problemBox,
   toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, withLinePicture, type QuestionIssue,
 } from '../config/examPaperModel';
 import { isBoldAt, toggleBold } from '../config/paperBold';
+import { problemPairs } from '../config/paperEdits';
 import { correctedKey, keyStatus, operationChecks, promptCalculations, readCalculation, resultText } from '../config/paperCalc';
 import { PAPER_LABELS } from '../config/paperLabels';
 import { axisRange, figureAxis, figureSizeLimits, figureSquare, middleAxis } from '../config/paperMath';
@@ -719,7 +720,7 @@ function TableEditor({ question, onChange }: Pick<Props, 'question' | 'onChange'
  * A question the AI import read, for the teacher to check: the model's note,
  * or what it did (proposed the answer key), and a button to mark it checked.
  */
-function ReviewNotice({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
+export function ReviewNotice({ question, onChange }: Pick<Props, 'question' | 'onChange'>) {
   const { t } = usePartTranslation();
   if (question.review === undefined) return null;
   const reason = t(`examPaper.review.reasons.${question.review}`);
@@ -1091,9 +1092,7 @@ export function QuestionEditor({ question, onChange, focusPrompt, focusIssue, on
 function ProblemRows({ question, onChange, onShowKey }: Pick<Props, 'question' | 'onChange'> & { onShowKey?: () => void }) {
   const { t } = usePartTranslation();
   // A problem saved before boxes were rows: a box under each of its questions, as it printed, now rows of their own.
-  const rows = problemFlows(question)
-    ? question.pairs
-    : problemRows(question).flatMap((row) => [row.id.endsWith(':only') ? { ...row, id: newPaperId() } : row, problemBox()]);
+  const rows = problemPairs(question);
   const set = (next: ExamPaperPair[], options?: QuestionChangeOptions) => onChange((current) => ({ ...current, pairs: next }), options);
   // Each question's number among the questions alone.
   const numbers = rows.map((_, at) => rows.slice(0, at + 1).filter((row) => !row.box).length);
@@ -1211,9 +1210,9 @@ function CalculatedKey({ question, remainder, onChange }: Pick<Props, 'question'
   );
 }
 
-const MARK_LABELS = { underline: 'examPaper.question.markUnderline', circle: 'examPaper.question.markCircle' } as const;
-const MATCH_LABELS = { line: 'examPaper.question.matchLine', color: 'examPaper.question.matchColor' } as const;
-const CHART_LABELS = { read: 'examPaper.question.chartRead', draw: 'examPaper.question.chartDraw' } as const;
+export const MARK_LABELS = { underline: 'examPaper.question.markUnderline', circle: 'examPaper.question.markCircle' } as const;
+export const MATCH_LABELS = { line: 'examPaper.question.matchLine', color: 'examPaper.question.matchColor' } as const;
+export const CHART_LABELS = { read: 'examPaper.question.chartRead', draw: 'examPaper.question.chartDraw' } as const;
 
 /**
  * The question's points in its header, changed without opening it: a click

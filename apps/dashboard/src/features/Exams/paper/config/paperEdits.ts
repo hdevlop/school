@@ -1,6 +1,8 @@
-import { EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle } from '@sms/contracts';
-import { blankOffsets, markBlanks, unmarkBlanks } from './examPaperModel';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperLabel, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle } from '@sms/contracts';
+import { blankOffsets, labelPlace, markBlanks, newPaperId, problemBox, problemFlows, problemRows, unmarkBlanks, type QuestionIssue } from './examPaperModel';
 import { isBoldAt, rebaseBold, toggleBold } from './paperBold';
+import { operationChecks, readCalculation, resultText } from './paperCalc';
+import { chartValue } from './paperMath';
 
 /**
  * What a text typed on the paper itself changes. Each field the paper prints
@@ -122,4 +124,157 @@ export const withCell = (row: number | null, column: number, text: string): Ques
 export function typedText(raw: string, multiline: boolean) {
   const text = raw.replace(/\r\n?/gu, '\n');
   return multiline ? text.replace(/\s+$/u, '') : text.replace(/\s*\n\s*/gu, ' ').trim();
+}
+
+// ---- rows and answers set on the paper ------------------------------------
+
+/** Several changes made as one: one step to undo. */
+export const together = (...edits: QuestionEdit[]): QuestionEdit => (question) => edits.reduce((current, edit) => edit(current), question);
+
+/** `row` after the one `after` finds, or at the end; nothing changes once there are `limit`. */
+function putAfter<T>(rows: readonly T[], row: T, after: (item: T, index: number) => boolean, limit: number): T[] {
+  if (rows.length >= limit) return [...rows];
+  const at = rows.findIndex(after);
+  return at < 0 ? [...rows, row] : [...rows.slice(0, at + 1), row, ...rows.slice(at + 1)];
+}
+
+export const withExpected = (text: string): QuestionEdit => (question) => ({ ...question, expected: text });
+
+/** The right choice; ticked again, none is. */
+export const withCorrectChoice = (choiceId: string | null): QuestionEdit => (question) => ({ ...question, correctChoiceId: choiceId });
+
+/** Whether a statement is true, or the whole question when it has none (`pairId` null). */
+export const withTruth = (pairId: string | null, value: boolean | null): QuestionEdit => (question) => (pairId === null
+  ? { ...question, answer: value }
+  : { ...question, pairs: question.pairs.map((pair) => (pair.id === pairId ? { ...pair, right: value === null ? '' : String(value) } : pair)) });
+
+export const addChoice = (id: string, after?: string): QuestionEdit => (question) => ({
+  ...question, choices: putAfter(question.choices, { id, text: '' }, (choice) => choice.id === after, EXAM_PAPER_LIMITS.choices),
+});
+export const removeChoice = (id: string): QuestionEdit => (question) => ({
+  ...question,
+  choices: question.choices.filter((choice) => choice.id !== id),
+  correctChoiceId: question.correctChoiceId === id ? null : question.correctChoiceId,
+});
+
+/** A statement, a matching or a transform row more. */
+export const addPair = (id: string, after?: string): QuestionEdit => (question) => ({
+  ...question, pairs: putAfter(question.pairs, { id, left: '', right: '' }, (pair) => pair.id === after, EXAM_PAPER_LIMITS.pairs),
+});
+export const removePair = (id: string): QuestionEdit => (question) => ({ ...question, pairs: question.pairs.filter((pair) => pair.id !== id) });
+
+const calculated = (text: string, remainder: string) => { const calculation = readCalculation(text); return calculation && resultText(calculation, remainder); };
+/**
+ * An operation typed on the paper, its result worked out with it. A result the
+ * teacher typed (rounded, with its unit) stays as it is; the one worked out
+ * before follows the operation, and leaves when it can no longer be.
+ */
+export const withOperation = (pairId: string, text: string, remainder: string): QuestionEdit => (question) => ({
+  ...question,
+  pairs: question.pairs.map((pair) => {
+    if (pair.id !== pairId) return pair;
+    const typed = pair.right.trim();
+    const worked = !typed || typed === calculated(pair.left, remainder);
+    return { ...pair, left: text, right: worked ? calculated(text, remainder) ?? '' : pair.right };
+  }),
+});
+/** Every operation without a result given its own, where it can be worked out. */
+export const withResults = (remainder: string): QuestionEdit => (question) => ({
+  ...question,
+  pairs: question.pairs.map((pair) => (pair.right.trim() ? pair : { ...pair, right: calculated(pair.left, remainder) ?? '' })),
+});
+
+// ---- a picture and its numbered points --------------------------------------
+
+/** The picture as wide as asked, in whole per cents of the writing width. */
+export const withImageWidth = (width: number): QuestionEdit => (question) => (question.image
+  ? { ...question, image: { ...question.image, width: Math.round(Math.min(EXAM_PAPER_LIMITS.imageWidthMax, Math.max(EXAM_PAPER_LIMITS.imageWidthMin, width))) } }
+  : question);
+export const withoutImage: QuestionEdit = ({ image: _removed, ...question }) => question;
+
+const withPoints = (change: (points: ExamPaperLabel[]) => ExamPaperLabel[]): QuestionEdit => (question) => ({ ...question, labels: change(question.labels ?? []) });
+/** A point more, after the others, at a place in per cent of the picture. */
+export const addPoint = (id: string, x: number, y: number) => withPoints((points) => (points.length < EXAM_PAPER_LIMITS.labels
+  ? [...points, { id, x: labelPlace(x), y: labelPlace(y), text: '' }] : points));
+export const movePoint = (id: string, x: number, y: number) => withPoints((points) => points.map((point) => (point.id === id ? { ...point, x: labelPlace(x), y: labelPlace(y) } : point)));
+export const removePoint = (id: string) => withPoints((points) => points.filter((point) => point.id !== id));
+export const withPointName = (id: string, text: string) => withPoints((points) => points.map((point) => (point.id === id ? { ...point, text } : point)));
+
+/** A bar's value as the papers write it: « 7,5 ». */
+export const barText = (value: number) => String(Number(value.toFixed(6))).replace('.', ',');
+
+export const addSentence = (after?: number): QuestionEdit => (question) => ({
+  ...question, sentences: putAfter(question.sentences, '', (_, index) => index === after, EXAM_PAPER_LIMITS.sentences),
+});
+export const removeSentence = (index: number): QuestionEdit => (question) => ({ ...question, sentences: question.sentences.filter((_, at) => at !== index) });
+
+/** A problem's rows, its boxes among them: one saved before boxes were rows prints one under each question. */
+export const problemPairs = (question: ExamPaperQuestion): ExamPaperPair[] => (problemFlows(question)
+  ? question.pairs
+  : problemRows(question).flatMap((row) => [row.id.endsWith(':only') ? { ...row, id: newPaperId() } : row, problemBox()]));
+/** A question or an answer box at a problem's end. */
+export const addProblemRow = (row: ExamPaperPair): QuestionEdit => (question) => {
+  const pairs = problemPairs(question);
+  return { ...question, pairs: pairs.length < EXAM_PAPER_LIMITS.pairs ? [...pairs, row] : pairs };
+};
+
+/**
+ * A fill-in question's words with a blank made at the selection: the words
+ * selected become its answer; nothing selected, an empty one. On a blank, it
+ * is taken away and its answer stays as words. Null across a blank or a line.
+ */
+export function toggleBlankAt(value: string, start: number, end: number): { value: string; start: number; end: number } | null {
+  for (const match of value.matchAll(/\{([^{}\n]*)\}/gu)) {
+    const [open, close] = [match.index, match.index + match[0].length];
+    if (start < end ? open <= start && end <= close : open < start && start < close) {
+      return { value: `${value.slice(0, open)}${match[1]}${value.slice(close)}`, start: open, end: open + match[1].length };
+    }
+  }
+  let [from, to] = [start, end];
+  while (from < to && /\s/u.test(value[from])) from += 1;
+  while (to > from && /\s/u.test(value[to - 1])) to -= 1;
+  const words = value.slice(from, to);
+  if (/[{}\n]/u.test(words)) return null;
+  const after = to + 2;
+  return { value: `${value.slice(0, from)}{${words}}${value.slice(to)}`, start: after, end: after };
+}
+
+/** A question's text on the paper, by its name in it (paperTexts). */
+export type IssuePlaceOnPaper = { at: string } | null;
+
+/** Where on the paper a warning is mended: the first text it lacks; null where choosing the question shows it. */
+export function issueOnPaper(question: ExamPaperQuestion, issue: QuestionIssue | 'key' | undefined): IssuePlaceOnPaper {
+  if (issue === 'prompt' || issue === 'blank') return { at: 'prompt' };
+  if (issue === undefined || issue === 'points') return null;
+  if (question.type === 'label') {
+    const unnamed = issue === 'labels' && question.labels?.find((label) => !label.text.trim());
+    return unnamed ? { at: `label:${unnamed.id}` } : null;
+  }
+  if (question.type === 'operations') {
+    const wrong = operationChecks(question).find((check) => check.status === 'mismatch');
+    if (issue === 'result') return wrong ? { at: `pair:${wrong.id}:right` } : null;
+    const empty = question.pairs.find((pair) => !pair[issue === 'key' && pair.left.trim() ? 'right' : 'left'].trim());
+    return empty ? { at: `pair:${empty.id}:${empty.left.trim() ? 'right' : 'left'}` } : null;
+  }
+  if (question.type === 'chart') {
+    if (issue === 'key') return { at: 'expected' };
+    const bar = issue === 'bars' && question.pairs.find((pair) => !pair.left.trim() || chartValue(pair.right) === null);
+    return bar ? { at: `pair:${bar.id}:${bar.left.trim() ? 'right' : 'left'}` } : null;
+  }
+  const missing = (['left', 'right'] as const).flatMap((side) => question.pairs.filter((pair) => !pair.box && !pair[side].trim() && !pair[side === 'left' ? 'leftPicture' : 'rightPicture'])
+    .map((pair) => ({ at: `pair:${pair.id}:${side}` })));
+  switch (question.type) {
+    case 'mcq': {
+      const empty = issue === 'choices' && question.choices.find((choice) => !choice.text.trim() && !choice.picture);
+      return empty ? { at: `choice:${empty.id}` } : null;
+    }
+    case 'reorder': {
+      const empty = question.sentences.findIndex((sentence) => !sentence.trim());
+      return empty < 0 ? null : { at: `sentence:${empty}` };
+    }
+    case 'matching': case 'transform': return missing[0] ?? null;
+    case 'problem': return missing.find(({ at }) => at.endsWith(':right')) ?? { at: 'expected' };
+    case 'short_answer': case 'writing': return issue === 'key' ? { at: 'expected' } : null;
+    default: return null;
+  }
 }

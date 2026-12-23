@@ -12,8 +12,9 @@ import {
   EXAM_PAPER_TEXT_STYLES, hasStyles, styledPiecesAt,
   type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle,
 } from '@sms/contracts';
-import { blankRoom, cellAnswer, isBoxAnswer, toAnswerCell, toTextCell } from '../config/examPaperModel';
-import { typedText, type QuestionEdit } from '../config/paperEdits';
+import { blankRoom, cellAnswer, isBoxAnswer, toAnswerCell, toggleMarkAt, toTextCell } from '../config/examPaperModel';
+import { toggleBlankAt, typedText, type QuestionEdit } from '../config/paperEdits';
+import { BLOCK } from '../config/paperPages';
 import { FigureSettings, PointsBadge, TableSizePicker } from './QuestionRow';
 import { FigureCanvas, FloatingBar, type FigureLayer } from './FigureCanvas';
 import { figureSquare } from '../config/paperMath';
@@ -41,6 +42,18 @@ export type PaperEdit = {
   textStyle: (body: string, style: ExamPaperTextStyle, start: number, end: number) => void;
   /** The text to type in at once, by its block (paperPages' BLOCK): a part or a reading text just added. */
   focus?: string | null;
+  /** Where the cursor goes in it: after so many characters, `all` for its words selected, else its end. */
+  focusAt?: number | 'all';
+  /** A question's text to type in at once (fieldKey), its question chosen: what is shown while it is comes first. */
+  open?: (field: string, at?: number | 'all') => void;
+  /** A question's picture chosen from the device's files, in place of the one it has. */
+  pickPicture?: (questionId: string) => void;
+  /** A picture given to a question, dropped in its place. */
+  setPicture?: (questionId: string, picture: Blob) => void;
+  /** The settings of a question's shape, asked for by name. */
+  shape?: (questionId: string) => void;
+  /** Takes back the paper's last change, or brings it back: Ctrl+Z where nothing is typed yet. */
+  history?: (redo: boolean) => void;
   /** The text `focus` names is open to type in. */
   onFocused?: () => void;
   /** The open question let go, from those tools. */
@@ -70,6 +83,16 @@ const PaperEditContext = createContext<PaperEdit | null>(null);
 /** Around the sheets shown on screen only: the measured flow and a reader's paper print their texts as they are. */
 export const PaperEditing = PaperEditContext.Provider;
 export const usePaperEdit = () => useContext(PaperEditContext);
+
+/** A question's text on the paper, for `PaperEdit.open`: its name in its block, as paperTexts keys it. */
+export const fieldKey = (questionId: string, at: string) => `${BLOCK.question(questionId)}:${at}`;
+
+/** Around a question on najm-editor's sheet: whose texts these are, and whether it is the one chosen. */
+const QuestionFieldsContext = createContext<{ questionId: string; chosen: boolean } | null>(null);
+export const QuestionFields = QuestionFieldsContext.Provider;
+
+/** A text that is a row of a list: Enter adds one after it, Backspace in an empty one takes it away. */
+export type FieldRow = { add?: (edit: PaperEdit, typed: string) => void; remove?: (edit: PaperEdit) => void };
 
 type CaretDocument = Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
 
@@ -264,7 +287,7 @@ function insertPlain(element: HTMLElement, text: string) {
  * toggled keeps what was typed with it, the field staying open on the
  * same words.
  */
-export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, focusId, at, children }: {
+export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, row, focusId, at, children }: {
   value: string;
   /** Its name in its block, as paperTexts keys it: where Find and replace shows what it found. */
   at?: string;
@@ -279,9 +302,12 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   /** What its braces hold, shown as the paper prints it (FieldPieces); absent, the text is plain. */
   pieces?: FieldPieces;
   styled?: FieldStyling;
+  row?: FieldRow;
   children: ReactNode;
 }) {
   const edit = useContext(PaperEditContext);
+  const own = useContext(QuestionFieldsContext);
+  const name = focusId ?? (own && at ? fieldKey(own.questionId, at) : undefined);
   const [editing, setEditing] = useState(false);
   const field = useRef<HTMLSpanElement>(null);
   const started = useRef('');
@@ -293,17 +319,20 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const runsKey = styled ? JSON.stringify(styled.runs) : '';
   // Opened by the builder, not a click: brought into view.
   const reveal = useRef(false);
+  // Opened on its words selected: what is typed takes their place.
+  const all = useRef(false);
 
   // Just added (a part, a reading text): open to type in, the cursor at its end, as a new paragraph in a word processor.
-  const asked = Boolean(focusId) && edit?.focus === focusId;
+  const asked = Boolean(name) && edit?.focus === name;
   useEffect(() => {
     if (!asked || !edit) return;
     edit.onFocused?.();
     if (editing) return;
     started.current = value;
     piecesKind.current = pieces;
-    caret.current = value.length;
-    reveal.current = true;
+    caret.current = typeof edit.focusAt === 'number' ? edit.focusAt : value.length;
+    all.current = edit.focusAt === 'all';
+    reveal.current = typeof edit.focusAt !== 'number';
     setEditing(true);
     // Only when asked: the text and the field then are this render's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -316,10 +345,11 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     done.current = false;
     fillField(element, started.current, piecesKind.current, styled?.runs);
     element.focus({ preventScroll: true });
-    placeCaret(element, caret.current);
+    if (all.current) selectKept(element, 0, started.current.length); else placeCaret(element, caret.current);
+    all.current = false;
     if (reveal.current) {
       reveal.current = false;
-      element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      element.scrollIntoView(focusId ? { block: 'center', behavior: 'smooth' } : { block: 'nearest' });
     }
     // Only when the field opens: what is typed then is the browser's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -357,18 +387,46 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       restyled.current = { start, end };
       styled.toggle(edit, text, style, start, end);
     },
+    piece: () => {
+      const element = field.current;
+      const words = element && keptSelection(element);
+      if (!element || !words || !pieces || !edit) return;
+      const text = read(element);
+      const [start, end] = [Math.min(words.start, words.end, text.length), Math.min(Math.max(words.start, words.end), text.length)];
+      const next = (pieces === 'marks' ? toggleMarkAt : toggleBlankAt)(text, start, end);
+      if (!next) return;
+      restyled.current = { start: next.start, end: next.end };
+      onCommit(edit, next.value);
+    },
   });
+
+  // The page left or put away with words still in the field: they are kept first, for the paper to be saved with them.
+  const leave = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (!editing) return;
+    const away = () => leave.current();
+    const hidden = () => { if (document.visibilityState === 'hidden') away(); };
+    window.addEventListener('beforeunload', away, true);
+    window.addEventListener('pagehide', away, true);
+    document.addEventListener('visibilitychange', hidden, true);
+    return () => {
+      window.removeEventListener('beforeunload', away, true);
+      window.removeEventListener('pagehide', away, true);
+      document.removeEventListener('visibilitychange', hidden, true);
+    };
+  }, [editing]);
+  useLayoutEffect(() => { leave.current = () => finish(true); });
 
   if (!edit) return <>{children}</>;
 
-  const finish = (keep: boolean) => {
+  function finish(keep: boolean) {
     const element = field.current;
-    if (done.current || !element) return;
+    if (done.current || !element || !edit) return;
     done.current = true;
     const typed = read(element);
     setEditing(false);
     if (keep && typed !== typedText(started.current, multiline)) onCommit(edit, typed);
-  };
+  }
 
   const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
     const mod = event.ctrlKey || event.metaKey;
@@ -379,9 +437,40 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       finish(false);
       return;
     }
+    const element = event.currentTarget;
+    // Nothing typed in it yet: what was done before it opened is taken back, as anywhere on the paper.
+    if (own && edit.history && mod && !event.altKey && (key === 'z' || key === 'y') && read(element) === typedText(started.current, multiline)) {
+      event.preventDefault();
+      finish(false);
+      edit.history(key === 'y' || event.shiftKey);
+      return;
+    }
     if (event.key === 'Enter' && !multiline && !mod && !event.altKey) {
       event.preventDefault();
+      if (row?.add && !event.nativeEvent.isComposing && !done.current) {
+        done.current = true;
+        setEditing(false);
+        row.add(edit, read(element));
+        return;
+      }
       finish(true);
+      return;
+    }
+    if (event.key === 'Backspace' && row?.remove && !element.textContent) {
+      event.preventDefault();
+      done.current = true;
+      setEditing(false);
+      row.remove(edit);
+      return;
+    }
+    // From one text of the question to the next, as between a table's cells.
+    if (event.key === 'Tab' && own && edit.open && !mod && !event.altKey) {
+      const names = [...new Set(Array.from(element.closest('[data-question]')?.querySelectorAll<HTMLElement>('[data-field]') ?? [], (item) => item.dataset.field!))];
+      const next = names[names.indexOf(name ?? '') + (event.shiftKey ? -1 : 1)];
+      if (!next) return;
+      event.preventDefault();
+      finish(true);
+      edit.open(next, 'all');
       return;
     }
     // Bold, italic, underline: toggled on a text that takes them, and never the browser's own (Ctrl+U opens the page's source).
@@ -411,6 +500,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         key="field"
         ref={field}
         data-find={at}
+        data-field={own ? name : undefined}
         className={cn('ed is-editing', block && 'ed-block', fill && 'ed-fill')}
         // With pieces in it, a field of text and pieces: its own keys and paste keep it plain.
         contentEditable={pieces ? 'true' : 'plaintext-only'}
@@ -432,12 +522,15 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const start = (event: MouseEvent<HTMLSpanElement>) => {
     // Words selected to copy are left selected; the space najm-editor holds the keyboard with is no word.
     if (event.currentTarget.ownerDocument.getSelection()?.toString().trim()) return;
+    const place = offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
+    // Its question is chosen first: what shows only then would move the text from under the field.
+    if (own && !own.chosen && name && edit.open) { edit.open(name, place); return; }
     started.current = value;
     piecesKind.current = pieces;
-    caret.current = offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
+    caret.current = place;
     setEditing(true);
   };
-  return <span key="text" data-find={at} className={cn('ed', block && 'ed-block', fill && 'ed-fill')} onClick={start}>{children}</span>;
+  return <span key="text" data-find={at} data-field={own ? name : undefined} className={cn('ed', block && 'ed-block', fill && 'ed-fill')} onClick={start}>{children}</span>;
 }
 
 /** The screen's look of a text that changes where it stands: framed on hover, and while it is typed in. */
@@ -478,7 +571,7 @@ html[data-writing-painter] .exam-pages [data-writing]{cursor:copy}
 /** A tool on the dark bar over the open question: a full touch target on a phone. */
 const TOOL = 'flex size-8 shrink-0 items-center justify-center rounded-md text-white/80 hover:bg-white/15 hover:text-white data-[state=open]:bg-white/15 data-[state=open]:text-white disabled:pointer-events-none disabled:opacity-35';
 
-function ToolButton({ label, onClick, disabled, pressed, keepFocus, className, children }: {
+export function ToolButton({ label, onClick, disabled, pressed, keepFocus, className, children }: {
   label: string; onClick: () => void; disabled?: boolean; pressed?: boolean;
   /** A tap leaves the focus, and the selection, in the text typed in. */
   keepFocus?: boolean;
@@ -495,7 +588,7 @@ function ToolButton({ label, onClick, disabled, pressed, keepFocus, className, c
   );
 }
 
-const Divider = () => <span className="mx-0.5 h-5 w-px shrink-0 bg-white/20" aria-hidden />;
+export const Divider = () => <span className="mx-0.5 h-5 w-px shrink-0 bg-white/20" aria-hidden />;
 
 /** The side of the paper its end is on: the right of a French paper, the left of an Arabic one. */
 export type ToolSide = 'left' | 'right';

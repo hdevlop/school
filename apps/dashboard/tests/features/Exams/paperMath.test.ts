@@ -6,7 +6,7 @@ import {
 import { applyTemplate } from '@/features/Exams/paper/config/examPaperTemplates';
 import { MATH_TITLE } from '@/features/Exams/paper/config/mathTemplates';
 import {
-  chartScale, chartValue, figureSizeLimits, figureSquare, isLine, isMathLine, lineAcross, mathPieces, mirrorShapes, nextLabel, nextLineName, parseShapes, writeShapes,
+  chartScale, chartSnap, chartValue, figureSizeLimits, figureSquare, isLine, isMathLine, lineAcross, mathPieces, mirrorShapes, nextLabel, nextLineName, parseShapes, writeShapes,
 } from '@/features/Exams/paper/config/paperMath';
 import { parsePastedPaper } from '@/features/Exams/paper/config/pasteQuestions';
 
@@ -198,5 +198,11 @@ describe('lines named on a figure', () => {
     expect(figureSquare({ square: 10 })).toBe(10);
     expect(figureSizeLimits(5, { figureColumns: 36, figureRows: 40 })).toEqual({ columns: 36, rows: 40 });
     expect(figureSizeLimits(10, { figureColumns: 36, figureRows: 40 })).toEqual({ columns: 18, rows: 20 });
+  });
+});
+
+describe('a bar pulled by hand', () => {
+  it('stops on whole values, finer than the graduations where they are wide', () => {
+    expect([1, 2, 5, 10, 20, 50, 100, 0.5, 0.1].map((step) => Number(chartSnap(step).toFixed(6)))).toEqual([1, 1, 1, 5, 10, 10, 50, 0.1, 0.1]);
   });
 });

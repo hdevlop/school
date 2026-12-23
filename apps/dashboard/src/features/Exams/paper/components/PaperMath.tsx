@@ -147,7 +147,22 @@ export function Figure({ question, showKey = false }: { question: ExamPaperQuest
   );
 }
 
-const CHART = { width: 120, height: 62, left: 11, bottom: 8, top: 4, right: 3 } as const;
+/** A chart's room, in mm. */
+export const CHART = { width: 120, height: 62, left: 11, bottom: 8, top: 4, right: 3 } as const;
+
+/** Where a scale's values and each of `count` bars stand in it. */
+export function chartFrame({ top, step }: { top: number; step: number }, count: number) {
+  const plotWidth = CHART.width - CHART.left - CHART.right;
+  const plotHeight = CHART.height - CHART.top - CHART.bottom;
+  const slot = plotWidth / count;
+  const width = Math.min(12, slot * 0.55);
+  return {
+    plotHeight,
+    y: (value: number) => CHART.top + plotHeight * (1 - value / top),
+    ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step),
+    place: (index: number) => ({ x: CHART.left + slot * index + (slot - width) / 2, width }),
+  };
+}
 
 /**
  * A bar chart: the bars as typed, on a round scale, left to right. To read,
@@ -161,12 +176,7 @@ export function Chart({ question, showKey = false }: { question: ExamPaperQuesti
     .filter((bar): bar is { id: string; label: string; typed: string; value: number } => Boolean(bar.label) && bar.value !== null);
   if (!bars.length) return null;
   const draw = question.chart === 'draw';
-  const { top, step } = chartScale(Math.max(...bars.map((bar) => bar.value)));
-  const plotWidth = CHART.width - CHART.left - CHART.right;
-  const plotHeight = CHART.height - CHART.top - CHART.bottom;
-  const y = (value: number) => CHART.top + plotHeight * (1 - value / top);
-  const slot = plotWidth / bars.length;
-  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step);
+  const { y, ticks, place } = chartFrame(chartScale(Math.max(...bars.map((bar) => bar.value))), bars.length);
   const chart = (
     <div className="chart" dir="ltr">
       <svg width={`${CHART.width}mm`} height={`${CHART.height}mm`} viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img">
@@ -177,8 +187,7 @@ export function Chart({ question, showKey = false }: { question: ExamPaperQuesti
           </g>
         ))}
         {bars.map((bar, index) => {
-          const width = Math.min(12, slot * 0.55);
-          const x = CHART.left + slot * index + (slot - width) / 2;
+          const { x, width } = place(index);
           return (
             <g key={bar.id}>
               {(!draw || showKey) && <rect x={x} y={y(bar.value)} width={width} height={Math.max(0, y(0) - y(bar.value))} className={draw ? 'bar key' : 'bar'} />}

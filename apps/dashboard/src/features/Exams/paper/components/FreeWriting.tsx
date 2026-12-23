@@ -5,7 +5,7 @@ import { EXAM_PAPER_TEXT_SCALE, graphemeBounds, type ExamPaperTextSize, type Fre
 import { newPaperId } from '../config/examPaperModel';
 import { displayWriting, freeGapKey, freeValue, type FreeGap, type FreeSelection } from '../config/paperFreeText';
 import {
-  breakPage, changeStyle, fitWritingFragment, formatWriting, isCharacterCommand, replaceWriting, typedPoints, writingState, type TextRange, type WritingCommand, type WritingFragment, type WritingState,
+  applyInstructionPoints, breakPage, changeStyle, fitWritingFragment, formatWriting, isCharacterCommand, replaceWriting, writingState, type TextRange, type WritingCommand, type WritingFragment, type WritingState,
 } from '../config/writingFormat';
 import { copiedWriting, writingHtml } from '../config/writingCopy';
 import { plainWriting, readClipboard, takePaste, type PasteWarning } from '../config/writingPaste';
@@ -138,11 +138,8 @@ export function WritingField({ block, gap, range, edit, initial, points, listFro
     remember(at);
     if ('typedPoints' in command) {
       // « (2 pts) » becomes the instruction's points: the caret stays by the same words.
-      const mark = typedPoints(current, at);
-      if (!mark || !edit.commit(formatWriting(current, at, command), true, gap.beforeBlockId)) return;
-      const cut = mark.end - mark.start;
-      const moved = (offset: number) => offset <= mark.start ? offset : Math.max(mark.start, offset - cut);
-      remember({ start: moved(at.start), end: moved(at.end) });
+      const marked = applyInstructionPoints(current, at);
+      if (marked.block !== current && edit.commit(marked.block, true, gap.beforeBlockId)) remember(marked.caret);
       return;
     }
     if (isCharacterCommand(command) && at.start === at.end) {

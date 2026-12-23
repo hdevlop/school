@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { strToU8, zipSync } from 'fflate';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { BASELINE } from '../tests/features/Exams/baseline/papers.ts';
-import { browser, build, fits, gap, open, paperOf, question, server, styles } from './exam-builder-page.mjs';
+import { browser, build, fits, gap, open, paperOf, PIXEL, question, server, styles } from './exam-builder-page.mjs';
 
 const css = `${await styles()}\n${readFileSync(createRequire(import.meta.url).resolve('najm-editor/styles.css'), 'utf8')}`;
 const app = { css, source: await build(process.env.MODE ?? 'production') };
@@ -18,6 +19,34 @@ const papers = () => ({
   ...Object.fromEntries(['mixed', 'old', 'bilingual'].map((name) => [name, structuredClone(BASELINE[name].paper)])),
   twin: (() => { const paper = structuredClone(BASELINE.mixed.paper); paper.parts[0].questions[0].prompt = 'Autre copie'; return paper; })(),
   blank: paperOf({}),
+  legacy: paperOf({ parts: [{ id: 'الجزء الأول', title: 'Partie', planned: 0, questions: [q('مرحبا', 'short_answer', 'Question ancienne')] }] }),
+  rows: paperOf({
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
+      q('choice', 'mcq', 'Capitale du Maroc', { choices: [{ id: 'c1', text: 'Fès' }, { id: 'c2', text: 'Rabat' }] }),
+      q('truth', 'true_false', 'Vrai ou faux'),
+      q('order', 'reorder', 'Range les phrases', { sentences: ['Il se lève.', 'Il mange.', 'Il part.', 'Il revient.'] }),
+      q('join', 'matching', 'Relie les mots', { pairs: [{ id: 'j1', left: 'chat', right: 'miaule' }, { id: 'j2', left: 'chien', right: 'aboie' }, { id: 'j3', left: 'coq', right: 'chante' }] }),
+      q('turn', 'transform', 'Mets au pluriel', { pairs: [{ id: 't1', left: 'un mot', right: '' }] }),
+      q('gap', 'fill_blank', 'Complète la phrase'),
+      q('note', 'short_answer', 'Que vois-tu', { lines: 2 }),
+      q('sum', 'operations', 'Pose et calcule', { pairs: [{ id: 'o1', left: '12 + 7', right: '19' }], lines: 3 }),
+      q('prob', 'problem', 'Un achat', { pairs: [{ id: 'r1', left: 'Combien ?', right: '' }, { id: 'r2', left: '', right: '', box: true }], lines: 2 }),
+    ] }],
+  }),
+  maths: paperOf({
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
+      q('sum', 'operations', 'Pose et calcule', { pairs: [{ id: 'o1', left: '12 + 7', right: '19' }, { id: 'o2', left: '3 + 4', right: '8' }], lines: 3 }),
+      q('read', 'chart', 'Lis le diagramme', { pairs: [{ id: 'b1', left: 'Lundi', right: '4' }, { id: 'b2', left: 'Mardi', right: '8' }], lines: 1 }),
+      q('plot', 'chart', 'Trace les barres', { chart: 'draw', pairs: [{ id: 'd1', left: 'Rabat', right: '6' }, { id: 'd2', left: 'Fès', right: '3' }], lines: 0 }),
+    ] }],
+  }),
+  pictures: paperOf({
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
+      q('plant', 'label', 'Légende le schéma', { image: { src: PIXEL, width: 40 }, labels: [{ id: 'l1', x: 20, y: 30, text: 'La fleur' }], lines: 0 }),
+      q('empty', 'label', 'Nomme les organes', { lines: 0 }),
+      q('seen', 'short_answer', 'Que montre la photo', { image: { src: PIXEL, width: 30 }, lines: 1 }),
+    ] }],
+  }),
   words: paperOf({
     freeBlocks: [{ ...text('all', { partId: 'p', beforeQuestionId: 'one' }, 'Avant', 'Cite deux fruits.', 'Après'), runs: [{ start: 0, end: 5, bold: true }, { start: 24, end: 29, italic: true }] }],
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [q('one', 'short_answer', 'Première question')] }],
@@ -62,10 +91,12 @@ const read = (paper) => {
 };
 
 async function start(query, options) {
-  const school = server({ papers: papers(), marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai ? READ : null, spelling: options.spelling ?? null });
+  const params = new URLSearchParams(query);
+  const id = params.get('id');
+  const published = params.has('published') ? { [id]: papers()[id] } : {};
+  const school = server({ papers: papers(), published, marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai ? READ : null, spelling: options.spelling ?? null });
   const it = await open(app, school, `document&${query}`, { ready: '.ne-sheet .ne-extension', ...options });
   const { page, t } = it;
-  const id = new URLSearchParams(query).get('id');
   const sheet = page.locator('.ne-sheet');
   await page.waitForTimeout(200);
   return Object.assign(it, {
@@ -84,6 +115,13 @@ async function start(query, options) {
       await it.dialog.locator('input[name=word-placement], section[aria-live]').first().waitFor({ state: 'detached' });
     },
     panel: page.locator('[data-builder-panel]'),
+    /** The small bar over the question chosen, and one of its tools. */
+    bar: page.locator('[data-floating-bar]'),
+    press: (name) => page.locator('[data-floating-bar]').getByRole('button', { name, exact: true }).click(),
+    /** The chosen question's form, which only its tool opens. */
+    form: async () => { await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.onPaper.edit, exact: true }).click(); await it.panel.waitFor(); },
+    /** One of a question's texts on the sheet. */
+    text: (words, at) => it.block(words).locator(`[data-find="${at}"]`),
     paper: () => school.papers[id],
     questions: () => school.papers[id].parts.flatMap((part) => part.questions),
     block: (words) => sheet.locator('.ne-extension[data-type="school.question"]', { hasText: words }),
@@ -100,24 +138,150 @@ const free = (it, id) => it.paper().freeBlocks.find((block) => block.id === id);
 const board = (it) => it.dialog.locator('[data-equation]');
 const put = async (it) => { await it.page.keyboard.press('Enter'); await board(it).waitFor({ state: 'detached' }); };
 const area = (it) => it.sheet.locator('.ne-extension[data-type="school.answerArea"]');
-const kindsOf = (it) => it.paper().freeBlocks.map((block) => (block.kind === 'text' ? block.paragraphs.join('|') : block.kind));
+const kindsOf = (it) => (it.paper().freeBlocks ?? []).map((block) => (block.kind === 'text' ? block.paragraphs.join('|') : block.kind));
 const prompts = (it) => it.questions().map((each) => each.prompt.split('\n')[0]);
 
+const search = async ({ page }, word) => {
+  const bar = page.locator('[data-paper-find]');
+  await bar.locator('input').first().fill(word);
+  await page.waitForFunction((text) => [...(CSS.highlights.get('paper-find-now') ?? [])].some((range) => range.toString() === text), word);
+  return bar;
+};
+
+async function printed(it, run) {
+  const before = await it.page.evaluate(() => window.printed?.length ?? 0);
+  await run();
+  const confirm = (name) => it.dialog.getByRole('button', { name, exact: true });
+  const anyway = confirm(it.t.printCheck.anyway).or(confirm(it.t.printCheck.anywayKey));
+  const sent = it.page.waitForFunction((n) => window.printed?.length > n, before);
+  if (await Promise.race([anyway.waitFor().then(() => true), sent.then(() => false)])) await anyway.click();
+  await sent;
+  return it.page.evaluate(() => window.printed.at(-1));
+}
+
+/** Each question chosen in turn is as tall on the sheet as where the pages are measured. */
+async function sameRoom(it, ids) {
+  for (const id of ids) {
+    await it.sheet.locator(`[data-question=${id}] .num`).first().click();
+    await it.page.waitForFunction((question) => document.querySelector(`[data-question=${question}].is-active`), id);
+    await it.page.waitForTimeout(250);
+    const [shown, measured] = await it.page.evaluate((question) => ['.ne-sheet', '.ne-measure'].map((root) => Math.round(document.querySelector(`${root} [data-block="q:${question}"]`).getBoundingClientRect().height / (root === '.ne-sheet' ? document.querySelector('.ne-sheet').getBoundingClientRect().width / document.querySelector('.ne-sheet').offsetWidth : 1))), id);
+    assert.ok(Math.abs(shown - measured) <= 1, `${id}: ${shown} shown, ${measured} measured`);
+  }
+}
+
 const CHECKS = [
-  ['a click opens the question beside the paper and types in it where it stands', 'id=kinds', async (it) => {
+  ['E11 a blank desktop paper accepts the first keystroke and Select All keeps formatting usable', 'id=blank', async (it) => {
+    await it.page.keyboard.type('Titre');
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.press('Control+b');
+    await it.until(() => it.paper().freeBlocks?.[0]?.runs?.some((run) => run.bold));
+    assert.deepEqual(kindsOf(it), ['Titre']);
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.press('Delete');
+    await it.until(() => !it.paper().freeBlocks.length);
+  }],
+  ['E11 Select All clears the body in one step and preserves the exact mixed paper on undo', 'id=mixed', async (it) => {
+    const original = structuredClone(it.paper());
+    await it.words('Entre deux').click();
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.press('Delete');
+    await it.until(() => !it.paper().parts.length && !it.paper().freeBlocks.length);
+    assert.equal(await it.sheet.locator('.ne-extension[data-type="school.header"]').count(), 1);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => it.questions().length === 3);
+    assert.deepEqual(it.paper(), original);
+    await it.page.keyboard.press('Control+y');
+    await it.until(() => !it.paper().parts.length);
+  }],
+  ['E11 Backspace leaves the reading passage and a place to type', 'id=old', async (it) => {
+    const original = structuredClone(it.paper().text);
+    await it.choose('Samia');
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.press('Backspace');
+    await it.page.keyboard.type('Suite');
+    await it.until(() => kindsOf(it).includes('Suite'));
+    assert.equal(it.questions().length, 0);
+    assert.deepEqual(it.paper().text, original);
+  }],
+  ['E11 Find covers questions, writing and table cells, then selects the match on Escape', 'id=sums', async (it) => {
+    await it.words('Montre').click();
+    await it.page.keyboard.press('Control+f');
+    await search(it, 'Première');
+    await search(it, 'Montre');
+    await search(it, 'aire');
+    await it.page.keyboard.press('Escape');
+    await it.page.waitForFunction(() => document.activeElement.matches('.ne-cell') && getSelection().toString() === 'aire');
+    await it.page.keyboard.press('Control+h');
+    const bar = await search(it, 'Première');
+    await bar.locator('input').last().fill('Autre');
+    await bar.getByRole('button', { name: it.t.find.replace, exact: true }).click();
+    await it.until(() => prompts(it)[0] === 'Autre question');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => prompts(it)[0] === 'Première question');
+  }],
+  ['E11 ribbon search finds a question with a non-Latin id', 'id=legacy', async (it) => {
+    await it.page.locator('.ne-panel button[aria-keyshortcuts="Ctrl+F"]').click();
+    await search(it, 'ancienne');
+  }, { width: 1820 }],
+  ['E11 folded Replace All changes writing, cells and questions in one undo step', 'id=sums', async (it) => {
+    const original = structuredClone(it.paper());
+    await it.page.locator('.ne-panel .ne-group[data-folded]').last().locator('button').first().click();
+    await it.page.locator('.ne-popup button[aria-keyshortcuts="Ctrl+H"]').click();
+    const bar = await search(it, 're');
+    assert.equal(await it.page.locator('.ne-group[data-folded] .ne-popup').count(), 0);
+    await bar.locator('input').last().fill('RE');
+    await bar.getByRole('button', { name: it.t.find.replaceAll, exact: true }).click();
+    await it.until(() => prompts(it)[0] === 'PREmièRE question');
+    assert.equal(free(it, 'grid').rows[0][0], 'aiRE');
+    assert.equal(free(it, 'sum').paragraphs[1], 'MontRE ton travail');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => prompts(it)[0] === 'Première question');
+    assert.deepEqual(it.paper(), original);
+  }, { width: 1024 }],
+  ['E11 phone search uses the same question results and closes More', 'id=old', async (it) => {
+    await it.page.locator('.ne-more').tap();
+    await it.page.locator('.ne-drawer button[aria-keyshortcuts="Ctrl+F"]').tap();
+    await search(it, 'Samia');
+    assert.equal(await it.page.locator('.ne-drawer').count(), 0);
+    await it.page.keyboard.press('F3');
+    await it.page.waitForFunction(() => [...CSS.highlights.get('paper-find-now')].some((range) => range.startContainer.parentElement.closest('[data-question]')));
+    await fits(it, 'phone find');
+    await it.shot('phone-find');
+  }, { width: 390, height: 844, touch: true }],
+  ['a legacy question with an Arabic ID opens and saves under its original ID', 'id=legacy', async (it) => {
+    await it.choose('Question ancienne');
+    await it.form();
+    await it.panel.locator('textarea').first().fill('Question modifiée');
+    await it.until(() => prompts(it)[0] === 'Question modifiée');
+    assert.equal(it.paper().parts[0].id, 'الجزء الأول');
+    assert.equal(it.questions()[0].id, 'مرحبا');
+  }],
+  ['a tablet keeps the paper title and its details button visible', 'id=old', async (it) => {
+    const title = it.page.locator('.ne-title button');
+    await title.waitFor();
+    assert.ok((await title.boundingBox()).width >= 90);
+    await title.click();
+    await it.dialog.getByText(it.t.tabs.infos, { exact: true }).waitFor();
+  }, { width: 768, height: 900, touch: true }],
+  ['a click types in the question where it stands, a small bar over it and no panel', 'id=kinds', async (it) => {
     await it.block('Première').getByText('Première question').click();
-    await it.panel.waitFor();
+    await it.bar.waitFor();
     await it.page.keyboard.press('End');
     await it.page.keyboard.type(' bis');
     await it.words('Bonjour').click();
     await it.until(() => prompts(it)[0] === 'Première question bis');
-    // The words clicked: the question is let go, its panel with it.
-    await it.panel.waitFor({ state: 'detached' });
+    // The words clicked: the question is let go, its bar with it.
+    await it.bar.waitFor({ state: 'detached' });
+    assert.equal(await it.panel.count(), 0);
     await it.page.keyboard.press('Control+z');
     await it.until(() => prompts(it)[0] === 'Première question');
   }],
-  ['its form changes the paper as it is typed in, and keeps the keyboard', 'id=kinds', async (it) => {
+  ['its form, opened by its tool alone, changes the paper as it is typed in and keeps the keyboard', 'id=kinds', async (it) => {
     await it.choose('Première');
+    await it.bar.waitFor();
+    assert.equal(await it.panel.count(), 0);
+    await it.form();
     const field = it.panel.locator('textarea').first();
     await field.fill('Une autre question');
     await it.block('Une autre question').waitFor();
@@ -125,15 +289,368 @@ const CHECKS = [
     await it.page.keyboard.type(' ?', { delay: 60 });
     await it.until(() => prompts(it)[0] === 'Une autre question ?');
     assert.equal(await field.evaluate((element) => element === document.activeElement), true);
-    // Another question: the same panel, on that one.
+    // Another question chosen on the sheet: its form does not follow.
     await it.choose('Deuxième');
-    await it.page.waitForFunction(() => document.querySelector('[data-builder-panel] textarea')?.value.startsWith('Deuxième'));
-    // Closed, then opened again by a click on the question still chosen.
-    await it.panel.getByRole('button', { name: it.t.panel.close }).click();
     await it.panel.waitFor({ state: 'detached' });
-    await it.choose('Deuxième');
-    await it.panel.waitFor();
+    await it.bar.waitFor();
   }],
+  ['choices are typed, added, ticked and taken away on the paper, each one step', 'id=rows', async (it) => {
+    const choices = () => it.questions()[0].choices.map((choice) => choice.text);
+    const right = () => it.questions()[0].choices.find((choice) => choice.id === it.questions()[0].correctChoiceId)?.text;
+    await it.text('Capitale', 'choice:c2').click();
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('Tanger');
+    await it.page.keyboard.press('Enter');
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-find^="choice:"]') && !document.activeElement.textContent);
+    // An empty one goes with Backspace.
+    await it.page.keyboard.press('Backspace');
+    await it.until(() => choices().join() === 'Fès,Rabat,Tanger');
+    const boxes = it.block('Capitale').getByRole('checkbox');
+    await boxes.nth(1).click();
+    await it.until(() => right() === 'Rabat');
+    await it.shot('choices');
+    // Let go, the pupils' paper: no answer on it.
+    await it.block('Que vois-tu').locator('.num').click();
+    await it.page.waitForFunction(() => !document.querySelector('[data-question=choice] .box.ok'));
+    assert.equal(await it.block('Capitale').locator('.w-add, .w-x').count(), 0);
+    // Ticked at once from there too.
+    await boxes.nth(0).click();
+    await it.until(() => right() === 'Fès');
+    await it.block('Capitale').getByRole('button', { name: it.t.question.removeChoice }).first().click();
+    await it.until(() => choices().join() === 'Rabat,Tanger' && !right());
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => right() === 'Fès');
+    assert.equal(await it.panel.count(), 0);
+  }],
+  ['a new question is written from its words to its choices with the keyboard alone', 'id=blank', async (it) => {
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.toolbar.question);
+    await it.dialog.getByRole('button', { name: it.t.types.mcq }).first().click();
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-find=prompt]') && getSelection().toString().length > 3);
+    await it.page.keyboard.type('Capitale ?');
+    await it.page.keyboard.press('Tab');
+    await it.page.keyboard.type('Fès');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('Rabat');
+    await it.page.keyboard.press('Tab');
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-find^="choice:"]') && !document.activeElement.textContent);
+    await it.page.keyboard.type('Oujda');
+    await it.page.keyboard.press('Shift+Tab');
+    await it.until(() => it.questions()[0]?.choices.map((choice) => choice.text).join() === 'Fès,Rabat,Oujda');
+    assert.equal(prompts(it)[0], 'Capitale ?');
+    await it.shot('typed');
+  }],
+  ['statements, sentences, pairs and rows are set where they stand, in their right order', 'id=rows', async (it) => {
+    const at = (id) => it.questions().find((each) => each.id === id);
+    const add = (words, name) => it.block(words).getByRole('button', { name: `+ ${name}`, exact: true }).click();
+    // True or false: the two boxes, then several statements.
+    await it.choose('Vrai ou faux');
+    await it.block('Vrai ou faux').getByRole('checkbox').first().click();
+    await it.until(() => at('truth').answer === true);
+    await add('Vrai ou faux', it.t.question.addStatements);
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-find^="pair:"]'));
+    await it.page.keyboard.type('La lune brille');
+    await it.page.keyboard.press('Enter');
+    await it.until(() => at('truth').pairs.length === 3 && at('truth').pairs[0].left === 'La lune brille');
+    await it.block('Vrai ou faux').getByRole('checkbox').nth(1).click();
+    await it.until(() => at('truth').pairs[0].right === 'false');
+    // The sentence clicked is the one that opens, the list then in its right order.
+    await it.block('Range').getByText('Il part.').click();
+    await it.page.waitForFunction(() => document.activeElement.textContent === 'Il part.');
+    assert.deepEqual(await it.block('Range').locator('.num-box').allInnerTexts(), ['1', '2', '3', '4']);
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('Il court.');
+    await it.words('Partie').or(it.sheet.locator('[data-block="part:p"]')).first().click();
+    await it.until(() => at('order').sentences[3] === 'Il court.' && at('order').sentences.length === 5);
+    await it.block('Relie').getByText('aboie').click();
+    await it.page.waitForFunction(() => document.activeElement.textContent === 'aboie');
+    await it.shot('pairs');
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.type(' fort');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('âne');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('brait');
+    await it.choose('pluriel');
+    await it.until(() => at('join').pairs.map((pair) => `${pair.left}=${pair.right}`).join() === 'chat=miaule,chien=aboie fort,âne=brait,coq=chante');
+    await it.text('pluriel', 'pair:t1:right').click();
+    await it.page.keyboard.type('des mots');
+    await it.choose('Que vois-tu');
+    await it.until(() => at('turn').pairs[0].right === 'des mots');
+    assert.ok(!(await it.block('pluriel').innerText()).includes('des mots'), 'the pupils’ paper keeps its dots');
+  }],
+  ['the right answer is typed under the question, and never prints on the pupils’ copy', 'id=rows', async (it) => {
+    await it.choose('Que vois-tu');
+    await it.text('Que vois-tu', 'expected').click();
+    await it.page.keyboard.type('Une réponse secrète');
+    await it.shot('expected');
+    await it.choose('Un achat');
+    await it.until(() => it.questions()[6].expected === 'Une réponse secrète');
+    await it.text('Un achat', 'pair:r1:right').click();
+    await it.page.keyboard.type('douze secrets');
+    await it.choose('Que vois-tu');
+    await it.until(() => it.questions()[8].pairs[0].right === 'douze secrets');
+    // Printed while it is chosen, its answer on screen: not on the copy.
+    assert.ok((await it.sheet.innerText()).includes('Une réponse secrète'));
+    const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));
+    assert.ok(!pupil.includes('secr'), 'no answer');
+    assert.ok(!/class="[^"]*w-(add|key|x)/u.test(pupil), 'no tool');
+  }],
+  ['the small bar sets points, lines, a blank and the type', 'id=rows', async (it) => {
+    await it.choose('Que vois-tu');
+    const before = it.questions()[6].points;
+    await it.press(it.t.onPaper.morePoints);
+    await it.press(it.t.answer.more);
+    await it.until(() => it.questions()[6].points === before + 0.5 && it.questions()[6].lines === 3);
+    await it.press(it.t.onPaper.settings);
+    await it.page.getByRole('radio', { name: it.t.question.rulings.seyes, exact: true }).or(it.page.getByRole('button', { name: it.t.question.rulings.seyes, exact: true })).last().click();
+    await it.until(() => it.questions()[6].ruling === 'seyes');
+    await it.shot('settings');
+    await it.page.keyboard.press('Escape');
+    // A word chosen becomes the answer of a blank.
+    await it.text('Complète', 'prompt').click();
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:gap:prompt"]'));
+    await it.page.keyboard.press('End');
+    for (let at = 0; at < 6; at++) await it.page.keyboard.press('Shift+ArrowLeft');
+    await it.press(it.t.question.blank);
+    await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.stringify(it.questions()[5]).includes('phrase'), 'a blank');
+    await it.shot('blank');
+    await it.press(it.t.actions.deleteQuestion);
+    await it.until(() => it.questions().length === 8);
+    assert.equal(await it.panel.count(), 0);
+  }],
+  ['operations are typed in their boxes, worked out as they are, and never printed solved', 'id=maths', async (it) => {
+    const sum = () => it.questions()[0];
+    await it.choose('Pose et calcule');
+    assert.equal(await it.panel.count(), 0);
+    // A result that is not its calculation's is mended where it stands.
+    await it.block('Pose et calcule').getByRole('button', { name: it.t.math.correct, exact: true }).click();
+    await it.until(() => sum().pairs[1].right === '7');
+    await it.text('Pose et calcule', 'pair:o1:left').click();
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:sum:pair:o1:left"]'));
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.type('245 + 37');
+    await it.page.keyboard.press('Enter');
+    // One typed after another, with the keyboard alone.
+    await it.page.waitForFunction(() => /^q:sum:pair:(?!o)/u.test(document.activeElement.dataset.field ?? ''));
+    await it.page.keyboard.type('6 x 7');
+    await it.page.keyboard.press('Tab');
+    await it.until(() => sum().pairs.length === 3 && sum().pairs[0].right === '282' && sum().pairs[1].left === '6 x 7' && sum().pairs[1].right === '42');
+    await it.shot('operations');
+    await it.press(it.t.answer.more);
+    await it.until(() => sum().lines === 4);
+    await it.block('Pose et calcule').getByRole('button', { name: it.t.onPaper.removeOperation, exact: true }).last().click();
+    await it.until(() => sum().pairs.length === 2);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => sum().pairs.length === 3);
+    assert.equal(await it.panel.count(), 0);
+    const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));
+    assert.ok(pupil.includes('245 + 37') && !pupil.includes('282'), 'the pupils’ copy keeps the results out');
+    assert.ok(!/class="[^"]*w-(add|key|x|op|chart|pull)/u.test(pupil), 'no tool');
+  }],
+  ['a bar is pulled, its name and value typed on it, to read or to draw', 'id=maths', async (it) => {
+    const chart = (at) => it.questions()[at];
+    const pull = async (id, by) => {
+      const grip = it.sheet.locator(`[data-bar="${id}"]`);
+      await grip.scrollIntoViewIfNeeded();
+      const box = await grip.boundingBox();
+      await it.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await it.page.mouse.down();
+      await it.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + by / 2, { steps: 5 });
+      await it.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + by, { steps: 5 });
+      await it.page.mouse.up();
+    };
+    await it.choose('Lis le diagramme');
+    await it.shot('chart-read');
+    await pull('b1', -40);
+    await it.until(() => Number(chart(1).pairs[0].right) > 4);
+    // One pull, one step.
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => chart(1).pairs[0].right === '4');
+    // Clicked, its value is typed; Enter goes on to a new bar.
+    await it.sheet.locator('[data-bar="b2"]').click();
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:read:pair:b2:right"]'));
+    await it.page.keyboard.type('12');
+    await it.page.keyboard.press('Enter');
+    await it.page.waitForFunction(() => /^q:read:pair:(?!b).*:left$/u.test(document.activeElement.dataset.field ?? ''));
+    await it.page.keyboard.type('Mercredi');
+    await it.page.keyboard.press('Enter');
+    await it.page.waitForFunction(() => /^q:read:pair:(?!b).*:right$/u.test(document.activeElement.dataset.field ?? ''));
+    await it.page.keyboard.type('7,5');
+    await it.page.keyboard.press('Tab');
+    await it.until(() => chart(1).pairs.map((pair) => `${pair.left} ${pair.right}`).join() === 'Lundi 4,Mardi 12,Mercredi 7,5');
+    await it.shot('chart-typed');
+    await it.block('Lis le diagramme').getByRole('button', { name: it.t.onPaper.removeBar, exact: true }).last().click();
+    await it.until(() => chart(1).pairs.length === 2);
+    await it.choose('Trace les barres');
+    await pull('d2', -30);
+    await it.until(() => Number(chart(2).pairs[1].right) > 3);
+    await it.sheet.locator('[data-bar="d1"]').focus();
+    await it.page.keyboard.press('ArrowUp');
+    await it.until(() => chart(2).pairs[0].right === '7');
+    await it.shot('chart-draw');
+    await it.press(it.t.onPaper.settings);
+    await it.page.getByRole('radio', { name: it.t.question.chartRead, exact: true }).or(it.page.getByRole('button', { name: it.t.question.chartRead, exact: true })).last().click();
+    await it.until(() => chart(2).chart === 'read');
+    assert.equal(await it.panel.count(), 0);
+  }],
+  ['on a phone, a bar is pulled and an operation typed with a finger', 'id=maths', async (it) => {
+    await it.block('Pose et calcule').locator('.num').first().tap();
+    await it.bar.waitFor();
+    await it.text('Pose et calcule', 'pair:o2:left').tap();
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:sum:pair:o2:left"]'));
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.type('0');
+    await it.block('Lis le diagramme').locator('.num').first().tap();
+    await it.until(() => it.questions()[0].pairs[1].left === '3 + 40');
+    const grip = it.sheet.locator('[data-bar="b1"]');
+    await grip.waitFor();
+    await it.page.waitForTimeout(300);
+    await grip.scrollIntoViewIfNeeded();
+    const box = await grip.boundingBox();
+    assert.ok(box.width >= 14, `a finger's width: ${box.width}`);
+    const touch = await it.context.newCDPSession(it.page);
+    const send = (type, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + box.width / 2, y }] });
+    const y = box.y + box.height / 2;
+    await send('touchStart', y);
+    for (let by = 4; by <= 24; by += 4) await send('touchMove', y - by);
+    await send('touchEnd');
+    await it.until(() => Number(it.questions()[1].pairs[0].right) > 4);
+    await fits(it, 'phone maths');
+    await it.shot('phone-chart');
+  }, { width: 390, height: 844, touch: true }],
+  ['operations and bars are set in Arabic too', 'id=maths&lang=ar', async (it) => {
+    await it.choose('Pose et calcule');
+    await it.shot('arabic-operations');
+    await it.choose('Lis le diagramme');
+    await it.shot('arabic-chart');
+    await fits(it, 'arabic maths');
+  }],
+  ['points are put, pulled and named on the picture itself, and their names stay off the copy', 'id=pictures', async (it) => {
+    const points = () => it.questions()[0].labels;
+    // The first click chooses the question; it never puts a point.
+    await it.block('Légende').locator('.pic-frame').click();
+    await it.bar.waitFor();
+    assert.equal(points().length, 1);
+    assert.equal(await it.panel.count(), 0);
+    const frame = await it.block('Légende').locator('.pic-frame').boundingBox();
+    const at = (x, y) => [frame.x + frame.width * x, frame.y + frame.height * y];
+    await it.page.mouse.click(...at(0.6, 0.5));
+    await it.page.waitForFunction(() => /^q:plant:label:(?!l1)/u.test(document.activeElement.dataset.field ?? ''));
+    await it.page.keyboard.type('La tige');
+    await it.shot('points-typing');
+    await it.page.mouse.click(...at(0.8, 0.8));
+    await it.until(() => points().length === 3 && points()[1].text === 'La tige' && Math.abs(points()[1].x - 60) < 1.5 && Math.abs(points()[1].y - 50) < 1.5);
+    await it.page.waitForFunction(() => /^q:plant:label:(?!l1)/u.test(document.activeElement.dataset.field ?? ''));
+    // Empty, Backspace takes the point away.
+    await it.page.keyboard.press('Backspace');
+    await it.until(() => points().length === 2);
+    const grip = await it.sheet.locator('[data-point="l1"]').boundingBox();
+    await it.page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await it.page.mouse.down();
+    await it.page.mouse.move(...at(0.3, 0.5), { steps: 6 });
+    await it.page.mouse.move(...at(0.4, 0.7), { steps: 6 });
+    await it.page.mouse.up();
+    await it.until(() => Math.abs(points()[0].x - 40) < 1.5 && Math.abs(points()[0].y - 70) < 1.5);
+    assert.equal(points().length, 2, 'a pull puts no point');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => points()[0].x === 20 && points()[0].y === 30);
+    await it.sheet.locator('[data-point="l1"]').click();
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:plant:label:l1"]'));
+    await it.page.keyboard.type('Le pétale');
+    await it.page.keyboard.press('Enter');
+    await it.until(() => points()[0].text === 'Le pétale');
+    await it.shot('points');
+    // Its corner sets its width, one pull one step.
+    const corner = await it.block('Légende').locator('.w-size').boundingBox();
+    await it.page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await it.page.mouse.down();
+    await it.page.mouse.move(corner.x + 60, corner.y + 60, { steps: 6 });
+    await it.page.mouse.up();
+    await it.until(() => it.questions()[0].image.width > 50);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => it.questions()[0].image.width === 40);
+    const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));
+    assert.ok(pupil.includes('pic-pt') && !pupil.includes('La tige') && !pupil.includes('pétale'), 'the copy has the points, not their names');
+    assert.ok(!/class="[^"]*w-(add|key|x|pt|place|size|empty|sized)/u.test(pupil), 'no tool');
+    assert.equal(await it.panel.count(), 0);
+  }],
+  ['a picture is chosen, dropped, moved and taken away in its place, no panel beside it', 'id=pictures', async (it) => {
+    const file = { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(PIXEL.split(',')[1], 'base64') };
+    await it.choose('Nomme les organes');
+    await it.shot('picture-empty');
+    const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.block('Nomme les organes').locator('.w-empty-pic').click()]);
+    await chooser.setFiles(file);
+    await it.until(() => it.questions()[1].image?.width === 70);
+    await it.block('Nomme les organes').getByRole('button', { name: it.t.question.pictureRemove, exact: true }).click();
+    await it.until(() => !it.questions()[1].image);
+    const dropped = await it.page.evaluateHandle((src) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob(src), (letter) => letter.charCodeAt(0))], 'photo.png', { type: 'image/png' }));
+      return data;
+    }, PIXEL.split(',')[1]);
+    await it.block('Nomme les organes').locator('.w-empty-pic').dispatchEvent('drop', { dataTransfer: dropped });
+    await it.until(() => Boolean(it.questions()[1].image));
+    // Any question's picture is set in its place too: a click on it opens nothing.
+    await it.block('Que montre').locator('.q-pic').click();
+    await it.bar.waitFor();
+    assert.equal(await it.panel.count(), 0);
+    await it.block('Que montre').getByRole('button', { name: it.t.onPaper.pictureAfter, exact: true }).click();
+    await it.until(() => it.questions()[2].mediaPlace === 'after');
+    await it.shot('picture-after');
+    await it.block('Que montre').getByRole('button', { name: it.t.question.pictureRemove, exact: true }).click();
+    await it.until(() => !it.questions()[2].image);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => Boolean(it.questions()[2].image));
+    assert.equal(await it.panel.count(), 0);
+  }],
+  ['on a phone, a point is put and pulled with a finger', 'id=pictures', async (it) => {
+    await it.block('Légende').locator('.num').first().tap();
+    await it.bar.waitFor();
+    await it.page.waitForTimeout(300);
+    const place = it.block('Légende').locator('.w-place');
+    const box = await place.boundingBox();
+    await it.page.touchscreen.tap(box.x + box.width * 0.7, box.y + box.height * 0.6);
+    await it.page.waitForFunction(() => /^q:plant:label:(?!l1)/u.test(document.activeElement.dataset.field ?? ''));
+    await it.page.keyboard.type('La racine');
+    await it.page.keyboard.press('Enter');
+    await it.until(() => it.questions()[0].labels[1]?.text === 'La racine');
+    await it.page.waitForTimeout(300);
+    const grip = it.sheet.locator('[data-point="l1"]');
+    await grip.scrollIntoViewIfNeeded();
+    const from = await grip.boundingBox();
+    const touch = await it.context.newCDPSession(it.page);
+    const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
+    const send = (type, by) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + by, y: y + by }] });
+    await send('touchStart', 0);
+    for (let by = 5; by <= 30; by += 5) await send('touchMove', by);
+    await send('touchEnd');
+    await it.until(() => it.questions()[0].labels[0].x > 25 && it.questions()[0].labels[0].y > 35);
+    await fits(it, 'phone picture');
+    await it.shot('phone-points');
+  }, { width: 390, height: 844, touch: true }],
+  ['a picture and its points take the same room where the pages are measured', 'id=pictures', (it) => sameRoom(it, ['plant', 'empty', 'seen'])],
+  ['mathematics set on the paper take the same room where the pages are measured', 'id=maths', (it) => sameRoom(it, ['sum', 'read', 'plot'])],
+  ['what a chosen question shows takes the same room where the pages are measured', 'id=rows', (it) => sameRoom(it, ['choice', 'truth', 'order', 'join', 'turn', 'gap', 'note', 'sum', 'prob'])],
+  ['on a phone, a question is set on the paper, its bar within the screen', 'id=rows', async (it) => {
+    await it.block('Capitale').locator('.num').first().tap();
+    await it.bar.waitFor();
+    const box = await it.bar.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
+    await it.shot('phone-bar');
+    await it.block('Capitale').getByRole('checkbox').nth(1).tap();
+    await it.until(() => it.questions()[0].correctChoiceId === 'c2');
+    await it.text('Capitale', 'choice:c1').tap();
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-find="choice:c1"]'));
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.type(' ville');
+    await it.shot('phone-typing');
+    await it.block('Vrai ou faux').locator('.num').first().tap();
+    await it.until(() => it.questions()[0].choices[0].text === 'Fès ville');
+    await fits(it, 'phone bar');
+  }, { width: 390, height: 844, touch: true }],
   ['a new question goes where the teacher writes, its instruction ready to replace', 'id=kinds', async (it) => {
     await it.words('Un mot').click();
     await it.page.keyboard.press('Home');
@@ -142,9 +659,11 @@ const CHECKS = [
     await it.tool(it.t.toolbar.question);
     await it.shot('types');
     await it.dialog.getByRole('button', { name: it.t.types.short_answer }).first().click();
-    await it.panel.waitFor();
-    await it.page.waitForTimeout(150);
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-find=prompt]') && getSelection().toString().length > 3);
+    assert.equal(await it.panel.count(), 0);
     await it.page.keyboard.type('Nouvelle');
+    // Typed on the paper, it is kept once it is left, or as the page is.
+    await it.page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await it.until(() => prompts(it)[1] === 'Nouvelle', 'between the two');
     const written = it.paper().freeBlocks.filter((block) => block.partId === 'p');
     assert.deepEqual(written.map(({ beforeQuestionId, paragraphs }) => [beforeQuestionId === 'two' ? 'two' : 'new', paragraphs]), [['new', ['Un mot']], ['two', [' entre deux']]]);
@@ -200,9 +719,9 @@ const CHECKS = [
     const board = await canvas.boundingBox();
     await it.page.mouse.click(board.x + 80, board.y + 50);
     await it.page.mouse.click(board.x + 160, board.y + 90);
+    await it.until(() => JSON.stringify(it.questions()[3].figure) !== before, 'drawn on the paper');
     await it.page.waitForTimeout(700);
     const drawn = JSON.stringify(it.questions()[3].figure);
-    assert.notEqual(drawn, before, 'drawn on the paper');
     // The drawing keeps its keys: Delete takes back its last point, never the question.
     assert.equal(await canvas.evaluate((element) => element === document.activeElement), true);
     await it.page.keyboard.press('Delete');
@@ -389,7 +908,7 @@ const CHECKS = [
     // Cancelled: nothing changes, and the keyboard is back in the words.
     await it.page.keyboard.press('Escape');
     await it.dialog.waitFor({ state: 'detached' });
-    assert.equal(await it.page.evaluate(() => Boolean(document.activeElement.closest('.ne-desk'))), true);
+    await it.page.waitForFunction(() => document.activeElement?.closest('.ne-desk') && window.getSelection()?.toString() === 'Cite deux fruits.');
     await it.tool(it.t.ribbon.convert);
     await it.shot('convert');
     await it.dialog.getByRole('button', { name: it.t.convert.confirm, exact: true }).click();
@@ -397,10 +916,10 @@ const CHECKS = [
     assert.deepEqual(prompts(it), ['Cite deux fruits.', 'Première question']);
     const texts = it.paper().freeBlocks.filter((block) => block.kind === 'text');
     assert.deepEqual(texts.map((block) => [block.paragraphs, block.beforeQuestionId === 'one', block.runs?.map(({ start: _start, end: _end, ...style }) => style)]), [[['Avant'], false, [{ bold: true }]], [['Après'], true, [{ italic: true }]]]);
-    // The question made is the one chosen, its form open.
-    await it.panel.waitFor();
+    // The question made is the one chosen.
+    await it.bar.waitFor();
     await it.page.waitForFunction(() => document.querySelector('.ne-extension[data-selected]')?.textContent.includes('Cite deux fruits'));
-    await it.words('Avant').click();
+    await it.words('Avant').click({ position: { x: 10, y: 8 } });
     await it.page.keyboard.press('Control+z');
     await it.until(() => it.questions().length === 1);
     assert.deepEqual(it.paper(), before);
@@ -643,7 +1162,7 @@ const CHECKS = [
   }, { clipboard: true }],
   ['a question copied is pasted as it was then, and an edited copy as it is', 'id=mixed', async (it) => {
     const paste = async () => { await it.words('À la fin de la première partie').click(); await it.page.keyboard.press('End'); await it.page.keyboard.press('Control+v'); };
-    const field = it.panel.locator('textarea').first();
+    const field = { fill: async (words) => { await it.form(); await it.panel.locator('textarea').first().fill(words); } };
     await it.choose('Le chat');
     await it.page.keyboard.press('Control+c');
     await field.fill('Le loup ____ la lune.');
@@ -763,6 +1282,7 @@ const CHECKS = [
     assert.equal(await field.inputValue(), '4');
     await field.press('Enter');
     await it.until(() => free(it, 'all').layout?.find((item) => item.index === 1)?.points === 4);
+    assert.deepEqual(free(it, 'all').layout.filter((item) => item.points), [{ index: 1, points: 4 }]);
     assert.equal(free(it, 'all').paragraphs[1], 'Cite deux fruits.');
     await it.page.keyboard.press('Control+z');
     await it.until(() => free(it, 'all').paragraphs[1].endsWith('(4 pts)') && !free(it, 'all').layout?.some((item) => item.points));
@@ -782,7 +1302,7 @@ const CHECKS = [
     await it.words('Un mot').click();
     await it.tab(it.t.ribbon.home);
     await it.tool(it.t.toolbar.question);
-    await it.dialog.or(it.panel).first().waitFor();
+    await it.dialog.waitFor();
     await it.page.keyboard.press('Escape');
     await it.page.evaluate(() => { window.printed = []; });
     await it.page.locator('.ne-strip').getByRole('button', { name: it.t.preview.print, exact: true }).click();
@@ -803,27 +1323,23 @@ const CHECKS = [
     await it.page.keyboard.press('Control+z');
     await it.until(() => prompts(it)[1] === 'Deuxième question');
   }, { spelling: (texts) => texts.flatMap(({ text }, index) => (text.startsWith('Deuxième') ? [{ index, offset: 0, length: 8, issue: 'spelling', message: 'Un autre mot', replacements: ['Dernière'] }] : [])) }],
-  ['the checks open the question at what is missing', 'id=kinds', async (it) => {
-    await it.choose('Première');
-    await it.panel.locator('textarea').first().fill('');
-    await it.panel.getByRole('button', { name: it.t.panel.close }).click();
+  ['the checks open the question on the paper at what is missing', 'id=kinds', async (it) => {
+    await it.text('Première', 'prompt').click();
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.press('Delete');
+    await it.words('Bonjour').click();
+    await it.until(() => prompts(it)[0] === '');
     await it.page.locator('.ne-status').getByRole('button', { name: /vérifier/u }).click();
-    await it.panel.waitFor();
-    assert.equal(await it.page.evaluate(() => Boolean(document.activeElement.closest('[data-builder-panel]'))), true);
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:one:prompt"]'));
+    await it.page.keyboard.type('Réécrite');
+    await it.words('Bonjour').click();
+    await it.until(() => prompts(it)[0] === 'Réécrite');
+    assert.equal(await it.panel.count(), 0);
   }],
   ['Ctrl+P prints the pupils’ copy alone, the key only from its own entry', 'id=old', async (it) => {
-    await it.page.evaluate(() => { window.printed = []; });
     await it.sheet.locator('[data-block="header"]').first().click();
-    const print = async (run) => {
-      const before = await it.page.evaluate(() => window.printed.length);
-      await run();
-      const anyway = it.dialog.getByRole('button', { name: it.t.check?.printAnyway ?? /imprimer/iu });
-      await Promise.race([anyway.first().waitFor().then(() => anyway.last().click()).catch(() => {}), it.page.waitForFunction((n) => window.printed.length > n, before)]);
-      await it.page.waitForFunction((n) => window.printed.length > n, before);
-      return it.page.evaluate(() => window.printed.at(-1));
-    };
-    const pupil = await print(() => it.page.keyboard.press('Control+p'));
-    const key = await print(async () => {
+    const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));
+    const key = await printed(it, async () => {
       await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
       await it.page.getByRole('menuitem', { name: it.t.menu.printKey, exact: true }).click();
     });
@@ -844,18 +1360,81 @@ const CHECKS = [
   }, { width: 412, height: 915, touch: true }],
   ['in Arabic', 'id=bilingual&lang=ar', async (it) => {
     await it.sheet.locator('.ne-extension[data-type="school.question"] .num').first().click();
-    await it.panel.waitFor();
+    await it.bar.waitFor();
+    await it.shot('arabic-bar');
+    await it.form();
     const box = await it.panel.boundingBox();
     assert.ok(box.x < 5, 'the panel is on the left');
     await fits(it, 'arabic');
     await it.shot('arabic');
   }],
-  ['a reader has the paper and its prints, and nothing to change', 'id=old&read', async (it) => {
-    await it.sheet.locator('.num').first().click();
-    assert.equal(await it.panel.count(), 0);
-    assert.equal(await it.page.locator('.ne-ribbon').count(), 0);
-    assert.equal(await it.sheet.locator('[contenteditable="true"], .ed').count(), 0);
+  ...['exams', 'assessments'].flatMap((owner) => {
+    const suffix = owner === 'assessments' ? '&assessment' : '';
+    return [
+      [`E11 ${owner} published copy opens, a new edit saves to the same owner, old editor can reopen it`, `id=sums&published${suffix}`, async (it) => {
+        await it.page.getByText(it.t.status.paper.published, { exact: false }).first().waitFor();
+        const saved = it.page.waitForRequest((request) => request.method() === 'PUT');
+        await it.words('Puis relis').click();
+        await it.page.keyboard.press('End');
+        await it.page.keyboard.type(' Bravo');
+        assert.equal(new URL((await saved).url()).pathname, `/api/${owner}/sums/paper`);
+        await it.until(() => kindsOf(it).includes('Puis relis. Bravo'));
+        await it.page.goto(it.page.url() + '&editor=old');
+        await it.field('Bravo').waitFor();
+        assert.equal(await it.page.locator('.ne-sheet').count(), 0);
+      }],
+      [`E11 ${owner} read-only published copy can search and print without writing`, `id=old&published&read${suffix}`, async (it) => {
+        const writes = [];
+        it.page.on('request', (request) => { if (request.method() !== 'GET') writes.push(request.url()); });
+        await it.sheet.locator('.num').first().click();
+        assert.equal(await it.panel.count(), 0);
+        assert.equal(await it.page.locator('.ne-ribbon').count(), 0);
+        assert.equal(await it.sheet.locator('[contenteditable="true"], .ed').count(), 0);
+        await it.page.getByRole('button', { name: it.t.find.title, exact: true }).click();
+        const bar = await search(it, 'pommes');
+        await it.page.keyboard.press('Control+h');
+        assert.equal(await bar.locator('input').count(), 1);
+        await bar.getByRole('radio').last().click();
+        await search(it, 'secret-ancien');
+        const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));
+        assert.ok(pupil.includes('Samia'));
+        for (const secret of BASELINE.old.secrets) assert.ok(!pupil.includes(secret));
+        await it.page.keyboard.press('Escape');
+        const key = await printed(it, () => it.page.getByRole('button', { name: it.t.menu.printKey, exact: true }).click());
+        for (const secret of BASELINE.old.secrets) assert.ok(key.includes(secret));
+        assert.deepEqual(writes, []);
+      }],
+    ];
+  }),
+  ['E11 a reader can find a single word inside a table cell', 'id=sums&read', async (it) => {
+    await it.page.keyboard.press('Control+f');
+    await search(it, 'aire');
   }],
+  ['E11 phone print produces A4 pupil and key PDFs with separate answers', 'id=old&published&read&assessment', async (it) => {
+    for (const key of [false, true]) {
+      const name = key ? it.t.menu.printKey : it.t.menu.print;
+      const html = await printed(it, () => it.page.getByRole('button', { name, exact: true }).tap());
+      const sheet = await it.context.newPage();
+      await sheet.route('**/*', (route) => route.abort());
+      await sheet.setContent(html);
+      await sheet.emulateMedia({ media: 'print' });
+      const bytes = await sheet.pdf({ preferCSSPageSize: true, printBackground: true });
+      await sheet.close();
+      if (process.env.SHOTS) await Bun.write(`${process.env.SHOTS}/phone-${key ? 'key' : 'pupil'}.pdf`, bytes);
+      const task = getDocument({ data: new Uint8Array(bytes), verbosity: 0 });
+      const pdf = await task.promise;
+      let words = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const { width, height } = page.getViewport({ scale: 1 });
+        assert.deepEqual([width, height].map((pt) => Math.round(pt * 25.4 / 72)), [210, 297]);
+        words += (await page.getTextContent()).items.map((item) => item.str).join('');
+      }
+      await task.destroy();
+      assert.ok(words.includes('Samia') && words.includes('Décris'));
+      for (const answer of BASELINE.old.secrets) assert.equal(words.includes(answer), key);
+    }
+  }, { width: 412, height: 915, touch: true }],
 ];
 
 /** A file imported at the end of a paper on both sheets: the same paper, and all its words on najm-editor's. */
@@ -884,7 +1463,7 @@ const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);
 // The checks that use the clipboard stay together, in the first part.
 const queue = CHECKS.filter(([name, , , options], index) => name.toLowerCase().includes(wanted) && (options?.clipboard ? part === 1 : index % parts === part - 1));
 let failed = 0;
-const init = () => { if (window !== window.top) window.print = () => { (window.top.printed ??= []).push(document.body.innerHTML); window.dispatchEvent(new Event('afterprint')); }; };
+const init = () => { if (window !== window.top) window.print = () => { (window.top.printed ??= []).push('<!doctype html>' + document.documentElement.outerHTML); window.dispatchEvent(new Event('afterprint')); }; };
 // One browser has one clipboard: the checks that use it go one after the other.
 let turn = Promise.resolve();
 await Promise.all(Array.from({ length: 4 }, async () => {

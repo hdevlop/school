@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { AlertCircle, Check, Circle, FileText, FileUp, Loader2, ShieldCheck, Sparkles, Type, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, NFileTypeIcon, Progress, Textarea, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -22,6 +22,8 @@ type Props = {
   onRead: (read: ExamPaperImport, leftovers: WordItem[] | null) => void;
   /** A Word file imported as it is, on this device, without AI: its preview opens instead. */
   onWord?: (file: File) => void;
+  /** Files already chosen, from a folder: a PDF or photos are read at once, a Word file waits for with or without AI. */
+  given?: readonly File[] | null;
 };
 
 /** Why the import failed, as the teacher reads it. */
@@ -115,11 +117,11 @@ function ImportProgress({ step, startedAt, readAt }: { step: ImportStep; started
  * photos of its pages, a Word file or its pasted text, and added to the paper
  * as one change to undo; or a Word file imported as it is, without AI.
  */
-export function ImportPaperDialog({ open, onClose, language, read, onRead, onWord }: Props) {
+export function ImportPaperDialog({ open, onClose, language, read, onRead, onWord, given }: Props) {
   const { t } = useTranslation();
   const hintId = useId();
   const [mode, setMode] = useState<'files' | 'text'>('files');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(() => [...given ?? []]);
   const [text, setText] = useState('');
   const [dragging, setDragging] = useState(false);
   const [step, setStep] = useState<ImportStep | null>(null);
@@ -180,6 +182,15 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead, onWor
       setProblem(readProblem(error));
     }
   };
+
+  // Chosen and confirmed before the paper opened: not asked for again.
+  const started = useRef(false);
+  const begin = useEffectEvent(() => { void submit(); });
+  useEffect(() => {
+    if (started.current || !given?.length || given.some(isDocx)) return;
+    started.current = true;
+    begin();
+  }, [given]);
 
   const dropzone = (
     <label

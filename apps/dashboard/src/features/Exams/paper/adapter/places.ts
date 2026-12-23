@@ -3,7 +3,7 @@ import type { Block, DocumentSelection, EditorDocument } from 'najm-editor';
 import { writingAt, type FreeSelection } from '@/features/Exams/paper/config/paperFreeText';
 import { paperUnits, unitLength, type PaperSpan, type SpanPoint } from '@/features/Exams/paper/config/paperSpan';
 import { cellId, cellOfId } from '@/features/Exams/paper/config/tableWriting';
-import { BLOCK_ID, SCHOOL_TYPES } from './schoolHost';
+import { BLOCK_ID, documentBlockId, SCHOOL_TYPES } from './schoolHost';
 
 /** What a School block of the document refers to in the paper; null for another block. */
 const refersTo = (block: Block | undefined, type: typeof SCHOOL_TYPES.part | typeof SCHOOL_TYPES.question, field: 'partId' | 'questionId') => {
@@ -62,7 +62,7 @@ export function writingPlaceOf(document: EditorDocument, paper: ExamPaper, at: D
  */
 export function spanOf({ blocks }: EditorDocument, paper: ExamPaper, at: DocumentSelection | null): PaperSpan | null {
   if (!at || 'before' in at || ('start' in at && !at.cell)) return null;
-  const units = new Map(paperUnits(paper).map((unit) => ['block' in unit ? `${BLOCK_ID.free}${unit.block.id}` : unit.key, unit]));
+  const units = new Map(paperUnits(paper).map((unit) => ['block' in unit ? `${BLOCK_ID.free}${unit.block.id}` : documentBlockId(unit.key), unit]));
   if (!('anchor' in at)) { const unit = units.get(at.blockId); return unit ? { anchor: { key: unit.key, whole: true }, focus: { key: unit.key, whole: true } } : null; }
   const place = (point: typeof at.anchor) => ({ index: blocks.findIndex((block) => block.id === point.blockId), point });
   const [a, b] = [place(at.anchor), place(at.focus)];
@@ -90,7 +90,10 @@ export function selectionOf(document: EditorDocument, paper: ExamPaper, at: Free
     if (block) return block.kind === 'text' ? { blockId, start: at.start, end: at.end } : wholeBlock(blockId);
   }
   if (at.beforeBlockId && has(`${BLOCK_ID.free}${at.beforeBlockId}`)) return { before: `${BLOCK_ID.free}${at.beforeBlockId}` };
-  if (at.beforeQuestionId) return has(`${BLOCK_ID.question}${at.beforeQuestionId}`) ? { before: `${BLOCK_ID.question}${at.beforeQuestionId}` } : null;
+  if (at.beforeQuestionId) {
+    const before = documentBlockId(`${BLOCK_ID.question}${at.beforeQuestionId}`);
+    return has(before) ? { before } : null;
+  }
   // A part's end is where the next one begins; the writing before the parts ends at the first.
   const index = at.partId === null ? -1 : paper.parts.findIndex((part) => part.id === at.partId);
   if (at.partId !== null && index < 0) return null;
@@ -101,7 +104,7 @@ export function selectionOf(document: EditorDocument, paper: ExamPaper, at: Free
     return { blockId: `${BLOCK_ID.free}${last.id}`, start: end, end };
   }
   const next = paper.parts[index + 1];
-  return { before: next ? `${BLOCK_ID.part}${next.id}` : null };
+  return { before: next ? documentBlockId(`${BLOCK_ID.part}${next.id}`) : null };
 }
 
 /** A block taken whole. */

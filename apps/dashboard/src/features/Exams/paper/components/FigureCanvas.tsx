@@ -73,31 +73,38 @@ const PEN_STEP = 0.12;
  * the question at its end side, as its dark bar would be, so its words stay
  * free to click and type in; at the screen's own size, following it as the
  * paper scrolls, zooms or is laid out again, and gone while it is out of sight.
+ * `target` names what it floats over where no `frame` is at hand; `bare`: its
+ * tools bring their own box.
  */
-export function FloatingBar({ frame, children }: { frame: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+export function FloatingBar({ frame, target, bare = false, children }: { frame?: RefObject<HTMLDivElement | null>; target?: () => HTMLElement | null; bare?: boolean; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  const over = useRef(target);
+  useLayoutEffect(() => { over.current = target; });
   useLayoutEffect(() => {
     let frameId = 0;
     const follow = () => {
-      const question = frame.current?.closest<HTMLElement>('[data-question]') ?? frame.current;
+      const question = over.current ? over.current() : frame?.current?.closest<HTMLElement>('[data-question]') ?? frame?.current;
       const box = question?.getBoundingClientRect();
       const own = bar.current;
       if (box && own && question) {
-        const seen = box.bottom > 0 && box.top < window.innerHeight;
-        const top = Math.max(8, box.top - own.offsetHeight - 6);
+        // Kept on najm-editor's desk: never over its ribbon.
+        const desk = question.closest('.ne-desk')?.getBoundingClientRect();
+        const [head, foot] = desk ? [desk.top, desk.bottom] : [0, window.innerHeight];
+        const seen = box.bottom > head && box.top < foot;
+        const top = Math.max(head + 8, box.top - own.offsetHeight - 6);
         // Its end side: the right of a French question, the left of an Arabic one, where its words do not start.
         const end = question.getAttribute('dir') === 'rtl' ? box.left : box.right - own.offsetWidth;
         const left = Math.min(window.innerWidth - own.offsetWidth - 8, Math.max(8, end));
         setPlace((current) => (!seen ? null : current && Math.abs(current.top - top) < 0.5 && Math.abs(current.left - left) < 0.5 ? current : { top, left }));
-      }
+      } else if (!question) setPlace(null);
       frameId = requestAnimationFrame(follow);
     };
     follow();
     return () => cancelAnimationFrame(frameId);
   }, [frame]);
   return (
-    <div ref={bar} data-keep-panel="" role="toolbar" className={cn('fixed z-40 rounded-lg border bg-card p-1.5 shadow-lg', !place && 'invisible')}
+    <div ref={bar} data-keep-panel="" data-floating-bar="" role={bare ? undefined : 'toolbar'} className={cn('fixed z-40 rounded-lg', bare ? 'max-w-[calc(100vw-16px)] overflow-x-auto [scrollbar-width:none]' : 'border bg-card p-1.5 shadow-lg', !place && 'invisible')}
       style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
       {children}
     </div>

@@ -4,8 +4,8 @@ import * as examApi from '@/services/examApi';
 /**
  * What a paper is written for: an exam, or an assessment. The builder is the
  * same; the owner gives where the paper is read and written, the record its
- * first tab edits, and the list the builder returns to. Both are opened,
- * written and published with the exam-papers permissions.
+ * first tab edits, and the list the builder returns to. Both are written and
+ * published with the exam-papers permission; each is opened with its own.
  */
 export type PaperOwner = 'exams' | 'assessments';
 

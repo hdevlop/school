@@ -2,7 +2,7 @@
 
 **21 December 2026 · Word-style editing for teachers · Proposed UI work**
 
-**Where it stands (22 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is done up to W5.5.4 and the layout of tab stops; the ruler's tab selector and numeric indent fields are left. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 to 3 are built, and since 23 December 2026 exams and assessments open in it by default in development (step 4, below); `?editor=old` opens School's own editor. The sections below keep each step's text as it was written, with a dated status under it.
+**Where it stands (23 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is built: tab stops on the ruler (W5.5.5, `bf48a35`) and the numeric indents of the paragraph dialog (not yet committed); neither is released. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 to 3 are built, and since 23 December 2026 exams and assessments open in it by default in development (step 4, below); `?editor=old` opens School's own editor. The sections below keep each step's text as it was written, with a dated status under it.
 
 **First UI delivery · W0.** Keep the ribbon in reach while the paper scrolls. Then put font family, exact size and paragraph formatting where a Word user already looks for them. Preserve School’s two-row layout, commands and shortcuts when switching to the shared editor.
 
@@ -283,6 +283,26 @@ The mockups show the eventual toolbar. Keep unfinished controls out of the first
   - the reviewer's three scripts.
 - **Next:** the ruler's tab-stop selector, with stops placed, moved and removed on the ruler; indent fields in the Paragraph dialog.
 
+**Status — W5.5.5 tab stops on the ruler, built 2026-12-23** (`bf48a35` on `feat/najm-editor-ui`; no new document field).
+- **Selector:** a button where the two rulers meet goes through left, centred, right, decimal and bar.
+- **Ruler:** a press places a stop, dragging moves it, letting go off the ruler removes it. The place is said in centimetres, by millimetres or tenths with Alt; Escape gives it up. Each change is one undo step.
+- **Several paragraphs** of one text: the change is made on each, and each keeps its other stops. A stop only some have is drawn faint. An Arabic line counts from its right.
+- **Command:** `{ tabStop: { from?, to? } }`, a new `TextCommand`.
+- **Tab key:** it now types a tab in a text, where it left the editor before. Over several paragraphs it indents them. Shift+Tab leaves the text.
+- **Not covered:** no markers in a table's cell or over several blocks, as for the indents. No Tabs dialog, so stops and leaders have no keyboard route.
+- **Checks:** 300 unit tests (one, `objects.test.ts:259`, passes the 5 s default limit on this machine, before this change too; all pass with `--timeout 20000`); 124 browser checks on React 19; the three ruler checks of the playground, the new one printing included; typecheck. Not run: the rest of the playground check, E4–E8, W0, the reviewer's scripts, and opening a file in Word itself.
+- **Next:** indent fields in the Paragraph dialog, then a release.
+
+**Status — numeric paragraph settings, built 2026-12-23** (uncommitted on `feat/najm-editor-ui`, after `bf48a35`; no new document field).
+
+- The paragraph dialog takes left and right indents in centimetres, and a first line or hanging indent by any length, beside the spacing before and after (points) and the line height. Left is said as Word says it: where the line furthest out begins.
+- Of several paragraphs, a field they do not share is empty and only what is typed is changed. Before, the dialog gave all of them the first one's spacing.
+- The preview is in the dialog, as in Word: the paragraph's own words, drawn as on the page. The document changes on Apply, in one step to undo.
+- Refused, with the limits said: past the sheet's edge, or less than a centimetre left to write (the ruler's rule). In a cell, its own width counts.
+- Command: `{ paragraph, indents: { outer?, firstLine? } }`. Opened by « Options de paragraphe… » (Mise en page, and the phone's paragraph tools) and « Options d'interligne… ».
+- Still without a dialog: tab stops and their leaders.
+- **Checks:** 303 unit tests (`--timeout 20000`), 125 browser checks on React 19, the whole playground check (23), typecheck; French and Arabic indents through our own Word export and import. Not run: E4–E8, W0, the reviewer's scripts, React 18, and opening a file in Word itself.
+
 ## Package boundaries
 
 Keep one `najm-editor` package. `najm-editor` owns the portable model and commands. `najm-editor/react` owns rendering, focus, selection and the optional writing UI. `najm-editor/docx` owns offline Word exchange. `najm-editor/styles.css` stays scoped and explicitly imported. No extra provider, editor framework, School dependency or mandatory Next runtime is needed.
@@ -420,8 +440,6 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **On a phone** both are under Insérer: najm-editor 0.4.0 shows no Home tools of a host's in its foot (`Dock`'s More sheet). A later Najm release should, and `FOOT_PX` then goes.
 - **Equations and answer lines (fourth slice, 2026-12-22):** Insertion › Équation (Alt+=), or two clicks on a drawn one, opens School's `EquationDialog` in the writing or a table's cell (`writingPlaceOf`). Answer lines chosen have their own tab: lines, ruling, kept together, moved with their instruction, writing after, removed; `+`, `-`, Alt+↑/↓ and Enter as in the builder, and the lower edge is pulled for more. Each is one step.
 - **Copy, cut and paste of parts and questions (2026-12-23):** the document names them by id alone, so a question cut was lost and one changed since came back changed. `sheetClipboard.ts` keeps them as they were when copied, with the current editor's own copy (`spanClipboard.ts`): in this paper, another one or another tab, one step each. Answers stay in the page's memory; the clipboard is given a question's instruction alone. The ribbon's Coller reads the clipboard without a paste event, so `applyDocumentChange` also takes the last copy (`copied.ts`): it does not reach another tab.
-- **Still refused:** Delete after everything is selected, since the fixed header is in the selection. A later Najm release should leave out of `selectAll` what cannot be removed.
-- **Not connected yet:** finding words inside questions (the editor's search reads the writing only).
 
 **Status, step 4 (rollout), begun 2026-12-23.** The owner chose to open it now: no real exam is written yet. Not deployed.
 
@@ -431,7 +449,14 @@ Before the switch, repeat E10b with the published version containing W0–W4. Co
 - **Spelling** is Révision › Vérifier l'orthographe, or F7.
 - **Narrower than about 1,525 px** Presse-papiers, Édition, then Styles fold to menus.
 - **Not as proposed yet:** Concentration and the page views are under Affichage, not in the status bar: najm-editor 0.4.0 gives a host no command for its focus mode.
-- **Before a deploy:** published and read-only papers of both owners in the running app, a real phone, and a printed copy.
+
+**E11 follow-up, 23 December 2026**
+
+- **E11.5 · Select All.** A blank paper takes the first keystroke on desktop. Ctrl+A or Cmd+A in the document body selects the editable blocks. Delete and Backspace leave the header and reading passage in place. Undo restores the body in one step. A cell or a question field keeps its own text selection.
+- **E11.6 · Find and replace.** Ctrl+F, Ctrl+H, F3, the ribbon and the phone menu use School's paper search. It covers questions, part titles, the reading passage, free writing and cells. The answer key has a separate search scope. A reader can search but cannot replace. With `najm-editor@0.4.0`, School identifies the built-in ribbon and phone buttons by their keyboard shortcuts. Retest these controls on a package upgrade.
+- **E11.7 · Published papers and readers.** Playwright opens synthetic published exams and assessments in the builder. A writer's change goes to the matching owner's endpoint. A reader can search and print without sending a write. Ctrl+P prints the pupils' copy even during a search of the answer key.
+- **E11.8 · Rollback and print.** The same saved draft reopens through `?editor=old` for each owner. Touch emulation covers finding words and printing. The PDF test checks A4 dimensions, text at both ends of the paper and private answers in the key only.
+- **Before deployment**, repeat the published and read-only checks with real accounts in the running app. Test a physical phone and compare a printed pupil copy and key. The browser tests use simulated endpoints and a PDF printer.
 
 ### Regression matrix
 
@@ -465,6 +490,10 @@ bun test ./apps/dashboard/tests/features/Exams/baseline
 bun apps/dashboard/scripts/test-exam-baseline.mjs
 bun apps/dashboard/scripts/test-exam-ribbon.mjs
 bun apps/dashboard/scripts/test-exam-writing-focus.mjs
+bun apps/dashboard/scripts/test-exam-document.mjs E11
+bun apps/dashboard/scripts/test-exam-document.mjs
+bun apps/dashboard/scripts/test-exam-live.mjs
+bun apps/dashboard/scripts/test-exam-find.mjs
 ```
 
 **Teacher walkthrough.** Open a familiar Word paper, edit a heading and a calculation, paste Arabic, add answer lines, move a table, undo, save and reopen. Switch to phone writing view and back to A4. Print pupil and key copies and compare the owner's reference pair. Record where a teacher needed help and which control they expected to find there.

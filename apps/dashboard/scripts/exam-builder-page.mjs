@@ -134,6 +134,8 @@ export async function open(app, school, query, { width = 1366, height = 820, tou
   const page = await context.newPage();
   if (init) await page.addInitScript(init);
   page.setDefaultTimeout(8000);
+  // Opening it is not what is tested: a busy computer is given the time to load the whole builder.
+  page.setDefaultNavigationTimeout(45_000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('dialog', (dialog) => dialog.accept());

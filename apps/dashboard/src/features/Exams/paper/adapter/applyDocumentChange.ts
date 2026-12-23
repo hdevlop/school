@@ -59,7 +59,7 @@ function unkept(block: Block): string[] {
   if (block.kind === 'table') for (const format of block.formats ?? []) look(format.layout, format.runs);
   return [...found].sort();
 }
-const isFixed = (block: Block) => block.kind === 'extension' && (block.type === SCHOOL_TYPES.header || block.type === SCHOOL_TYPES.text);
+export const isFixed = (block: Block) => block.kind === 'extension' && (block.type === SCHOOL_TYPES.header || block.type === SCHOOL_TYPES.text);
 
 function refOf(block: Block): Ref | null {
   if (block.kind !== 'extension' || (block.type !== SCHOOL_TYPES.part && block.type !== SCHOOL_TYPES.question)) return null;

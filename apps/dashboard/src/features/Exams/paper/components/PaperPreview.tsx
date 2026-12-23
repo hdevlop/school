@@ -3,8 +3,8 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, rowShown, partLanguage, partTotal as partMarks,
-  problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partTotal as partMarks,
+  problemBox, problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, questionNumbers, subQuestionsOf,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
@@ -22,11 +22,17 @@ import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine } from '../config/paperMath';
 import {
-  printedSentences, promptSource, promptStyles, stylesAt, withCell, withChoice, withPair, withPrompt, withSentence, withStyleToggled,
+  addChoice, addPair, addProblemRow, addSentence, printedSentences, promptSource, promptStyles, removeChoice, removePair, removeSentence, stylesAt, together,
+  withCell, withChoice, withCorrectChoice, withPair, withPrompt, withSentence, withStyleToggled, withTruth,
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
-import { EDITABLE_CSS, EditableText, FigureOnPaper, PaperEditing, TableOnPaper, usePaperEdit, useTableCell, type FieldStyling, type PaperEdit } from './PaperEditing';
+import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, PaperEditing, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
+import { ChartOnPaper, MATH_ON_PAPER_CSS, OperationsOnPaper } from './MathOnPaper';
+import { MediaPicture, PICTURE_ON_PAPER_CSS, PointsOnPaper } from './PictureOnPaper';
+import { SizedPicture } from './SizedPicture';
+import { ChoiceBox, ExpectedLine, Hint, ON_PAPER_CSS, PaperTools, RemoveRow, TickBox } from './OnPaperTools';
+import { PartLanguage } from './partLanguage';
 
 /** A piece in its styles: a plain `<b>`, `<i>` or `<u>` sets no direction of its own, so a run beside a comma or a year reads in the text's order. */
 function inStyles(piece: StyledPiece, shown: ReactNode, key: number) {
@@ -125,7 +131,33 @@ type Context = {
   open?: boolean;
   /** The question is open, in the measured flow as on the sheets: what it shows to type in takes its room in both. */
   chosen?: boolean;
+  /** On najm-editor's sheet: its boxes are ticked where they print. */
+  sheet?: boolean;
+  /**
+   * Chosen on najm-editor's sheet, in its measured flow too: its rows still
+   * empty show to be typed, its answers in green, and what adds a row. No form
+   * is open beside the paper there.
+   */
+  tools?: boolean;
 };
+
+/** A row added to the question after what was typed in the one before, open to type in: one change. */
+const openRow = (edit: PaperEdit, questionId: string, at: string, change: Parameters<PaperEdit['question']>[1]) => {
+  edit.question(questionId, change);
+  edit.open?.(fieldKey(questionId, at), 'all');
+};
+/** A statement, a matching or a transform row: Enter on its last side adds one after it. */
+const pairRow = (question: ExamPaperQuestion, pairId: string, side: 'left' | 'right', last: 'left' | 'right'): FieldRow => ({
+  add: (edit, typed) => {
+    const typedIn = withPair(pairId, side, typed);
+    if (side !== last) { openRow(edit, question.id, `pair:${pairId}:right`, typedIn); return; }
+    if (question.pairs.length >= EXAM_PAPER_LIMITS.pairs) { edit.question(question.id, typedIn); return; }
+    const id = newPaperId();
+    openRow(edit, question.id, `pair:${id}:left`, together(typedIn, addPair(id, pairId)));
+  },
+  remove: side === 'left' ? (edit) => edit.question(question.id, removePair(pairId)) : undefined,
+});
+const addRow = (question: ExamPaperQuestion) => (edit: PaperEdit) => { const id = newPaperId(); openRow(edit, question.id, `pair:${id}:left`, addPair(id)); };
 
 const DOTS = '……';
 const LONG_DOTS = '……………………';
@@ -403,10 +435,12 @@ const roomStyle = (room = 0) => ({ '--room': room }) as CSSProperties;
  * One side of a matching row: its words, typed on the paper, under its
  * picture when it has one. A side that is only a picture shows no words.
  */
-function MatchItem({ question, pair, side }: { question: ExamPaperQuestion; pair: ExamPaperPair; side: 'left' | 'right' }) {
+function MatchItem({ question, pair, side, tools = false }: { question: ExamPaperQuestion; pair: ExamPaperPair; side: 'left' | 'right'; tools?: boolean }) {
   const picture = side === 'left' ? pair.leftPicture : pair.rightPicture;
   const words = (
-    <bdi><EditableText at={`pair:${pair.id}:${side}`} value={pair[side]} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, side, text))}>{pair[side]}</EditableText></bdi>
+    <bdi><EditableText at={`pair:${pair.id}:${side}`} value={pair[side]} row={tools ? pairRow(question, pair.id, side, 'right') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, side, text))}>
+      {pair[side].trim() || !tools ? pair[side] : <Hint name={side === 'left' ? 'examPaper.question.matchLeft' : 'examPaper.question.matchRight'} />}
+    </EditableText></bdi>
   );
   if (!picture) return words;
   return (
@@ -414,7 +448,7 @@ function MatchItem({ question, pair, side }: { question: ExamPaperQuestion; pair
       {/* A plain image: the print frame copies the paper's markup, which next/image would not survive. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={picture} alt={pair[side]} />
-      {pair[side].trim() && words}
+      {(pair[side].trim() || tools) && words}
     </span>
   );
 }
@@ -429,47 +463,60 @@ function MatchKey({ pair }: { pair: ExamPaperPair }) {
 
 /** Two columns to connect with a line: the left in order, the right shuffled. Either side may be a picture. */
 function Matching({ question, context }: { question: ExamPaperQuestion; context: Context }) {
-  const pairs = question.pairs.filter(matchRowShown);
-  const order = printOrder(question, `${question.id}:match`, pairs.length);
+  const { tools } = context;
+  const pairs = tools ? question.pairs : question.pairs.filter(matchRowShown);
+  // Being set, each word stands before what goes with it; the copy mixes them once it is let go.
+  const order = tools ? pairs.map((_, index) => index) : printOrder(question, `${question.id}:match`, pairs.length);
+  const remove = (pair: ExamPaperPair) => tools && <RemoveRow onRemove={(edit) => edit.question(question.id, removePair(pair.id))} />;
+  const adding = tools && <PaperTools note="examPaper.onPaper.mixedPairs" tools={pairs.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addRow', run: addRow(question) }] : []} />;
   // Coloured the same, not joined: the two columns in a table, as « ألون الكلمة ومعناها بنفس اللون » prints them.
   if (question.match === 'color') {
     return (
+      <>
       <table className="fill-table match-table">
         <tbody>
           {pairs.map((pair, row) => {
             const right = pairs[order[row]];
             return (
               <tr key={pair.id} data-row>
-                <td dir="auto"><MatchItem question={question} pair={pair} side="left" /></td>
+                <td dir="auto"><MatchItem question={question} pair={pair} side="left" tools={tools} /></td>
                 <td dir="auto">
-                  <MatchItem question={question} pair={right} side="right" />
-                  {context.showKey && <MatchKey pair={right} />}
+                  <MatchItem question={question} pair={right} side="right" tools={tools} />
+                  {context.showKey && !tools && <MatchKey pair={right} />}
+                  {remove(pair)}
                 </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      {adding}
+      </>
     );
   }
   return (
+    <>
     <div className={pairs.some((pair) => pair.leftPicture || pair.rightPicture) ? 'match pics' : 'match'}>
       {pairs.map((pair, row) => {
         const right = pairs[order[row]];
         return (
-          <div key={pair.id} className="match-row">
+          <div key={pair.id} className={tools ? 'match-row w-row' : 'match-row'}>
             {/* Each column aligned in the row's direction, toward its dots; <bdi> keeps a word's own direction. */}
-            <span className="match-left"><MatchItem question={question} pair={pair} side="left" /></span>
+            <span className="match-left"><MatchItem question={question} pair={pair} side="left" tools={tools} /></span>
             <span className="match-dot" />
+            {tools && <span className="match-link" aria-hidden />}
             <span className="match-dot" />
             <span className="match-right">
-              <MatchItem question={question} pair={right} side="right" />
-              {context.showKey && <MatchKey pair={right} />}
+              <MatchItem question={question} pair={right} side="right" tools={tools} />
+              {context.showKey && !tools && <MatchKey pair={right} />}
             </span>
+            {remove(pair)}
           </div>
         );
       })}
     </div>
+    {adding}
+    </>
   );
 }
 
@@ -528,29 +575,38 @@ function TableCell({ text, showKey }: { text: string; showKey: boolean }) {
 
 /** "given → answer" rows, the first one filled in as the example. */
 function Transform({ question, context }: { question: ExamPaperQuestion; context: Context }) {
-  const rows = question.pairs.filter(rowShown);
+  const { tools } = context;
+  const rows = tools ? question.pairs : question.pairs.filter(rowShown);
   // Words go two to a line, as on the school's papers; sentences one.
   const wide = !question.perLine && rows.some((pair) => pair.left.trim().length > 18);
   return (
+    <>
     <div {...perLineProps(wide ? 'transform wide' : 'transform', question.perLine)}>
       {rows.map((pair, index) => {
         const isExample = question.example && index === 0;
         return (
           <div key={pair.id} className={isExample ? 'tr example' : 'tr'}>
             {isExample && <b>{context.labels.example} : </b>}
-            <span dir="auto"><EditableText at={`pair:${pair.id}:left`} value={pair.left} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>{pair.left}</EditableText></span>
+            <span dir="auto"><EditableText at={`pair:${pair.id}:left`} value={pair.left} row={tools ? pairRow(question, pair.id, 'left', 'right') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>
+              {pair.left.trim() || !tools ? pair.left : <Hint name="examPaper.question.transformGiven" />}
+            </EditableText></span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {pair.leftPicture && <img className="row-pic" src={pair.leftPicture} alt={pair.left} />}
             <span className="arrow">{context.language === 'ar' ? '←' : '→'}</span>
-            {isExample || (context.showKey && pair.right.trim())
+            {tools || isExample || (context.showKey && pair.right.trim())
               ? <span dir="auto" className={isExample ? undefined : 'key-inline'}>
-                <EditableText at={`pair:${pair.id}:right`} value={pair.right} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'right', text))}>{pair.right}</EditableText>
+                <EditableText at={`pair:${pair.id}:right`} value={pair.right} row={tools ? pairRow(question, pair.id, 'right', 'right') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'right', text))}>
+                  {pair.right.trim() || !tools ? pair.right : <Hint name="examPaper.question.answerPlaceholder" />}
+                </EditableText>
               </span>
               : <span className="dots">{LONG_DOTS}</span>}
+            {tools && <RemoveRow onRemove={(edit) => edit.question(question.id, removePair(pair.id))} />}
           </div>
         );
       })}
     </div>
+    {tools && <PaperTools tools={rows.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addRow', run: addRow(question) }] : []} />}
+    </>
   );
 }
 
@@ -568,7 +624,8 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
   const end = range.to === null;
   return (
     <>
-      {image && inRange(0, range) && (
+      {context.tools && <PointsOnPaper question={question} range={range} />}
+      {!context.tools && image && inRange(0, range) && (
         <div className="pic" data-row>
           <SizedPicture className="pic-frame" src={image.src} width={image.width}>
             {/* Places are on the picture itself, left to right whatever the paper's direction. */}
@@ -578,7 +635,7 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
           </SizedPicture>
         </div>
       )}
-      {points.length > 0 && points.some((_, index) => inRange(index + first, range)) && (
+      {!context.tools && points.length > 0 && points.some((_, index) => inRange(index + first, range)) && (
         <ol className="pic-names">
           {points.map((point, index) => inRange(index + first, range) && (
             <li key={point.id} data-row>
@@ -588,8 +645,9 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
           ))}
         </ol>
       )}
-      <AnswerLines question={question} context={context} first={showKey ? question.expected : undefined} range={after(range, first + points.length)} />
-      {end && showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+      <AnswerLines question={question} context={context} first={showKey && !context.tools ? question.expected : undefined} range={after(range, first + points.length)} />
+      {end && showKey && !context.tools && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+      {context.tools && question.lines > 0 && <ExpectedLine questionId={question.id} label={labels.answer} value={question.expected} />}
     </>
   );
 }
@@ -602,7 +660,8 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
  * on to the next page between two of them.
  */
 function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQuestion; context: Context; range?: RowRange }) {
-  const { labels, showKey, language, editing } = context;
+  const { labels, language, editing, tools } = context;
+  const showKey = context.showKey || Boolean(tools);
   const rows = problemRows(question);
   const lettered = problemLettered(rows);
   const height = Math.max(1, question.lines);
@@ -660,6 +719,12 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
       ) : question.expected}
     </div>
   );
+  const adding = tools && (
+    <PaperTools tools={rows.length < EXAM_PAPER_LIMITS.pairs ? [
+      { name: 'examPaper.question.problemAddQuestion', run: (edit) => { const id = newPaperId(); openRow(edit, question.id, `pair:${id}:left`, addProblemRow({ id, left: '', right: '' })); } },
+      { name: 'examPaper.question.problemAddBox', run: (edit) => edit.question(question.id, addProblemRow(problemBox())) },
+    ] : []} />
+  );
   // Built of questions and boxes: each in its order. The key writes the answers of the questions before a box in it,
   // a line each, their letter first; the boxes after it are left for the working.
   if (problemFlows(question)) {
@@ -670,7 +735,9 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
       if (!row.box && !row.left.trim()) {
         return editing ? (
           <p className="pb-q" dir="auto" data-screen-only="">
-            <EditableText value="" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}><span className="ph">{DOTS}</span></EditableText>
+            <EditableText at={`pair:${row.id}:left`} value="" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
+              {tools ? <Hint name="examPaper.question.problemQuestion" /> : <span className="ph">{DOTS}</span>}
+            </EditableText>
           </p>
         ) : null;
       }
@@ -686,8 +753,14 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
     });
     return (
       <div className="problem">
-        {rows.map((row, index) => inRange(index, range) && <div key={row.id} data-row>{items[index]}</div>)}
+        {rows.map((row, index) => inRange(index, range) && (
+          <div key={row.id} data-row className={tools ? 'w-row' : undefined}>
+            {items[index]}
+            {tools && <RemoveRow onRemove={(edit) => edit.question(question.id, removePair(row.id))} />}
+          </div>
+        ))}
         {solution}
+        {adding}
       </div>
     );
   }
@@ -700,29 +773,63 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
         </div>
       ))}
       {solution}
+      {adding}
     </div>
   );
 }
 
 function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQuestion; context: Context; range?: RowRange }) {
-  const { labels, showKey } = context;
+  const { labels, showKey, sheet, tools } = context;
   // What follows the rows prints with the last of them.
   const end = range.to === null;
+  // Its answer, typed under it while it is chosen: the printed one gives it its place.
+  const expected = (label: string) => tools && <ExpectedLine questionId={question.id} label={label} value={question.expected} />;
+  const printsKey = showKey && !tools;
+  // The two boxes of a statement, or of the question itself.
+  const truth = (pairId: string | null, answer: boolean | null) => [true, false].map((value) => {
+    const word = value ? labels.true : labels.false;
+    const ticked = (showKey || Boolean(tools)) && answer === value;
+    return (
+      <span key={word}>
+        {sheet ? <TickBox ticked={ticked} label={word} onTick={(edit) => edit.question(question.id, withTruth(pairId, ticked ? null : value))} /> : <Box ticked={ticked} />}{word}
+      </span>
+    );
+  });
   switch (question.type) {
     case 'mcq': {
-      const choices = question.choices.filter(choiceShown);
+      const choices = tools ? question.choices : question.choices.filter(choiceShown);
       // Pictures to tick or colour (« ألون الجواب الصحيح »): each picture with its box and words under it.
       const pictured = choices.some((choice) => choice.picture);
-      const answer = (choice: (typeof choices)[number]) => (
-        <>
-          <Box ticked={showKey && choice.id === question.correctChoiceId} />
-          <EditableText at={`choice:${choice.id}`} value={choice.text} onCommit={(edit, text) => edit.question(question.id, withChoice(choice.id, text))}>{choice.text}</EditableText>
-        </>
+      const row = (choiceId: string): FieldRow | undefined => (tools ? {
+        add: (edit, typed) => {
+          if (choices.length >= EXAM_PAPER_LIMITS.choices) { edit.question(question.id, withChoice(choiceId, typed)); return; }
+          const id = newPaperId();
+          openRow(edit, question.id, `choice:${id}`, together(withChoice(choiceId, typed), addChoice(id, choiceId)));
+        },
+        remove: (edit) => edit.question(question.id, removeChoice(choiceId)),
+      } : undefined);
+      const answer = (choice: (typeof choices)[number]) => {
+        const ticked = (showKey || Boolean(tools)) && choice.id === question.correctChoiceId;
+        const number = question.choices.indexOf(choice) + 1;
+        return (
+          <>
+            {sheet ? <ChoiceBox number={number} ticked={ticked} onTick={(edit) => edit.question(question.id, withCorrectChoice(ticked ? null : choice.id))} /> : <Box ticked={ticked} />}
+            <EditableText at={`choice:${choice.id}`} value={choice.text} row={row(choice.id)} onCommit={(edit, text) => edit.question(question.id, withChoice(choice.id, text))}>
+              {choice.text.trim() || !tools ? choice.text : <Hint name="examPaper.question.choicePlaceholder" number={number} />}
+            </EditableText>
+            {tools && <RemoveRow name="examPaper.question.removeChoice" onRemove={(edit) => edit.question(question.id, removeChoice(choice.id))} />}
+          </>
+        );
+      };
+      const adding = tools && (
+        <PaperTools note="examPaper.onPaper.tickHint" tools={choices.length < EXAM_PAPER_LIMITS.choices
+          ? [{ name: 'examPaper.question.addChoice', run: (edit) => { const id = newPaperId(); openRow(edit, question.id, `choice:${id}`, addChoice(id)); } }] : []} />
       );
       if (!pictured) {
-        return <div {...perLineProps('choices', question.perLine)}>{choices.map((choice) => <span key={choice.id} dir="auto">{answer(choice)}</span>)}</div>;
+        return <><div {...perLineProps('choices', question.perLine)}>{choices.map((choice) => <span key={choice.id} dir="auto">{answer(choice)}</span>)}</div>{adding}</>;
       }
       return (
+        <>
         <div {...perLineProps('choices pics', question.perLine)}>
           {choices.map((choice) => (
             <span key={choice.id} dir="auto">
@@ -735,48 +842,62 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
             </span>
           ))}
         </div>
+        {adding}
+        </>
       );
     }
     case 'true_false': {
       // Several statements under one instruction, each with its own boxes, as the CE6 papers ask them.
-      const statements = question.pairs.filter(rowShown);
+      const statements = tools ? question.pairs : question.pairs.filter(rowShown);
       if (statements.length) {
         return (
+          <>
           <ul {...perLineProps('tf-list', question.perLine)}>
             {statements.map((pair) => (
               <li key={pair.id}>
-                <span dir="auto">– <EditableText at={`pair:${pair.id}:left`} value={pair.left} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}><MathText text={pair.left} /></EditableText>
+                <span dir="auto">– <EditableText at={`pair:${pair.id}:left`} value={pair.left} row={tools ? pairRow(question, pair.id, 'left', 'left') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>
+                  {pair.left.trim() || !tools ? <MathText text={pair.left} /> : <Hint name="examPaper.question.statement" />}
+                </EditableText>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {pair.leftPicture && <img className="row-pic" src={pair.leftPicture} alt={pair.left} />}
                 </span>
                 <span className="tf-boxes">
-                  <span><Box ticked={showKey && pair.right === 'true'} />{labels.true}</span>
-                  <span><Box ticked={showKey && pair.right === 'false'} />{labels.false}</span>
+                  {truth(pair.id, pair.right === 'true' ? true : pair.right === 'false' ? false : null)}
+                  {tools && <RemoveRow onRemove={(edit) => edit.question(question.id, removePair(pair.id))} />}
                 </span>
               </li>
             ))}
           </ul>
+          {tools && <PaperTools note="examPaper.onPaper.tickHint" tools={statements.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addStatement', run: addRow(question) }] : []} />}
+          </>
         );
       }
       return (
-        <div className="choices">
-          <span><Box ticked={showKey && question.answer === true} />{labels.true}</span>
-          <span><Box ticked={showKey && question.answer === false} />{labels.false}</span>
-        </div>
+        <>
+          <div className="choices">{truth(null, question.answer)}</div>
+          {tools && (
+            <PaperTools note="examPaper.onPaper.tickHint" tools={[{ name: 'examPaper.question.addStatements', run: (edit) => {
+              const id = newPaperId();
+              openRow(edit, question.id, `pair:${id}:left`, together(addPair(id), addPair(newPaperId())));
+            } }]} />
+          )}
+        </>
       );
     }
     case 'short_answer':
       return (
         <>
-          <AnswerLines question={question} context={context} first={showKey ? question.expected : undefined} range={range} />
-          {showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          <AnswerLines question={question} context={context} first={printsKey ? question.expected : undefined} range={range} />
+          {printsKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          {expected(labels.answer)}
         </>
       );
     case 'writing':
       return (
         <>
           <AnswerLines question={question} context={context} range={range} />
-          {end && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
+          {end && printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
+          {expected(labels.criteria)}
         </>
       );
     case 'fill_blank':
@@ -791,7 +912,8 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       return (
         <>
           <Table question={question} showKey={showKey} range={range} open={context.open} />
-          {end && showKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          {end && printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          {question.expected.trim() !== '' && expected(labels.answer)}
         </>
       );
     case 'transform':
@@ -801,7 +923,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
     case 'problem':
       return <Problem question={question} context={context} range={range} />;
     case 'operations':
-      return <Operations question={question} showKey={showKey} />;
+      return tools ? <OperationsOnPaper question={question} remainder={labels.remainder} /> : <Operations question={question} showKey={showKey} />;
     case 'figure':
       return (
         <>
@@ -812,34 +934,52 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
               <div data-print-only=""><Figure question={question} showKey={showKey} /></div>
             </>
           ) : <Figure question={question} showKey={showKey} />}
-          {showKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
+          {printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
+          {expected(labels.criteria)}
         </>
       );
     case 'chart':
       return (
         <>
-          {range.from === 0 && <Chart question={question} showKey={showKey} />}
-          <AnswerLines question={question} context={context} first={showKey ? question.expected : undefined} range={range} />
-          {showKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          {range.from === 0 && (tools ? <ChartOnPaper question={question} /> : <Chart question={question} showKey={showKey} />)}
+          <AnswerLines question={question} context={context} first={printsKey ? question.expected : undefined} range={range} />
+          {printsKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          {expected(labels.answer)}
         </>
       );
     case 'reorder': {
       // Where each printed sentence is stored: a sentence typed on the paper changes that one.
-      const stored = printedSentences(question);
+      const stored = tools ? question.sentences.map((_, index) => index) : printedSentences(question);
       const sentences = stored.map((index) => question.sentences[index]);
-      const order = printOrder(question, question.id, sentences.length);
+      // Being set, they stand in their right order; the copy mixes them once it is let go.
+      const order = tools ? stored : printOrder(question, question.id, sentences.length);
       // The pupil numbers the sentences in a dotted box, as the school's and the CE6 papers ask.
+      const row = (index: number): FieldRow | undefined => (tools ? {
+        add: (edit, typed) => {
+          const typedIn = withSentence(index, typed);
+          if (sentences.length >= EXAM_PAPER_LIMITS.sentences) { edit.question(question.id, typedIn); return; }
+          openRow(edit, question.id, `sentence:${index + 1}`, together(typedIn, addSentence(index)));
+        },
+        remove: (edit) => edit.question(question.id, removeSentence(index)),
+      } : undefined);
       return (
+        <>
         <ul {...perLineProps('sentences numbered', question.perLine)}>
           {order.map((sentence, position) => (
             <li key={position} dir="auto">
-              <span className="num-box">{showKey ? sentence + 1 : '....'}</span>{' '}
-              <EditableText at={`sentence:${stored[sentence]}`} value={sentences[sentence]} onCommit={(edit, text) => edit.question(question.id, withSentence(stored[sentence], text))}>
-                <MathText text={sentences[sentence]} />
+              <span className={tools ? 'num-box w-answer' : 'num-box'}>{showKey || tools ? sentence + 1 : '....'}</span>{' '}
+              <EditableText at={`sentence:${stored[sentence]}`} value={sentences[sentence]} row={row(stored[sentence])} onCommit={(edit, text) => edit.question(question.id, withSentence(stored[sentence], text))}>
+                {sentences[sentence].trim() || !tools ? <MathText text={sentences[sentence]} /> : <Hint name="examPaper.onPaper.sentence" number={sentence + 1} />}
               </EditableText>
+              {tools && <RemoveRow name="examPaper.question.removeSentence" onRemove={(edit) => edit.question(question.id, removeSentence(stored[sentence]))} />}
             </li>
           ))}
         </ul>
+        {tools && (
+          <PaperTools note="examPaper.onPaper.mixed" tools={sentences.length < EXAM_PAPER_LIMITS.sentences
+            ? [{ name: 'examPaper.question.addSentence', run: (edit) => openRow(edit, question.id, `sentence:${sentences.length}`, addSentence()) }] : []} />
+        )}
+        </>
       );
     }
   }
@@ -981,7 +1121,7 @@ const BLOCK_CSS = `
 /** What `PaperBlock` needs on the page once, for the screen and the printer: the paper's fonts and its look. */
 export const PAPER_BLOCK_CSS = `${WRITING_FONT_FACES}${PAPER_CSS}${BLOCK_CSS}`;
 /** The look of what is typed and set on a block itself (`live`), as on the builder's own sheets. */
-export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet') + SHEET_GRIP_CSS;
+export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet') + SHEET_GRIP_CSS + ON_PAPER_CSS + MATH_ON_PAPER_CSS + PICTURE_ON_PAPER_CSS;
 
 /** What a click on a block, and typing in it, do. Its `edit` has no `writing`: the words between the blocks are the editor's. */
 export type LiveBlock = Pick<Props, 'activeQuestionId' | 'onSelectQuestion' | 'onSelectHeader' | 'onSelectText' | 'onSelectMedia' | 'placeholders' | 'flags'> & { edit: Omit<PaperEdit, 'writing'> };
@@ -994,10 +1134,11 @@ export type LiveBlock = Pick<Props, 'activeQuestionId' | 'onSelectQuestion' | 'o
  * najm-editor draws School's blocks with it (E11 of the reusable editor plan).
  * Read only, unless `live`: then its texts are typed, and its figure or table
  * set, where they stand, as on the builder's own paper. `PAPER_BLOCK_CSS`
- * must be on the page, and `LIVE_BLOCK_CSS` with `live`.
+ * must be on the page, and `LIVE_BLOCK_CSS` with `live`. `measured`: the live
+ * block where the pages are measured, as tall and with nothing to type in.
  */
-export function PaperBlock({ paper, block, showKey, logo, ministry, live }: {
-  paper: ExamPaper; block: string; showKey: boolean; logo?: string | null; ministry?: string | null; live?: LiveBlock;
+export function PaperBlock({ paper, block, showKey, logo, ministry, live, measured = false }: {
+  paper: ExamPaper; block: string; showKey: boolean; logo?: string | null; ministry?: string | null; live?: LiveBlock; measured?: boolean;
 }) {
   const numbers = useMemo(() => questionNumbers(paper), [paper]);
   const pick = useCallback((key: string) => (key === block ? ALL_ROWS : null), [block]);
@@ -1008,7 +1149,7 @@ export function PaperBlock({ paper, block, showKey, logo, ministry, live }: {
       data-spacing={header.spacing && header.spacing !== 'normal' ? header.spacing : undefined}
       style={sheetStyle(header, 0, 0) as CSSProperties | undefined}>
       {live
-        ? <PaperEditing value={live.edit}><PaperBody paper={paper} numbers={numbers} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} alone {...live} /></PaperEditing>
+        ? <PaperEditing value={measured ? null : live.edit}><PaperBody paper={paper} numbers={numbers} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} alone measure={measured} {...live} /></PaperEditing>
         : <PaperBody paper={paper} numbers={numbers} activeQuestionId={null} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} measure />}
     </div>
   );
@@ -1207,6 +1348,13 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                   const sub = isSubQuestion(part, at);
                   const shownPoints = sub ? question.points : subQuestionsOf(part, at).length ? groupPoints(part, at) : question.points;
                   const pointsShown = pointed && !(sub && !(question.points > 0));
+                  const active = Boolean(edit) && question.id === activeQuestionId;
+                  const sheet = Boolean(edit && alone);
+                  const tools = sheet && active;
+                  const drawn = (inside: ReactNode) => {
+                    const said = tools ? <PartLanguage language={questionLang}>{inside}</PartLanguage> : inside;
+                    return sheet && !measure ? <QuestionFields value={{ questionId: question.id, chosen: active }}>{said}</QuestionFields> : said;
+                  };
                   return (
                     <Fragment key={question.id}>
                       {before}
@@ -1226,6 +1374,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         // Its floating tools stand outside it (a portal), yet React brings their clicks here: « close » would choose it again.
                         onClick={onSelectQuestion && !measure ? (event) => { if (event.currentTarget.contains(event.target as Node)) onSelectQuestion(question.id); } : undefined}
                       >
+                        {drawn(<>
                         {/* A question continued from the page before goes on with its rows alone. */}
                         {range.from === 0 && (
                           <div className="q-head">
@@ -1234,16 +1383,17 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                               <EditableText at="prompt" value={promptSource(question)} multiline block onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
                                 onPicture={(edit, picture) => edit.picture?.(question.id, picture)}
                                 pieces={question.type === 'fill_blank' ? 'blanks' : question.type === 'mark' ? 'marks' : undefined} styled={promptStyling(question)}>
-                                <Prompt question={question} showKey={showKey} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />
+                                <Prompt question={question} showKey={showKey || tools} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />
                               </EditableText>
-                              {question.mediaPlace !== 'after' && <QuestionMedia question={question} onSelect={measure ? undefined : onSelectMedia} />}
+                              {question.mediaPlace !== 'after' && <QuestionMedia question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} />}
                             </span>
                           </div>
                         )}
                         <Answer question={question} range={range}
-                        context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang], open: Boolean(edit) && !measure && question.id === activeQuestionId, chosen: Boolean(edit) && question.id === activeQuestionId }} />
+                        context={{ ...context, language: questionLang, labels: PAPER_LABELS[questionLang], open: active && !measure, chosen: active, sheet, tools }} />
                         {/* Placed after the answer: under its last rows, on the page that ends the question. */}
-                        {question.mediaPlace === 'after' && range.to === null && <div className="q-media-after"><QuestionMedia question={question} onSelect={measure ? undefined : onSelectMedia} /></div>}
+                        {question.mediaPlace === 'after' && range.to === null && <div className="q-media-after"><QuestionMedia question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} /></div>}
+                        </>)}
                       </div>
                     </Fragment>
                   );
@@ -1261,43 +1411,25 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
 const everything = () => ALL_ROWS;
 
 /**
- * A question's picture, as wide as it was given, less where it would be taller
- * than its page holds (a page on its side). Its shape is known once it loads;
- * the pages are then measured again.
- */
-function SizedPicture({ src, width, className, children }: { src: string; width: number; className?: string; children?: ReactNode }) {
-  const [ratio, setRatio] = useState<number | null>(null);
-  const read = (image: HTMLImageElement | null) => {
-    if (image?.complete && image.naturalWidth && image.naturalHeight) setRatio(Math.round((image.naturalWidth / image.naturalHeight) * 10_000) / 10_000);
-  };
-  return (
-    <span className={className} style={{ width: ratio ? `min(${width}%, calc(var(--picture-h,250mm) * ${ratio}))` : `${width}%` }}>
-      {/* A plain image: the print frame copies the paper's markup, which next/image would not survive. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={read} src={src} alt="" onLoad={(event) => read(event.currentTarget)} />
-      {children}
-    </span>
-  );
-}
-
-/**
  * A question's picture and shape: under its instruction, part of its head,
  * or after its answer (`mediaPlace`). A « label » question's picture prints
  * with its points, in its answer, instead.
  */
-function QuestionMedia({ question, onSelect }: { question: ExamPaperQuestion; onSelect?: (questionId: string, kind: 'image' | 'shape') => void }) {
+function QuestionMedia({ question, tools, onSelect }: { question: ExamPaperQuestion; tools?: boolean; onSelect?: (questionId: string, kind: 'image' | 'shape') => void }) {
   if (question.type === 'label') return null;
-  // A click on it opens its own panel, not the question's form.
+  // A click on it opens its own panel, not the question's form; on najm-editor's sheet it is set where it prints.
   const select = (kind: 'image' | 'shape') => (onSelect ? (event: MouseEvent) => { event.stopPropagation(); onSelect(question.id, kind); } : undefined);
   return (
     <>
-      {question.image && (
+      {question.image && tools && <MediaPicture question={question} image={question.image} />}
+      {question.image && !tools && (
         <span className="q-pic" data-media={onSelect ? 'image' : undefined} onClick={select('image')}>
           <SizedPicture src={question.image.src} width={question.image.width} />
         </span>
       )}
       {/* A shape from the bank, drawn by the paper at its printed size. */}
       {question.shape && <span className="q-pic" data-media={onSelect ? 'shape' : undefined} onClick={select('shape')}><ShapeFigure shape={question.shape} /></span>}
+      {question.shape && tools && <PaperTools tools={[{ name: 'examPaper.onPaper.setShape', plain: true, run: (edit) => edit.shape?.(question.id) }]} />}
     </>
   );
 }

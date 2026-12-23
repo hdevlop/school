@@ -37,6 +37,8 @@ export type StyleTarget = {
   restore?: () => void;
   /** Free writing: `text` typed over the selection, the caret then `caret` characters into it (else after it). */
   insert?: (text: string, caret?: number) => void;
+  /** A question's words: a blank, or a word to mark, made of the selection or taken away. */
+  piece?: () => void;
   /** Which styles every word of the selection (or the word at the cursor) has. */
   active: () => Record<ExamPaperTextStyle, boolean>;
   /** The style on or off for the selection's words, the field keeping the focus. */
@@ -164,6 +166,7 @@ export function useFieldStyleTarget(current: StyleTarget) {
     get span() { return latest.current.span; },
     insert: (text, caret) => latest.current.insert?.(text, caret),
     restore: () => latest.current.restore?.(),
+    piece: () => latest.current.piece?.(),
     toggle: (style) => latest.current.toggle(style),
   }));
   useEffect(() => {

@@ -5,7 +5,7 @@ import {
 } from '@/features/Exams/paper/config/examPaperModel';
 import { moveFreeParagraphs } from '@/features/Exams/paper/config/freeLines';
 import { withWritingBlock, writingAt } from '@/features/Exams/paper/config/paperFreeText';
-import { formatWriting, freeValue, replaceWriting, typedPoints, writingState } from '@/features/Exams/paper/config/writingFormat';
+import { applyInstructionPoints, formatWriting, freeValue, replaceWriting, typedPoints, writingState } from '@/features/Exams/paper/config/writingFormat';
 
 const gap = { partId: null, beforeQuestionId: null };
 const text = (paragraphs: string[], extra: Partial<FreeTextBlock> = {}): FreeTextBlock => ({ ...gap, id: 't', kind: 'text', paragraphs, ...extra });
@@ -95,6 +95,18 @@ describe('points on an instruction', () => {
   test('are half points, above 0, at most 100', () => {
     for (const points of [0.5, 1, 2.5, 100]) expect(freeTextFits([text(['A'], { layout: [{ index: 0, points }] })])).toBe(true);
     for (const points of [0, -1, 0.3, 101]) expect(freeTextFits([text(['A'], { layout: [{ index: 0, points }] })])).toBe(false);
+  });
+
+  test('accepting or changing typed points keeps the caret and the score on the instruction', () => {
+    const instruction = 'Cite deux fruits.';
+    const typed = instruction + ' (4 pts)';
+    const block = text([typed, 'Après'], { layout: [{ index: 1, points: 2 }] });
+    for (const score of [4, 3]) {
+      const result = applyInstructionPoints(block, at(typed.length), score);
+      expect(result.caret).toEqual(at(instruction.length));
+      expect(marked(result.block)).toEqual([[instruction, score], ['Après', 2]]);
+      expect(writingPoints([result.block])).toBe(score + 2);
+    }
   });
 
   test('typed « (2 pts) » stays text until the author converts it, in one change', () => {

@@ -21,6 +21,7 @@ type Props = {
   logo?: string | null;
   ministry?: string | null;
   onClose: () => void;
+  onRestoreSelection?: (at: ConvertSource['at']) => void;
   /** The paper with the question in the selection's place, and the question. */
   onConvert: (next: ExamPaper, question: ExamPaperQuestion) => void;
 };
@@ -42,7 +43,7 @@ export function ConvertQuestionDialog({ source, ...props }: Props) {
   );
 }
 
-function ConvertContent({ source, paper, logo, ministry, onClose, onConvert }: Props & { source: ConvertSource }) {
+function ConvertContent({ source, paper, logo, ministry, onClose, onRestoreSelection, onConvert }: Props & { source: ConvertSource }) {
   const { t } = useTranslation();
   const [type, setType] = useState<ConvertType>('short_answer');
   // Recognition is asked for: until then the selection is the instruction, word for word.
@@ -95,7 +96,10 @@ function ConvertContent({ source, paper, logo, ministry, onClose, onConvert }: P
 
   return (
     <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-4 overflow-hidden rounded-xl p-4 sm:p-6"
-      onCloseAutoFocus={(event) => { if (converted.current) event.preventDefault(); }}>
+      onCloseAutoFocus={(event) => {
+        if (converted.current || onRestoreSelection) event.preventDefault();
+        if (!converted.current) onRestoreSelection?.(source.at);
+      }}>
       <DialogHeader className="flex-row items-start gap-3 text-start">
         <ListChecks className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 space-y-1">

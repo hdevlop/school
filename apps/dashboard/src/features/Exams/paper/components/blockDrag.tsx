@@ -34,7 +34,7 @@ const SHEETS = '.exam-pages, .ne-sheet';
  * window, once it has gone far enough to be a drag; `end`, whether it was let
  * go (true) or given up with Escape or by the browser (false).
  */
-export function followPointer(event: ReactPointerEvent<HTMLElement>, { begin, move, end }: {
+export function followPointer(event: ReactPointerEvent<Element>, { begin, move, end }: {
   begin?: () => void; move: (x: number, y: number) => void; end?: (dropped: boolean) => void;
 }) {
   const root = event.currentTarget.closest<HTMLElement>(SHEETS);

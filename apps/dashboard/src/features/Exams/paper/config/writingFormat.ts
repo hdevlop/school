@@ -243,15 +243,21 @@ export function wholeCharacters(value: string, range: TextRange) {
   return { start, end };
 }
 
+/** Omit points to accept a typed score, give a number to set it, or null to clear it. */
+export function applyInstructionPoints(block: FreeTextBlock, at: TextRange, points?: number | null) {
+  const mark = points === null ? undefined : typedPoints(block, at);
+  if (!mark) return { block: points === undefined ? block : formatWriting(block, at, { points }), caret: at };
+  const removed = replaceWriting(block, mark, '');
+  // Removing the suffix can put the old offset in the next paragraph. Anchor the score at the cut.
+  const move = (offset: number) => offset <= mark.start ? offset : Math.max(mark.start, offset - (mark.end - mark.start));
+  const caret = { start: move(at.start), end: move(at.end) };
+  return { block: formatWriting(removed, { start: mark.start, end: mark.start }, { points: points ?? mark.value }), caret };
+}
+
 export function formatWriting(block: FreeTextBlock, selection: TextRange, command: WritingCommand): FreeTextBlock {
   const text = freeValue(block);
   const { start, end } = wholeCharacters(text, selection);
-  if ('typedPoints' in command) {
-    const mark = typedPoints(block, { start, end });
-    if (!mark) return block;
-    const removed = replaceWriting(block, mark, '');
-    return formatWriting(removed, { start: mark.start, end: mark.start }, { points: mark.value });
-  }
+  if ('typedPoints' in command) return applyInstructionPoints(block, { start, end }).block;
   if ('points' in command) {
     const index = paragraphAt(text, Math.max(start, end - 1));
     const others = (block.layout ?? []).filter((item) => item.index !== index);

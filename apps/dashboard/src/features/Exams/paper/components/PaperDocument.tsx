@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { FREE_CELL_PICTURE, type ExamPaper } from '@sms/contracts';
-import type { EditorDocument, RefusalReason } from 'najm-editor';
+import { selectAll, type EditorDocument, type RefusalReason } from 'najm-editor';
 import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type NDocumentEditorProps, type NDocumentPagesHandle } from 'najm-editor/react';
 import 'najm-editor/styles.css';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
-import type { DocumentRefusal } from '../adapter/applyDocumentChange';
+import { isFixed, type DocumentRefusal } from '../adapter/applyDocumentChange';
+import { shortcutKey } from '../config/shortcutKey';
 import { placeOf, selectionOf, spanOf, wholeBlock, writingPlaceOf } from '../adapter/places';
-import { schoolHost } from '../adapter/schoolHost';
+import { documentBlockId, schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
 import { toDocument } from '../adapter/toDocument';
 import { toOutput, type OutputAudience } from '../adapter/toOutput';
@@ -56,11 +57,10 @@ export type PaperDocumentHandle = {
   range: () => PaperSpan | null;
   /** The keyboard to a place of the paper, as after something was put there. */
   goTo: (at: FreeSelection) => void;
-  /** A block (`q:<id>`, `part:<id>`) chosen from outside the sheet, and shown: the keyboard stays in the field it is in. */
-  select: (block: string) => void;
+  /** A block (`q:<id>`, `part:<id>`) chosen from outside the sheet, and shown: the keyboard stays in the field it is in. `then`: once it is. */
+  select: (block: string, then?: () => void) => void;
   /** A block brought into sight, nothing chosen. */
   show: (block: string) => void;
-  find: (options?: { replace?: boolean }) => void;
 };
 
 type Props = {
@@ -151,8 +151,14 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
   const written = useRef<(() => EditorDocument) | null>(null);
   const sheet = useCallback(() => written.current?.() ?? toDocument(latest()), [latest]);
   const root = useRef<HTMLDivElement>(null);
+  // A new paper is ready for typing. Leave the touch keyboard and any open dialog alone.
+  useEffect(() => {
+    if (readOnly || document.activeElement !== document.body || !window.matchMedia('(pointer:fine)').matches) return;
+    const current = sheet();
+    if (current.blocks.every(isFixed)) inner.current?.focus(firstPlace(current));
+  }, [owner, readOnly, sheet]);
   const show = useCallback((block: string) => {
-    const element = root.current?.querySelector(`.ne-sheet [data-block="${CSS.escape(block)}"]`);
+    const element = root.current?.querySelector(`.ne-sheet [data-block="${CSS.escape(documentBlockId(block))}"]`);
     const desk = element?.closest('.ne-desk');
     if (!element || !desk) return;
     const [box, view] = [element.getBoundingClientRect(), desk.getBoundingClientRect()];
@@ -176,18 +182,19 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     range: () => { const at = inner.current?.getState().selection ?? null; return at && 'anchor' in at ? spanOf(sheet(), latest(), at) : null; },
     goTo: (at) => { inner.current?.focus(selectionOf(sheet(), latest(), at) ?? firstPlace(sheet())); showCaret(); },
     show,
-    find: (options) => inner.current?.find(options),
-    select: (block) => {
+    select: (block, then) => {
       // Asked as what it is about is being drawn: once it is, all at once, so that no key typed meanwhile is lost.
       queueMicrotask(() => {
         const at = inner.current;
-        if (!at || !toDocument(latest()).blocks.some((item) => item.id === block)) return;
-        if (at.getState().extension?.blockId !== block) {
+        const id = documentBlockId(block);
+        if (!at || !toDocument(latest()).blocks.some((item) => item.id === id)) { then?.(); return; }
+        if (at.getState().extension?.blockId !== id) {
           const held = document.activeElement;
-          flushSync(() => at.focus(wholeBlock(block)));
+          flushSync(() => at.focus(wholeBlock(id)));
           if (held instanceof HTMLElement && held !== document.body && !root.current?.querySelector('.ne-desk')?.contains(held)) held.focus({ preventScroll: true });
         }
         show(block);
+        then?.();
       });
     },
     focus: () => { const at = inner.current; at?.focus(at.getState().selection ?? firstPlace(sheet())); },
@@ -201,7 +208,16 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
   }), [canSeeKey, describe, labels, latest, logo, ministry, sheet, show, showCaret]);
 
   return (
-    <div ref={root} className="h-full min-h-0">
+    <div ref={root} className="h-full min-h-0" onKeyDownCapture={readOnly ? undefined : (event) => {
+      // Only the document body. A question's own inputs and a table cell keep their local Select All.
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.shiftKey || event.altKey ||
+          !(event.ctrlKey || event.metaKey) || shortcutKey(event) !== 'a' ||
+          !(event.target instanceof HTMLElement) || !event.target.matches('.ne-holder, .ne-sheet .ne-text[data-ne-field]')) return;
+      const document = sheet();
+      const all = selectAll({ ...document, blocks: document.blocks.filter((block) => !isFixed(block)) }, schoolHost);
+      event.preventDefault();
+      if (all) inner.current?.focus(all);
+    }}>
       <style>{readOnly || !live ? PAPER_BLOCK_CSS : PAPER_BLOCK_CSS + LIVE_BLOCK_CSS}</style>
       {readOnly
         ? <PaperReader {...{ owner, paper, labels, locale, logo, ministry, status, onPages }} audience={showKey && canSeeKey ? 'key' : 'pupil'} canSeeKey={canSeeKey} />
@@ -219,7 +235,7 @@ function PaperReader({ owner, paper, labels, locale, logo, ministry, status = tr
     const output = toOutput(paper, audience, { canSeeKey });
     return output.status === 'done' ? schoolPages(output, labels, { logo, ministry }) : null;
   }, [audience, canSeeKey, labels, logo, ministry, paper]);
-  return pages && <NDocumentEditor {...pages} documentId={`${owner}:${audience}`} readOnly permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} onPages={onPages} />;
+  return pages && <NDocumentEditor {...pages} documentId={`${owner}:${audience}`} readOnly find={false} permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} onPages={onPages} />;
 }
 
 function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, written, live, onChosen, tools, ribbon = true, status = true, onPages, onRefused }: Around & Pick<Props, 'live' | 'onChosen' | 'tools' | 'ribbon'> & {
