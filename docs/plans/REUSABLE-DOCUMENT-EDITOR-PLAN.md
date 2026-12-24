@@ -2,7 +2,7 @@
 
 **21 December 2026 · Word-style editing for teachers · Proposed UI work**
 
-**Where it stands (23 December 2026).** `najm-editor@0.4.0` is published and pinned in School. E0–E9 and W0–W4 are done. W5 is built: tab stops on the ruler (W5.5.5, `bf48a35`) and the numeric indents of the paragraph dialog (not yet committed); neither is released. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 to 3 are built, and since 23 December 2026 exams and assessments open in it by default in development (step 4, below); `?editor=old` opens School's own editor. The sections below keep each step's text as it was written, with a dated status under it.
+**Where it stands (24 December 2026).** School uses the published `najm-editor@0.4.1`. E0–E9 and W0–W4 are done. W5's tab stops on the ruler (W5.5.5, `bf48a35`) and numeric indents in the paragraph dialog are still unreleased. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 to 3 are built. Since 23 December 2026 exams and assessments open in the shared editor by default in development (step 4, below). Use `?editor=old` to open School's own editor. The sections below keep each step's text as it was written, with a dated status under it.
 
 **First UI delivery · W0.** Keep the ribbon in reach while the paper scrolls. Then put font family, exact size and paragraph formatting where a Word user already looks for them. Preserve School’s two-row layout, commands and shortcuts when switching to the shared editor.
 
@@ -302,6 +302,24 @@ The mockups show the eventual toolbar. Keep unfinished controls out of the first
 - Command: `{ paragraph, indents: { outer?, firstLine? } }`. Opened by « Options de paragraphe… » (Mise en page, and the phone's paragraph tools) and « Options d'interligne… ».
 - Still without a dialog: tab stops and their leaders.
 - **Checks:** 303 unit tests (`--timeout 20000`), 125 browser checks on React 19, the whole playground check (23), typecheck; French and Arabic indents through our own Word export and import. Not run: E4–E8, W0, the reviewer's scripts, React 18, and opening a file in Word itself.
+
+**W5 review fixes (24 December 2026).** The local `feat/najm-editor-ui` worktree includes the 0.4.1 host formatting changes and the following fixes. School will get the W5 changes when a new version is published and pinned.
+
+- In a French document, switching to Arabic switches the ruler scale and tab selector to the right. Dragging a shared tab preserves each paragraph's alignment and leader. Tab indents text selected across blocks in one undo step.
+- The paragraph dialog accepts Arabic and Eastern Arabic digits and the Arabic decimal separator. It checks each paragraph independently, including the available writing width inside each selected cell after padding and borders.
+- The editor passed 304 unit tests and all 128 React 19 browser checks. The autosave check now reads the immediate status in the same browser call that changes the text, before the save timer can run.
+
+**School E11 review (24 December 2026).** A long question instruction now wraps to keep its points inside the paper during editing. School passed 1,140 exam unit tests and 92 browser checks on the published 0.4.1 package. Three browser checks passed on separate retries after the machine suspended. Both projects passed build, lint and type checking. No live Word session or physical printer was used.
+
+## W6 · Insertion
+
+**W6.1 built in the Najm UI worktree, 24 December 2026.** Publication and adoption in School are pending. School's existing **Question → Forme** tool still adds measured geometry to an exercise.
+
+- **Insertion → Illustrations** groups Images, Formes and Zone de texte. The gallery contains 39 choices in seven categories. It shows recently used shapes for the current editor session and offers a drawing lock.
+- Click the page to insert or drag to size. Use **Insérer au curseur** to insert at the caret. Select the drawing to move, align, resize or wrap it. Double-click or use **Format de la forme** to edit text, fill, outline, opacity and rotation.
+- The editor places drawings in document flow. It stores editable settings and pixels in one PNG. The existing School adapter kept those bytes through a synthetic JSON save and reopen. The editor's own DOCX round trip preserved editing. Word receives a picture. A third-party image conversion can remove the editable settings.
+- Checks passed for the package build, type checks, API snapshot, 306 unit tests, 131 browser checks on React 19, three drawing checks on React 18 and four clean-install checks. The browser checks cover the French ribbon, Arabic phone layout, keyboard insertion, repeated drawing, undo, print output and DOCX exchange.
+- Before enabling in School, publish the approved version, pin it in all three manifests and run School's editor and print tests. Check an exam and an assessment after reopening each. Free-floating positioning, overlapping layers and native Word drawing objects remain separate work.
 
 ## Package boundaries
 
