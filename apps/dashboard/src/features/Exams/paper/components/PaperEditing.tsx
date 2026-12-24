@@ -2,32 +2,37 @@
 
 import {
   createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
-  type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
+  type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject,
 } from 'react';
 import { ArrowDown, ArrowUp, BetweenHorizontalEnd, BetweenVerticalEnd, BookmarkPlus, CircleCheck, Columns2, Copy, Eraser, PenLine, Rows2, Trash2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import {
-  EXAM_PAPER_TEXT_STYLES, hasStyles, styledPiecesAt,
-  type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle,
+  EXAM_PAPER_TEXT_STYLES, lookPieces, styledPieces, WRITING_FONT_VALUES,
+  type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
 import { blankRoom, cellAnswer, isBoxAnswer, toAnswerCell, toggleMarkAt, toTextCell } from '../config/examPaperModel';
-import { toggleBlankAt, typedText, type QuestionEdit } from '../config/paperEdits';
+import { fieldRuns, toggleBlankAt, typedText, withFieldRuns, type QuestionEdit } from '../config/paperEdits';
+import { formattedLook, lookRange, lookState } from '../config/questionLooks';
+import { changeStyle, isCharacterCommand, type WritingCommand } from '../config/writingFormat';
 import { BLOCK } from '../config/paperPages';
 import { FigureSettings, PointsBadge, TableSizePicker } from './QuestionRow';
 import { FigureCanvas, FloatingBar, type FigureLayer } from './FigureCanvas';
-import { figureSquare } from '../config/paperMath';
+import { figureSquare, mathPieces } from '../config/paperMath';
+import { printedSigns } from '../config/paperCalc';
 import { shortcutKey } from '../config/shortcutKey';
 import { copiedPictures } from '../config/writingPaste';
 import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
-import { useFieldStyleTarget, useStyleTarget } from './styleTarget';
+import { useFieldStyleTarget, useStyleTarget, type TargetState } from './styleTarget';
+import { lookCss, useQuestionWords } from './Words';
 
 /**
  * What a writer changes on the paper itself: a question, a part's title, the
  * reading text. A text typed on the paper is one change, made when its field
  * is left, so Ctrl+Z takes it back whole.
  */
+export type FieldPlace = number | 'all' | { start: number; end: number };
 export type PaperEdit = {
   writing?: import('./FreeWriting').FreeWritingEdit;
   /** `drag` names a drag whose changes are one. */
@@ -42,10 +47,10 @@ export type PaperEdit = {
   textStyle: (body: string, style: ExamPaperTextStyle, start: number, end: number) => void;
   /** The text to type in at once, by its block (paperPages' BLOCK): a part or a reading text just added. */
   focus?: string | null;
-  /** Where the cursor goes in it: after so many characters, `all` for its words selected, else its end. */
-  focusAt?: number | 'all';
+  /** Where the cursor goes in it: after so many characters, `all` for its words selected, some of them selected, else its end. */
+  focusAt?: FieldPlace;
   /** A question's text to type in at once (fieldKey), its question chosen: what is shown while it is comes first. */
-  open?: (field: string, at?: number | 'all') => void;
+  open?: (field: string, at?: FieldPlace) => void;
   /** A question's picture chosen from the device's files, in place of the one it has. */
   pickPicture?: (questionId: string) => void;
   /** A picture given to a question, dropped in its place. */
@@ -98,6 +103,12 @@ type CaretDocument = Document & { caretPositionFromPoint?: (x: number, y: number
 
 /** How many characters of `element`'s text stand before the point clicked; null when the browser cannot tell. */
 function offsetAt(element: HTMLElement, x: number, y: number): number | null {
+  const point = pointAt(element, x, y);
+  return point && printedOffset(element, ...point);
+}
+
+/** The place in an element's words at a point of the screen; null outside them. */
+function pointAt(element: HTMLElement, x: number, y: number): [Node, number] | null {
   const doc = element.ownerDocument as CaretDocument;
   let node: Node | null = null;
   let offset = 0;
@@ -108,11 +119,64 @@ function offsetAt(element: HTMLElement, x: number, y: number): number | null {
     const at = doc.caretRangeFromPoint(x, y);
     if (at) { node = at.startContainer; offset = at.startOffset; }
   }
-  if (!node || !element.contains(node)) return null;
-  const range = doc.createRange();
+  return node && element.contains(node) ? [node, offset] : null;
+}
+
+/**
+ * Words selected by dragging over a question's text: the sheet keeps the
+ * press for its blocks, so the browser selects nothing there by itself, and
+ * puts the selection away as it chooses the question: the words are told as
+ * they are let go of, over the text (`inside`, a click then comes to it) or
+ * past it.
+ */
+function dragWords(event: ReactPointerEvent<HTMLElement>, done: (words: { start: number; end: number }, inside: boolean) => void) {
+  if (event.button !== 0 || event.pointerType !== 'mouse' || event.shiftKey) return;
+  const element = event.currentTarget;
+  const doc = element.ownerDocument;
+  const from = pointAt(element, event.clientX, event.clientY);
+  if (!from) return;
+  const { clientX, clientY } = event;
+  let selecting = false;
+  let words: { start: number; end: number } | null = null;
+  const move = (to: PointerEvent) => {
+    if (!selecting && Math.hypot(to.clientX - clientX, to.clientY - clientY) < 4) return;
+    const point = pointAt(element, to.clientX, to.clientY);
+    if (!point || !element.isConnected) return;
+    selecting = true;
+    doc.getSelection()?.setBaseAndExtent(...from, ...point);
+    words = printedSelection(element);
+  };
+  const end = (up: PointerEvent) => {
+    doc.removeEventListener('pointermove', move, true);
+    doc.removeEventListener('pointerup', end, true);
+    doc.removeEventListener('pointercancel', end, true);
+    if (words && up.type === 'pointerup') done(words, up.target instanceof Node && element.contains(up.target));
+  };
+  doc.addEventListener('pointermove', move, true);
+  doc.addEventListener('pointerup', end, true);
+  doc.addEventListener('pointercancel', end, true);
+}
+
+/** How many characters of the text as typed stand before a point of it as printed: its points are no part of it, and each line after the first follows a break. */
+function printedOffset(element: HTMLElement, node: Node, offset: number) {
+  const range = element.ownerDocument.createRange();
   range.setStart(element, 0);
   range.setEnd(node, offset);
-  return range.toString().length;
+  const before = range.cloneContents();
+  before.querySelectorAll('.pts').forEach((points) => points.remove());
+  // A stacked fraction prints no stroke between its numbers, where one is typed.
+  const strokes = Array.from(before.querySelectorAll('.frac')).filter((fraction) => fraction.children.length > 1).length;
+  return (before.textContent?.length ?? 0) + strokes + Math.max(0, before.querySelectorAll('.pl').length - 1);
+}
+
+/** The words selected in a text as printed, as offsets into it; null when the selection is not all in it. */
+function printedSelection(element: HTMLElement): { start: number; end: number } | null {
+  const selection = element.ownerDocument.getSelection();
+  if (!selection?.rangeCount) return null;
+  const range = selection.getRangeAt(0);
+  if (!element.contains(range.startContainer) || !element.contains(range.endContainer)) return null;
+  const [start, end] = [printedOffset(element, range.startContainer, range.startOffset), printedOffset(element, range.endContainer, range.endOffset)];
+  return start < end ? { start, end } : null;
 }
 
 /**
@@ -142,46 +206,140 @@ function piece(doc: Document, raw: string, kind: FieldPieces) {
   return span;
 }
 
-/** A run of text, in its styles. */
-function styledNodes(doc: Document, text: string, from: number, runs: ExamPaperStyles | undefined): Node[] {
-  if (!runs || !hasStyles(runs)) return [doc.createTextNode(text)];
-  return styledPiecesAt(text, from, runs).map((part) => {
-    const node = doc.createTextNode(part.text);
-    if (!EXAM_PAPER_TEXT_STYLES.some((style) => part[style])) return node;
-    const span = doc.createElement('span');
-    if (part.bold) span.style.fontWeight = 'bold';
-    if (part.italic) span.style.fontStyle = 'italic';
-    if (part.underline) span.style.textDecoration = 'underline';
-    span.append(node);
-    return span;
+/** Typed in where a format was chosen with no word selected, for the words typed next to take it; never in the text. */
+const HOLD = '\u200b';
+
+/** An element's words in this look, which it also names (readWords). */
+function wear(element: HTMLElement, style: WritingStyle) {
+  element.dataset.look = JSON.stringify(style);
+  for (const [name, value] of Object.entries(lookCss(style))) if (value !== undefined) element.style.setProperty(name.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`), String(value));
+}
+
+/** The bold, italic and underlined runs of a text as one list of looks. */
+function runsOf(text: string, styles: ExamPaperStyles): WritingRun[] {
+  let at = 0;
+  return styledPieces(text, styles).flatMap((piece) => {
+    const start = at;
+    at += piece.text.length;
+    const on = EXAM_PAPER_TEXT_STYLES.filter((style) => piece[style]);
+    return on.length ? [{ ...Object.fromEntries(on.map((style) => [style, true])), start, end: at }] : [];
   });
 }
 
+/** What a field draws of its mathematics, as the paper prints the text (MathText): an operation's signs too, or a sentence's. */
+export type FieldMath = 'text' | 'operation';
+
+/**
+ * Text with its mathematics drawn as printed (MathText), every character of
+ * it still there to type among: a fraction's numbers one over the other, its
+ * stroke hidden between them; a power raised; an x between numbers shown ×.
+ */
+function mathNodes(doc: Document, text: string, math: FieldMath | undefined): Node[] {
+  if (!math) return [doc.createTextNode(text)];
+  const holding = (tag: string, words: string, name?: string) => {
+    const element = doc.createElement(tag);
+    if (name) element.className = name;
+    element.textContent = words;
+    return element;
+  };
+  let at = 0;
+  return mathPieces(printedSigns(text, math === 'operation')).flatMap((piece): Node[] => {
+    if (typeof piece !== 'string') {
+      if ('fraction' in piece) {
+        at += piece.fraction[0].length + 1 + piece.fraction[1].length;
+        const fraction = holding('span', '', 'frac');
+        fraction.dir = 'ltr';
+        fraction.append(holding('span', piece.fraction[0]), holding('span', '/', 'ed-stroke'), holding('span', piece.fraction[1]));
+        return [fraction];
+      }
+      at += piece.unit.length + piece.power.length;
+      return [doc.createTextNode(piece.unit), holding('sup', piece.power)];
+    }
+    const nodes: Node[] = [];
+    let plain = '';
+    for (const shown of piece.split('')) {
+      const typed = text[at];
+      at += 1;
+      if (typed === shown) { plain += shown; continue; }
+      if (plain) nodes.push(doc.createTextNode(plain));
+      plain = '';
+      const sign = holding('span', shown);
+      sign.dataset.sign = typed;
+      sign.dataset.shown = shown;
+      nodes.push(sign);
+    }
+    if (plain) nodes.push(doc.createTextNode(plain));
+    return nodes;
+  });
+}
+
+const MATH_DRAWN = '.frac, sup, [data-sign]';
+/** Which mathematics a field draws, and where: told apart from what its text now asks for. */
+const mathDrawn = (element: HTMLElement) => Array.from(element.querySelectorAll<HTMLElement>(MATH_DRAWN), (drawn) => `${drawn.className}${drawn.tagName}${keptOffset(element, drawn, 0)}:${drawn.textContent}`).join('|');
+
+/** A run of text, in its looks. */
+const styledNodes = (doc: Document, text: string, from: number, runs: readonly WritingRun[], math?: FieldMath): Node[] => lookPieces(text, from, runs).flatMap((part) => {
+  const nodes = mathNodes(doc, part.text, math);
+  if (!part.style) return nodes;
+  const span = doc.createElement('span');
+  wear(span, part.style);
+  span.append(...nodes);
+  return [span];
+});
+
 /** The field's text and pieces, from the text as kept, its styled words in their styles. */
-function fillField(element: HTMLElement, text: string, kind: FieldPieces | undefined, runs?: ExamPaperStyles) {
+function fillField(element: HTMLElement, text: string, kind: FieldPieces | undefined, runs: readonly WritingRun[] = [], math?: FieldMath) {
   const doc = element.ownerDocument;
   let at = 0;
   element.replaceChildren(...(kind ? text.split(BRACED) : [text]).flatMap((part, index): Node[] => {
     const from = at;
     at += part.length;
-    if (index % 2 === 1 && kind) return [piece(doc, part, kind)];
-    return part ? styledNodes(doc, part, from, runs) : [];
+    if (index % 2 === 1 && kind) {
+      const drawn = piece(doc, part, kind);
+      const { start: _start, end: _end, ...style } = runs.find((run) => run.start <= from + 1 && from + 1 < run.end) ?? { start: 0, end: 0 };
+      if (Object.keys(style).length) wear(drawn, style);
+      return [drawn];
+    }
+    return part ? styledNodes(doc, part, from, runs, math) : [];
   }));
 }
 
-/** The text as kept, from the field: each piece as it was typed, a line the browser started (a <br>, a <div>) as "\n". */
-function readField(node: Node): string {
+const lookOf = (element: HTMLElement): WritingStyle | null => (element.dataset.look ? JSON.parse(element.dataset.look) as WritingStyle : null);
+
+/**
+ * The text as kept and how its words look, from the field: each piece as it
+ * was typed, a line the browser started (a <br>, a <div>) as "\n". What is
+ * typed among styled words is in their span, so what shows is what is kept.
+ */
+function readWords(node: Node): { text: string; runs: WritingRun[] } {
   let text = '';
-  node.childNodes.forEach((child) => {
-    if (child.nodeType === Node.TEXT_NODE) { text += child.textContent ?? ''; return; }
+  const runs: WritingRun[] = [];
+  const put = (words: string, look: WritingStyle | null) => {
+    const kept = words.replaceAll(HOLD, '');
+    if (!kept) return;
+    if (look && Object.keys(look).length) {
+      // Side by side in one look, they are one run: a fraction typed in coloured words is whole.
+      const { start = 0, end = -1, ...worn } = runs.at(-1) ?? {};
+      if (end === text.length && JSON.stringify(worn) === JSON.stringify(look)) runs[runs.length - 1] = { ...look, start, end: end + kept.length };
+      else runs.push({ ...look, start: text.length, end: text.length + kept.length });
+    }
+    text += kept;
+  };
+  const visit = (parent: Node, look: WritingStyle | null) => parent.childNodes.forEach((child) => {
+    if (child.nodeType === Node.TEXT_NODE) { put(child.textContent ?? '', look); return; }
     if (!(child instanceof HTMLElement)) return;
-    if (child.dataset.raw !== undefined) text += child.dataset.raw;
-    else if (child.tagName === 'BR') text += '\n';
-    else if (child.tagName === 'DIV' || child.tagName === 'P') text += `${text ? '\n' : ''}${readField(child)}`;
-    else text += readField(child);
+    const own = lookOf(child) ?? look;
+    if (child.dataset.raw !== undefined) { put(child.dataset.raw, own); return; }
+    // An x shown ×, and anything typed beside it in the same place.
+    if (child.dataset.sign) { put((child.textContent ?? '').replace(child.dataset.shown!, child.dataset.sign), own); return; }
+    if (child.tagName === 'BR') { put('\n', null); return; }
+    if ((child.tagName === 'DIV' || child.tagName === 'P') && text) put('\n', null);
+    visit(child, own);
   });
-  return text;
+  visit(node, null);
+  return { text, runs };
 }
+const readField = (node: Node) => readWords(node).text;
 
 /** Where a point of the field falls in its text as kept (readField's): a piece counts as its braces and all. */
 function keptOffset(element: HTMLElement, node: Node, offset: number) {
@@ -200,6 +358,9 @@ function keptSelection(element: HTMLElement) {
   return { start: keptOffset(element, range.startContainer, range.startOffset), end: keptOffset(element, range.endContainer, range.endOffset) };
 }
 
+/** A fraction's hidden stroke: the cursor stands in the number after it, where it can be seen. */
+const isStroke = (node: Node) => node instanceof HTMLElement && node.classList.contains('ed-stroke');
+
 /** The point `offset` characters into the text as kept, in a field fillField filled: before or after a piece, never in it. */
 function keptPoint(element: HTMLElement, offset: number): [Node, number] {
   let left = offset;
@@ -208,7 +369,7 @@ function keptPoint(element: HTMLElement, offset: number): [Node, number] {
     for (const [index, child] of children.entries()) {
       if (child.nodeType === Node.TEXT_NODE) {
         const length = child.textContent?.length ?? 0;
-        if (left <= length) return [child, left];
+        if (left <= length && !isStroke(parent)) return [child, left];
         left -= length;
         continue;
       }
@@ -238,24 +399,81 @@ function selectKept(element: HTMLElement, start: number, end: number) {
   selection.addRange(range);
 }
 
-/** The cursor after `offset` characters of what the field shows; never inside a piece. */
-function placeCaret(element: HTMLElement, offset: number) {
+/** The point after `offset` characters of what the field shows, inside styled words but never inside a piece. */
+function shownPoint(element: HTMLElement, offset: number): [Node, number] {
+  let left = offset;
+  const walk = (parent: Node): [Node, number] | null => {
+    for (const [index, child] of Array.from(parent.childNodes).entries()) {
+      const length = child.textContent?.length ?? 0;
+      if (child.nodeType === Node.TEXT_NODE) {
+        if (left <= length && !isStroke(parent)) return [child, left];
+        left -= length;
+      } else if (child instanceof HTMLElement && child.dataset.raw === undefined) {
+        const found = walk(child);
+        if (found) return found;
+      } else {
+        left -= length;
+        if (left <= 0) return [parent, index + 1];
+      }
+    }
+    return null;
+  };
+  return walk(element) ?? [element, element.childNodes.length];
+}
+
+/** What the field shows from `start` to `end` selected, or the cursor there. */
+function selectShown(element: HTMLElement, start: number, end = start) {
+  const selection = element.ownerDocument.getSelection();
+  if (!selection) return;
+  const range = element.ownerDocument.createRange();
+  range.setStart(...shownPoint(element, start));
+  range.setEnd(...shownPoint(element, end));
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+/** The look of the words the cursor is among: what is typed there takes it. */
+function lookAtCaret(element: HTMLElement): WritingStyle {
+  const node = element.ownerDocument.getSelection()?.anchorNode;
+  const worn = (node instanceof HTMLElement ? node : node?.parentElement)?.closest<HTMLElement>('[data-look]');
+  return worn && element.contains(worn) ? lookOf(worn) ?? {} : {};
+}
+
+/** The words typed next at the cursor in this look: a place of their own for it, out of the styled words around. */
+function holdLook(element: HTMLElement, style: WritingStyle) {
   const doc = element.ownerDocument;
   const selection = doc.getSelection();
-  if (!selection) return;
-  const range = doc.createRange();
-  range.setStart(element, element.childNodes.length);
-  let left = offset;
-  for (const child of Array.from(element.childNodes)) {
-    const length = child.textContent?.length ?? 0;
-    if (child.nodeType === Node.TEXT_NODE && left <= length) { range.setStart(child, left); break; }
-    left -= length;
-    if (left <= 0) { range.setStartAfter(child); break; }
+  if (!selection?.rangeCount || !element.contains(selection.anchorNode)) return;
+  const range = selection.getRangeAt(0);
+  const at = range.startContainer;
+  const around = (at instanceof HTMLElement ? at : at.parentElement)?.closest<HTMLElement>('[data-look]');
+  if (around && around !== element && element.contains(around)) {
+    const rest = doc.createRange();
+    rest.setStart(range.startContainer, range.startOffset);
+    rest.setEndAfter(around);
+    const after = rest.extractContents();
+    if (after.textContent) around.after(after);
+    range.setStartAfter(around);
+    range.collapse(true);
+    if (!around.textContent) around.remove();
   }
+  const span = doc.createElement('span');
+  wear(span, style);
+  span.textContent = HOLD;
+  range.insertNode(span);
+  range.setStart(span.firstChild!, 1);
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
 }
+
+/** A field's text as it was, the cursor after `at` characters of it, and what is before and after it. */
+type TypedStep = { text: string; runs: readonly WritingRun[]; at: number };
+type TypedSteps = { back: TypedStep[]; ahead: TypedStep[]; now: TypedStep; since: number };
+
+/** najm-editor's tools: the keyboard goes to one of them (a font's list, a phone's sizes) and comes back to the words. */
+const RIBBON = '.ne-ribbon, .ne-dock, .ne-toolbar';
+const inRibbon = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest(RIBBON));
 
 /** Puts plain text where the cursor is, in place of what is selected. */
 function insertPlain(element: HTMLElement, text: string) {
@@ -285,9 +503,11 @@ function insertPlain(element: HTMLElement, text: string) {
  * type in, empty or not. `styled` for a text whose words can be bold,
  * italic or underlined (FieldStyling): its field shows them, and a style
  * toggled keeps what was typed with it, the field staying open on the
- * same words.
+ * same words. A question's texts on najm-editor's sheet take all of the
+ * ribbon's formats for words instead (questionLooks), by their name (`at`):
+ * the field is written in its looks, and what it shows is what is kept.
  */
-export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, row, focusId, at, children }: {
+export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, row, math, focusId, at, children }: {
   value: string;
   /** Its name in its block, as paperTexts keys it: where Find and replace shows what it found. */
   at?: string;
@@ -303,10 +523,16 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   pieces?: FieldPieces;
   styled?: FieldStyling;
   row?: FieldRow;
+  /** Its mathematics is printed drawn: on najm-editor's sheet, it stays so while it is typed in. */
+  math?: FieldMath;
   children: ReactNode;
 }) {
   const edit = useContext(PaperEditContext);
   const own = useContext(QuestionFieldsContext);
+  const question = useQuestionWords();
+  // The question whose words these are, to format as the ribbon does.
+  const worded = own && at && question?.id === own.questionId ? question : null;
+  const looks = worded ? fieldRuns(worded, at!) : styled ? runsOf(value, styled.runs) : [];
   const name = focusId ?? (own && at ? fieldKey(own.questionId, at) : undefined);
   const [editing, setEditing] = useState(false);
   const field = useRef<HTMLSpanElement>(null);
@@ -316,11 +542,20 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const piecesKind = useRef<FieldPieces | undefined>(undefined);
   /** The words selected when a style was toggled: selected again once the field shows it. */
   const restyled = useRef<{ start: number; end: number } | null>(null);
-  const runsKey = styled ? JSON.stringify(styled.runs) : '';
+  const drawing = worded ? math : undefined;
+  /** What was typed since the field opened, to take back: drawing the mathematics anew makes the browser forget it. */
+  const steps = useRef<TypedSteps>({ back: [], ahead: [], now: { text: '', runs: [], at: 0 }, since: 0 });
+  const runsKey = looks.length ? JSON.stringify(looks) : '';
+  /** The looks the field was last filled with, and the words selected in it when the keyboard went to a tool. */
+  const startedRuns = useRef('');
+  const last = useRef<{ start: number; end: number } | null>(null);
+  const lent = useRef(false);
+  /** The words just dragged over, for the click that ends the drag. */
+  const dragged = useRef<{ start: number; end: number } | null>(null);
   // Opened by the builder, not a click: brought into view.
   const reveal = useRef(false);
-  // Opened on its words selected: what is typed takes their place.
-  const all = useRef(false);
+  // Opened on its words selected, all or some: what is typed takes their place.
+  const all = useRef<boolean | { start: number; end: number }>(false);
 
   // Just added (a part, a reading text): open to type in, the cursor at its end, as a new paragraph in a word processor.
   const asked = Boolean(name) && edit?.focus === name;
@@ -331,8 +566,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     started.current = value;
     piecesKind.current = pieces;
     caret.current = typeof edit.focusAt === 'number' ? edit.focusAt : value.length;
-    all.current = edit.focusAt === 'all';
-    reveal.current = typeof edit.focusAt !== 'number';
+    all.current = edit.focusAt === 'all' || (typeof edit.focusAt === 'object' && edit.focusAt);
+    reveal.current = edit.focusAt === undefined || edit.focusAt === 'all';
     setEditing(true);
     // Only when asked: the text and the field then are this render's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -343,9 +578,14 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     const element = field.current;
     if (!editing || !element) return;
     done.current = false;
-    fillField(element, started.current, piecesKind.current, styled?.runs);
+    lent.current = false;
+    last.current = null;
+    startedRuns.current = runsKey;
+    fillField(element, started.current, piecesKind.current, looks, drawing);
+    steps.current = { back: [], ahead: [], now: { text: started.current, runs: looks, at: started.current.length }, since: 0 };
     element.focus({ preventScroll: true });
-    if (all.current) selectKept(element, 0, started.current.length); else placeCaret(element, caret.current);
+    if (typeof all.current === 'object') selectShown(element, all.current.start, all.current.end);
+    else if (all.current) selectKept(element, 0, started.current.length); else selectShown(element, caret.current);
     all.current = false;
     if (reveal.current) {
       reveal.current = false;
@@ -359,19 +599,100 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   useLayoutEffect(() => {
     const element = field.current;
     const words = restyled.current;
-    if (!editing || !element || !words || !styled) return;
+    if (!editing || !element || (!worded && !styled)) return;
+    if (!words) {
+      // Taken back, or changed elsewhere, while nothing was typed here since: shown as it is now.
+      if (!worded || done.current || (value === started.current && runsKey === startedRuns.current) || readField(element) !== started.current) return;
+      const at = keptSelection(element);
+      started.current = value;
+      startedRuns.current = runsKey;
+      fillField(element, value, piecesKind.current, looks, drawing);
+      steps.current = { back: [], ahead: [], now: { text: value, runs: looks, at: at?.end ?? value.length }, since: 0 };
+      if (at) selectKept(element, Math.min(at.start, value.length), Math.min(at.end, value.length));
+      return;
+    }
     restyled.current = null;
     started.current = value;
-    fillField(element, value, piecesKind.current, styled.runs);
+    startedRuns.current = runsKey;
+    fillField(element, value, piecesKind.current, looks, drawing);
+    steps.current = { back: [], ahead: [], now: { text: value, runs: looks, at: words.end }, since: 0 };
     selectKept(element, Math.min(words.start, value.length), Math.min(words.end, value.length));
     // The runs are compared by what they hold (runsKey), not by the object a render made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, value, runsKey]);
 
-  const read = (element: HTMLElement) => typedText(pieces || styled ? readField(element) : element.innerText, multiline);
+  const read = (element: HTMLElement) => typedText(pieces || styled || worded ? readField(element) : element.innerText, multiline);
+  /** The field's text and looks, both as kept. */
+  const readLooks = (element: HTMLElement) => {
+    const { text, runs } = readWords(element);
+    const lead = multiline ? 0 : text.length - text.trimStart().length;
+    return { text: typedText(text, multiline), runs: lead ? runs.map((run) => ({ ...run, start: Math.max(0, run.start - lead), end: Math.max(0, run.end - lead) })) : runs };
+  };
+  /** What a change of the question makes, and these looks on the text as typed with it: one step. */
+  const wearing = (target: PaperEdit, text: string, runs: readonly WritingRun[]): PaperEdit => (!worded || (!runs.length && !startedRuns.current) ? target : {
+    ...target, question: (id, update, drag) => target.question(id, id === worded.id ? (current) => withFieldRuns(update(current), at!, text, runs) : update, drag),
+  });
+  /** Where a tool acts: the words selected, or those that were when the keyboard went to it. */
+  const chosen = (element: HTMLElement, length: number) => {
+    const words = keptSelection(element);
+    if (words && element.ownerDocument.activeElement === element) last.current = words;
+    const { start, end } = last.current ?? words ?? { start: length, end: length };
+    return { start: Math.min(start, end, length), end: Math.min(Math.max(start, end), length) };
+  };
+  const looking = (): TargetState | undefined => {
+    const element = field.current;
+    if (!element || !worded) return undefined;
+    const { text, runs } = readLooks(element);
+    const words = chosen(element, text.length);
+    if (words.start < words.end) return { ...lookState(text, runs, words), question: true, ranged: true };
+    return { style: lent.current ? {} : lookAtCaret(element), paragraph: {}, question: true };
+  };
+  const format = (command: WritingCommand): boolean => {
+    const element = field.current;
+    if (!element || !worded || !edit || !isCharacterCommand(command)) return false;
+    // A font the paper has none of would be lost once kept.
+    if ('font' in command && command.font && !WRITING_FONT_VALUES.includes(command.font)) return false;
+    const { text, runs } = readLooks(element);
+    const words = chosen(element, text.length);
+    const range = lookRange(text, words, command);
+    if (!range) {
+      if (lent.current) { element.focus({ preventScroll: true }); selectKept(element, words.start, words.end); }
+      holdLook(element, changeStyle(lookAtCaret(element), command));
+      return true;
+    }
+    const next = formattedLook(text, runs, range, command);
+    restyled.current = words;
+    if (text === typedText(value, multiline)) edit.question(worded.id, (current) => withFieldRuns(current, at!, text, next));
+    else {
+      const kept: PaperEdit = { ...edit, question: (id, update, drag) => edit.question(id, id === worded.id ? (current) => withFieldRuns(update(current), at!, text, next) : update, drag) };
+      onCommit(kept, text);
+    }
+    return true;
+  };
 
   const target = useFieldStyleTarget({
+    writing: looking,
+    format: (command) => { format(command); },
+    restore: () => {
+      const element = field.current;
+      if (!element) return;
+      const words = last.current;
+      lent.current = false;
+      element.focus({ preventScroll: true });
+      if (words) selectKept(element, words.start, words.end);
+    },
+    insert: (text) => {
+      if (!field.current) return;
+      insertPlain(field.current, multiline ? text.replace(/\r\n?/gu, '\n') : text.replace(/\s*[\r\n]+\s*/gu, ' '));
+      onTyped(field.current, true);
+    },
     active: () => {
+      if (worded && field.current) {
+        const { text, runs } = readLooks(field.current);
+        const range = lookRange(text, chosen(field.current, text.length), { toggle: 'bold' });
+        const { style } = range ? lookState(text, runs, range) : { style: lookAtCaret(field.current) };
+        return { bold: Boolean(style.bold), italic: Boolean(style.italic), underline: Boolean(style.underline) };
+      }
       const element = field.current;
       const words = element && keptSelection(element);
       if (!element || !words || !styled) return NO_STYLES;
@@ -379,6 +700,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       return styled.at(text, Math.min(words.start, text.length), Math.min(words.end, text.length));
     },
     toggle: (style) => {
+      if (worded) { format({ toggle: style }); return; }
       const element = field.current;
       const words = element && keptSelection(element);
       if (!element || !words || !styled || !edit) return;
@@ -396,6 +718,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       const next = (pieces === 'marks' ? toggleMarkAt : toggleBlankAt)(text, start, end);
       if (!next) return;
       restyled.current = { start: next.start, end: next.end };
+      // The looks follow the words as any change of them moves them.
       onCommit(edit, next.value);
     },
   });
@@ -417,6 +740,23 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   }, [editing]);
   useLayoutEffect(() => { leave.current = () => finish(true); });
 
+  // The keyboard in one of the ribbon's tools: the field waits, until it comes back or goes anywhere else.
+  useEffect(() => {
+    if (!editing || !worded) return;
+    const doc = field.current?.ownerDocument;
+    const away = ({ target: on }: Event) => {
+      if (!lent.current || inRibbon(on) || (on instanceof Node && field.current?.contains(on))) return;
+      lent.current = false;
+      target.onBlur();
+      leave.current();
+    };
+    doc?.addEventListener('focusin', away, true);
+    doc?.addEventListener('pointerdown', away, true);
+    return () => { doc?.removeEventListener('focusin', away, true); doc?.removeEventListener('pointerdown', away, true); };
+    // The target is the same for the field's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, Boolean(worded)]);
+
   if (!edit) return <>{children}</>;
 
   function finish(keep: boolean) {
@@ -424,9 +764,54 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     if (done.current || !element || !edit) return;
     done.current = true;
     const typed = read(element);
+    const { runs } = worded ? readLooks(element) : { runs: [] };
     setEditing(false);
-    if (keep && typed !== typedText(started.current, multiline)) onCommit(edit, typed);
+    if (keep && typed !== typedText(started.current, multiline)) onCommit(wearing(edit, typed, runs), typed);
   }
+
+  /** After a change of the field: its mathematics drawn as it now reads, the cursor where it was, and the change one to take back. */
+  function onTyped(element: HTMLElement, apart = false) {
+    if (!worded) return;
+    const { text, runs } = readWords(element);
+    const words = keptSelection(element);
+    if (drawing) {
+      const fresh = element.ownerDocument.createElement('span');
+      fillField(fresh, text, piecesKind.current, runs, drawing);
+      if (mathDrawn(fresh) !== mathDrawn(element)) {
+        element.replaceChildren(...Array.from(fresh.childNodes));
+        if (words) selectKept(element, words.start, words.end);
+        apart = true;
+      }
+    }
+    const kept = steps.current;
+    if (kept.now.text === text && JSON.stringify(kept.now.runs) === JSON.stringify(runs)) return;
+    // A stretch of typing is one step, until a pause.
+    if (apart || !kept.back.length || Date.now() - kept.since > 1000) kept.back.push(kept.now);
+    steps.current = { back: kept.back, ahead: [], now: { text, runs, at: words?.end ?? text.length }, since: Date.now() };
+  }
+  /** One step of the typing taken back, or done again; false when there is none. */
+  const takeStep = (element: HTMLElement, again: boolean) => {
+    const { back, ahead, now } = steps.current;
+    const next = (again ? ahead : back).pop();
+    if (!next) return false;
+    (again ? back : ahead).push(now);
+    steps.current = { back, ahead, now: next, since: 0 };
+    fillField(element, next.text, piecesKind.current, next.runs, drawing);
+    selectKept(element, next.at, next.at);
+    return true;
+  };
+
+  /** Copied, a fraction is « 1/2 » as it is typed, not a number under another. */
+  const onCopy = (event: ClipboardEvent<HTMLSpanElement>, cut: boolean) => {
+    const selection = event.currentTarget.ownerDocument.getSelection();
+    const copied = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).cloneContents() : null;
+    if (!copied?.querySelector(MATH_DRAWN)) return;
+    event.preventDefault();
+    event.clipboardData.setData('text/plain', readField(copied));
+    if (!cut) return;
+    selection!.getRangeAt(0).deleteContents();
+    onTyped(event.currentTarget, true);
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
     const mod = event.ctrlKey || event.metaKey;
@@ -438,6 +823,20 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       return;
     }
     const element = event.currentTarget;
+    // The line's end and start, not those of a fraction's number the cursor is in: out of it, then the browser's own.
+    if (drawing && (event.key === 'End' || event.key === 'Home')) {
+      const selection = element.ownerDocument.getSelection();
+      const within = selection?.focusNode;
+      const fraction = (within instanceof HTMLElement ? within : within?.parentElement)?.closest('.frac');
+      if (selection && fraction && element.contains(fraction)) {
+        const point: [Node, number] = [fraction.parentNode!, Array.from(fraction.parentNode!.childNodes).indexOf(fraction) + (event.key === 'End' ? 1 : 0)];
+        if (event.shiftKey) selection.extend(...point); else selection.collapse(...point);
+      }
+    }
+    if (worded && mod && !event.altKey && (key === 'z' || key === 'y') && takeStep(element, key === 'y' || event.shiftKey)) {
+      event.preventDefault();
+      return;
+    }
     // Nothing typed in it yet: what was done before it opened is taken back, as anywhere on the paper.
     if (own && edit.history && mod && !event.altKey && (key === 'z' || key === 'y') && read(element) === typedText(started.current, multiline)) {
       event.preventDefault();
@@ -450,7 +849,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       if (row?.add && !event.nativeEvent.isComposing && !done.current) {
         done.current = true;
         setEditing(false);
-        row.add(edit, read(element));
+        const { text, runs } = worded ? readLooks(element) : { text: read(element), runs: [] };
+        row.add(wearing(edit, text, runs), text);
         return;
       }
       finish(true);
@@ -476,7 +876,13 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     // Bold, italic, underline: toggled on a text that takes them, and never the browser's own (Ctrl+U opens the page's source).
     if (mod && !event.altKey && !event.shiftKey && STYLE_KEYS[key]) {
       event.preventDefault();
-      if (styled) target.toggle(STYLE_KEYS[key]);
+      if (styled || worded) target.toggle(STYLE_KEYS[key]);
+      return;
+    }
+    // Word's own keys for a size up or down, and for the words' formatting taken away.
+    if (worded && mod && !event.altKey && (event.key === ']' || event.key === '[' || event.key === ' ')) {
+      event.preventDefault();
+      format(event.key === ' ' ? { clear: true } : { size: event.key === ']' ? 1 : -1 });
       return;
     }
     // Saving, printing, adding a question after it or moving it take what was typed first, then go on to the builder.
@@ -491,6 +897,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     const text = event.clipboardData.getData('text/plain');
     if (pictures.length && !text.trim()) return;
     insertPlain(event.currentTarget, multiline ? text.replace(/\r\n?/gu, '\n') : text.replace(/\s*[\r\n]+\s*/gu, ' '));
+    onTyped(event.currentTarget, true);
   };
 
   // Keyed apart: the field's text is the browser's, so it is never reused for the printed text, or that would follow it.
@@ -508,10 +915,18 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         role="textbox"
         aria-multiline={multiline}
         spellCheck
-        onFocus={styled ? target.onFocus : undefined}
-        onBlur={() => { target.onBlur(); finish(true); }}
+        onFocus={styled || worded ? (event) => { lent.current = false; target.onFocus(event); } : undefined}
+        onBlur={(event) => {
+          if (worded && inRibbon(event.relatedTarget)) { lent.current = true; return; }
+          target.onBlur();
+          finish(true);
+        }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
+        onInput={(event) => { if (!(event.nativeEvent as InputEvent).isComposing) onTyped(event.currentTarget); }}
+        onCompositionEnd={(event) => onTyped(event.currentTarget)}
+        onCopy={drawing ? (event) => onCopy(event, false) : undefined}
+        onCut={drawing ? (event) => onCopy(event, true) : undefined}
         onDrop={(event) => event.preventDefault()}
         // A click inside the field moves the cursor; the question is already the one open.
         onClick={(event) => event.stopPropagation()}
@@ -519,7 +934,21 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     );
   }
 
+  const onPointerDown = own && name && edit.open ? (event: ReactPointerEvent<HTMLElement>) => {
+    dragged.current = null;
+    dragWords(event, (words, inside) => {
+      if (inside) dragged.current = words;
+      // After the click the release makes elsewhere.
+      else setTimeout(() => edit.open!(name, words));
+    });
+  } : undefined;
   const start = (event: MouseEvent<HTMLSpanElement>) => {
+    if (dragged.current && name && edit.open) {
+      // Selected in the field, for the ribbon to format them, and Ctrl+C to copy them, as anywhere in the writing.
+      edit.open(name, dragged.current);
+      dragged.current = null;
+      return;
+    }
     // Words selected to copy are left selected; the space najm-editor holds the keyboard with is no word.
     if (event.currentTarget.ownerDocument.getSelection()?.toString().trim()) return;
     const place = offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
@@ -530,13 +959,15 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     caret.current = place;
     setEditing(true);
   };
-  return <span key="text" data-find={at} data-field={own ? name : undefined} className={cn('ed', block && 'ed-block', fill && 'ed-fill')} onClick={start}>{children}</span>;
+  return <span key="text" data-find={at} data-field={own ? name : undefined} className={cn('ed', block && 'ed-block', fill && 'ed-fill')}
+    onPointerDown={onPointerDown} onClick={start}>{children}</span>;
 }
 
 /** The screen's look of a text that changes where it stands: framed on hover, and while it is typed in. */
 export const EDITABLE_CSS = `
 html[data-writing-painter] .exam-pages [data-writing]{cursor:copy}
 .exam-pages .ed-piece{cursor:default;user-select:all}
+.exam-pages .ed-stroke{font-size:0;line-height:0;height:0}
 .exam-pages .ed{border-radius:1mm;cursor:text;transition:box-shadow .15s}
 .exam-pages .ed-block{display:block}
 .exam-pages .ed:hover{box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}

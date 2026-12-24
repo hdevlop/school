@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from 'react';
-import type { WritingCommand, WritingState } from '../config/writingFormat';
+import type { WritingCommand } from '../config/writingFormat';
+import type { LookState } from '../config/questionLooks';
 import { EXAM_PAPER_TEXT_STYLES, type ExamPaperTextStyle, type WritingStyle } from '@sms/contracts';
 import type { EquationStart } from '../config/equation';
 
@@ -12,7 +13,8 @@ import type { EquationStart } from '../config/equation';
  * field registers itself while it has the focus and leaves when it loses it.
  */
 export type StyleTarget = {
-  writing?: () => WritingState | undefined;
+  /** How the words look, free writing's or a question's on najm-editor's sheet (`question`); there, whether some are selected (`ranged`). */
+  writing?: () => TargetState | undefined;
   /** Free writing: the clipboard pasted as Ctrl+V does, or its words alone. */
   paste?: () => void;
   pastePlain?: () => void;
@@ -53,7 +55,8 @@ export type SpanTools = {
   close: () => void;
 };
 
-export type StyleState = { writing?: WritingState; target: StyleTarget | null; active: Record<ExamPaperTextStyle, boolean> };
+export type TargetState = LookState & { question?: true; ranged?: true };
+export type StyleState = { writing?: TargetState; target: StyleTarget | null; active: Record<ExamPaperTextStyle, boolean> };
 
 const NONE: Record<ExamPaperTextStyle, boolean> = { bold: false, italic: false, underline: false };
 

@@ -1,4 +1,4 @@
-import type { ExamPaper, ExamPaperQuestion } from '@sms/contracts';
+import { withLooks, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import type { EditorDocument } from 'najm-editor';
 import { toDocument } from './toDocument';
 
@@ -18,7 +18,7 @@ export type PaperOutput =
  */
 function forPupils(question: ExamPaperQuestion): ExamPaperQuestion {
   const { keyShapes: _keyShapes, ...figure } = question.figure;
-  return { ...question, correctChoiceId: null, answer: null, expected: '', figure };
+  return withLooks({ ...question, correctChoiceId: null, answer: null, expected: '', figure }, (question.looks ?? []).filter(({ at }) => at !== 'expected'));
 }
 
 /**

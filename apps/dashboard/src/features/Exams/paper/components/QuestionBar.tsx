@@ -56,7 +56,8 @@ export function QuestionBar({ question, number, canMoveUp, canMoveDown, onPoints
   const setLines = (lines: number) => onChange({ lines: Math.min(EXAM_PAPER_LIMITS.lines, Math.max(fewest, lines)) }, { undoable: true });
   const setPoints = (points: number) => onPoints(Math.min(EXAM_PAPER_LIMITS.points, Math.max(0, points)));
   const PieceIcon = question.type === 'mark' ? Highlighter : Braces;
-  const styled = target?.toggle && !target.writing?.() ? target : null;
+  const written = target?.writing?.();
+  const styled = target?.toggle && (!written || written.question) ? target : null;
   // Pressing a tool closes the words being typed: their styles stay until the click, or the tool would slide from under the pointer.
   const [pressed, setPressed] = useState(false);
   const release = useRef<ReturnType<typeof setTimeout>>(undefined);

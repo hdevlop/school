@@ -14,6 +14,8 @@ export const EDITOR_COLORS = {
 export const EDITOR_FIT = cn(
   '[&_.ne-ribbon]:text-[13px] [&_.ne-tiles_button]:min-w-15! [&_.ne-tiles_button]:px-1.5! [&_.ne-group]:px-1.5!',
   '[&_.ne-title>*]:min-w-0! [&_.ne-title>*]:shrink! [&_.ne-title>*]:px-0!',
+  // Each tab as tall as Home: the paper does not move as the tab follows what is chosen.
+  '[&_.ne-ribbon:not([data-compact])_.ne-panel]:min-h-[83px]',
   // Keep the details button reachable when the tabs and header actions share a tablet's width.
   '[&_.ne-ribbon:not([data-compact])_.ne-title]:min-w-24! max-lg:[&_.ne-strip_[role=tab]]:px-1.5!',
   'max-lg:[&_.ne-panel_.ne-group]:px-0.5! max-lg:[&_.ne-group[data-folded]>button]:px-0.5!',

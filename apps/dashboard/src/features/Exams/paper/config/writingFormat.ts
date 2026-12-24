@@ -1,12 +1,14 @@
 import {
   EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SIZE_VALUES, WRITING_LIMITS, graphemeBounds,
   type ExamPaperTextStyle, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
-  type WritingFont, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle,
+  type WritingFont, type WritingHighlight, type WritingLayout, type WritingRun, type WritingScript, type WritingStyle,
 } from '@sms/contracts';
 
 export type TextRange = { start: number; end: number };
 export type WritingCommand =
-  | { toggle: ExamPaperTextStyle }
+  | { toggle: ExamPaperTextStyle | 'strike' }
+  /** Words below or above the line, or back on it. */
+  | { script: WritingScript | null }
   | { size: -1 | 1 }
   /** An exact size in points, as typed in the bar's size field. */
   | { pt: number }
@@ -135,10 +137,10 @@ export function writingPreset(paragraph: WritingLayout): WritingPreset | null {
 /** Word's sizes, the steps A− and A+ take an exact size through. */
 export const WRITING_PT_STEPS = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72] as const;
 
-export type CharacterCommand = Extract<WritingCommand, { toggle: unknown } | { size: unknown } | { pt: unknown } | { font: unknown } | { color: unknown } | { highlight: unknown } | { apply: unknown } | { clear: unknown }>;
+export type CharacterCommand = Extract<WritingCommand, { toggle: unknown } | { script: unknown } | { size: unknown } | { pt: unknown } | { font: unknown } | { color: unknown } | { highlight: unknown } | { apply: unknown } | { clear: unknown }>;
 /** A command on the words themselves: with no selection, the next words typed take it. */
 export const isCharacterCommand = (command: WritingCommand): command is CharacterCommand =>
-  'toggle' in command || 'size' in command || 'pt' in command || 'font' in command || 'color' in command ||
+  'toggle' in command || 'script' in command || 'size' in command || 'pt' in command || 'font' in command || 'color' in command ||
   'highlight' in command || 'apply' in command || 'clear' in command;
 
 const sameStyle = (a: WritingStyle, b: WritingStyle) => WRITING_STYLE_KEYS.every((key) => a[key] === b[key]);
@@ -209,6 +211,7 @@ export function writingState(block: FreeTextBlock, range: TextRange): WritingSta
 
 export function changeStyle(style: WritingStyle, command: CharacterCommand): WritingStyle {
   if ('toggle' in command) return clean({ ...style, [command.toggle]: style[command.toggle] ? undefined : true });
+  if ('script' in command) return clean({ ...style, script: command.script === style.script ? undefined : command.script ?? undefined });
   if ('apply' in command) return clean({ ...command.apply });
   if ('clear' in command) return {};
   if ('pt' in command) return clean({ ...style, size: undefined, pt: halfPoint(command.pt) });
@@ -228,6 +231,7 @@ export function changeStyle(style: WritingStyle, command: CharacterCommand): Wri
 /** The keys a command sets on every word it reaches; the rest of each word's formatting stays. */
 function changedKeys(command: CharacterCommand): readonly (typeof WRITING_STYLE_KEYS)[number][] {
   if ('toggle' in command) return [command.toggle];
+  if ('script' in command) return ['script'];
   if ('size' in command || 'pt' in command) return ['size', 'pt'];
   if ('font' in command) return ['font'];
   if ('color' in command) return ['color'];

@@ -35,6 +35,10 @@ import {
   paperRequestFits,
   paperRunningLineFits,
   tidyBold,
+  tidyLooks,
+  withLooks,
+  EXAM_PAPER_LOOK_LIMITS,
+  type ExamPaperQuestion,
 } from '@sms/contracts';
 
 const id = z.string().trim().min(1).max(limits.id);
@@ -69,6 +73,19 @@ const itemPicture = picture(limits.itemPicture).optional();
 /** A prompt line's picture, "" for a line without. */
 const linePicture = z.string().max(limits.itemPicture, { message: 'validationMessages.examPaperImageTooLarge' })
   .refine((value) => value === '' || EXAM_PAPER_IMAGE_PATTERN.test(value), { message: 'validationMessages.examPaperImage' });
+
+/** Words' formatting, in free writing, in a table's cells and in a question's texts: one style for a range. */
+const writingRun = z.object({
+  start: z.number().int().nonnegative(), end: z.number().int().positive(),
+  bold: z.literal(true).optional(), italic: z.literal(true).optional(), underline: z.literal(true).optional(),
+  size: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
+  pt: z.number().min(WRITING_LIMITS.pt.min).max(WRITING_LIMITS.pt.max).multipleOf(0.5).optional(),
+  font: z.enum(WRITING_FONT_VALUES).optional(),
+  color: z.string().regex(/^[0-9a-f]{6}$/).optional(),
+  highlight: z.enum(WRITING_HIGHLIGHT_VALUES).optional(),
+  strike: z.literal(true).optional(),
+  script: z.enum(WRITING_SCRIPT_VALUES).optional(),
+}).strict();
 
 /** One question, as a paper keeps it; the question bank keeps it the same way. */
 export const examPaperQuestionDto = z.object({
@@ -117,6 +134,10 @@ export const examPaperQuestionDto = z.object({
   // Added with bold and italic words on the paper's bar: a paper saved before has none.
   bold: runs(limits.prompt),
   italic: runs(limits.prompt),
+  // Added with the ribbon's colours, fonts and sizes on a question's words: a paper saved before has none.
+  looks: z.array(z.object({
+    at: z.string().min(1).max(EXAM_PAPER_LOOK_LIMITS.name), runs: z.array(writingRun).max(EXAM_PAPER_LOOK_LIMITS.runs),
+  }).strict()).max(EXAM_PAPER_LOOK_LIMITS.texts).optional(),
   mark: z.enum(EXAM_PAPER_MARK_VALUES).optional(),
   // Added with matching questions answered by colouring: a paper saved before has none.
   match: z.enum(EXAM_PAPER_MATCH_VALUES).optional(),
@@ -167,8 +188,11 @@ export const examPaperQuestionDto = z.object({
   pageBreak: z.boolean().optional(),
   sub: z.boolean().optional(),
 }).strict()
-  .transform(({ underline, bold, italic, ...rest }) =>
-    tidyRuns(tidyRuns(tidyRuns(rest, 'underline', rest.prompt, underline), 'bold', rest.prompt, bold), 'italic', rest.prompt, italic));
+  .transform(({ underline, bold, italic, looks, ...rest }) => {
+    const styled = tidyRuns(tidyRuns(tidyRuns(rest, 'underline', rest.prompt, underline), 'bold', rest.prompt, bold), 'italic', rest.prompt, italic);
+    // Only of a text the question has, on whole characters of it, whatever arrives.
+    return withLooks(styled as ExamPaperQuestion, tidyLooks(rest, looks));
+  });
 
 /** A part as a paper keeps it; the question bank keeps an exercise's the same way. */
 export const examPaperPartDto = z.object({
@@ -195,18 +219,6 @@ export const examPaperTextDto = z.object({
   .transform(({ bold, underline, italic, ...rest }) =>
     tidyRuns(tidyRuns(tidyRuns(rest, 'bold', rest.body, bold), 'underline', rest.body, underline), 'italic', rest.body, italic));
 
-/** Words' formatting, in free writing and in a table's cells: one style for a range. */
-const writingRun = z.object({
-  start: z.number().int().nonnegative(), end: z.number().int().positive(),
-  bold: z.literal(true).optional(), italic: z.literal(true).optional(), underline: z.literal(true).optional(),
-  size: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
-  pt: z.number().min(WRITING_LIMITS.pt.min).max(WRITING_LIMITS.pt.max).multipleOf(0.5).optional(),
-  font: z.enum(WRITING_FONT_VALUES).optional(),
-  color: z.string().regex(/^[0-9a-f]{6}$/).optional(),
-  highlight: z.enum(WRITING_HIGHLIGHT_VALUES).optional(),
-  strike: z.literal(true).optional(),
-  script: z.enum(WRITING_SCRIPT_VALUES).optional(),
-}).strict();
 /** A number from `min` to `max` by `1/parts`, read without the float's dust (1.15 by hundredths). */
 const shares = (min: number, max: number, parts: number) => z.number().min(min).max(max)
   .refine((value) => Math.abs(Math.round(value * parts) - value * parts) < 1e-9, { message: 'validationMessages.examPaperWritingStep' });

@@ -9,7 +9,8 @@ import { chartScale, chartSnap, chartValue } from '../config/paperMath';
 import { followPointer } from './blockDrag';
 import { Hint, leaveField, PaperTools, RemoveRow } from './OnPaperTools';
 import { EditableText, fieldKey, usePaperEdit, type FieldRow, type PaperEdit } from './PaperEditing';
-import { CHART, chartFrame, MathText } from './PaperMath';
+import { CHART, chartFrame } from './PaperMath';
+import { Words } from './Words';
 import { usePartTranslation } from './partLanguage';
 
 /**
@@ -51,13 +52,13 @@ export function OperationsOnPaper({ question, remainder }: { question: ExamPaper
             return (
               <div key={pair.id} className="op">
                 <div className="op-head w-op" dir="ltr">
-                  <EditableText at={`pair:${pair.id}:left`} value={pair.left} row={row(pair, 'left')} onCommit={(edit, text) => edit.question(question.id, withOperation(pair.id, text, remainder))}>
-                    {pair.left.trim() ? <MathText text={pair.left.trim()} operation /> : <Hint name="examPaper.onPaper.operation" />}
+                  <span className="w-sum"><EditableText at={`pair:${pair.id}:left`} value={pair.left} row={row(pair, 'left')} math="operation" onCommit={(edit, text) => edit.question(question.id, withOperation(pair.id, text, remainder))}>
+                    {pair.left.trim() ? <Words at={`pair:${pair.id}:left`} text={pair.left} math="operation" /> : <Hint name="examPaper.onPaper.operation" />}
                   </EditableText>
-                  {!/=\s*$/u.test(pair.left) && ' ='}{' '}
+                  {!/=\s*$/u.test(pair.left) && ' ='}&nbsp;</span>
                   <span className="w-answer">
-                    <EditableText at={`pair:${pair.id}:right`} value={pair.right} row={row(pair, 'right')} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'right', text))}>
-                      {pair.right.trim() ? <MathText text={pair.right} /> : <Hint name="examPaper.onPaper.result" />}
+                    <EditableText at={`pair:${pair.id}:right`} value={pair.right} row={row(pair, 'right')} math="text" onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'right', text))}>
+                      {pair.right.trim() ? <Words at={`pair:${pair.id}:right`} text={pair.right} math="text" /> : <Hint name="examPaper.onPaper.result" />}
                     </EditableText>
                   </span>
                   <RemoveRow name="examPaper.onPaper.removeOperation" onRemove={(edit) => edit.question(question.id, removePair(pair.id))} />
@@ -72,7 +73,7 @@ export function OperationsOnPaper({ question, remainder }: { question: ExamPaper
           })}
         </div>
       )}
-      <PaperTools note="examPaper.onPaper.operationsHint" tools={[
+      <PaperTools tools={[
         ...(room ? [{ name: 'examPaper.onPaper.addOperation', run: (edit: PaperEdit) => { const id = newPaperId(); openRow(edit, question.id, `pair:${id}:left`, addPair(id)); } }] : []),
         ...(question.pairs.some((pair) => checks.get(pair.id)?.status === 'empty' && resultOf(pair))
           ? [{ name: 'examPaper.math.calculate', plain: true, run: (edit: PaperEdit) => edit.question(question.id, withResults(remainder)) }] : []),
@@ -120,7 +121,7 @@ export function ChartOnPaper({ question }: { question: ExamPaperQuestion }) {
   });
   const text = (pair: ExamPaperPair, side: 'left' | 'right'): ReactNode => (
     <EditableText at={`pair:${pair.id}:${side}`} value={pair[side]} row={row(pair, side)} onCommit={(at, typed) => at.question(question.id, withPair(pair.id, side, typed))}>
-      {pair[side].trim() || <Hint name={side === 'left' ? 'examPaper.onPaper.barName' : 'examPaper.question.barValue'} />}
+      {pair[side].trim() ? <Words at={`pair:${pair.id}:${side}`} text={pair[side]} /> : <Hint name={side === 'left' ? 'examPaper.onPaper.barName' : 'examPaper.question.barValue'} />}
     </EditableText>
   );
 
@@ -230,16 +231,20 @@ export function ChartOnPaper({ question }: { question: ExamPaperQuestion }) {
           </div>
         </div>
       )}
-      <PaperTools note={draw ? 'examPaper.onPaper.chartDrawHint' : 'examPaper.onPaper.chartHint'} tools={room
+      <PaperTools tools={room
         ? [{ name: 'examPaper.onPaper.addBar', run: (target) => { const id = newPaperId(); openRow(target, question.id, `pair:${id}:left`, addPair(id)); } }] : []} />
     </>
   );
 }
 
 export const MATH_ON_PAPER_CSS = `
-.exam-paper .w-op{position:relative;white-space:normal;overflow:visible;padding-inline-end:7mm}
-.exam-paper .w-op>.w-x{position:absolute;top:1.8mm;right:1mm}
-.exam-paper .w-wrong{display:block;margin-top:0.8mm;font:400 8.5pt/1.3 system-ui,sans-serif;color:#b45309}
+/* As tall as it prints: a result with no room beside its operation hangs over the first line of working. */
+.exam-paper .w-op{position:relative;overflow:visible;display:flex;flex-wrap:wrap;align-items:flex-start;align-content:flex-start}
+.exam-paper .w-op .ed.is-editing{white-space:pre}
+.exam-paper .w-op .w-answer{height:0;position:relative;z-index:1}
+.exam-paper .w-op .w-answer>.ed{background:#fff}
+.exam-paper .w-op>.w-x{position:absolute;top:-2.4mm;right:-2.4mm;width:4.8mm;height:4.8mm;margin:0;line-height:4.4mm;border-radius:999px;background:#fff;border:0.8pt solid #9ca3af}
+.exam-paper .w-wrong{position:absolute;top:100%;left:1mm;right:1mm;z-index:2;white-space:normal;background:#fff;border:0.8pt dashed #d97706;border-radius:1mm;padding:0.6mm 1.4mm;margin-top:6.8mm;font:400 8.5pt/1.3 system-ui,sans-serif;color:#b45309}
 .exam-paper .w-wrong button{all:unset;cursor:pointer;font-weight:600;text-decoration:underline}
 .exam-paper .w-plot{position:relative}
 .exam-paper .w-chart{width:${CHART.width}mm;max-width:100%;container-type:inline-size}
@@ -250,6 +255,6 @@ export const MATH_ON_PAPER_CSS = `
 .exam-paper .w-chart .w-grip{fill:#fff;stroke:#15803d;stroke-width:0.4;pointer-events:none}
 .exam-paper .w-chart .w-pull{position:absolute;border-radius:1mm;cursor:ns-resize;touch-action:none;outline:none}
 .exam-paper .w-chart .w-pull:is(:hover,:focus-visible){background:rgb(21 128 61 / .14)}
-.exam-paper .w-bars{position:relative;height:5mm}
+.exam-paper .w-bars{position:relative;height:0;z-index:2}
 .exam-paper .w-bars>span{position:absolute;transform:translateX(-50%)}
 `;

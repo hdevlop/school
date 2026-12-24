@@ -451,6 +451,12 @@ export interface ExamPaperQuestion {
   bold?: ExamPaperBold[];
   /** Words of the prompt printed in italics, as runs into `prompt`. Optional. */
   italic?: ExamPaperBold[];
+  /**
+   * How the words of its texts look beyond that: colour, highlight, font,
+   * size, and any format of its choices, rows and cells (examPaperLooks).
+   * Optional: none on a paper saved before.
+   */
+  looks?: ExamPaperLook[];
   /** In steps of 0.5. */
   points: number;
   /** A multiple-choice question's answers. */
@@ -854,6 +860,8 @@ export interface WritingStyle {
 }
 
 export type WritingRun = WritingStyle & { start: number; end: number };
+/** How one text of a question looks: the text by its name in it (`prompt`, `choice:<id>`, `pair:<id>:left`…, see examPaperLooks), its styled words as runs into it. */
+export interface ExamPaperLook { at: string; runs: WritingRun[] }
 export interface WritingLayout {
   title?: true;
   align?: 'left' | 'center' | 'right' | 'justify';

@@ -93,6 +93,9 @@ export function withTextStyleToggled(text: ExamPaperText, body: string, style: E
   return result ? patchText(typed, { [style]: result.runs }) : typed;
 }
 
+/** The word an offset is in, or beside. */
+export const wordAt = (text: string, at: number): ExamPaperBold | null => wordSpans(text).find((word) => word.start <= at && at <= word.end) ?? null;
+
 /** The selection with its edge spaces left out, or the word the caret is in when nothing is selected. */
 function boldTarget(text: string, start: number, end: number): ExamPaperBold | null {
   if (start === end) return wordSpans(text).find((word) => word.start <= start && start <= word.end) ?? null;

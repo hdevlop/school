@@ -1,6 +1,6 @@
 import {
-  EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperTextStyle,
-  type FreeBlock, type FreeLinesBlock, type FreeTextBlock,
+  EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, EXAM_PAPER_LOOK_LIMITS, freeTextFits, tidyLook, type ExamPaper, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperTextStyle,
+  type FreeBlock, type FreeLinesBlock, type FreeTextBlock, type WritingRun,
 } from '@sms/contracts';
 import { createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
 import { readCalculation } from './paperCalc';
@@ -278,6 +278,18 @@ function questionMath(piece: Traced): { piece: Traced; linear: string[] } {
   return { piece: { text, origin }, linear };
 }
 
+/** The writing's other formats (colour, highlight, font, size…), on the question's words that came from it. */
+function promptLook(block: FreeTextBlock, prompt: Traced): WritingRun[] {
+  const written = freeValue(block);
+  return tidyLook(prompt.text, prompt.origin.flatMap((from, at): WritingRun[] => {
+    const run = from < 0 ? undefined : block.runs?.find((item) => item.start <= from && from < item.end);
+    if (!run) return [];
+    const { bold: _bold, italic: _italic, underline: _underline, script, ...look } = run;
+    // A power now typed as its own character (²) is raised already.
+    return [{ ...look, ...(script && written[from] === prompt.text[at] ? { script } : {}), start: at, end: at + 1 }];
+  }));
+}
+
 /** Bold, italic and underline of the writing, on the question's words that came from it. */
 function promptStyles(block: FreeTextBlock, prompt: Traced) {
   const styles: Partial<Record<ExamPaperTextStyle, ExamPaperBold[]>> = {};
@@ -524,7 +536,8 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   }
 
   const styled = promptStyles(source.block, prompt);
-  const base = { prompt: prompt.text, points, ...styled, ...(source.pageBreak ? { pageBreak: true } : {}), ...(read.subLetter ? { sub: true } : {}) };
+  const look = promptLook(source.block, prompt);
+  const base = { prompt: prompt.text, points, ...styled, ...(look.length ? { looks: [{ at: 'prompt', runs: look }] } : {}), ...(source.pageBreak ? { pageBreak: true } : {}), ...(read.subLetter ? { sub: true } : {}) };
   let question: ExamPaperQuestion;
   if (type === 'mcq' && choices.length >= 2) {
     const built = choices.map((choice) => ({ id: newPaperId(), ...choice }));
@@ -553,7 +566,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   const marked = choices.filter((choice) => choice.correct).length;
   if (marked > 1 || (marked && choices.length < 2)) refused = { reason: 'answerMarks' };
   else if (!(points > 0 && points <= limits.points && Number.isInteger(points * 2))) refused = { reason: 'points', max: limits.points };
-  else if (Object.values(styled).some((ranges) => ranges.length > EXAM_PAPER_BOLD_LIMIT)) refused = { reason: 'formatting', max: EXAM_PAPER_BOLD_LIMIT };
+  else if (look.length > EXAM_PAPER_LOOK_LIMITS.runs || Object.values(styled).some((ranges) => ranges.length > EXAM_PAPER_BOLD_LIMIT)) refused = { reason: 'formatting', max: EXAM_PAPER_BOLD_LIMIT };
   else if (question.prompt.length > limits.prompt || question.choices.some((choice) => choice.text.length > limits.choiceText)
     || question.pairs.some((pair) => pair.left.length > limits.pairText)) refused = { reason: 'tooLong' };
   else if (question.choices.length > limits.choices) refused = { reason: 'tooMany', max: limits.choices };

@@ -1,6 +1,7 @@
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperLabel, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperLabel, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle, type WritingRun } from '@sms/contracts';
 import { blankOffsets, labelPlace, markBlanks, newPaperId, problemBox, problemFlows, problemRows, unmarkBlanks, type QuestionIssue } from './examPaperModel';
 import { isBoldAt, rebaseBold, toggleBold } from './paperBold';
+import { questionRuns, withQuestionRuns } from './questionLooks';
 import { operationChecks, readCalculation, resultText } from './paperCalc';
 import { chartValue } from './paperMath';
 
@@ -33,6 +34,22 @@ export function promptStyles(question: ExamPaperQuestion): ExamPaperStyles {
     if (!runs?.length) return [];
     return [[style, offsets ? runs.map((run) => ({ start: offsets.toShown(run.start, 'start'), end: offsets.toShown(run.end, 'end') })) : runs]];
   }));
+}
+
+/** How a text's words look, where its field shows them: a fill-in question's with its answers in braces. */
+export function fieldRuns(question: ExamPaperQuestion, at: string): WritingRun[] {
+  const runs = questionRuns(question, at);
+  if (at !== 'prompt' || question.type !== 'fill_blank' || !runs.length) return runs;
+  const offsets = blankOffsets(question.prompt, promptSource(question));
+  return offsets ? runs.map((run) => ({ ...run, start: offsets.toShown(run.start, 'start'), end: offsets.toShown(run.end, 'end') })) : [];
+}
+
+/** The question with one text looking as its field shows it, `text` typed in it (its words are the question's already). */
+export function withFieldRuns(question: ExamPaperQuestion, at: string, text: string, runs: readonly WritingRun[]): ExamPaperQuestion {
+  if (at !== 'prompt' || question.type !== 'fill_blank') return withQuestionRuns(question, at, runs);
+  const offsets = blankOffsets(question.prompt, text);
+  // Two blanks typed side by side are one: the looks follow the words instead.
+  return offsets ? withQuestionRuns(question, at, runs.map((run) => ({ ...run, start: offsets.toStored(run.start, 'start'), end: offsets.toStored(run.end, 'end') }))) : question;
 }
 
 /**

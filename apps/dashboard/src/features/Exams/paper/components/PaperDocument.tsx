@@ -4,11 +4,12 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import { flushSync } from 'react-dom';
 import { FREE_CELL_PICTURE, type ExamPaper } from '@sms/contracts';
 import { selectAll, type EditorDocument, type RefusalReason } from 'najm-editor';
-import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type NDocumentEditorProps, type NDocumentPagesHandle } from 'najm-editor/react';
+import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type HostWords, type NDocumentEditorProps, type NDocumentPagesHandle } from 'najm-editor/react';
 import 'najm-editor/styles.css';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
 import { isFixed, type DocumentRefusal } from '../adapter/applyDocumentChange';
+import { wordCommand } from '../config/questionLooks';
 import { shortcutKey } from '../config/shortcutKey';
 import { placeOf, selectionOf, spanOf, wholeBlock, writingPlaceOf } from '../adapter/places';
 import { documentBlockId, schoolHost } from '../adapter/schoolHost';
@@ -23,6 +24,7 @@ import { WRITING_FONTS } from '../config/writingFonts';
 import { WRITING_PRESETS } from '../config/writingFormat';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { LIVE_BLOCK_CSS, PAPER_BLOCK_CSS, type LiveBlock } from './PaperPreview';
+import { useStyleTarget } from './styleTarget';
 
 const FONTS = Object.fromEntries(Object.entries(WRITING_FONTS).map(([name, font]) => [name, font.stack]));
 /**
@@ -263,6 +265,13 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
       tell.current?.(current.now);
     });
   }, []);
+  // A question's words being typed: najm-editor's tools for words are theirs while they are.
+  const { target, writing } = useStyleTarget();
+  const words = useMemo((): HostWords | null => (target && writing ? {
+    text: { style: writing.style, mixed: writing.mixed, mixedSize: writing.mixedSize }, ranged: Boolean(writing.ranged),
+    format: (command) => { const own = wordCommand(command); if (own) target.format?.(own); return Boolean(own); },
+    insert: (text) => target.insert?.(text), focus: () => target.restore?.(),
+  } : null), [target, writing]);
   const source = useMemo(() => ({ paper, showKey, logo, ministry, live, onSelected }), [live, logo, ministry, onSelected, paper, showKey]);
   const paragraphMark = useMemo(() => schoolParagraphMark(paper), [paper]);
   const style = useMemo(() => schoolPageStyle(paper), [paper]);
@@ -271,7 +280,7 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   const storePicture = useCallback((picture: Blob) => (inner.current?.getState().table ? cellPictureData(picture, FREE_CELL_PICTURE.max) : paperImageData(picture)), [inner]);
   return (
     <SchoolBlocks value={source}>
-      <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={schoolHost} extensions={extensions}
+      <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={schoolHost} extensions={extensions} words={words}
         history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
     </SchoolBlocks>
   );

@@ -9,6 +9,7 @@ import { followPointer } from './blockDrag';
 import { CutFromPaperDialog, useImportPages } from './CutFromPaperDialog';
 import { Hint, leaveField, PaperTools, RemoveRow } from './OnPaperTools';
 import { EditableText, fieldKey, usePaperEdit, type FieldRow, type PaperEdit } from './PaperEditing';
+import { Words } from './Words';
 import { usePartTranslation } from './partLanguage';
 import { SizedPicture } from './SizedPicture';
 
@@ -29,7 +30,7 @@ function placeIn(frame: Element, clientX: number, clientY: number) {
 const keep = (event: MouseEvent) => event.preventDefault();
 
 /** Where the picture goes, while there is none. */
-function EmptyPicture({ question }: { question: ExamPaperQuestion }) {
+export function EmptyPicture({ question }: { question: ExamPaperQuestion }) {
   const { t } = usePartTranslation();
   const edit = usePaperEdit();
   const [over, setOver] = useState(false);
@@ -85,8 +86,8 @@ function SizeGrip({ question, image }: { question: ExamPaperQuestion; image: Exa
   );
 }
 
-/** What is done to the picture, on a line under it; `place`: it may go after the answer. */
-function PictureTools({ question, place, note }: { question: ExamPaperQuestion; place?: boolean; note?: string }) {
+/** What is done to the picture, in the ribbon; `place`: it may go after the answer. */
+function PictureTools({ question, place }: { question: ExamPaperQuestion; place?: boolean }) {
   const edit = usePaperEdit();
   // The pages of the paper just imported, to cut the picture from again.
   const pages = useImportPages();
@@ -94,7 +95,7 @@ function PictureTools({ question, place, note }: { question: ExamPaperQuestion; 
   const after = question.mediaPlace === 'after';
   return (
     <>
-      <PaperTools note={note} tools={[
+      <PaperTools tools={[
         ...(question.image ? [
           { name: 'examPaper.question.pictureReplace', plain: true, run: (target: PaperEdit) => target.pickPicture?.(question.id) },
           { name: 'examPaper.question.pictureRemove', plain: true, run: (target: PaperEdit) => target.question(question.id, withoutImage) },
@@ -180,11 +181,10 @@ export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion
 
   return (
     <>
-      {!image && range.from === 0 && <EmptyPicture question={question} />}
       {image && shown(0) && (
         <div className="pic" data-row>
           <SizedPicture className="pic-frame" src={image.src} width={image.width}>
-            <span className={points.length < EXAM_PAPER_LIMITS.labels ? 'w-place' : 'w-place full'} data-screen-only="" onMouseDown={keep} onClick={add} />
+            <span className={points.length < EXAM_PAPER_LIMITS.labels ? 'w-place' : 'w-place full'} data-screen-only="" title={t('examPaper.onPaper.pointsHint')} onMouseDown={keep} onClick={add} />
             {points.map((point, index) => {
               const name = t('examPaper.question.pointMove', { number: index + 1 });
               return (
@@ -207,7 +207,7 @@ export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion
               <span className="pic-no">{index + 1}</span>
               <span className="write" dir="auto">
                 <EditableText at={`label:${point.id}`} value={point.text} row={row(index)} onCommit={(target, text) => target.question(question.id, withPointName(point.id, text))}>
-                  {point.text.trim() || <Hint name="examPaper.question.pointName" number={index + 1} />}
+                  {point.text.trim() ? <Words at={`label:${point.id}`} text={point.text} /> : <Hint name="examPaper.question.pointName" number={index + 1} />}
                 </EditableText>
               </span>
               <RemoveRow name="examPaper.question.removePoint" number={index + 1} onRemove={(target) => target.question(question.id, removePoint(point.id))} />
@@ -215,7 +215,7 @@ export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion
           ))}
         </ol>
       )}
-      {range.to === null && <PictureTools question={question} note={image ? 'examPaper.onPaper.pointsHint' : undefined} />}
+      {range.to === null && <PictureTools question={question} />}
     </>
   );
 }
@@ -233,5 +233,5 @@ export const PICTURE_ON_PAPER_CSS = `
 .exam-paper .w-pt.unnamed{border-color:#d97706;color:#b45309;background:#fffbeb}
 .exam-paper .w-size{position:absolute;right:-1.6mm;bottom:-1.6mm;width:3.2mm;height:3.2mm;box-sizing:border-box;border:0.9pt solid #15803d;border-radius:0.8mm;background:#fff;cursor:nwse-resize;touch-action:none}
 .exam-paper .w-size::after{content:'';position:absolute;inset:-2mm}
-.exam-paper .pic-names .write>.ed{min-width:0}
+.exam-paper .pic-names .write>.ed{min-width:0;line-height:5.5mm}
 `;

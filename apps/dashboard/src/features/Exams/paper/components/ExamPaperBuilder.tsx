@@ -79,7 +79,7 @@ import type { PaperDocumentHandle } from './PaperDocument';
 import { PreviewPanel, type PreviewPanelProps, type PrintKind } from './PreviewPanel';
 import { QuestionRibbonTools } from './ribbonTabs';
 import { PartLanguage } from './partLanguage';
-import { fieldKey, QuestionTools, type PaperEdit } from './PaperEditing';
+import { fieldKey, QuestionTools, type FieldPlace, type PaperEdit } from './PaperEditing';
 import { QuestionBar, TextBar } from './QuestionBar';
 import type { PaperLayout, QuestionLayout } from './PaperFormat';
 import { BuilderPanel, FormatChoices, InPartLanguage, PanelTip, type BuilderPanelKind, type PanelView } from './BuilderPanel';
@@ -103,7 +103,7 @@ const DocumentPanel = dynamic(() => import('./DocumentPanel').then((module) => m
 const subjectLanguage = (subject: ExamPaperState['exam']['subject']): ExamPaperLanguage => subjectPaperLanguage(subject?.name);
 
 /** A text on the paper to type in at once, by its name (PaperEdit.focus), and where in it. */
-type PaperFocus = { key: string; at?: number | 'all' };
+type PaperFocus = { key: string; at?: FieldPlace };
 
 /** The paper a first opening starts from; the exam's own facts (subject, level, session, duration, total) are laid over it. */
 /** The types set on the paper itself, with tools of their own over them in place of the question's dark bar and form. */

@@ -22,6 +22,7 @@ import { hasMarkedParagraph, hasWriting, leaveWriting, splitWriting, writingRequ
 import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
+import { copiedLooks, withLooksMoved } from './questionLooks';
 import { paperImageCount, paperItemPictureCount, withoutItemPictures } from './paperImage';
 
 /**
@@ -1210,7 +1211,7 @@ export function updateQuestion(paper: ExamPaper, questionId: string, change: Par
   return mapPart(paper, place.part.id, (part) => ({
     ...part,
     questions: part.questions.map((question) => (question.id === questionId
-      ? withLinePicturesMoved(question, withStylesMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change }))
+      ? withLinePicturesMoved(question, withLooksMoved(question, withStylesMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change })))
       : question)),
   }));
 }
@@ -1332,19 +1333,22 @@ function withinImageRoom(questions: ExamPaperQuestion[], room: { images: number;
 /** A copy of a question with new ids for itself and its answers. */
 export function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
   const choiceIds = new Map(question.choices.map((choice) => [choice.id, newPaperId()]));
+  // Its rows and points too: their looks name them.
+  const ids = new Map([...choiceIds, ...[...question.pairs, ...(question.labels ?? [])].map((item) => [item.id, newPaperId()] as const)]);
   return {
     ...question,
     id: newPaperId(),
     choices: question.choices.map((choice) => ({ ...choice, id: choiceIds.get(choice.id)! })),
     correctChoiceId: question.correctChoiceId ? choiceIds.get(question.correctChoiceId) ?? null : null,
     sentences: [...question.sentences],
-    pairs: question.pairs.map((pair) => ({ ...pair, id: newPaperId() })),
+    pairs: question.pairs.map((pair) => ({ ...pair, id: ids.get(pair.id)! })),
+    ...(question.looks ? { looks: copiedLooks(question.looks, ids) } : {}),
     table: { columns: [...question.table.columns], rows: question.table.rows.map((row) => [...row]) },
     figure: { ...question.figure },
     ...Object.fromEntries(EXAM_PAPER_TEXT_STYLES.flatMap((style) => (question[style] ? [[style, question[style].map((run) => ({ ...run }))]] : []))),
     ...(question.image ? { image: { ...question.image } } : {}),
     ...(question.shape ? { shape: { ...question.shape, measures: { ...question.shape.measures }, pieces: question.shape.pieces.map((piece) => ({ ...piece })) } } : {}),
-    ...(question.labels ? { labels: question.labels.map((label) => ({ ...label, id: newPaperId() })) } : {}),
+    ...(question.labels ? { labels: question.labels.map((label) => ({ ...label, id: ids.get(label.id)! })) } : {}),
   };
 }
 

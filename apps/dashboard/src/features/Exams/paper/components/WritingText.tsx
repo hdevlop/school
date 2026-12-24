@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
-import { EXAM_PAPER_TEXT_SCALE, type FreeTextBlock, type WritingRun } from '@sms/contracts';
-import { WRITING_FONTS } from '../config/writingFonts';
-import { HIGHLIGHT_CSS } from '../config/writingColors';
-import { SCRIPT_SCALE, SCRIPT_SHIFT, decorationOf, indentsOf, lineHeightOf } from '../config/writingLayout';
+import type { FreeTextBlock, WritingRun } from '@sms/contracts';
+import { indentsOf, lineHeightOf } from '../config/writingLayout';
 import { writingPieces } from '../config/writingFormat';
 import { leftToRight, mathTokens, type MathPart, type MathToken } from '../config/writingMath';
 import type { RowRange } from '../config/paperPages';
+import { lookCss } from './Words';
 
 /** All three surfaces (typing, measurement, print) render the same paragraph
  * and span styles. Offsets include one unit for each paragraph separator. */
@@ -51,20 +50,6 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
   });
 }
 
-const runStyle = (run: WritingRun) => {
-  const scale = run.script ? SCRIPT_SCALE : 1;
-  return {
-    fontWeight: run.bold ? 700 : undefined, fontStyle: run.italic ? 'italic' : undefined,
-    textDecoration: decorationOf(run),
-    fontSize: run.pt ? `${run.pt * scale}pt` : run.size ? EXAM_PAPER_TEXT_SCALE[run.size] * scale + 'em' : run.script ? `${scale}em` : undefined,
-    fontFamily: run.font ? WRITING_FONTS[run.font].stack : undefined,
-    color: run.color ? `#${run.color}` : undefined,
-    backgroundColor: run.highlight ? HIGHLIGHT_CSS[run.highlight] : undefined,
-    // Moved, not set on another line: the line keeps its height, and the pages their breaks.
-    ...(run.script ? { position: 'relative' as const, top: SCRIPT_SHIFT[run.script], lineHeight: 0 } : {}),
-  } as const;
-};
-
 /**
  * A paragraph's words (or the part of it a page row shows) with its
  * mathematics drawn (writingMath), a fraction in a root as it is written. The
@@ -82,7 +67,7 @@ function MathRun({ text, from, runs }: { text: string; from: number; runs: Writi
     const a = Math.max(start, run.start - from);
     const b = Math.min(end, run.end - from);
     // A mark of the notation takes no room: no size of its own over the class that hides it.
-    return a < b ? [<span key={`${className ?? 't'}${a}`} className={className} data-offset={from + a} style={className === 'm-hide' ? undefined : runStyle(run)}>{text.slice(a, b)}</span>] : [];
+    return a < b ? [<span key={`${className ?? 't'}${a}`} className={className} data-offset={from + a} style={className === 'm-hide' ? undefined : lookCss(run)}>{text.slice(a, b)}</span>] : [];
   });
   const hidden = (at: number) => styled(at, at + 1, 'm-hide');
   const operand = ({ start, end, grouped, inner }: MathPart) => (grouped

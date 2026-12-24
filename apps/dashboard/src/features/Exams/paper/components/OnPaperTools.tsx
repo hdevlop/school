@@ -2,15 +2,17 @@
 
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { usePartTranslation } from './partLanguage';
-import { EditableText, usePaperEdit, type PaperEdit } from './PaperEditing';
+import { EditableText, fieldKey, usePaperEdit, type PaperEdit } from './PaperEditing';
+import { useTellSheetTools, type SheetTool } from './sheetTools';
+import { Words } from './Words';
 import { withExpected } from '../config/paperEdits';
 
 /**
  * What the question chosen on najm-editor's sheet shows besides what it
  * prints, to be set where it stands: its boxes to tick, a row more or less,
- * its right answer on a green line. None of it is on the pupils' copy. Where
- * the pages are measured, the same is drawn with nothing to click, so that it
- * takes the same room.
+ * its right answer in green. None of it is on the pupils' copy, and none of it
+ * takes room: a question chosen stands exactly as it prints, and nothing on
+ * the paper moves. What is added to it is in the ribbon (sheetTools).
  */
 
 /** A press that leaves the words being typed as they are: the click then acts. */
@@ -44,6 +46,12 @@ export function Hint({ name, number }: { name: string; number?: number }) {
   return <span className="ph">{t(name, number === undefined ? undefined : { number })}</span>;
 }
 
+/** The line between two words that go together, which says the copy mixes them. */
+export function MixedNote({ name, className }: { name: string; className: string }) {
+  const { t } = usePartTranslation();
+  return <span className={className} title={t(name)} />;
+}
+
 /** Takes a row away, at its end. */
 export function RemoveRow({ name = 'examPaper.question.removeRow', number, onRemove }: { name?: string; number?: number; onRemove: (edit: PaperEdit) => void }) {
   const { t } = usePartTranslation();
@@ -55,29 +63,45 @@ export function RemoveRow({ name = 'examPaper.question.removeRow', number, onRem
   );
 }
 
-/** What is added to the question, on a line under it; `note`: what its copy will do with it. */
-export function PaperTools({ tools, note }: { tools: { name: string; plain?: boolean; run: (edit: PaperEdit) => void }[]; note?: string }) {
-  const { t } = usePartTranslation();
-  const edit = usePaperEdit();
+/** What is added to the question, or done to its picture: in the ribbon while it is chosen. */
+export function PaperTools({ tools }: { tools: SheetTool[] }) {
+  useTellSheetTools(tools, usePaperEdit());
+  return null;
+}
+
+function ExpectedField({ questionId, value }: { questionId: string; value: string }) {
   return (
-    <div className="w-add" data-screen-only="">
-      {tools.map(({ name, plain, run }) => (
-        <button key={name} type="button" onMouseDown={keep} onClick={() => { if (edit) run(edit); }}>{plain ? '' : '+ '}{t(name)}</button>
-      ))}
-      {note && <span>{t(note)}</span>}
-    </div>
+    <EditableText at="expected" value={value} multiline onCommit={(edit, text) => edit.question(questionId, withExpected(text))}>
+      {value.trim() ? <Words at="expected" text={value} /> : <Hint name="examPaper.onPaper.answerHere" />}
+    </EditableText>
   );
 }
 
-/** The right answer, or how it is marked: typed on a green line only the answer key prints. */
-export function ExpectedLine({ questionId, label, value }: { questionId: string; label: ReactNode; value: string }) {
+const toExpected = (questionId: string, name: string): SheetTool => ({ name, plain: true, run: (edit) => { leaveField(); edit.open?.(fieldKey(questionId, 'expected'), 'all'); } });
+
+/** The right answer typed on the lines the pupil answers on, as the answer key writes it there. */
+export function ExpectedOnLines({ questionId, value }: { questionId: string; value: string }) {
   return (
-    <div className="key w-key" dir="auto" data-screen-only="">
-      {label} :{' '}
-      <EditableText at="expected" value={value} multiline onCommit={(edit, text) => edit.question(questionId, withExpected(text))}>
-        {value.trim() ? value : <Hint name="examPaper.onPaper.answerHere" />}
-      </EditableText>
-    </div>
+    <span className="w-first" dir="auto" data-screen-only="">
+      <PaperTools tools={[toExpected(questionId, 'examPaper.onPaper.expected')]} />
+      <ExpectedField questionId={questionId} value={value} />
+    </span>
+  );
+}
+
+/**
+ * The right answer, or how it is marked, where the question has no line for
+ * it. With the answer key shown it stands where the key prints it (`printed`);
+ * else over what follows, while it is typed: the ribbon opens it.
+ */
+export function ExpectedLine({ questionId, label, value, criteria, printed }: { questionId: string; label: ReactNode; value: string; criteria?: boolean; printed: boolean }) {
+  const filled = Boolean(value.trim());
+  const line = (className: string) => <div className={className} dir="auto" data-screen-only="">{label} :{' '}<ExpectedField questionId={questionId} value={value} /></div>;
+  return (
+    <>
+      <PaperTools tools={[toExpected(questionId, criteria ? 'examPaper.onPaper.criteria' : 'examPaper.onPaper.expected')]} />
+      {printed && filled ? line('key') : <div className="w-under" data-screen-only="">{line('key w-key')}</div>}
+    </>
   );
 }
 
@@ -88,15 +112,20 @@ export const ON_PAPER_CSS = `
 /* A finger's reach around a box of 4 mm. */
 .exam-paper .w-tick::after{content:'';position:absolute;inset:-1.6mm}
 .exam-paper .w-tick:hover{border-color:#15803d;background:#dcfce7}
-.exam-paper .w-x{all:unset;box-sizing:border-box;display:inline-block;width:5mm;text-align:center;color:#9ca3af;font:400 11pt/1 system-ui,sans-serif;cursor:pointer;flex:none}
+/* No room of its own: over the space after the row. */
+.exam-paper .w-x{all:unset;box-sizing:border-box;display:inline-block;width:5mm;margin-inline-end:-5mm;position:relative;z-index:2;text-align:center;color:#9ca3af;font:400 11pt/1 system-ui,sans-serif;cursor:pointer;flex:none}
 .exam-paper .w-x:hover,.exam-paper .w-x:focus-visible{color:#dc2626}
-.exam-paper .w-add{display:flex;flex-wrap:wrap;align-items:center;gap:1.5mm 2mm;margin-top:1.8mm;padding-inline-start:7.6mm;font:400 9pt/1.3 system-ui,sans-serif;color:#6b7280}
-.exam-paper .w-add button{all:unset;box-sizing:border-box;border:0.9pt dashed #9ca3af;border-radius:1mm;padding:0.7mm 2.4mm;color:#374151;cursor:pointer}
-.exam-paper .w-add button:hover,.exam-paper .w-add button:focus-visible{border-color:#15803d;color:#15803d;background:#f0fdf4}
-.exam-paper .w-key{margin-top:1.2mm}
+/* On the lines to answer on, one line of it on each. */
+.exam-paper .w-first{align-self:flex-start;position:relative;z-index:1;flex:1;min-width:0;line-height:7.5mm}
+.exam-paper .w-under{position:relative;height:0}
+/* Nor the space between a problem's rows. */
+.exam-paper .problem:has(>.w-under){position:relative}
+.exam-paper .problem>.w-under{position:absolute;bottom:0;inset-inline:0}
+.exam-paper .w-key{position:absolute;top:0.6mm;inset-inline:7.6mm 0;z-index:3;margin:0;padding:0.8mm 2mm;background:#fff;border:0.9pt dashed #15803d;border-radius:1mm}
+/* It would hide what follows: there only while it is typed. */
+.exam-paper .w-key:not(:has(.is-editing)){visibility:hidden}
 .exam-paper .w-answer{color:#15803d;font-weight:700}
-.exam-paper .w-row{position:relative;padding-inline-end:6mm}
-.exam-paper .w-row>.w-x{position:absolute;top:0.6mm;inset-inline-end:0}
-.exam-paper .match-row.w-row{grid-template-columns:1fr 4mm 20mm 4mm 1fr}
+.exam-paper .w-row,.exam-paper .tf-boxes,.exam-paper .match-table td{position:relative}
+.exam-paper :is(.w-row,.tf-boxes,.match-table td)>.w-x{position:absolute;top:0.6mm;inset-inline-end:-4.6mm;margin:0}
 .exam-paper .match-link{height:0;border-top:1.2pt solid #15803d}
 `;

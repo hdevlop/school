@@ -3,6 +3,7 @@ import type { ExamPaperQuestion, ExamPaperShape } from '@sms/contracts';
 import { axisSegment, chartScale, chartValue, figureAxis, figureShapes, figureSquare, isLine, isNote, labelOffset, lineAcross, lineNamePlace, mathPieces, mirrorShapes, type FigureShape } from '../config/paperMath';
 import { printedSigns } from '../config/paperCalc';
 import { drawShape, SHAPE_STYLE } from '../config/paperShapes';
+import { DrawnWords, Words } from './Words';
 
 /**
  * The mathematics a paper prints: plain markup and inline SVG, so the print
@@ -45,9 +46,9 @@ export function Operations({ question, showKey }: { question: ExamPaperQuestion;
         <div key={pair.id} className="op">
           <div className="op-head" dir="ltr">
             {/* No number before it: "1/ 437 + 48" reads as a fraction, a pupil copies it into the operation. */}
-            <MathText text={pair.left.trim()} operation />
+            <Words at={`pair:${pair.id}:left`} text={pair.left} math="operation" />
             {!/=\s*$/u.test(pair.left) && ' ='}
-            {showKey && pair.right.trim() && <span className="key-inline"> <MathText text={pair.right} /></span>}
+            {showKey && pair.right.trim() && <span className="key-inline"> <Words at={`pair:${pair.id}:right`} text={pair.right} math="text" /></span>}
           </div>
           {Array.from({ length: Math.max(1, question.lines) }, (_, line) => <div key={line} className="op-line" />)}
         </div>
@@ -191,7 +192,7 @@ export function Chart({ question, showKey = false }: { question: ExamPaperQuesti
           return (
             <g key={bar.id}>
               {(!draw || showKey) && <rect x={x} y={y(bar.value)} width={width} height={Math.max(0, y(0) - y(bar.value))} className={draw ? 'bar key' : 'bar'} />}
-              <text x={x + width / 2} y={CHART.height - CHART.bottom / 2} className="name" textAnchor="middle" dominantBaseline="central">{bar.label}</text>
+              <text x={x + width / 2} y={CHART.height - CHART.bottom / 2} className="name" textAnchor="middle" dominantBaseline="central"><DrawnWords at={`pair:${bar.id}:left`} text={bar.label} /></text>
             </g>
           );
         })}
@@ -204,8 +205,8 @@ export function Chart({ question, showKey = false }: { question: ExamPaperQuesti
       {/* The values the pupil draws from, in the paper's direction. */}
       <table className="fill-table chart-data">
         <tbody>
-          <tr>{bars.map((bar) => <th key={bar.id} dir="auto">{bar.label}</th>)}</tr>
-          <tr>{bars.map((bar) => <td key={bar.id} dir="ltr">{bar.typed}</td>)}</tr>
+          <tr>{bars.map((bar) => <th key={bar.id} dir="auto"><Words at={`pair:${bar.id}:left`} text={bar.label} /></th>)}</tr>
+          <tr>{bars.map((bar) => <td key={bar.id} dir="ltr"><Words at={`pair:${bar.id}:right`} text={bar.typed} /></td>)}</tr>
         </tbody>
       </table>
       {chart}

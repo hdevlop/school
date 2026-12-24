@@ -1,7 +1,7 @@
 'use client';
 
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, styledPieces, styledPiecesAt, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type ExamPaperStyles, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, lookPieces, questionRuns, styledPieces, type WritingRun, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partTotal as partMarks,
   problemBox, problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
@@ -29,12 +29,13 @@ import { textStylesAt } from '../config/paperBold';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
 import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, PaperEditing, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
 import { ChartOnPaper, MATH_ON_PAPER_CSS, OperationsOnPaper } from './MathOnPaper';
-import { MediaPicture, PICTURE_ON_PAPER_CSS, PointsOnPaper } from './PictureOnPaper';
+import { EmptyPicture, MediaPicture, PICTURE_ON_PAPER_CSS, PointsOnPaper } from './PictureOnPaper';
 import { SizedPicture } from './SizedPicture';
-import { ChoiceBox, ExpectedLine, Hint, ON_PAPER_CSS, PaperTools, RemoveRow, TickBox } from './OnPaperTools';
+import { ChoiceBox, ExpectedLine, ExpectedOnLines, MixedNote, Hint, ON_PAPER_CSS, PaperTools, RemoveRow, TickBox } from './OnPaperTools';
 import { PartLanguage } from './partLanguage';
+import { inLook, QuestionWords, useLook, Words } from './Words';
 
-/** A piece in its styles: a plain `<b>`, `<i>` or `<u>` sets no direction of its own, so a run beside a comma or a year reads in the text's order. */
+/** A piece of the reading text in its styles: a plain `<b>`, `<i>` or `<u>` sets no direction of its own, so a run beside a comma or a year reads in the text's order. */
 function inStyles(piece: StyledPiece, shown: ReactNode, key: number) {
   let styled = shown;
   if (piece.underline) styled = <u>{styled}</u>;
@@ -72,16 +73,16 @@ const textStyling = (text: ExamPaper['text']): FieldStyling => ({
 const LINE_NUMBERS = Array.from({ length: 40 }, (_, index) => (index + 1) * 5);
 
 /**
- * A piece of a question's words with its bold, italic and underlined words:
+ * A piece of a question's words in their looks:
  * `from` is where the piece starts in the prompt. `joinStart` and `joinEnd`
  * say a blank stands just before or after it, inside an Arabic word.
  */
 function Styled({ text, from, styles, joinStart = false, joinEnd = false }: {
-  text: string; from: number; styles: ExamPaperStyles; joinStart?: boolean; joinEnd?: boolean;
+  text: string; from: number; styles: readonly WritingRun[]; joinStart?: boolean; joinEnd?: boolean;
 }) {
-  const pieces = styledPiecesAt(text, from, styles);
-  if (!pieces.some((piece) => piece.bold || piece.italic || piece.underline)) return <MathText text={joinedToBlanks(text, joinStart, joinEnd)} />;
-  return pieces.map((piece, index) => inStyles(piece,
+  const pieces = lookPieces(text, from, styles);
+  if (!pieces.some((piece) => piece.style)) return <MathText text={joinedToBlanks(text, joinStart, joinEnd)} />;
+  return pieces.map((piece, index) => inLook(piece.style,
     <MathText text={joinedToBlanks(piece.text, joinStart && index === 0, joinEnd && index === pieces.length - 1)} />, index));
 }
 
@@ -159,6 +160,12 @@ const pairRow = (question: ExamPaperQuestion, pairId: string, side: 'left' | 'ri
 });
 const addRow = (question: ExamPaperQuestion) => (edit: PaperEdit) => { const id = newPaperId(); openRow(edit, question.id, `pair:${id}:left`, addPair(id)); };
 
+/** What the key prints of a question's answer, nothing where there is none. */
+const expectedWords = (question: ExamPaperQuestion) => (question.expected.trim() ? <Words at="expected" text={question.expected} /> : undefined);
+
+/** What the first of a question's lines holds: the key's answer, or while it is chosen the one to type. */
+const onLines = (question: ExamPaperQuestion, showKey: boolean, tools: unknown) => (tools ? <ExpectedOnLines questionId={question.id} value={question.expected} /> : showKey ? expectedWords(question) : undefined);
+
 const DOTS = '……';
 const LONG_DOTS = '……………………';
 
@@ -200,7 +207,7 @@ function SeyesRow({ step, top }: { step: number; top: boolean }) {
  * The lines to answer on, each a row the pages may break between: dotted, or
  * ruled as a Seyès exercise book is (`ruling`), the answer key's words on the first.
  */
-function Lines({ count, first, range = ALL_ROWS, ruling }: { count: number; first?: string; range?: RowRange; ruling?: ExamPaperRuling }) {
+function Lines({ count, first, range = ALL_ROWS, ruling }: { count: number; first?: ReactNode; range?: RowRange; ruling?: ExamPaperRuling }) {
   if (count <= 0) return null;
   if (ruling === 'seyes' || ruling === 'seyes_large') {
     const rows = Array.from({ length: count }, (_, index) => index).filter((index) => inRange(index, range));
@@ -224,7 +231,7 @@ function Lines({ count, first, range = ALL_ROWS, ruling }: { count: number; firs
 }
 
 /** A question's lines to answer on. Open on the writer's screen, their lower edge is dragged for more or fewer. */
-function AnswerLines({ question, context, first, range }: { question: ExamPaperQuestion; context: Context; first?: string; range: RowRange }) {
+function AnswerLines({ question, context, first, range }: { question: ExamPaperQuestion; context: Context; first?: ReactNode; range: RowRange }) {
   const edit = usePaperEdit();
   const lines = <Lines count={question.lines} first={first} range={range} ruling={question.ruling} />;
   if (!context.open || !edit || question.lines <= 0 || range.to !== null) return lines;
@@ -296,7 +303,7 @@ function Box({ ticked }: { ticked: boolean }) {
 function Prompt({ question, after, showKey = false }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean }) {
   const lines = question.prompt.split('\n');
   const lineStarts = pieceStarts(lines, 0, () => 1);
-  const styles: ExamPaperStyles = { bold: question.bold, italic: question.italic, underline: question.underline };
+  const styles = questionRuns(question, 'prompt');
   // The answer key writes each blank's answer in it: a line's first blank is numbered after the lines above.
   const answers = showKey && question.type === 'fill_blank' ? blankAnswers(question) : [];
   const firstBlank = lines.map((_, index) => lines.slice(0, index).reduce((sum, line) => sum + countBlanks(line), 0));
@@ -355,7 +362,7 @@ function Prompt({ question, after, showKey = false }: { question: ExamPaperQuest
  * for the pupil to mark, and on the answer key underlined or circled in green.
  */
 function MarkedLine({ line, from, styles, mark = 'underline', showKey }: {
-  line: string; from: number; styles: ExamPaperStyles; mark?: ExamPaperQuestion['mark']; showKey: boolean;
+  line: string; from: number; styles: readonly WritingRun[]; mark?: ExamPaperQuestion['mark']; showKey: boolean;
 }) {
   const pieces = markPieces(line);
   // A marked word stands one character (its opening brace) after where its piece starts, and two (both braces) before the next.
@@ -392,8 +399,8 @@ function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = 
       <thead><tr>{columns.map((column, index) => (
         <th key={index} dir="auto" {...cellProps(-1, index)}>
           {open
-            ? <EditableText at={`column:${index}`} value={table.columns[index] ?? ''} fill onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}>{column.title || DOTS}</EditableText>
-            : column.title}
+            ? <EditableText at={`column:${index}`} value={table.columns[index] ?? ''} fill onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}>{column.title ? <Words at={`column:${index}`} text={column.title} /> : DOTS}</EditableText>
+            : <Words at={`column:${index}`} text={column.title} />}
         </th>
       ))}</tr></thead>
       <tbody>
@@ -404,7 +411,7 @@ function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = 
                 {/* Open, the words to sort are typed where the key writes them, in its green. */}
                 {open ? (
                   <EditableText at={`cell:${row}:${index}`} value={table.rows[row]?.[index] ?? ''} fill onCommit={(edit, text) => edit.question(question.id, withCell(row, index, text))}>
-                    {table.rows[row]?.[index]?.trim() ? <span className="key-cell">{table.rows[row][index]}</span> : null}
+                    {table.rows[row]?.[index]?.trim() ? <span className="key-cell"><Words at={`cell:${row}:${index}`} text={table.rows[row][index]} /></span> : null}
                   </EditableText>
                 ) : showKey && column.words[row] ? <span className="key-cell">{column.words[row]}</span> : null}
               </td>
@@ -439,7 +446,7 @@ function MatchItem({ question, pair, side, tools = false }: { question: ExamPape
   const picture = side === 'left' ? pair.leftPicture : pair.rightPicture;
   const words = (
     <bdi><EditableText at={`pair:${pair.id}:${side}`} value={pair[side]} row={tools ? pairRow(question, pair.id, side, 'right') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, side, text))}>
-      {pair[side].trim() || !tools ? pair[side] : <Hint name={side === 'left' ? 'examPaper.question.matchLeft' : 'examPaper.question.matchRight'} />}
+      {pair[side].trim() || !tools ? <Words at={`pair:${pair.id}:${side}`} text={pair[side]} /> : <Hint name={side === 'left' ? 'examPaper.question.matchLeft' : 'examPaper.question.matchRight'} />}
     </EditableText></bdi>
   );
   if (!picture) return words;
@@ -455,7 +462,7 @@ function MatchItem({ question, pair, side, tools = false }: { question: ExamPape
 
 /** The answer key beside a right-hand item: the left one it goes with, its words or else a small copy of its picture. */
 function MatchKey({ pair }: { pair: ExamPaperPair }) {
-  if (pair.left.trim()) return <span className="key-inline"> ← <bdi>{pair.left}</bdi></span>;
+  if (pair.left.trim()) return <span className="key-inline"> ← <bdi><Words at={`pair:${pair.id}:left`} text={pair.left} /></bdi></span>;
   // eslint-disable-next-line @next/next/no-img-element
   if (pair.leftPicture) return <span className="key-inline"> ← <img className="key-pic" src={pair.leftPicture} alt="" /></span>;
   return null;
@@ -468,7 +475,7 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
   // Being set, each word stands before what goes with it; the copy mixes them once it is let go.
   const order = tools ? pairs.map((_, index) => index) : printOrder(question, `${question.id}:match`, pairs.length);
   const remove = (pair: ExamPaperPair) => tools && <RemoveRow onRemove={(edit) => edit.question(question.id, removePair(pair.id))} />;
-  const adding = tools && <PaperTools note="examPaper.onPaper.mixedPairs" tools={pairs.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addRow', run: addRow(question) }] : []} />;
+  const adding = tools && <PaperTools tools={pairs.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addRow', run: addRow(question) }] : []} />;
   // Coloured the same, not joined: the two columns in a table, as « ألون الكلمة ومعناها بنفس اللون » prints them.
   if (question.match === 'color') {
     return (
@@ -504,7 +511,7 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
             {/* Each column aligned in the row's direction, toward its dots; <bdi> keeps a word's own direction. */}
             <span className="match-left"><MatchItem question={question} pair={pair} side="left" tools={tools} /></span>
             <span className="match-dot" />
-            {tools && <span className="match-link" aria-hidden />}
+            {tools && <MixedNote className="match-link" name="examPaper.onPaper.mixedPairs" />}
             <span className="match-dot" />
             <span className="match-right">
               <MatchItem question={question} pair={right} side="right" tools={tools} />
@@ -539,7 +546,7 @@ function Table({ question, showKey, range = ALL_ROWS, open = false }: { question
       {columns.some((column) => column.trim()) && (
         <thead><tr>{columns.map((column, index) => (
           <th key={index} dir="auto" {...cellProps(-1, index)}>
-            <EditableText at={`column:${index}`} value={column} fill onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}><MathText text={column} /></EditableText>
+            <EditableText at={`column:${index}`} value={column} fill math="text" onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}><Words at={`column:${index}`} text={column} math="text" /></EditableText>
           </th>
         ))}</tr></thead>
       )}
@@ -547,8 +554,8 @@ function Table({ question, showKey, range = ALL_ROWS, open = false }: { question
         {rows.map((row, index) => inRange(index, range) && (
           <tr key={index} data-row>{columns.map((_, cell) => (
             <td key={cell} dir="auto" {...cellProps(index, cell)}>
-              <EditableText at={`cell:${index}:${cell}`} value={row[cell] ?? ''} pieces="blanks" fill onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
-                <TableCell text={row[cell] ?? ''} showKey={showKey} />
+              <EditableText at={`cell:${index}:${cell}`} value={row[cell] ?? ''} pieces="blanks" fill math="text" onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
+                <TableCell at={`cell:${index}:${cell}`} text={row[cell] ?? ''} showKey={showKey} />
               </EditableText>
             </td>
           ))}</tr>
@@ -559,14 +566,17 @@ function Table({ question, showKey, range = ALL_ROWS, open = false }: { question
   return open ? <TableOnPaper question={question} bar={range.from === 0}>{table}</TableOnPaper> : table;
 }
 
-function TableCell({ text, showKey }: { text: string; showKey: boolean }) {
+function TableCell({ at, text, showKey }: { at: string; text: string; showKey: boolean }) {
+  const styles = useLook(at);
   const pieces = cellPieces(text.trim());
+  // An answer stands one character (its opening brace) after its piece's start, and two (both braces) before the next.
+  const starts = pieceStarts(pieces, text.length - text.trimStart().length, (index) => (index % 2 === 1 ? 2 : 0));
   if (isBlankCell(text)) {
     const answer = pieces[1]?.trim();
     return showKey && answer ? <span className="key-cell">{answer}</span> : <span className="dots">{LONG_DOTS}</span>;
   }
   return pieces.map((piece, index) => {
-    if (index % 2 === 0) return piece && <MathText key={index} text={joinedToBlanks(piece, index > 0, index < pieces.length - 1)} />;
+    if (index % 2 === 0) return piece && <Styled key={index} text={piece} from={starts[index]} styles={styles} joinStart={index > 0} joinEnd={index < pieces.length - 1} />;
     return showKey && piece.trim()
       ? <span key={index} className={isBoxAnswer(piece) ? 'blank box filled' : 'blank filled'} dir="auto">{piece.trim()}</span>
       : <span key={index} className={isBoxAnswer(piece) ? 'blank box' : 'blank'} style={roomStyle(blankRoom(piece))} />;
@@ -588,7 +598,7 @@ function Transform({ question, context }: { question: ExamPaperQuestion; context
           <div key={pair.id} className={isExample ? 'tr example' : 'tr'}>
             {isExample && <b>{context.labels.example} : </b>}
             <span dir="auto"><EditableText at={`pair:${pair.id}:left`} value={pair.left} row={tools ? pairRow(question, pair.id, 'left', 'right') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>
-              {pair.left.trim() || !tools ? pair.left : <Hint name="examPaper.question.transformGiven" />}
+              {pair.left.trim() || !tools ? <Words at={`pair:${pair.id}:left`} text={pair.left} /> : <Hint name="examPaper.question.transformGiven" />}
             </EditableText></span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {pair.leftPicture && <img className="row-pic" src={pair.leftPicture} alt={pair.left} />}
@@ -596,7 +606,7 @@ function Transform({ question, context }: { question: ExamPaperQuestion; context
             {tools || isExample || (context.showKey && pair.right.trim())
               ? <span dir="auto" className={isExample ? undefined : 'key-inline'}>
                 <EditableText at={`pair:${pair.id}:right`} value={pair.right} row={tools ? pairRow(question, pair.id, 'right', 'right') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'right', text))}>
-                  {pair.right.trim() || !tools ? pair.right : <Hint name="examPaper.question.answerPlaceholder" />}
+                  {pair.right.trim() || !tools ? <Words at={`pair:${pair.id}:right`} text={pair.right} /> : <Hint name="examPaper.question.answerPlaceholder" />}
                 </EditableText>
               </span>
               : <span className="dots">{LONG_DOTS}</span>}
@@ -625,6 +635,8 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
   return (
     <>
       {context.tools && <PointsOnPaper question={question} range={range} />}
+      {/* Its place on the writer's sheet, chosen or not, so that nothing appears under the pointer: no copy prints it. */}
+      {!image && context.sheet && range.from === 0 && <EmptyPicture question={question} />}
       {!context.tools && image && inRange(0, range) && (
         <div className="pic" data-row>
           <SizedPicture className="pic-frame" src={image.src} width={image.width}>
@@ -640,14 +652,13 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
           {points.map((point, index) => inRange(index + first, range) && (
             <li key={point.id} data-row>
               <span className="pic-no">{index + 1}</span>
-              <span className="write" dir="auto">{showKey ? point.text.trim() : null}</span>
+              <span className="write" dir="auto">{showKey ? <Words at={`label:${point.id}`} text={point.text} /> : null}</span>
             </li>
           ))}
         </ol>
       )}
-      <AnswerLines question={question} context={context} first={showKey && !context.tools ? question.expected : undefined} range={after(range, first + points.length)} />
-      {end && showKey && !context.tools && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
-      {context.tools && question.lines > 0 && <ExpectedLine questionId={question.id} label={labels.answer} value={question.expected} />}
+      <AnswerLines question={question} context={context} first={onLines(question, showKey, context.tools)} range={after(range, first + points.length)} />
+      {end && showKey && !context.tools && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {expectedWords(question)}</div>}
     </>
   );
 }
@@ -670,20 +681,20 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
   const asked = (row: ExamPaperPair, index: number) => (
     <p key={row.id} className="pb-q" dir="auto">
       {lettered && <b>{letter(index)}) </b>}
-      <EditableText at={`pair:${row.id}:left`} value={row.left} onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
-        {row.left.trim() ? <MathText text={row.left} /> : DOTS}
+      <EditableText at={`pair:${row.id}:left`} value={row.left} math="text" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
+        {row.left.trim() ? <Words at={`pair:${row.id}:left`} text={row.left} math="text" /> : DOTS}
       </EditableText>
     </p>
   );
   // A question's answer on the key, typed where it prints; on the writer's screen an empty one shows a line to type it on.
   const answerOf = (row: ExamPaperPair, prefix = ''): ReactNode => {
     const answer = row.right.trim();
-    if (!editing) return answer ? `${prefix}${answer}` : null;
+    if (!editing) return answer ? <>{prefix}<Words at={`pair:${row.id}:right`} text={row.right} /></> : null;
     return (
       <>
         {prefix}
-        <EditableText at={`pair:${row.id}:right`} value={row.right} onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'right', text))}>
-          {answer ? <MathText text={answer} /> : <span className="ph" data-screen-only="">{labels.answer}…</span>}
+        <EditableText at={`pair:${row.id}:right`} value={row.right} math="text" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'right', text))}>
+          {answer ? <Words at={`pair:${row.id}:right`} text={row.right} math="text" /> : <span className="ph" data-screen-only="">{labels.answer}…</span>}
         </EditableText>
       </>
     );
@@ -709,14 +720,14 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
     );
   };
   // The solution on the key, typed where it prints; empty, on the writer's screen only.
-  const solution = range.to === null && showKey && (question.expected.trim() || editing) && (
+  const solution = tools && !context.showKey ? range.to === null && <ExpectedLine questionId={question.id} label={labels.solution} value={question.expected} printed={false} /> : range.to === null && showKey && (question.expected.trim() || editing) && (
     <div className="key" dir="auto" data-screen-only={question.expected.trim() ? undefined : ''}>
       {labels.solution} :{' '}
       {editing ? (
         <EditableText at="expected" value={question.expected} multiline onCommit={(edit, text) => edit.question(question.id, (current) => ({ ...current, expected: text }))}>
-          {question.expected.trim() || <span className="ph">…</span>}
+          {question.expected.trim() ? <Words at="expected" text={question.expected} /> : <span className="ph">…</span>}
         </EditableText>
-      ) : question.expected}
+      ) : <Words at="expected" text={question.expected} />}
     </div>
   );
   const adding = tools && (
@@ -735,7 +746,7 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
       if (!row.box && !row.left.trim()) {
         return editing ? (
           <p className="pb-q" dir="auto" data-screen-only="">
-            <EditableText at={`pair:${row.id}:left`} value="" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
+            <EditableText at={`pair:${row.id}:left`} value="" math="text" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
               {tools ? <Hint name="examPaper.question.problemQuestion" /> : <span className="ph">{DOTS}</span>}
             </EditableText>
           </p>
@@ -783,7 +794,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
   // What follows the rows prints with the last of them.
   const end = range.to === null;
   // Its answer, typed under it while it is chosen: the printed one gives it its place.
-  const expected = (label: string) => tools && <ExpectedLine questionId={question.id} label={label} value={question.expected} />;
+  const expected = (label: string, criteria?: boolean) => tools && <ExpectedLine questionId={question.id} label={label} value={question.expected} criteria={criteria} printed={showKey} />;
   const printsKey = showKey && !tools;
   // The two boxes of a statement, or of the question itself.
   const truth = (pairId: string | null, answer: boolean | null) => [true, false].map((value) => {
@@ -815,14 +826,14 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           <>
             {sheet ? <ChoiceBox number={number} ticked={ticked} onTick={(edit) => edit.question(question.id, withCorrectChoice(ticked ? null : choice.id))} /> : <Box ticked={ticked} />}
             <EditableText at={`choice:${choice.id}`} value={choice.text} row={row(choice.id)} onCommit={(edit, text) => edit.question(question.id, withChoice(choice.id, text))}>
-              {choice.text.trim() || !tools ? choice.text : <Hint name="examPaper.question.choicePlaceholder" number={number} />}
+              {choice.text.trim() || !tools ? <Words at={`choice:${choice.id}`} text={choice.text} /> : <Hint name="examPaper.question.choicePlaceholder" number={number} />}
             </EditableText>
             {tools && <RemoveRow name="examPaper.question.removeChoice" onRemove={(edit) => edit.question(question.id, removeChoice(choice.id))} />}
           </>
         );
       };
       const adding = tools && (
-        <PaperTools note="examPaper.onPaper.tickHint" tools={choices.length < EXAM_PAPER_LIMITS.choices
+        <PaperTools tools={choices.length < EXAM_PAPER_LIMITS.choices
           ? [{ name: 'examPaper.question.addChoice', run: (edit) => { const id = newPaperId(); openRow(edit, question.id, `choice:${id}`, addChoice(id)); } }] : []} />
       );
       if (!pictured) {
@@ -855,8 +866,8 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           <ul {...perLineProps('tf-list', question.perLine)}>
             {statements.map((pair) => (
               <li key={pair.id}>
-                <span dir="auto">– <EditableText at={`pair:${pair.id}:left`} value={pair.left} row={tools ? pairRow(question, pair.id, 'left', 'left') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>
-                  {pair.left.trim() || !tools ? <MathText text={pair.left} /> : <Hint name="examPaper.question.statement" />}
+                <span dir="auto">– <EditableText at={`pair:${pair.id}:left`} value={pair.left} row={tools ? pairRow(question, pair.id, 'left', 'left') : undefined} math="text" onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>
+                  {pair.left.trim() || !tools ? <Words at={`pair:${pair.id}:left`} text={pair.left} math="text" /> : <Hint name="examPaper.question.statement" />}
                 </EditableText>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {pair.leftPicture && <img className="row-pic" src={pair.leftPicture} alt={pair.left} />}
@@ -868,7 +879,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
               </li>
             ))}
           </ul>
-          {tools && <PaperTools note="examPaper.onPaper.tickHint" tools={statements.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addStatement', run: addRow(question) }] : []} />}
+          {tools && <PaperTools tools={statements.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addStatement', run: addRow(question) }] : []} />}
           </>
         );
       }
@@ -876,7 +887,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
         <>
           <div className="choices">{truth(null, question.answer)}</div>
           {tools && (
-            <PaperTools note="examPaper.onPaper.tickHint" tools={[{ name: 'examPaper.question.addStatements', run: (edit) => {
+            <PaperTools tools={[{ name: 'examPaper.question.addStatements', run: (edit) => {
               const id = newPaperId();
               openRow(edit, question.id, `pair:${id}:left`, together(addPair(id), addPair(newPaperId())));
             } }]} />
@@ -887,17 +898,17 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
     case 'short_answer':
       return (
         <>
-          <AnswerLines question={question} context={context} first={printsKey ? question.expected : undefined} range={range} />
-          {printsKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
-          {expected(labels.answer)}
+          <AnswerLines question={question} context={context} first={onLines(question, showKey, tools)} range={range} />
+          {printsKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {expectedWords(question)}</div>}
+          {question.lines === 0 && expected(labels.answer)}
         </>
       );
     case 'writing':
       return (
         <>
           <AnswerLines question={question} context={context} range={range} />
-          {end && printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
-          {expected(labels.criteria)}
+          {end && printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {expectedWords(question)}</div>}
+          {expected(labels.criteria, true)}
         </>
       );
     case 'fill_blank':
@@ -912,7 +923,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       return (
         <>
           <Table question={question} showKey={showKey} range={range} open={context.open} />
-          {end && printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
+          {end && printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {expectedWords(question)}</div>}
           {question.expected.trim() !== '' && expected(labels.answer)}
         </>
       );
@@ -934,17 +945,17 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
               <div data-print-only=""><Figure question={question} showKey={showKey} /></div>
             </>
           ) : <Figure question={question} showKey={showKey} />}
-          {printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {question.expected}</div>}
-          {expected(labels.criteria)}
+          {printsKey && question.expected.trim() && <div className="key" dir="auto">{labels.criteria} : {expectedWords(question)}</div>}
+          {expected(labels.criteria, true)}
         </>
       );
     case 'chart':
       return (
         <>
           {range.from === 0 && (tools ? <ChartOnPaper question={question} /> : <Chart question={question} showKey={showKey} />)}
-          <AnswerLines question={question} context={context} first={printsKey ? question.expected : undefined} range={range} />
-          {printsKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {question.expected}</div>}
-          {expected(labels.answer)}
+          <AnswerLines question={question} context={context} first={onLines(question, showKey, tools)} range={range} />
+          {printsKey && question.lines === 0 && question.expected.trim() && <div className="key" dir="auto">{labels.answer} : {expectedWords(question)}</div>}
+          {question.lines === 0 && expected(labels.answer)}
         </>
       );
     case 'reorder': {
@@ -968,15 +979,15 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           {order.map((sentence, position) => (
             <li key={position} dir="auto">
               <span className={tools ? 'num-box w-answer' : 'num-box'}>{showKey || tools ? sentence + 1 : '....'}</span>{' '}
-              <EditableText at={`sentence:${stored[sentence]}`} value={sentences[sentence]} row={row(stored[sentence])} onCommit={(edit, text) => edit.question(question.id, withSentence(stored[sentence], text))}>
-                {sentences[sentence].trim() || !tools ? <MathText text={sentences[sentence]} /> : <Hint name="examPaper.onPaper.sentence" number={sentence + 1} />}
+              <EditableText at={`sentence:${stored[sentence]}`} value={sentences[sentence]} row={row(stored[sentence])} math="text" onCommit={(edit, text) => edit.question(question.id, withSentence(stored[sentence], text))}>
+                {sentences[sentence].trim() || !tools ? <Words at={`sentence:${stored[sentence]}`} text={sentences[sentence]} math="text" /> : <Hint name="examPaper.onPaper.sentence" number={sentence + 1} />}
               </EditableText>
               {tools && <RemoveRow name="examPaper.question.removeSentence" onRemove={(edit) => edit.question(question.id, removeSentence(stored[sentence]))} />}
             </li>
           ))}
         </ul>
         {tools && (
-          <PaperTools note="examPaper.onPaper.mixed" tools={sentences.length < EXAM_PAPER_LIMITS.sentences
+          <PaperTools tools={sentences.length < EXAM_PAPER_LIMITS.sentences
             ? [{ name: 'examPaper.question.addSentence', run: (edit) => openRow(edit, question.id, `sentence:${sentences.length}`, addSentence()) }] : []} />
         )}
         </>
@@ -1121,7 +1132,15 @@ const BLOCK_CSS = `
 /** What `PaperBlock` needs on the page once, for the screen and the printer: the paper's fonts and its look. */
 export const PAPER_BLOCK_CSS = `${WRITING_FONT_FACES}${PAPER_CSS}${BLOCK_CSS}`;
 /** The look of what is typed and set on a block itself (`live`), as on the builder's own sheets. */
-export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet') + SHEET_GRIP_CSS + ON_PAPER_CSS + MATH_ON_PAPER_CSS + PICTURE_ON_PAPER_CSS;
+/** On najm-editor's sheet a question's words are typed as any others: a cursor among them, no box around them nor colour behind. */
+const TYPED_CSS = `
+.najm-editor .ne-sheet :is(.ed:hover,.ed.is-editing){box-shadow:none;background:none}
+.najm-editor .ne-sheet .q:has(.q-head :is(.ed:hover,.ed.is-editing)){box-shadow:none}
+.najm-editor .ne-sheet .q.is-active{background:none}
+/* Chosen: a dashed line around it, its paper left white. */
+.najm-editor .ne-sheet .ne-extension[data-selected]{background:none;outline:1.5px dashed color-mix(in oklab,var(--ne-accent,var(--primary)) 70%,transparent);outline-offset:2px}
+`;
+export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet') + TYPED_CSS + SHEET_GRIP_CSS + ON_PAPER_CSS + MATH_ON_PAPER_CSS + PICTURE_ON_PAPER_CSS;
 
 /** What a click on a block, and typing in it, do. Its `edit` has no `writing`: the words between the blocks are the editor's. */
 export type LiveBlock = Pick<Props, 'activeQuestionId' | 'onSelectQuestion' | 'onSelectHeader' | 'onSelectText' | 'onSelectMedia' | 'placeholders' | 'flags'> & { edit: Omit<PaperEdit, 'writing'> };
@@ -1352,7 +1371,8 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                   const sheet = Boolean(edit && alone);
                   const tools = sheet && active;
                   const drawn = (inside: ReactNode) => {
-                    const said = tools ? <PartLanguage language={questionLang}>{inside}</PartLanguage> : inside;
+                    const worded = <QuestionWords value={question}>{inside}</QuestionWords>;
+                    const said = tools ? <PartLanguage language={questionLang}>{worded}</PartLanguage> : worded;
                     return sheet && !measure ? <QuestionFields value={{ questionId: question.id, chosen: active }}>{said}</QuestionFields> : said;
                   };
                   return (
@@ -1380,7 +1400,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                           <div className="q-head">
                             <span className={sub ? 'num letter' : 'num'}>{sub ? `${letters.get(question.id)})` : numbers.get(question.id)}</span>
                             <span className="prompt" dir="auto">
-                              <EditableText at="prompt" value={promptSource(question)} multiline block onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
+                              <EditableText at="prompt" value={promptSource(question)} multiline block math="text" onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
                                 onPicture={(edit, picture) => edit.picture?.(question.id, picture)}
                                 pieces={question.type === 'fill_blank' ? 'blanks' : question.type === 'mark' ? 'marks' : undefined} styled={promptStyling(question)}>
                                 <Prompt question={question} showKey={showKey || tools} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2,
+  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2,
 } from 'lucide-react';
 import { cn, NButton, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -25,6 +25,7 @@ import type { SheetClipboard } from './sheetClipboard';
 import { ReviewChip } from './PaperStatusBar';
 import { PrintItems, StripMenu } from './PaperRibbon';
 import { Tool, TOOL } from './paperTools';
+import { runSheetTool, useSheetToolNames } from './sheetTools';
 import { ASIDE_PX, type PreviewPanelProps } from './PreviewPanel';
 
 /** What is done with the chosen question, as its tools on the builder's own paper do. */
@@ -65,6 +66,15 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPages' 
   onTextClose?: () => void;
 };
 
+const capital = (words: string) => words.charAt(0).toLocaleUpperCase() + words.slice(1);
+
+/** The icons of what is done to the chosen question or its picture (sheetTools). */
+const OWN_ICONS: Record<string, typeof Plus> = {
+  'examPaper.math.calculate': Calculator, 'examPaper.onPaper.expected': FileCheck2, 'examPaper.onPaper.criteria': FileCheck2, 'examPaper.onPaper.setShape': Shapes,
+  'examPaper.question.pictureReplace': ImagePlus, 'examPaper.question.pictureRemove': Trash2, 'examPaper.onPaper.pictureAfter': ArrowDown, 'examPaper.onPaper.pictureBefore': ArrowUp,
+  'examPaper.question.cutAgain': Scissors, 'examPaper.question.cutFromPaper': Scissors,
+};
+
 /** How long after a press its click is waited for. */
 const RELEASE_MS = 80;
 
@@ -97,6 +107,7 @@ export function DocumentPanel({
   const { latest } = editor;
   const { foot } = room;
   const planOpen = edit?.panel === 'plan';
+  const toolNames = useSheetToolNames();
   const tools = useMemo((): SchoolBlockTools => {
     const icon = (Icon: typeof Plus) => <Icon className="size-4" aria-hidden />;
     const chosen = (state: Parameters<ExtensionTool['run']>[1]) => {
@@ -147,6 +158,8 @@ export function DocumentPanel({
         ),
         { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection))), shortcut: 'Alt+=' },
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
+        // The chosen question's own come first: a row more, its answer, its picture.
+        ...(toolNames ? JSON.parse(toolNames) as [string, boolean][] : []).map(([name, plain]) => onQuestion(`own:${name}`, capital(t(name)), plain ? OWN_ICONS[name] ?? PenLine : Plus, () => runSheetTool(name))),
         onQuestion('edit', t('examPaper.onPaper.edit'), PenLine, (now) => now.question?.onEdit()),
         onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
         onQuestion('down', t('examPaper.onPaper.moveDown'), ArrowDown, (now) => now.question?.onMove(1), canMove(1)),
@@ -170,7 +183,7 @@ export function DocumentPanel({
         onLines('remove', t('examPaper.answer.remove'), Trash2),
       ],
     };
-  }, [foot, latest, planOpen, showKey, t]);
+  }, [foot, latest, planOpen, showKey, t, toolNames]);
 
   const checks = edit?.review?.checks;
   const flags = useMemo(() => {
