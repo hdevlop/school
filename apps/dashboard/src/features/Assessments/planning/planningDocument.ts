@@ -47,8 +47,10 @@ export function buildPlanningDocument(records: readonly PlanningAssessment[], op
       return `<tbody>${printableRows.map(({record, group}, index) => {
         const sections = targetSections(record).filter(section => !options.sectionId || section.id === options.sectionId);
         const sectionNames = sections.map(section => section.name).join(' / ');
+        // Without lessons the title stands in for them, on the side its own words are read from.
+        const language = !group.lessons.length && /[\u0600-\u06ff]/.test(record.title) ? 'ar' : group.language;
         return `<tr${index === 0 ? ' class="day-start"' : ''}>
-          <td class="lessons" lang="${e(group.language)}" dir="${group.language === 'ar' ? 'rtl' : 'ltr'}">${group.lessons.length
+          <td class="lessons" lang="${e(language)}" dir="${language === 'ar' ? 'rtl' : 'ltr'}">${group.lessons.length
             ? `<ul>${group.lessons.map(lesson => `<li>${e(lesson)}</li>`).join('')}</ul>` : `<span dir="auto">${e(record.title)}</span>`}</td>
           <td class="subject" dir="auto">${e(group.label || record.subject?.name || record.title)}${sectionNames && !options.sectionId ? `<small dir="auto">${e(label.sections)} ${e(sectionNames)}</small>` : ''}</td>
           ${index === 0 ? `<td class="date" rowspan="${printableRows.length}"><span lang="ar" dir="rtl">${e(date(day, 'ar', true))}</span><span lang="fr">${e(date(day, 'fr', true))}</span><strong dir="ltr">${e(date(day, 'fr'))}</strong></td>` : ''}

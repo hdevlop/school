@@ -93,6 +93,12 @@ it('reports a blocked print window without pretending to export a PDF', async ()
   await expect(printPlanningDocument('<p>document</p>')).resolves.toBe(false);
 });
 
+it('puts the title of an exam without lessons on the side it is read from', () => {
+  const cell = (title: string) => buildPlanningDocument([{ ...records[0], title, planning: { ...records[0].planning!, groups: [{ label: '', language: 'fr', lessons: [] }] } }], options).match(/<td class="lessons"[^>]*>/)![0];
+  expect(cell('فهم المقروء')).toBe('<td class="lessons" lang="ar" dir="rtl">');
+  expect(cell('Dictée')).toBe('<td class="lessons" lang="fr" dir="ltr">');
+});
+
 it('starts every class from the same type sizes, leaving the page to the words', () => {
   const sizes = (name: string) => buildPlanningDocument([{ ...records[0], class: { id: name, name } }], options).match(/font-size:calc\(1[23]\.5pt\*var\(--fit,1\)\)/g);
   expect(sizes('CE6')).toHaveLength(2);
