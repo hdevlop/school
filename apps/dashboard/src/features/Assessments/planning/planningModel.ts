@@ -35,13 +35,6 @@ export function classDocumentColors(name: string): readonly [string, string] {
   return CLASS_DOCUMENT_COLORS[grade ? Number(grade[1]) - 1 : 4];
 }
 
-/** The reference uses smaller lesson type for the denser upper-primary schedules. */
-export function classDocumentTypography(name: string): readonly [number, number] {
-  const grade = /^([1-6])APG$/i.exec(toOfficialClassName(name));
-  const sizes = [[12.5, 13.5], [12.5, 13.5], [11.5, 12.5], [11, 12], [11, 12], [9.5, 10.5]] as const;
-  return sizes[grade ? Number(grade[1]) - 1 : 3];
-}
-
 export function revisionGroups(record: PlanningAssessment): RevisionGroup[] {
   if (record.planning) return record.planning.groups;
   const lessons = [record.description, record.instructions].filter(Boolean)

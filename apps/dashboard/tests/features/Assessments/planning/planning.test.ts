@@ -93,10 +93,16 @@ it('reports a blocked print window without pretending to export a PDF', async ()
   await expect(printPlanningDocument('<p>document</p>')).resolves.toBe(false);
 });
 
+it('starts every class from the same type sizes, leaving the page to the words', () => {
+  const sizes = (name: string) => buildPlanningDocument([{ ...records[0], class: { id: name, name } }], options).match(/font-size:calc\(1[23]\.5pt\*var\(--fit,1\)\)/g);
+  expect(sizes('CE6')).toHaveLength(2);
+  expect(sizes('CE6')).toEqual(sizes('CP'));
+});
+
 it('shrinks a sheet only as much as one page needs, and not at all when it fits', () => {
   expect(fittingScale(scale => 900 * scale, 1000)).toBe(1);
   const scale = fittingScale(scale => 1500 * scale, 1000);
   expect(1500 * scale).toBeLessThanOrEqual(1000);
   expect(scale).toBeGreaterThan(0.66);
-  expect(fittingScale(scale => 5000 * scale, 1000)).toBe(0.5);
+  expect(fittingScale(scale => 5000 * scale, 1000)).toBe(0.4);
 });
