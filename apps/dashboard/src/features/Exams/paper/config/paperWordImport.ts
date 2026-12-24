@@ -253,32 +253,6 @@ function fragmentOf(block: FreeTextBlock): WritingFragment {
   return fragment;
 }
 
-/**
- * A layout table taken apart, row by row: its cells' words as texts, and each
- * row's pictures as a row of their own, so that each is looked for by itself.
- */
-export function withoutLayout(item: Extract<WordItem, { kind: 'table' }>): WordItem[] {
-  return item.rows.flatMap((cells, row): WordItem[] => {
-    const words = cells.flatMap((text, column): WordItem[] => (text.trim()
-      ? [{ kind: 'text', fragment: fragmentOf(cellText(GAPS, text, cellFormat(item, { row, column }))) }] : []));
-    const own = item.pictures?.filter((picture) => picture.row === row) ?? [];
-    if (!own.length) return words;
-    const pictures = pictureRow(item, own);
-    return own.every((picture) => picture.below) ? [...words, pictures] : [pictures, ...words];
-  });
-}
-
-/** Pictures of a table's cells, in a row without lines. */
-export const pictureRow = ({ rightToLeft }: Extract<WordItem, { kind: 'table' }>, pictures: readonly FreeCellPicture[]): Extract<WordItem, { kind: 'table' }> => {
-  const columns = Math.min(pictures.length, EXAM_PAPER_LIMITS.freeTableColumns, 4);
-  const rows = Math.ceil(pictures.length / columns);
-  return {
-    kind: 'table', rows: Array.from({ length: rows }, () => Array.from({ length: columns }, () => '')), align: Array.from({ length: columns }, () => 'center'),
-    header: false, borders: 'none', rightToLeft, layout: true,
-    pictures: pictures.map(({ below: _below, align: _align, ...picture }, index) => ({ ...picture, row: Math.floor(index / columns), column: index % columns })),
-  };
-};
-
 const GAP_KINDS = new Map<string, DocxGap>(Object.entries(DOCX_GAPS).map(([kind, character]) => [character, kind as DocxGap]));
 
 /** Whether the file has anything the paper cannot draw, marked where it stood. */
@@ -380,3 +354,9 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
   }
   return { items: rest, header };
 }
+
+/** What a file may have and still come in as it is: its page's running header and the school's own, which the paper prints for itself, and other fonts. */
+const SMALL_NOTES = new Set<DocxNote['kind']>(['header', 'headerLike', 'fonts']);
+/** Whether the paper holds the whole file, with nothing left out, redrawn or put elsewhere to tell. */
+export const isWholeWord = (items: readonly WordItem[], notes: readonly DocxNote[]) =>
+  hasWordContent(items) && !hasDocxGaps(items) && notes.every((note) => SMALL_NOTES.has(note.kind));

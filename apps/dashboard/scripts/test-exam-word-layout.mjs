@@ -61,11 +61,12 @@ function wordFile(language) {
 }
 
 const submit = (it) => it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) }).click();
-const choose = async (it, name, buffer) => {
+/** `direct`: a whole file on a blank paper, which goes in without a preview. */
+const choose = async (it, name, buffer, { direct = false } = {}) => {
   await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
   const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
   await chooser.setFiles({ name, mimeType: TYPE, buffer });
-  await it.dialog.locator('.exam-paper').first().waitFor();
+  if (!direct) await it.dialog.locator('.exam-paper').first().waitFor();
 };
 
 async function testImport(app) {
@@ -165,8 +166,7 @@ async function testCellPicture(app) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: t.export.word }).click()]);
   const again = server();
   const other = await open(app, again, 'id=c');
-  await choose(other, 'copie.docx', readFileSync(await download.path()));
-  await submit(other);
+  await choose(other, 'copie.docx', readFileSync(await download.path()), { direct: true });
   await other.saved(() => tableOf(again));
   assert.deepEqual(tableOf(again).rows, tableOf(school).rows);
   assert.deepEqual(tableOf(again).pictures.map(({ row, column, below }) => [row, column, Boolean(below)]), [[1, 1, true], [2, 0, false]]);

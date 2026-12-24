@@ -9044,7 +9044,8 @@
       "page": "Página del archivo de Word",
       "pageTake": "Aplicar la página de Word",
       "pageTakeHint": "La vista previa muestra el resultado; toda la hoja sigue estos ajustes.",
-      "pageClamped": "ajustados a los límites de la hoja"
+      "pageClamped": "ajustados a los límites de la hoja",
+      "doneAi": "«{{action}}» puede convertirlo en preguntas."
     },
     "grid": {
       "label": "Tabla",
@@ -9899,13 +9900,9 @@
       "anywayKey": "Imprimir la corrección de todos modos"
     },
     "paste": {
-      "open": "Importar un examen: Word, PDF, fotos o texto",
+      "open": "Importar un examen: Word, PDF o fotos",
       "title": "Importar un examen",
-      "description": "Suba el examen. Con IA, sus partes, preguntas, puntos y texto de lectura se reconocen y se añaden al examen, para revisar antes de guardar.",
-      "modes": {
-        "files": "Subir archivos",
-        "text": "Pegar texto"
-      },
+      "description": "Un archivo Word llega tal cual, sin IA. Un PDF o fotos los lee la IA; compruébelo antes de guardar.",
       "drop": "Suelta los archivos aquí, o haz clic para elegir",
       "kinds": "PDF, Word (.docx) o fotos de las páginas (PNG, JPEG, WebP)",
       "limits": "Un PDF o archivo Word, o hasta 6 fotos en orden de página · 8 MB como máximo",
@@ -9914,8 +9911,7 @@
       "chosen": "Archivos elegidos",
       "page": "Página {{number}}",
       "remove": "Quitar {{name}}",
-      "placeholder": "Pega aquí el texto del examen: encabezado, preguntas, puntos…",
-      "privacy": "Lo lee un modelo de IA en un servicio que no guarda datos; el archivo en sí no se guarda. La lectura queda en el servidor del centro hasta tres días, para no leer dos veces el mismo archivo. Usa exámenes sin nombres de alumnos, revisa cada pregunta antes de guardar y vuelve a ordenar las frases de una pregunta «ordenar».",
+      "privacy": "Un archivo Word se lee en este dispositivo. Un PDF o fotos los lee un modelo de IA en un servicio que no guarda datos; el archivo en sí no se guarda. La lectura queda en el servidor del centro hasta tres días, para no leer dos veces el mismo archivo. Usa exámenes sin nombres de alumnos, revisa cada pregunta antes de guardar y vuelve a ordenar las frases de una pregunta «ordenar».",
       "reading": "Puede tardar hasta un minuto. Mantén esta ventana abierta.",
       "steps": {
         "prepare": "Preparando el examen",
@@ -9936,9 +9932,7 @@
         "off": "La lectura de exámenes con IA no está configurada en este servidor.",
         "failed": "La IA no pudo leer este examen. Inténtalo de nuevo en un momento."
       },
-      "menu": "Importar un examen…",
-      "withoutAi": "Importar sin IA",
-      "wordChoice": "Archivo Word: sin IA llega tal cual, gratis, y no se envía nada; usted lo convierte en preguntas. Con IA las preguntas se reconocen, y lo que la IA deja fuera se recupera del archivo."
+      "menu": "Importar un examen…"
     },
     "shortcuts": {
       "title": "Atajos de teclado",
@@ -10045,13 +10039,7 @@
       "importCheck": "revisa cada pregunta",
       "importPoints": "{{points}} p repartidos entre las {{count}} preguntas sin puntos impresos",
       "importReview": "{{count}} marcadas «Por revisar»",
-      "textRemoved": "Texto de lectura quitado",
-      "importKept": "Conservado del archivo Word, que la IA había omitido: {{list}}",
-      "importKeptParagraphs": "párrafos: {{count}}",
-      "importKeptTables": "tablas: {{count}}",
-      "importKeptPictures": "imágenes: {{count}}",
-      "importMissing": "{{count}} preguntas que comparar con el archivo (faltan palabras)",
-      "importFull": "El examen no tiene sitio para todo lo que la IA había omitido"
+      "textRemoved": "Texto de lectura quitado"
     },
     "examSaveFailed": "El examen no se guardó. Revise los campos e inténtelo de nuevo.",
     "assessmentSaveFailed": "La evaluación no se guardó. Revise los campos e inténtelo de nuevo.",
@@ -10541,6 +10529,9 @@
       "title": "Importar un examen",
       "examHint": "Compruebe para qué examen es. La fecha, la duración y la nota vienen de Planificación.",
       "assessmentHint": "Complete la evaluación: después el examen se abrirá en el editor.",
+      "readHint": "Leído al principio del examen. Compruébelo e impórtelo: se abrirá en el editor.",
+      "otherClass": "El examen indica {{level}}. Compruebe la clase antes de importar.",
+      "unplanned": "El examen indica {{paper}} y ningún examen previsto coincide. Elija el examen usted mismo o cree una evaluación.",
       "class": "Clase",
       "subject": "Asignatura",
       "planned": "Examen previsto",
@@ -10554,6 +10545,42 @@
       "written": "Ya hay un examen escrito",
       "writtenHint": "Ya hay un examen escrito. El importado se añadirá y nada se borrará sin su acuerdo.",
       "submit": "Importar y abrir"
+    },
+    "aiConvert": {
+      "action": "Convertir con IA",
+      "short": "IA",
+      "hint": "El texto del examen se convierte en preguntas; el resto no cambia",
+      "title": "Convertir el examen en preguntas",
+      "description": "La IA lee lo que está escrito en el examen y propone los tipos de preguntas del editor. Lo que no sabe convertir se queda tal cual.",
+      "privacy": "Lo lee un modelo de IA en un servicio que no conserva ningún dato. La lectura queda en el servidor del centro tres días como máximo. Use exámenes sin nombres de alumnos. Su examen solo cambia cuando usted confirma.",
+      "steps": {
+        "prepare": "Preparación del examen",
+        "read": "La IA lee el examen",
+        "add": "Comparación con su texto"
+      },
+      "found": "Preguntas convertidas: {{questions}} · Dejadas tal cual: {{left}}",
+      "asWritten": "Tal cual",
+      "doubt": {
+        "words": "Se perderían o cambiarían palabras o números",
+        "order": "Un elemento del examen cambiaría de sitio",
+        "picture": "La imagen no se podría conservar",
+        "drawing": "El dibujo no se podría conservar",
+        "unclear": "La IA no está segura de haber leído bien",
+        "table": "La tabla no se conservaría igual",
+        "type": "Ningún tipo de pregunta corresponde de verdad",
+        "signs": "Podrían perderse signos de operación"
+      },
+      "unplaced": "Preguntas leídas por la IA que no se encontraron en su texto: {{count}}. No se ha cambiado nada para ellas.",
+      "look": "Las preguntas toman la presentación del editor. Sus palabras no se reformulan.",
+      "check": "Compruebe las respuestas de la clave: las propone la IA.",
+      "problems": {
+        "tooLarge": "El examen es demasiado largo para leerlo de una vez.",
+        "nothing": "No se encontró ninguna pregunta que convertir en el texto del examen."
+      },
+      "nothing": "No hay nada que convertir: escriba o importe primero un examen.",
+      "again": "Volver a leer",
+      "confirm": "Convertir",
+      "done": "Preguntas convertidas: {{count}}. Compruébelas antes de imprimir."
     }
   },
   "connection": {

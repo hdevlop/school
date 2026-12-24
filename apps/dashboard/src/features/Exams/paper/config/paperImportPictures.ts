@@ -30,13 +30,18 @@ export type Box = Omit<ImportedPicture, 'page'>;
 /** The pages of a paper as the browser draws them, one at a time. */
 export type ImportPages = { count: number; page: (number: number) => Promise<Page>; close: () => Promise<void> };
 
-/** A PDF's pages as pdf.js draws them, read on the page itself (the worker module runs in the main thread). */
-async function pdfPages(file: Blob): Promise<ImportPages> {
+/** A PDF opened by pdf.js on the page itself (the worker module runs in the main thread). */
+export async function openPdf(file: Blob) {
   const [pdfjs, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.mjs')]);
   const holder = globalThis as { pdfjsWorker?: unknown };
   holder.pdfjsWorker ??= worker;
   const loading = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
-  const document = await loading.promise;
+  return { document: await loading.promise, close: (): Promise<void> => loading.destroy().catch(() => {}) };
+}
+
+/** A PDF's pages as pdf.js draws them. */
+async function pdfPages(file: Blob): Promise<ImportPages> {
+  const { document, close } = await openPdf(file);
   return {
     count: document.numPages,
     async page(number: number): Promise<Page> {
@@ -49,7 +54,7 @@ async function pdfPages(file: Blob): Promise<ImportPages> {
       page.cleanup();
       return { canvas, width: canvas.width, height: canvas.height };
     },
-    close: () => loading.destroy().catch(() => {}),
+    close,
   };
 }
 

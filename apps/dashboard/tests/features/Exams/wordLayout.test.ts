@@ -2,10 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { EXAM_PAPER_LIMITS, freeTextFits, paperItemPictureCount, type ExamPaper, type FreeTableBlock } from '@sms/contracts';
 import { cutLines, joinTables, visualRows, type InnerTable } from '@/features/Exams/paper/config/docxLayout';
 import { docxWritingFrom, groupDocxNotes, readDocxWriting, type DocxItem, type PictureLookup } from '@/features/Exams/paper/config/docxWriting';
-import { clearedPaper, createPart, createQuestion, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
+import { clearedPaper, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { cellPictures, editTable, mergeCells, mirrorTable, splitCell, withCellPictures } from '@/features/Exams/paper/config/freeTable';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
-import { withWordLeftovers } from '@/features/Exams/paper/config/paperImportMerge';
 import { hasWordContent, placeWordItems, resolveDocxPictures, withoutWordHeader, withoutWordPictures, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
 import { PICTURE, pictures as exported } from './word/papers';
 
@@ -274,25 +273,6 @@ describe('a layout on the paper', () => {
     const rest: WordItem = { kind: 'text', fragment: { paragraphs: ['Exercice 1'] } };
     expect(withoutWordHeader([header, frame('Contrôle de mathématiques'), rest])?.items).toEqual([frame('Contrôle de mathématiques'), rest]);
     expect(withoutWordHeader([frame('Lis le texte avec attention.'), header, rest])).toBeNull();
-  });
-
-  it('gives its words to the AI’s reading, and puts back only the pictures the reading left out', () => {
-    const question = { ...createQuestion('short_answer', { prompt: 'Range dans l’ordre : prendre l’eau, laver les mains, rincer.' }), id: 'q1' };
-    const part = { ...createPart('', 0, [question]), id: 'p' };
-    const paper: ExamPaper = { ...emptyPaper({ header: { kind: 'continuous' } }), parts: [part] };
-    const row = (rows: string[][], pictured = false): WordItem => ({
-      kind: 'table', rows, align: rows[0].map(() => 'center'), header: false, rightToLeft: false, layout: true,
-      ...(pictured ? { pictures: [{ row: 0, column: 0, src: PICTURE, width: 30, ratio: 1 }] } : {}),
-    });
-    const steps = [['prendre l’eau', 'laver les mains', 'rincer']];
-    expect(withWordLeftovers(paper, ['p'], [row(steps)]).paper.freeBlocks ?? []).toEqual([]);
-    const pictures = withWordLeftovers(paper, ['p'], [row(steps, true)]);
-    expect(pictures.kept).toEqual({ paragraphs: 0, tables: 0, pictures: 1 });
-    expect(pictures.paper.freeBlocks).toMatchObject([{ kind: 'table', rows: [['']], borders: 'none', pictures: [{ row: 0, column: 0 }] }]);
-    // One the reading has none of goes back whole.
-    const whole = withWordLeftovers(paper, ['p'], [row([['tempête', 'ouragan', 'brouillard']], true)]);
-    expect(whole.kept).toEqual({ paragraphs: 0, tables: 1, pictures: 1 });
-    expect(whole.paper.freeBlocks?.[0]).not.toHaveProperty('layout');
   });
 });
 

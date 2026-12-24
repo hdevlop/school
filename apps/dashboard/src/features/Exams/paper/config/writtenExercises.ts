@@ -192,7 +192,7 @@ function rowsOf(block: FreeTextBlock): Row[] {
 // ---------------------------------------------------------------------------
 
 /** Neighbouring texts as one: an exercise may run from one into the next. */
-function joinedTexts(paper: ExamPaper): ExamPaper {
+export function joinedTexts(paper: ExamPaper): ExamPaper {
   const blocks: FreeBlock[] = [];
   const last = new Map<string, number>();
   for (const block of paper.freeBlocks ?? []) {

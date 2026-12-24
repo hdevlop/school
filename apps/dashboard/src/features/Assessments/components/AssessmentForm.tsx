@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useDialog } from '@/shared/useDialog'
 import { createAssessmentSchema } from '../config/assessmentSchemas'
+import { NEW_ASSESSMENT, passingMarksOf } from '../config/assessmentDefaults'
 import { useTranslation } from 'najm-i18n/react'
 import { buildAssessmentStatusOptions, buildAssessmentTypeOptions } from '../config/assessmentOptions'
 import { useClasses } from '@/features/Classes/hooks/useClasses'
@@ -172,7 +173,7 @@ const mergeDescriptionAndInstructions = (description?: string, instructions?: st
  * paper's parts give on publishing, and the paper's own fields beside its
  * name and its status.
  */
-const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null, initialClass = '', initialTeacher = '', initialTitle }: {
+const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, embedded = false, autoSave = false, titleAside = null, statusAside = null, initialClass = '', initialTeacher = '', initialTitle, initialPaper }: {
   assessment?: any;
   /** A new assessment's class, already chosen: the Files folder it is created from. */
   initialClass?: string;
@@ -180,6 +181,8 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
   initialTeacher?: string;
   /** A new assessment's name, already given: the file it is imported from. It is then typed, not chosen from the subjects. */
   initialTitle?: string;
+  /** What the paper it is imported from says of itself. */
+  initialPaper?: { subjectId?: string; sectionIds?: string[]; totalMarks?: number | null };
   defaultPlanning?: AssessmentPlanning;
   onSubmit?: ((data: any) => unknown) | null;
   embedded?: boolean;
@@ -228,25 +231,27 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
     ? assessment.sectionIds
     : initialSectionId
       ? [initialSectionId]
-      : [];
-  const initialSubjectId = assessment?.subjectId || assessment?.subject?.id || '';
+      : initialPaper?.sectionIds ?? [];
+  const initialSubjectId = assessment?.subjectId || assessment?.subject?.id || initialPaper?.subjectId || '';
   const initialTeacherId = assessment?.teacherId || assessment?.teacher?.id || (isTeacher ? own.teacherId ?? '' : '');
+
+  const initialMarks = initialPaper?.totalMarks ?? NEW_ASSESSMENT.totalMarks;
 
   const defaultValues = {
     ...(assessment?.id && { id: assessment.id }),
     title: assessment?.title || initialTitle || '',
     description: mergeDescriptionAndInstructions(assessment?.description, assessment?.instructions),
-    type: assessment?.type || 'mock',
+    type: assessment?.type || NEW_ASSESSMENT.type,
     classId: initialClassId,
     sectionId: initialSectionIds[0] || '',
     sectionIds: initialSectionIds,
     subjectId: initialSubjectId,
     teacherId: initialTeacherId,
     date: assessment?.date || (calendar ? teachingDateWithinYear(localDateInput(), calendar) : undefined),
-    duration: assessment?.duration ?? 60,
-    totalMarks: assessment?.totalMarks ?? 100,
-    passingMarks: assessment?.passingMarks ?? 50,
-    status: assessment?.status || 'scheduled',
+    duration: assessment?.duration ?? NEW_ASSESSMENT.duration,
+    totalMarks: assessment?.totalMarks ?? initialMarks,
+    passingMarks: assessment?.passingMarks ?? passingMarksOf(initialMarks),
+    status: assessment?.status || NEW_ASSESSMENT.status,
     parts: assessment?.parts ?? [],
   };
 

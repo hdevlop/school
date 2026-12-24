@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2, Highlighter, Settings2,
+  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2, Highlighter, Settings2, Sparkles,
 } from 'lucide-react';
 import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -119,6 +119,7 @@ export function DocumentPanel({
   const { latest } = editor;
   const { foot } = room;
   const planOpen = edit?.panel === 'plan';
+  const readsWriting = Boolean(edit?.onAiConvert);
   const toolNames = useSheetToolNames();
   const kind = question?.question.type;
   const toReview = question?.question.review !== undefined;
@@ -182,6 +183,7 @@ export function DocumentPanel({
           { ...insert('plan', t('examPaper.panel.plan'), ListTree, () => act.current.edit?.onPlan()), pressed: () => planOpen },
         ),
         { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection))), shortcut: 'Alt+=' },
+        ...(readsWriting ? [insert('aiConvert', t('examPaper.aiConvert.action'), Sparkles, () => act.current.edit?.onAiConvert?.())] : []),
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         // The chosen question's own come first: a row more, its answer, its picture.
         ...(toolNames ? JSON.parse(toolNames) as [string, boolean][] : []).map(([name, plain]) => onQuestion(`own:${name}`, capital(t(name)), plain ? OWN_ICONS[name] ?? PenLine : Plus, () => runSheetTool(name))),
@@ -230,7 +232,7 @@ export function DocumentPanel({
         onLines('remove', t('examPaper.answer.remove'), Trash2),
       ],
     };
-  }, [foot, isSettingsButton, kind, latest, planOpen, settingsName, showKey, t, toReview, toolNames]);
+  }, [foot, isSettingsButton, kind, latest, planOpen, readsWriting, settingsName, showKey, t, toReview, toolNames]);
 
   const checks = edit?.review?.checks;
   const flags = useMemo(() => {
@@ -392,6 +394,7 @@ export function DocumentPanel({
               label: t('examPaper.ribbon.file'), print: false,
               actions: [
                 file.onImport ? { key: 'import', label: file.importLabel ?? t('examPaper.paste.menu'), icon: <FileUp className="size-4" aria-hidden />, run: file.onImport } : null,
+                edit?.onAiConvert ? { key: 'aiConvert', label: t('examPaper.aiConvert.action'), icon: <Sparkles className="size-4" aria-hidden />, run: edit.onAiConvert } : null,
                 file.onTemplates ? { key: 'templates', label: t('examPaper.templates.open'), icon: <LayoutTemplate className="size-4" aria-hidden />, run: file.onTemplates } : null,
                 ...printing,
                 { key: 'shortcuts', label: t('examPaper.menu.shortcuts'), icon: <Keyboard className="size-4" aria-hidden />, run: onShortcuts },
@@ -413,6 +416,13 @@ export function DocumentPanel({
                 {badge}
                 {foot && keyTool}
                 {foot && edit && <Tool label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan}><ListTree className="size-4" aria-hidden /></Tool>}
+                {edit?.onAiConvert && (
+                  // On every tab, the first thing to do with a paper just imported: its name whole where there is room, its sign alone on a phone.
+                  <button type="button" className={cn(TOOL, 'flex! items-center gap-1.5 px-2!')} aria-label={t('examPaper.aiConvert.action')} title={`${t('examPaper.aiConvert.action')} — ${t('examPaper.aiConvert.hint')}`} onClick={edit.onAiConvert}>
+                    <Sparkles className="size-4 text-primary" aria-hidden />
+                    {!foot && <><span aria-hidden className="2xl:hidden">{t('examPaper.aiConvert.short')}</span><span aria-hidden className="max-2xl:hidden">{t('examPaper.aiConvert.action')}</span></>}
+                  </button>
+                )}
                 {!foot && (
                   <StripMenu align="end" trigger={(
                     <button type="button" className={cn(TOOL, 'flex! items-center gap-1.5 px-2!')} aria-label={t('examPaper.preview.print')}>

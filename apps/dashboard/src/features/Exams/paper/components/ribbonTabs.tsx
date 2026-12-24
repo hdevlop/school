@@ -3,7 +3,7 @@
 import {
   AArrowDown, AArrowUp, ALargeSmall, ArrowDown, ArrowRight, ArrowUp, Baseline, BookmarkPlus, BookOpenText, ChevronDown, ChevronsUpDown, ClipboardPaste, ClipboardType, Copy, FileCheck2, FileQuestion, FileText,
   FoldVertical, Frame, Hash, Highlighter, ImageIcon, ImagePlus, IndentIncrease, Keyboard, List, ListChecks, ListOrdered, ListTree, Maximize2, Minimize2, NotebookPen, PanelBottom, PanelTop, PenLine, Pilcrow, PilcrowLeft, PilcrowRight,
-  Plus, RemoveFormatting, Replace, Rows3, Search, SeparatorHorizontal, Shapes, SpellCheck2, Table2, Trash2, Type, UnfoldVertical, X, type LucideIcon,
+  Plus, RemoveFormatting, Replace, Rows3, Search, SeparatorHorizontal, Shapes, SpellCheck2, Table2, Trash2, Type, UnfoldVertical, X, type LucideIcon, Sparkles,
 } from 'lucide-react';
 import { cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -184,7 +184,10 @@ export function InsertTools(props: OnQuestion) {
           <RibbonTool icon={Rows3} label={t('examPaper.part.addPart')} onClick={edit.onAddPart} keepFocus={false} />
           <RibbonTool icon={ListChecks} label={t('examPaper.exercises.action')} text={t('examPaper.exercises.short')} hint={t('examPaper.exercises.hint')} onClick={edit.onRecognise} keepFocus={false} />
         </>}
-        lower={<RibbonTool icon={BookOpenText} label={t('examPaper.toolbar.addText')} disabled={!edit.onAddText} onClick={edit.onAddText} keepFocus={false} />} />
+        lower={<>
+          {edit.onAiConvert && <RibbonTool icon={Sparkles} label={t('examPaper.aiConvert.action')} hint={t('examPaper.aiConvert.hint')} onClick={edit.onAiConvert} keepFocus={false} />}
+          <RibbonTool icon={BookOpenText} label={t('examPaper.toolbar.addText')} disabled={!edit.onAddText} onClick={edit.onAddText} keepFocus={false} />
+        </>} />
       <QuestionContent {...props} />
     </>
   );

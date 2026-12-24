@@ -27,9 +27,9 @@ import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperI
 import { emptyShape } from '../config/paperShapes';
 import { isDocx, withImportedPaper } from '../config/paperImport';
 import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
-import { withWordLeftovers } from '../config/paperImportMerge';
+import { convertWriting as writingToConvert } from '../config/paperConvert';
 import { DOCX_LIMITS, DocxRefused, pictureTooLarge, readDocxWriting, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
-import { hasWordContent, placeWordItems, resolveDocxPictures, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, withoutWordHeader, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
 import { paperShown, suggestedPaperTitle } from '../config/paperShown';
@@ -61,6 +61,7 @@ import { blankTable, type TableCell } from '../config/freeTable';
 import { cellId, cellOfId, writingOf } from '../config/tableWriting';
 import { hasPictureRoom, pictureRatio } from '../config/freeImage';
 import { TableDialog, PrintCheckDialog, PublishDialog, ShortcutsDialog } from './BuilderDialogs';
+import { AiConvertDialog } from './AiConvertDialog';
 import { ImportPaperDialog } from './ImportPaperDialog';
 import { WordImportDialog, type WordRead } from './WordImportDialog';
 import { ConvertQuestionDialog } from './ConvertQuestionDialog';
@@ -289,7 +290,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // Templates open from their button only, never by themselves.
   // Files sent from a folder open the import on them.
   const [given] = useState(() => (canEdit ? filesForPaper(owner, examId) : null));
-  const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | null>(given && canReadPaper ? 'import' : null);
+  const givenWord = given?.length === 1 && isDocx(given[0]) ? given[0] : null;
+  const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | 'aiConvert' | null>(given && canReadPaper && !givenWord ? 'import' : null);
   // The types offered for a new question, and where it goes: after the open question, or at its part's end.
   // An empty paper's `partId` is null: its part is made with the question chosen, so closing the types adds nothing.
   const selection = useRef<FreeSelection | null>(null);
@@ -677,12 +679,19 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     setWritingFocus(placed.focus);
     return true;
   }, [change, editor, openQuestion, t]);
+  const wordImported = () => notify([t('examPaper.word.done'), canReadPaper ? t('examPaper.word.doneAi', { action: t('examPaper.aiConvert.action') }) : null].filter(Boolean).join(' '), undo);
   const readWord = async (file: File, caret: typeof selection.current) => {
     try {
       if (file.size > DOCX_LIMITS.fileBytes) throw new DocxRefused('tooLarge');
       const read = readDocxWriting(new Uint8Array(await file.arrayBuffer()));
       // Each picture drawn and made small here, as one inserted by hand: nothing leaves the device.
       const { items, notes } = await resolveDocxPictures(read, preparePicture);
+      // On a paper with nothing on it, a file the paper can hold as it is goes straight in: there is nothing to choose.
+      // What it would lose or change is told first, in its preview.
+      if (isPaperBlank(editor.latest()) && isWholeWord(items, notes)) {
+        const taken = withoutWordHeader(items)?.items ?? items;
+        if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null)) { wordImported(); return; }
+      }
       setWord({ name: file.name, items, notes, caret, page: read.page });
     } catch (error) {
       toast.error(t(`examPaper.word.refused.${error instanceof DocxRefused ? error.reason : 'notDocx'}`));
@@ -707,13 +716,12 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     setDialog('import');
   };
   const chooseImport = canReadPaper ? openImport : chooseWord;
-  // Without the AI, a Word file from a folder opens its own preview; nothing else can be read.
+  // A Word file from a folder goes in as it is; a PDF or photos wait in the import dialog, which only the AI can read.
   const receiveFiles = useEffectEvent(() => {
     if (!given) return;
     clearPaperFiles();
-    if (canReadPaper) return;
-    if (given.length === 1 && isDocx(given[0])) void readWord(given[0], null);
-    else toast.error(t('examPaper.paste.problems.off'));
+    if (givenWord) void readWord(givenWord, null);
+    else if (!canReadPaper) toast.error(t('examPaper.paste.problems.off'));
   });
   const received = useRef(false);
   useEffect(() => {
@@ -728,22 +736,13 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (!placeWord(items, placement, word.caret, page)) return;
     setWord(null);
     if (review) setRecognising(true);
-    else notify(t('examPaper.word.done'), undo);
+    else wordImported();
   };
 
   // A paper the AI import read: added as one change to undo, to check before saving.
-  const importRead = (read: ExamPaperImport, leftovers: WordItem[] | null) => {
-    const before = editor.latest();
-    const outcome = withImportedPaper(before, read);
-    // A Word file: what the AI left out of it is put back where it stood, and a question missing words is marked to check.
-    const added = outcome.paper.parts.filter((part) => !before.parts.some((item) => item.id === part.id)).map((part) => part.id);
-    const merged = leftovers ? withWordLeftovers(outcome.paper, added, leftovers) : null;
-    change(() => merged?.paper ?? outcome.paper, { undoable: true });
-    const kept = merged ? [
-      merged.kept.paragraphs ? t('examPaper.toast.importKeptParagraphs', { count: merged.kept.paragraphs }) : null,
-      merged.kept.tables ? t('examPaper.toast.importKeptTables', { count: merged.kept.tables }) : null,
-      merged.kept.pictures ? t('examPaper.toast.importKeptPictures', { count: merged.kept.pictures }) : null,
-    ].filter(Boolean).join(', ') : '';
+  const importRead = (read: ExamPaperImport) => {
+    const outcome = withImportedPaper(editor.latest(), read);
+    change(() => outcome.paper, { undoable: true });
     openQuestion(null);
     if (outcome.firstPartId) setFolded((current) => new Set([...current].filter((id) => id !== outcome.firstPartId)));
     const message = [
@@ -751,9 +750,6 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       outcome.text === 'added' ? t('examPaper.toast.textImported') : outcome.text === 'kept' ? t('examPaper.toast.textKept') : null,
       outcome.spread ? t('examPaper.toast.importPoints', { points: outcome.spread.points, count: outcome.spread.count }) : null,
       outcome.cut ? t('examPaper.toast.importCut') : null,
-      kept ? t('examPaper.toast.importKept', { list: kept }) : null,
-      merged?.flagged ? t('examPaper.toast.importMissing', { count: merged.flagged }) : null,
-      merged?.full ? t('examPaper.toast.importFull') : null,
       outcome.review ? t('examPaper.toast.importReview', { count: outcome.review }) : t('examPaper.toast.importCheck'),
     ].filter(Boolean).join(' · ');
     notify(message, undo);
@@ -825,6 +821,12 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     const latest = editor.latest();
     if (!framedExercises(latest) && !readWrittenExercises(latest).items.length) { toast.error(t('examPaper.exercises.none')); return; }
     setRecognising(true);
+  };
+
+  // The writing read by the AI and proposed as questions; nothing written, nothing to read.
+  const convertWithAi = () => {
+    if (!writingToConvert(editor.latest())) { toast.error(t('examPaper.aiConvert.nothing')); return; }
+    setDialog('aiConvert');
   };
 
   // From the bar: a new part or reading text shows on the paper at once, open to type its title or its words.
@@ -1495,6 +1497,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         onWritingPageBreak: insertWritingPageBreak,
         onAddPart: addPartOnPaper,
         onRecognise: recogniseExercises,
+        onAiConvert: canReadPaper ? convertWithAi : undefined,
         onAddText: paper.text.none ? addTextOnPaper : undefined,
         onAddSub: startSubQuestion,
         onInsertPicture: insertPicture,
@@ -1634,8 +1637,20 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       <PrintCheckDialog open={dialog === 'print'} onClose={() => setDialog(null)} issues={pendingPrint === 'key' ? checks : issues} answerKey={pendingPrint === 'key'}
         onFix={fix} onPrint={() => { setDialog(null); void printNow(pendingPrint); }} />
       {canReadPaper && (
-        <ImportPaperDialog open={dialog === 'import'} onClose={() => setDialog(null)} language={paper.language} read={readPaper} onRead={importRead} given={given}
+        <ImportPaperDialog open={dialog === 'import'} onClose={() => setDialog(null)} language={paper.language} read={readPaper} onRead={importRead} given={givenWord ? null : given}
           onWord={(file) => void readWord(file, importCaret.current)} />
+      )}
+      {canReadPaper && (
+        <AiConvertDialog open={dialog === 'aiConvert'} paper={paper} logo={logo} ministry={ministry} read={readPaper} onClose={() => setDialog(null)}
+          onApply={(next, questions) => {
+            setDialog(null);
+            // One change: Ctrl+Z, or the toast's Undo, gives the writing back as it was.
+            if (!change(() => next, { undoable: true })) return;
+            selection.current = null;
+            setWritingFocus(null);
+            openQuestion(null);
+            notify(t('examPaper.aiConvert.done', { count: questions }), undo);
+          }} />
       )}
       {canEdit && (
         <WordImportDialog word={word} paper={paper} blank={isPaperBlank(written)} logo={logo} ministry={ministry}

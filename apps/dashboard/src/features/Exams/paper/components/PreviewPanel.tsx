@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import {
   BookOpenText, FileCheck2, FileText, ImageIcon, ImagePlus, IndentIncrease, Info, Keyboard, ListChecks, ListTree, MoreHorizontal, MousePointerClick, NotebookPen, Plus, Pointer, Printer, Redo2, Rows3, Search, Send,
-  SeparatorHorizontal, Shapes, SlidersHorizontal, SpellCheck2, Table2, Undo2, ZoomIn, ZoomOut,
+  SeparatorHorizontal, Shapes, SlidersHorizontal, SpellCheck2, Table2, Undo2, ZoomIn, ZoomOut, Sparkles,
 } from 'lucide-react';
 import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -61,6 +61,8 @@ export type PaperEditBar = {
   onAddPart: () => void;
   /** The exercises and questions written on the paper, found and proposed. */
   onRecognise: () => void;
+  /** The writing read by the AI and proposed as questions; absent where the AI cannot read. */
+  onAiConvert?: () => void;
   /** Given while the paper has no reading text. */
   onAddText?: () => void;
   /** A sub-question a), b)… after the chosen question's last one: its types to choose. */
@@ -196,6 +198,15 @@ function InsertItems({ paper, questionId, number, edit }: {
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onSelect={edit.onAddPart}><Rows3 className="size-4" aria-hidden />{t('examPaper.part.addPart')}</DropdownMenuItem>
+      {edit.onAiConvert && (
+        <DropdownMenuItem onSelect={edit.onAiConvert}>
+          <Sparkles className="size-4" aria-hidden />
+          <span className="grid min-w-0 flex-1">
+            <span>{t('examPaper.aiConvert.action')}</span>
+            <span className="truncate text-xs text-muted-foreground">{t('examPaper.aiConvert.hint')}</span>
+          </span>
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onSelect={edit.onRecognise}>
         <ListChecks className="size-4" aria-hidden />
         <span className="grid min-w-0 flex-1">

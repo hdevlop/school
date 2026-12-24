@@ -9751,7 +9751,8 @@
       "page": "The Word file’s page",
       "pageTake": "Apply Word’s page",
       "pageTakeHint": "The preview shows the result; the whole paper follows these settings.",
-      "pageClamped": "adjusted to the paper’s limits"
+      "pageClamped": "adjusted to the paper’s limits",
+      "doneAi": "“{{action}}” can turn it into questions."
     },
     "grid": {
       "label": "Table",
@@ -10606,13 +10607,9 @@
       "anywayKey": "Print the answer key anyway"
     },
     "paste": {
-      "open": "Import a paper: Word, PDF, photos or text",
+      "open": "Import a paper: Word, PDF or photos",
       "title": "Import a paper",
-      "description": "Upload the exam paper. With AI, its parts, questions, points and reading text are recognised and added to the paper, to check before saving.",
-      "modes": {
-        "files": "Upload files",
-        "text": "Paste text"
-      },
+      "description": "A Word file comes in as it is, without AI. A PDF or photos are read by the AI, to check before saving.",
       "drop": "Drop the files here, or click to choose",
       "kinds": "PDF, Word (.docx) or photos of the pages (PNG, JPEG, WebP)",
       "limits": "One PDF or Word file, or up to 6 photos in page order · 8 MB at most",
@@ -10621,8 +10618,7 @@
       "chosen": "Chosen files",
       "page": "Page {{number}}",
       "remove": "Remove {{name}}",
-      "placeholder": "Paste the text of the paper here: header, questions, points…",
-      "privacy": "Read by an AI model on a service that keeps no data; the file itself is not kept. The reading stays on the school’s server for up to three days, so the same file is not read twice. Use papers without pupils’ names, check every question before saving, and put the sentences of a “put in order” question back in order.",
+      "privacy": "A Word file is read on this device. A PDF or photos are read by an AI model on a service that keeps no data; the file itself is not kept. The reading stays on the school’s server for up to three days, so the same file is not read twice. Use papers without pupils’ names, check every question before saving, and put the sentences of a “put in order” question back in order.",
       "reading": "This can take up to a minute. Keep this window open.",
       "steps": {
         "prepare": "Preparing the paper",
@@ -10643,9 +10639,7 @@
         "off": "Reading papers with AI is not set up on this server.",
         "failed": "The AI could not read this paper. Try again in a moment."
       },
-      "menu": "Import a paper…",
-      "withoutAi": "Import without AI",
-      "wordChoice": "Word file: without AI it comes in as it is, free of charge, and nothing is sent; you turn it into questions yourself. With AI the questions are recognised, and whatever the AI leaves out is taken back from the file."
+      "menu": "Import a paper…"
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -10752,13 +10746,7 @@
       "importCheck": "check each question",
       "importPoints": "{{points}} p shared among the {{count}} questions without printed points",
       "importReview": "{{count}} marked “To check”",
-      "textRemoved": "Reading text removed",
-      "importKept": "Kept from the Word file, which the AI had left out: {{list}}",
-      "importKeptParagraphs": "paragraphs: {{count}}",
-      "importKeptTables": "tables: {{count}}",
-      "importKeptPictures": "pictures: {{count}}",
-      "importMissing": "{{count}} questions to compare with the file (words missing)",
-      "importFull": "The paper has no room left for everything the AI left out"
+      "textRemoved": "Reading text removed"
     },
     "examSaveFailed": "The exam was not saved. Check the fields and try again.",
     "assessmentSaveFailed": "The assessment was not saved. Check the fields and try again.",
@@ -11248,6 +11236,9 @@
       "title": "Import a paper",
       "examHint": "Check which exam this paper is for. Its date, length and marks come from Planning.",
       "assessmentHint": "Fill in the assessment: the paper then opens in the editor.",
+      "readHint": "Read from the top of the paper. Check it, then import: the paper opens in the editor.",
+      "otherClass": "The paper says {{level}}. Check the class before importing.",
+      "unplanned": "The paper says {{paper}}, and no planned exam matches. Choose the exam yourself, or create an assessment.",
       "class": "Class",
       "subject": "Subject",
       "planned": "Planned exam",
@@ -11261,6 +11252,42 @@
       "written": "A paper is already written",
       "writtenHint": "A paper is already written for this exam. The imported one is added to it, and nothing is erased unless you agree.",
       "submit": "Import and open"
+    },
+    "aiConvert": {
+      "action": "Convert with AI",
+      "short": "AI",
+      "hint": "The paper’s text becomes questions; the rest does not change",
+      "title": "Turn the paper into questions",
+      "description": "The AI reads what is written on the paper and proposes the editor’s question types. What it cannot convert stays as it is.",
+      "privacy": "Read by an AI model on a service that keeps no data. The reading stays on the school’s server for three days at most. Use papers without pupils’ names. Your paper changes only when you confirm.",
+      "steps": {
+        "prepare": "Preparing the paper",
+        "read": "The AI is reading the paper",
+        "add": "Comparing with your text"
+      },
+      "found": "Questions converted: {{questions}} · Left as they are: {{left}}",
+      "asWritten": "As it is",
+      "doubt": {
+        "words": "Words or numbers would be lost or changed",
+        "order": "Something on the paper would change place",
+        "picture": "The picture could not be kept",
+        "drawing": "The drawing could not be kept",
+        "unclear": "The AI is not sure it read this correctly",
+        "table": "The table would not be kept exactly",
+        "type": "No question type really fits",
+        "signs": "Operation signs might be lost"
+      },
+      "unplaced": "Questions the AI read but that were not found in your text: {{count}}. Nothing was changed for them.",
+      "look": "Questions take the editor’s layout. Your words are not rephrased.",
+      "check": "Check the answers in the key: the AI proposes them.",
+      "problems": {
+        "tooLarge": "The paper is too long to be read at once.",
+        "nothing": "No question to convert was found in the paper’s text."
+      },
+      "nothing": "There is nothing to convert: write or import a paper first.",
+      "again": "Read again",
+      "confirm": "Convert",
+      "done": "Questions converted: {{count}}. Check them before printing."
     }
   },
   "connection": {

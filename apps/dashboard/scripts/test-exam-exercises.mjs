@@ -141,7 +141,7 @@ async function testFrames(app) {
   await reader.close();
 }
 
-/** A Word file: imported as writing, then its exercises proposed when that was asked. */
+/** A Word file: written on the blank paper at once, then its exercises proposed from the ribbon. */
 async function testWord(app) {
   const body = ['1) Cite deux fruits. (2 pts)', '2) Écris ton nom.'].map((words) => `<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`).join('');
   const buffer = Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`) }));
@@ -150,8 +150,9 @@ async function testWord(app) {
   await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
   const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
   await chooser.setFiles({ name: 'essai.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer });
-  await it.dialog.getByRole('checkbox', { name: new RegExp(it.t.exercises.afterImport) }).check();
-  await it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) }).click();
+  await it.saved(() => school.papers.c.freeBlocks.length === 1);
+  await it.page.getByRole('tab', { name: it.t.ribbon.insert, exact: true }).click();
+  await it.page.getByRole('button', { name: new RegExp(`^${it.t.exercises.action}`) }).first().click();
   await it.dialog.locator('li[data-written]').first().waitFor();
   await confirm(it).click();
   await it.saved(() => school.papers.c.parts.length === 1);

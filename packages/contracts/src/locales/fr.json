@@ -9145,7 +9145,8 @@
       "page": "Page du fichier Word",
       "pageTake": "Appliquer la page de Word",
       "pageTakeHint": "L’aperçu montre le résultat ; toute la copie suit ces réglages.",
-      "pageClamped": "ajustées aux limites de la copie"
+      "pageClamped": "ajustées aux limites de la copie",
+      "doneAi": "« {{action}} » peut en faire des questions."
     },
     "grid": {
       "label": "Tableau",
@@ -10000,13 +10001,9 @@
       "anywayKey": "Imprimer le corrigé quand même"
     },
     "paste": {
-      "open": "Importer un sujet : Word, PDF, photos ou texte",
+      "open": "Importer un sujet : Word, PDF ou photos",
       "title": "Importer un sujet",
-      "description": "Déposez le sujet. Avec l’IA, ses parties, questions, points et texte de lecture sont reconnus et ajoutés à l’épreuve, à vérifier avant d’enregistrer.",
-      "modes": {
-        "files": "Déposer des fichiers",
-        "text": "Coller le texte"
-      },
+      "description": "Un fichier Word arrive tel quel, sans IA. Un PDF ou des photos sont lus par l’IA, à vérifier avant d’enregistrer.",
       "drop": "Déposez les fichiers ici, ou cliquez pour choisir",
       "kinds": "PDF, Word (.docx) ou photos des pages (PNG, JPEG, WebP)",
       "limits": "Un PDF ou un fichier Word, ou jusqu’à 6 photos dans l’ordre des pages · 8 Mo au plus",
@@ -10015,8 +10012,7 @@
       "chosen": "Fichiers choisis",
       "page": "Page {{number}}",
       "remove": "Retirer {{name}}",
-      "placeholder": "Collez ici le texte du sujet : en-tête, questions, points…",
-      "privacy": "Lu par un modèle d’IA sur un service qui ne conserve aucune donnée ; le fichier lui-même n’est pas conservé. La lecture reste sur le serveur de l’établissement trois jours au plus, pour ne pas relire le même fichier. Utilisez des sujets sans nom d’élève, vérifiez chaque question avant d’enregistrer, et remettez dans l’ordre les phrases d’une question « remettre en ordre ».",
+      "privacy": "Un fichier Word est lu sur cet appareil. Un PDF ou des photos sont lus par un modèle d’IA sur un service qui ne conserve aucune donnée ; le fichier lui-même n’est pas conservé. La lecture reste sur le serveur de l’établissement trois jours au plus, pour ne pas relire le même fichier. Utilisez des sujets sans nom d’élève, vérifiez chaque question avant d’enregistrer, et remettez dans l’ordre les phrases d’une question « remettre en ordre ».",
       "reading": "Cela peut prendre jusqu’à une minute. Gardez cette fenêtre ouverte.",
       "steps": {
         "prepare": "Préparation du sujet",
@@ -10037,9 +10033,7 @@
         "off": "La lecture des épreuves par l’IA n’est pas configurée sur ce serveur.",
         "failed": "L’IA n’a pas pu lire cette épreuve. Réessayez dans un instant."
       },
-      "menu": "Importer un sujet…",
-      "withoutAi": "Importer sans IA",
-      "wordChoice": "Fichier Word : sans IA, il arrive tel quel, gratuitement, et rien n’est envoyé ; vous le transformez en questions vous-même. Avec l’IA, les questions sont reconnues, et ce que l’IA laisse de côté est repris du fichier."
+      "menu": "Importer un sujet…"
     },
     "shortcuts": {
       "title": "Raccourcis clavier",
@@ -10146,13 +10140,7 @@
       "importCheck": "vérifiez chaque question",
       "importPoints": "{{points}} pts répartis entre les {{count}} questions sans barème imprimé",
       "importReview": "{{count}} marquées « À vérifier »",
-      "textRemoved": "Texte support retiré",
-      "importKept": "Gardé du fichier Word, que l’IA n’avait pas repris : {{list}}",
-      "importKeptParagraphs": "paragraphes : {{count}}",
-      "importKeptTables": "tableaux : {{count}}",
-      "importKeptPictures": "images : {{count}}",
-      "importMissing": "{{count}} questions à comparer avec le fichier (mots manquants)",
-      "importFull": "La copie n’a plus de place pour tout ce que l’IA avait laissé"
+      "textRemoved": "Texte support retiré"
     },
     "examSaveFailed": "L’examen n’a pas été enregistré. Vérifiez les champs puis réessayez.",
     "assessmentSaveFailed": "L’évaluation n’a pas été enregistrée. Vérifiez les champs puis réessayez.",
@@ -10642,6 +10630,9 @@
       "title": "Importer un sujet",
       "examHint": "Vérifiez pour quel examen est ce sujet. La date, la durée et la note viennent de Planning.",
       "assessmentHint": "Complétez l’évaluation : le sujet s’ouvrira ensuite dans l’éditeur.",
+      "readHint": "Lu en haut du sujet. Vérifiez, puis importez : le sujet s’ouvrira dans l’éditeur.",
+      "otherClass": "Le sujet indique {{level}}. Vérifiez la classe avant d’importer.",
+      "unplanned": "Le sujet indique {{paper}} : aucun examen prévu ne correspond. Choisissez l’examen vous-même ou créez une évaluation.",
       "class": "Classe",
       "subject": "Matière",
       "planned": "Examen prévu",
@@ -10655,6 +10646,42 @@
       "written": "Une copie est déjà écrite",
       "writtenHint": "Une copie est déjà écrite pour cet examen. Le sujet importé s’y ajoutera et rien ne sera effacé sans votre accord.",
       "submit": "Importer et ouvrir"
+    },
+    "aiConvert": {
+      "action": "Convertir avec l’IA",
+      "short": "IA",
+      "hint": "Le texte de la copie devient des questions ; le reste ne change pas",
+      "title": "Convertir la copie en questions",
+      "description": "L’IA lit ce qui est écrit sur la copie et propose les types de questions de l’éditeur. Ce qu’elle ne sait pas convertir reste tel quel.",
+      "privacy": "Lu par un modèle d’IA sur un service qui ne conserve aucune donnée. La lecture reste sur le serveur de l’établissement trois jours au plus. Utilisez des copies sans nom d’élève. Votre copie ne change que quand vous confirmez.",
+      "steps": {
+        "prepare": "Préparation de la copie",
+        "read": "L’IA lit la copie",
+        "add": "Comparaison avec votre texte"
+      },
+      "found": "Questions converties : {{questions}} · Laissées telles quelles : {{left}}",
+      "asWritten": "Tel quel",
+      "doubt": {
+        "words": "Des mots ou des nombres seraient perdus ou changés",
+        "order": "Un élément du sujet changerait de place",
+        "picture": "L’image ne pourrait pas être reprise",
+        "drawing": "Le dessin ne pourrait pas être repris",
+        "unclear": "L’IA n’est pas sûre d’avoir bien lu",
+        "table": "Le tableau ne serait pas repris à l’identique",
+        "type": "Aucun type de question ne correspond vraiment",
+        "signs": "Des signes d’opération seraient peut-être perdus"
+      },
+      "unplaced": "Questions lues par l’IA mais introuvables dans votre texte : {{count}}. Rien n’a été changé pour elles.",
+      "look": "Les questions prennent la présentation de l’éditeur. Vos mots ne sont pas reformulés.",
+      "check": "Vérifiez les réponses du corrigé : c’est l’IA qui les propose.",
+      "problems": {
+        "tooLarge": "La copie est trop longue pour être lue en une fois.",
+        "nothing": "Aucune question à convertir n’a été trouvée dans le texte de la copie."
+      },
+      "nothing": "Il n’y a rien à convertir : écrivez ou importez d’abord un sujet.",
+      "again": "Relire",
+      "confirm": "Convertir",
+      "done": "Questions converties : {{count}}. Vérifiez-les avant d’imprimer."
     }
   },
   "connection": {

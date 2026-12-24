@@ -9,7 +9,6 @@ import { replaceWriting } from '@/features/Exams/paper/config/writingFormat';
 import { readEquation } from '@/features/Exams/paper/config/equation';
 import { mathTokens } from '@/features/Exams/paper/config/writingMath';
 import { convertSource, convertWriting, proposeQuestion } from '@/features/Exams/paper/config/writingQuestion';
-import { withWordLeftovers } from '@/features/Exams/paper/config/paperImportMerge';
 
 /**
  * The third review's findings on a paper exported to Word and read back:
@@ -120,18 +119,6 @@ describe('questions from free writing', () => {
     expect(pupil).toContain('☐ -4');
     expect(pupil).not.toContain('*');
     expect(exported(text, true).replace(/<[^>]+>/gu, '')).toContain('☑ -4');
-  });
-
-  it('keeps missing calculations and a numeric grid from the Word file', () => {
-    const original = writingPaper({ paragraphs: ['Calcule.', '2 + 3 =', '7 × 8 ='] });
-    const rows = [['2', '3'], ['4', '5']];
-    original.freeBlocks!.push({ kind: 'table', id: 't', partId: null, beforeQuestionId: null, rows, align: ['left', 'left'], header: false });
-    const { bytes } = paperDocx(original, { key: false, pictures, title: 'Contrôle' });
-    const { items } = withoutWordHeader(readDocxWriting(bytes).items as WordItem[])!;
-    const part = createPart('', 0, [createQuestion('short_answer', { prompt: 'Calcule.' })]);
-    const result = withWordLeftovers({ ...original, parts: [part], freeBlocks: [] }, [part.id], items);
-    expect(result.paper.freeBlocks?.[0]).toMatchObject({ paragraphs: ['2 + 3 =', '7 × 8 ='] });
-    expect(result.paper.freeBlocks?.[1]).toMatchObject({ rows });
   });
 });
 

@@ -88,7 +88,7 @@ export interface ImportOutcome {
  * exam's total leaves after the paper's own and the printed ones, shared in
  * half points (`spreadPoints`); 1 each when nothing is left to share.
  */
-function withPoints(questions: ExamPaperQuestion[], left: number, heads: ReadonlySet<string> = new Set()): { questions: ExamPaperQuestion[]; spread: ImportOutcome['spread'] } {
+export function withPoints(questions: ExamPaperQuestion[], left: number, heads: ReadonlySet<string> = new Set()): { questions: ExamPaperQuestion[]; spread: ImportOutcome['spread'] } {
   // A head over sub-questions takes none: its points are theirs.
   const unpriced = questions.filter((question) => !(question.points > 0) && !heads.has(question.id));
   if (!unpriced.length) return { questions, spread: null };

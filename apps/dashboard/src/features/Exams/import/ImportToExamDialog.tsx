@@ -9,6 +9,8 @@ import { hasFailedToLoad } from '@/services/apiError';
 import { useExams } from '../hooks/useExams';
 import { examTitle, type ExamRow } from '../hooks/useExamsTableColumns';
 import { importChoices, importSections, isWritten, type ImportExam } from './importTarget';
+import { headingLabel, saysPlace } from './paperHeading';
+import { usePaperHeading } from './usePaperHeading';
 
 /** The window's frame, the same for an exam and an assessment: what is imported, then what it is for. */
 export function ImportDialogFrame({ files, hint, wide, onClose, footer, children }: {
@@ -37,6 +39,13 @@ export function ImportDialogFrame({ files, hint, wide, onClose, footer, children
   );
 }
 
+/** Something to look at before importing. */
+export const ImportNote = ({ children }: { children: ReactNode }) => (
+  <p role="status" className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+    <Info className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{children}</span>
+  </p>
+);
+
 /** Which planned exam the files are the paper of: chosen from Planning, and changed there alone. */
 export function ImportToExamDialog({ files, teacherId, initialClass, onClose, onChoose, onPlanning, onAssessment }: {
   files: readonly File[];
@@ -54,9 +63,14 @@ export function ImportToExamDialog({ files, teacherId, initialClass, onClose, on
   const ids = { class: useId(), subject: useId(), exam: useId() };
   const [asked, setAsked] = useState<{ classId?: string; subjectId?: string; examId?: string }>({ classId: initialClass });
   const [showPast, setShowPast] = useState(false);
-  const { classes, subjects, classId, subjectId, ahead, past, suggested } = useMemo(
-    () => importChoices((exams ?? []) as ExamRow[], { teacherId, classId: asked.classId, subjectId: asked.subjectId, today }),
-    [exams, teacherId, asked.classId, asked.subjectId, today]);
+  const { isReading, text, heading, subjects: known } = usePaperHeading(files);
+  // What the teacher chooses here comes before what the paper says.
+  const byHand = asked.classId !== initialClass;
+  const { classes, subjects, classId, subjectId, ahead, past, suggested, unplanned } = useMemo(
+    () => importChoices((exams ?? []) as ExamRow[], {
+      teacherId, classId: asked.classId, subjectId: asked.subjectId, today,
+      paper: heading && !asked.subjectId ? { heading: byHand ? { ...heading, levels: [] } : heading, text } : undefined,
+    }), [exams, teacherId, asked.classId, asked.subjectId, today, heading, text, byHand]);
   const chosen = [...ahead, ...past].find((exam) => exam.id === asked.examId) ?? suggested;
 
   const choice = (exam: ImportExam) => {
@@ -77,12 +91,13 @@ export function ImportToExamDialog({ files, teacherId, initialClass, onClose, on
     );
   };
 
-  const body = isExamsLoading ? <NLoadingState surface="panel" className="min-h-40" />
+  const body = isExamsLoading || isReading ? <NLoadingState surface="panel" className="min-h-40" />
     : hasFailedToLoad(error, exams) ? <NErrorState surface="panel" />
       : !classes.length ? (
         <p role="status" className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm"><CalendarClock className="size-4 shrink-0" aria-hidden />{t('examPaper.folderImport.none')}</p>
       ) : (
         <div className="grid gap-4">
+          {unplanned && heading && <ImportNote>{t('examPaper.folderImport.unplanned', { paper: headingLabel(heading, known) })}</ImportNote>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid content-start gap-1.5">
               <label htmlFor={ids.class} className="text-sm font-medium">{t('examPaper.folderImport.class')}</label>
@@ -111,9 +126,7 @@ export function ImportToExamDialog({ files, teacherId, initialClass, onClose, on
             </fieldset>
           )}
           {chosen && isWritten(chosen) && (
-            <p role="status" className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />{t('examPaper.folderImport.writtenHint')}
-            </p>
+            <ImportNote>{t('examPaper.folderImport.writtenHint')}</ImportNote>
           )}
         </div>
       );
@@ -126,11 +139,11 @@ export function ImportToExamDialog({ files, teacherId, initialClass, onClose, on
       </>
     )}>
       {body}
-      {!isExamsLoading && (onPlanning || onAssessment) && (
+      {!isExamsLoading && !isReading && (onPlanning || onAssessment) && (
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3 text-sm">
           <span className="text-muted-foreground">{t('examPaper.folderImport.missing')}</span>
           {onPlanning && <NButton type="button" size="sm" variant="outline" onClick={onPlanning}>{t('examPaper.folderImport.planning')}</NButton>}
-          {onAssessment && <NButton type="button" size="sm" variant="outline" onClick={() => onAssessment(classId ?? initialClass)}>{t('examPaper.folderImport.asAssessment')}</NButton>}
+          {onAssessment && <NButton type="button" size="sm" variant="outline" onClick={() => onAssessment(asked.classId ?? (saysPlace(heading) ? undefined : classId))}>{t('examPaper.folderImport.asAssessment')}</NButton>}
         </div>
       )}
     </ImportDialogFrame>

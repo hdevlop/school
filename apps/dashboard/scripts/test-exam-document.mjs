@@ -123,12 +123,12 @@ async function start(query, options) {
   await page.waitForTimeout(200);
   return Object.assign(it, {
     school, sheet,
-    /** Fichier › its import, a Word file given: read on this device, its preview open. */
-    word: async (name, buffer) => {
+    /** Fichier › its import, a Word file given: read on this device, its preview open; `direct`: a whole file on a blank paper has none. */
+    word: async (name, buffer, { direct = false } = {}) => {
       await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: t.word.menu, exact: true }).click()]);
       await chooser.setFiles({ name, mimeType: DOCX, buffer });
-      await it.dialog.locator('.exam-paper').first().waitFor();
+      if (!direct) await it.dialog.locator('.exam-paper').first().waitFor();
     },
     /** The exercises proposed, turned into questions. */
     turn: () => it.dialog.getByRole('button', { name: t.exercises.confirm, exact: true }).click(),
@@ -1252,10 +1252,12 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const box = await it.sheet.boundingBox();
     assert.ok(box.width > 1000, `a landscape sheet, ${box.width} wide`);
   }],
-  ['a Word file’s exercises are proposed after it, and become questions', 'id=blank', async (it) => {
-    await it.word('essai.docx', wordOf(['1) Cite deux fruits. (2 pts)', '2) Écris ton nom.']));
-    await it.dialog.getByRole('checkbox', { name: new RegExp(it.t.exercises.afterImport) }).check();
-    await it.submit();
+  ['a Word file goes straight onto a blank paper, and its exercises become questions', 'id=blank', async (it) => {
+    await it.word('essai.docx', wordOf(['1) Cite deux fruits. (2 pts)', '2) Écris ton nom.']), { direct: true });
+    await it.until(() => it.paper().freeBlocks.length === 1);
+    assert.equal(await it.dialog.count(), 0);
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.exercises.action);
     await it.dialog.locator('li[data-written]').first().waitFor();
     await it.shot('recognised');
     await it.turn();
@@ -1281,21 +1283,21 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.turn();
     await it.until(() => prompts(it).join() === 'Cite deux fruits.,Nomme un arbre.');
   }],
-  ['a paper the AI read is added, the writing already there kept', 'id=kinds', async (it) => {
-    await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-    await it.page.getByRole('menuitem', { name: it.t.paste.menu, exact: true }).click();
-    await it.dialog.getByRole('tab', { name: it.t.paste.modes.text }).click();
-    await it.dialog.locator('textarea').fill('Le chat dort. Que fait le chat ?');
-    await it.dialog.getByRole('button', { name: it.t.paste.import, exact: true }).click();
+  ['the writing is read by the AI from the ribbon and becomes questions where it stood, in one step', 'id=blank', async (it) => {
+    await it.sheet.click({ position: { x: 300, y: 500 } });
+    await it.page.keyboard.type('Que fait le chat ?');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('Bon courage !');
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.aiConvert.action);
+    await it.dialog.locator('li[data-converted]').first().waitFor();
+    await it.dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
     await it.dialog.waitFor({ state: 'detached' });
-    await it.until(() => it.questions().some((each) => each.prompt === 'Que fait le chat ?'));
-    assert.equal(it.paper().text.body, 'Le chat dort.');
-    assert.equal(it.paper().freeBlocks.length, 2);
-    await it.block('Que fait le chat').waitFor();
-    // Its answer is the key's: not on the sheet until the key is shown.
-    assert.ok(!(await it.sheet.innerText()).includes('Il dort.'));
+    await it.until(() => prompts(it).join() === 'Que fait le chat ?');
+    // The closing wish stays written, and one undo gives all of it back.
+    assert.ok(JSON.stringify(it.paper().freeBlocks).includes('Bon courage !'));
     await it.page.keyboard.press('Control+z');
-    await it.until(() => it.questions().length === 5 && !it.paper().text.body);
+    await it.until(() => !it.questions().length && JSON.stringify(it.paper().freeBlocks).includes('Que fait le chat ?'));
   }, { ai: true }],
   ['words selected become a question where they stand, both sides kept with their look, in one step', 'id=words', async (it) => {
     const before = structuredClone(it.paper());

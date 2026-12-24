@@ -157,6 +157,18 @@ export function documentText(xml: string, numbering: Numbering = new Map(), pict
 /** A .docx file's text; throws when the file is not one. */
 export const docxText = (bytes: Uint8Array): string => docxPaper(bytes).text;
 
+/**
+ * The words at the top of a .docx file: its pages' own headers, where many
+ * papers print their class and subject, then the document. Its pictures are
+ * left out. Throws when the file is not one.
+ */
+export function docxTopText(bytes: Uint8Array): string {
+  const files = unzipSync(bytes, { filter: (file) => /^word\/(?:document|header\d*)\.xml$/u.test(file.name) });
+  if (!files['word/document.xml']) throw new Error('not-docx');
+  return Object.keys(files).sort((one, other) => Number(one === 'word/document.xml') - Number(other === 'word/document.xml'))
+    .map((name) => documentText(strFromU8(files[name]))).filter(Boolean).join('\n');
+}
+
 /** A picture of a Word file: its bytes, their kind, and its width as placed on the page in millimetres (null when unknown). */
 export interface DocxPicture {
   mediaType: string;
