@@ -10887,6 +10887,34 @@
     "packs": {
       "oilChange": "Cambio de aceite",
       "fullService": "Revisión completa"
+    },
+    "report": {
+      "button": "Informe mensual",
+      "printFailed": "No se pudo imprimir el informe. Inténtelo de nuevo.",
+      "title": "Informe mensual de combustible",
+      "month": "Mes",
+      "bus": "Autobús",
+      "print": "Imprimir",
+      "help": "Todos los autobuses: una fila por autobús. Un solo autobús: todos sus repostajes.",
+      "emptyMonth": "No hay repostajes para esta selección.",
+      "year": "Año escolar",
+      "printedOn": "Impreso el",
+      "fillUps": "Repostajes",
+      "kilometres": "Km recorridos",
+      "change": "L/100 km vs mes anterior",
+      "versus": "vs {{month}}",
+      "toCheck": "Por revisar",
+      "nothingToCheck": "Nada que señalar este mes.",
+      "checks": {
+        "high": "Más de un {{percent}} % por encima de lo habitual",
+        "lowerReading": "Kilometraje inferior al anterior",
+        "noReading": "Sin lectura del kilometraje",
+        "noPrice": "Sin importe",
+        "noTicket": "Vale no adjunto"
+      },
+      "fullTankNote": "Los L/100 km se calculan entre dos lecturas del cuentakilómetros, suponiendo que el depósito se llena cada vez.",
+      "unmeasuredNote": "Repostajes no contados en los L/100 km (kilometraje ausente o incoherente): {{count}}.",
+      "inProgressNote": "Este mes no ha terminado: las cifras son provisionales y no se comparan con el mes anterior."
     }
   },
   "questionBank": {

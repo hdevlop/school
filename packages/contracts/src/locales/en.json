@@ -11594,6 +11594,34 @@
     "packs": {
       "oilChange": "Oil change",
       "fullService": "Full service"
+    },
+    "report": {
+      "button": "Monthly report",
+      "printFailed": "The report could not be printed. Try again.",
+      "title": "Monthly fuel report",
+      "month": "Month",
+      "bus": "Bus",
+      "print": "Print",
+      "help": "All buses: one row per bus. One bus: all its fill-ups.",
+      "emptyMonth": "No fill-ups for this choice.",
+      "year": "School year",
+      "printedOn": "Printed on",
+      "fillUps": "Fill-ups",
+      "kilometres": "Km driven",
+      "change": "L/100 km vs previous month",
+      "versus": "vs {{month}}",
+      "toCheck": "To check",
+      "nothingToCheck": "Nothing to report this month.",
+      "checks": {
+        "high": "More than {{percent}}% above usual",
+        "lowerReading": "Odometer lower than before",
+        "noReading": "No odometer reading",
+        "noPrice": "No amount",
+        "noTicket": "No ticket attached"
+      },
+      "fullTankNote": "L/100 km is worked out between two odometer readings, assuming the tank is filled each time.",
+      "unmeasuredNote": "Fill-ups left out of L/100 km (odometer missing or inconsistent): {{count}}.",
+      "inProgressNote": "This month is not over: the figures are provisional and are not compared with the previous month."
     }
   },
   "questionBank": {

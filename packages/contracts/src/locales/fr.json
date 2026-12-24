@@ -10988,6 +10988,34 @@
     "packs": {
       "oilChange": "Vidange",
       "fullService": "Vidange complète"
+    },
+    "report": {
+      "button": "Rapport mensuel",
+      "printFailed": "Le rapport n’a pas pu être imprimé. Réessayez.",
+      "title": "Rapport mensuel du gasoil",
+      "month": "Mois",
+      "bus": "Bus",
+      "print": "Imprimer",
+      "help": "Tous les bus : une ligne par bus. Un seul bus : tous ses pleins.",
+      "emptyMonth": "Aucun plein pour ce choix.",
+      "year": "Année scolaire",
+      "printedOn": "Imprimé le",
+      "fillUps": "Pleins",
+      "kilometres": "Km parcourus",
+      "change": "L/100 km vs mois précédent",
+      "versus": "vs {{month}}",
+      "toCheck": "À vérifier",
+      "nothingToCheck": "Rien à signaler ce mois-ci.",
+      "checks": {
+        "high": "Plus de {{percent}} % au-dessus de l’habitude",
+        "lowerReading": "Kilométrage inférieur au précédent",
+        "noReading": "Kilométrage non relevé",
+        "noPrice": "Montant manquant",
+        "noTicket": "Bon non joint"
+      },
+      "fullTankNote": "Le L/100 km se calcule entre deux relevés du compteur, en supposant que le réservoir est rempli à chaque fois.",
+      "unmeasuredNote": "Pleins non comptés dans le L/100 km (kilométrage manquant ou incohérent) : {{count}}.",
+      "inProgressNote": "Ce mois n’est pas terminé : les chiffres sont provisoires et ne sont pas comparés au mois précédent."
     }
   },
   "questionBank": {

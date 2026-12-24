@@ -22,6 +22,7 @@ import { useFleetDialogs } from '../hooks/useFleetDialogs';
 import { useFleetFilters, useFuelColumns } from '../hooks/useFleetTables';
 import FleetKpis from './FleetKpis';
 import FuelCard from './FuelCard';
+import FuelReportButton from './FuelReportButton';
 
 const FuelCardSkeleton = () => <RecordCardSkeleton rows={4} />;
 
@@ -31,7 +32,7 @@ function FuelTable() {
   const router = useRouter();
   const viewer = useViewerRole();
   const { openDialog } = useDialog();
-  const { refuels, error, isLoading } = useRefuels();
+  const { refuels, error, isLoading, academicYear } = useRefuels();
   const rows = useMemo(() => refuels ?? [], [refuels]);
   const consumption = useMemo(() => consumptionByRefuel(rows), [rows]);
   const columns = useFuelColumns(consumption);
@@ -57,6 +58,7 @@ function FuelTable() {
         subtitle={isCountUnknown(error, refuels, isLoading) ? undefined : t('fleet.subtitle.fillUps', { count: rows.length })}
       >
         <NPageHeaderActions>
+          <FuelReportButton rows={rows} academicYear={academicYear} disabled={isLoading} />
           <PageHeaderGlobalActions />
         </NPageHeaderActions>
       </NPageHeader>
