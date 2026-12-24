@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2,
+  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2, Highlighter, Settings2,
 } from 'lucide-react';
-import { cn, NButton, useMediaQuery } from 'najm-kit';
+import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper, type FreeLinesRuling } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper, type ExamPaperQuestion, type ExamQuestionType, type FreeLinesRuling } from '@sms/contracts';
 import type { ExtensionTool, NDocumentEditorProps } from 'najm-editor/react';
 import type { SchoolBlockTools } from '../adapter/schoolExtensions';
 import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
@@ -25,11 +25,18 @@ import type { SheetClipboard } from './sheetClipboard';
 import { ReviewChip } from './PaperStatusBar';
 import { PrintItems, StripMenu } from './PaperRibbon';
 import { Tool, TOOL } from './paperTools';
+import type { OnQuestionChange } from './QuestionRow';
+import { QuestionSettings } from './QuestionSettings';
 import { runSheetTool, useSheetToolNames } from './sheetTools';
+import { questionTarget } from './styleTarget';
 import { ASIDE_PX, type PreviewPanelProps } from './PreviewPanel';
 
 /** What is done with the chosen question, as its tools on the builder's own paper do. */
 export type QuestionActions = {
+  question: ExamPaperQuestion;
+  onChange: OnQuestionChange;
+  /** Its words opened to type in. */
+  onWords: () => void;
   onEdit: () => void; onMove: (delta: -1 | 1) => void; onDuplicate: () => void; onSaveToBank: () => void; onDelete: () => void;
 };
 
@@ -75,6 +82,11 @@ const OWN_ICONS: Record<string, typeof Plus> = {
   'examPaper.question.cutAgain': Scissors, 'examPaper.question.cutFromPaper': Scissors,
 };
 
+/** The types answered on lines whose number is set here; a problem's are its boxes' height, an operation's the room to set it out. */
+const LINED: readonly ExamQuestionType[] = ['short_answer', 'writing', 'operations', 'chart', 'problem', 'label'];
+const fewestLines = ({ type }: ExamPaperQuestion) => (type === 'problem' || type === 'operations' ? 1 : 0);
+const POINTS_STEP = 0.5;
+
 /** How long after a press its click is waited for. */
 const RELEASE_MS = 80;
 
@@ -108,6 +120,15 @@ export function DocumentPanel({
   const { foot } = room;
   const planOpen = edit?.panel === 'plan';
   const toolNames = useSheetToolNames();
+  const kind = question?.question.type;
+  const toReview = question?.question.review !== undefined;
+  const settingsName = t('examPaper.onPaper.settings');
+  // The chosen question's settings, open under their button.
+  const [settings, setSettings] = useState<{ id: string; at: DOMRect } | null>(null);
+  const isSettingsButton = useCallback((target: Element) => {
+    const button = target.closest('.ne-toolbar button');
+    return Boolean(button && root.current?.contains(button) && button.getAttribute('aria-label') === settingsName);
+  }, [settingsName]);
   const tools = useMemo((): SchoolBlockTools => {
     const icon = (Icon: typeof Plus) => <Icon className="size-4" aria-hidden />;
     const chosen = (state: Parameters<ExtensionTool['run']>[1]) => {
@@ -126,6 +147,10 @@ export function DocumentPanel({
         run(act.current);
       },
     });
+    const set = (id: string, label: string, Icon: typeof Plus, can: (question: ExamPaperQuestion) => boolean, change: (question: ExamPaperQuestion) => Partial<ExamPaperQuestion>) => onQuestion(
+      id, label, Icon, (now) => now.question?.onChange((current) => (can(current) ? { ...current, ...change(current) } : current), { undoable: true }),
+      (state) => { const at = place(state); return Boolean(at && can(at.question)); },
+    );
     const canMove = (delta: -1 | 1): ExtensionTool['enabled'] => (state) => { const id = chosen(state); return Boolean(id && moveQuestionBy(latest(), id, delta) !== latest()); };
     // The answer lines selected on the sheet.
     const area = ({ extension }: Parameters<ExtensionTool['run']>[1]) => (extension?.type === SCHOOL_TYPES.answerArea
@@ -160,6 +185,28 @@ export function DocumentPanel({
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         // The chosen question's own come first: a row more, its answer, its picture.
         ...(toolNames ? JSON.parse(toolNames) as [string, boolean][] : []).map(([name, plain]) => onQuestion(`own:${name}`, capital(t(name)), plain ? OWN_ICONS[name] ?? PenLine : Plus, () => runSheetTool(name))),
+        set('fewerPoints', t('examPaper.onPaper.fewerPoints'), Minus, ({ points }) => points > 0, ({ points }) => ({ points: Math.max(0, points - POINTS_STEP) })),
+        set('morePoints', t('examPaper.onPaper.morePoints'), Plus, ({ points }) => points < EXAM_PAPER_LIMITS.points, ({ points }) => ({ points: Math.min(EXAM_PAPER_LIMITS.points, points + POINTS_STEP) })),
+        ...(kind && LINED.includes(kind) ? [
+          set('fewerLines', t('examPaper.answer.fewer'), Minus, (one) => one.lines > fewestLines(one), ({ lines }) => ({ lines: lines - 1 })),
+          set('moreLines', t('examPaper.answer.more'), Plus, ({ lines }) => lines < EXAM_PAPER_LIMITS.lines, ({ lines }) => ({ lines: lines + 1 })),
+        ] : []),
+        { ...onQuestion('answers', t('examPaper.preview.answerKey'), FileCheck2, (now) => now.onShowKeyChange(!now.showKey)), pressed: () => showKey },
+        // Of the words selected in the question, which stay open; else its words open, to select some.
+        ...(kind === 'fill_blank' || kind === 'mark' ? [onQuestion('piece', t(kind === 'mark' ? 'examPaper.question.markWord' : 'examPaper.question.blank'), kind === 'mark' ? Highlighter : Braces, (now) => {
+          // A word marked is an answer: seen with the answer key.
+          if (kind === 'mark' && !now.showKey) now.onShowKeyChange(true);
+          const typed = questionTarget();
+          if (typed?.piece) typed.piece(); else now.question?.onWords();
+        })] : []),
+        {
+          ...onQuestion('settings', settingsName, Settings2, (now) => {
+            const id = now.question?.question.id;
+            const button = Array.from(root.current?.querySelectorAll('.ne-toolbar button') ?? []).find((each) => isSettingsButton(each) && each.getClientRects().length);
+            if (id && button) setSettings((open) => (open?.id === id ? null : { id, at: button.getBoundingClientRect() }));
+          }),
+          icon: <span className="relative flex"><Settings2 className="size-4" aria-hidden />{toReview && <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-amber-500" aria-hidden />}</span>,
+        },
         onQuestion('edit', t('examPaper.onPaper.edit'), PenLine, (now) => now.question?.onEdit()),
         onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
         onQuestion('down', t('examPaper.onPaper.moveDown'), ArrowDown, (now) => now.question?.onMove(1), canMove(1)),
@@ -183,7 +230,7 @@ export function DocumentPanel({
         onLines('remove', t('examPaper.answer.remove'), Trash2),
       ],
     };
-  }, [foot, latest, planOpen, showKey, t, toolNames]);
+  }, [foot, isSettingsButton, kind, latest, planOpen, settingsName, showKey, t, toReview, toolNames]);
 
   const checks = edit?.review?.checks;
   const flags = useMemo(() => {
@@ -232,8 +279,6 @@ export function DocumentPanel({
     const tell = () => act.current.onChoose(block?.startsWith(QUESTION) ? block.slice(QUESTION.length) : null);
     if (press.current.down) press.current.tell = tell; else tell();
   }, []);
-  const overQuestion = useCallback(() => (activeQuestionId
-    ? root.current?.querySelector<HTMLElement>(`.ne-sheet [data-question="${CSS.escape(activeQuestionId)}"]`) ?? null : null), [activeQuestionId]);
   const overText = useCallback(() => root.current?.querySelector<HTMLElement>('.ne-sheet [data-reading-text]') ?? null, []);
   const closes = aside?.onClose ?? (textTools ? onTextClose : undefined);
 
@@ -260,6 +305,10 @@ export function DocumentPanel({
   const asideWidth = aside ? (aside.wide ? ASIDE_PX.wide : large ? ASIDE_PX.large : ASIDE_PX.normal) : 0;
 
   const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
+  // With the answer key shown, how many questions have their answer, unless they all do.
+  const keyMissing = showKey && keyCount.keyed < keyCount.total && (keyCount.partial > 0
+    ? t('examPaper.preview.keyMissingPartial', { keyed: keyCount.keyed, partial: keyCount.partial, total: keyCount.total })
+    : t('examPaper.preview.keyMissing', { keyed: keyCount.keyed, total: keyCount.total }));
   const printing = [
     { key: 'print', label: t('examPaper.menu.print'), icon: <FileText className="size-4" aria-hidden />, keys: 'Ctrl+P', run: () => onPrint('pupil') },
     { key: 'printKey', label: t('examPaper.menu.printKey'), icon: <FileCheck2 className="size-4" aria-hidden />, run: () => onPrint('key') },
@@ -268,7 +317,8 @@ export function DocumentPanel({
   ];
   const keyTool = <Tool label={t('examPaper.preview.answerKey')} pressed={showKey} onClick={() => onShowKeyChange(!showKey)}><FileCheck2 className="size-4" aria-hidden /></Tool>;
   const badge = <span className="flex shrink-0 max-lg:hidden"><PaperStatusBadge status={file.status} /></span>;
-  const status = { end: <span className="flex min-w-0 items-center gap-3">{summary}{edit?.review && <ReviewChip review={edit.review} paper={paper} checklist />}</span> };
+  // Written on, the sheet has nothing at its foot: the zoom is in Affichage, what is left to check beside the title. Read, there is no ribbon.
+  const status = edit ? false : { end: summary };
 
   return (
     <section ref={root} {...clipboard} aria-label={t('examPaper.preview.title')} className={cn('relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card', EDITOR_FIT)} style={EDITOR_COLORS}
@@ -320,12 +370,11 @@ export function DocumentPanel({
           <Tool label={t('examPaper.menu.printKey')} onClick={() => onPrint('key')}><FileCheck2 className="size-4" aria-hidden /><Printer className="size-4" aria-hidden /></Tool>
         </div>
       )}
-      {showKey && keyCount.total > 0 && keyCount.keyed < keyCount.total && (
+      {/* Written on, it is beside the title: a line here would move the paper each time the key is shown. */}
+      {!edit && keyMissing && (
         <p role="status" className="flex shrink-0 items-center gap-2 border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           <Info className="size-3.5 shrink-0" aria-hidden />
-          {keyCount.partial > 0
-            ? t('examPaper.preview.keyMissingPartial', { keyed: keyCount.keyed, partial: keyCount.partial, total: keyCount.total })
-            : t('examPaper.preview.keyMissing', { keyed: keyCount.keyed, total: keyCount.total })}
+          {keyMissing}
         </p>
       )}
       {find.node && (
@@ -353,6 +402,14 @@ export function DocumentPanel({
             end: (
               <span className="flex items-center gap-1">
                 <SaveState {...file.save} short={!large} keepRoom />
+                {keyMissing && !foot && (
+                  <SimpleTooltip content={keyMissing} side="bottom">
+                    <span role="status" tabIndex={0} aria-label={keyMissing} className="flex h-7 shrink-0 items-center gap-1 px-1 text-xs font-semibold tabular-nums text-green-700 dark:text-green-400">
+                      <FileCheck2 className="size-3.5" aria-hidden /><span aria-hidden>{keyCount.keyed}/{keyCount.total}</span>
+                    </span>
+                  </SimpleTooltip>
+                )}
+                {edit?.review && <ReviewChip review={edit.review} paper={paper} checklist={!foot} short head={summary} />}
                 {badge}
                 {foot && keyTool}
                 {foot && edit && <Tool label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan}><ListTree className="size-4" aria-hidden /></Tool>}
@@ -373,8 +430,7 @@ export function DocumentPanel({
             ),
           }} />
       </div>
-      {/* Over the question chosen, unless its form is open: they set the same. */}
-      {edit?.tools && edit.panel !== 'question' && createPortal(<FloatingBar bare target={overQuestion}>{edit.tools}</FloatingBar>, document.body)}
+      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} at={settings.at} isOpener={isSettingsButton} onClose={() => setSettings(null)} />}
       {textTools && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
       {aside && (
         <div data-builder-panel="" className={cn('absolute end-0 z-30 flex max-w-full')} style={{ width: asideWidth, top: room.top, bottom: room.bottom }}>{aside.node}</div>

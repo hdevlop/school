@@ -125,7 +125,7 @@ export function MediaPicture({ question, image }: { question: ExamPaperQuestion;
 }
 
 /** A « label » question's picture and points: its rows are the picture, then a line for each point's name. */
-export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion; range: RowRange }) {
+export function PointsOnPaper({ question, range, showKey }: { question: ExamPaperQuestion; range: RowRange; showKey: boolean }) {
   const { t } = usePartTranslation();
   const edit = usePaperEdit();
   const image = question.image;
@@ -133,6 +133,8 @@ export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion
   const first = image ? 1 : 0;
   const shown = (index: number) => index >= range.from && (range.to === null || index < range.to);
 
+  // A name is an answer: opened, the answer key shows. One already written is not shown by a click on its point.
+  const openName = (point: ExamPaperLabel) => { if (showKey || !point.text.trim()) edit?.open?.(fieldKey(question.id, `label:${point.id}`), 'all'); };
   const add = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
     if (!edit || points.length >= EXAM_PAPER_LIMITS.labels) return;
@@ -167,7 +169,7 @@ export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion
     event.stopPropagation();
     if (remove) edit.question(question.id, removePoint(point.id));
     else if (by) edit.question(question.id, movePoint(point.id, point.x + by[0], point.y + by[1]));
-    else edit.open?.(fieldKey(question.id, `label:${point.id}`), 'all');
+    else openName(point);
   };
   const row = (index: number): FieldRow => ({
     // No line more here: a point is put on the picture. Enter goes on to the next name.
@@ -191,7 +193,7 @@ export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion
                 <span key={point.id} className={point.text.trim() ? 'pic-pt w-pt' : 'pic-pt w-pt unnamed'} data-point={point.id} style={{ left: `${point.x}%`, top: `${point.y}%` }}
                   role="button" tabIndex={edit ? 0 : undefined} title={name} aria-label={name} onMouseDown={keep}
                   onPointerDown={(event) => pull(event, point)} onKeyDown={(event) => onKey(event, point)}
-                  onClick={(event) => { event.stopPropagation(); edit?.open?.(fieldKey(question.id, `label:${point.id}`), 'all'); }}>
+                  onClick={(event) => { event.stopPropagation(); openName(point); }}>
                   {index + 1}
                 </span>
               );
@@ -206,9 +208,9 @@ export function PointsOnPaper({ question, range }: { question: ExamPaperQuestion
             <li key={point.id} data-row>
               <span className="pic-no">{index + 1}</span>
               <span className="write" dir="auto">
-                <EditableText at={`label:${point.id}`} value={point.text} row={row(index)} onCommit={(target, text) => target.question(question.id, withPointName(point.id, text))}>
+                {showKey && <EditableText at={`label:${point.id}`} value={point.text} row={row(index)} onCommit={(target, text) => target.question(question.id, withPointName(point.id, text))}>
                   {point.text.trim() ? <Words at={`label:${point.id}`} text={point.text} /> : <Hint name="examPaper.question.pointName" number={index + 1} />}
-                </EditableText>
+                </EditableText>}
               </span>
               <RemoveRow name="examPaper.question.removePoint" number={index + 1} onRemove={(target) => target.question(question.id, removePoint(point.id))} />
             </li>

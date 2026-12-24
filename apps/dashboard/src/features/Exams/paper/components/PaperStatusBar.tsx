@@ -47,14 +47,20 @@ const CHIP = 'flex h-5 min-w-0 shrink-0 items-center gap-1 rounded-full bg-amber
  * correct, read by the AI import, answer key incomplete), each line a click
  * from where it is mended. A phone's taps go to the next one.
  */
-export function ReviewChip({ review, paper, checklist = false }: { review: NonNullable<PaperEditBar['review']>; paper: ExamPaper; checklist?: boolean }) {
+export function ReviewChip({ review, paper, checklist = false, short = false, head }: {
+  review: NonNullable<PaperEditBar['review']>; paper: ExamPaper; checklist?: boolean;
+  /** Its number alone, its words in its tooltip and over its list, with `head`: the paper's questions and points. */
+  short?: boolean; head?: ReactNode;
+}) {
   const { t } = useTranslation();
   const line = useIssueLine();
   const count = review.checks.length;
   const label = t('examPaper.question.toCheck', { count });
+  // Over the look najm-editor gives every button of its strip.
+  const chip = cn(CHIP, short && 'flex! h-7! rounded-full! bg-amber-100! px-2.5! text-amber-900! hover:bg-amber-200! dark:bg-amber-950! dark:text-amber-200!');
   const trigger = <><AlertTriangle className="size-3.5" aria-hidden /><span aria-hidden>{count}</span></>;
   if (!checklist) {
-    return <button type="button" onClick={review.onNext} aria-label={`${label} · ${t('examPaper.toolbar.nextToCheck')}`} className={cn(CHIP, 'h-7')}>{trigger}</button>;
+    return <button type="button" onClick={review.onNext} aria-label={`${label} · ${t('examPaper.toolbar.nextToCheck')}`} className={cn(chip, 'h-7')}>{trigger}</button>;
   }
   const groups = checkGroups(review.checks);
   // What the import was unsure of, in its words: « the picture may be cut ».
@@ -76,9 +82,10 @@ export function ReviewChip({ review, paper, checklist = false }: { review: NonNu
     </div>
   );
   return (
-    <MenuTool hover label={label} trigger={<><AlertTriangle className="size-3.5" aria-hidden />{label}</>} onClick={review.onNext} align="start" className={CHIP}>
+    <MenuTool hover label={label} trigger={short ? trigger : <><AlertTriangle className="size-3.5" aria-hidden />{label}</>} onClick={review.onNext} align={short ? 'end' : 'start'} className={chip}>
       {(close) => (
         <div className="grid w-80 gap-1">
+          {head && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 pb-2 pt-1">{head}</div>}
           <div className="grid max-h-[min(60vh,28rem)] gap-1.5 overflow-y-auto">
             {section(close, t('examPaper.check.fix'), AlertTriangle, 'text-amber-600', groups.fix, (row) => line(row.issue, row.codes))}
             {section(close, t('examPaper.check.reread'), Sparkles, 'text-amber-600', groups.reread, (row) => reread(row.issue))}

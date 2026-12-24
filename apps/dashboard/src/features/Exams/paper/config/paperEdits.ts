@@ -295,3 +295,17 @@ export function issueOnPaper(question: ExamPaperQuestion, issue: QuestionIssue |
     default: return null;
   }
 }
+
+/**
+ * Whether a question's text (paperTexts' name for it) is an answer the pupils'
+ * copy never prints: on najm-editor's sheet it is there to type only while the
+ * answer key is shown.
+ */
+export function isAnswerField(question: ExamPaperQuestion, at: string): boolean {
+  if (at === 'expected' || at.startsWith('label:')) return true;
+  if (question.type === 'classify') return at.startsWith('cell:');
+  if (!at.startsWith('pair:') || !at.endsWith(':right')) return false;
+  // The example's answer is printed for the pupils.
+  if (question.type === 'transform') return !(question.example && at === `pair:${question.pairs[0]?.id}:right`);
+  return question.type === 'operations' || question.type === 'problem';
+}

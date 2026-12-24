@@ -73,6 +73,9 @@ function refresh() {
   listeners.forEach((listener) => listener());
 }
 
+/** The question's words being typed, for a tool of the ribbon; null when none are. */
+export const questionTarget = () => (state.target?.writing?.()?.question ? state.target : null);
+
 /** The field with the focus becomes the target. */
 export function setStyleTarget(target: StyleTarget) {
   state = { target, active: target.active(), writing: target.writing?.() };

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { EXAM_PAPER_LIMITS } from '@sms/contracts';
 import { addQuestion, createQuestion, emptyPaper, findQuestion, unmarkBlanks, updateQuestion } from '@/features/Exams/paper/config/examPaperModel';
-import {
-  addChoice, addPair, addPoint, addProblemRow, barText, movePoint, removePoint, withImageWidth, withoutImage, withPointName, withOperation, withResults, addSentence, issueOnPaper, problemPairs, removeChoice, removeSentence, toggleBlankAt, together, withCorrectChoice, withTruth,
-  printedSentences, promptSource, promptStyles, stylesAt, typedText, withCell, withChoice, withPair, withPrompt, withSentence, withStyleToggled,
-} from '@/features/Exams/paper/config/paperEdits';
+import { isAnswerField, addChoice, addPair, addPoint, addProblemRow, barText, movePoint, removePoint, withImageWidth, withoutImage, withPointName, withOperation, withResults, addSentence, issueOnPaper, problemPairs, removeChoice, removeSentence, toggleBlankAt, together, withCorrectChoice, withTruth,
+  printedSentences, promptSource, promptStyles, stylesAt, typedText, withCell, withChoice, withPair, withPrompt, withSentence, withStyleToggled, } from '@/features/Exams/paper/config/paperEdits';
 
 /** A paper with one question, and that question read back after `edit`. */
 function edited(question: ReturnType<typeof createQuestion>, edit: Parameters<typeof updateQuestion>[2]) {
@@ -189,5 +187,29 @@ describe('setting a question on the paper', () => {
     expect(issueOnPaper(bars, 'bars')).toEqual({ at: 'pair:b:right' });
     expect(issueOnPaper(bars, 'key')).toEqual({ at: 'expected' });
     expect(issueOnPaper(createQuestion('operations'), 'points')).toBeNull();
+  });
+});
+
+describe('isAnswerField', () => {
+  const pairs = [{ id: 'a', left: 'un mot', right: 'des mots' }, { id: 'b', left: 'un chat', right: 'des chats' }];
+  const names = (type: Parameters<typeof createQuestion>[0], patch: Partial<ReturnType<typeof createQuestion>>, fields: string[]) =>
+    fields.filter((at) => isAnswerField({ ...createQuestion(type), ...patch }, at));
+
+  it('only what the pupils’ copy never prints needs the answer key', () => {
+    expect(names('short_answer', {}, ['prompt', 'expected'])).toEqual(['expected']);
+    expect(names('label', {}, ['prompt', 'label:l1'])).toEqual(['label:l1']);
+    expect(names('operations', { pairs }, ['pair:a:left', 'pair:a:right'])).toEqual(['pair:a:right']);
+    expect(names('problem', { pairs }, ['pair:a:left', 'pair:a:right'])).toEqual(['pair:a:right']);
+    expect(names('classify', {}, ['column:0', 'cell:0:1'])).toEqual(['cell:0:1']);
+    // Printed for the pupils: words to match, a chart's values, a table's cells, choices.
+    expect(names('matching', { pairs }, ['pair:a:left', 'pair:a:right'])).toEqual([]);
+    expect(names('chart', { pairs }, ['pair:a:right'])).toEqual([]);
+    expect(names('table', {}, ['cell:0:0'])).toEqual([]);
+    expect(names('mcq', {}, ['choice:c1'])).toEqual([]);
+  });
+
+  it('a transform’s example is printed with its answer', () => {
+    expect(names('transform', { pairs, example: true }, ['pair:a:right', 'pair:b:right'])).toEqual(['pair:b:right']);
+    expect(names('transform', { pairs, example: false }, ['pair:a:right', 'pair:b:right'])).toEqual(['pair:a:right', 'pair:b:right']);
   });
 });

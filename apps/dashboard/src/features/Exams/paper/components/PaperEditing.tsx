@@ -157,6 +157,51 @@ function dragWords(event: ReactPointerEvent<HTMLElement>, done: (words: { start:
   doc.addEventListener('pointercancel', end, true);
 }
 
+/**
+ * Where what is printed after a field's first line goes (EDITABLE_CSS): by
+ * itself at the end of a text of one line, else measured at the end of the
+ * first. It is drawn by the style sheet: nothing is put among the words typed.
+ */
+function placeAfter(element: HTMLElement) {
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let end: { node: Node; at: number } | null = null;
+  let last: { node: Node; at: number } | null = null;
+  while (!end && walker.nextNode()) {
+    const node = walker.currentNode;
+    const at = node.textContent?.indexOf('\n') ?? -1;
+    if (at > 0) last = { node, at };
+    else if (at < 0 && node.textContent) last = { node, at: node.textContent.length };
+    if (at >= 0) end = last ?? { node, at: 0 };
+  }
+  element.toggleAttribute('data-after-first', Boolean(end));
+  element.style.removeProperty('--after-room');
+  if (!end) return;
+  const field = element.getBoundingClientRect();
+  const scale = field.width / element.offsetWidth || 1;
+  const range = element.ownerDocument.createRange();
+  range.setStart(end.node, Math.max(0, end.at - 1));
+  range.setEnd(end.node, end.at);
+  const rtl = getComputedStyle(element).direction === 'rtl';
+  const measure = () => {
+    const box = end.at ? Array.from(range.getClientRects()).at(-1) : undefined;
+    return {
+      start: box ? (rtl ? field.right - box.left : box.right - field.left) / scale : 0,
+      top: box ? (box.top - field.top) / scale : 0,
+    };
+  };
+  // An absolute label takes no room in the line. Only when it would cross
+  // the edge, let the words wrap and measure their new end before painting.
+  const label = getComputedStyle(element, '::after');
+  const room = Math.ceil(parseFloat(label.width) + parseFloat(label.marginInlineStart));
+  let position = measure();
+  if (position.start + room > element.clientWidth) {
+    element.style.setProperty('--after-room', `${room}px`);
+    position = measure();
+  }
+  element.style.setProperty('--after-start', `${Math.max(0, Math.min(position.start, element.clientWidth - room))}px`);
+  element.style.setProperty('--after-top', `${position.top}px`);
+}
+
 /** How many characters of the text as typed stand before a point of it as printed: its points are no part of it, and each line after the first follows a break. */
 function printedOffset(element: HTMLElement, node: Node, offset: number) {
   const range = element.ownerDocument.createRange();
@@ -184,8 +229,9 @@ function printedSelection(element: HTMLElement): { start: number; end: number } 
  * it: a fill-in question's (or a table cell's) blanks as blanks, with their
  * answers; a « mark » question's words marked. Each is one piece, deleted
  * whole and never typed inside, so no brace shows; braces typed make a new one.
+ * `-asked`: as the pupils' copy prints it, its answers kept and not shown.
  */
-export type FieldPieces = 'blanks' | 'marks';
+export type FieldPieces = 'blanks' | 'marks' | 'blanks-asked' | 'marks-asked';
 
 const BRACED = /(\{[^{}\n]*\})/u;
 
@@ -194,12 +240,13 @@ function piece(doc: Document, raw: string, kind: FieldPieces) {
   const span = doc.createElement('span');
   span.contentEditable = 'false';
   span.dataset.raw = raw;
-  if (kind === 'marks') {
-    span.className = 'marked under ed-piece';
+  const asked = kind.endsWith('-asked');
+  if (kind.startsWith('marks')) {
+    span.className = asked ? 'ed-piece' : 'marked under ed-piece';
     span.textContent = inner;
     return span;
   }
-  const answer = inner.trim();
+  const answer = asked ? '' : inner.trim();
   span.className = ['blank', isBoxAnswer(inner) && 'box', answer && 'filled', 'ed-piece'].filter(Boolean).join(' ');
   span.style.setProperty('--room', String(blankRoom(inner)));
   span.textContent = answer;
@@ -507,8 +554,10 @@ function insertPlain(element: HTMLElement, text: string) {
  * ribbon's formats for words instead (questionLooks), by their name (`at`):
  * the field is written in its looks, and what it shows is what is kept.
  */
-export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, row, math, focusId, at, children }: {
+export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, row, math, focusId, at, after, children }: {
   value: string;
+  /** Printed at the end of its first line and no part of it (a question's points): it stays there while the text is typed. */
+  after?: string;
   /** Its name in its block, as paperTexts keys it: where Find and replace shows what it found. */
   at?: string;
   /** Its block (paperPages' BLOCK), for the builder to open it once added (PaperEdit.focus). */
@@ -572,6 +621,30 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     // Only when asked: the text and the field then are this render's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
+
+  // The answer key shown or hidden while it is typed: its answers with it, the cursor where it was.
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!editing || !element || !pieces || piecesKind.current === pieces) return;
+    piecesKind.current = pieces;
+    const { text, runs } = readWords(element);
+    const words = keptSelection(element);
+    fillField(element, text, pieces, runs, drawing);
+    if (words) selectKept(element, words.start, words.end);
+  }, [drawing, editing, pieces]);
+
+  // What is printed after its first line follows that line as it is typed.
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!editing || !element || !after) return;
+    const place = () => placeAfter(element);
+    place();
+    const observer = new MutationObserver(place);
+    observer.observe(element, { childList: true, characterData: true, subtree: true });
+    const resize = new ResizeObserver(place);
+    resize.observe(element, { box: 'border-box' });
+    return () => { observer.disconnect(); resize.disconnect(); };
+  }, [after, editing]);
 
   // When the field opens: the text as typed, and the cursor where the click fell.
   useLayoutEffect(() => {
@@ -715,7 +788,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       if (!element || !words || !pieces || !edit) return;
       const text = read(element);
       const [start, end] = [Math.min(words.start, words.end, text.length), Math.min(Math.max(words.start, words.end), text.length)];
-      const next = (pieces === 'marks' ? toggleMarkAt : toggleBlankAt)(text, start, end);
+      const next = (pieces?.startsWith('marks') ? toggleMarkAt : toggleBlankAt)(text, start, end);
       if (!next) return;
       restyled.current = { start: next.start, end: next.end };
       // The looks follow the words as any change of them moves them.
@@ -908,6 +981,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         ref={field}
         data-find={at}
         data-field={own ? name : undefined}
+        data-after={after}
         className={cn('ed is-editing', block && 'ed-block', fill && 'ed-fill')}
         // With pieces in it, a field of text and pieces: its own keys and paste keep it plain.
         contentEditable={pieces ? 'true' : 'plaintext-only'}
@@ -973,6 +1047,9 @@ html[data-writing-painter] .exam-pages [data-writing]{cursor:copy}
 .exam-pages .ed:hover{box-shadow:0 0 0 1px color-mix(in oklab,var(--primary) 45%,transparent)}
 .exam-pages .ed.is-editing{outline:none;white-space:pre-wrap;background:#fff;box-shadow:0 0 0 1.5px var(--primary)}
 .exam-pages .ed.is-editing:empty{padding-inline-end:4em}
+.exam-pages .ed[data-after]::after{content:attr(data-after);display:inline-block;margin-inline-start:1.5mm;font-weight:700;white-space:nowrap;pointer-events:none}
+.exam-pages .ed[data-after-first]{position:relative;box-sizing:border-box;padding-inline-end:var(--after-room,0)}
+.exam-pages .ed[data-after-first]::after{position:absolute;width:max-content;line-height:normal;inset-inline-start:var(--after-start);top:var(--after-top)}
 /* A table's cell: the field is the cell, to click anywhere in it and to type across it. */
 .exam-pages .ed-fill{display:block;width:100%;min-height:1.4em;line-height:1.4em}
 .exam-pages .ed-fill.is-editing:empty{padding-inline-end:0}

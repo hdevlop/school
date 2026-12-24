@@ -40,6 +40,21 @@ const papers = () => ({
       q('sums', 'operations', 'Pose et calcule', { pairs: [{ id: 'o1', left: '6 x 7', right: '42' }], lines: 2 }),
     ] }],
   }),
+  answers: paperOf({
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
+      q('choice', 'mcq', 'Capitale', { choices: [{ id: 'c1', text: 'Fès' }, { id: 'c2', text: 'Rabat' }], correctChoiceId: 'c2' }),
+      q('truth', 'true_false', 'Vrai ou faux', { answer: true }),
+      q('gap', 'fill_blank', 'Le chat ____ .', { expected: 'SECRETgap' }),
+      q('note', 'short_answer', 'Que vois-tu', { lines: 2, expected: 'SECRETnote' }),
+      q('turn', 'transform', 'Au pluriel', { pairs: [{ id: 't1', left: 'un mot', right: 'SECRETturn' }] }),
+      q('pairs', 'matching', 'Relie', { pairs: [{ id: 'j1', left: 'chat', right: 'miaule' }, { id: 'j2', left: 'chien', right: 'aboie' }, { id: 'j3', left: 'coq', right: 'chante' }] }),
+      q('sum', 'operations', 'Calcule', { pairs: [{ id: 'o1', left: '245 + 37', right: '282' }], lines: 1 }),
+      q('prob', 'problem', 'Un achat', { expected: 'SECRETprob', pairs: [{ id: 'r1', left: 'Combien ?', right: 'SECRETrow' }, { id: 'r2', left: '', right: '', box: true }], lines: 2 }),
+      q('sort', 'classify', 'Classe', { table: { columns: ['Fruits', 'Légumes'], rows: [['pomme', 'navet'], ['', '']] } }),
+      q('grid', 'table', 'Complète', { table: { columns: ['A', 'B'], rows: [['un', '{SECRETcell}']] } }),
+      q('essay', 'writing', 'Raconte ta journée', { lines: 2 }),
+    ] }],
+  }),
   maths: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
       q('sum', 'operations', 'Pose et calcule', { pairs: [{ id: 'o1', left: '12 + 7', right: '19' }, { id: 'o2', left: '3 + 4', right: '8' }], lines: 3 }),
@@ -122,11 +137,19 @@ async function start(query, options) {
       await it.dialog.locator('input[name=word-placement], section[aria-live]').first().waitFor({ state: 'detached' });
     },
     panel: page.locator('[data-builder-panel]'),
-    /** The small bar over the question chosen, and one of its tools. */
-    bar: page.locator('[data-floating-bar]'),
-    press: (name) => page.locator('[data-floating-bar]').getByRole('button', { name, exact: true }).click(),
+    /** A tool of the chosen question, in the ribbon's tab for it: nothing floats over the paper. */
+    press: async (name) => { await page.locator('.ne-ribbon').getByRole('tab', { name: 'Question', exact: true }).click(); await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name, exact: true }).click(); },
+    /** A question is chosen, its tools in the ribbon alone. */
+    chosen: async () => { await sheet.locator('.q.is-active').first().waitFor(); assert.equal(await page.locator('[data-floating-bar]').count(), 0, 'nothing floats over the question'); },
+    unchosen: () => sheet.locator('.q.is-active').first().waitFor({ state: 'detached' }),
     /** The chosen question's form, which only its tool opens. */
     form: async () => { await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.onPaper.edit, exact: true }).click(); await it.panel.waitFor(); },
+    /** « Corrigé » on or off: the answers show, and are set, with it alone. */
+    key: async () => {
+      if (await page.locator('.ne-dock').count()) { await page.locator('.ne-strip').getByRole('button', { name: t.preview.answerKey, exact: true }).click(); return; }
+      await page.locator('.ne-ribbon').getByRole('tab', { name: t.ribbon.home, exact: true }).click();
+      await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.preview.answerKey, exact: true }).click();
+    },
     /** One of a question's texts on the sheet. */
     text: (words, at) => it.block(words).locator(`[data-find="${at}"]`),
     paper: () => school.papers[id],
@@ -473,22 +496,22 @@ const CHECKS = [
     await title.click();
     await it.dialog.getByText(it.t.tabs.infos, { exact: true }).waitFor();
   }, { width: 768, height: 900, touch: true }],
-  ['a click types in the question where it stands, a small bar over it and no panel', 'id=kinds', async (it) => {
+  ['a click types in the question where it stands, nothing over it and no panel', 'id=kinds', async (it) => {
     await it.block('Première').getByText('Première question').click();
-    await it.bar.waitFor();
+    await it.chosen();
     await it.page.keyboard.press('End');
     await it.page.keyboard.type(' bis');
     await it.words('Bonjour').click();
     await it.until(() => prompts(it)[0] === 'Première question bis');
-    // The words clicked: the question is let go, its bar with it.
-    await it.bar.waitFor({ state: 'detached' });
+    // The words clicked: the question is let go.
+    await it.unchosen();
     assert.equal(await it.panel.count(), 0);
     await it.page.keyboard.press('Control+z');
     await it.until(() => prompts(it)[0] === 'Première question');
   }],
   ['its form, opened by its tool alone, changes the paper as it is typed in and keeps the keyboard', 'id=kinds', async (it) => {
     await it.choose('Première');
-    await it.bar.waitFor();
+    await it.chosen();
     assert.equal(await it.panel.count(), 0);
     await it.form();
     const field = it.panel.locator('textarea').first();
@@ -501,7 +524,7 @@ const CHECKS = [
     // Another question chosen on the sheet: its form does not follow.
     await it.choose('Deuxième');
     await it.panel.waitFor({ state: 'detached' });
-    await it.bar.waitFor();
+    await it.chosen();
   }],
   ['choices are typed, added, ticked and taken away on the paper, each one step', 'id=rows', async (it) => {
     const choices = () => it.questions()[0].choices.map((choice) => choice.text);
@@ -516,13 +539,18 @@ const CHECKS = [
     await it.page.keyboard.press('Backspace');
     await it.until(() => choices().join() === 'Fès,Rabat,Tanger');
     const boxes = it.block('Capitale').getByRole('checkbox');
+    // Without the answer key, a box is not one to tick.
+    assert.equal(await boxes.count(), 0);
+    await it.key();
     await boxes.nth(1).click();
     await it.until(() => right() === 'Rabat');
     await it.shot('choices');
     // Let go, the pupils' paper: no answer on it.
     await it.block('Que vois-tu').locator('.num').click();
-    await it.page.waitForFunction(() => !document.querySelector('[data-question=choice] .box.ok'));
     assert.equal(await it.block('Capitale').locator('.w-add, .w-x').count(), 0);
+    await it.key();
+    await it.page.waitForFunction(() => !document.querySelector('[data-question=choice] .box.ok'));
+    await it.key();
     // Ticked at once from there too.
     await boxes.nth(0).click();
     await it.until(() => right() === 'Fès');
@@ -552,6 +580,7 @@ const CHECKS = [
   }],
   ['statements, sentences, pairs and rows are set where they stand, in their right order', 'id=rows', async (it) => {
     const at = (id) => it.questions().find((each) => each.id === id);
+    await it.key();
     // True or false: the two boxes, then several statements.
     await it.choose('Vrai ou faux');
     await it.block('Vrai ou faux').getByRole('checkbox').first().click();
@@ -587,9 +616,12 @@ const CHECKS = [
     await it.page.keyboard.type('des mots');
     await it.choose('Que vois-tu');
     await it.until(() => at('turn').pairs[0].right === 'des mots');
+    await it.key();
+    await it.page.waitForFunction(() => !document.querySelector('[data-question=turn]').innerText.includes('des mots'));
     assert.ok(!(await it.block('pluriel').innerText()).includes('des mots'), 'the pupils’ paper keeps its dots');
   }],
   ['the right answer is typed under the question, and never prints on the pupils’ copy', 'id=rows', async (it) => {
+    await it.key();
     await it.choose('Que vois-tu');
     await it.text('Que vois-tu', 'expected').click();
     await it.page.keyboard.type('Une réponse secrète');
@@ -606,7 +638,7 @@ const CHECKS = [
     assert.ok(!pupil.includes('secr'), 'no answer');
     assert.ok(!/class="[^"]*w-(add|key|x)/u.test(pupil), 'no tool');
   }],
-  ['the small bar sets points, lines, a blank and the type', 'id=rows', async (it) => {
+  ['the ribbon sets points, lines, a blank and the type', 'id=rows', async (it) => {
     await it.choose('Que vois-tu');
     const before = it.questions()[6].points;
     await it.press(it.t.onPaper.morePoints);
@@ -616,7 +648,11 @@ const CHECKS = [
     await it.page.getByRole('radio', { name: it.t.question.rulings.seyes, exact: true }).or(it.page.getByRole('button', { name: it.t.question.rulings.seyes, exact: true })).last().click();
     await it.until(() => it.questions()[6].ruling === 'seyes');
     await it.shot('settings');
-    await it.page.keyboard.press('Escape');
+    // Its points as typed, and its button pressed again closes it.
+    await it.page.getByLabel(it.t.question.points, { exact: true }).fill('4');
+    await it.until(() => it.questions()[6].points === 4);
+    await it.tool(it.t.onPaper.settings);
+    await it.page.getByLabel(it.t.question.points, { exact: true }).waitFor({ state: 'detached' });
     // A word chosen becomes the answer of a blank.
     await it.text('Complète', 'prompt').click();
     await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:gap:prompt"]'));
@@ -629,8 +665,60 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => it.questions().length === 8);
     assert.equal(await it.panel.count(), 0);
   }],
+  ['the points stay after the instruction while it is typed, on its first line', 'id=rows', async (it) => {
+    const field = it.sheet.locator('[data-field="q:note:prompt"]');
+    const pts = it.sheet.locator('[data-question=note] .pts');
+    const printed = await pts.evaluate((points) => points.textContent);
+    await it.text('Que vois-tu', 'prompt').click();
+    await field.waitFor();
+    const after = () => field.evaluate((element) => {
+      const style = getComputedStyle(element, '::after');
+      return { said: style.content, place: style.position, top: element.style.getPropertyValue('--after-top') };
+    });
+    assert.equal((await after()).said, JSON.stringify(printed));
+    assert.equal((await after()).place, 'static');
+    await it.shot('points-typed');
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('Une autre ligne');
+    assert.equal((await after()).place, 'absolute');
+    assert.ok(Math.abs(parseFloat((await after()).top)) < 4, 'on the first line');
+    await it.shot('points-typed-lines');
+    await it.choose('Un achat');
+    await it.until(() => it.questions()[6].prompt === 'Que vois-tu\nUne autre ligne');
+  }],
+  ['the points on a full first line stay inside the page without covering the words', 'id=rows', async (it) => {
+    await it.text('Que vois-tu', 'prompt').click();
+    const field = it.sheet.locator('[data-field="q:note:prompt"].is-editing');
+    const prompt = await field.evaluate((element) => {
+      const canvas = document.createElement('canvas').getContext('2d');
+      const style = getComputedStyle(element);
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const word = 'ici ';
+      return word.repeat(Math.floor((element.clientWidth - 2) / canvas.measureText(word).width)).trim();
+    });
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.insertText(prompt);
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('Suite');
+    const geometry = await field.evaluate((element) => {
+      const label = getComputedStyle(element, '::after');
+      const range = document.createRange();
+      range.selectNodeContents(element.firstChild);
+      range.setEnd(element.firstChild, element.firstChild.textContent.split('\n')[0].length);
+      const last = Array.from(range.getClientRects()).at(-1);
+      const start = parseFloat(label.insetInlineStart);
+      return { start, end: start + parseFloat(label.marginInlineStart) + parseFloat(label.width),
+        width: element.clientWidth, words: last.right - element.getBoundingClientRect().left };
+    });
+    assert.ok(geometry.end <= geometry.width + 0.5 && geometry.start >= geometry.words - 1, JSON.stringify(geometry));
+    await it.shot('points-typed-edge');
+    await it.choose('Un achat');
+    await it.until(() => it.questions()[6].prompt === prompt + '\nSuite');
+  }],
   ['operations are typed in their boxes, worked out as they are, and never printed solved', 'id=maths', async (it) => {
     const sum = () => it.questions()[0];
+    await it.key();
     await it.choose('Pose et calcule');
     assert.equal(await it.panel.count(), 0);
     // A result that is not its calculation's is mended where it stands.
@@ -692,7 +780,10 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.shot('chart-typed');
     await it.block('Lis le diagramme').getByRole('button', { name: it.t.onPaper.removeBar, exact: true }).last().click();
     await it.until(() => chart(1).pairs.length === 2);
+    // The bars the pupil draws are the key's.
     await it.choose('Trace les barres');
+    assert.equal(await it.sheet.locator('[data-bar="d2"]').count(), 0);
+    await it.key();
     await pull('d2', -30);
     await it.until(() => Number(chart(2).pairs[1].right) > 3);
     await it.sheet.locator('[data-bar="d1"]').focus();
@@ -706,7 +797,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   }],
   ['on a phone, a bar is pulled and an operation typed with a finger', 'id=maths', async (it) => {
     await it.block('Pose et calcule').locator('.num').first().tap();
-    await it.bar.waitFor();
+    await it.chosen();
     await it.text('Pose et calcule', 'pair:o2:left').tap();
     await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:sum:pair:o2:left"]'));
     await it.page.keyboard.press('End');
@@ -740,7 +831,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const points = () => it.questions()[0].labels;
     // The first click chooses the question; it never puts a point.
     await it.block('Légende').locator('.pic-frame').click();
-    await it.bar.waitFor();
+    await it.chosen();
     assert.equal(points().length, 1);
     assert.equal(await it.panel.count(), 0);
     let frame = await it.block('Légende').locator('.pic-frame').boundingBox();
@@ -805,7 +896,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => Boolean(it.questions()[1].image));
     // Any question's picture is set in its place too: a click on it opens nothing.
     await it.block('Que montre').locator('.q-pic').click();
-    await it.bar.waitFor();
+    await it.chosen();
     assert.equal(await it.panel.count(), 0);
     await own(it, it.t.onPaper.pictureAfter);
     await it.until(() => it.questions()[2].mediaPlace === 'after');
@@ -818,7 +909,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   }],
   ['on a phone, a point is put and pulled with a finger', 'id=pictures', async (it) => {
     await it.block('Légende').locator('.num').first().tap();
-    await it.bar.waitFor();
+    await it.chosen();
     await it.page.waitForTimeout(300);
     const place = it.block('Légende').locator('.w-place');
     const box = await place.boundingBox();
@@ -842,20 +933,95 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.shot('phone-points');
   }, { width: 390, height: 844, touch: true }],
   ['a question chosen moves nothing on the paper and has only a dashed line', 'id=rows', (it) => still(it, ['choice', 'truth', 'order', 'join', 'turn', 'gap', 'note', 'sum', 'prob'])],
-  ['an answer with no line on the paper is typed in a note the ribbon opens', 'id=rows', async (it) => {
-    await it.choose('Un achat');
-    const note = it.block('Un achat').locator('.w-key');
+  ['with the answer key too, a question chosen moves nothing on the paper', 'id=rows', async (it) => { await it.key(); await still(it, ['choice', 'truth', 'order', 'join', 'gap', 'note', 'sum', 'prob']); }],
+  ['a question chosen shows no answer until the answer key is on', 'id=answers', async (it) => {
+    const ids = it.questions().map(({ id }) => id).filter((id) => id !== 'essay');
+    const shown = (id) => it.sheet.locator(`[data-question=${id}]`).evaluate((question) => ({
+      secret: /SECRET|\b282\b/u.test(question.innerText), marks: question.querySelectorAll('.ok, .key, .key-inline, .key-cell, .w-answer, .filled, .marked, .match-link').length,
+    }));
+    const pick = async (id) => {
+      await it.sheet.locator(`[data-question=${id}] .num`).first().click();
+      await it.page.waitForFunction((question) => document.querySelector(`[data-question=${question}].is-active`), id);
+      await it.page.waitForTimeout(150);
+    };
+    for (const id of ids) {
+      await pick(id);
+      assert.deepEqual(await shown(id), { secret: false, marks: 0 }, id);
+      // Nor while its instruction is typed.
+      await it.sheet.locator(`[data-question=${id}] [data-find=prompt]`).click();
+      await it.page.locator(`[data-field="q:${id}:prompt"]`).waitFor();
+      assert.deepEqual(await shown(id), { secret: false, marks: 0 }, `${id} typed`);
+    }
+    await it.shot('answers-off');
+    // Shown while an instruction is typed: its blanks take their answers, what is typed is kept.
+    await it.sheet.locator('[data-question=gap] [data-find=prompt]').click();
+    await it.page.locator('[data-field="q:gap:prompt"]').waitFor();
+    await it.key();
+    await it.page.waitForFunction(() => document.querySelector('[data-question=gap]').innerText.includes('SECRETgap'));
+    for (const id of ids) { await pick(id); const seen = await shown(id); assert.ok(seen.secret || seen.marks, `${id} with the key`); }
+    await it.shot('answers-on');
+    await it.key();
+    // « Réponse » shows the key, and opens the answer.
+    await pick('note');
+    await own(it, it.t.onPaper.expected);
+    await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:note:expected');
+    // And a word to sort is typed in its cell.
+    await it.key();
+    await pick('sort');
+    await it.sheet.locator('[data-question=sort] [data-table-cell="1:1"]').click();
+    await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:sort:cell:1:1');
+    await it.page.keyboard.type('chou');
+    await it.words('Partie').or(it.sheet.locator('[data-block="part:p"]')).first().click();
+    await it.until(() => it.questions().find((each) => each.id === 'sort').table.rows[1][1] === 'chou');
+  }],
+  ['words matched side by side go together while they are typed, the key hidden', 'id=answers', async (it) => {
+    await it.sheet.locator('[data-question=pairs] .num').first().click();
+    await own(it, it.t.question.addRow);
+    await it.page.keyboard.type('âne');
+    await it.page.keyboard.press('Enter');
+    await it.page.keyboard.type('brait');
+    await it.sheet.locator('[data-question=note] .num').first().click();
+    await it.until(() => it.questions().find((each) => each.id === 'pairs').pairs.map((pair) => `${pair.left}=${pair.right}`).at(-1) === 'âne=brait');
+  }],
+  ['nothing is at the foot of the sheet, and Affichage zooms it', 'id=rows', async (it) => {
+    assert.equal(await it.page.locator('.ne-status').count(), 0);
+    // The answer key shown moves nothing either.
+    const top = () => it.sheet.evaluate((sheet) => Math.round(sheet.getBoundingClientRect().top));
+    const was = await top();
+    await it.key();
+    await it.page.waitForTimeout(200);
+    assert.equal(await top(), was);
+    // What is left to check, with the points, is in its list at the top.
+    await it.page.locator('.ne-strip').getByRole('button', { name: /vérifier/u }).hover();
+    await it.page.getByText('Total : 9 / 20 points', { exact: true }).waitFor();
+    assert.match(await it.page.locator('.ne-strip [role=status]').last().innerText(), /\d\/9/u);
+    await it.shot('to-check');
+    await it.page.mouse.move(700, 600);
+    const width = () => it.sheet.evaluate((sheet) => sheet.getBoundingClientRect().width);
+    const before = await width();
+    await it.page.locator('.ne-ribbon').getByRole('tab', { name: 'Affichage', exact: true }).click();
+    await it.page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: 'Zoom arrière', exact: true }).click();
+    await it.page.waitForFunction((was) => document.querySelector('.ne-sheet').getBoundingClientRect().width < was - 20, before);
+    await it.shot('zoom');
+  }],
+  ['how a text is marked is typed in a note the ribbon opens, a problem’s solution in its place', 'id=answers', async (it) => {
+    await it.choose('Raconte');
+    const note = it.block('Raconte').locator('.w-key');
     assert.ok(!(await note.isVisible()), 'nothing over what follows');
+    await own(it, it.t.onPaper.criteria);
+    await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:essay:expected');
+    await it.page.keyboard.type('3 idées');
+    assert.ok(await note.isVisible());
+    await it.shot('note');
+    await it.choose('Un achat');
+    await it.until(() => it.questions().find((each) => each.id === 'essay').expected === '3 idées');
     await own(it, it.t.onPaper.expected);
     await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:prob:expected');
     await it.page.keyboard.type('3 fois 4');
-    assert.ok(await note.isVisible());
-    await it.shot('note');
     await it.choose('Que vois-tu');
     await it.until(() => it.questions().find((each) => each.id === 'prob').expected === '3 fois 4');
-    await it.choose('Un achat');
-    assert.ok(!(await note.isVisible()));
-    assert.ok(!(await printed(it, () => it.page.keyboard.press('Control+p'))).includes('3 fois 4'), 'not on the pupils’ copy');
+    const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));
+    assert.ok(!pupil.includes('3 fois 4') && !pupil.includes('3 idées'), 'not on the pupils’ copy');
   }],
   ['every tab of the ribbon is as tall, so that the paper stays as the tab changes', 'id=maths', async (it) => {
     await it.choose('Pose et calcule');
@@ -871,12 +1037,12 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   ['a picture and its points take the same room where the pages are measured', 'id=pictures', (it) => sameRoom(it, ['plant', 'empty', 'seen'])],
   ['mathematics set on the paper take the same room where the pages are measured', 'id=maths', (it) => sameRoom(it, ['sum', 'read', 'plot'])],
   ['what a chosen question shows takes the same room where the pages are measured', 'id=rows', (it) => sameRoom(it, ['choice', 'truth', 'order', 'join', 'turn', 'gap', 'note', 'sum', 'prob'])],
-  ['on a phone, a question is set on the paper, its bar within the screen', 'id=rows', async (it) => {
+  ['on a phone, a question is set on the paper, nothing over it', 'id=rows', async (it) => {
     await it.block('Capitale').locator('.num').first().tap();
-    await it.bar.waitFor();
-    const box = await it.bar.boundingBox();
-    assert.ok(box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
+    await it.chosen();
+    await fits(it, 'phone question');
     await it.shot('phone-bar');
+    await it.key();
     await it.block('Capitale').getByRole('checkbox').nth(1).tap();
     await it.until(() => it.questions()[0].correctChoiceId === 'c2');
     await it.text('Capitale', 'choice:c1').tap();
@@ -1154,7 +1320,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const texts = it.paper().freeBlocks.filter((block) => block.kind === 'text');
     assert.deepEqual(texts.map((block) => [block.paragraphs, block.beforeQuestionId === 'one', block.runs?.map(({ start: _start, end: _end, ...style }) => style)]), [[['Avant'], false, [{ bold: true }]], [['Après'], true, [{ italic: true }]]]);
     // The question made is the one chosen.
-    await it.bar.waitFor();
+    await it.chosen();
     await it.page.waitForFunction(() => document.querySelector('.ne-extension[data-selected]')?.textContent.includes('Cite deux fruits'));
     await it.words('Avant').click({ position: { x: 10, y: 8 } });
     await it.page.keyboard.press('Control+z');
@@ -1566,7 +1732,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.page.keyboard.press('Delete');
     await it.words('Bonjour').click();
     await it.until(() => prompts(it)[0] === '');
-    await it.page.locator('.ne-status').getByRole('button', { name: /vérifier/u }).click();
+    await it.page.locator('.ne-strip').getByRole('button', { name: /vérifier/u }).click();
     await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:one:prompt"]'));
     await it.page.keyboard.type('Réécrite');
     await it.words('Bonjour').click();
@@ -1588,7 +1754,9 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.page.waitForTimeout(300);
     assert.equal(await it.dialog.count(), 0);
     await it.shot('phone-chosen');
-    await it.page.locator('.najm-editor').getByRole('button', { name: it.t.onPaper.edit, exact: true }).first().click();
+    await it.page.locator('.ne-dock .ne-more').click();
+    await it.shot('phone-more');
+    await it.page.locator('.najm-editor').getByRole('button', { name: it.t.onPaper.edit, exact: true }).last().click();
     await it.dialog.waitFor();
     await it.dialog.locator('textarea').first().fill('Au téléphone');
     await it.until(() => prompts(it)[0] === 'Au téléphone');
@@ -1597,7 +1765,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   }, { width: 412, height: 915, touch: true }],
   ['in Arabic', 'id=bilingual&lang=ar', async (it) => {
     await it.sheet.locator('.ne-extension[data-type="school.question"] .num').first().click();
-    await it.bar.waitFor();
+    await it.chosen();
     await it.shot('arabic-bar');
     await it.form();
     const box = await it.panel.boundingBox();

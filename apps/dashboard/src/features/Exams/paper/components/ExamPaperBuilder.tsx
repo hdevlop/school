@@ -37,7 +37,7 @@ import { downloadPaperWord } from './paperWordFile';
 import { WordExportDialog } from './WordExportDialog';
 import { assessmentKind } from '../config/paperLabels';
 import { MINISTRY_EMBLEM, paperPrintHtml } from '../config/paperDocument';
-import { issueOnPaper } from '../config/paperEdits';
+import { isAnswerField, issueOnPaper } from '../config/paperEdits';
 import { BLOCK, readKey } from '../config/paperPages';
 import { shortcutKey } from '../config/shortcutKey';
 import { defaultPrompt } from '../config/paperPrompts';
@@ -80,7 +80,8 @@ import { PreviewPanel, type PreviewPanelProps, type PrintKind } from './PreviewP
 import { QuestionRibbonTools } from './ribbonTabs';
 import { PartLanguage } from './partLanguage';
 import { fieldKey, QuestionTools, type FieldPlace, type PaperEdit } from './PaperEditing';
-import { QuestionBar, TextBar } from './QuestionBar';
+import type { OnQuestionChange } from './QuestionRow';
+import { TextBar } from './QuestionSettings';
 import type { PaperLayout, QuestionLayout } from './PaperFormat';
 import { BuilderPanel, FormatChoices, InPartLanguage, PanelTip, type BuilderPanelKind, type PanelView } from './BuilderPanel';
 import { MediaPlaceChoice, QuestionEditor } from './QuestionRow';
@@ -376,6 +377,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
    * On najm-editor's sheet a question is set where it stands: only `form`,
    * asked for by name, opens its form, and `field` opens one of its texts.
    */
+  // An answer is typed with the answer key shown alone: asked for by name, it shows it.
+  const showAnswer = useCallback((key: string) => {
+    const question = editor.latest().parts.flatMap((part) => part.questions).find(({ id }) => key.startsWith(fieldKey(id, '')));
+    if (question && isAnswerField(question, key.slice(fieldKey(question.id, '').length))) setShowKey(true);
+  }, [editor]);
   const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean; issue?: QuestionIssue | 'key'; form?: boolean; field?: { at: string; words?: boolean } } = {}) => {
     selection.current = null;
     setActiveCell(null);
@@ -387,11 +393,12 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (!questionId) { setAsked(null); setPaperFocus(null); setPanel((current) => (current === 'question' ? null : current)); return; }
     if (inDocument) {
       setPanel((current) => (options.form ? 'question' : current === 'plan' ? current : null));
+      if (options.field) showAnswer(fieldKey(questionId, options.field.at));
       if (options.field) setAsked({ key: fieldKey(questionId, options.field.at), at: options.field.words ? 'all' : undefined });
     } else if (options.panel ?? true) setPanel('question');
     const place = findQuestion(editor.latest(), questionId);
     if (place) setFolded((current) => (current.has(place.part.id) ? new Set([...current].filter((id) => id !== place.part.id)) : current));
-  }, [editor, inDocument]);
+  }, [editor, inDocument, showAnswer]);
 
   // In the document, what the builder chooses is selected on the sheet, where the ribbon's tools and the keys act on it.
   // The text asked for opens after it: the sheet takes the keyboard as it selects.
@@ -903,8 +910,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // its first), or at the answer key's; the exam's details (its total); the plan.
   const fix = (issue: PaperIssue, code?: QuestionIssue) => {
     setDialog(null);
-    // A problem's answers are typed on the paper, its key shown.
-    if (issue.kind === 'key' && findQuestion(editor.latest(), issue.questionId)?.question.type === 'problem') setShowKey(true);
+    // Answers are typed on the paper, its key shown; on the builder's own sheet, a problem's alone.
+    if (issue.kind === 'key' && inDocument) setShowKey(true);
+    else if (issue.kind === 'key' && findQuestion(editor.latest(), issue.questionId)?.question.type === 'problem') setShowKey(true);
     if (issue.kind === 'question' || issue.kind === 'key') {
       const about = issue.kind === 'key' ? 'key' : code ?? issue.issues[0];
       const question = findQuestion(editor.latest(), issue.questionId)?.question;
@@ -1118,7 +1126,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     focus: paperFocus?.key ?? null,
     focusAt: paperFocus?.at,
     onFocused: () => setPaperFocus(null),
-    open: inDocument ? (key, at) => setAsked({ key, at }) : undefined,
+    open: inDocument ? (key, at) => { showAnswer(key); setAsked({ key, at }); } : undefined,
     history: inDocument ? (forward) => { if (forward ? redo() : undo()) notify(t(forward ? 'examPaper.toast.redone' : 'examPaper.toast.undone')); } : undefined,
     pickPicture: inDocument ? (questionId) => media.current?.pickPicture(questionId) : undefined,
     setPicture: inDocument ? (questionId, picture) => { void media.current?.setPicture(questionId, picture); } : undefined,
@@ -1145,7 +1153,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus]);
+  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus, showAnswer]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {
@@ -1229,17 +1237,14 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     onDelete: () => actions.deleteQuestion(open.question.id),
     onEdit: () => setPanel('question'),
     onClose: () => openQuestion(null),
+    onChange: (...change: Parameters<OnQuestionChange>) => actions.changeQuestion(open.question.id, ...change),
+    onWords: () => openQuestion(open.question.id, { field: { at: 'prompt' } }),
   };
   // A figure or a table has its own tools on the paper, the form and letting go among them: no dark bar over it.
   const toolsOnPaper = open !== null && ON_PAPER_TOOLS.includes(open.question.type);
-  const questionTools = questionActions && !toolsOnPaper && (
-    <PartLanguage language={openLanguage}>
-      {inDocument
-        ? <QuestionBar {...questionActions} number={names.get(questionActions.question.id)}
-          onChange={(update, options) => actions.changeQuestion(questionActions.question.id, update, options)}
-          onWords={() => openQuestion(questionActions.question.id, { field: { at: 'prompt' } })} />
-        : <QuestionTools {...questionActions} number={names.get(questionActions.question.id)} />}
-    </PartLanguage>
+  // On najm-editor's sheet nothing floats over a question: its tools are in the ribbon.
+  const questionTools = questionActions && !toolsOnPaper && !inDocument && (
+    <PartLanguage language={openLanguage}><QuestionTools {...questionActions} number={names.get(questionActions.question.id)} /></PartLanguage>
   );
   // The reading text is typed on the sheet: what else it has is over it, as a question's.
   const textTools = inDocument && canEdit && panel === 'text' && !paper.text.none && (

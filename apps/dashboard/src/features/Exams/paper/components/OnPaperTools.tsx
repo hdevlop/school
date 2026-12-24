@@ -9,8 +9,8 @@ import { withExpected } from '../config/paperEdits';
 
 /**
  * What the question chosen on najm-editor's sheet shows besides what it
- * prints, to be set where it stands: its boxes to tick, a row more or less,
- * its right answer in green. None of it is on the pupils' copy, and none of it
+ * prints, to be set where it stands: a row more or less and, with the answer
+ * key shown, its boxes to tick and its right answer in green. None of it is on the pupils' copy, and none of it
  * takes room: a question chosen stands exactly as it prints, and nothing on
  * the paper moves. What is added to it is in the ribbon (sheetTools).
  */
@@ -32,6 +32,12 @@ export function TickBox({ ticked, label, onTick }: { ticked: boolean; label: str
       {ticked ? '✓' : ''}
     </span>
   );
+}
+
+/** A box as the pupils' copy prints it, the answer key hidden: it says how to tick it. */
+export function AskedBox() {
+  const { t } = usePartTranslation();
+  return <span className="box" title={t('examPaper.onPaper.tickHint')} />;
 }
 
 /** A box naming which answer it marks right, in the question's language. */
@@ -79,11 +85,16 @@ function ExpectedField({ questionId, value }: { questionId: string; value: strin
 
 const toExpected = (questionId: string, name: string): SheetTool => ({ name, plain: true, run: (edit) => { leaveField(); edit.open?.(fieldKey(questionId, 'expected'), 'all'); } });
 
+/** The answer key hidden, only the ribbon's way to the answer: it shows the key, and opens it. */
+export function ExpectedTool({ questionId, criteria }: { questionId: string; criteria?: boolean }) {
+  return <PaperTools tools={[toExpected(questionId, criteria ? 'examPaper.onPaper.criteria' : 'examPaper.onPaper.expected')]} />;
+}
+
 /** The right answer typed on the lines the pupil answers on, as the answer key writes it there. */
 export function ExpectedOnLines({ questionId, value }: { questionId: string; value: string }) {
   return (
     <span className="w-first" dir="auto" data-screen-only="">
-      <PaperTools tools={[toExpected(questionId, 'examPaper.onPaper.expected')]} />
+      <ExpectedTool questionId={questionId} />
       <ExpectedField questionId={questionId} value={value} />
     </span>
   );
@@ -91,16 +102,16 @@ export function ExpectedOnLines({ questionId, value }: { questionId: string; val
 
 /**
  * The right answer, or how it is marked, where the question has no line for
- * it. With the answer key shown it stands where the key prints it (`printed`);
- * else over what follows, while it is typed: the ribbon opens it.
+ * it, the answer key shown: where the key prints it, or, not written yet, over
+ * what follows while it is typed. The ribbon opens it.
  */
-export function ExpectedLine({ questionId, label, value, criteria, printed }: { questionId: string; label: ReactNode; value: string; criteria?: boolean; printed: boolean }) {
+export function ExpectedLine({ questionId, label, value, criteria }: { questionId: string; label: ReactNode; value: string; criteria?: boolean }) {
   const filled = Boolean(value.trim());
   const line = (className: string) => <div className={className} dir="auto" data-screen-only="">{label} :{' '}<ExpectedField questionId={questionId} value={value} /></div>;
   return (
     <>
-      <PaperTools tools={[toExpected(questionId, criteria ? 'examPaper.onPaper.criteria' : 'examPaper.onPaper.expected')]} />
-      {printed && filled ? line('key') : <div className="w-under" data-screen-only="">{line('key w-key')}</div>}
+      <ExpectedTool questionId={questionId} criteria={criteria} />
+      {filled ? line('key') : <div className="w-under" data-screen-only="">{line('key w-key')}</div>}
     </>
   );
 }

@@ -1,0 +1,100 @@
+'use client';
+
+import { Trash2, X } from 'lucide-react';
+import { Checkbox, cn, Popover, PopoverAnchor, PopoverContent, SegmentedControl, SimpleTooltip } from 'najm-kit';
+import {
+  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES,
+  type ExamPaperChart, type ExamPaperMark, type ExamPaperMatch, type ExamPaperQuestion, type ExamPaperRuling, type ExamQuestionType,
+} from '@sms/contracts';
+import { changeQuestionType } from '../config/examPaperModel';
+import { Field, NumberField, SelectField } from './paperFields';
+import { PerLineChoice } from './PaperFormat';
+import { usePartTranslation } from './partLanguage';
+import { CHART_LABELS, MARK_LABELS, MATCH_LABELS, ReviewNotice, type OnQuestionChange } from './QuestionRow';
+
+type Props = { question: ExamPaperQuestion; onChange: OnQuestionChange };
+
+/**
+ * What of the chosen question is picked rather than typed, under its button in
+ * the ribbon (`at`, where that button is on the screen): nothing of it floats
+ * over the paper until it is asked for.
+ */
+export function QuestionSettings({ at, isOpener, onClose, ...props }: Props & { at: DOMRect; isOpener: (target: Element) => boolean; onClose: () => void }) {
+  const { words } = usePartTranslation();
+  return (
+    <Popover open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <PopoverAnchor virtualRef={{ current: { getBoundingClientRect: () => at } }} />
+      <PopoverContent {...words} data-keep-panel="" align="start" collisionPadding={8} className="grid w-80 max-w-[calc(100vw-16px)] gap-3 p-3"
+        // Its own button closes it: not closed by the press, then opened again by the click.
+        onInteractOutside={(event) => { if (event.target instanceof Element && isOpener(event.target)) event.preventDefault(); }}>
+        <Settings {...props} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Choice<Value extends string>({ label, value, options, onValue }: { label: string; value: Value; options: { value: Value; label: string }[]; onValue: (value: Value) => void }) {
+  return (
+    <div className="grid gap-1.5">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <SegmentedControl<Value> className={cn('flex w-full p-0.5 [&_button]:h-9 [&_button]:flex-1 [&_button]:px-1 [&_button]:text-xs')} value={value} ariaLabel={label} options={options} onChange={onValue} />
+    </div>
+  );
+}
+
+/** Its points, its type, its lines' look, how its answers are laid out or marked. */
+function Settings({ question, onChange }: Props) {
+  const { t } = usePartTranslation();
+  const set = (patch: Partial<ExamPaperQuestion>) => onChange(patch, { undoable: true });
+  return (
+    <>
+      <ReviewNotice question={question} onChange={onChange} />
+      <Field label={t('examPaper.question.points')}>
+        {(id) => <NumberField id={id} dir="ltr" value={question.points} step={0.5} max={EXAM_PAPER_LIMITS.points} onValue={(points) => onChange({ points })} />}
+      </Field>
+      <Field label={t('examPaper.question.type')}>
+        {(id) => <SelectField id={id} value={question.type} options={EXAM_QUESTION_TYPE_VALUES.map((type) => ({ value: type, label: t(`examPaper.types.${type}`) }))}
+          onValue={(type: ExamQuestionType) => onChange((current) => changeQuestionType(current, type), { undoable: true })} />}
+      </Field>
+      {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && question.lines > 0 && (
+        <Choice<ExamPaperRuling> label={t('examPaper.question.ruling')} value={question.ruling ?? 'dotted'} onValue={(ruling) => set({ ruling: ruling === 'dotted' ? undefined : ruling })}
+          options={EXAM_PAPER_RULING_VALUES.map((value) => ({ value, label: t(`examPaper.question.rulings.${value}`) }))} />
+      )}
+      {question.type === 'mark' && (
+        <Choice<ExamPaperMark> label={t('examPaper.question.markMode')} value={question.mark ?? 'underline'} onValue={(mark) => set({ mark })}
+          options={EXAM_PAPER_MARK_VALUES.map((value) => ({ value, label: t(MARK_LABELS[value]) }))} />
+      )}
+      {question.type === 'matching' && (
+        <Choice<ExamPaperMatch> label={t('examPaper.question.markMode')} value={question.match ?? 'line'} onValue={(match) => set({ match })}
+          options={EXAM_PAPER_MATCH_VALUES.map((value) => ({ value, label: t(MATCH_LABELS[value]) }))} />
+      )}
+      {question.type === 'chart' && (
+        <Choice<ExamPaperChart> label={t('examPaper.question.chartMode')} value={question.chart ?? 'read'} onValue={(chart) => set({ chart })}
+          options={EXAM_PAPER_CHART_VALUES.map((value) => ({ value, label: t(CHART_LABELS[value]) }))} />
+      )}
+      {question.type === 'transform' && (
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
+          <Checkbox checked={question.example} onCheckedChange={(checked) => set({ example: checked === true })} />
+          {t('examPaper.question.exampleFirst')}
+        </label>
+      )}
+      <PerLineChoice question={question} onChange={set} />
+    </>
+  );
+}
+
+/** The reading text's settings over it on najm-editor's sheet, where its words are typed: its line numbers, and its removal. */
+export function TextBar({ lineNumbers, onLineNumbers, onRemove, onClose }: { lineNumbers: boolean; onLineNumbers: (on: boolean) => void; onRemove: () => void; onClose: () => void }) {
+  const { t } = usePartTranslation();
+  return (
+    <div className="flex items-center gap-1 text-xs">
+      <label className="flex h-7 cursor-pointer items-center gap-2 px-1.5"><Checkbox checked={lineNumbers} onCheckedChange={(checked) => onLineNumbers(checked === true)} />{t('examPaper.text.lineNumbers')}</label>
+      <SimpleTooltip content={t('examPaper.text.remove')}>
+        <button type="button" aria-label={t('examPaper.text.remove')} onClick={onRemove} className="flex size-7 items-center justify-center rounded-md text-destructive hover:bg-destructive/10"><Trash2 className="size-4" aria-hidden /></button>
+      </SimpleTooltip>
+      <SimpleTooltip content={t('examPaper.onPaper.close')}>
+        <button type="button" aria-label={t('examPaper.onPaper.close')} onClick={onClose} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><X className="size-4" aria-hidden /></button>
+      </SimpleTooltip>
+    </div>
+  );
+}

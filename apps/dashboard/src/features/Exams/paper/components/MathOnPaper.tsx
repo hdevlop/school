@@ -27,8 +27,8 @@ const openRow = (edit: PaperEdit, questionId: string, at: string, change: Parame
 
 // ---- operations ------------------------------------------------------------
 
-/** `remainder`: the paper's word before a division's remainder, « 36 (reste 5) ». */
-export function OperationsOnPaper({ question, remainder }: { question: ExamPaperQuestion; remainder: string }) {
+/** Its results show, and are typed, with the answer key alone. `remainder`: the paper's word before a division's remainder, « 36 (reste 5) ». */
+export function OperationsOnPaper({ question, remainder, showKey }: { question: ExamPaperQuestion; remainder: string; showKey: boolean }) {
   const { t } = usePartTranslation();
   const checks = new Map(operationChecks(question).map((check) => [check.id, check]));
   const resultOf = (pair: ExamPaperPair) => { const calculation = checks.get(pair.id)?.calculation; return calculation ? resultText(calculation, remainder) : null; };
@@ -56,13 +56,13 @@ export function OperationsOnPaper({ question, remainder }: { question: ExamPaper
                     {pair.left.trim() ? <Words at={`pair:${pair.id}:left`} text={pair.left} math="operation" /> : <Hint name="examPaper.onPaper.operation" />}
                   </EditableText>
                   {!/=\s*$/u.test(pair.left) && ' ='}&nbsp;</span>
-                  <span className="w-answer">
+                  {showKey && <span className="w-answer">
                     <EditableText at={`pair:${pair.id}:right`} value={pair.right} row={row(pair, 'right')} math="text" onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'right', text))}>
                       {pair.right.trim() ? <Words at={`pair:${pair.id}:right`} text={pair.right} math="text" /> : <Hint name="examPaper.onPaper.result" />}
                     </EditableText>
-                  </span>
+                  </span>}
                   <RemoveRow name="examPaper.onPaper.removeOperation" onRemove={(edit) => edit.question(question.id, removePair(pair.id))} />
-                  {wrong && (
+                  {showKey && wrong && (
                     <Mend text={result ? t('examPaper.math.rowWrong', { number: index + 1, result }) : t('examPaper.math.rowWrongPlain', { number: index + 1 })}
                       onMend={result ? (edit) => edit.question(question.id, withPair(pair.id, 'right', result)) : undefined} />
                   )}
@@ -75,7 +75,7 @@ export function OperationsOnPaper({ question, remainder }: { question: ExamPaper
       )}
       <PaperTools tools={[
         ...(room ? [{ name: 'examPaper.onPaper.addOperation', run: (edit: PaperEdit) => { const id = newPaperId(); openRow(edit, question.id, `pair:${id}:left`, addPair(id)); } }] : []),
-        ...(question.pairs.some((pair) => checks.get(pair.id)?.status === 'empty' && resultOf(pair))
+        ...(showKey && question.pairs.some((pair) => checks.get(pair.id)?.status === 'empty' && resultOf(pair))
           ? [{ name: 'examPaper.math.calculate', plain: true, run: (edit: PaperEdit) => edit.question(question.id, withResults(remainder)) }] : []),
       ]} />
     </>
@@ -97,7 +97,7 @@ function Mend({ text, onMend }: { text: string; onMend?: (edit: PaperEdit) => vo
 
 const percent = (value: number, of: number) => `${(value / of) * 100}%`;
 
-export function ChartOnPaper({ question }: { question: ExamPaperQuestion }) {
+export function ChartOnPaper({ question, showKey }: { question: ExamPaperQuestion; showKey: boolean }) {
   const edit = usePaperEdit();
   const { t } = usePartTranslation();
   // Pulled, a bar keeps the scale it was taken on: the whole chart would move under the pointer.
@@ -105,6 +105,8 @@ export function ChartOnPaper({ question }: { question: ExamPaperQuestion }) {
   const plot = useRef<SVGSVGElement>(null);
   const bars = question.pairs.map((pair) => ({ pair, value: chartValue(pair.right) }));
   const draw = question.chart === 'draw';
+  // The bars the pupil is to draw are the key's.
+  const drawn = !draw || showKey;
   const scale = held ?? chartScale(Math.max(0, ...bars.map((bar) => bar.value ?? 0)));
   const { plotHeight, y, ticks, place } = chartFrame(scale, bars.length);
   const room = bars.length < EXAM_PAPER_LIMITS.pairs;
@@ -191,15 +193,15 @@ export function ChartOnPaper({ question }: { question: ExamPaperQuestion }) {
                   const height = Math.max(0, y(0) - y(value ?? 0));
                   return (
                     <g key={pair.id}>
-                      <rect x={x} y={y(0) - height} width={width} height={height} className={draw ? 'bar key' : 'bar'} />
-                      <rect x={x + width / 2 - 2.5} y={y(0) - height - 0.7} width={5} height={1.4} rx={0.7} className="w-grip" data-screen-only="" />
+                      {drawn && <rect x={x} y={y(0) - height} width={width} height={height} className={draw ? 'bar key' : 'bar'} />}
+                      {drawn && <rect x={x + width / 2 - 2.5} y={y(0) - height - 0.7} width={5} height={1.4} rx={0.7} className="w-grip" data-screen-only="" />}
                       {draw && <text x={x + width / 2} y={CHART.height - CHART.bottom / 2} className="name" textAnchor="middle" dominantBaseline="central">{pair.left.trim()}</text>}
                     </g>
                   );
                 })}
               </svg>
               {/* Pulled for its value; clicked, its value is typed. Over the drawing: a finger on one of its shapes would scroll the page. */}
-              {bars.map(({ pair, value }, index) => {
+              {drawn && bars.map(({ pair, value }, index) => {
                 const { x, width } = place(index);
                 const height = Math.max(0, y(0) - y(value ?? 0)) + 6;
                 const name = t('examPaper.onPaper.pullBar', { name: pair.left.trim() || String(index + 1) });
@@ -215,7 +217,7 @@ export function ChartOnPaper({ question }: { question: ExamPaperQuestion }) {
                 const { x, width } = place(index);
                 return (
                   <span key={pair.id} data-screen-only="">
-                    <span className="w-value" style={at(x + width / 2, y(value ?? 0) - 1.6)}>{text(pair, 'right')}</span>
+                    <span className={showKey || held || !pair.right.trim() ? 'w-value' : 'w-value quiet'} style={at(x + width / 2, y(value ?? 0) - 1.6)}>{text(pair, 'right')}</span>
                     <span className="w-name" dir="auto" style={at(x + width / 2, CHART.height - CHART.bottom / 2)}>{text(pair, 'left')}</span>
                   </span>
                 );
@@ -252,6 +254,8 @@ export const MATH_ON_PAPER_CSS = `
 .exam-paper .w-chart .w-value,.exam-paper .w-chart .w-name{position:absolute;white-space:nowrap;font:700 ${(3.2 / CHART.width) * 100}cqw/1.2 Arial,sans-serif}
 .exam-paper .w-chart .w-value{transform:translate(-50%,-100%);color:#15803d}
 .exam-paper .w-chart .w-name{transform:translate(-50%,-50%);color:#111}
+/* The value read on it is the key's: without it, there only while it is typed. */
+.exam-paper .w-chart .w-value.quiet:not(:has(.is-editing)){visibility:hidden}
 .exam-paper .w-chart .w-grip{fill:#fff;stroke:#15803d;stroke-width:0.4;pointer-events:none}
 .exam-paper .w-chart .w-pull{position:absolute;border-radius:1mm;cursor:ns-resize;touch-action:none;outline:none}
 .exam-paper .w-chart .w-pull:is(:hover,:focus-visible){background:rgb(21 128 61 / .14)}

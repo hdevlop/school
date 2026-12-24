@@ -73,10 +73,9 @@ const PEN_STEP = 0.12;
  * the question at its end side, as its dark bar would be, so its words stay
  * free to click and type in; at the screen's own size, following it as the
  * paper scrolls, zooms or is laid out again, and gone while it is out of sight.
- * `target` names what it floats over where no `frame` is at hand; `bare`: its
- * tools bring their own box.
+ * `target` names what it floats over where no `frame` is at hand.
  */
-export function FloatingBar({ frame, target, bare = false, children }: { frame?: RefObject<HTMLDivElement | null>; target?: () => HTMLElement | null; bare?: boolean; children: ReactNode }) {
+export function FloatingBar({ frame, target, children }: { frame?: RefObject<HTMLDivElement | null>; target?: () => HTMLElement | null; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   const over = useRef(target);
@@ -104,7 +103,7 @@ export function FloatingBar({ frame, target, bare = false, children }: { frame?:
     return () => cancelAnimationFrame(frameId);
   }, [frame]);
   return (
-    <div ref={bar} data-keep-panel="" data-floating-bar="" role={bare ? undefined : 'toolbar'} className={cn('fixed z-40 rounded-lg', bare ? 'max-w-[calc(100vw-16px)] overflow-x-auto [scrollbar-width:none]' : 'border bg-card p-1.5 shadow-lg', !place && 'invisible')}
+    <div ref={bar} data-keep-panel="" data-floating-bar="" role="toolbar" className={cn('fixed z-40 rounded-lg border bg-card p-1.5 shadow-lg', !place && 'invisible')}
       style={{ top: place?.top ?? 0, left: place?.left ?? 0 }}>
       {children}
     </div>
