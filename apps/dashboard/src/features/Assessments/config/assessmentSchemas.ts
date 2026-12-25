@@ -57,9 +57,9 @@ export const createAssessmentSchema = (t: T) => {
       .min(1, t('validationMessages.durationMustBeAtLeast1Minute'))
       .max(480, t('validationMessages.durationCannotExceed8Hours'))),
     totalMarks: numberField(validNumber().positive(t('validationMessages.totalMarksMustBeGreaterThan0'))
-      .max(1000, t('validationMessages.totalMarksCannotExceed1000'))).default(20),
+      .max(1000, t('validationMessages.totalMarksCannotExceed1000'))).default(10),
     passingMarks: numberField(validNumber().min(0, t('validationMessages.passingMarksMustBeNonNegative'))
-      .max(1000, t('validationMessages.passingMarksCannotExceed1000'))).default(10),
+      .max(1000, t('validationMessages.passingMarksCannotExceed1000'))).default(5),
     instructions: z.string().max(2000, t('validationMessages.instructionsTooLong')).optional().nullable(),
     status: z.enum(ASSESSMENT_STATUS_VALUES).default('scheduled'),
     assessmentId: optionalId,

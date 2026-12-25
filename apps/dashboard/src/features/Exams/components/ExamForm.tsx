@@ -10,12 +10,13 @@ import {
   Calendar, Clock, Award, Activity, Hash, ClipboardCheck,
 } from 'lucide-react'
 import { z } from 'zod'
-import { classControlNumber, controlLabel, controlTests, examStatusOn, subjectPaperLanguage, subjectsForLevel, type ExamControl } from '@sms/contracts'
+import { classControlNumber, controlLabel, controlTests, defaultTotalMarks, examStatusOn, passingMarksOf, subjectPaperLanguage, subjectsForLevel, type ExamControl } from '@sms/contracts'
 import { usePlanningSubjects } from '../planning/PlanningSubjects'
 import { useExamControls } from '../planning/useExamControls'
 import { useDialog } from '@/shared/useDialog'
 import { createExamSchema } from '../config/examSchemas'
 import { TestPartsField } from './TestPartsField'
+import { ClassMarks } from './ClassMarks'
 import { FormAutoSave } from './FormAutoSave'
 import { ExamTitleField } from './ExamTitleField'
 import { examTitleGroups } from '../config/examTitleOptions'
@@ -274,6 +275,8 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
   const initialSubjectId = exam?.subjectId || exam?.subject?.id || '';
   const initialTeacherId = exam?.teacherId || exam?.teacher?.id || '';
 
+  const initialMarks = defaultTotalMarks(classes?.find(({ id }) => id === initialClassId)?.level);
+
   const defaultValues = {
     ...(exam?.id && { id: exam.id }),
     ...(byControl && { controlId: '' }),
@@ -291,8 +294,8 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
     endTime: exam?.endTime || '',
     duration: exam?.duration ?? 60,
     // The database returns "20.00": the form shows 20.
-    totalMarks: Number(exam?.totalMarks ?? 20),
-    passingMarks: Number(exam?.passingMarks ?? 10),
+    totalMarks: Number(exam?.totalMarks ?? initialMarks),
+    passingMarks: Number(exam?.passingMarks ?? passingMarksOf(initialMarks)),
     roomNumber: exam?.roomNumber ?? undefined,
     status: exam?.status || 'scheduled',
     parts: exam?.parts ?? [],
@@ -509,6 +512,7 @@ const ExamForm = ({ exam = null, onSubmit = null, embedded = false, autoSave = f
             {!embedded && <TestPartsField />}
             {ownTeacherId && <OwnTeacher teacherId={ownTeacherId} />}
             {!exam && <DatedStatus />}
+            {!exam && <ClassMarks classes={classes ?? []} />}
             {autoSave && <FormAutoSave onSave={handleSubmit} schema={schema} notSavedKey='exams.form.notSaved' />}
 
           </div>

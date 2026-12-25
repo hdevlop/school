@@ -5,11 +5,11 @@ import { Pencil } from 'lucide-react';
 import { NativeSelect, NButton, NLoadingState } from 'najm-kit';
 import { localDateInput } from 'najm-kit/format';
 import { useTranslation } from 'najm-i18n/react';
-import { compareClassNames } from '@sms/contracts';
+import { compareClassNames, defaultTotalMarks, passingMarksOf } from '@sms/contracts';
 import { useAcademicYearOptions, useViewingAcademicYear } from '@/features/AcademicYears/hooks/useViewingAcademicYear';
 import { teachingDateWithinYear } from '@/features/AcademicYears/utils/viewingYear';
 import AssessmentForm from '@/features/Assessments/components/AssessmentForm';
-import { NEW_ASSESSMENT, passingMarksOf } from '@/features/Assessments/config/assessmentDefaults';
+import { NEW_ASSESSMENT } from '@/features/Assessments/config/assessmentDefaults';
 import { useAssessments } from '@/features/Assessments/hooks/useAssessments';
 import { useSections } from '@/features/Sections/hooks/useSections';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
@@ -56,7 +56,7 @@ export function ImportToAssessmentDialog({ files, initialClass, initialTeacher, 
   }, [read, teachers, classes, initialClass, asked.classId, asked.subjectId]);
 
   const title = titleFromFile(files[0]?.name ?? '');
-  const totalMarks = heading?.marks ?? NEW_ASSESSMENT.totalMarks;
+  const totalMarks = heading?.marks ?? defaultTotalMarks(classes.find(({ id }) => id === place?.classId)?.level);
   const date = calendar ? teachingDateWithinYear(localDateInput(), calendar) : undefined;
   const able = place?.classId && place.subjectId ? teachersOf(teachers, place.classId, place.subjectId) : [];
   const teacher = able.find(({ id }) => id === asked.teacherId) ?? (able.length === 1 ? able[0] : undefined);

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useDialog } from '@/shared/useDialog'
 import { createAssessmentSchema } from '../config/assessmentSchemas'
-import { NEW_ASSESSMENT, passingMarksOf } from '../config/assessmentDefaults'
+import { NEW_ASSESSMENT } from '../config/assessmentDefaults'
 import { useTranslation } from 'najm-i18n/react'
 import { buildAssessmentStatusOptions, buildAssessmentTypeOptions } from '../config/assessmentOptions'
 import { useClasses } from '@/features/Classes/hooks/useClasses'
@@ -23,13 +23,14 @@ import { useAcademicYearOptions, useViewingAcademicYear } from '@/features/Acade
 import { teachingDateWithinYear } from '@/features/AcademicYears/utils/viewingYear'
 import { eligibleAssessmentTeachers } from '../config/assessmentTeachers'
 import { TestPartsField } from '@/features/Exams/components/TestPartsField'
+import { ClassMarks } from '@/features/Exams/components/ClassMarks'
 import { FormAutoSave } from '@/features/Exams/components/FormAutoSave'
 import { PlanningTitleField } from '@/features/Exams/components/ExamForm'
 import { usePlanningSubjects } from '@/features/Exams/planning/PlanningSubjects'
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole'
 import { useOwnTeaching, type OwnTeaching } from '@/features/Homework/hooks/useOwnTeaching'
 import { taughtClassIds, taughtSectionIds, taughtSubjectIds } from '@/features/Homework/config/homeworkTeaching'
-import type { AssessmentPlanning } from '@sms/contracts';
+import { defaultTotalMarks, passingMarksOf, type AssessmentPlanning } from '@sms/contracts';
 
 type Option = { value: string; label: string };
 /**
@@ -235,7 +236,7 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
   const initialSubjectId = assessment?.subjectId || assessment?.subject?.id || initialPaper?.subjectId || '';
   const initialTeacherId = assessment?.teacherId || assessment?.teacher?.id || (isTeacher ? own.teacherId ?? '' : '');
 
-  const initialMarks = initialPaper?.totalMarks ?? NEW_ASSESSMENT.totalMarks;
+  const initialMarks = initialPaper?.totalMarks ?? defaultTotalMarks(classes?.find(({ id }) => id === initialClassId)?.level);
 
   const defaultValues = {
     ...(assessment?.id && { id: assessment.id }),
@@ -294,6 +295,8 @@ const AssessmentForm = ({ assessment = null, defaultPlanning, onSubmit = null, e
           onSubmit={handleSubmit}
         >
           <AssessmentGradingValidation />
+          {/* The marks printed on an imported paper are its own. */}
+          {!assessment && !initialPaper?.totalMarks && <ClassMarks classes={classes ?? []} />}
           <div className='flex flex-col gap-4'>
 
             <FormSectionHeader

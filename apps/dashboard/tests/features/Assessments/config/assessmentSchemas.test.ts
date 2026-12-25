@@ -54,8 +54,8 @@ describe('assessmentSchema', () => {
     expect(parsed.status).toBe('scheduled');
     // `duration` has no default; the other two do, and the form relies on them
     // when a section is created from a shortcut rather than the full dialog.
-    expect(assessmentSchema.parse({ ...validInput, totalMarks: undefined, passingMarks: 10 }).totalMarks).toBe(20);
-    expect(assessmentSchema.parse({ ...validInput, passingMarks: undefined }).passingMarks).toBe(10);
+    expect(assessmentSchema.parse({ ...validInput, totalMarks: undefined, passingMarks: 5 }).totalMarks).toBe(10);
+    expect(assessmentSchema.parse({ ...validInput, passingMarks: undefined }).passingMarks).toBe(5);
   });
 
   it('turns the numbers the form submits as text into numbers', () => {

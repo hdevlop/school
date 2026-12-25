@@ -1,5 +1,5 @@
 import { getBusinessDateOnly } from '../../shared/businessDate';
-import { derivedExamControls, examControlTerm, resolveClassPlanningSubject, examStatusOn, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
+import { defaultTotalMarks, derivedExamControls, passingMarksOf, examControlTerm, resolveClassPlanningSubject, examStatusOn, monthEndOf, examPlanningMonths, planningDuration, resolveExamPlanningClasses, yearExamControls, type ExamControl, type ExamControlInput, type ExamPlanningEntry, type ExamPlanningJson } from '@sms/contracts';
 import { Err, EventService, Events, I18n, Service, Transaction } from '../../najm';
 import { Year } from '../academicYears/requestYear';
 import { EXAM_CONTROLS_CHANGED } from './examPlanningEvents';
@@ -10,9 +10,6 @@ import { SubjectRepository } from '../subjects/SubjectRepository';
 import { SubjectValidator } from '../subjects/SubjectValidator';
 import { suggestSubject } from './planningSubjects';
 import { ExamPlanningValidator, type PlanningActor } from './ExamPlanningValidator';
-
-/** Collège is marked out of 20, primary out of 10, as Massar does. */
-const outOf = (cls: { level: string | null; cycle: string | null }) => /coll|إعداد|secondaire|middle/i.test(`${cls.level ?? ''} ${cls.cycle ?? ''}`) ? 20 : 10;
 
 @Service()
 export class ExamPlanningService {
@@ -249,7 +246,7 @@ export class ExamPlanningService {
             assignmentId = await this.repository.createSlot(cls.id, section.id, subjectId);
             context.assignments.push({ id: assignmentId, classId: cls.id, sectionId: section.id, subjectId, teacherId: null });
           }
-          wanted.set(`${entry.id}|${section.id}`, { entryId: entry.id, sectionId: section.id, assignmentId, title: entry.subject.trim(), description: entry.lessons.join('\n') || null, date: entry.date, startTime: entry.startTime ?? null, endTime: entry.endTime ?? null, outOf: info ? outOf(info) : 10 });
+          wanted.set(`${entry.id}|${section.id}`, { entryId: entry.id, sectionId: section.id, assignmentId, title: entry.subject.trim(), description: entry.lessons.join('\n') || null, date: entry.date, startTime: entry.startTime ?? null, endTime: entry.endTime ?? null, outOf: defaultTotalMarks(info?.level, info?.cycle) });
         }
       }
     }
@@ -269,7 +266,7 @@ export class ExamPlanningService {
     await this.repository.deleteExams(gone);
     for (const next of wanted.values()) await this.repository.insertExam({
       teacherAssignmentId: next.assignmentId, academicYearId: yearId, title: next.title, description: next.description, type: 'test', date: next.date,
-      startTime: next.startTime, endTime: next.endTime, duration: planningDuration(next.startTime, next.endTime), totalMarks: String(next.outOf), passingMarks: String(next.outOf / 2), status: examStatusOn('scheduled', next.date, getBusinessDateOnly()), sectionIds: [next.sectionId], planningEntryId: next.entryId,
+      startTime: next.startTime, endTime: next.endTime, duration: planningDuration(next.startTime, next.endTime), totalMarks: String(next.outOf), passingMarks: String(passingMarksOf(next.outOf)), status: examStatusOn('scheduled', next.date, getBusinessDateOnly()), sectionIds: [next.sectionId], planningEntryId: next.entryId,
     });
   }
 }

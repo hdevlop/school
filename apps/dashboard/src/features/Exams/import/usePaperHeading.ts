@@ -9,7 +9,7 @@ import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { readHeading, type HeadingSubject, type ImportTeacher, type PaperHeading } from './paperHeading';
 import { paperTopText } from './paperHeadingText';
 
-type NamedClass = { id: string; name: string };
+type NamedClass = { id: string; name: string; level?: string | null };
 const NONE: never[] = [];
 
 /** What the chosen files say at their top; null for photos, and for a paper without words to read. */

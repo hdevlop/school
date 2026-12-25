@@ -12,6 +12,16 @@ export function schoolCycleForLevel(level: string) {
     .some(label => normalized(label) === normalized(level)));
 }
 
+/**
+ * What a test is marked out of when nothing says otherwise: 20 in collège, 10
+ * in every other class, as Massar does. Half of it passes. `stages`: the
+ * class's level and, where known, its cycle; a school may word them its own way.
+ */
+export function defaultTotalMarks(...stages: Array<string | null | undefined>) {
+  return /coll[eè]ge|إعدادي|اعدادي|secondaire|secundaria|middle/i.test(stages.filter(Boolean).join(' ').normalize('NFC')) ? 20 : 10;
+}
+export const passingMarksOf = (totalMarks: number) => totalMarks / 2;
+
 export function academicLevelLabel(level: string, language: string) {
   const cycle = schoolCycleForLevel(level);
   return cycle?.labels[language as keyof typeof cycle.labels] || level;
