@@ -139,16 +139,22 @@ describe('a Word file read as free writing, without AI', () => {
       p(r('Un texte ordinaire assez long pour être le corps du document.', '<w:sz w:val="32"/>'))
       + p(r('Petit', '<w:sz w:val="24"/>') + r(' grand', '<w:sz w:val="40"/>')),
     ));
-    expect(fragment.runs?.map((run) => run.pt ?? run.size)).toEqual(['small', 20]);
+    expect(fragment.runs?.map((run) => run.pt ?? run.size)).toEqual(['small', 14.5]);
   });
 
-  it('reads indents and the room a paragraph sets itself, a style’s room being the paper’s own spacing', () => {
+  it('reads indents and the room a paragraph sets itself, and the room its style puts after it, but not before', () => {
     const { fragment } = readText(doc(
       p(r('Retrait'), '<w:ind w:left="1440"/>') + p(r('Petit retrait'), '<w:ind w:left="284"/>') + p(r('Suspendu'), '<w:ind w:left="720" w:hanging="720"/>')
       + p(r('Espace'), '<w:spacing w:before="240" w:after="120"/>') + p(r('Comme le style'), '<w:spacing w:after="200"/>')
       + p(r('Automatique'), '<w:spacing w:before="100" w:beforeAutospacing="1"/>') + p(r('Très loin'), '<w:ind w:start="9000"/>'),
     ), `<w:styles ${W}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="200"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`);
-    expect(fragment.layout).toEqual([{ index: 0, indent: 2 }, { index: 3, before: 12, after: 6 }, { index: 6, indent: 6 }]);
+    expect(fragment.layout).toEqual([
+      { index: 0, indent: 2, after: 10 }, { index: 1, after: 10 }, { index: 2, after: 10 }, { index: 3, before: 12, after: 6 },
+      { index: 4, after: 10 }, { index: 5, after: 10 }, { index: 6, indent: 6, after: 10 },
+    ]);
+    // Word's « no space between paragraphs of the same style » closes them up.
+    const { fragment: close } = readText(doc(p(r('Serré'), '<w:contextualSpacing/>')), `<w:styles ${W}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="200"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`);
+    expect(close.layout).toBeUndefined();
   });
 
   it('keeps what a heading’s words have over their style, the style’s own look being the paper’s', () => {
@@ -324,8 +330,10 @@ describe('tables and pictures in reading order', () => {
       + tbl(tr(tc(p(drawing('rIdPng'))) + tc(p(r('x'))))),
     ), undefined, undefined, lookup);
     expect(items.map((item) => item.kind === 'picture' ? [item.picture, Math.round(item.width!), item.ratio, item.align] : item.kind)).toEqual([
-      'text', [0, 100, 2, 'left'], [1, 50, 1, 'center'], 'text', [0, 100, 2, 'left'], 'text', 'table',
+      'table', [1, 50, 1, 'center'], 'text', [0, 100, 2, 'left'], 'text', 'table',
     ]);
+    // Beside its words on their line, as Word has it: a row without lines.
+    expect(items[0]).toMatchObject({ rows: [['Observe la figure :', '']], borders: 'none', layout: true, placement: { left: 0 }, pictures: [{ row: 0, column: 1, picture: 0, width: 100, ratio: 2 }] });
     // The one in the table stays in its cell.
     expect(items.at(-1)).toMatchObject({ rows: [['', 'x']], pictures: [{ row: 0, column: 0, picture: 0, width: 100, ratio: 2 }] });
     expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([
@@ -337,7 +345,9 @@ describe('tables and pictures in reading order', () => {
     const { items, notes } = docxWritingFrom(doc(p(r('A') + drawing('rIdPng') + r('B') + drawing('rIdLogo') + r('C'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>')
       + p(drawing('rIdLogo') + r('Légende'))), undefined, undefined, lookup);
     expect(items.map((item) => item.kind === 'picture' ? item.picture : item.kind === 'text' ? item.fragment.paragraphs : item.kind))
-      .toEqual([['A'], 0, ['B'], 1, ['C'], 1, ['Légende']]);
+      .toEqual([['A'], 0, ['B'], 1, ['C'], 'table']);
+    // One before its words is on their line too.
+    expect(items.at(-1)).toMatchObject({ rows: [['', 'Légende']], pictures: [{ row: 0, column: 0, picture: 1 }] });
     expect(groupDocxNotes(notes).map((note) => [note.kind, note.near])).toEqual([['inlinePicture', ['A', 'B']]]);
   });
 
@@ -392,7 +402,7 @@ describe('a Word package’s pictures', () => {
       'word/media/huge.png': png(20_000, 100),
     }));
     expect(read.pictures).toHaveLength(1);
-    expect(read.items.filter((item) => item.kind === 'picture').map((item) => item.kind === 'picture' && item.picture)).toEqual([0, 0]);
+    expect(read.items.flatMap((item) => (item.kind === 'picture' ? [item.picture] : item.kind === 'table' ? (item.pictures ?? []).map(({ picture }) => picture) : []))).toEqual([0, 0]);
     expect(read.notes.map((note) => note.kind)).toEqual(['pictureFormat', 'linkedPicture', 'picture']);
   });
 });

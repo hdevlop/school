@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import type { ExamPaper, FreeBlock } from '@sms/contracts';
+import { twips } from '@/features/Exams/paper/config/docxPackage';
 import { parseXml, readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
 import { createPart, createQuestion, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { exportDrawnId, groupExportNotes, paperDocx, paperExportSources, type ExportPicture } from '@/features/Exams/paper/config/paperDocx';
@@ -77,6 +78,16 @@ describe('free writing comes back from Word as it went', () => {
     { id: 'l', kind: 'lines', partId: null, beforeQuestionId: null, count: 3, ruling: 'dotted' },
   ];
   const paper: ExamPaper = { ...emptyPaper({ header: { kind: 'continuous' } }), parts: [], freeBlocks: blocks };
+
+  it('leaves a shape where it stands on the page, from the left in Arabic too', () => {
+    const shape: FreeBlock = { id: 'i', kind: 'image', partId: null, beforeQuestionId: null, src: DATA_URL, width: 25, ratio: 2, align: 'center', inset: { left: 25, top: 25.4 } };
+    const { bytes } = paperDocx({ ...paper, freeBlocks: [shape] }, { key: false, pictures: new Map([[DATA_URL, picture()]]), title: 'Papier' });
+    const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+    const paragraph = xml.slice(xml.lastIndexOf('<w:p>', xml.lastIndexOf('<w:drawing>')), xml.lastIndexOf('<w:drawing>'));
+    expect(paragraph).toContain('w:before="1440"');
+    expect(paragraph).toContain(`w:left="${twips(48)}"`);
+    expect(paragraph).not.toContain('<w:bidi/>');
+  });
 
   it('keeps words, title, list, page break, table and picture in their order', () => {
     const { bytes, notes } = paperDocx(paper, { key: false, pictures: new Map([[DATA_URL, picture()]]), title: 'Papier' });

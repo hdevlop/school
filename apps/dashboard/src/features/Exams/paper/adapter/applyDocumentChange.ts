@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, FREE_IMAGE_CROPPED_MIN, FREE_IMAGE_WRAP_MAX, WRITING_FONT_VALUES, WRITING_LIMITS, freeImageCroppedMaxWidth, freeImageMaxWidth, freeTextFits, paperItemPictureCount, paperMarginFits, paperPictureCount, paperRunningLineFits,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, FREE_IMAGE_CROPPED_MIN, FREE_IMAGE_TOP_MAX, FREE_IMAGE_WIDTH_MIN, FREE_IMAGE_WRAP_MAX, WRITING_FONT_VALUES, WRITING_LIMITS, freeImageCroppedMaxWidth, freeImageMaxWidth, freeTextFits, paperItemPictureCount, paperMarginFits, paperPictureCount, paperRunningLineFits,
   type ExamPaper, type ExamPaperPage, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeImageBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { checkDocument, type Block, type EditorDocument, type ExtensionBlock } from 'najm-editor';
@@ -271,8 +271,10 @@ function fittedImage(image: FreeImageBlock): FreeImageBlock {
   const own = image.crop ? freeImageCroppedMaxWidth(image.ratio) : freeImageMaxWidth(image.ratio, image.wrap);
   const most = image.wrap ? Math.min(own, FREE_IMAGE_WRAP_MAX) : own;
   const free = image.crop || most < EXAM_PAPER_LIMITS.imageWidthMin;
-  const width = Math.min(most, Math.max(free ? FREE_IMAGE_CROPPED_MIN : EXAM_PAPER_LIMITS.imageWidthMin, free ? image.width : Math.round(image.width)));
-  return width === image.width ? image : { ...image, width };
+  const width = Math.min(most, Math.max(free ? FREE_IMAGE_CROPPED_MIN : FREE_IMAGE_WIDTH_MIN, free ? image.width : Math.round(image.width)));
+  // Lower than the paper takes, on a longer sheet: as low as it may stand.
+  const inset = image.inset && image.inset.top > FREE_IMAGE_TOP_MAX ? { ...image.inset, top: FREE_IMAGE_TOP_MAX } : image.inset;
+  return width === image.width && inset === image.inset ? image : { ...image, width, ...(inset ? { inset } : {}) };
 }
 
 const WRITING_ID = new RegExp(`^[a-zA-Z0-9_-]{1,${EXAM_PAPER_LIMITS.id}}$`, 'u');

@@ -372,7 +372,11 @@ class PaperExport {
   private freeBlock(block: FreeBlock, context: Context): DocxBlock[] {
     if (block.kind === 'image') {
       const picture = this.freePicture(block, context.near);
-      return picture ? [{ kind: 'p', runs: [picture], align: block.align, rtl: context.rtl, after: 3 }] : [];
+      if (!picture) return [];
+      // One that stands freely: Word's indent from the left, and the room over it in points.
+      return [block.inset
+        ? { kind: 'p', runs: [picture], align: 'left', rtl: false, indent: (block.inset.left / 100) * this.width, before: (block.inset.top * 72) / 25.4, after: 3 }
+        : { kind: 'p', runs: [picture], align: block.align, rtl: context.rtl, after: 3 }];
     }
     if (block.kind === 'lines') {
       if (block.ruling !== 'box') return this.lines(block.count, block.ruling, context, undefined, block.keep);
@@ -380,10 +384,15 @@ class PaperExport {
     }
     if (block.kind === 'table') {
       const columns = block.align.length;
-      const widths = block.align.map((_, column) => (this.width * (block.widths?.[column] ?? 100 / columns)) / 100);
+      const { placement } = block;
+      const wide = (this.width * (placement?.width ?? 100)) / 100;
+      const widths = block.align.map((_, column) => (wide * (block.widths?.[column] ?? 100 / columns)) / 100);
       return [{
         kind: 'table', widths,
         borders: block.borders ?? 'all', rtl: context.rtl, header: block.header, rowHeights: block.heights,
+        // Word counts a table's indent from the side its columns begin. A speech bubble is a framed box there.
+        ...(placement ? { indent: (this.width * (context.rtl ? 100 - placement.left - placement.width : placement.left)) / 100, padding: placement.padding } : {}),
+        ...(placement?.boxes ? { boxes: true as const } : {}),
         rows: block.rows.map((row, index) => row.flatMap((_, column) => {
           const merge = mergeAt(block, index, column);
           // A merged cell is written once a row: its words in the first, the rows under it going on.
@@ -392,6 +401,7 @@ class PaperExport {
           const shade = block.shading?.find((item) => item.row === top.row && item.column === top.column)?.color.toUpperCase();
           return [{
             shading: shade ?? (block.header && index === 0 ? GREY : undefined),
+            ...(placement?.middle || placement?.boxes ? { align: 'center' as const } : {}),
             span: merge && merge.columns > 1 ? merge.columns : undefined,
             vMerge: merge && merge.rows > 1 ? (merge.row === index ? 'restart' as const : 'continue' as const) : undefined,
             blocks: this.cell(block, { row: index, column }, context, widths.slice(column, column + (merge?.columns ?? 1)).reduce((sum, width) => sum + width, 0)),

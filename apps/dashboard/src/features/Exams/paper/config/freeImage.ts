@@ -104,7 +104,10 @@ export function editImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'al
     return { ...image, width: sizeImage(image, image.width + (action === 'larger' ? step : -step)) };
   }
   // Text runs beside a picture at a side, never around one in the middle.
-  return { ...(action === 'center' && image.wrap ? aloneImage(image) : image), align: action };
+  // At a side, or in the middle, it no longer stands freely.
+  const { inset: _inset, ...rest } = image as T & Pick<FreeImageBlock, 'inset'>;
+  const placed = rest as unknown as T;
+  return { ...(action === 'center' && image.wrap ? aloneImage(placed) : placed), align: action };
 }
 
 export function updateFreeImage(paper: ExamPaper, id: string, next: FreeImageBlock | null) {

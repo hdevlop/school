@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it } from 'bun:test';
-import { EXAM_PAPER_LIMITS, type ExamPaper } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_TOP_MAX, FREE_IMAGE_WIDTH_MIN, type ExamPaper } from '@sms/contracts';
 import { saveExamPaperDto, publishExamPaperDto } from '../../src/modules/exams/ExamPaperDto';
 import { ExamPaperService, paperTestParts } from '../../src/modules/exams/ExamPaperService';
 import { AssessmentPaperService } from '../../src/modules/assessments/AssessmentPaperService';
@@ -98,6 +98,14 @@ describe('paper writing', () => {
     ]) expect(save([{ ...grid, ...bad }]).success).toBe(false);
   });
 
+  it('keeps where a narrower table stands and its boxes, and refuses one past the page', () => {
+    const placed = (placement: object) => save([{ ...table, placement }]);
+    const placement = { left: 34.1, width: 18.8, padding: 0, color: '222222', boxes: 'round', middle: true };
+    const saved = placed(placement);
+    expect(saved.success && saved.data.paper.freeBlocks).toEqual([{ ...table, placement }] as never);
+    for (const bad of [{ left: 90 }, { left: -1 }, { width: 0 }, { padding: 11 }, { color: 'red' }, { boxes: 'star' }, { top: 3 }]) expect(placed({ ...placement, ...bad }).success).toBe(false);
+  });
+
   it('keeps the formatting of a cell’s words and paragraphs, and refuses what is not theirs', () => {
     const formats = [
       { row: 0, column: 0, runs: [{ start: 0, end: 3, color: 'c00000', font: 'arial', pt: 14 }] },
@@ -188,9 +196,14 @@ describe('ordinary pictures in the paper', () => {
     expect(save([opening, picture]).success).toBe(true);
     for (const patch of [
       { src: 'data:image/svg+xml;base64,PHN2Zz4=' }, { src: 'https://example.com/a.png' }, { src: 'data:image/png;base64,' + 'A'.repeat(EXAM_PAPER_LIMITS.image) },
-      { width: EXAM_PAPER_LIMITS.imageWidthMin - 1 }, { width: 101 }, { width: 70.5 }, { ratio: 0 }, { ratio: 50 },
+      { width: FREE_IMAGE_WIDTH_MIN - 1 }, { width: 101 }, { width: 70.5 }, { ratio: 0 }, { ratio: 50 },
       { align: 'justify' }, { html: '<img>' }, { partId: 'unknown' },
     ]) expect(save([{ ...picture, ...patch }]).success).toBe(false);
+  });
+
+  it('keeps where a drawn shape stands, however small, on the page only', () => {
+    expect(save([{ ...picture, width: FREE_IMAGE_WIDTH_MIN, inset: { left: 12.5, top: 80.4 } }]).success).toBe(true);
+    for (const inset of [{ left: -1, top: 0 }, { left: 101, top: 0 }, { left: 0, top: FREE_IMAGE_TOP_MAX + 1 }, { left: 0 }, { left: 0, top: 0, right: 0 }]) expect(save([{ ...picture, inset }]).success).toBe(false);
   });
 
   it('refuses a picture wider than its shape allows, so it never prints taller than a page', () => {

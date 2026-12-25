@@ -134,7 +134,87 @@ describe('a framed text', () => {
   });
 });
 
+describe('empty shapes drawn over the words', () => {
+  const A4 = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:left="1417" w:right="849"/></w:sectPr>';
+  const oval = (left: number, top: number, side = 30, name = 'oval') =>
+    `<w:r><w:pict><v:${name} style="position:absolute;margin-left:${left}pt;margin-top:${top}pt;width:${side}pt;height:${side * 0.85}pt"/></w:pict></w:r>`;
+  const ellipse = (x: number, y: number, prst = 'ellipse') =>
+    `<w:r><w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>${x * MM}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>${y * MM}</wp:posOffset></wp:positionV><wp:extent cx="${10 * MM}" cy="${9 * MM}"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="${prst}"/><a:ln><a:solidFill/></a:ln></wps:spPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+  const big = '<w:sz w:val="32"/><w:szCs w:val="32"/><w:rtl/>';
+
+  it('are written in the space of the line they stand over, their blank line gone', () => {
+    const line = `${r('نار              نام            ', big)}<w:r><w:rPr>${big}</w:rPr><w:tab/></w:r>${r('مريض', big)}<w:r><w:rPr>${big}</w:rPr><w:tab/></w:r>${r('ممرض', big)}`;
+    const tabs = '<w:tabs><w:tab w:val="left" w:pos="4120"/><w:tab w:val="left" w:pos="5815"/></w:tabs><w:bidi/>';
+    const { items, notes } = read(p(r('أقرأ وأكتب المقطع المشترك', big), '<w:bidi/>') + p(oval(202.95, 11.15) + oval(382.9, 11.15), '<w:bidi/>') + p(line, tabs), A4);
+    expect(words(items).map((value) => value.replace(/\s+/gu, ' '))).toEqual(['أقرأ وأكتب المقطع المشترك', 'نار ◯ نام مريض ◯ ممرض']);
+    expect(notes).toEqual([]);
+    const [{ fragment }] = items as Extract<DocxItem, { kind: 'text' }>[];
+    expect(fragment.layout?.at(-1)?.tabs).toEqual([{ at: 206, kind: 'start' }, { at: 290.75, kind: 'start' }]);
+    const value = fragment.paragraphs.join('\n');
+    expect(fragment.runs?.filter((run) => value.slice(run.start, run.end) === '◯').map((run) => run.pt)).toEqual([24, 24]);
+  });
+
+  it('are read from today’s Word too, boxes as boxes, left to right', () => {
+    const { items, notes } = read(p(ellipse(22, 5)) + p(r('chat                         chien', '<w:sz w:val="28"/>')) + p(ellipse(50, 5, 'rect')) + p(r('Vrai', '<w:sz w:val="28"/>')), A4);
+    expect(words(items).map((value) => value.replace(/\s+/gu, ' '))).toEqual(['chat ◯ chien', 'Vrai □']);
+    expect(notes).toEqual([]);
+  });
+
+  it('stay told when no line has room for them, when they are large, or many in one drawing', () => {
+    for (const shape of [oval(400, 100), oval(100, 5, 120), oval(10, 5) + oval(10, 5, 30, 'line')]) {
+      const { notes } = read(p(shape) + p(r('un mot')), A4);
+      expect(kinds(notes)).toEqual(['shapes']);
+    }
+  });
+
+  it('holding a number are circled numbers beside the blanks they stand by', () => {
+    const star = (left: number, words: string) => oldBox(left, 22.4, 18, 26, words).replace('<v:shape ', '<v:shape strokecolor="red" ');
+    const text = '<w:sz w:val="28"/><w:szCs w:val="28"/><w:rtl/>';
+    const { items, notes } = read(p(star(90, '3...........3') + star(222, '2') + star(368, '1') + r('أتمم الآيات بما يناسب', text), '<w:bidi/><w:spacing w:after="200"/>')
+      + p(r('لإيلاف ............. إيلافهم ...... الشتاء و........... فليعبدوا رب هذا..............', text), '<w:bidi/>'), '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:left="1417" w:right="1417"/></w:sectPr>');
+    expect(words(items)).toEqual(['أتمم الآيات بما يناسب', 'لإيلاف ............. ① إيلافهم ...... الشتاء و........... ② فليعبدوا رب هذا.............. ③']);
+    expect(notes).toEqual([]);
+    const [{ fragment }] = items as Extract<DocxItem, { kind: 'text' }>[];
+    expect(fragment.runs?.filter((run) => run.color === 'ff0000')).toHaveLength(3);
+  });
+});
+
+describe('a table narrower than the page', () => {
+  const page = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:left="1417" w:right="1417"/></w:sectPr>';
+  const narrow = tbl(tr(tc(p(r('خطأ'))) + tc(p(r('صحيح')))), { borders: 'single', grid: [851, 850] });
+
+  it('keeps its width and its place, a full one the paper’s own', () => {
+    const at = (inner: string) => tables(read(narrow.replace('<w:tblPr>', `<w:tblPr>${inner}`), page).items)[0].placement;
+    expect(at('<w:tblInd w:w="3085"/>')).toEqual({ left: 34, width: 18.8, padding: 0 });
+    expect(at('<w:tblpPr w:horzAnchor="page" w:tblpX="4513"/>')).toEqual({ left: 34.1, width: 18.8, padding: 0 });
+    expect(at('<w:jc w:val="center"/>')).toEqual({ left: 40.6, width: 18.8, padding: 0 });
+    expect(at('<w:bidiVisual/><w:tblInd w:w="907"/>')).toMatchObject({ left: 71.3 });
+    expect(tables(read(tbl(tr(tc(p(r('a'))) + tc(p(r('b')))), { grid: [4536, 4536] }), page).items)[0].placement).toBeUndefined();
+  });
+
+  it('is not given a heading when every row is bold', () => {
+    const bold = (text: string) => tr(tc(p(r(text, '<w:b/><w:bCs/>'))) + tc(p('')));
+    expect(tables(read(tbl(bold('un') + bold('deux') + bold('trois'))).items)[0].header).toBe(false);
+    expect(tables(read(tbl(bold('un') + tr(tc(p(r('deux'))) + tc(p(''))))).items)[0].header).toBe(true);
+  });
+
+  it('comes back from the paper’s own Word copy where it stood, its boxes apart', () => {
+    const paper: ExamPaper = { ...emptyPaper(), parts: [], freeBlocks: [
+      { id: 'a', kind: 'table', partId: null, beforeQuestionId: null, rows: [['Vrai', 'Faux']], align: ['center', 'center'], header: false, placement: { left: 30, width: 40, padding: 1 } },
+      { id: 'b', kind: 'table', partId: null, beforeQuestionId: null, rows: [['un', 'deux', 'trois']], align: ['center', 'center', 'center'], header: false, heights: [9], placement: { left: 0, width: 100, padding: 0, boxes: 'round' } },
+    ] };
+    const found = tables(readDocxWriting(paperDocx(paper, { key: false, pictures: exported, title: 'Copie' }).bytes).items).filter((table) => /Vrai|deux/u.test(table.rows.join()));
+    expect(found.map((table) => table.placement)).toEqual([{ left: 30, width: 40, padding: 1 }, expect.objectContaining({ width: 100, boxes: 'round' })]);
+  });
+});
+
 describe('text boxes', () => {
+  it('are drawn apart, each over its place; empty speech bubbles stay bubbles', () => {
+    const bubble = (left: number) => oldBox(left, 60, 26, 18, '').replace('<v:shape ', '<v:shape type="#_x0000_t63" ');
+    const { items } = read(p(oldBox(24.5, 24, 100, 26, 'استنجي') + oldBox(172.7, 24, 100, 26, 'أغسل يدي') + oldBox(335.5, 24, 100, 22, 'اخذ ماء')) + p(bubble(60) + bubble(210) + bubble(368)), '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:left="1417" w:right="1417"/></w:sectPr>');
+    expect(items).toMatchObject([{ kind: 'table', heights: [9], placement: { boxes: 'round' }, align: ['center', 'center', 'center'] }, { kind: 'table', placement: { boxes: 'bubble' } }]);
+  });
+
   it('stand side by side in the order the page shows, whatever the order in the file', () => {
     for (const boxes of [
       box(60, 5, 40, 10, 'laver les mains') + box(5, 5, 40, 10, 'prendre l’eau') + box(120, 6, 40, 9, 'rincer'),
@@ -334,5 +414,63 @@ describe('a cell’s pictures on the paper', () => {
   it('say nothing of the blank cells of a file from elsewhere', () => {
     const { items } = read(tbl(tr(tc(p(r('Nom'))) + tc(p('', '<w:bidi/><w:jc w:val="center"/>'))) + tr(tc(p(r('chat'))) + tc(p(r('animal')))), { borders: 'single' }));
     expect(tables(items)[0]).not.toHaveProperty('formats');
+  });
+});
+
+describe('words with their picture on the same line', () => {
+  const AR = '<w:rtl/>';
+  const right = '<w:jc w:val="right"/><w:spacing w:after="200"/>';
+  const line = '........... يعيش الذئب ؟      ';
+
+  it('stay side by side, the picture where the line ends, as wide as they are', () => {
+    const { items, notes } = read(p(r(line, AR) + picture(40, 12), right) + p(r('أكتب :', AR), '<w:bidi/>'));
+    expect(items[0]).toMatchObject({
+      kind: 'table', rows: [['........... يعيش الذئب ؟', '']], align: ['right', 'center'], header: false, borders: 'none', layout: true, rightToLeft: true,
+      pictures: [{ row: 0, column: 1, picture: 0, width: 40 }], placement: { middle: true, padding: 1.8 },
+    });
+    const { placement, widths } = tables(items)[0];
+    // At the right side, its picture's cell a little wider than the picture.
+    expect(placement!.left + placement!.width).toBeCloseTo(100, 1);
+    expect(placement!.width).toBeLessThan(65);
+    const cell = (widths![1] / 100) * (placement!.width / 100) * 192;
+    expect(cell).toBeGreaterThanOrEqual(44);
+    expect(cell).toBeLessThan(50);
+    expect(words(items)).toEqual(['أكتب :']);
+    expect(notes).toEqual([]);
+  });
+
+  it('go one under the other when a line is too short for both, or a table holds them', () => {
+    expect(read(p(r('Observe bien cette image puis réponds aux questions qui la suivent : ') + picture(120))).items.map((item) => item.kind)).toEqual(['text', 'picture']);
+    const cell = read(tbl(tr(tc(p(r('un') + picture(20))) + tc(p(r('x')))), { borders: 'single' }));
+    expect(tables(cell.items)[0].pictures).toEqual([expect.objectContaining({ row: 0, column: 0, below: true })]);
+  });
+
+  it('are kept by the paper, and go to Word and back', async () => {
+    const { items } = await resolveDocxPictures({ ...read(p(r('Où vit le loup ? ') + picture(40, 20))), pictures: [{ bytes: new Uint8Array(), mediaType: 'image/png' }] }, async () => ({ src: PICTURE, ratio: 2 }));
+    let id = 0;
+    const placed = placeWordItems(emptyPaper(), items, 'replace', null, () => `w${++id}`);
+    if (placed.outcome !== 'placed') throw new Error(placed.outcome);
+    const [table] = placed.paper.freeBlocks as FreeTableBlock[];
+    expect(table).toMatchObject({ rows: [['Où vit le loup ?', '']], borders: 'none', pictures: [{ row: 0, column: 1, width: 40 }] });
+    expect(freeTextFits([table])).toBe(true);
+    const back = readDocxWriting(paperDocx(placed.paper, { key: false, pictures: exported, title: 'Images' }).bytes);
+    const found = tables(back.items).at(-1)!;
+    expect(found.rows).toEqual(table.rows);
+    expect(found.placement!.width).toBeCloseTo(table.placement!.width, 0);
+    expect(found.pictures).toHaveLength(1);
+  });
+});
+
+describe('blanks typed under the words they answer', () => {
+  const dots = '.'.repeat(34);
+  const gap = ' '.repeat(31);
+  it('begin a line where Word had no room left for them', () => {
+    const { items } = read(p(r(`الصرصور – بالذبابة . – رحب${gap}بلادي. – رفرف – علم ${dots}${gap}${dots}`, '<w:rtl/><w:sz w:val="28"/><w:szCs w:val="28"/>'), '<w:jc w:val="right"/>'),
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="1417" w:bottom="567" w:left="1417"/></w:sectPr>');
+    expect(words(items)).toEqual([`الصرصور – بالذبابة . – رحب${gap}بلادي. – رفرف – علم`, `${dots}${gap}${dots}`]);
+  });
+  it('stay on their line when it holds them', () => {
+    const text = `*المعلمتان..............${' '.repeat(24)}*المهندسان.............`;
+    expect(words(read(p(r(text, '<w:rtl/>'), '<w:jc w:val="right"/>')).items)).toEqual([text]);
   });
 });

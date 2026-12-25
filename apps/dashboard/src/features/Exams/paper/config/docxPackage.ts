@@ -118,6 +118,12 @@ export type DocxTable = {
   /** Rows are kept whole on a page. */
   cantSplit?: boolean;
   align?: 'left' | 'center' | 'right';
+  /** How far its first edge stands from the writing's, in millimetres. */
+  indent?: number;
+  /** Room over and under its cells' words, in millimetres; none: Word's. */
+  padding?: number;
+  /** Each cell framed by itself, apart from the others. */
+  boxes?: true;
 };
 
 export type DocxBlock = DocxParagraph | DocxTable;
@@ -346,7 +352,7 @@ export class DocxWriter {
     const width = table.widths.reduce((sum, column) => sum + column, 0);
     const line = 'w:val="single" w:sz="6" w:space="0" w:color="000000"';
     const none = 'w:val="nil"';
-    const edge = table.borders === 'none' ? none : line;
+    const edge = table.borders === 'none' || table.boxes ? none : line;
     const across = table.borders === 'all' || table.borders === 'rows' ? line : none;
     const down = table.borders === 'all' ? line : none;
     const side = table.borders === 'rows' ? none : edge;
@@ -354,9 +360,12 @@ export class DocxWriter {
     if (table.rtl) props += '<w:bidiVisual/>';
     props += `<w:tblW w:w="${twips(width)}" w:type="dxa"/>`;
     if (table.align) props += `<w:jc w:val="${table.align}"/>`;
+    if (table.boxes) props += `<w:tblCellSpacing w:w="${twips(1.5)}" w:type="dxa"/>`;
+    if (table.indent) props += `<w:tblInd w:w="${twips(table.indent)}" w:type="dxa"/>`;
     props += `<w:tblBorders><w:top ${edge}/><w:left ${side}/><w:bottom ${edge}/><w:right ${side}/><w:insideH ${across}/><w:insideV ${down}/></w:tblBorders>`;
     props += '<w:tblLayout w:type="fixed"/>';
-    props += `<w:tblCellMar><w:left w:w="${twips(1.5)}" w:type="dxa"/><w:right w:w="${twips(1.5)}" w:type="dxa"/></w:tblCellMar>`;
+    const room = (side: string) => (table.padding ? `<w:${side} w:w="${twips(table.padding)}" w:type="dxa"/>` : '');
+    props += `<w:tblCellMar>${room('top')}<w:left w:w="${twips(1.5)}" w:type="dxa"/>${room('bottom')}<w:right w:w="${twips(1.5)}" w:type="dxa"/></w:tblCellMar>`;
     const grid = table.widths.map((column) => `<w:gridCol w:w="${twips(column)}"/>`).join('');
     const rows = table.rows.map((row, index) => {
       let rowProps = '';
@@ -372,6 +381,7 @@ export class DocxWriter {
         let cellProps = `<w:tcW w:w="${twips(cellWidth)}" w:type="dxa"/>`;
         if (span > 1) cellProps += `<w:gridSpan w:val="${span}"/>`;
         if (cell.vMerge) cellProps += cell.vMerge === 'restart' ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>';
+        if (table.boxes) cellProps += `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map((name) => `<w:${name} ${line}/>`).join('')}</w:tcBorders>`;
         if (cell.shading) cellProps += `<w:shd w:val="clear" w:color="auto" w:fill="${cell.shading}"/>`;
         if (cell.align) cellProps += `<w:vAlign w:val="${cell.align}"/>`;
         // A cell ends with a paragraph, as Word requires.

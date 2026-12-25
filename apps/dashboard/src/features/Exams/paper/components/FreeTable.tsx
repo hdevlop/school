@@ -132,6 +132,15 @@ export function tableEditor(input: Pick<TableEditor, 'active' | 'label' | 'choos
   };
 }
 
+/** A table set at its own place and width, as najm-editor draws it (`.ne-table[data-placed]`). */
+const placedTable = (placement: FreeTableBlock['placement']) => (placement ? {
+  'data-placed': '', 'data-boxes': placement.boxes,
+  style: {
+    width: `${placement.width}%`, marginLeft: `${placement.left}%`, '--pad': `${placement.padding}mm`,
+    '--rule': `#${placement.color ?? '222222'}`, '--valign': placement.middle ? 'middle' : 'top',
+  } as CSSProperties,
+} : {});
+
 /** A picture as it is put in a cell, in millimetres: made larger or smaller there. */
 const NEW_PICTURE_MM = 30;
 
@@ -484,7 +493,7 @@ export function FreeTable({ block, range, edit, writing }: {
     );
   };
   return (
-    <div className="free-table" data-block={BLOCK.table(block.id)} data-active={active ? '' : undefined}>
+    <div className="free-table" data-block={BLOCK.table(block.id)} data-active={active ? '' : undefined} {...placedTable(block.placement)}>
       {edit && mover && range.from === 0 && (
         <MoveGrip id={block.id} mover={mover} onPress={() => { if (!active) edit.choose({ id: block.id, row: 0, column: 0 }); }} />
       )}

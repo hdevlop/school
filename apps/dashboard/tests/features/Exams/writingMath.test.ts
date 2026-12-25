@@ -161,7 +161,8 @@ describe('a Word file’s equations, symbols and drawings', () => {
     const pictures: PictureLookup = (id) => (id === 'png' ? 0 : 'pictureFormat');
     const { items, notes } = docxWritingFrom(doc(p(r('Résous ') + object('png')) + p(r('Puis ') + object('wmf'))), undefined, undefined, pictures);
     expect(items.map((item) => item.kind === 'picture' ? ['picture', item.picture, Math.round(item.width ?? 0), Math.round((item.ratio ?? 0) * 100) / 100] : item.kind === 'text' ? item.fragment.paragraphs : item.kind))
-      .toEqual([['Résous'], ['picture', 0, 21, 3], [`Puis ${DOCX_GAPS.equation}`]]);
+      .toEqual(['table', [`Puis ${DOCX_GAPS.equation}`]]);
+    expect(items[0]).toMatchObject({ rows: [['Résous', '']], pictures: [{ column: 1, picture: 0 }] });
     expect(notes.map((note) => note.kind)).toEqual(['equationPicture', 'equation']);
   });
 });

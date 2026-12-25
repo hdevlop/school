@@ -104,6 +104,16 @@ ${TEXT_SIZE_CSS}
 .exam-paper .free-table .cell-words[data-empty]{height:0;overflow:hidden}
 /* A row given a height has it, below the usual one too. */
 .exam-paper .free-table tr[data-height] :is(td,th){height:auto}
+/* One set at its own place, as Word had it: its rows as its words need, its boxes apart. The same as najm-editor's. */
+.exam-paper .free-table[data-placed] table{line-height:1.15}
+.exam-paper .free-table[data-placed] :is(td,th){height:auto;border-color:var(--rule);padding:var(--pad) 1.4mm;vertical-align:var(--valign)}
+.exam-paper .free-table[data-placed] th{background:transparent}
+.exam-paper .free-table[data-boxes]{padding-block:1mm}
+.exam-paper .free-table[data-boxes] table{border-collapse:separate;border-spacing:0}
+.exam-paper .free-table[data-boxes] td{border:0;position:relative;text-align:center;vertical-align:middle}
+.exam-paper .free-table[data-boxes] td::before{content:"";position:absolute;inset:0 13%;border:1px solid #222;border-radius:1.4mm;pointer-events:none}
+.exam-paper .free-table[data-boxes=bubble] td::before{inset:0 40%;border-radius:50%}
+.exam-paper .free-table[data-boxes=bubble] td::after{content:"";position:absolute;bottom:-1mm;left:44%;width:1.5mm;height:2mm;border-left:1px solid;border-bottom:1px solid;transform:skew(-30deg);background:#fff;pointer-events:none}
 /* The lines a table draws: its outside only, those between rows only, or none. */
 .exam-paper .free-table table[data-borders=outside]{border:1px solid #475569}
 .exam-paper .free-table table:is([data-borders=outside],[data-borders=none]) :is(td,th){border:0}

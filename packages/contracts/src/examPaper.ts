@@ -933,11 +933,33 @@ export type FreeTableBorders = (typeof FREE_TABLE_BORDER_VALUES)[number];
 /** A column's narrowest share of the table (per cent), and a row's least and greatest set height (millimetres). */
 export const FREE_TABLE_SIZE = { column: 5, rowMin: 6, rowMax: 80 } as const;
 
+/** Cells drawn each as a box of its own, apart from the others: a rounded frame, or a speech bubble. */
+export const FREE_TABLE_BOX_VALUES = ['round', 'bubble'] as const;
+/**
+ * Where a table narrower than the writing stands, as Word sets one: its left
+ * edge and its width in per cent of the writing's, whatever the direction,
+ * and the room over and under its cells' words, in millimetres.
+ */
+export type FreeTablePlacement = {
+  left: number;
+  width: number;
+  padding: number;
+  /** Its lines' colour, six hexadecimal digits in lower case. */
+  color?: string;
+  boxes?: (typeof FREE_TABLE_BOX_VALUES)[number];
+  /** Words in the middle of their cell's height. */
+  middle?: true;
+};
+/** The most room over and under a placed table's words, in millimetres. */
+export const FREE_TABLE_PADDING_MAX = 10;
+
 export type FreeTableBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuestionId'> & {
   kind: 'table';
   rows: string[][];
   align: ('left' | 'center' | 'right')[];
   header: boolean;
+  /** None: as wide as the writing, its rows as tall as the paper's usual ones. */
+  placement?: FreeTablePlacement;
   /** Each column's share of the width, in per cent, together 100; none: equal columns. */
   widths?: number[];
   /** Each row's least height, in millimetres; null: as its words need. None: every row as its words need. */
@@ -981,13 +1003,15 @@ function formattingFits(paragraphs: readonly string[], runs: readonly WritingRun
     && !runs.some((run, i, all) => !(run.start >= 0 && run.start < run.end && run.end <= length) || (i > 0 && run.start < all[i - 1].end));
 }
 
-type TableShape = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'widths' | 'heights' | 'merges' | 'shading' | 'formats'>
+type TableShape = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'placement' | 'widths' | 'heights' | 'merges' | 'shading' | 'formats'>
   & { pictures?: readonly Omit<FreeCellPicture, 'src'>[] };
 /** Whether a table's widths, heights, merges, shading, cells' formatting and pictures fit its rows and columns. */
 export function freeTableShapeFits(table: TableShape) {
   const columns = table.align.length;
   const rows = table.rows.length;
-  const { widths, heights, merges = [], shading = [], formats = [], pictures = [] } = table;
+  const { placement, widths, heights, merges = [], shading = [], formats = [], pictures = [] } = table;
+  if (placement && !(placement.left >= 0 && placement.width >= 1 && placement.left + placement.width <= 100.01
+    && placement.padding >= 0 && placement.padding <= FREE_TABLE_PADDING_MAX)) return false;
   if (widths && (widths.length !== columns || widths.some((width) => !(width >= FREE_TABLE_SIZE.column && width <= 100))
     || Math.abs(widths.reduce((sum, width) => sum + width, 0) - 100) > 0.5)) return false;
   if (heights && (heights.length !== rows || heights.some((height) => height !== null && !(height >= FREE_TABLE_SIZE.rowMin && height <= FREE_TABLE_SIZE.rowMax)))) return false;
@@ -1043,11 +1067,16 @@ export type FreeImageBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   wrap?: true;
   /** What is cut from each side, in per cent of the whole picture, which `src` keeps. `width` and `ratio` are the part shown. */
   crop?: FreeImageCrop;
+  /** Where it stands freely, over what `align` says: from the writing's left side in per cent of its width, and under what is before it in millimetres. */
+  inset?: { left: number; top: number };
 };
 export type FreeImageCrop = { left: number; top: number; right: number; bottom: number };
 /** The most two facing sides are cut together, and the widest a picture with text beside it may be, in per cent. */
 export const FREE_IMAGE_CROP_MAX = 95;
 export const FREE_IMAGE_WRAP_MAX = 60;
+/** The narrowest a whole one may be, a small drawn arrow; and the most room over one, in millimetres. */
+export const FREE_IMAGE_WIDTH_MIN = 5;
+export const FREE_IMAGE_TOP_MAX = 250;
 /** The narrowest a cropped picture may be: the least width cut to the least share. */
 export const FREE_IMAGE_CROPPED_MIN = 1;
 
@@ -1056,7 +1085,7 @@ function freeImageLookFits({ width, ratio, align, wrap, crop }: Pick<FreeImageBl
   if (wrap && (align === 'center' || width > FREE_IMAGE_WRAP_MAX)) return false;
   const max = freeImageMaxWidth(ratio, wrap);
   if (!crop && max < EXAM_PAPER_LIMITS.imageWidthMin) return width >= FREE_IMAGE_CROPPED_MIN && width <= max;
-  if (!crop) return Number.isInteger(width) && width >= EXAM_PAPER_LIMITS.imageWidthMin && width <= max;
+  if (!crop) return Number.isInteger(width) && width >= FREE_IMAGE_WIDTH_MIN && width <= max;
   return width >= FREE_IMAGE_CROPPED_MIN && width <= freeImageCroppedMaxWidth(ratio) && (Object.values(crop).every((side) => side >= 0) && Object.values(crop).some((side) => side > 0)
     && crop.left + crop.right <= FREE_IMAGE_CROP_MAX && crop.top + crop.bottom <= FREE_IMAGE_CROP_MAX);
 }

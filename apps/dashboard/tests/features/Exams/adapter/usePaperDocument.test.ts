@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { EXAM_PAPER_LIMITS, freeImageMaxWidth, type ExamPaper } from '@sms/contracts';
+import { FREE_IMAGE_WIDTH_MIN, freeImageMaxWidth, type ExamPaper } from '@sms/contracts';
 import type { Block, EditorDocument } from 'najm-editor';
 import { alike } from '@/features/Exams/paper/adapter/alike';
 import { applyDocumentChange } from '@/features/Exams/paper/adapter/applyDocumentChange';
@@ -83,6 +83,15 @@ describe('a picture’s width', () => {
     expect(widthOf(100, 2)).toBe(100);
     expect(widthOf(100, 0.5)).toBe(freeImageMaxWidth(0.5));
     expect(freeImageMaxWidth(0.5)).toBeLessThan(100);
-    expect(widthOf(2, 1)).toBe(EXAM_PAPER_LIMITS.imageWidthMin);
+    expect(widthOf(2, 1)).toBe(FREE_IMAGE_WIDTH_MIN);
+    expect(widthOf(8, 1)).toBe(8);
+  });
+  it('comes with where it stands on the page', () => {
+    const document = toDocument(paper);
+    const at = document.blocks.findIndex((block) => block.kind === 'text');
+    const shape = { id: 'free:pic', kind: 'image', src: 'data:image/png;base64,iVBORw0KGgo=', width: 20, ratio: 1, align: 'center', inset: { left: 30.25, top: 41.5 } } as Block;
+    const next = taken(inserted(document, at, shape));
+    expect(next.freeBlocks?.find((block) => block.id === 'pic')).toMatchObject({ inset: { left: 30.25, top: 41.5 } });
+    expect(toDocument(next).blocks.find((block) => block.id === 'free:pic')).toEqual(shape);
   });
 });

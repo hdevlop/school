@@ -1138,7 +1138,7 @@ const BLOCK_CSS = `
 .najm-editor .ne-gap:has(+.ne-extension :is([data-block="header"],[data-block="text"])){display:none}
 /* The editor's tables as the paper's free tables: their words' size, a row at least 9 mm tall. */
 .najm-editor .ne-table table{font-size:10.5pt}
-.najm-editor .ne-table :is(td,th){height:9mm}
+.najm-editor .ne-table:not([data-placed]) :is(td,th){height:9mm}
 `;
 
 /** What `PaperBlock` needs on the page once, for the screen and the printer: the paper's fonts and its look. */

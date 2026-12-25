@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import {
   EXAM_PAPER_BOLD_LIMIT,
-  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, WRITING_SCRIPT_VALUES, WRITING_TAB_KIND_VALUES, WRITING_TAB_LEADER_VALUES, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_SIZE,
+  WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, WRITING_SCRIPT_VALUES, WRITING_TAB_KIND_VALUES, WRITING_TAB_LEADER_VALUES, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_BOX_VALUES, FREE_TABLE_PADDING_MAX, FREE_TABLE_SIZE,
   EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
-  FREE_IMAGE_RATIO, FREE_LINES, FREE_LINES_RULING_VALUES,
+  FREE_IMAGE_RATIO, FREE_IMAGE_TOP_MAX, FREE_LINES, FREE_LINES_RULING_VALUES,
   freeCellLength,
   paperItemPictureCount,
   paperMarginFits,
@@ -271,6 +271,10 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   align: z.array(z.enum(['left', 'center', 'right'])).min(1).max(limits.freeTableColumns),
   header: z.boolean(),
   // How they fit the rows and columns is checked with the rest of the free writing (freeTextFits).
+  placement: z.object({
+    left: z.number().min(0).max(100), width: z.number().min(1).max(100), padding: z.number().min(0).max(FREE_TABLE_PADDING_MAX),
+    color: z.string().regex(/^[0-9a-f]{6}$/).optional(), boxes: z.enum(FREE_TABLE_BOX_VALUES).optional(), middle: z.literal(true).optional(),
+  }).strict().optional(),
   widths: z.array(z.number().min(FREE_TABLE_SIZE.column).max(100)).max(limits.freeTableColumns).optional(),
   heights: z.array(z.number().min(FREE_TABLE_SIZE.rowMin).max(FREE_TABLE_SIZE.rowMax).nullable()).max(limits.freeTableRows).optional(),
   merges: z.array(z.object({
@@ -303,6 +307,7 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   // How the sides cut and the width beside text fit is checked with the rest of the free writing (freeTextFits).
   wrap: z.literal(true).optional(),
   crop: z.object({ left: cut, top: cut, right: cut, bottom: cut }).strict().optional(),
+  inset: z.object({ left: z.number().min(0).max(100), top: z.number().min(0).max(FREE_IMAGE_TOP_MAX) }).strict().optional(),
 }).strict(), z.object({
   id: id.regex(/^[a-zA-Z0-9_-]+$/),
   kind: z.literal('lines'),

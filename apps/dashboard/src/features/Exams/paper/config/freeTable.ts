@@ -427,9 +427,9 @@ export function withCellPictures(table: FreeTableBlock, at: CellPlace, pictures:
 }
 
 /** The room a cell gives its picture on a paper `textWidth` millimetres wide, its sides left out. */
-export function cellRoom(table: Pick<FreeTableBlock, 'widths' | 'align' | 'merges'>, at: CellPlace, textWidth: number) {
+export function cellRoom(table: Pick<FreeTableBlock, 'widths' | 'align' | 'merges' | 'placement'>, at: CellPlace, textWidth: number) {
   const columns = table.merges?.find((merge) => merge.row === at.row && merge.column === at.column)?.columns ?? 1;
-  return (widthsOf(table).slice(at.column, at.column + columns).reduce((sum, width) => sum + width, 0) * textWidth) / 100 - 4;
+  return (widthsOf(table).slice(at.column, at.column + columns).reduce((sum, width) => sum + width, 0) * textWidth * ((table.placement?.width ?? 100) / 100)) / 100 - 4;
 }
 
 /** A width a cell's picture may have: to the half millimetre, no taller than one prints. `room`: its cell's. */

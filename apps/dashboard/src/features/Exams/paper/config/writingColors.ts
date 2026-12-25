@@ -33,6 +33,9 @@ function cssHex(value: string): string | undefined {
   return rgb[4] === '0' ? undefined : rgb.slice(1, 4).map((part) => Math.min(255, Number(part)).toString(16).padStart(2, '0')).join('');
 }
 
+/** The colour a Word drawing's line is given (« red », « #c00000 »), as six digits. */
+export const cssColor = (value: string): string | undefined => (/^#[0-9a-f]{6}$/iu.test(value) ? value.slice(1).toLowerCase() : CSS_NAMES[value.toLowerCase()]);
+
 /** The colour of pasted words: `null` for what is black or nearly, the paper's own; undefined for one it cannot take, or too pale to read on its white. */
 export function pastedColor(value: string): string | null | undefined {
   const hex = cssHex(value);
