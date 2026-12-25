@@ -3,12 +3,12 @@ import { useTranslation } from 'najm-i18n/react';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { CategoryLabel, CategoryTile, PointsMark, RewardChip } from '../components/BehaviorRewardTags';
 import { BehaviorRewardStudentIdentity } from '../components/BehaviorRewardStudentIdentity';
-import { rewardSubjectValue } from '../config/behaviorRewardOptions';
+import { rewardMonth } from '../config/behaviorRewardOptions';
 
 import { exportLabel } from '@/shared/tableExport';
 export const useBehaviorRewardsTableColumns = () => {
   const { t } = useTranslation();
-  const { displayDate, displayTime } = useSchoolFormat();
+  const { displayDate, displayTime, timeZone } = useSchoolFormat();
 
   return useMemo(() => [
     {
@@ -59,10 +59,8 @@ export const useBehaviorRewardsTableColumns = () => {
     },
     {
       id: 'subject',
-      // Sorts and exports by name; the subject filter matches the subject itself, or "none".
+      // Sorts and exports by name.
       accessorFn: (row: { subject?: { name?: string | null } | null }) => row.subject?.name ?? '',
-      filterFn: (row: { original: Parameters<typeof rewardSubjectValue>[0] }, _id: string, value: unknown) =>
-        !value || rewardSubjectValue(row.original) === value,
       size: 150,
       header: t('behaviorRewards.table.subject'),
       cell: ({ row }) => row.original.subject?.name
@@ -84,6 +82,9 @@ export const useBehaviorRewardsTableColumns = () => {
     },
     {
       accessorKey: 'behaviorAt',
+      // The month filter matches the school month the behavior happened in.
+      filterFn: (row: { original: { behaviorAt?: string | null } }, _id: string, value: unknown) =>
+        !value || rewardMonth(row.original.behaviorAt, timeZone) === value,
       size: 200,
       header: t('behaviorRewards.table.behaviorDate'),
       enableSorting: true,
@@ -103,5 +104,5 @@ export const useBehaviorRewardsTableColumns = () => {
       header: t('behaviorRewards.table.awardedBy'),
       cell: ({ row }) => <span className="block max-w-44 truncate text-sm font-medium">{row.original.awardedByUser?.name || '—'}</span>,
     },
-  ], [displayDate, displayTime, t]);
+  ], [displayDate, displayTime, t, timeZone]);
 };

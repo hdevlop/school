@@ -8,10 +8,10 @@ import {
   buildBehaviorRewardCategoryOptions,
   buildBehaviorRewardTypeOptions,
   buildRewardAwarderFilterOptions,
-  buildRewardSubjectFilterOptions,
+  buildRewardMonthFilterOptions,
   buildRewardSubjectOptions,
   NO_REWARD_SUBJECT,
-  rewardSubjectValue,
+  rewardMonth,
 } from '@/features/BehaviorRewards/config/behaviorRewardOptions';
 
 const echo = (key: string) => key;
@@ -56,15 +56,24 @@ describe('the reward subject', () => {
     expect(buildRewardSubjectOptions(subjects, null, echo)[2].label).toBe('Mathématiques (MATH)');
   });
 
-  it('filters by the subjects the rewards name, and "no subject" when some name none', () => {
-    const rewards = [{ subject: { id: 'maths', name: 'Mathématiques' } }, { subject: null }, { subject: { id: 'ar', name: 'Arabe' } }, {}];
-    expect(buildRewardSubjectFilterOptions(rewards, echo, 'fr')).toEqual([
-      { value: 'ar', label: 'Arabe' },
-      { value: 'maths', label: 'Mathématiques' },
-      { value: NO_REWARD_SUBJECT, label: 'behaviorRewards.filters.noSubject' },
+});
+
+describe('the reward list filters', () => {
+  it('filters by the months the rewards were given in, the latest first, in the school time zone', () => {
+    const rewards = [
+      { behaviorAt: '2026-11-10T09:00:00.000Z' },
+      // Already December in Casablanca (UTC+1).
+      { behaviorAt: '2026-11-30T23:30:00.000Z' },
+      { behaviorAt: '2026-11-12T09:00:00.000Z' },
+      { behaviorAt: '2027-01-05T09:00:00.000Z' },
+      { behaviorAt: null },
+    ];
+    expect(buildRewardMonthFilterOptions(rewards, 'Africa/Casablanca', echo)).toEqual([
+      { value: '2027-01', label: 'common.monthsLong.january 2027' },
+      { value: '2026-12', label: 'common.monthsLong.december 2026' },
+      { value: '2026-11', label: 'common.monthsLong.november 2026' },
     ]);
-    expect(buildRewardSubjectFilterOptions([{ subject: { id: 'ar', name: 'Arabe' } }], echo).map((o) => o.value)).toEqual(['ar']);
-    expect(rewards.map(rewardSubjectValue)).toEqual(['maths', NO_REWARD_SUBJECT, 'ar', NO_REWARD_SUBJECT]);
+    expect(rewardMonth('not a date', 'Africa/Casablanca')).toBe('');
   });
 
   it('filters by who gave the rewards, each teacher once, by name', () => {

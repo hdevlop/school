@@ -1,18 +1,18 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'najm-i18n/react';
+import { useNajmFormat } from 'najm-kit';
 import {
-  buildBehaviorRewardCategoryOptions,
   buildBehaviorRewardTypeOptions,
   buildRewardAwarderFilterOptions,
-  buildRewardSubjectFilterOptions,
+  buildRewardMonthFilterOptions,
   type RewardWithAwarder,
-  type RewardWithSubject,
 } from '../config/behaviorRewardOptions';
 
-/** `rewards` lists what the subject and "awarded by" filters offer: the subjects the rewards name, and who gave them. */
-export const useBehaviorRewardsTableFilters = (rewards: readonly (RewardWithSubject & RewardWithAwarder)[] = []) => {
+/** `rewards` lists what the month and "awarded by" filters offer: the months they were given in, and who gave them. */
+export const useBehaviorRewardsTableFilters = (rewards: readonly (RewardWithAwarder & { behaviorAt?: string | null })[] = []) => {
   const { t, language } = useTranslation();
-  const subjectOptions = useMemo(() => buildRewardSubjectFilterOptions(rewards, t, language), [rewards, t, language]);
+  const { timeZone } = useNajmFormat();
+  const monthOptions = useMemo(() => buildRewardMonthFilterOptions(rewards, timeZone, t), [rewards, timeZone, t]);
   const awarderOptions = useMemo(() => buildRewardAwarderFilterOptions(rewards, language), [rewards, language]);
 
   return useMemo(() => [
@@ -20,14 +20,8 @@ export const useBehaviorRewardsTableFilters = (rewards: readonly (RewardWithSubj
       name: 'behaviorRewardSearch',
       placeholder: t('behaviorRewards.filters.search'),
       type: 'search',
-      className: 'w-full lg:w-72',
-    },
-    {
-      name: 'category',
-      placeholder: t('behaviorRewards.filters.category'),
-      type: 'select',
-      showIcon: false,
-      options: buildBehaviorRewardCategoryOptions(t),
+      // Najm lets a search box grow to 24rem; a pupil's name needs half of it.
+      className: 'w-48 flex-none',
     },
     {
       name: 'rewardType',
@@ -37,11 +31,12 @@ export const useBehaviorRewardsTableFilters = (rewards: readonly (RewardWithSubj
       options: buildBehaviorRewardTypeOptions(t),
     },
     {
-      name: 'subject',
-      placeholder: t('behaviorRewards.filters.subject'),
+      // The month the behavior happened in.
+      name: 'behaviorAt',
+      placeholder: t('behaviorRewards.filters.month'),
       type: 'select',
       showIcon: false,
-      options: subjectOptions,
+      options: monthOptions,
     },
     {
       // The teacher (or staff member) who gave the reward.
@@ -51,5 +46,5 @@ export const useBehaviorRewardsTableFilters = (rewards: readonly (RewardWithSubj
       showIcon: false,
       options: awarderOptions,
     },
-  ], [t, subjectOptions, awarderOptions]);
+  ], [t, monthOptions, awarderOptions]);
 };

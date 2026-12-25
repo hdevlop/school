@@ -2842,13 +2842,13 @@
       "subject": "Asignatura"
     },
     "filters": {
-      "search": "Buscar estudiante, código o descripción...",
+      "search": "Buscar estudiante...",
       "searchLabel": "Buscar recompensas",
       "category": "Categoría de conducta",
       "rewardType": "Tipo de recompensa",
       "class": "Clase",
       "section": "Sección",
-      "subject": "Asignatura",
+      "month": "Mes",
       "noSubject": "Sin asignatura"
     },
     "form": {

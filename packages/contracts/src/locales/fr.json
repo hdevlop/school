@@ -3704,13 +3704,13 @@
       "subject": "Matière"
     },
     "filters": {
-      "search": "Rechercher un élève, un code ou une description...",
+      "search": "Rechercher un élève...",
       "searchLabel": "Rechercher des récompenses",
       "category": "Catégorie de comportement",
       "rewardType": "Type de récompense",
       "class": "Classe",
       "section": "Section",
-      "subject": "Matière",
+      "month": "Mois",
       "noSubject": "Sans matière"
     },
     "form": {

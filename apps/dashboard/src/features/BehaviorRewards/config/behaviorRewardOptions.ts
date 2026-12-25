@@ -13,7 +13,7 @@ import type {
   BehaviorRewardCertificatePlace,
   BehaviorRewardType,
 } from '@sms/contracts';
-import { chartPeriodLabel, periodKey, weekLabel, type ChartColumn, type ChartPeriod } from './rewardChart';
+import { chartMonthLabel, chartPeriodLabel, periodKey, rewardDay, weekLabel, type ChartColumn, type ChartPeriod } from './rewardChart';
 import type { RewardPrintSheet } from './behaviorRewardSchemas';
 
 type Translate = (key: string, ...args: any[]) => string;
@@ -31,7 +31,7 @@ const optionsFromValues = <Value extends string>(
   values.map((value) => ({ value, label: t(`${translationPrefix}.${value}`) }));
 
 /**
- * The two selects on the reward form, and the two matching table filters.
+ * The two selects on the reward form, and the matching table filters.
  *
  * Both used to build the same `.map(value => ({ value, label: t(...) }))` by
  * hand, which is how a filter list drifts from the form that writes it. One
@@ -61,7 +61,7 @@ export const buildBehaviorRewardCertificatePlaceOptions = (
 ): readonly EnumOption<BehaviorRewardCertificatePlace>[] =>
   optionsFromValues(BEHAVIOR_REWARD_CERTIFICATE_PLACE_VALUES, t, 'behaviorRewards.certificates');
 
-/** "No subject": a reward for a behavior outside a lesson, in the form and the subject filter. */
+/** "No subject": a reward for a behavior outside a lesson, in the form. */
 export const NO_REWARD_SUBJECT = '__none__';
 
 type RewardSubject = { id: string; name: string; code?: string | null };
@@ -87,28 +87,16 @@ export function buildRewardSubjectOptions(
   ];
 }
 
-export type RewardWithSubject = { subject?: { id?: string | null; name?: string | null } | null };
 export type RewardWithAwarder = { awardedByUser?: { id?: string | null; name?: string | null } | null };
 
-/** What the subject filter matches a reward on: its subject, or "none". */
-export const rewardSubjectValue = (reward: RewardWithSubject) => reward.subject?.id || NO_REWARD_SUBJECT;
+/** The month a reward was given in, `2026-11`, in the school's time zone; empty for an unreadable date. */
+export const rewardMonth = (behaviorAt: string | null | undefined, timeZone: string) =>
+  behaviorAt ? rewardDay(behaviorAt, timeZone).slice(0, 7) : '';
 
-/**
- * The subject filter offers the subjects the list's rewards name, by name, and
- * "no subject" last when some name none: a reward given before subjects were
- * recorded is found there.
- */
-export function buildRewardSubjectFilterOptions(rewards: readonly RewardWithSubject[], t: Translate, language?: string) {
-  const names = new Map<string, string>();
-  let hasNone = false;
-  for (const reward of rewards) {
-    if (reward.subject?.id) names.set(reward.subject.id, reward.subject.name || reward.subject.id);
-    else hasNone = true;
-  }
-  return [
-    ...Array.from(names, ([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, language)),
-    ...(hasNone ? [{ value: NO_REWARD_SUBJECT, label: t('behaviorRewards.filters.noSubject') }] : []),
-  ];
+/** The month filter offers the months the list's rewards were given in, the latest first. */
+export function buildRewardMonthFilterOptions(rewards: readonly { behaviorAt?: string | null }[], timeZone: string, t: Translate) {
+  const months = new Set(rewards.map((reward) => rewardMonth(reward.behaviorAt, timeZone)).filter(Boolean));
+  return Array.from(months).sort().reverse().map((value) => ({ value, label: chartMonthLabel(value, t) }));
 }
 
 /**

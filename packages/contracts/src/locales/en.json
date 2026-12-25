@@ -6773,13 +6773,13 @@
       "subject": "Subject"
     },
     "filters": {
-      "search": "Search student, code, or description...",
+      "search": "Search student...",
       "searchLabel": "Search rewards",
       "category": "Behavior category",
       "rewardType": "Reward type",
       "class": "Class",
       "section": "Section",
-      "subject": "Subject",
+      "month": "Month",
       "noSubject": "No subject"
     },
     "form": {
