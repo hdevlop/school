@@ -41,7 +41,8 @@ export function writingFontFaces(origin = '', paperArabic = false) {
 /** Word's font names back to the paper's, for a Word file read: the paper's own two (the Word copy's defaults) are not a choice. */
 export function writingFontOf(name: string | undefined): WritingFont | undefined {
   if (!name) return undefined;
-  const wanted = name.trim().toLowerCase();
+  // Word's headings are in Calibri's light weight, which the paper draws as Calibri.
+  const wanted = name.trim().toLowerCase().replace(/^calibri light$/u, 'calibri');
   return (Object.keys(WRITING_FONTS) as WritingFont[]).find((font) => WRITING_FONTS[font].word.toLowerCase() === wanted && font !== 'times');
 }
 

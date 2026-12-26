@@ -82,10 +82,11 @@ describe('a Word file read as free writing, without AI', () => {
     const styled = (words: string) => fragment.runs?.find((run) => value.slice(run.start, run.end) === words);
     expect(styled('ordre décroissant')).toMatchObject({ underline: true });
     expect(styled('Bon courage !')).toMatchObject({ italic: true });
-    // Arabic at 14 pt beside French at 12 pt is the same usual size, each in its script.
-    expect(styled('رتب الأعداد التالية')).toEqual({ bold: true, start: value.indexOf('رتب'), end: value.indexOf('رتب') + 'رتب الأعداد التالية'.length });
-    // A heading is drawn bold and large by the paper: its words carry no size of their own.
-    expect(fragment.runs?.some((run) => run.start < value.indexOf('Exercice 1') + 10 && run.end > value.indexOf('Exercice 1'))).toBe(false);
+    // Arabic at 14 pt beside French at 12 pt: each as large as in Word.
+    expect(styled('Lis attentivement chaque exercice.')).toMatchObject({ pt: 12 });
+    expect(styled('رتب الأعداد التالية')).toEqual({ bold: true, pt: 14, start: value.indexOf('رتب'), end: value.indexOf('رتب') + 'رتب الأعداد التالية'.length });
+    // A heading is drawn bold by the paper, as large as in Word beside the words around it.
+    expect(styled('Exercice 1')).toEqual({ pt: 16, start: value.indexOf('Exercice 1'), end: value.indexOf('Exercice 1') + 10 });
   });
 
   it('reads Word’s left and right as a right-to-left paragraph’s start and end', () => {
@@ -125,21 +126,45 @@ describe('a Word file read as free writing, without AI', () => {
     expect(fragment.paragraphs).toEqual(['Nom :\tClasse\nDate 1']);
   });
 
-  it('keeps an exact size other than the document’s usual one', () => {
+  it('keeps the size of all its words, the document’s usual one too', () => {
     const { fragment } = readText(doc(
       p(r('Un texte ordinaire assez long pour être le corps du document.', '<w:sz w:val="28"/>'))
       + p(r('Petit', '<w:sz w:val="20"/>') + r(' Grand', '<w:sz w:val="48"/>')),
     ));
     const value = text(fragment);
-    expect(fragment.runs?.map((run) => [value.slice(run.start, run.end), run.pt, run.size])).toEqual([['Petit', 10, undefined], [' Grand', 24, undefined]]);
+    expect(fragment.runs?.map((run) => [value.slice(run.start, run.end), run.pt, run.size])).toEqual([
+      ['Un texte ordinaire assez long pour être le corps du document.', 14, undefined], ['Petit', 10, undefined], [' Grand', 24, undefined],
+    ]);
   });
 
-  it('never shows small words larger than those around them: 12 pt in a file of 16 pt is smaller, not 12 pt on a paper of 11.5', () => {
+  it('never shows small words larger than those around them: 12 pt in a file of 16 pt stays the smaller', () => {
     const { fragment } = readText(doc(
       p(r('Un texte ordinaire assez long pour être le corps du document.', '<w:sz w:val="32"/>'))
       + p(r('Petit', '<w:sz w:val="24"/>') + r(' grand', '<w:sz w:val="40"/>')),
     ));
-    expect(fragment.runs?.map((run) => run.pt ?? run.size)).toEqual(['small', 14.5]);
+    expect(fragment.runs?.map((run) => run.pt ?? run.size)).toEqual([16, 12, 20]);
+  });
+
+  it('writes a list’s label as large as its words', () => {
+    const { fragment } = readText(doc(p(r('Premier', '<w:b/><w:sz w:val="32"/>'), list('1', 1))), STYLES, NUMBERING);
+    expect(fragment.paragraphs).toEqual(['a) Premier']);
+    expect(fragment.runs).toEqual([{ start: 0, end: 3, pt: 16 }, { start: 3, end: 10, bold: true, pt: 16 }]);
+  });
+
+  it('takes the fonts a file names by its theme, as Word shows them', () => {
+    const theme = '<a:theme xmlns:a="a"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="Calibri Light"/><a:cs typeface=""/></a:majorFont>'
+      + '<a:minorFont><a:latin typeface="Calibri"/><a:cs typeface=""/><a:font script="Jpan" typeface="MS Mincho"/><a:font script="Arab" typeface="Arial"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>';
+    const styles = `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi" w:cstheme="minorBidi"/><w:sz w:val="32"/></w:rPr></w:rPrDefault></w:docDefaults>
+      <w:style w:type="paragraph" w:styleId="Titre1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/></w:rPr></w:style></w:styles>`;
+    const read = (own: string, from?: string) => {
+      const [item] = docxWritingFrom(doc(own), styles, undefined, undefined, from).items;
+      return item.kind === 'text' ? item.fragment.runs?.map((run) => run.font) : null;
+    };
+    const words = p(r('Calcule')) + p(r('احسب')) + p(r('Titre'), '<w:pStyle w:val="Titre1"/>');
+    expect(read(words, theme)).toEqual(['calibri', 'arial', 'calibri']);
+    // A font said by name on the words themselves wins; a file with no theme says none.
+    expect(read(p(r('Calcule', '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>')), theme)).toEqual(['arial']);
+    expect(read(words)).toEqual([undefined, undefined, undefined]);
   });
 
   it('reads indents and the room a paragraph sets itself, and the room its style puts after it, but not before', () => {
@@ -157,14 +182,14 @@ describe('a Word file read as free writing, without AI', () => {
     expect(close.layout).toBeUndefined();
   });
 
-  it('keeps what a heading’s words have over their style, the style’s own look being the paper’s', () => {
+  it('keeps a heading’s font and size, and the colour its words have over their style’s', () => {
     const styles = `<w:styles ${W}><w:style w:type="paragraph" w:styleId="Titre1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:ascii="Arial"/><w:b/><w:color w:val="2F5496"/><w:sz w:val="32"/></w:rPr></w:style></w:styles>`;
     const { fragment } = readText(doc(
       p(r('Exercice 1'), '<w:pStyle w:val="Titre1"/>')
       + p(r('Exercice 2', '<w:rFonts w:ascii="Calibri"/><w:color w:val="C00000"/><w:sz w:val="40"/><w:highlight w:val="yellow"/>'), '<w:pStyle w:val="Titre1"/>'),
     ), styles);
     expect(fragment.layout).toEqual([{ index: 0, title: true }, { index: 1, title: true }]);
-    expect(fragment.runs).toEqual([{ start: 11, end: 21, font: 'calibri', color: 'c00000', highlight: 'yellow', pt: 20 }]);
+    expect(fragment.runs).toEqual([{ start: 0, end: 10, font: 'arial', pt: 16 }, { start: 11, end: 21, font: 'calibri', color: 'c00000', highlight: 'yellow', pt: 20 }]);
   });
 
   it('tells what it leaves out, where it stands', () => {

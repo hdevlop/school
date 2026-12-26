@@ -111,6 +111,37 @@ export function withLooksMoved(before: ExamPaperQuestion, after: ExamPaperQuesti
   return same ? after : withLooks(after, looks);
 }
 
+/**
+ * A question made of written words, as large and in the same font as most of
+ * them were: its choices and rows would else go back to the paper's own size
+ * beside words that keep theirs. A text that has a look already keeps it.
+ */
+export function withWritingLook(question: ExamPaperQuestion, from: readonly { block: FreeTextBlock; start: number; end: number }[]): ExamPaperQuestion {
+  const looks = new Map<string, { style: Pick<WritingRun, 'pt' | 'font'>; letters: number }>();
+  let letters = 0;
+  for (const { block, start, end } of from) {
+    const value = block.paragraphs.join('\n');
+    const count = (first: number, last: number) => value.slice(first, last).replace(/\s/gu, '').length;
+    letters += count(start, end);
+    for (const run of block.runs ?? []) {
+      const style = { ...(run.pt ? { pt: run.pt } : {}), ...(run.font ? { font: run.font } : {}) };
+      const own = Math.max(0, count(Math.max(start, run.start), Math.min(end, run.end)));
+      const key = JSON.stringify(style);
+      if (key !== '{}' && run.end > start && run.start < end) looks.set(key, { style, letters: own + (looks.get(key)?.letters ?? 0) });
+    }
+  }
+  const usual = [...looks.values()].find((look) => look.letters * 2 > letters)?.style;
+  if (!usual) return question;
+  const has = new Set(question.looks?.map(({ at }) => at));
+  const names = ['prompt', ...question.choices.map(({ id }) => `choice:${id}`), ...question.pairs.flatMap(({ id }) => [`pair:${id}:left`, `pair:${id}:right`]),
+    ...(question.labels ?? []).map(({ id }) => `label:${id}`), ...placesNow(question)];
+  const added = names.flatMap((at): ExamPaperLook[] => {
+    const text = has.has(at) ? '' : questionText(question, at);
+    return text?.trim() ? [{ at, runs: [{ start: 0, end: text.length, ...usual }] }] : [];
+  });
+  return added.length ? withLooks(question, [...(question.looks ?? []), ...added]) : question;
+}
+
 /** The looks of a question copied, its answers, rows and points given new ids. */
 export const copiedLooks = (looks: readonly ExamPaperLook[], ids: ReadonlyMap<string, string>): ExamPaperLook[] => looks.map(({ at, runs }) => {
   const [kind, id, side] = at.split(':');

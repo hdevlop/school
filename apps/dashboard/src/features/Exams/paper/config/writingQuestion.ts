@@ -5,6 +5,7 @@ import {
 import { createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
 import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
+import { withWritingLook } from './questionLooks';
 import { freeValue, paragraphStyle, sliceWriting } from './writingFormat';
 import { mathTokens, scriptCharacters } from './writingMath';
 
@@ -557,6 +558,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
       ? { ...base, lines, ...(takesArea && source.area!.ruling !== 'dotted' ? { ruling: source.area!.ruling as ExamPaperQuestion['ruling'] } : {}) }
       : base);
   }
+  question = withWritingLook(question, [source]);
   for (const text of new Set(linear)) notes.push({ kind: 'linearMath', text });
   if (source.pageBreak) notes.push({ kind: 'pageBreak' });
   if (source.laterBreak) notes.push({ kind: 'laterBreak' });
