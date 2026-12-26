@@ -1,8 +1,8 @@
 # Reusable document editor · `najm-editor`
 
-**21 December 2026 · Word-style editing for teachers · Proposed UI work**
+**26 December 2026 · Word-style editing for teachers**
 
-**Where it stands (24 December 2026).** School uses the published `najm-editor@0.4.1`. E0–E9 and W0–W4 are done. W5's tab stops on the ruler (W5.5.5, `bf48a35`) and numeric indents in the paragraph dialog are still unreleased. The [E10b adapter](#school-adapter) is built. [E11](#e11-switch-school-to-the-shared-editor) steps 1 to 3 are built. Since 23 December 2026 exams and assessments open in the shared editor by default in development (step 4, below). Use `?editor=old` to open School's own editor. The sections below keep each step's text as it was written, with a dated status under it.
+**Current status, 26 December 2026.** School pins the published `najm-editor@0.5.1` in all three manifests. Both exams and assessments open in the shared editor. `?editor=old` selects the previous view. W5 ruler tabs, numeric indents and W6 drawing controls are available. The [W7 import checks](#w7--word-papers-in-school) cover the changes to the School importer. Earlier dated entries record what was available at the time.
 
 **First UI delivery · W0.** Keep the ribbon in reach while the paper scrolls. Then put font family, exact size and paragraph formatting where a Word user already looks for them. Preserve School’s two-row layout, commands and shortcuts when switching to the shared editor.
 
@@ -313,13 +313,36 @@ The mockups show the eventual toolbar. Keep unfinished controls out of the first
 
 ## W6 · Insertion
 
-**W6.1 built in the Najm UI worktree, 24 December 2026.** Publication and adoption in School are pending. School's existing **Question → Forme** tool still adds measured geometry to an exercise.
+**W6.1 published and in School.** Version 0.5.1 adds endpoint handles, corner grips, rotation and positioning within the document flow. School's existing **Question → Forme** tool still adds measured geometry to an exercise.
 
 - **Insertion → Illustrations** groups Images, Formes and Zone de texte. The gallery contains 39 choices in seven categories. It shows recently used shapes for the current editor session and offers a drawing lock.
 - Click the page to insert or drag to size. Use **Insérer au curseur** to insert at the caret. Select the drawing to move, align, resize or wrap it. Double-click or use **Format de la forme** to edit text, fill, outline, opacity and rotation.
 - The editor places drawings in document flow. It stores editable settings and pixels in one PNG. The existing School adapter kept those bytes through a synthetic JSON save and reopen. The editor's own DOCX round trip preserved editing. Word receives a picture. A third-party image conversion can remove the editable settings.
 - Checks passed for the package build, type checks, API snapshot, 306 unit tests, 131 browser checks on React 19, three drawing checks on React 18 and four clean-install checks. The browser checks cover the French ribbon, Arabic phone layout, keyboard insertion, repeated drawing, undo, print output and DOCX exchange.
-- Before enabling in School, publish the approved version, pin it in all three manifests and run School's editor and print tests. Check an exam and an assessment after reopening each. Free-floating positioning, overlapping layers and native Word drawing objects remain separate work.
+- Overlapping layers and exporting arbitrary native Word drawing objects remain separate work.
+
+## W7 · Word papers in School
+
+Implemented in School on 26 December 2026. The same import dialog serves exams and assessments.
+
+| Step | Behaviour to check |
+| --- | --- |
+| W7.1 | Import CE2 mathematics. The diagonal, label and question 6 print together on page two. Unsupported drawings still get a warning. |
+| W7.2 | Import a rectangle exported by Najm. Save, reload and select it. The rotation grip appears. An uncropped drawing retains its validated editing data. |
+| W7.3 | Import 6ème and CM2 science. The Arabic name and score row starts with its exercise. The importer honours Word's cached page starts at numbered instructions and identification rows. Ordinary prose still reflows. |
+| W7.4 | On a blank paper or when replacing a paper, choose the school header or the Word letterhead. The Word version becomes editable first-page content. It does not repeat. Undo restores the previous header and body together. |
+| W7.5 | Run the checks below. The browser script prints the pupil copies as PDFs in the output directory and checks page contents, controls, reload and undo. |
+
+```sh
+bun test ./apps/dashboard/tests/features/Exams/wordDrawing.test.ts
+bun apps/dashboard/scripts/test-exam-word-files.mjs "<private inputs>" "<PDF output>"
+```
+
+Keep the original files outside the repository. The script expects `ce2.docx`, `6eme.docx`, `cm2.docx` and `ar.docx`. Add `control.docx` for the exported rectangle. Compare the output to the matching Word PDFs for spacing and fonts. The Arabic education sample fits on one page in School and two pages in Word.
+
+## W8 · Shared Word conversion
+
+The first shared operations are in place. School passes individual straight connectors through `najm-editor/docx` and uses the same `redrawPicture` as Teacher Files. The exam reader still owns scoring, question recognition, answer areas and the placement of tables and labels. Move another part of the reader only after comparing both paths on these files. Keep the School-specific data, import warnings and single undo step intact.
 
 ## Package boundaries
 

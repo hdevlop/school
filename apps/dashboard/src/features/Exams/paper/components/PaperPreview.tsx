@@ -1315,7 +1315,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
 
   return (
     <>
-      {pick(BLOCK.header) && (
+      {header.showLetterhead !== false && pick(BLOCK.header) && (
         <div data-block={BLOCK.header} className={onSelectHeader && !measure ? 'pick-header' : undefined} onClick={measure ? undefined : onSelectHeader}><PaperHeader header={header} labels={labels} language={language} logo={logo} ministry={ministry} /></div>
       )}
       {isEmpty ? pick(BLOCK.empty) && <p className="empty" dir="auto" data-block={BLOCK.empty} data-screen-only="">{emptyText}</p> : (

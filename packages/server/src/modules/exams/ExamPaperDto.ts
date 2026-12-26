@@ -352,6 +352,7 @@ export const examPaperDto = z.object({
     totalPoints: halfPoints(limits.totalPoints),
     finalScale: halfPoints(limits.finalScale),
     showPoints: z.boolean().default(true),
+    showLetterhead: z.boolean().optional(),
     coefficient: text(limits.headerField).optional(),
     numbering: z.enum(EXAM_PAPER_NUMBERING_VALUES).optional(),
     textSize: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),

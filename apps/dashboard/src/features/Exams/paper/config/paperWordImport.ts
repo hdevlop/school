@@ -9,7 +9,7 @@ import { clampRatio, shownShare, sizeImage } from './freeImage';
 import { cellPictureWidth, cellRoom, mirrorTable } from './freeTable';
 import { cellFormat, cellText, withCellWriting } from './tableWriting';
 import { openBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
-import { fitWritingFragment, freeValue, joinWriting, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
+import { fitWritingFragment, formatWriting, freeValue, joinWriting, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
 
 /**
  * Where a Word file's writing goes: at the caret (in or between the words the
@@ -93,7 +93,7 @@ export function wordPicture(item: Extract<DocxItem, { kind: 'picture' }>, ready:
   const width = sizeImage({ ratio, crop: item.crop, wrap }, asked);
   return {
     kind: 'image', src: ready.src, width, ratio, align: item.align, ...(item.crop ? { crop: item.crop } : {}),
-    ...(wrap ? { wrap } : {}),
+    ...(wrap ? { wrap } : {}), ...(item.inset ? { inset: item.inset } : {}),
   };
 }
 
@@ -144,8 +144,11 @@ export type WordPlaced =
  */
 export function placeWordItems(
   paper: ExamPaper, read: readonly WordItem[], placement: WordPlacement, at: FreeSelection | null, newId: () => string, page: DocxPage | null = null,
+  showLetterhead?: boolean,
 ): WordPlaced {
-  const taken = page ? withWordPage(paper, page) : paper;
+  const setup = page ? withWordPage(paper, page) : paper;
+  const taken = showLetterhead === undefined || showLetterhead === (setup.header.showLetterhead !== false)
+    ? setup : { ...setup, header: { ...setup.header, showLetterhead } };
   const base = placement === 'replace' ? clearedPaper(taken) : taken;
   // Pictures come at Word's size on a usual page: the same size on a page wider or narrower.
   const scale = FREE_IMAGE_MM.width / pageSetup(base.header).textWidth;
@@ -178,9 +181,22 @@ export function placeWordItems(
   // A table's columns as Word showed them, in the direction the paper writes this place.
   const part = base.parts.find((item) => item.id === gap.partId);
   const rightToLeft = (part ? partLanguage(part, base.language) : base.language) === 'ar';
-  const added: FreeBlock[] = items.map((item): FreeBlock => {
+  const added: FreeBlock[] = items.map((item, index): FreeBlock => {
     const id = newId();
-    if (item.kind === 'text') return { kind: 'text', id, ...gap, ...item.fragment };
+    if (item.kind === 'text') {
+      const block: FreeTextBlock = { kind: 'text', id, ...gap, ...item.fragment };
+      const previous = items[index - 1];
+      // A short geometry label positioned with spaces moves when the font changes.
+      // Anchor it by the line's right edge with a real paragraph indent.
+      const label = /^( {8,})\([\p{L}\p{N}′']{1,5}\)\s*$/u.exec(block.paragraphs[0] ?? '');
+      if (label && previous?.kind === 'image' && previous.inset) {
+        const edge = Math.min(95, previous.inset.left + previous.width);
+        const indentStart = Math.max(0, Math.round(pageSetup(base.header).textWidth * edge / 100 * 72 / 25.4) - 6);
+        const trimmed = sliceWriting(block, label[1].length, freeValue(block).length);
+        return formatWriting(trimmed, { start: 0, end: 0 }, { paragraph: { indentStart, align: 'left', direction: 'ltr' } });
+      }
+      return block;
+    }
     if (item.kind !== 'table') return { ...item, id, ...gap };
     const { rightToLeft: wordRightToLeft, layout: _layout, ...table } = item;
     return { ...(wordRightToLeft !== rightToLeft ? mirrorTable(table) : table), id, ...gap };

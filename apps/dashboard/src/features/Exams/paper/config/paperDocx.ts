@@ -954,7 +954,7 @@ class PaperExport {
     const classTest = header.kind === 'continuous';
     const numbers = questionNumbers(paper);
     const letters = questionLetters(paper);
-    const blocks: DocxBlock[] = [...this.header(context), ...this.readingText(context), ...this.free(null, null, context)];
+    const blocks: DocxBlock[] = [...(header.showLetterhead === false ? [] : this.header(context)), ...this.readingText(context), ...this.free(null, null, context)];
     const same = (a: string, b: string) => {
       const bare = (text: string) => text.normalize('NFKD').replace(/\p{M}|ـ/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
       return Boolean(bare(a)) && bare(a) === bare(b);

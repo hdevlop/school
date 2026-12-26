@@ -17,7 +17,7 @@ import { inCm } from './PageSetup';
 import { PaperPreview } from './PaperPreview';
 
 /** A Word file read on this device, its pictures prepared, waiting for the teacher to place it. */
-export type WordRead = { name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage };
+export type WordRead = { heading?: { items: WordItem[]; notes: DocxNote[] }; name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage };
 
 type Props = {
   word: WordRead | null;
@@ -29,7 +29,7 @@ type Props = {
   ministry?: string | null;
   onClose: () => void;
   /** `items`: the file as the teacher chose to take it (without its pictures, what cannot be drawn marked or not); `page`: Word's page, taken too; `review`: its exercises are proposed next. */
-  onImport: (placement: WordPlacement, items: WordItem[], page: DocxPage | null, review: boolean) => void;
+  onImport: (placement: WordPlacement, items: WordItem[], page: DocxPage | null, review: boolean, showLetterhead?: boolean) => void;
 };
 
 let previewIds = 0;
@@ -66,6 +66,11 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   // The school's header that opens the file: the paper prints its own, so it is left out unless the teacher keeps it.
   const header = useMemo(() => withoutWordHeader(word.items), [word.items]);
   const [skipHeader, setSkipHeader] = useState(true);
+  const wholePaper = blank || chosen === 'replace';
+  const heading = word.heading && hasWordContent(word.heading.items) ? word.heading : undefined;
+  const chooseHeader = wholePaper && Boolean(header || heading);
+  const showLetterhead = chooseHeader ? skipHeader : undefined;
+  const keepHeading = chooseHeader && !skipHeader && heading;
   // Word's page (its orientation, margins and running lines), taken only when the teacher says so, and seen first in the preview.
   const wordPage = word.page && changesPage(paper, word.page) ? word.page : null;
   const [takePage, setTakePage] = useState(false);
@@ -83,23 +88,24 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   }, [sheetWidth]);
   const notes = useMemo(() => {
     // Word's page taken, what it would have lost is not told.
-    const told = word.notes.filter((note) => !(page && (note.kind === 'pageLayout' || (note.kind === 'header' && page.header))));
+    const told = word.notes.filter((note) => !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header)));
+    if (keepHeading) told.push(...keepHeading.notes.filter((note) => note.kind !== 'headerLike'));
     if (!header) return groupDocxNotes(told);
     // What stood in the header left out (its logo, the emblem) is not imported anyway: not told.
     const fold = (text: string) => text.replace(/…$/u, '').replace(/[|\s]+/gu, ' ').trim();
     const lines = header.header.map(fold);
     const inHeader = (near: string) => skipHeader && Boolean(fold(near)) && lines.some((line) => line.includes(fold(near)));
     return groupDocxNotes(told.filter((note) => note.kind !== 'headerLike' && !inHeader(note.near)));
-  }, [word.notes, header, skipHeader, page]);
+  }, [word.notes, header, skipHeader, page, keepHeading]);
   // What the paper cannot draw: a word saying what to redo where it stood, or nothing.
-  const gaps = useMemo(() => hasDocxGaps(word.items), [word.items]);
+  const gaps = useMemo(() => hasDocxGaps(word.items) || (keepHeading && hasDocxGaps(keepHeading.items)), [word.items, keepHeading]);
   const [markGaps, setMarkGaps] = useState(true);
   const items = useMemo(() => {
-    const taken = header && skipHeader ? header.items : word.items;
+    const taken = header && skipHeader ? header.items : keepHeading ? [...keepHeading.items, ...word.items] : word.items;
     const kept = withoutPictures ? withoutWordPictures(taken) : taken;
     return fillDocxGaps(kept, markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
-  }, [word.items, header, skipHeader, withoutPictures, markGaps, t]);
-  const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page), [paper, items, chosen, word.caret, page]);
+  }, [word.items, header, skipHeader, keepHeading, withoutPictures, markGaps, t]);
+  const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page, showLetterhead), [paper, items, chosen, word.caret, page, showLetterhead]);
   // Nothing left once the teacher's choices are applied: there is nothing to import, and nothing to replace the paper with.
   const empty = !hasWordContent(items);
   const candidate = placed.outcome === 'placed' ? placed.paper : null;
@@ -112,7 +118,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const submit = () => {
     if (empty) return;
     if (chosen === 'replace' && !window.confirm(t('examPaper.word.replaceConfirm'))) return;
-    onImport(chosen, items, page, review && exercises > 0);
+    onImport(chosen, items, page, review && exercises > 0, showLetterhead);
   };
 
   const options: { value: WordPlacement; label: string; hint: string; disabled?: boolean }[] = [
@@ -170,7 +176,20 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
           {withoutPictures && <p className="text-xs text-muted-foreground">{t('examPaper.word.picturesLeft')}</p>}
           {empty && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">{t('examPaper.word.nothingLeft')}</p>}
 
-          {header && (
+          {chooseHeader && (
+            <fieldset className="min-w-0 space-y-2 rounded-md border p-3 text-sm">
+              <legend className="px-1 text-sm font-semibold">{t('examPaper.word.headerChoice')}</legend>
+              {(['schoolHeader', 'wordHeader'] as const).map((label) => (
+                <label key={label} className="flex cursor-pointer items-start gap-2">
+                  <input type="radio" name="word-header" value={label} className="mt-0.5 accent-primary"
+                    checked={skipHeader === (label === 'schoolHeader')} onChange={() => setSkipHeader(label === 'schoolHeader')} />
+                  <span>{t(`examPaper.word.${label}`)}</span>
+                </label>
+              ))}
+              <p className="text-xs text-muted-foreground">{t('examPaper.word.headerChoiceHint')}</p>
+            </fieldset>
+          )}
+          {!wholePaper && header && (
             <fieldset className="min-w-0 space-y-2 rounded-md border p-3 text-sm">
               <legend className="px-1 text-sm font-semibold">{t('examPaper.word.header')}</legend>
               <label className="flex cursor-pointer items-start gap-2">

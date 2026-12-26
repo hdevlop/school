@@ -254,7 +254,7 @@ export function placeAfterQuestion(paper: ExamPaper, partId: string | null, afte
 // ---------------------------------------------------------------------------
 
 /** How a paper looks, which a template decides; the rest of its header is the exam's own. */
-const LOOK = ['numbering', 'textSize', 'spacing', 'page'] as const satisfies readonly (keyof ExamPaperHeader)[];
+const LOOK = ['showLetterhead', 'numbering', 'textSize', 'spacing', 'page'] as const satisfies readonly (keyof ExamPaperHeader)[];
 
 /**
  * The paper as a template: its look, its page and, with `content`, all it
@@ -285,7 +285,7 @@ export const isLookOnly = (template: ExamPaper) => isPaperBlank(template) && !te
  * points are then the template's own, for the teacher to be told.
  */
 export function applySavedTemplate(current: ExamPaper, template: ExamPaper, total = current.header.totalPoints): { paper: ExamPaper; pointsKept: PointsLimit | null } {
-  const { numbering: _numbering, textSize: _size, spacing: _spacing, page: _page, ...facts } = current.header;
+  const { showLetterhead: _letterhead, numbering: _numbering, textSize: _size, spacing: _spacing, page: _page, ...facts } = current.header;
   const look = Object.fromEntries(LOOK.flatMap((key) => (template.header[key] === undefined ? [] : [[key, structuredClone(template.header[key])]])));
   const header: ExamPaperHeader = {
     ...facts, ...look,

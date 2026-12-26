@@ -1,6 +1,6 @@
 # Word import and editing for exams and assessments
 
-Revised 2026-12-19 · Steps 0 and 10–19 are implemented and await the owner's checks · **Next: Step 20, when the owner asks for it.**
+Revised 2026-12-26 · Steps 0 and 10–19 are implemented. The shared editor and the [Word import checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) extend Step 17. Steps 20 and 21 remain separate work.
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
@@ -259,6 +259,10 @@ Known limits:
 **Owner check.** Drag from the middle of one paragraph to the middle of another, over a table and a picture. Copy it into a second paper, cut it in the first, undo, then make it bold. Do the same on a phone.
 
 ## Step 17. Complex Word layouts
+
+**26 December 2026 update.** The default editor uses `najm-editor@0.5.1`. For a whole paper, the preview lets a teacher keep the Word letterhead once as editable content or use the school header. The school header is the default. The choice also applies to printing and Word export. The switch in Details can restore the school header. The original imported text and logo remain editable in the body.
+
+Check the line in CE2 question 6, the Arabic name and mark in 6ème and CM2, and the Arabic true/false grid. Simple standalone Word lines and uncropped Najm shapes are editable after reopening. Arbitrary grouped drawings and precise Word pagination remain limitations.
 
 Text boxes, columns, floating pictures, nested tables and section changes, kept where the paper can hold them and reported where it cannot.
 

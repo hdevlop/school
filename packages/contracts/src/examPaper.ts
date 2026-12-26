@@ -629,6 +629,8 @@ export interface ExamPaperHeader {
    * a standardized exam always prints them.
    */
   showPoints: boolean;
+  /** False when a Word letterhead is already in the editable body. Older papers show the school header. */
+  showLetterhead?: boolean;
   /** The subject's coefficient, as printed: « 2 ». Optional: none on a paper saved before, and none printed when empty. */
   coefficient?: string;
   /** Optional: absent means across the paper. */

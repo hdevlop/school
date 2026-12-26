@@ -9,12 +9,12 @@ import { LockedField } from '../../components/LockedField';
 import { controlLabel, type ExamPaperControl, type ExamPaperHeader, type ExamPaperLanguage } from '@sms/contracts';
 
 /** The paper's own header fields: the rest of its header is the exam's (name, subject, class, date, duration, total) or its settings' (the school). */
-type PaperHeaderValues = Pick<ExamPaperHeader, 'kind' | 'session' | 'direction' | 'showPoints'> & { coefficient: string };
+type PaperHeaderValues = Pick<ExamPaperHeader, 'kind' | 'session' | 'direction' | 'showPoints'> & { coefficient: string; showLetterhead: boolean };
 
-const FIELDS = ['kind', 'session', 'direction', 'showPoints', 'coefficient'] as const satisfies ReadonlyArray<keyof PaperHeaderValues>;
+const FIELDS = ['kind', 'session', 'direction', 'showPoints', 'coefficient', 'showLetterhead'] as const satisfies ReadonlyArray<keyof PaperHeaderValues>;
 /** The form's values: a paper saved before the coefficient reads as one left empty. */
 const valuesOf = (header: ExamPaperHeader): PaperHeaderValues =>
-  ({ ...Object.fromEntries(FIELDS.map((key) => [key, header[key]])), coefficient: header.coefficient ?? '' }) as PaperHeaderValues;
+  ({ ...Object.fromEntries(FIELDS.map((key) => [key, header[key]])), coefficient: header.coefficient ?? '', showLetterhead: header.showLetterhead !== false }) as PaperHeaderValues;
 const differs = (a: PaperHeaderValues, b: PaperHeaderValues) => FIELDS.some((key) => a[key] !== b[key]);
 
 /**
@@ -94,6 +94,7 @@ export function usePaperHeaderFields({ header, language, control, controls, onHe
   // A class test prints no coefficient: its place is whether it prints points.
   const statusAside = (
     <FormProvider {...form}>
+      <FormInput name="showLetterhead" type="switch" formLabel={t('examPaper.word.schoolHeader')} icon={ToggleRight} />
       {classTest
         ? <FormInput name="showPoints" type="switch" formLabel={t('examPaper.header.showPoints')} icon={ToggleRight} />
         : <FormInput name="coefficient" type="text" formLabel={t('examPaper.header.coefficient')} placeholder={t('examPaper.header.coefficientPlaceholder')} icon={Scale} />}

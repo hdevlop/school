@@ -1,8 +1,8 @@
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROP_MAX, FREE_LINES, FREE_TABLE_PADDING_MAX, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTableBorders, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle, type WritingTabKind, type WritingTabLeader, type WritingTabStop,
 } from '@sms/contracts';
-import { ANSWER_LINE_MM, ANSWER_STYLES, CS_MORE, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, TABLE_PT, twips } from './docxPackage';
+import { ANSWER_LINE_MM, ANSWER_STYLES, CS_MORE, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, TABLE_PT, twips, xmlText } from './docxPackage';
 import { normalWidths } from './freeTable';
 import { ownCellLayout, withCellWriting } from './tableWriting';
 import { appendWritingRun, pointsMark, type WritingFragment } from './writingFormat';
@@ -74,7 +74,7 @@ export type DocxItem =
   | ({ kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean; pictures?: DocxCellPicture[]; layout?: true } & Pick<FreeTableBlock, 'placement' | 'widths' | 'heights' | 'merges' | 'borders' | 'shading' | 'formats'>)
   /** An answer area of the paper's own Word copy. */
   | Pick<FreeLinesBlock, 'kind' | 'count' | 'ruling' | 'keep'>
-  | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string; crop?: FreeImageCrop; wrap?: true };
+  | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string; crop?: FreeImageCrop; wrap?: true; inset?: { left: number; top: number } };
 /** A picture of the file, as stored: drawn and made small by the browser before it is placed. */
 export type DocxPicture = { mediaType: string; bytes: Uint8Array };
 /**
@@ -473,7 +473,8 @@ function formatNumber(format: string, value: number) {
 /** `clear`: a break that only sends what follows under a picture beside. `math`: an equation converted, kept apart from the words beside it where they would change it, `parts` its formatting. */
 /** An empty circle or box Word draws, by where it floats from its paragraph (null: in the line of words), and what is told of it while it has no place. */
 type DrawnMark = { kind: DrawnMarkKind; place: PlacedBox | null; height: number; width: number; note?: DocxNote; /** A number the shape holds, in its colour. */ number?: string; color?: string };
-type Piece = { text: string; props: RunProps; math?: true; clear?: true; mark?: DrawnMark; parts?: { text: string; props: RunProps }[] };
+type Connector = { drawing: XmlNode; note: DocxNote };
+type Piece = { text: string; props: RunProps; math?: true; clear?: true; mark?: DrawnMark; connector?: Connector; parts?: { text: string; props: RunProps }[] };
 /** An equation's piece as the pieces its formatting cuts it into; a space put before it goes with the first. */
 const formatted = ({ parts, ...piece }: Piece): Piece[] => {
   if (!parts?.length) return [piece];
@@ -689,6 +690,17 @@ const INDENT_TWIPS = twips(INDENT_MM);
 /** What Word's older drawings are made of. */
 const VML_NAMES = ['v:shape', 'v:line', 'v:group', 'v:rect', 'v:oval', 'v:roundrect', 'v:polyline', 'v:arc', 'v:curve'];
 
+function startsPage(node: XmlNode): boolean {
+  const first = (item: XmlNode): string | undefined => {
+    if (item.name === 'w:lastRenderedPageBreak' || item.name === 'w:drawing' || (item.name === 'w:t' && spoken(item).trim())) return item.name;
+    for (const inner of elements(item)) {
+      const found = first(inner);
+      if (found) return found;
+    }
+  };
+  return first(node) === 'w:lastRenderedPageBreak';
+}
+
 class DocumentReader {
   readonly entries: Entry[] = [];
   readonly notes: DocxNote[] = [];
@@ -828,6 +840,8 @@ class DocumentReader {
   }
 
   private table(node: XmlNode) {
+    // A bilingual exam can start its second section with another pupil identification row.
+    if (!this.inCell && this.entries.length && startsPage(node) && HEADER_WORDS.test(spoken(node).slice(0, 180))) this.breakNext = true;
     this.breakHere();
     const added = this.entries.length;
     this.tableOf(node);
@@ -1254,7 +1268,9 @@ class DocumentReader {
     const hidden = Boolean(hiddenMark) && !text;
     const marker = para.num && para.num.id !== '0' && !hidden ? this.number(para.num) : undefined;
     if (marker) paragraph.marker = marker;
-    if (para.pageBreakBefore && !this.inCell && !hidden) this.breakNext = true;
+    // Honour a cached print boundary at an exercise start. Ordinary text stays free to reflow.
+    const exercise = title || marker || /^(?:(?:exercice|question|تمرين|السؤال)\s*|[0-9٠-٩]+\s*[).:\-])/iu.test(text.trimStart());
+    if (!this.inCell && !hidden && (para.pageBreakBefore || (this.entries.length && exercise && startsPage(node)))) this.breakNext = true;
     // A paragraph Word hides (its mark and all its words) is not shown; one holding pictures alone is where they stand;
     // one that only ends where a page break is, neither. Its number goes to its first words.
     const near = excerpt(text);
@@ -1946,6 +1962,9 @@ class DocumentReader {
       const mark = this.inCell ? null : drawnMark(node);
       const piece = this.current?.pieces.at(-1);
       if (mark && piece) piece.mark = { ...mark, note: this.notes.at(-1) };
+      if (piece && !this.inCell && find(node, 'a:prstGeom')?.attrs.prst === 'line') {
+        piece.connector = { drawing: node, note: this.notes.at(-1)! };
+      }
       return;
     } else if (!blip && !vml) { this.gap('object'); return; }
     const id = blip?.attrs['r:embed'] ?? vml?.attrs['r:id'];
@@ -2213,7 +2232,9 @@ const writingOf = (entries: readonly Entry[]) => entries.flatMap((entry) => (isP
   : entry.type === 'table' && entry.layout && entry.placement && !entry.placement.boxes ? entry.cells.flat(2) : []));
 
 /** `own`: the usual sizes of the paper's own Word copy. */
-function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeCs'>): DocxItem[] {
+type LineSlot = Connector & { fallback: DocxItem };
+
+function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeCs'>, slots?: LineSlot[]): DocxItem[] {
   // The document's usual size, for each script: Word sizes Arabic apart (14 pt beside 12 pt French reads
   // the same), and so does the paper. Each piece is measured against its own script's, a table's against the table's.
   const usual = usualOf(writingOf(entries), own);
@@ -2227,12 +2248,12 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
   // A line holding a page break is not blank: the page begins there.
   const blank = (paragraph: Paragraph) => !paragraph.marker && !paragraph.layout.pageBreak && !paragraph.pieces.some((piece) => piece.text.trim());
 
-  const text = (group: Paragraph[]) => {
+  const text = (group: Paragraph[], keepEnd = false) => {
     // Blank lines at a text's edges are left out: a table or a picture takes their place, as on the paper.
     let first = 0;
     let last = group.length;
     while (first < last && blank(group[first])) first++;
-    while (last > first && blank(group[last - 1])) last--;
+    while (!keepEnd && last > first && blank(group[last - 1])) last--;
     if (last > first) items.push({ kind: 'text', fragment: written(group.slice(first, last), usual) });
   };
 
@@ -2317,7 +2338,20 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
 
   let group: Paragraph[] = [];
   for (const entry of entries) {
-    if (isParagraph(entry)) { group.push(entry); continue; }
+    if (isParagraph(entry)) {
+      const connector = entry.pieces.find((piece) => piece.connector)?.connector;
+      if (!slots || !connector || slots.length >= EXAM_PAPER_LIMITS.images || entry.marker || entry.layout.pageBreak || wordsOf(entry).trim() !== DOCX_GAPS.shapes) {
+        group.push(entry);
+        continue;
+      }
+      // Preserve the writing space over a drawing. Only the blanks underneath are replaced by its height.
+      text(group, true);
+      group = [];
+      const fallback: DocxItem = { kind: 'text', fragment: written([entry], usual) };
+      items.push(fallback);
+      slots.push({ ...connector, fallback });
+      continue;
+    }
     text(group);
     group = [];
     if (entry.type === 'table') {
@@ -2405,7 +2439,9 @@ function pictureLookup(rels: string | undefined, files: Record<string, Uint8Arra
 }
 
 /** The file as the import reads it, or refused with why; reads nothing but the parts it needs. */
-export function readDocxWriting(bytes: Uint8Array): DocxWriting {
+type WordExtras = { slots: LineSlot[]; letterhead?: DocxWriting };
+
+export function readDocxWriting(bytes: Uint8Array, extras?: WordExtras): DocxWriting {
   if (bytes.byteLength > DOCX_LIMITS.fileBytes) throw new DocxRefused('tooLarge');
   // A password-protected Word file, or one from Word 97-2003, is an OLE container, not a ZIP package.
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) throw new DocxRefused('protected');
@@ -2424,7 +2460,8 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
         if (MACRO.test(file.name)) macro = true;
         // A picture past its size is left out, and told where it stands.
         if (MEDIA.test(file.name)) return file.originalSize <= DOCX_LIMITS.pictureBytes;
-        const wanted = PARTS.has(file.name) || HEADER.test(file.name) || FOOTER.test(file.name);
+        const wanted = PARTS.has(file.name) || HEADER.test(file.name) || FOOTER.test(file.name)
+          || Boolean(extras && /^word\/_rels\/header\d*\.xml\.rels$/u.test(file.name));
         if (wanted && file.originalSize > DOCX_LIMITS.partBytes) throw new DocxRefused('tooLarge');
         return wanted;
       },
@@ -2439,11 +2476,26 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
   if (!document) throw new DocxRefused('notDocx');
 
   const { pictures, lookup } = pictureLookup(text('word/_rels/document.xml.rels'), files);
-  const result = docxWritingFrom(document, text('word/styles.xml'), text('word/numbering.xml'), lookup);
+  const result = docxWritingFrom(document, text('word/styles.xml'), text('word/numbering.xml'), lookup, extras?.slots);
   // The paper's own header (the school, the exam) stays: a Word page header is told, and offered with Word's page.
   const headers = Object.keys(files).filter((name) => HEADER.test(name)).map(text);
   if (headers.some((xml) => xml && /<w:t\b[^>]*>[^<]*\S/u.test(xml))) result.notes.unshift({ kind: 'header', near: '' });
-  const page = wordPage(document, text('word/_rels/document.xml.rels'), text);
+  const page = wordPage(document, text('word/_rels/document.xml.rels'), text, extras && ((path) => {
+    if (!HEADER.test(path)) return;
+    const header = text(path);
+    if (!header || !/<w:(?:tbl|t|drawing)\b/u.test(header)) return;
+    try {
+      const images = pictureLookup(text(path.replace('word/', 'word/_rels/') + '.rels'), files);
+      const words = docxWritingFrom(header, text('word/styles.xml'), text('word/numbering.xml'), images.lookup, undefined, 'w:hdr');
+      // Plain running text already has a page setting. Offer complex letterheads separately.
+      if (words.items.some((item) => item.kind !== 'text' || item.fragment.paragraphs.some((text) => HEADER_WORDS.test(text)))) {
+        extras.letterhead = { ...words, pictures: images.pictures };
+      }
+    } catch (error) {
+      // A header the paper cannot hold is already reported. Keep the usable body.
+      if (!(error instanceof DocxRefused)) throw error;
+    }
+  }));
   return { ...result, pictures, ...(page ? { page } : {}) };
 }
 
@@ -2452,9 +2504,9 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
  * holds; refused when it holds nothing to import, or more words or table
  * cells than a paper holds. Pictures are counted where they are placed.
  */
-export function docxWritingFrom(document: string, styles?: string, numbering?: string, pictures: PictureLookup = () => 'picture'): DocxWriting {
+export function docxWritingFrom(document: string, styles?: string, numbering?: string, pictures: PictureLookup = () => 'picture', slots?: LineSlot[], root = 'w:body'): DocxWriting {
   const reader = new DocumentReader(readStyles(styles), readLists(numbering), pictures);
-  const body = find(parseXml(document), 'w:body');
+  const body = find(parseXml(document), root);
   if (!body) throw new DocxRefused('notDocx');
   reader.sections = pageSections(body);
   reader.body(body);
@@ -2464,13 +2516,51 @@ export function docxWritingFrom(document: string, styles?: string, numbering?: s
   reader.breakBlanks();
   reader.fitRows();
   const layoutNotes = pageNotes(body, reader);
-  const items = toItems(reader.entries, reader.paperCopy());
+  const items = toItems(reader.entries, reader.paperCopy(), slots);
   const written = items.some((item) => item.kind !== 'text' || item.fragment.paragraphs.some((paragraph) => paragraph.trim()));
   if (!written) throw new DocxRefused('empty');
   const blocks: Parameters<typeof freeTextFits>[0][number][] = items.flatMap((item): Parameters<typeof freeTextFits>[0][number][] => item.kind === 'text' ? [{ kind: 'text' as const, ...item.fragment }]
     : item.kind === 'table' ? [{ kind: 'table' as const, rows: item.rows, align: item.align }] : item.kind === 'lines' ? [item] : []);
   if (!freeTextFits(blocks)) throw new DocxRefused('tooLong');
   return { items, pictures: [], notes: [...layoutNotes, ...reader.notes] };
+}
+
+/** Feed each unambiguous drawing to the public Najm importer in isolation.
+ * A refused connector cannot shift the next shape into the wrong question.
+ * No relationships or other parts are needed for a straight line. */
+function drawingXml(node: XmlNode): string {
+  const attributes = Object.entries(node.attrs).map(([key, value]) => ` ${key}="${xmlText(value)}"`).join('');
+  const inside = node.children.map((child) => typeof child === 'string' ? xmlText(child) : drawingXml(child)).join('');
+  return `<${node.name}${attributes}>${inside}</${node.name}>`;
+}
+
+export async function readExamDocx(bytes: Uint8Array) {
+  const extras: WordExtras = { slots: [] };
+  const body = readDocxWriting(bytes, extras);
+  if (extras.slots.length) {
+    const { importDocx, DocxError } = await import('najm-editor/docx');
+    for (const { drawing, fallback, note } of extras.slots) {
+      const xml = `<w:document><w:body><w:p><w:r>${drawingXml(drawing)}</w:r></w:p></w:body></w:document>`;
+      const file = zipSync({ 'word/document.xml': strToU8(xml) }, { level: 0 });
+      try {
+        let width = 0;
+        const { document, assets } = await importDocx(file, {
+          preparePicture: (asset, wanted) => { width = wanted.width; return asset; },
+        });
+        const block = document.blocks[0];
+        if (document.blocks.length !== 1 || block?.kind !== 'image' || assets.length !== 1 || !width) continue;
+        const { bytes, mediaType } = assets[0];
+        const picture = body.pictures.push({ bytes, mediaType }) - 1;
+        body.items[body.items.indexOf(fallback)] = { kind: 'picture', picture, width, ratio: block.ratio, align: block.align, near: note.near,
+          ...(block.inset ? { inset: block.inset } : {}) };
+        body.notes = body.notes.filter((item) => item !== note);
+      } catch (error) {
+        if (!(error instanceof DocxError)) throw error;
+        // Keep this drawing's original warning and editable placeholder.
+      }
+    }
+  }
+  return { body, letterhead: extras.letterhead };
 }
 
 /** Fonts whose letters draw pictures (ticks, boxes, arrows, hands), not the letters stored. */
@@ -2563,22 +2653,29 @@ function runningLine(xml: string | undefined): { text: string; numbers?: 'total'
  * has one for all its pages. A running line longer than a paper's, or the
  * school's own header, is not offered. Null when Word says no page size.
  */
-function wordPage(document: string, rels: string | undefined, part: (name: string) => string | undefined): DocxPage | null {
+function wordPage(document: string, rels: string | undefined, part: (name: string) => string | undefined, onHeader?: (path: string) => void): DocxPage | null {
   const body = find(parseXml(document), 'w:body');
   const section = body && pageSections(body)[0];
+  if (!section) return null;
+  const targets = new Map((rels ? elements(find(parseXml(rels), 'Relationships')) : [])
+    .filter((node) => node.attrs.TargetMode !== 'External').map((node) => [node.attrs.Id, node.attrs.Target ?? '']));
+  const reference = (kind: 'header' | 'footer', type = 'default') => {
+    const ref = elements(section).find((node) => node.name === `w:${kind}Reference` && (node.attrs['w:type'] ?? 'default') === type);
+    const target = ref && targets.get(ref.attrs['r:id']);
+    return target && (target.startsWith('/') ? target.slice(1) : `word/${target}`);
+  };
+  const first = onOff(child(section, 'w:titlePg')) ? reference('header', 'first') : reference('header');
+  if (first) onHeader?.(first);
   const set = child(section, 'w:pgMar');
-  if (!section || !set || !child(section, 'w:pgSz')) return null;
+  if (!set || !child(section, 'w:pgSz')) return null;
   const mm = (side: string) => (Math.abs(Number(set.attrs[`w:${side}`] ?? 0)) * 25.4) / 1440;
   const asked = { top: mm('top'), right: mm('right'), bottom: mm('bottom'), left: mm('left') };
   if (Object.values(asked).some((value) => !Number.isFinite(value))) return null;
   const margins = { top: clampMargin(asked.top), right: clampMargin(asked.right), bottom: clampMargin(asked.bottom), left: clampMargin(asked.left) };
   const clamped = (Object.keys(asked) as (keyof typeof asked)[]).some((side) => Math.abs(asked[side] - margins[side]) > 0.1);
-  const targets = new Map((rels ? elements(find(parseXml(rels), 'Relationships')) : [])
-    .filter((node) => node.attrs.TargetMode !== 'External').map((node) => [node.attrs.Id, node.attrs.Target ?? '']));
   const running = (kind: 'header' | 'footer') => {
-    const reference = elements(section).find((node) => node.name === `w:${kind}Reference` && (node.attrs['w:type'] ?? 'default') === 'default');
-    const target = reference && targets.get(reference.attrs['r:id']);
-    return runningLine(target ? part(target.startsWith('/') ? target.slice(1) : `word/${target}`) : undefined);
+    const path = reference(kind);
+    return runningLine(path ? part(path) : undefined);
   };
   const header = running('header');
   const footer = running('footer');

@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
@@ -28,7 +28,7 @@ import { emptyShape } from '../config/paperShapes';
 import { isDocx, withImportedPaper } from '../config/paperImport';
 import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
 import { convertWriting as writingToConvert } from '../config/paperConvert';
-import { DOCX_LIMITS, DocxRefused, pictureTooLarge, readDocxWriting, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
+import { DOCX_LIMITS, DocxRefused, pictureSize, pictureTooLarge, readExamDocx, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
 import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, withoutWordHeader, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
@@ -208,6 +208,18 @@ function useUndoToast() {
 /** A Word picture drawn and made small here, as one inserted by hand: nothing leaves the device. */
 const preparePicture = async (picture: DocxPicture, cell?: CellPictureSize) => {
   if (picture.bytes.length > DOCX_LIMITS.pictureBytes || pictureTooLarge(picture.bytes)) throw new Error('Picture too large');
+  // Like Teacher Files, let Najm clean the pixels and validate any embedded drawing.
+  // Only a permanent crop (in a cell) discards its editable geometry.
+  const size = pictureSize(picture.bytes);
+  if (size) {
+    const [{ redrawPicture }, { encodeAsset }] = await Promise.all([import('najm-editor/react'), import('najm-editor')]);
+    const ready = await redrawPicture({ ...picture, ...size }, cell ?? { width: FREE_IMAGE_MM.width },
+      cell ? EXAM_PAPER_LIMITS.itemPicture : EXAM_PAPER_LIMITS.image);
+    if (!ready) throw new Error('Cannot prepare Word picture');
+    const src = encodeAsset(ready);
+    return { src, ratio: await pictureRatio(src) };
+  }
+  // Other browser-readable formats, e.g. WebP, may have no size in the Word reader.
   const file = new Blob([picture.bytes.slice().buffer], { type: picture.mediaType });
   const src = await (cell ? cellPictureData(file, cell.width, cell.crop) : paperImageData(file));
   return { src, ratio: await pictureRatio(src) };
@@ -667,8 +679,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
   // A Word file read on this device, without AI: checked in its preview, then placed as one change to undo.
   const [word, setWord] = useState<WordRead | null>(null);
-  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null, on?: PasteTarget) => {
-    const placed = placeWordItems(on ? on.latest() : editor.latest(), items, placement, caret, newPaperId, page);
+  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null, on?: PasteTarget, showLetterhead?: boolean) => {
+    const placed = placeWordItems(on ? on.latest() : editor.latest(), items, placement, caret, newPaperId, page, showLetterhead);
     if (placed.outcome !== 'placed') {
       toast.error(placed.outcome === 'pictures' ? t('examPaper.word.tooManyPictures', { count: placed.count, room: placed.room })
         : t(placed.outcome === 'caret' ? 'examPaper.word.caretGone' : 'examPaper.word.refused.tooLong'));
@@ -683,16 +695,16 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const readWord = async (file: File, caret: typeof selection.current) => {
     try {
       if (file.size > DOCX_LIMITS.fileBytes) throw new DocxRefused('tooLarge');
-      const read = readDocxWriting(new Uint8Array(await file.arrayBuffer()));
+      const { body: read, letterhead } = await readExamDocx(new Uint8Array(await file.arrayBuffer()));
+      const heading = letterhead ? await resolveDocxPictures(letterhead, preparePicture) : undefined;
       // Each picture drawn and made small here, as one inserted by hand: nothing leaves the device.
       const { items, notes } = await resolveDocxPictures(read, preparePicture);
       // On a paper with nothing on it, a file the paper can hold as it is goes straight in: there is nothing to choose.
       // What it would lose or change is told first, in its preview.
-      if (isPaperBlank(editor.latest()) && isWholeWord(items, notes)) {
-        const taken = withoutWordHeader(items)?.items ?? items;
-        if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null)) { wordImported(); return; }
+      if (isPaperBlank(editor.latest()) && !heading && !withoutWordHeader(items) && isWholeWord(items, notes)) {
+        if (placeWordItems(editor.latest(), items, 'end', null, newPaperId).outcome === 'placed' && placeWord(items, 'end', null)) { wordImported(); return; }
       }
-      setWord({ name: file.name, items, notes, caret, page: read.page });
+      setWord({ name: file.name, items, notes, caret, page: read.page, heading });
     } catch (error) {
       toast.error(t(`examPaper.word.refused.${error instanceof DocxRefused ? error.reason : 'notDocx'}`));
     }
@@ -729,11 +741,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     received.current = true;
     receiveFiles();
   }, []);
-  const importWord = (placement: WordPlacement, items: WordItem[], page: DocxPage | null, review: boolean) => {
+  const importWord = (placement: WordPlacement, items: WordItem[], page: DocxPage | null, review: boolean, showLetterhead?: boolean) => {
     if (!word) return;
     // Nothing left to import (everything left out by the teacher's choices): the paper stays as it is.
     if (!hasWordContent(items)) { toast.error(t('examPaper.word.nothingLeft')); return; }
-    if (!placeWord(items, placement, word.caret, page)) return;
+    if (!placeWord(items, placement, word.caret, page, undefined, showLetterhead)) return;
     setWord(null);
     if (review) setRecognising(true);
     else wordImported();

@@ -18,6 +18,17 @@ describe('a paper’s page on save', () => {
     if (result.success) expect('page' in result.data.paper.header).toBe(false);
   });
 
+  it('persists the letterhead choice without changing older papers', () => {
+    const original = save();
+    if (!original.success) throw original.error;
+    const { paper } = original.data;
+    expect(paper.header.showLetterhead).toBeUndefined();
+    const withChoice = (showLetterhead: unknown) => saveExamPaperDto.safeParse({ paper: { ...paper, header: { ...paper.header, showLetterhead } } });
+    const hidden = withChoice(false);
+    expect(hidden.success && hidden.data.paper.header.showLetterhead === false).toBe(true);
+    expect(withChoice('false').success).toBe(false);
+  });
+
   it('keeps its orientation, margins, running lines and numbers', () => {
     const page = { orientation: 'landscape', margins: { top: 8, right: 12.3, bottom: 40, left: 25 }, header: 'Classe A', footer: 'مدرسة', numbers: 'total' };
     const result = save(page);
