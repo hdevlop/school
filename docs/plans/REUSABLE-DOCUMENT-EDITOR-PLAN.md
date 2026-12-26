@@ -329,7 +329,7 @@ Implemented in School on 26 December 2026. The same import dialog serves exams a
 | --- | --- |
 | W7.1 | Import CE2 mathematics. The diagonal, label and question 6 print together on page two. Unsupported drawings still get a warning. |
 | W7.2 | Import a rectangle exported by Najm. Save, reload and select it. The rotation grip appears. An uncropped drawing retains its validated editing data. |
-| W7.3 | Import 6ème and CM2 science. The Arabic name and score row starts with its exercise. The importer honours Word's cached page starts at numbered instructions and identification rows. Ordinary prose still reflows. |
+| W7.3 | Import 6ème and CM2 science. The Arabic name and score row starts with its exercise. The importer honours Word's cached page starts at identification rows alone: exercises and prose flow, in Word's own sizes. |
 | W7.4 | On a blank paper or when replacing a paper, choose the school header or the Word letterhead. The Word version becomes editable first-page content. It does not repeat. Undo restores the previous header and body together. |
 | W7.5 | Run the checks below. The browser script prints the pupil copies as PDFs in the output directory and checks page contents, controls, reload and undo. |
 

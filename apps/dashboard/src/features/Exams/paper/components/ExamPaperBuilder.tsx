@@ -701,8 +701,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const { items, notes } = await resolveDocxPictures(read, preparePicture);
       // On a paper with nothing on it, a file the paper can hold as it is goes straight in: there is nothing to choose.
       // What it would lose or change is told first, in its preview.
-      if (isPaperBlank(editor.latest()) && !heading && !withoutWordHeader(items) && isWholeWord(items, notes)) {
-        if (placeWordItems(editor.latest(), items, 'end', null, newPaperId).outcome === 'placed' && placeWord(items, 'end', null)) { wordImported(); return; }
+      // A Word header is: the teacher says which one to keep. The paper's own copy has the header the paper prints.
+      const headed = withoutWordHeader(items);
+      if (isPaperBlank(editor.latest()) && !heading && (!headed || read.own) && isWholeWord(items, notes)) {
+        const taken = headed?.items ?? items;
+        if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null)) { wordImported(); return; }
       }
       setWord({ name: file.name, items, notes, caret, page: read.page, heading });
     } catch (error) {

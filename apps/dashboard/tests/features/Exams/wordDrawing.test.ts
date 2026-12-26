@@ -25,12 +25,12 @@ describe('Word drawings and page starts in a school exam', () => {
     expect(strFromU8(body.pictures[0].bytes.slice(37, 41))).toBe('njSD');
   });
 
-  it('keeps page starts for an exercise and a second name row, ignoring soft breaks in prose and on the first line', async () => {
+  it('begins a page at a second name row alone, where Word’s soft breaks fall elsewhere the words flow', async () => {
     const { body } = await readExamDocx(xml(paragraph('1) Écris', start) + paragraph('Encore', start)
       + paragraph('2) Trace', start) + '<w:tbl><w:tr><w:tc>' + paragraph('الاسم و النسب:', start)
       + '</w:tc><w:tc>' + paragraph('النقطة') + '</w:tc></w:tr></w:tbl>'));
     const first = body.items[0];
-    expect(first.kind === 'text' && first.fragment.layout?.filter((row) => row.pageBreak).map((row) => row.index)).toEqual([2, 3]);
+    expect(first.kind === 'text' && first.fragment.layout?.filter((row) => row.pageBreak).map((row) => row.index)).toEqual([3]);
   });
 
   it('reads only the referenced header with its own picture relationships', async () => {

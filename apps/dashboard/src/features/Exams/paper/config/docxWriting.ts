@@ -87,7 +87,9 @@ export type DocxPage = {
   orientation: ExamPaperOrientation; margins: ExamPaperMargins; clamped: boolean;
   header?: string; footer?: string; numbers?: 'total' | 'number';
 };
-export type DocxWriting = { items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[]; page?: DocxPage };
+export type DocxWriting = {
+  /** The paper's own Word copy: the header that opens it is the one the paper prints. */
+  own?: true; items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[]; page?: DocxPage };
 
 /** Where the picture a drawing names is: one of the file's, by number, or why it cannot be imported. */
 export type PictureLookup = (id: string) => number | 'linkedPicture' | 'pictureFormat' | 'picture';
@@ -1289,9 +1291,8 @@ class DocumentReader {
     const hidden = Boolean(hiddenMark) && !text;
     const marker = para.num && para.num.id !== '0' && !hidden ? this.number(para.num) : undefined;
     if (marker) paragraph.marker = marker;
-    // Honour a cached print boundary at an exercise start. Ordinary text stays free to reflow.
-    const exercise = title || marker || /^(?:(?:exercice|question|تمرين|السؤال)\s*|[0-9٠-٩]+\s*[).:\-])/iu.test(text.trimStart());
-    if (!this.inCell && !hidden && (para.pageBreakBefore || (this.entries.length && exercise && startsPage(node)))) this.breakNext = true;
+    // Where Word last happened to begin a page says nothing here: words keep their size, and flow under another header.
+    if (para.pageBreakBefore && !this.inCell && !hidden) this.breakNext = true;
     // A paragraph Word hides (its mark and all its words) is not shown; one holding pictures alone is where they stand;
     // one that only ends where a page break is, neither. Its number goes to its first words.
     const near = excerpt(text);
@@ -2531,7 +2532,7 @@ export function docxWritingFrom(document: string, styles?: string, numbering?: s
   const blocks: Parameters<typeof freeTextFits>[0][number][] = items.flatMap((item): Parameters<typeof freeTextFits>[0][number][] => item.kind === 'text' ? [{ kind: 'text' as const, ...item.fragment }]
     : item.kind === 'table' ? [{ kind: 'table' as const, rows: item.rows, align: item.align }] : item.kind === 'lines' ? [item] : []);
   if (!freeTextFits(blocks)) throw new DocxRefused('tooLong');
-  return { items, pictures: [], notes: [...layoutNotes, ...reader.notes] };
+  return { items, pictures: [], notes: [...layoutNotes, ...reader.notes], ...(reader.paperCopy() ? { own: true as const } : {}) };
 }
 
 /** Feed each unambiguous drawing to the public Najm importer in isolation.

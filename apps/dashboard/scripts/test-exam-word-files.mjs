@@ -61,11 +61,13 @@ async function check(app, id, original = false) {
     assert.equal(await print.locator('.paper-head').count(), original ? 0 : 1);
     assert.equal(await print.locator('.ne-missing').count(), 0);
     assert.ok(!texts.join('').includes(t.word.gap.shapes));
-    if (!original) assert.equal(texts.length, ['ar', 'control'].includes(id) ? 1 : 2);
+    // CE2 is written in 16 pt, as in Word: its last picture goes to a third page under the school's header (two in Word).
+    if (!original) assert.equal(texts.length, { ar: 1, control: 1, ce2: 3 }[id] ?? 2);
     if (id === 'ce2') {
       assert.match(texts[1], /Je trace/u);
       assert.match(texts[1], /\(d\)/u);
-      assert.ok(await sheets.nth(1).locator('.ne-frame img').count() >= 2);
+      // The drawn line and the closing picture: together as in Word, or the second on a page of its own under the school's header.
+      assert.deepEqual([await sheets.nth(1).locator('.ne-frame img').count(), await sheets.nth(2).locator('.ne-frame img').count()], original ? [2, 0] : [1, 1]);
     }
     if (id === '6eme' || id === 'cm2') {
       assert.match(texts[1], /النسب/u);
