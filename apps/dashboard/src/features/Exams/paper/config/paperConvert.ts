@@ -7,6 +7,7 @@ import { importedQuestion, withPoints } from './paperImport';
 import { fold, gridKey, LINES_PICTURE, mergeWords, PRINTED_LABELS, questionWords } from './paperImportMerge';
 import type { CutQuestion } from './paperImportPictures';
 import { paperUnits, spanFits } from './paperSpan';
+import { withWritingLook } from './questionLooks';
 import { freeValue, paragraphStyle, sliceWriting } from './writingFormat';
 import { ANSWER_LINE, convertSource, leadingNumber, proposeQuestion, writtenPoints } from './writingQuestion';
 import { joinedTexts } from './writtenExercises';
@@ -411,7 +412,12 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
       else open(createPart(item.title.slice(0, EXAM_PAPER_LIMITS.partTitle), item.planned));
       vacant = false;
     }
-    item.questions.forEach(add);
+    const from = item.taken.flatMap((at) => {
+      const { blockId, start, end } = pieces[at];
+      const block = paper.freeBlocks?.find((each) => each.id === blockId);
+      return block?.kind === 'text' ? [{ block, start, end }] : [];
+    });
+    item.questions.forEach((question) => add(withWritingLook(question, from)));
   };
   const plain = (block: FreeTextBlock, paragraph: number) => {
     const { points, pageBreak } = paragraphStyle(block, paragraph);

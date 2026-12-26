@@ -188,7 +188,7 @@ describe('cells through Word', () => {
     expect(trip(table([['', ''], ['', '']]), 'ar')).not.toHaveProperty('formats');
   });
 
-  it('a file’s own formatting, against its table’s usual size, the labels Word shows kept', () => {
+  it('a file’s own formatting, each size as in Word, the labels Word shows kept', () => {
     const w = (text: string, props = '') => `<w:r><w:rPr>${props}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
     const p = (runs: string, props = '') => `<w:p><w:pPr>${props}</w:pPr>${runs}</w:p>`;
     const tc = (content: string) => `<w:tc>${content}</w:tc>`;
@@ -200,7 +200,11 @@ describe('cells through Word', () => {
     const read = items.find((item) => item.kind === 'table')!;
     expect(read.header).toBe(true);
     expect(read.rows).toEqual([['Mot', 'Sens'], ['rouge puis grand\nà droite', 'deux mots usuels']]);
-    expect(read.formats).toEqual([{ row: 1, column: 0, runs: [{ start: 0, end: 5, color: 'ff0000' }, { start: 5, end: 16, pt: 16 }], layout: [{ index: 1, align: 'right' }] }]);
+    expect(read.formats).toEqual([
+      { row: 0, column: 0, runs: [{ start: 0, end: 3, pt: 9 }] }, { row: 0, column: 1, runs: [{ start: 0, end: 4, pt: 9 }] },
+      { row: 1, column: 0, runs: [{ start: 0, end: 5, color: 'ff0000', pt: 9 }, { start: 5, end: 16, pt: 16 }, { start: 17, end: 25, pt: 9 }], layout: [{ index: 1, align: 'right' }] },
+      { row: 1, column: 1, runs: [{ start: 0, end: 16, pt: 9 }] },
+    ]);
   });
 });
 

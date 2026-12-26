@@ -8,7 +8,7 @@ import { PaperPreview } from '@/features/Exams/paper/components/PaperPreview';
 import { copyQuestion, createQuestion, emptyPaper, updateQuestion } from '@/features/Exams/paper/config/examPaperModel';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
 import { fieldRuns, withFieldRuns } from '@/features/Exams/paper/config/paperEdits';
-import { formattedLook, lookRange, lookState, movedLook, questionRuns, rowsFrom, withQuestionRuns, wordCommand } from '@/features/Exams/paper/config/questionLooks';
+import { formattedLook, lookRange, lookState, movedLook, questionRuns, rowsFrom, withQuestionRuns, withWritingLook, wordCommand } from '@/features/Exams/paper/config/questionLooks';
 import { convertSource, proposeQuestion } from '@/features/Exams/paper/config/writingQuestion';
 
 const RED = 'c00000';
@@ -137,4 +137,17 @@ describe('what is printed', () => {
     expect(inRed(word(question, true))).toContain('Rabat');
     expect(JSON.stringify(toOutput(holding(question), 'pupil', { canSeeKey: false }))).not.toContain(RED);
   });
+});
+
+it('a question made of a Word file’s words keeps their size and font in its choices too', () => {
+  const value = 'Où est Rabat ? Maroc Chili';
+  const block = { kind: 'text' as const, id: 'w', partId: null, beforeQuestionId: null, paragraphs: [value], runs: [{ start: 0, end: 14, bold: true as const, pt: 16, font: 'calibri' as const }, { start: 14, end: value.length, pt: 16, font: 'calibri' as const }] };
+  const question = createQuestion('mcq', { prompt: 'Où est Rabat ?', choices: [{ id: 'a', text: 'Maroc' }, { id: 'b', text: 'Chili' }], looks: [{ at: 'choice:b', runs: [{ start: 0, end: 5, color: 'c00000' }] }] });
+  const made = withWritingLook(question, [{ block, start: 0, end: value.length }]);
+  expect(new Map(made.looks?.map(({ at, runs }) => [at, runs]))).toEqual(new Map([
+    ['choice:b', [{ start: 0, end: 5, color: 'c00000' as const }]],
+    ['prompt', [{ start: 0, end: 14, pt: 16, font: 'calibri' as const }]], ['choice:a', [{ start: 0, end: 5, pt: 16, font: 'calibri' as const }]],
+  ]) as never);
+  // Written at the paper's own size, it stays so; a word larger among them says nothing of the others.
+  expect(withWritingLook(question, [{ block: { ...block, runs: [{ start: 0, end: 2, pt: 20 }] }, start: 0, end: value.length }])).toBe(question);
 });

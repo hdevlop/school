@@ -271,8 +271,28 @@ function cellShade(shd: XmlNode | undefined) {
 
 const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 
-function runProps(rPr: XmlNode | undefined): RunProps {
+/** The fonts a file names by their part in its theme (« minorHAnsi »), as Word does for a paper left in its usual font. */
+type Theme = Readonly<Record<string, string>>;
+function readTheme(xml: string | undefined): Theme {
+  const theme: Record<string, string> = {};
+  if (!xml) return theme;
+  const root = parseXml(xml);
+  for (const part of ['major', 'minor']) {
+    const fonts = find(root, `a:${part}Font`);
+    const latin = child(fonts, 'a:latin')?.attrs.typeface;
+    // Its Arabic font is one of its own, or the one it names for the script.
+    const arabic = child(fonts, 'a:cs')?.attrs.typeface || elements(fonts).find((font) => font.attrs.script === 'Arab')?.attrs.typeface;
+    if (latin) theme[`${part}HAnsi`] = theme[`${part}Ascii`] = latin;
+    if (arabic) theme[`${part}Bidi`] = arabic;
+  }
+  return theme;
+}
+
+function runProps(rPr: XmlNode | undefined, theme: Theme): RunProps {
   if (!rPr) return {};
+  const fonts = child(rPr, 'w:rFonts')?.attrs ?? {};
+  // Said both ways, the theme's is the one Word shows.
+  const font = (name: string) => theme[fonts[`${name}Theme`] ?? ''] || fonts[name] || undefined;
   const size = Number(val(child(rPr, 'w:sz')));
   const sizeCs = Number(val(child(rPr, 'w:szCs')));
   return defined({
@@ -284,8 +304,8 @@ function runProps(rPr: XmlNode | undefined): RunProps {
     hidden: onOff(child(rPr, 'w:vanish')) || onOff(child(rPr, 'w:specVanish')) || undefined,
     rtl: onOff(child(rPr, 'w:rtl')) || onOff(child(rPr, 'w:cs')) || undefined,
     script: ['superscript', 'subscript'].includes(val(child(rPr, 'w:vertAlign')) ?? '') ? val(child(rPr, 'w:vertAlign')) as 'superscript' | 'subscript' : undefined,
-    font: child(rPr, 'w:rFonts')?.attrs['w:ascii'] || child(rPr, 'w:rFonts')?.attrs['w:hAnsi'] || undefined,
-    fontCs: child(rPr, 'w:rFonts')?.attrs['w:cs'] || undefined,
+    font: font('w:ascii') ?? font('w:hAnsi'),
+    fontCs: theme[fonts['w:cstheme'] ?? ''] || fonts['w:cs'] || undefined,
     color: val(child(rPr, 'w:color')) || undefined,
     highlight: val(child(rPr, 'w:highlight')) || undefined,
   });
@@ -341,17 +361,18 @@ function layoutTabs(levels: readonly ParaProps[]): WritingTabStop[] {
 const HEADING_NAME = /^(heading\s*\d|title|subtitle|titre(\s*\d)?|sous-titre|título|titulo|subtítulo|عنوان(\s*\d)?)$/iu;
 
 type Styles = {
+  theme: Theme;
   defaults: { run: RunProps; para: ParaProps };
   paragraphDefault?: string;
   byId: Map<string, Style>;
 };
 
-function readStyles(xml: string | undefined): Styles {
-  const styles: Styles = { defaults: { run: {}, para: {} }, byId: new Map() };
+function readStyles(xml: string | undefined, theme: Theme): Styles {
+  const styles: Styles = { theme, defaults: { run: {}, para: {} }, byId: new Map() };
   if (!xml) return styles;
   const root = parseXml(xml);
   const defaults = find(root, 'w:docDefaults');
-  styles.defaults.run = runProps(find(child(defaults, 'w:rPrDefault') ?? { name: '', attrs: {}, children: [] }, 'w:rPr'));
+  styles.defaults.run = runProps(find(child(defaults, 'w:rPrDefault') ?? { name: '', attrs: {}, children: [] }, 'w:rPr'), theme);
   styles.defaults.para = paraProps(find(child(defaults, 'w:pPrDefault') ?? { name: '', attrs: {}, children: [] }, 'w:pPr'));
   for (const node of elements(find(root, 'w:styles'))) {
     if (node.name !== 'w:style') continue;
@@ -366,7 +387,7 @@ function readStyles(xml: string | undefined): Styles {
       basedOn: val(child(node, 'w:basedOn')),
       title: HEADING_NAME.test(name.trim()) || /^(heading|titre)\d$/iu.test(id) || (Number.isInteger(outline) && outline >= 0 && outline < 9),
       para: paraProps(pPr),
-      run: runProps(child(node, 'w:rPr')),
+      run: runProps(child(node, 'w:rPr'), theme),
       borders: child(child(node, 'w:tblPr'), 'w:tblBorders'),
     });
     if (type === 'paragraph' && /^(1|true|on)$/iu.test(node.attrs['w:default'] ?? '')) styles.paragraphDefault = id;
@@ -1179,7 +1200,7 @@ class DocumentReader {
     }
 
     const paragraph: Paragraph = { type: 'paragraph', pieces: [], layout, base: runBase, after: para.contextual ? 0 : (para.after ?? 0) / 20, line: para.line ?? 1 };
-    const hiddenMark = runProps(child(pPr, 'w:rPr')).hidden;
+    const hiddenMark = runProps(child(pPr, 'w:rPr'), this.styles.theme).hidden;
     this.current = paragraph;
     this.boxes = [];
     this.pending = [];
@@ -1463,7 +1484,7 @@ class DocumentReader {
       const drawn = pictures.map((item) => item.width! + CELL_ROOM_MM);
       const room = WRITING_MM - drawn.reduce((sum, width) => sum + width, 0);
       // The spaces typed between the words and the picture keep them apart.
-      const words = Math.min(room, this.wordsWidth(paragraph, (piece) => (sizeOf(piece) / usual(piece)) * PAPER_PT[script(piece)]) + 2 * CELL_SIDE_MM);
+      const words = Math.min(room, this.wordsWidth(paragraph, this.paperCopy() ? (piece) => (sizeOf(piece) / usual(piece)) * PAPER_PT[script(piece)] : pointsOf) + 2 * CELL_SIDE_MM);
       const wide = [words, ...drawn];
       const width = tenth((wide.reduce((sum, value) => sum + value, 0) / WRITING_MM) * 100);
       table.widths = normalWidths(order(wide));
@@ -1810,7 +1831,7 @@ class DocumentReader {
 
   private runStyle(rPr: XmlNode | undefined, base: RunProps): RunProps {
     const characterStyle = styleChain(this.styles, val(child(rPr, 'w:rStyle')));
-    const props: RunProps = Object.assign({}, base, ...characterStyle.map((style) => style.run), runProps(rPr));
+    const props: RunProps = Object.assign({}, base, ...characterStyle.map((style) => style.run), runProps(rPr, this.styles.theme));
     const mark = val(child(rPr, 'w:rStyle'));
     if (mark === EXACT_SIZE_STYLE) props.exact = true;
     if (mark === POINTS_STYLE) props.points = true;
@@ -2155,44 +2176,27 @@ function drawnBoxes(node: XmlNode, order: number): DrawnBox[] {
 // From entries to what the paper holds.
 // ---------------------------------------------------------------------------
 
-/** A size as the paper names it, from its ratio to the document's usual size. */
-function sizeClass(ratio: number): WritingStyle['size'] {
-  if (ratio < 0.86) return 'small';
-  if (ratio <= 1.12) return undefined;
-  if (ratio <= 1.3) return 'large';
-  if (ratio <= 1.55) return 'xlarge';
-  return 'xxlarge';
-}
-
 /** The paper's usual size, for Latin and Arabic words, in points. */
 const PAPER_PT = { latin: 11.5, cs: 12.5 } as const;
 
 /**
- * A size read from Word, both in half points: the exact one, unless it is the
- * file's usual. Where the file's usual size is far from the paper's, an exact
- * size could show small words larger than those around them: it is then kept
- * as smaller or larger only; and one a little over a usual size the paper
- * sets smaller grows no more than it did in Word. `own`: the paper's own Word copy, whose sizes
- * that are not marked exact follow the paper's.
+ * A size read from Word, both in half points: the exact one, so that a paper
+ * is as large as its teacher made it. `own`: the paper's own Word copy, whose
+ * sizes that are not marked exact follow the paper's.
  */
-function sizeStyle(half: number, usual: number, script: 'cs' | 'latin', own?: { exact: boolean }, title = false): Pick<WritingStyle, 'size' | 'pt'> {
+function sizeStyle(half: number, usual: number, script: 'cs' | 'latin', own?: { exact: boolean }): Pick<WritingStyle, 'size' | 'pt'> {
   const exact = { pt: Math.min(WRITING_LIMITS.pt.max, Math.max(WRITING_LIMITS.pt.min, Math.round(half) / 2)) };
-  if (own?.exact) return exact;
+  if (!own || own.exact) return exact;
   if (Math.abs(half - usual) < 1) return {};
-  if (own) {
-    const more = script === 'cs' ? 3 : 0;
-    const named = EXAM_PAPER_TEXT_SIZE_VALUES.find((size) => Math.abs((usual - more) * EXAM_PAPER_TEXT_SCALE[size] + more - half) <= 1);
-    return named === 'normal' ? {} : named ? { size: named } : exact;
-  }
-  const paper = PAPER_PT[script] * 2;
-  // 16 pt over 14 pt is a little larger: as 16 pt over the paper's 12.5 it would read as a heading.
-  if (!title && half > usual && half / usual <= 1.3 && usual - paper > 2) return { pt: Math.round((half / usual) * paper) / 2 };
-  return half > usual ? (half > paper ? exact : { size: sizeClass(half / usual) }) : half < paper ? exact : { size: sizeClass(half / usual) };
+  const more = script === 'cs' ? 3 : 0;
+  const named = EXAM_PAPER_TEXT_SIZE_VALUES.find((size) => Math.abs((usual - more) * EXAM_PAPER_TEXT_SCALE[size] + more - half) <= 1);
+  return named === 'normal' ? {} : named ? { size: named } : exact;
 }
 
 const script = (piece: Piece) => (complexScript(piece.text, piece.props) ? 'cs' : 'latin');
-/** A piece's size as the file has it, in half points. */
-const sizeOf = (piece: Piece) => (script(piece) === 'cs' ? piece.props.sizeCs ?? piece.props.size : piece.props.size) ?? 22;
+/** A piece's size as the file has it, in half points; none where nothing in it says one. */
+const saidSize = (piece: Piece) => (script(piece) === 'cs' ? piece.props.sizeCs ?? piece.props.size : piece.props.size);
+const sizeOf = (piece: Piece) => saidSize(piece) ?? 22;
 /** The size most of these words have, for each script. `of`: the paper's own copy says its own. */
 function usualOf(paragraphs: readonly Paragraph[], of?: Pick<RunProps, 'size' | 'sizeCs'>) {
   const sizes = { cs: new Map<number, number>(), latin: new Map<number, number>() };
@@ -2219,7 +2223,7 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
   const usual = usualOf(writingOf(entries), own);
   // In the paper's own copy, a table's words have their own size, whatever the writing's is.
   const ownTable = own && { size: TABLE_PT * 2, sizeCs: TABLE_PT * 2 + CS_MORE };
-  const sized = (piece: Piece, from: number, title?: boolean) => (piece.props.drawn ? { pt: piece.props.size! / 2 } : sizeStyle(sizeOf(piece), from, script(piece), own && { exact: Boolean(piece.props.exact) }, title));
+  const sized = (piece: Piece, from: number) => (piece.props.drawn ? { pt: piece.props.size! / 2 } : !own && !saidSize(piece) ? {} : sizeStyle(sizeOf(piece), from, script(piece), own && { exact: Boolean(piece.props.exact) }));
 
   const items: DocxItem[] = [];
   // The number the paper gives the next numbered paragraph: its lists go on counting past a table or a picture, as Word's do.
@@ -2256,7 +2260,8 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
 
       let value = prefix;
       for (const piece of paragraph.pieces) {
-        // A heading's own look is the paper's; what its words have over their style is kept.
+        // A heading's own colour and slant are the paper's; what its words have over their style is kept. Its size and font
+        // go with the words around it, which have the file's: the paper's own copy alone leaves them to the paper.
         const base: Piece = { text: piece.text, props: paragraph.base ?? {} };
         const ownOf = <T,>(read: (from: Piece) => T) => (props.title && read(piece) === read(base) ? undefined : read(piece));
         const style: WritingStyle = defined({
@@ -2266,13 +2271,15 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
           // A paper keeps words struck through; raised and lowered ones are written as characters (see `scripted`).
           strike: piece.props.strike && piece.text.trim() ? true as const : undefined,
           ...(set && piece.text.trim() ? { pt: PAPER_PT[script(piece)] } : {}),
-          ...sized(piece, props.title ? sizeOf(base) : usual(piece), props.title),
+          ...sized(piece, props.title ? sizeOf(base) : usual(piece)),
           // A font the paper offers is kept (the Word copy writes it); any other is the paper's own, and said.
           // Times is the copy's usual font for Latin words: chosen, it is the Arabic ones' too.
-          font: own && piece.props.fontCs === FONTS.latin ? 'times' as const : writingFontOf(ownOf((from) => (complexScript(piece.text, piece.props) ? from.props.fontCs ?? from.props.font : from.props.font))),
+          font: own && piece.props.fontCs === FONTS.latin ? 'times' as const : writingFontOf((own ? ownOf : <T,>(read: (from: Piece) => T) => read(piece))((from) => (complexScript(piece.text, piece.props) ? from.props.fontCs ?? from.props.font : from.props.font))),
           color: writingColorOf(ownOf((from) => from.props.color)),
           highlight: (WRITING_HIGHLIGHT_VALUES as readonly string[]).includes(piece.props.highlight ?? '') ? piece.props.highlight as WritingHighlight : undefined,
         });
+        // A list's label is as large as the words it stands before.
+        if (prefix && value === prefix && !own) appendWritingRun(runs, offset, offset + prefix.length, { pt: style.pt, font: style.font });
         appendWritingRun(runs, offset + value.length, offset + value.length + piece.text.length, style);
         value += piece.text;
       }
@@ -2340,6 +2347,7 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
 // The file.
 // ---------------------------------------------------------------------------
 
+const THEME = /^word\/theme\/theme\d*\.xml$/u;
 const PARTS = new Set(['[Content_Types].xml', 'word/document.xml', 'word/styles.xml', 'word/numbering.xml', 'word/_rels/document.xml.rels']);
 const HEADER = /^word\/header\d*\.xml$/u;
 const FOOTER = /^word\/footer\d*\.xml$/u;
@@ -2424,7 +2432,7 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
         if (MACRO.test(file.name)) macro = true;
         // A picture past its size is left out, and told where it stands.
         if (MEDIA.test(file.name)) return file.originalSize <= DOCX_LIMITS.pictureBytes;
-        const wanted = PARTS.has(file.name) || HEADER.test(file.name) || FOOTER.test(file.name);
+        const wanted = PARTS.has(file.name) || THEME.test(file.name) || HEADER.test(file.name) || FOOTER.test(file.name);
         if (wanted && file.originalSize > DOCX_LIMITS.partBytes) throw new DocxRefused('tooLarge');
         return wanted;
       },
@@ -2439,7 +2447,7 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
   if (!document) throw new DocxRefused('notDocx');
 
   const { pictures, lookup } = pictureLookup(text('word/_rels/document.xml.rels'), files);
-  const result = docxWritingFrom(document, text('word/styles.xml'), text('word/numbering.xml'), lookup);
+  const result = docxWritingFrom(document, text('word/styles.xml'), text('word/numbering.xml'), lookup, text(Object.keys(files).find((name) => THEME.test(name)) ?? ''));
   // The paper's own header (the school, the exam) stays: a Word page header is told, and offered with Word's page.
   const headers = Object.keys(files).filter((name) => HEADER.test(name)).map(text);
   if (headers.some((xml) => xml && /<w:t\b[^>]*>[^<]*\S/u.test(xml))) result.notes.unshift({ kind: 'header', near: '' });
@@ -2452,8 +2460,8 @@ export function readDocxWriting(bytes: Uint8Array): DocxWriting {
  * holds; refused when it holds nothing to import, or more words or table
  * cells than a paper holds. Pictures are counted where they are placed.
  */
-export function docxWritingFrom(document: string, styles?: string, numbering?: string, pictures: PictureLookup = () => 'picture'): DocxWriting {
-  const reader = new DocumentReader(readStyles(styles), readLists(numbering), pictures);
+export function docxWritingFrom(document: string, styles?: string, numbering?: string, pictures: PictureLookup = () => 'picture', theme?: string): DocxWriting {
+  const reader = new DocumentReader(readStyles(styles, readTheme(theme)), readLists(numbering), pictures);
   const body = find(parseXml(document), 'w:body');
   if (!body) throw new DocxRefused('notDocx');
   reader.sections = pageSections(body);

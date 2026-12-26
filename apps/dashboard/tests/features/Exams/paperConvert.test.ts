@@ -24,6 +24,12 @@ function convert(paper: ExamPaper, read: ExamPaperImport) {
   if (typeof next === 'string') throw new Error(next);
   return { conversion, next, order: orderOf(next) };
 }
+it('gives converted questions the size and font of the words they were', () => {
+  const written = 'Complète la phrase avec le bon mot';
+  const { next } = convert(paperWith({ ...text(written), runs: [{ start: 0, end: written.length, pt: 16, font: 'calibri' }] } as FreeBlock), answer({ questions: [question(written)] }));
+  expect(next.parts[0].questions[0].looks).toEqual([{ at: 'prompt', runs: [{ start: 0, end: written.length, pt: 16, font: 'calibri' }] }]);
+});
+
 /** The paper read from top to bottom: questions' instructions, titles, and what stayed written. */
 const orderOf = (paper: ExamPaper) => paperUnits(paper).flatMap((unit) => {
   if (unit.kind === 'question') return [`Q ${unit.question.prompt}`];
