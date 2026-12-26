@@ -20,3 +20,7 @@ export const EDITOR_FIT = cn(
   '[&_.ne-ribbon:not([data-compact])_.ne-title]:min-w-24! max-lg:[&_.ne-strip_[role=tab]]:px-1.5!',
   'max-lg:[&_.ne-panel_.ne-group]:px-0.5! max-lg:[&_.ne-group[data-folded]>button]:px-0.5!',
 );
+
+/** On a laptop with the menu open, narrower than this: the tabs stand closer, so that the chosen question's own is read whole. */
+export const EDITOR_NARROW_PX = 1360;
+export const EDITOR_NARROW = '[&_.ne-strip_[role=tab]]:px-1.5!';

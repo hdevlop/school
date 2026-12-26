@@ -9984,6 +9984,18 @@
       "unfoldAll": "Unfold every part",
       "duplicatePart": "Duplicate the part"
     },
+    "questionTab": {
+      "content": "Content",
+      "settings": "Settings",
+      "answers": "Answers",
+      "illustration": "Illustration",
+      "arrange": "Arrange",
+      "question": "Question",
+      "lines": "Lines",
+      "look": "Type and layout…",
+      "all": "All settings…",
+      "bank": "Add to bank"
+    },
     "onPaper": {
       "pictureDrop": "Click to choose the picture, or drop it here",
       "pictureSize": "Picture width: pull the corner",

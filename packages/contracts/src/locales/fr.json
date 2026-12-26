@@ -9378,6 +9378,18 @@
       "unfoldAll": "Déplier toutes les parties",
       "duplicatePart": "Dupliquer la partie"
     },
+    "questionTab": {
+      "content": "Contenu",
+      "settings": "Réglages",
+      "answers": "Réponses",
+      "illustration": "Illustration",
+      "arrange": "Organiser",
+      "question": "Question",
+      "lines": "Lignes",
+      "look": "Type et présentation…",
+      "all": "Tous les réglages…",
+      "bank": "Mettre en banque"
+    },
     "onPaper": {
       "pictureDrop": "Cliquez pour choisir l’image, ou déposez-la ici",
       "pictureSize": "Largeur de l’image : tirez le coin",

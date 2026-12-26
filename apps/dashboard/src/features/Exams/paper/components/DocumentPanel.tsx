@@ -13,7 +13,7 @@ import type { SchoolBlockTools } from '../adapter/schoolExtensions';
 import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
 import { findQuestion, moveQuestionBy, paperKeyCount } from '../config/examPaperModel';
 import { moveFreeLines } from '../config/freeLines';
-import { EDITOR_COLORS, EDITOR_FIT } from '../config/editorLook';
+import { EDITOR_COLORS, EDITOR_FIT, EDITOR_NARROW, EDITOR_NARROW_PX } from '../config/editorLook';
 import { BLOCK, sliceKey } from '../config/paperPages';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { FloatingBar } from './FigureCanvas';
@@ -75,6 +75,20 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPages' 
 
 const capital = (words: string) => words.charAt(0).toLocaleUpperCase() + words.slice(1);
 
+/**
+ * The chosen question's tab, its groups in this order (`examPaper.questionTab`): first what every
+ * question has, so that its points stay in one place from one to the next; taking it away last, and
+ * apart. At the foot, where few tools show, what is added to it comes first.
+ */
+const GROUPS = ['settings', 'content', 'answers', 'illustration', 'arrange', 'question'] as const;
+type QuestionGroup = (typeof GROUPS)[number];
+const FOOT_GROUPS: readonly QuestionGroup[] = ['content', ...GROUPS.filter((group) => group !== 'content')];
+/** Where the question's own tools (sheetTools) go: a row more is its content, unless it is said here. */
+const OWN_GROUPS: Record<string, QuestionGroup> = {
+  'examPaper.math.calculate': 'answers', 'examPaper.onPaper.expected': 'answers', 'examPaper.onPaper.criteria': 'answers', 'examPaper.onPaper.setShape': 'illustration',
+  'examPaper.question.pictureReplace': 'illustration', 'examPaper.question.pictureRemove': 'illustration', 'examPaper.onPaper.pictureAfter': 'illustration', 'examPaper.onPaper.pictureBefore': 'illustration',
+  'examPaper.question.cutAgain': 'illustration', 'examPaper.question.cutFromPaper': 'illustration',
+};
 /** The icons of what is done to the chosen question or its picture (sheetTools). */
 const OWN_ICONS: Record<string, typeof Plus> = {
   'examPaper.math.calculate': Calculator, 'examPaper.onPaper.expected': FileCheck2, 'examPaper.onPaper.criteria': FileCheck2, 'examPaper.onPaper.setShape': Shapes,
@@ -111,7 +125,7 @@ export function DocumentPanel({
   const root = useRef<HTMLElement>(null);
   const large = useMediaQuery('(min-width: 1280px)');
   // The room of the panel over the sheets, and whether the editor's tools are at its foot.
-  const [room, setRoom] = useState({ top: 0, bottom: 0, foot: false });
+  const [room, setRoom] = useState({ top: 0, bottom: 0, foot: false, narrow: false });
 
   // The tools' names and icons are the list the editor keeps; what they do is this render's.
   const act = useRef({ edit, question, writing, onChoose, showKey, onShowKeyChange });
@@ -123,7 +137,7 @@ export function DocumentPanel({
   const toolNames = useSheetToolNames();
   const kind = question?.question.type;
   const toReview = question?.question.review !== undefined;
-  const settingsName = t('examPaper.onPaper.settings');
+  const settingsName = t('examPaper.questionTab.look');
   // The chosen question's settings, open under their button.
   const [settings, setSettings] = useState<{ id: string; at: DOMRect } | null>(null);
   const isSettingsButton = useCallback((target: Element) => {
@@ -148,10 +162,21 @@ export function DocumentPanel({
         run(act.current);
       },
     });
-    const set = (id: string, label: string, Icon: typeof Plus, can: (question: ExamPaperQuestion) => boolean, change: (question: ExamPaperQuestion) => Partial<ExamPaperQuestion>) => onQuestion(
-      id, label, Icon, (now) => now.question?.onChange((current) => (can(current) ? { ...current, ...change(current) } : current), { undoable: true }),
-      (state) => { const at = place(state); return Boolean(at && can(at.question)); },
-    );
+    // A number of the question's, seen where it is set: a step is one step to undo, the digits typed one after the other are one too.
+    type ToolArgs = Parameters<ExtensionTool['run']>;
+    const count = (key: 'points' | 'lines', label: string, less: string, more: string, max: number, least: (question: ExamPaperQuestion) => number, step?: number) => ({
+      id: `count:${key}`, label, tab: 'selected' as const,
+      number: (state: ToolArgs[1]) => { const at = place(state); return at && { value: at.question[key], min: Math.min(least(at.question), at.question[key]), max: Math.max(max, at.question[key]), step, less, more }; },
+      run: (_editor: ToolArgs[0], state: ToolArgs[1], asked?: { value: number; typed: boolean }) => {
+        const questionId = chosen(state);
+        if (!questionId) return;
+        flushSync(() => act.current.onChoose(questionId));
+        // Asked with no number: its fields, where one is typed.
+        if (!asked) { act.current.question?.onEdit(); return; }
+        const unit = step ?? 1;
+        act.current.question?.onChange({ [key]: Math.round(asked.value / unit) * unit }, { undoable: !asked.typed });
+      },
+    });
     const canMove = (delta: -1 | 1): ExtensionTool['enabled'] => (state) => { const id = chosen(state); return Boolean(id && moveQuestionBy(latest(), id, delta) !== latest()); };
     // The answer lines selected on the sheet.
     const area = ({ extension }: Parameters<ExtensionTool['run']>[1]) => (extension?.type === SCHOOL_TYPES.answerArea
@@ -163,6 +188,51 @@ export function DocumentPanel({
       pressed: on && ((state) => { const lines = area(state); return Boolean(lines && on(lines)); }),
       run: (_editor, state) => { const lines = area(state); if (lines) act.current.writing?.onLines(lines.id, command); },
     });
+    const own = (toolNames ? JSON.parse(toolNames) as [string, boolean][] : []).map(([name, plain]) => ({
+      name, group: OWN_GROUPS[name] ?? 'content', tool: onQuestion(`own:${name}`, capital(t(name)), plain ? OWN_ICONS[name] ?? PenLine : Plus, () => runSheetTool(name)),
+    }));
+    const has = (name: string) => own.some((each) => each.name === name);
+    const danger = <Trash2 className="size-4 text-destructive" aria-hidden />;
+    // Of the words selected in the question, which stay open; else its words open, to select some.
+    const piece = (label: string, Icon: typeof Plus) => onQuestion('piece', label, Icon, (now) => {
+      // A word marked is an answer: seen with the answer key.
+      if (kind === 'mark' && !now.showKey) now.onShowKeyChange(true);
+      const typed = questionTarget();
+      if (typed?.piece) typed.piece(); else now.question?.onWords();
+    });
+    const groups: Record<QuestionGroup, (ExtensionTool & { caption?: string | null })[]> = {
+      content: kind === 'fill_blank' ? [piece(t('examPaper.question.blank'), Braces)] : [],
+      settings: [
+        count('points', t('examPaper.question.points'), t('examPaper.onPaper.fewerPoints'), t('examPaper.onPaper.morePoints'), EXAM_PAPER_LIMITS.points, () => 0, POINTS_STEP),
+        ...(kind && LINED.includes(kind) ? [{ ...count('lines', t('examPaper.answer.label'), t('examPaper.answer.fewer'), t('examPaper.answer.more'), EXAM_PAPER_LIMITS.lines, fewestLines), caption: t('examPaper.questionTab.lines') }] : []),
+        {
+          ...onQuestion('settings', settingsName, Settings2, (now) => {
+            const id = now.question?.question.id;
+            const button = Array.from(root.current?.querySelectorAll('.ne-toolbar button') ?? []).find((each) => isSettingsButton(each) && each.getClientRects().length);
+            if (id && button) setSettings((open) => (open?.id === id ? null : { id, at: button.getBoundingClientRect() }));
+          }),
+          icon: <span className="relative flex"><Settings2 className="size-4" aria-hidden />{toReview && <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-amber-500" aria-hidden />}</span>,
+        },
+      ],
+      answers: [{ ...onQuestion('answers', t('examPaper.preview.answerKey'), FileCheck2, (now) => now.onShowKeyChange(!now.showKey)), pressed: () => showKey }, ...(kind === 'mark' ? [piece(t('examPaper.question.markWord'), Highlighter)] : [])],
+      illustration: [
+        // With a picture or a shape already, the question's own tools change it: the same thing is not offered twice.
+        ...(has('examPaper.question.pictureReplace') ? [] : [onQuestion('picture', t('examPaper.insert.picture'), ImagePlus, (now) => now.edit?.onInsertPicture())]),
+        ...(has('examPaper.onPaper.setShape') || kind === 'label' ? [] : [onQuestion('shape', t('examPaper.insert.shape'), Shapes, (now) => now.edit?.onInsertShape())]),
+      ],
+      arrange: [
+        onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
+        onQuestion('down', t('examPaper.onPaper.moveDown'), ArrowDown, (now) => now.question?.onMove(1), canMove(1)),
+        onQuestion('copy', t('examPaper.actions.duplicate'), Copy, (now) => now.question?.onDuplicate()),
+        { ...onQuestion('bank', t('examPaper.bank.save'), BookmarkPlus, (now) => now.question?.onSaveToBank()), caption: t('examPaper.questionTab.bank') },
+      ],
+      question: [{ ...onQuestion('delete', t('examPaper.actions.deleteQuestion'), Trash2, (now) => now.question?.onDelete()), icon: danger, caption: t('examPaper.ribbon.remove') }],
+    };
+    // What is done to its picture comes before what may be put beside it.
+    for (const group of GROUPS) {
+      const mine = own.flatMap((each) => (each.group === group ? [each.tool] : []));
+      groups[group] = group === 'illustration' ? [...mine, ...groups[group]] : [...groups[group], ...mine];
+    }
     const writingTab = foot ? 'insert' : 'home';
     // Accueil's own, as on the builder's ribbon; at the foot, Insertion and the strip have them.
     const home = (...own: ExtensionTool[]): ExtensionTool[] => (foot ? [] : own.map((tool) => ({ ...tool, tab: 'home' })));
@@ -185,38 +255,7 @@ export function DocumentPanel({
         { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection))), shortcut: 'Alt+=' },
         ...(readsWriting ? [insert('aiConvert', t('examPaper.aiConvert.action'), Sparkles, () => act.current.edit?.onAiConvert?.())] : []),
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
-        // The chosen question's own come first: a row more, its answer, its picture.
-        ...(toolNames ? JSON.parse(toolNames) as [string, boolean][] : []).map(([name, plain]) => onQuestion(`own:${name}`, capital(t(name)), plain ? OWN_ICONS[name] ?? PenLine : Plus, () => runSheetTool(name))),
-        set('fewerPoints', t('examPaper.onPaper.fewerPoints'), Minus, ({ points }) => points > 0, ({ points }) => ({ points: Math.max(0, points - POINTS_STEP) })),
-        set('morePoints', t('examPaper.onPaper.morePoints'), Plus, ({ points }) => points < EXAM_PAPER_LIMITS.points, ({ points }) => ({ points: Math.min(EXAM_PAPER_LIMITS.points, points + POINTS_STEP) })),
-        ...(kind && LINED.includes(kind) ? [
-          set('fewerLines', t('examPaper.answer.fewer'), Minus, (one) => one.lines > fewestLines(one), ({ lines }) => ({ lines: lines - 1 })),
-          set('moreLines', t('examPaper.answer.more'), Plus, ({ lines }) => lines < EXAM_PAPER_LIMITS.lines, ({ lines }) => ({ lines: lines + 1 })),
-        ] : []),
-        { ...onQuestion('answers', t('examPaper.preview.answerKey'), FileCheck2, (now) => now.onShowKeyChange(!now.showKey)), pressed: () => showKey },
-        // Of the words selected in the question, which stay open; else its words open, to select some.
-        ...(kind === 'fill_blank' || kind === 'mark' ? [onQuestion('piece', t(kind === 'mark' ? 'examPaper.question.markWord' : 'examPaper.question.blank'), kind === 'mark' ? Highlighter : Braces, (now) => {
-          // A word marked is an answer: seen with the answer key.
-          if (kind === 'mark' && !now.showKey) now.onShowKeyChange(true);
-          const typed = questionTarget();
-          if (typed?.piece) typed.piece(); else now.question?.onWords();
-        })] : []),
-        {
-          ...onQuestion('settings', settingsName, Settings2, (now) => {
-            const id = now.question?.question.id;
-            const button = Array.from(root.current?.querySelectorAll('.ne-toolbar button') ?? []).find((each) => isSettingsButton(each) && each.getClientRects().length);
-            if (id && button) setSettings((open) => (open?.id === id ? null : { id, at: button.getBoundingClientRect() }));
-          }),
-          icon: <span className="relative flex"><Settings2 className="size-4" aria-hidden />{toReview && <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-amber-500" aria-hidden />}</span>,
-        },
-        onQuestion('edit', t('examPaper.onPaper.edit'), PenLine, (now) => now.question?.onEdit()),
-        onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
-        onQuestion('down', t('examPaper.onPaper.moveDown'), ArrowDown, (now) => now.question?.onMove(1), canMove(1)),
-        onQuestion('copy', t('examPaper.actions.duplicate'), Copy, (now) => now.question?.onDuplicate()),
-        onQuestion('picture', t('examPaper.insert.picture'), ImagePlus, (now) => now.edit?.onInsertPicture()),
-        onQuestion('shape', t('examPaper.insert.shape'), Shapes, (now) => now.edit?.onInsertShape(), (state) => { const at = place(state); return Boolean(at && at.question.type !== 'label'); }),
-        onQuestion('bank', t('examPaper.bank.save'), BookmarkPlus, (now) => now.question?.onSaveToBank()),
-        onQuestion('delete', t('examPaper.actions.deleteQuestion'), Trash2, (now) => now.question?.onDelete()),
+        ...(foot ? FOOT_GROUPS : GROUPS).flatMap((group) => groups[group].map((tool) => ({ ...tool, group: t(`examPaper.questionTab.${group}`) }))),
       ],
       part: [insert('add', t('examPaper.part.addPart'), Rows3, () => act.current.edit?.onAddPart())],
       text: [insert('add', t('examPaper.toolbar.addText'), BookOpenText, () => act.current.edit?.onAddText?.(), () => latest().text.none)],
@@ -295,8 +334,8 @@ export function DocumentPanel({
     if (!section || !body) return;
     const measure = () => {
       const [outer, inner] = [section.getBoundingClientRect(), body.getBoundingClientRect()];
-      const next = { top: Math.round(inner.top - outer.top), bottom: Math.round(outer.bottom - inner.bottom), foot: section.clientWidth < FOOT_PX };
-      setRoom((now) => (now.top === next.top && now.bottom === next.bottom && now.foot === next.foot ? now : next));
+      const next = { top: Math.round(inner.top - outer.top), bottom: Math.round(outer.bottom - inner.bottom), foot: section.clientWidth < FOOT_PX, narrow: section.clientWidth < EDITOR_NARROW_PX };
+      setRoom((now) => (now.top === next.top && now.bottom === next.bottom && now.foot === next.foot && now.narrow === next.narrow ? now : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -323,7 +362,7 @@ export function DocumentPanel({
   const status = edit ? false : { end: summary };
 
   return (
-    <section ref={root} {...clipboard} aria-label={t('examPaper.preview.title')} className={cn('relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card', EDITOR_FIT)} style={EDITOR_COLORS}
+    <section ref={root} {...clipboard} aria-label={t('examPaper.preview.title')} className={cn('relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card', EDITOR_FIT, room.narrow && EDITOR_NARROW)} style={EDITOR_COLORS}
       // A click on the sheets, beside a question or the reading text, closes the panel, as outside a sheet; the ribbon's leave it open.
       onPointerDownCapture={closes ? (event) => {
         if (event.shiftKey || !(event.target instanceof Element) || !event.target.closest('.ne-desk')) return;
@@ -440,7 +479,7 @@ export function DocumentPanel({
             ),
           }} />
       </div>
-      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} at={settings.at} isOpener={isSettingsButton} onClose={() => setSettings(null)} />}
+      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} at={settings.at} isOpener={isSettingsButton} onAll={question.onEdit} onClose={() => setSettings(null)} />}
       {textTools && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
       {aside && (
         <div data-builder-panel="" className={cn('absolute end-0 z-30 flex max-w-full')} style={{ width: asideWidth, top: room.top, bottom: room.bottom }}>{aside.node}</div>

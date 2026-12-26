@@ -1,13 +1,13 @@
 'use client';
 
-import { Trash2, X } from 'lucide-react';
-import { Checkbox, cn, Popover, PopoverAnchor, PopoverContent, SegmentedControl, SimpleTooltip } from 'najm-kit';
+import { PenLine, Trash2, X } from 'lucide-react';
+import { Checkbox, cn, NButton, Popover, PopoverAnchor, PopoverContent, SegmentedControl, SimpleTooltip } from 'najm-kit';
 import {
-  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES,
+  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES,
   type ExamPaperChart, type ExamPaperMark, type ExamPaperMatch, type ExamPaperQuestion, type ExamPaperRuling, type ExamQuestionType,
 } from '@sms/contracts';
 import { changeQuestionType } from '../config/examPaperModel';
-import { Field, NumberField, SelectField } from './paperFields';
+import { Field, SelectField } from './paperFields';
 import { PerLineChoice } from './PaperFormat';
 import { usePartTranslation } from './partLanguage';
 import { CHART_LABELS, MARK_LABELS, MATCH_LABELS, ReviewNotice, type OnQuestionChange } from './QuestionRow';
@@ -17,10 +17,11 @@ type Props = { question: ExamPaperQuestion; onChange: OnQuestionChange };
 /**
  * What of the chosen question is picked rather than typed, under its button in
  * the ribbon (`at`, where that button is on the screen): nothing of it floats
- * over the paper until it is asked for.
+ * over the paper until it is asked for. Its points and lines are not here: they
+ * are beside that button. `onAll` opens the question's whole form.
  */
-export function QuestionSettings({ at, isOpener, onClose, ...props }: Props & { at: DOMRect; isOpener: (target: Element) => boolean; onClose: () => void }) {
-  const { words } = usePartTranslation();
+export function QuestionSettings({ at, isOpener, onAll, onClose, ...props }: Props & { at: DOMRect; isOpener: (target: Element) => boolean; onAll: () => void; onClose: () => void }) {
+  const { t, words } = usePartTranslation();
   return (
     <Popover open onOpenChange={(open) => { if (!open) onClose(); }}>
       <PopoverAnchor virtualRef={{ current: { getBoundingClientRect: () => at } }} />
@@ -28,6 +29,9 @@ export function QuestionSettings({ at, isOpener, onClose, ...props }: Props & { 
         // Its own button closes it: not closed by the press, then opened again by the click.
         onInteractOutside={(event) => { if (event.target instanceof Element && isOpener(event.target)) event.preventDefault(); }}>
         <Settings {...props} />
+        <NButton type="button" variant="ghost" size="sm" autoLoading={false} className="-mx-1 -mb-1 h-9 justify-start gap-2 px-2 text-xs" onClick={() => { onClose(); onAll(); }}>
+          <PenLine className="size-4" aria-hidden />{t('examPaper.questionTab.all')}
+        </NButton>
       </PopoverContent>
     </Popover>
   );
@@ -42,16 +46,13 @@ function Choice<Value extends string>({ label, value, options, onValue }: { labe
   );
 }
 
-/** Its points, its type, its lines' look, how its answers are laid out or marked. */
+/** Its type, its lines' look, how its answers are laid out or marked. */
 function Settings({ question, onChange }: Props) {
   const { t } = usePartTranslation();
   const set = (patch: Partial<ExamPaperQuestion>) => onChange(patch, { undoable: true });
   return (
     <>
       <ReviewNotice question={question} onChange={onChange} />
-      <Field label={t('examPaper.question.points')}>
-        {(id) => <NumberField id={id} dir="ltr" value={question.points} step={0.5} max={EXAM_PAPER_LIMITS.points} onValue={(points) => onChange({ points })} />}
-      </Field>
       <Field label={t('examPaper.question.type')}>
         {(id) => <SelectField id={id} value={question.type} options={EXAM_QUESTION_TYPE_VALUES.map((type) => ({ value: type, label: t(`examPaper.types.${type}`) }))}
           onValue={(type: ExamQuestionType) => onChange((current) => changeQuestionType(current, type), { undoable: true })} />}

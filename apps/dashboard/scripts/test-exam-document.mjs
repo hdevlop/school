@@ -143,7 +143,7 @@ async function start(query, options) {
     chosen: async () => { await sheet.locator('.q.is-active').first().waitFor(); assert.equal(await page.locator('[data-floating-bar]').count(), 0, 'nothing floats over the question'); },
     unchosen: () => sheet.locator('.q.is-active').first().waitFor({ state: 'detached' }),
     /** The chosen question's form, which only its tool opens. */
-    form: async () => { await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.onPaper.edit, exact: true }).click(); await it.panel.waitFor(); },
+    form: async () => { await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.questionTab.look, exact: true }).click(); await page.getByRole('button', { name: t.questionTab.all, exact: true }).click(); await it.panel.waitFor(); },
     /** « Corrigé » on or off: the answers show, and are set, with it alone. */
     key: async () => {
       if (await page.locator('.ne-dock').count()) { await page.locator('.ne-strip').getByRole('button', { name: t.preview.answerKey, exact: true }).click(); return; }
@@ -644,15 +644,13 @@ const CHECKS = [
     await it.press(it.t.onPaper.morePoints);
     await it.press(it.t.answer.more);
     await it.until(() => it.questions()[6].points === before + 0.5 && it.questions()[6].lines === 3);
-    await it.press(it.t.onPaper.settings);
+    await it.press(it.t.questionTab.look);
     await it.page.getByRole('radio', { name: it.t.question.rulings.seyes, exact: true }).or(it.page.getByRole('button', { name: it.t.question.rulings.seyes, exact: true })).last().click();
     await it.until(() => it.questions()[6].ruling === 'seyes');
     await it.shot('settings');
-    // Its points as typed, and its button pressed again closes it.
-    await it.page.getByLabel(it.t.question.points, { exact: true }).fill('4');
-    await it.until(() => it.questions()[6].points === 4);
-    await it.tool(it.t.onPaper.settings);
-    await it.page.getByLabel(it.t.question.points, { exact: true }).waitFor({ state: 'detached' });
+    // Its button pressed again closes it.
+    await it.tool(it.t.questionTab.look);
+    await it.page.getByRole('button', { name: it.t.questionTab.all, exact: true }).waitFor({ state: 'detached' });
     // A word chosen becomes the answer of a blank.
     await it.text('Complète', 'prompt').click();
     await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:gap:prompt"]'));
@@ -664,6 +662,42 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.press(it.t.actions.deleteQuestion);
     await it.until(() => it.questions().length === 8);
     assert.equal(await it.panel.count(), 0);
+  }],
+  ['the Question tab: each thing once, in named groups, its points and lines read and typed there', 'id=rows', async (it) => {
+    const panel = it.page.locator('.ne-ribbon .ne-panel');
+    const names = () => panel.locator('.ne-group-name').allInnerTexts();
+    const tab = it.t.questionTab;
+    const number = (name) => panel.getByRole('spinbutton', { name, exact: true });
+    await it.choose('Pose et calcule');
+    await number(it.t.answer.label).waitFor();
+    assert.deepEqual((await names()).slice(1), [tab.settings, tab.content, tab.answers, tab.illustration, tab.arrange, tab.question]);
+    const said = await panel.getByRole('button').evaluateAll((all) => all.map((item) => item.getAttribute('aria-label')));
+    assert.equal(new Set(said).size, said.length, 'no tool twice');
+    const place = await number(it.t.question.points).boundingBox();
+    // Typed, with a comma; what the paper cannot hold goes to the nearest half. One step to undo.
+    const before = it.questions()[7].points;
+    await number(it.t.question.points).click();
+    await it.page.keyboard.type('12,5');
+    await it.until(() => it.questions()[7].points === 12.5);
+    await number(it.t.question.points).fill('2,3');
+    await it.until(() => it.questions()[7].points === 2.5);
+    // Then another question at once: it stays with the one it was typed for.
+    await it.choose('Que vois-tu');
+    await it.page.waitForTimeout(200);
+    assert.deepEqual([it.questions()[7].points, it.questions()[6].points], [2.5, 1]);
+    // A question with other tools has its points in the same place.
+    assert.equal((await number(it.t.question.points).boundingBox()).x, place.x);
+    assert.ok(!(await names()).includes(tab.content), 'nothing to add to it');
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => it.questions()[7].points === before, 'its points back in one step');
+    // Its lines, whole and within their bounds.
+    await number(it.t.answer.label).fill('4');
+    await it.until(() => it.questions()[6].lines === 4);
+    await it.shot('question-tab');
+    // One with no lines has none to set.
+    await it.choose('Capitale du Maroc');
+    await number(it.t.answer.label).waitFor({ state: 'detached' });
+    await number(it.t.question.points).waitFor();
   }],
   ['the points stay after the instruction while it is typed, on its first line', 'id=rows', async (it) => {
     const field = it.sheet.locator('[data-field="q:note:prompt"]');
@@ -790,7 +824,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.page.keyboard.press('ArrowUp');
     await it.until(() => chart(2).pairs[0].right === '7');
     await it.shot('chart-draw');
-    await it.press(it.t.onPaper.settings);
+    await it.press(it.t.questionTab.look);
     await it.page.getByRole('radio', { name: it.t.question.chartRead, exact: true }).or(it.page.getByRole('button', { name: it.t.question.chartRead, exact: true })).last().click();
     await it.until(() => chart(2).chart === 'read');
     assert.equal(await it.panel.count(), 0);
@@ -1758,7 +1792,8 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.shot('phone-chosen');
     await it.page.locator('.ne-dock .ne-more').click();
     await it.shot('phone-more');
-    await it.page.locator('.najm-editor').getByRole('button', { name: it.t.onPaper.edit, exact: true }).last().click();
+    await it.page.locator('.najm-editor').getByRole('button', { name: it.t.questionTab.look, exact: true }).last().click();
+    await it.page.getByRole('button', { name: it.t.questionTab.all, exact: true }).click();
     await it.dialog.waitFor();
     await it.dialog.locator('textarea').first().fill('Au téléphone');
     await it.until(() => prompts(it)[0] === 'Au téléphone');

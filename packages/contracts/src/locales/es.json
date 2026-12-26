@@ -9277,6 +9277,18 @@
       "unfoldAll": "Desplegar todas las partes",
       "duplicatePart": "Duplicar la parte"
     },
+    "questionTab": {
+      "content": "Contenido",
+      "settings": "Ajustes",
+      "answers": "Respuestas",
+      "illustration": "Ilustración",
+      "arrange": "Organizar",
+      "question": "Pregunta",
+      "lines": "Líneas",
+      "look": "Tipo y presentación…",
+      "all": "Todos los ajustes…",
+      "bank": "Añadir al banco"
+    },
     "onPaper": {
       "pictureDrop": "Haga clic para elegir la imagen, o suéltela aquí",
       "pictureSize": "Ancho de la imagen: tire de la esquina",
