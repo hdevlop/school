@@ -286,3 +286,61 @@ describe('marks and numbers printed in the writing', () => {
     expect(next.header.numbering).toBe('part');
   });
 });
+
+describe('exercises a table frames, in a paper of two languages', () => {
+  const first = table([['Exercice 1 : Je complète (3 points)'], ['Le cerveau commande le ……………………']]);
+  const second = table([['Exercice 2 : Je réponds (5 points)'], ['Cite deux organes des sens.\n……………………']]);
+  const senses = { ...table([['التمرين 1 : أختبر فرضياتي  (4 ن)'], ['ألاحظ الوثيقة وأقرأ النص ثم أجيب عن الأسئلة:'], ['أ - أين تنشأ الرسالة العصبية؟ (1 ن)\n……………………\nب - كيف تنتقل الرسالة إلى المخ؟ (3 ن)\n……………………\n……………………']]), pictures: [{ row: 1, column: 0, src: PICTURE, width: 60, ratio: 1 }] } as FreeBlock;
+  const sorted = table([['التمرين 2 : أذكر عادة صحية  (6 ن)'], ['……………………']]);
+  const newPage = { ...text(''), layout: [{ index: 0, pageBreak: true }] } as FreeBlock;
+  const paper = () => paperWith(first, second, newPage, table([['النقطة: ……… / 10', 'الاسم: ……………']]), senses, sorted);
+  const french = [question('Je complète\nLe cerveau commande le ……………………', { points: 3 }), question('Je réponds\nCite deux organes des sens.', { points: 5, lines: 1 })];
+  const where = question('أين تنشأ الرسالة العصبية؟', { lines: 1 });
+  const how = question('كيف تنتقل الرسالة إلى المخ؟', { lines: 2 });
+  const habit = question('أذكر عادة صحية', { lines: 1 });
+  const intro = 'أختبر فرضياتي\nألاحظ الوثيقة وأقرأ النص ثم أجيب عن الأسئلة:';
+  const arabicOf = (next: ExamPaper) => next.parts[1].questions.map(({ prompt, points, sub }) => [prompt, points, Boolean(sub)]);
+  const wanted = [[intro, 0, false], [where.prompt, 1, true], [how.prompt, 3, true], [habit.prompt, 6, false]];
+
+  it('begins a part where they are numbered from 1 again, each with its own marks', () => {
+    const { next, conversion } = convert(paper(), answer({ questions: [...french, question('ألاحظ الوثيقة وأقرأ النص ثم أجيب عن الأسئلة:'), { ...where, sub: true, points: 1 }, { ...how, sub: true, points: 3 }, { ...habit, points: 6 }] }));
+    expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null, null, null, null]);
+    expect(next.header.numbering).toBe('part');
+    expect(next.parts.map((part) => part.questions.reduce((sum, { points }) => sum + points, 0))).toEqual([8, 10]);
+    expect(next.parts.map(({ planned }) => planned)).toEqual([0, 0]);
+    expect(arabicOf(next)).toEqual(wanted);
+    // The new page and the pupil's name stay before it.
+    expect(next.freeBlocks!.filter(({ partId }) => partId === next.parts[1].id)).toEqual([]);
+  });
+
+  it('gives back the words over the questions, their letters and their marks when the AI left them out', () => {
+    const { next, conversion } = convert(paper(), answer({ questions: [...french, where, how, habit] }));
+    expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null, null, null, null]);
+    expect(arabicOf(next)).toEqual(wanted);
+    expect(next.parts[1].questions[0].image).toBeTruthy();
+  });
+
+  it('takes an exercise’s heading for its own first line, not for a part of the paper', () => {
+    const { next } = convert(paper(), answer({ questions: french }, { title: 'التمرين 1 : أختبر فرضياتي', questions: [where, how] }, { title: 'التمرين 2 : أذكر عادة صحية', questions: [habit] }));
+    expect(next.parts.map(({ title }) => title)).toEqual(['', '']);
+    expect(arabicOf(next)).toEqual(wanted);
+  });
+
+  it('prints a part’s whole score while one of its exercises stays written', () => {
+    const { next } = convert(paper(), answer({ questions: [french[0], where, how, habit] }));
+    expect(next.parts.map(({ planned }) => planned)).toEqual([8, 0]);
+  });
+
+  it('leaves a paper of one series in one part', () => {
+    const { next } = convert(paperWith(first, second), answer({ questions: french }));
+    expect(next.parts).toHaveLength(1);
+    expect(next.header.numbering).toBeUndefined();
+  });
+
+  it('keeps the marks the AI read, for the teacher to check, when those printed do not add up', () => {
+    const odd = table([['Exercice 1 : Observe (4 points)'], ['a) Nomme un fruit rouge. (1 point)\nb) Nomme un légume vert. (1 point)']]);
+    const { items } = readConversion(convertWriting(paperWith(odd))!, answer({ questions: [question('Nomme un fruit rouge.', { points: 2 }), question('Nomme un légume vert.', { points: 2 })] }));
+    expect(items[0].doubt).not.toBeNull();
+    expect(items[0].questions.filter(({ sub }) => sub).map(({ points }) => points)).toEqual([2, 2]);
+  });
+});
