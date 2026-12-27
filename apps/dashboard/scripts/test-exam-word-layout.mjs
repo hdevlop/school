@@ -66,7 +66,7 @@ const choose = async (it, name, buffer, { direct = false } = {}) => {
   await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
   const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
   await chooser.setFiles({ name, mimeType: TYPE, buffer });
-  if (!direct) await it.dialog.locator('.exam-paper').first().waitFor();
+  if (!direct) await it.dialog.locator('.ne-page').first().waitFor();
 };
 
 async function testImport(app) {

@@ -13,7 +13,7 @@ const choose = async (it, name, buffer) => {
   await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
   const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
   await chooser.setFiles({ name, mimeType: TYPE, buffer });
-  await it.dialog.locator('.exam-paper').first().waitFor();
+  await it.dialog.locator('.ne-page').first().waitFor();
 };
 const submit = (it) => it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) });
 

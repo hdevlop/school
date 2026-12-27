@@ -230,7 +230,7 @@ describe('the Word file itself', () => {
       'word/header1.xml': `<w:hdr ${W}>${p(r('Ministère de l’Éducation'))}</w:hdr>`,
     }));
     expect(read.items.length === 1 && read.items[0].kind === 'text' && read.items[0].fragment.paragraphs).toHaveLength(10);
-    expect(read.notes).toEqual([{ kind: 'header', near: '' }]);
+    expect(read.notes).toEqual([{ kind: 'header', near: 'Ministère de l’Éducation' }]);
   });
 
   it('refuses what it cannot read, saying why', () => {
@@ -524,6 +524,18 @@ describe('a school year in Arabic writing', () => {
   it('goes in the order Word shows, in one run or several', () => {
     expect(read(r('السنة الدراسية : 2024/2023', RTL))).toEqual(['السنة الدراسية : 2023/2024']);
     expect(read(r('2024', RTL) + r('/', RTL) + r('2023', RTL))).toEqual(['2023/2024']);
+  });
+
+  it('goes so after words that say it, whatever follows', () => {
+    expect(read(r('الموسم الدراسي 2024/2023 الدورة الأولى', RTL))).toEqual(['الموسم الدراسي 2023/2024 الدورة الأولى']);
+    expect(read(r('السَّنة الدراسية: 2024/2023 - الدورة 1', RTL))).toEqual(['السَّنة الدراسية: 2023/2024 - الدورة 1']);
+  });
+
+  it('is never seen in a calculation: its two numbers stay where they were written', () => {
+    for (const text of ['2027/2026 + 1', '1 + 2027/2026', 'احسب 2027/2026 + 1', 'احسب : 2027/2026', 'أ) 2027/2026', '2027/2026 = 2026/2025', 'السنة 2027/2026 + 1']) {
+      expect(read(r(text, RTL))).toEqual([text]);
+    }
+    expect(read(r('2027', RTL) + r('/', RTL) + r('2026', RTL) + r(' + 1', RTL))).toEqual(['2027/2026 + 1']);
   });
 
   it('stays as written where Word shows it so, or already in its order, and touches no date nor fraction', () => {

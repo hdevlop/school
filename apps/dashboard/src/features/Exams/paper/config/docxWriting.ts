@@ -10,7 +10,8 @@ import { writingFontOf } from './writingFonts';
 import { INDENT_MM, cssColor, writingColorOf } from './writingColors';
 import { DRAWN_MARK_MM, DRAWN_MARK_PT, DRAWN_MARKS, circledNumber, lineWidth, markSpots, type DrawnMarkKind } from './docxMarks';
 import { equationRuns, equationText, symbolCharacter } from './docxMath';
-import { schoolYears } from './schoolYears';
+import { signatureAmong } from './printedHeader';
+import { isYearsLabel, schoolYears } from './schoolYears';
 import { EXPONENT, joinMath, scriptCharacters } from './writingMath';
 import { clampMargin } from './paperPage';
 import { cutLines, joinTables, layoutMerges, visualRows, type CellSegment, type InnerTable, type Layout, type OuterCell, type PlacedBox } from './docxLayout';
@@ -90,7 +91,10 @@ export type DocxPage = {
 };
 export type DocxWriting = {
   /** The paper's own Word copy: the header that opens it is the one the paper prints. */
-  own?: true; items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[]; page?: DocxPage };
+  own?: true;
+  /** The signature of the header the paper wrote at the top of its own copy (`printedHeader.ts`). */
+  headerSignature?: string;
+  items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[]; page?: DocxPage };
 
 /** Where the picture a drawing names is: one of the file's, by number, or why it cannot be imported. */
 export type PictureLookup = (id: string) => number | 'linkedPicture' | 'pictureFormat' | 'picture';
@@ -728,7 +732,9 @@ function startsPage(node: XmlNode): boolean {
 /**
  * A right-to-left run holding « 2024/2023 » shows « 2023/2024 » in Word, which
  * turns the two years round; the paper prints them as they are written. They
- * are put in the order Word shows, the one a school year goes in.
+ * are put in the order Word shows, the one a school year goes in. Only where
+ * nothing but a school year can be meant: alone on their line, or after words
+ * that say so. Two numbers of a calculation, « 2027/2026 + 1 », stay as written.
  */
 function yearsAsShown(pieces: Piece[]) {
   const written = pieces.map((piece) => piece.text).join('');
@@ -737,7 +743,7 @@ function yearsAsShown(pieces: Piece[]) {
   const turned = pieces.flatMap((piece) => { const start = from; from += piece.text.length; return piece.props.rtl && !piece.math ? [{ start, end: from }] : []; });
   const right = (at: number) => turned.some(({ start, end }) => start <= at && at < end);
   for (const { start, end, first, last } of schoolYears(written)) {
-    if (first > last && right(start) && right(end - 1)) shown = shown.slice(0, start) + `${last}/${first}` + shown.slice(end);
+    if (first > last && right(start) && right(end - 1) && isYearsLabel(written, start, end)) shown = shown.slice(0, start) + `${last}/${first}` + shown.slice(end);
   }
   if (shown === written) return;
   from = 0;
@@ -773,6 +779,11 @@ class DocumentReader {
   /** The usual sizes of a file the paper itself was copied to; none for any other. */
   paperCopy() {
     return this.styles.byId.has(PAPER_STYLE) ? this.styles.defaults.run : undefined;
+  }
+
+  /** What the paper signed its own header with, when it wrote one. */
+  headerSignature() {
+    return this.paperCopy() && signatureAmong(this.styles.byId.keys());
   }
 
   /** Whether the file is the paper's own answer key. */
@@ -2508,9 +2519,10 @@ export function readDocxWriting(bytes: Uint8Array, extras?: WordExtras): DocxWri
   const { pictures, lookup } = pictureLookup(text('word/_rels/document.xml.rels'), files);
   const theme = text(Object.keys(files).find((name) => THEME.test(name)) ?? '');
   const result = docxWritingFrom(document, text('word/styles.xml'), text('word/numbering.xml'), lookup, theme, extras?.slots);
-  // The paper's own header (the school, the exam) stays: a Word page header is told, and offered with Word's page.
-  const headers = Object.keys(files).filter((name) => HEADER.test(name)).map(text);
-  if (headers.some((xml) => xml && /<w:t\b[^>]*>[^<]*\S/u.test(xml))) result.notes.unshift({ kind: 'header', near: '' });
+  // The paper's own header (the school, the exam) stays: a Word page header is told, by its words, and offered with Word's page.
+  // One that only numbers the pages says nothing that is lost.
+  const headers = new Set(Object.keys(files).filter((name) => HEADER.test(name)).map((name) => runningLine(text(name)).text).filter(Boolean));
+  result.notes.unshift(...[...headers].map((near) => ({ kind: 'header' as const, near })));
   const page = wordPage(document, text('word/_rels/document.xml.rels'), text, extras && ((path) => {
     if (!HEADER.test(path)) return;
     const header = text(path);
@@ -2553,7 +2565,11 @@ export function docxWritingFrom(document: string, styles?: string, numbering?: s
   const blocks: Parameters<typeof freeTextFits>[0][number][] = items.flatMap((item): Parameters<typeof freeTextFits>[0][number][] => item.kind === 'text' ? [{ kind: 'text' as const, ...item.fragment }]
     : item.kind === 'table' ? [{ kind: 'table' as const, rows: item.rows, align: item.align }] : item.kind === 'lines' ? [item] : []);
   if (!freeTextFits(blocks)) throw new DocxRefused('tooLong');
-  return { items, pictures: [], notes: [...layoutNotes, ...reader.notes], ...(reader.paperCopy() ? { own: true as const } : {}) };
+  const headerSignature = reader.headerSignature();
+  return {
+    items, pictures: [], notes: [...layoutNotes, ...reader.notes],
+    ...(reader.paperCopy() ? { own: true as const } : {}), ...(headerSignature ? { headerSignature } : {}),
+  };
 }
 
 /** Feed each unambiguous drawing to the public Najm importer in isolation.

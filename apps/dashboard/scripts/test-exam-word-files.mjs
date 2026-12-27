@@ -28,8 +28,9 @@ async function check(app, id, original = false) {
     if (id !== 'control') {
       const radio = dialog.locator('input[value=wordHeader]');
       await radio.waitFor();
+      await dialog.locator('.ne-page').first().waitFor();
       if (original) await radio.check();
-      assert.equal(await dialog.locator('.exam-pages > .exam-paper .paper-head').count(), original ? 0 : 1);
+      assert.equal(await dialog.locator('.ne-page .paper-head').count(), original ? 0 : 1);
       await dialog.getByRole('button', { name: new RegExp('^(' + t.word.submit + '|' + t.word.submitSimplified + ')') }).click();
     }
     await it.saved(() => school.papers.blank.freeBlocks.length);

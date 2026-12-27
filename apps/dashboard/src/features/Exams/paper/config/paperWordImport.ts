@@ -3,6 +3,7 @@ import {
   type ExamPaper, type FreeBlock, type FreeCellPicture, type FreeImageBlock, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
+import { headerSignature } from './printedHeader';
 import { clearedPaper, DEFAULT_IMAGE_WIDTH, partLanguage } from './examPaperModel';
 import { changePage, pageSetup } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
@@ -371,8 +372,30 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
   return { items: rest, header };
 }
 
-/** What a file may have and still come in as it is: its page's running header and the school's own, which the paper prints for itself, and other fonts. */
-const SMALL_NOTES = new Set<DocxNote['kind']>(['header', 'headerLike', 'fonts']);
+/**
+ * The header a file opens with, to leave out. `printed`: it is, to the word,
+ * the one the paper wrote in its own copy, so nothing of the teacher's goes
+ * with it; what follows it stays, whatever it looks like. Any other is only
+ * likely one: to show and ask about, never to leave out unasked.
+ */
+export function wordHeaderOf(items: readonly WordItem[], signature?: string): { items: WordItem[]; header: string[]; printed: boolean } | null {
+  if (signature) {
+    const texts: string[] = [];
+    let pictures = 0;
+    for (const [index, item] of items.slice(0, HEADER_REACH).entries()) {
+      if (item.kind === 'text') texts.push(...item.fragment.paragraphs);
+      else if (item.kind === 'table') { texts.push(...item.rows.flat()); pictures += item.pictures?.length ?? 0; }
+      else break;
+      if (item.kind !== 'table' || headerSignature(texts, pictures) !== signature) continue;
+      return { items: items.slice(index + 1), header: texts.map((text) => text.replace(/\s+/gu, ' ').trim()).filter(Boolean), printed: true };
+    }
+  }
+  const likely = withoutWordHeader(items);
+  return likely && { ...likely, printed: false };
+}
+
+/** What a file may have and still come in as it is: lines like the school's header, asked about apart (`wordHeaderOf`), and other fonts. The words of its pages' running header are told first. */
+const SMALL_NOTES = new Set<DocxNote['kind']>(['headerLike', 'fonts']);
 /** Whether the paper holds the whole file, with nothing left out, redrawn or put elsewhere to tell. */
 export const isWholeWord = (items: readonly WordItem[], notes: readonly DocxNote[]) =>
   hasWordContent(items) && !hasDocxGaps(items) && notes.every((note) => SMALL_NOTES.has(note.kind));

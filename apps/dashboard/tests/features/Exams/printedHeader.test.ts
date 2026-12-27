@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'bun:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import type { ExamPaper, ExamPaperLanguage, FreeBlock } from '@sms/contracts';
+import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
+import { emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
+import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
+import { isWholeWord, wordHeaderOf, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+
+const LINE = 'Classe : 6B — Groupe B — Durée 45 min';
+const written = (language: ExamPaperLanguage, showLetterhead: boolean, ...paragraphs: string[]): ExamPaper => {
+  const block: FreeBlock = { id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs };
+  const paper = emptyPaper({ language, header: { kind: 'continuous', subject: 'Sciences', level: '6ème', session: '2026/2027' } });
+  return { ...paper, language, parts: [], freeBlocks: [block], header: { ...paper.header, showLetterhead } };
+};
+const fileOf = (paper: ExamPaper) => paperDocx(paper, { key: false, pictures: new Map(), title: 'T' }).bytes;
+/** The file with its document changed, as a teacher would in Word. */
+const changed = (bytes: Uint8Array, change: (xml: string) => string) => {
+  const files = unzipSync(bytes);
+  const before = strFromU8(files['word/document.xml']);
+  const after = change(before);
+  expect(after).not.toBe(before);
+  return zipSync({ ...files, 'word/document.xml': strToU8(after) });
+};
+const headerOf = (bytes: Uint8Array) => {
+  const read = readDocxWriting(bytes);
+  const items = read.items as WordItem[];
+  return { items, found: wordHeaderOf(items, read.headerSignature) };
+};
+const words = (items: readonly WordItem[]) => items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.flat() : []));
+
+describe('the header of the paper’s own Word copy', () => {
+  it.each(['fr', 'ar'] as const)('is known to the word, and goes alone: a line like one after it stays (%s)', (language) => {
+    const { found } = headerOf(fileOf(written(language, true, LINE, 'Calcule.')));
+    expect(found?.printed).toBe(true);
+    expect(words(found!.items)).toEqual([LINE, 'Calcule.']);
+    expect(found!.header.join(' ')).toContain('Sciences');
+    expect(found!.header.join(' ')).not.toContain('6B');
+  });
+
+  it('is never taken from a copy printed without one: the line is only likely a header, to ask about', () => {
+    const { items, found } = headerOf(fileOf(written('fr', false, LINE, 'Calcule.')));
+    expect(words(items)).toEqual([LINE, 'Calcule.']);
+    expect(found?.printed).toBe(false);
+    expect(found?.header).toEqual([LINE]);
+  });
+
+  it('is only a likely one once a teacher wrote in it in Word', () => {
+    const { found } = headerOf(changed(fileOf(written('fr', true, 'Calcule.')), (xml) => xml.replace('>Sciences<', '>Sciences – durée 45 min<')));
+    expect(found?.printed).toBe(false);
+    expect(found?.header.join(' ')).toContain('durée 45 min');
+  });
+
+  it('is only a likely one in a copy made before headers were signed', () => {
+    const files = unzipSync(fileOf(written('fr', true, 'Calcule.')));
+    const styles = strFromU8(files['word/styles.xml']).replace(/<w:style [^>]*w:styleId="ExamPaperHeader[^"]*">.*?<\/w:style>/u, '');
+    const { found } = headerOf(zipSync({ ...files, 'word/styles.xml': strToU8(styles) }));
+    expect(found?.printed).toBe(false);
+  });
+
+  it('keeps the formatting of what follows, its header gone', () => {
+    const paper = written('fr', true, LINE);
+    paper.freeBlocks = [{ ...paper.freeBlocks![0], runs: [{ start: 0, end: 6, bold: true }] } as FreeBlock];
+    const { found } = headerOf(fileOf(paper));
+    expect(found!.items).toMatchObject([{ kind: 'text', fragment: { paragraphs: [LINE], runs: [{ start: 0, end: 6, bold: true }] } }]);
+  });
+});
+
+describe('the running header of a Word file’s pages', () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const file = (...headers: string[]) => zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml': strToU8(`<w:document ${W}><w:body><w:p><w:r><w:t>Calcule.</w:t></w:r></w:p></w:body></w:document>`),
+    ...Object.fromEntries(headers.map((xml, index) => [`word/header${index + 1}.xml`, strToU8(`<w:hdr ${W}><w:p>${xml}</w:p></w:hdr>`)])),
+  });
+  const words = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const page = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>';
+  const read = (bytes: Uint8Array) => {
+    const { items, notes } = readDocxWriting(bytes);
+    return { whole: isWholeWord(items as WordItem[], notes), headers: notes.filter((note) => note.kind === 'header').map((note) => note.near) };
+  };
+
+  it('is told by its words, each once, so that the file is not taken without asking', () => {
+    expect(read(file(words('Contrôle n°2 — 45 min'), words('Contrôle n°2 — 45 min'), words('Première page')))).toEqual({ whole: false, headers: ['Contrôle n°2 — 45 min', 'Première page'] });
+  });
+
+  it('asks nothing when it is empty, or only numbers the pages', () => {
+    expect(read(file())).toEqual({ whole: true, headers: [] });
+    expect(read(file('', words('Page ') + page))).toEqual({ whole: true, headers: [] });
+  });
+});

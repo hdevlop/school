@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import type { FreeLinesRuling } from '@sms/contracts';
 import { RUNNING_MM, type PageSetup } from './paperPage';
+import { headerStyle } from './printedHeader';
 import { schoolYears } from './schoolYears';
 
 /**
@@ -426,9 +427,10 @@ export class DocxWriter {
    * The file: an A4 page as the paper's, upright or on its side, its margins
    * and its running lines (the top one after the first page); `rtl`, a page
    * written right to left. `title` is the file's own, as Word shows it;
-   * `size` and `titleSize`, its usual size and a heading's, in points.
+   * `size` and `titleSize`, its usual size and a heading's, in points;
+   * `header`, the signature of the paper's own header, when it opens with it.
    */
-  build(blocks: readonly DocxBlock[], { rtl, title, language, size, titleSize, page, key = false }: { rtl: boolean; title: string; language: string; size: number; titleSize: number; page: PageSetup; key?: boolean }): Uint8Array {
+  build(blocks: readonly DocxBlock[], { rtl, title, language, size, titleSize, page, key = false, header }: { rtl: boolean; title: string; language: string; size: number; titleSize: number; page: PageSetup; key?: boolean; header?: string }): Uint8Array {
     const sizes = (points: number) => `<w:sz w:val="${Math.round(points * 2)}"/><w:szCs w:val="${Math.round(points * 2) + CS_MORE}"/>`;
     const body = this.blocks(blocks.length ? blocks : [{ kind: 'p', runs: [] }]);
     const turned = page.orientation === 'landscape';
@@ -456,7 +458,7 @@ export class DocxWriter {
       + '<w:style w:type="paragraph" w:styleId="PaperTitle"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
       + '<w:pPr><w:keepNext/><w:spacing w:before="121" w:after="81"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:bCs/>' + sizes(titleSize) + '</w:rPr></w:style>'
       + `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${PAPER_STYLE}"><w:name w:val="${PAPER_STYLE}"/><w:basedOn w:val="Normal"/></w:style>`
-      + [...Object.values(ANSWER_STYLES), ...(key ? [KEY_STYLE] : [])].map((style) => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${style}"><w:name w:val="${style}"/><w:basedOn w:val="Normal"/></w:style>`).join('')
+      + [...Object.values(ANSWER_STYLES), ...(key ? [KEY_STYLE] : []), ...(header ? [headerStyle(header)] : [])].map((style) => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${style}"><w:name w:val="${style}"/><w:basedOn w:val="Normal"/></w:style>`).join('')
       + [EXACT_SIZE_STYLE, POINTS_STYLE].map((style) => `<w:style w:type="character" w:customStyle="1" w:styleId="${style}"><w:name w:val="${style}"/></w:style>`).join('')
       + '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/>'
       + '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'
