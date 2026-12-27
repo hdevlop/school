@@ -188,3 +188,61 @@ describe('an Arabic paper', () => {
     expect(document).toContain('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>');
   });
 });
+
+describe('an Arabic paper imported from Word, back in Word', () => {
+  const at = { partId: null, beforeQuestionId: null };
+  const arabic = (...freeBlocks: FreeBlock[]): ExamPaper => ({ ...emptyPaper(), language: 'ar', parts: [], freeBlocks });
+  const written = (paper: ExamPaper, found: Map<string, ExportPicture> = new Map()) => {
+    const { bytes } = paperDocx(paper, { key: false, pictures: found, title: 'Copie' });
+    return { bytes, xml: strFromU8(unzipSync(bytes)['word/document.xml']) };
+  };
+  const runsOf = (xml: string) => [...xml.matchAll(/<w:r>(?:<w:rPr>(.*?)<\/w:rPr>)?<w:t xml:space="preserve">([^<]*)<\/w:t><\/w:r>/gu)].map(([, props = '', text]) => ({ text, rtl: props.includes('<w:rtl/>') }));
+
+  it('gives a picture the height it has on the paper, in a cell or alone, not its file’s', () => {
+    // The file is as high as wide; the teacher flattened it.
+    const found = new Map([[DATA_URL, picture(400, 400)]]);
+    const { xml } = written(arabic(
+      { id: 't', kind: 'table', ...at, rows: [['', 'اسم']], align: ['center', 'center'], header: false, pictures: [{ row: 0, column: 0, src: DATA_URL, width: 40, ratio: 2.5 }] },
+      { id: 'i', kind: 'image', ...at, src: DATA_URL, width: 50, ratio: 2, align: 'center' } as FreeBlock,
+    ), found);
+    const sizes = [...xml.matchAll(/<wp:extent cx="(\d+)" cy="(\d+)"/gu)].map(([, cx, cy]) => Number(cx) / Number(cy));
+    expect(sizes).toHaveLength(2);
+    expect(sizes[0]).toBeCloseTo(2.5, 2);
+    expect(sizes[1]).toBeCloseTo(2, 2);
+  });
+
+  it('frames its boxes with round corners and its bubbles as bubbles, and reads them back as they were', () => {
+    const box = (id: string, boxes: 'round' | 'bubble', rows: string[][], height: number): FreeBlock =>
+      ({ id, kind: 'table', ...at, rows, align: rows[0].map(() => 'center' as const), header: false, heights: [height], placement: { left: 0, width: 100, padding: 0, boxes } });
+    const blocks = [box('a', 'round', [['استنجي', 'أغسل يدي\nجيدا', 'اخذ ماء']], 16), box('b', 'bubble', [['', '', '']], 6)];
+    const { bytes, xml } = written(arabic(...blocks));
+    expect(xml.match(/prst="roundRect"/gu)).toHaveLength(3);
+    expect(xml.match(/prst="wedgeEllipseCallout"/gu)).toHaveLength(3);
+    expect(xml).not.toContain('<w:tcBorders>');
+    // An empty bubble has no words to measure: Word refuses a file with anything but a number there.
+    expect(xml).not.toMatch(/NaN|Infinity/u);
+    expect(xml.match(/<wp:posOffset>-?\d+<\/wp:posOffset>/gu)).toHaveLength(6);
+    expect(() => parseXml(xml)).not.toThrow();
+    const { items, notes } = readDocxWriting(bytes);
+    // After the paper's own header, two tables.
+    const tables = items.filter((item) => item.kind === 'table').slice(-2);
+    expect(tables.map(({ rows, heights, placement }) => ({ rows, heights, placement }))).toEqual(blocks.map((block) => (block.kind === 'table' ? { rows: block.rows, heights: block.heights, placement: block.placement } : null)) as never);
+    expect(tables.map(({ formats }) => formats)).toEqual([undefined, undefined]);
+    expect(notes.map((note) => note.kind)).not.toContain('shapes');
+  });
+
+  it('keeps an item’s number before its sign, whatever its font, and leaves calculations and years alone', () => {
+    const { xml } = written(arabic(
+      { id: 'a', kind: 'text', ...at, paragraphs: ['2- أصل بخط'], runs: [{ start: 0, end: 1, font: 'arial' }, { start: 1, end: 2, font: 'calibri' }] },
+      { id: 'b', kind: 'text', ...at, paragraphs: ['3) أرتب'] },
+      { id: 'c', kind: 'text', ...at, paragraphs: ['5 - 2 = ....'], layout: [{ index: 0, direction: 'rtl' }] },
+      { id: 'd', kind: 'text', ...at, paragraphs: ['2023/2024'], layout: [{ index: 0, direction: 'rtl' }] },
+      { id: 'e', kind: 'text', ...at, paragraphs: ['2- Relie'] },
+    ));
+    const runs = runsOf(xml);
+    const turned = runs.filter((run) => run.rtl).map((run) => run.text).join('|');
+    expect(turned).toContain('2|-| أصل بخط');
+    expect(turned).toContain('3) أرتب');
+    expect(runs.filter((run) => /[5٫]|2023|Relie/u.test(run.text)).every((run) => !run.rtl)).toBe(true);
+  });
+});

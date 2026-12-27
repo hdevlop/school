@@ -175,11 +175,12 @@ class PaperExport {
   // ---- Pictures --------------------------------------------------------------------------
 
   /** A prepared picture, `width` mm wide (at most `height` mm high); null, and told, when it could not be prepared. */
-  private picture(id: string, width: number, near: string, height?: number): DocxRun | null {
+  private picture(id: string, width: number, near: string, height?: number, ratio?: number): DocxRun | null {
     const found = this.options.pictures.get(id);
     if (!found || !found.width || !found.height) { this.note('missingPicture', near); return null; }
     let shown = Math.min(width, this.width);
-    let tall = (shown * found.height) / found.width;
+    // As wide for its height as the paper shows it, when it says so: a teacher may have flattened it.
+    let tall = ratio ? shown / ratio : (shown * found.height) / found.width;
     if (height && tall > height) { shown = (shown * height) / tall; tall = height; }
     let index = this.placed.get(id);
     if (index === undefined) { index = this.writer.picture({ bytes: found.bytes, type: found.type }); this.placed.set(id, index); }
@@ -353,7 +354,7 @@ class PaperExport {
   /** A picture of the writing, what is cut from it left out of sight, as on the paper. */
   private freePicture(image: FreeImageBlock, near: string) {
     const width = (printedImage(image, this.setup).width / 100) * this.width;
-    const found = this.picture(image.src, width, near, this.setup.pictureHeight);
+    const found = this.picture(image.src, width, near, this.setup.pictureHeight, image.crop ? undefined : image.ratio);
     if (!found || !('picture' in found)) return null;
     const look = { ...(image.foot && !image.wrap ? { foot: image.align } : {}), ...(image.border ? { border: image.border } : {}) };
     return image.crop ? { ...found, ...look, width, height: width / image.ratio, crop: image.crop } : { ...found, ...look };
@@ -394,9 +395,9 @@ class PaperExport {
       return [{
         kind: 'table', widths,
         borders: block.borders ?? 'all', rtl: context.rtl, header: block.header, rowHeights: block.heights,
-        // Word counts a table's indent from the side its columns begin. A speech bubble is a framed box there.
+        // Word counts a table's indent from the side its columns begin.
         ...(placement ? { indent: (this.width * (context.rtl ? 100 - placement.left - placement.width : placement.left)) / 100, padding: placement.padding } : {}),
-        ...(placement?.boxes ? { boxes: true as const } : {}), ...(block.look ? { look: block.look } : {}),
+        ...(placement?.boxes ? { boxes: placement.boxes } : {}), ...(block.look ? { look: block.look } : {}),
         rows: block.rows.map((row, index) => row.flatMap((_, column) => {
           const merge = mergeAt(block, index, column);
           // A merged cell is written once a row: its words in the first, the rows under it going on.
@@ -429,7 +430,7 @@ class PaperExport {
     if (!pictures.length) return words;
     const line = (below: boolean): DocxParagraph[] => {
       const shown = pictures.filter((picture) => Boolean(picture.below) === below);
-      const runs = shown.flatMap((picture) => this.picture(picture.src, Math.min(picture.width, width - 2 * CELL_SIDE_MM), excerpt(table.rows[at.row][at.column]) || context.near, FREE_CELL_PICTURE.height) ?? []);
+      const runs = shown.flatMap((picture) => this.picture(picture.src, Math.min(picture.width, width - 2 * CELL_SIDE_MM), excerpt(table.rows[at.row][at.column]) || context.near, FREE_CELL_PICTURE.height, picture.ratio) ?? []);
       return runs.length ? [this.paragraph(runs, context, { align: shown[0].align ?? align, after: 0 })] : [];
     };
     // Without words of its own, only a cell formatted for those to come keeps a line for them.

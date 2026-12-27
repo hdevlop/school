@@ -45,8 +45,13 @@ export type DocxRun =
   | { math: string }
   /** A picture of the file's (`DocxWriter.picture`), in millimetres. */
   | ({ picture: number; width: number; height: number } & DocxPictureLook)
+  /** A frame drawn around the words of its line, in millimetres, its top so far under the line's. */
+  | { box: DocxBox; width: number; height: number; down: number }
   /** The words after it begin under any picture beside these. */
   | { clear: true };
+
+/** A frame with round corners, or a speech bubble. */
+export type DocxBox = 'round' | 'bubble';
 
 export type DocxPictureLook = {
   /** Cut from each side, in per cent of the picture. */
@@ -133,7 +138,7 @@ export type DocxTable = {
   /** How its lines are drawn, and the room at each side of its cells' words, over `padding`. */
   look?: Pick<FreeTableLook, 'outside' | 'inside' | 'padding'>;
   /** Each cell framed by itself, apart from the others. */
-  boxes?: true;
+  boxes?: DocxBox;
 };
 
 export type DocxBlock = DocxParagraph | DocxTable;
@@ -146,6 +151,8 @@ const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+const WPS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape';
+const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 
 /** Text as XML: escaped, and without the characters XML cannot hold. */
 export function xmlText(text: string) {
@@ -167,6 +174,15 @@ export const EXACT_SIZE_STYLE = 'ExamPaperExactSize';
 export const POINTS_STYLE = 'ExamPaperPoints';
 export const ANSWER_STYLES = { dotted: 'ExamPaperAnswerDotted', seyes: 'ExamPaperAnswerSeyes', seyes_large: 'ExamPaperAnswerSeyesLarge', box: 'ExamPaperAnswerBox' } as const satisfies Record<FreeLinesRuling, string>;
 export const KEY_STYLE = 'ExamPaperKey';
+/** What the frames around a table's cells are named: the import tells them from the shapes of a teacher's own. */
+export const BOX_NAME = 'ExamPaperBox';
+/** How they are drawn, and how much of its cell's width each takes, as on the paper. */
+const BOXES = {
+  round: { shape: 'roundRect', adjust: '<a:gd name="adj" fmla="val 16667"/>', share: 0.74 },
+  bubble: { shape: 'wedgeEllipseCallout', adjust: '<a:gd name="adj1" fmla="val -36000"/><a:gd name="adj2" fmla="val 72000"/>', share: 0.2 },
+} as const satisfies Record<DocxBox, { shape: string; adjust: string; share: number }>;
+/** The least a cell framed by itself is high, in millimetres; a line of its words, and how far down it their middle is, for each point of their size. */
+const BOX_MM = { row: 8, line: 0.51, middle: 0.2 } as const;
 /** A table's heading row, and other cells and lines set apart, where nothing else is chosen. */
 export const GREY = 'F3F4F6';
 /** An answer line's height, in millimetres: an empty box is as many of them high. */
@@ -228,19 +244,24 @@ function mergedRuns(runs: readonly DocxRun[]): DocxRun[] {
 
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u;
 
+/** An item's number at the start of an Arabic line: « 2- », « 3) ». */
+const LINE_LABEL = new RegExp(`(?<=^|\\n)[ \\u00a0]*\\p{N}{1,3}[ \\u00a0]*[-–.)/:]+(?=[ \\u00a0]*[«"(]?${ARABIC.source})`, 'gu');
+
 /**
  * Runs holding Arabic and Latin words cut between them. Word orders a whole
  * run marked right to left as such, Latin words included: « مرحبا ABC » in a
  * left-to-right paragraph would show ABC first. As a browser does, spaces and
  * signs go with the words on both sides when these agree, else with the
- * paragraph; a number with the word before it.
+ * paragraph; a number with the word before it. An item's number goes with the
+ * Arabic words it opens, or Word shows its sign on its other side: « -2 ».
  */
 export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] {
   // Anything but words (an equation, a picture) stands as one sign.
-  const characters = runs.flatMap((run) => ('text' in run ? run.text.split('') : ['\uFFFC']));
+  const characters = runs.flatMap((run) => ('text' in run ? run.text.split('') : 'box' in run ? [] : ['\uFFFC']));
   // Word turns the two years of a right-to-left run round, « 2027/2026 »: they are written left to right.
   const years = runs.some((run) => 'text' in run && run.rtl) ? schoolYears(characters.join('')) : [];
-  if (!years.length && !runs.some((run) => 'text' in run && run.rtl && /\p{L}/u.test(run.text.replace(new RegExp(ARABIC, 'gu'), '')))) return [...runs];
+  const labels = rtl ? Array.from(characters.join('').matchAll(LINE_LABEL), ({ 0: label, index }) => ({ start: index, end: index + label.length })) : [];
+  if (!years.length && !labels.length && !runs.some((run) => 'text' in run && run.rtl && /\p{L}/u.test(run.text.replace(new RegExp(ARABIC, 'gu'), '')))) return [...runs];
   const base = rtl ? 'R' : 'L';
   const sides: ('R' | 'L' | null)[] = [];
   let strong: 'R' | 'L' = base;
@@ -265,10 +286,15 @@ export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] 
   for (const { start, end } of years) sides.fill('L', start, end);
   let from = 0;
   return runs.flatMap((run): DocxRun[] => {
-    if (!('text' in run)) { from += 1; return [run]; }
+    if (!('text' in run)) { from += 'box' in run ? 0 : 1; return [run]; }
     const start = from;
     from += run.text.length;
-    if (!run.rtl) return [run];
+    if (!run.rtl) {
+      const label = labels.find((item) => item.start < from && start < item.end);
+      if (!label) return [run];
+      const cuts = [0, Math.max(0, label.start - start), Math.min(run.text.length, label.end - start), run.text.length];
+      return cuts.slice(1).flatMap((end, index): DocxRun[] => (end > cuts[index] ? [{ ...run, text: run.text.slice(cuts[index], end), ...(index === 1 ? { rtl: true } : {}) }] : []));
+    }
     const { rtl: _rtl, ...plain } = run;
     const pieces: { text: string; side: 'R' | 'L' | null }[] = [];
     run.text.split('').forEach((character, index) => {
@@ -325,6 +351,32 @@ export class DocxWriter {
       + `</pic:pic></a:graphicData></a:graphic></wp:${wrap || foot ? 'anchor' : 'inline'}></w:drawing></w:r>`;
   }
 
+  /** A frame around the words of its line, behind them: they stay the cell's own. */
+  private frame({ box, width, height, down }: Extract<DocxRun, { box: DocxBox }>) {
+    const id = ++this.drawings;
+    const { shape, adjust } = BOXES[box];
+    const size = `cx="${Math.round(width * EMU_MM)}" cy="${Math.round(height * EMU_MM)}"`;
+    return '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>'
+      + `<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${id}" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>`
+      + '<wp:positionH relativeFrom="column"><wp:align>center</wp:align></wp:positionH>'
+      + `<wp:positionV relativeFrom="line"><wp:posOffset>${Math.round(down * EMU_MM)}</wp:posOffset></wp:positionV>`
+      + `<wp:extent ${size}/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="${BOX_NAME} ${id}"/><wp:cNvGraphicFramePr/>`
+      + `<a:graphic><a:graphicData uri="${WPS}"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm>`
+      + `<a:prstGeom prst="${shape}"><a:avLst>${adjust}</a:avLst></a:prstGeom><a:noFill/><a:ln w="9525"><a:solidFill><a:srgbClr val="222222"/></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>`
+      + '</wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r>';
+  }
+
+  /** A cell's paragraphs, a frame drawn around them: `width` and `height`, its cell's, in millimetres. */
+  private framed(blocks: readonly DocxBlock[], box: DocxBox, width: number, height: number): DocxBlock[] {
+    const words = blocks.filter((block) => block.kind === 'p');
+    const size = Math.max(0, ...words.flatMap(({ runs }) => runs.map((run) => ('text' in run ? run.size ?? 0 : 0)))) || TABLE_PT;
+    const line = size * BOX_MM.line;
+    const tall = Math.max(height, words.length * line);
+    // From the first line, over the middle of them all.
+    const down = ((words.length - 1) * line) / 2 + size * BOX_MM.middle - tall / 2;
+    return blocks.map((block) => (block === words[0] ? { ...words[0], runs: [{ box, width: width * BOXES[box].share, height: tall, down }, ...words[0].runs] } : block));
+  }
+
   private paragraph(paragraph: DocxParagraph) {
     let props = '';
     if (paragraph.title) props += '<w:pStyle w:val="PaperTitle"/>';
@@ -361,11 +413,12 @@ export class DocxWriter {
       props += `<w:jc w:val="${side}"/>`;
     }
     // Word draws an item's number as its paragraph's mark is: as large as its first words, in their font, and bold with them.
-    const lead = paragraph.list ? paragraph.runs[0] : undefined;
+    const lead = paragraph.list ? paragraph.runs.find((run) => !('box' in run)) : undefined;
     if (lead && 'text' in lead) props += runProperties({ bold: lead.bold, font: lead.font, size: lead.size, exact: lead.exact });
     const runs = mergedRuns(directedRuns(paragraph.runs, Boolean(paragraph.rtl))).map((run) => {
       if ('math' in run) return `<m:oMath>${run.math}</m:oMath>`;
       if ('picture' in run) return this.drawing(run.picture, run.width, run.height, run);
+      if ('box' in run) return this.frame(run);
       if ('clear' in run) return '<w:r><w:br w:type="textWrapping" w:clear="all"/></w:r>';
       return textRun(run);
     }).join('');
@@ -380,8 +433,8 @@ export class DocxWriter {
     // Word's left is where the columns begin, whatever their direction.
     const sides = [['top', 'top'], ['left', 'start'], ['bottom', 'bottom'], ['right', 'end']] as const;
     const edge = table.borders === 'none' || table.boxes ? none : line;
-    const across = table.borders === 'all' || table.borders === 'rows' ? inside : none;
-    const down = table.borders === 'all' ? inside : none;
+    const across = table.boxes ? none : table.borders === 'all' || table.borders === 'rows' ? inside : none;
+    const down = table.boxes ? none : table.borders === 'all' ? inside : none;
     const side = table.borders === 'rows' ? none : edge;
     let props = '';
     if (table.rtl) props += '<w:bidiVisual/>';
@@ -409,13 +462,13 @@ export class DocxWriter {
         let cellProps = `<w:tcW w:w="${twips(cellWidth)}" w:type="dxa"/>`;
         if (span > 1) cellProps += `<w:gridSpan w:val="${span}"/>`;
         if (cell.vMerge) cellProps += cell.vMerge === 'restart' ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>';
-        if (table.boxes) cellProps += `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map((name) => `<w:${name} ${line}/>`).join('')}</w:tcBorders>`;
-        else if (cell.lines) cellProps += `<w:tcBorders>${sides.map(([name, at]) => { const own = cell.lines![at]; return own === undefined ? '' : `<w:${name} ${own ? drawn(own) : none}/>`; }).join('')}</w:tcBorders>`;
+        if (cell.lines && !table.boxes) cellProps += `<w:tcBorders>${sides.map(([name, at]) => { const own = cell.lines![at]; return own === undefined ? '' : `<w:${name} ${own ? drawn(own) : none}/>`; }).join('')}</w:tcBorders>`;
         if (cell.shading) cellProps += `<w:shd w:val="clear" w:color="auto" w:fill="${cell.shading}"/>`;
         if (cell.align) cellProps += `<w:vAlign w:val="${cell.align}"/>`;
         // A cell ends with a paragraph, as Word requires.
         const blocks = cell.blocks.at(-1)?.kind === 'p' ? cell.blocks : [...cell.blocks, { kind: 'p', runs: [] } as DocxParagraph];
-        return `<w:tc><w:tcPr>${cellProps}</w:tcPr>${this.blocks(blocks)}</w:tc>`;
+        const held = table.boxes ? this.framed(blocks, table.boxes, cellWidth, height ?? BOX_MM.row) : blocks;
+        return `<w:tc><w:tcPr>${cellProps}</w:tcPr>${this.blocks(held)}</w:tc>`;
       }).join('');
       return `<w:tr>${rowProps ? `<w:trPr>${rowProps}</w:trPr>` : ''}${cells}</w:tr>`;
     }).join('');
@@ -474,7 +527,7 @@ export class DocxWriter {
       + `<w:pgSz w:w="${turned ? 16838 : 11906}" w:h="${turned ? 11906 : 16838}"${turned ? ' w:orient="landscape"' : ''}/>`
       + `<w:pgMar w:top="${twips(top)}" w:right="${twips(right)}" w:bottom="${twips(bottom)}" w:left="${twips(left)}" w:header="${twips(page.header ? RUNNING_MM.top : 5)}" w:footer="${twips(page.footer || numbered ? RUNNING_MM.bottom : 5)}" w:gutter="0"/>`
       + `${page.header ? '<w:titlePg/>' : ''}${rtl ? '<w:bidi/>' : ''}</w:sectPr>`;
-    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:m="${M}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}"><w:body>${body}${section}</w:body></w:document>`;
+    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:m="${M}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:wps="${WPS}" xmlns:mc="${MC}"><w:body>${body}${section}</w:body></w:document>`;
     const lang = language === 'ar' ? 'ar-MA' : 'fr-FR';
     // The usual room around paragraphs is a hair off the sizes a teacher can set: room set to as much stays
     // the paragraph's own, read back here and once Word saved the file.
