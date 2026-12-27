@@ -4,6 +4,7 @@ import {
 } from '@sms/contracts';
 import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
 import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
+import { EXERCISE_NAME, exerciseIn, isHeading, withExercise } from './convertExercise';
 import { withPoints } from './paperImport';
 import { fold, gridKey, LINES_PICTURE, mergeWords, PRINTED_LABELS, questionWords } from './paperImportMerge';
 import type { CutQuestion } from './paperImportPictures';
@@ -24,7 +25,9 @@ import { joinedTexts } from './writtenExercises';
  * a reading text, a type the editor does not have) is never moved or removed.
  * Nor is the AI trusted for the pictures and the numbered lines to answer on:
  * they come from the writing itself (convertDrawings), and a picture no
- * question holds stays on the paper, whatever the teacher ticks.
+ * question holds stays on the paper, whatever the teacher ticks. An
+ * exercise's title, its letters and its marks do too (convertExercise), and
+ * exercises numbered from 1 again are a part of their own.
  */
 
 /** One paragraph, table, picture or answer area of the writing. */
@@ -190,8 +193,6 @@ function placesOf(entries: Entry[], pieces: ConvertPiece[]): number[] {
   return places;
 }
 
-/** « Exercice 2 : », « تمرين 2 - »: how a paper names an exercise, which the question's own number stands for. */
-const EXERCISE_NAME = /^\s*(?:exercices?|exercises?|ejercicios?|activit(?:é|e|y)s?|(?:ال)?تمرين|(?:ال)?نشاط)(?![\p{L}])\s*(?:n\s*[°º]|رقم)?\s*\p{N}*\s*[:.)\-–]*/iu;
 /** The words a piece says once its exercise's name, its lines' numbers and its marks are left out, and those marks. */
 function saidBy(text: string) {
   const marks: number[] = [];
@@ -231,8 +232,10 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
     const together = [entries[index]];
     while (places[index + together.length] === at || (places[index + together.length] === -1 && places.slice(index + together.length).find((place) => place >= 0) === at)) together.push(entries[index + together.length]);
     index += together.length;
-    const title = together.find((entry) => entry.title !== undefined)?.title ?? null;
     const first = pieces[at];
+    const block = paper.freeBlocks!.find((one) => one.id === first.blockId)!;
+    // « Exercice 1 : Je complète » over a table's questions is their own first line, not a part's title.
+    const title = together.find((entry) => entry.title !== undefined && !(block.kind === 'table' && together.some((one) => one.questions) && isHeading(entry.title, block)))?.title ?? null;
     const next = places.slice(index).find((place) => place >= 0) ?? pieces.length;
     const { own, drawings, left } = withWritten(writing, together.flatMap((entry) => entry.questions ?? []), { at, next });
     const made = own.map(({ made: question }) => question);
@@ -272,7 +275,8 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
       if (block.kind === 'image') take = placed.has(piece.pictures[0]);
       else if (left.has(step)) take = false;
       else if (block.kind === 'lines') take = lined;
-      else if (inPassage(piece)) take = false;
+      // An exercise a table frames keeps its own passage: its question has all of it, or it stays written.
+      else if (inPassage(piece) && !(step === at && block.kind === 'table')) take = false;
       else if (block.kind === 'table') {
         const rows = drawing ? block.rows.slice(0, block.rows.length - drawing.rows.length) : block.rows;
         const { words: said, marks } = saidBy(rows.flat().join('\n'));
@@ -363,12 +367,14 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
         if (over.every((question) => question !== null)) {
           // A picture over the drawing's own rows still goes to the question it stands with.
           own = withTableParts(over, { ...block, rows: block.rows.slice(0, from!), pictures: block.pictures!.filter((picture) => picture.row < from!) }, piece.pictures, (number) => pictures[number - 1]);
+          if (step === at) own = withExercise(own, { ...block, rows: block.rows.slice(0, from!) }, piece.pictures);
           if (from) drawings.set(step, drawing); else left.add(step);
           settled.add(own.at(-1)!.made.id);
           continue;
         }
       }
       if (step !== at) continue;
+      own = withExercise(own, block, piece.pictures);
       const before = own;
       own = withTableParts(own, block, piece.pictures, (number) => pictures[number - 1]);
       own.forEach((question, index) => { if (question.placed.size > before[index].placed.size) settled.add(question.made.id); });
@@ -453,6 +459,35 @@ function numbersRestart(items: ConvertItem[], pieces: ConvertPiece[]) {
   return numbered.length > 1 && numbered.every((value) => value === 1);
 }
 
+const exerciseOf = (piece: ConvertPiece) => exerciseIn(piece.text.split('\n').find((line) => line.trim()) ?? '');
+
+/**
+ * What a group's exercises are worth together, as their headings say, when
+ * one of them stays as it was written: its part's questions alone would print
+ * less. 0 when they say it already, or when a heading gives no marks.
+ */
+function groupPoints(pieces: ConvertPiece[], taken: (at: number) => boolean, from: number, to: number) {
+  const named = pieces.flatMap((piece, at) => { const exercise = at >= from && at < to ? exerciseOf(piece) : null; return exercise ? [{ at, points: exercise.points }] : []; });
+  return named.every(({ points }) => points > 0) && named.some(({ at }) => !taken(at)) ? named.reduce((sum, { points }) => sum + points, 0) : 0;
+}
+
+/**
+ * Where exercises are numbered from 1 again (a French paper, then an Arabic
+ * one in the same file) with a question to convert from there on: the pieces
+ * a part begins at. None where a title already begins one.
+ */
+function groupStarts(pieces: ConvertPiece[], on: ReadonlySet<ConvertItem>): Set<number> {
+  const starts: number[] = [];
+  let before = -1;
+  pieces.forEach((piece, at) => {
+    const named = exerciseOf(piece);
+    if (!named) return;
+    if (named.first && before >= 0 && ![...on].some((item) => item.title !== null && item.at > before && item.at <= at)) starts.push(at);
+    before = at;
+  });
+  return new Set(starts.filter((at, index) => [...on].some((item) => item.questions.length && item.at >= at && item.at < (starts[index + 1] ?? pieces.length))));
+}
+
 export type ConvertRefusal = 'parts' | 'questions' | 'size';
 /** The paper with the ticked questions in their words' place, as one change; everything else as it was written. */
 export function withConversion({ writing: { paper, pieces }, items }: Conversion, chosen: ReadonlySet<string>, options: { showPoints?: boolean } = {}): ExamPaper | ConvertRefusal {
@@ -472,6 +507,8 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
   const placedItems = [...on, ...left];
   const begins = new Map(placedItems.map((item) => [item.at, item]));
   const taken = new Map(placedItems.flatMap((item) => item.taken.map((at) => [at, item] as const)));
+  // A question already on the paper stays in its own part.
+  const starts = questionCount(paper) ? new Set<number>() : groupStarts(pieces, on);
   const parts: ExamPaperPart[] = [];
   const freeBlocks: FreeBlock[] = [];
   let waiting: FreeBlock[] = [];
@@ -501,6 +538,8 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
     });
     item.questions.forEach((question) => add(withWritingLook(question, from)));
   };
+  const begun = new Map<string, number>();
+  const begin = (at: number) => { if (starts.has(at)) { open(createPart()); begun.set(part!.id, at); vacant = true; } };
   const plain = (block: FreeTextBlock, paragraph: number) => {
     const { points, pageBreak } = paragraphStyle(block, paragraph);
     return !block.paragraphs[paragraph].trim() && !points && !pageBreak;
@@ -518,7 +557,8 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
     const { block } = unit;
     const own: number[] = [];
     while (pieces[step]?.blockId === block.id) own.push(step++);
-    if (block.kind !== 'text' || !own.some((at) => taken.has(at))) {
+    if (block.kind !== 'text' || !own.some((at) => taken.has(at) || starts.has(at))) {
+      if (own.length) begin(own[0]);
       const item = own.length ? begins.get(own[0]) : undefined;
       if (item) place(item);
       const by = own.length ? taken.get(own[0]) : undefined;
@@ -545,6 +585,7 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
     let cut = false;
     for (const at of own) {
       const piece = pieces[at];
+      if (starts.has(at)) { write(true, cut); cut = true; begin(at); }
       if (!taken.has(at)) { run.push(piece); continue; }
       write(true, cut);
       cut = true;
@@ -556,8 +597,17 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
     write(false, cut);
   }
   settle(null);
+  if (starts.size) {
+    if (parts[0] && !begun.has(parts[0].id)) begun.set(parts[0].id, 0);
+    const from = [...starts];
+    for (const each of parts) {
+      const start = begun.get(each.id);
+      if (start === undefined || each.title.trim() || each.planned || !each.questions.length) continue;
+      each.planned = groupPoints(pieces, (at) => taken.has(at), start, from.find((at) => at > start) ?? pieces.length);
+    }
+  }
   const kept = parts.filter((item) => item.questions.length || item.title.trim() || item.planned || freeBlocks.some((block) => block.partId === item.id));
-  const restarts = converted && !questionCount(paper) && numbersRestart(items.filter((item) => on.has(item)), pieces);
+  const restarts = converted && !questionCount(paper) && (starts.size > 0 || numbersRestart(items.filter((item) => on.has(item)), pieces));
   const next: ExamPaper = { ...paper, header: { ...paper.header, ...(restarts ? { numbering: 'part' as const } : {}), ...(options.showPoints && converted ? { showPoints: true } : {}) }, parts: on.size ? kept : parts, freeBlocks };
   if (next.parts.length > EXAM_PAPER_LIMITS.parts) return 'parts';
   if (questionCount(next) > EXAM_PAPER_LIMITS.questions) return 'questions';

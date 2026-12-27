@@ -91,9 +91,11 @@ export function withSlots(question: ExamPaperQuestion, written: readonly string[
 // A table's pictures and numbered lines
 // ---------------------------------------------------------------------------
 
-type Line = { row: number; column: number; text: string };
-const linesOf = (table: FreeTableBlock): Line[] => table.rows.flatMap((cells, row) => cells.flatMap((cell, column) => cell.split(/\n|\u2028/u).map((text) => ({ row, column, text }))));
-const isRoom = (text: string) => ANSWER_LINE.test(text) || slotsOf(text).length > 0;
+export type Line = { row: number; column: number; text: string };
+/** A table's words, a line at a time, in reading order. */
+export const linesOf = (table: FreeTableBlock): Line[] => table.rows.flatMap((cells, row) => cells.flatMap((cell, column) => cell.split(/\n|\u2028/u).map((text) => ({ row, column, text }))));
+/** Whether a line is only there to be answered on. */
+export const isRoom = (text: string) => ANSWER_LINE.test(text) || slotsOf(text).length > 0;
 
 /**
  * The row where a table is only a drawing to complete, down to its last one:
@@ -169,6 +171,18 @@ export function overDrawing(question: Asked, drawing: FreeTableBlock, pictures: 
   return { ...question, placed, made: { ...rest, ...words, lines, ...(lines && ruling ? { ruling } : {}) } };
 }
 
+/** At which of a table's lines each question begins, in their order. */
+export function beginningsIn(questions: readonly Asked[], lines: readonly Line[]): number[] {
+  let from = 0;
+  return questions.map(({ made }) => {
+    const words = new Set(mergeWords(made.prompt.split('\n').find((line) => mergeWords(line).length) ?? ''));
+    let best = { at: from, score: 0 };
+    lines.forEach((line, at) => { const score = at < from ? 0 : beginsAt(words, { words: mergeWords(line.text) }); if (score > best.score) best = { at, score }; });
+    from = best.at;
+    return best.at;
+  });
+}
+
 /**
  * A table's pictures and numbered lines the AI left out, given to the
  * question they stand with: the one that begins in the picture's row, else
@@ -178,15 +192,7 @@ export function overDrawing(question: Asked, drawing: FreeTableBlock, pictures: 
 export function withTableParts(questions: readonly Asked[], table: FreeTableBlock, numbers: readonly number[], pictureOf: (number: number) => { src: string; width: number } | undefined): Asked[] {
   const next = [...questions];
   const lines = linesOf(table);
-  // Where each question begins, in their order.
-  let from = 0;
-  const begins = questions.map(({ made }) => {
-    const words = new Set(mergeWords(made.prompt.split('\n').find((line) => mergeWords(line).length) ?? ''));
-    let best = { at: from, score: 0 };
-    lines.forEach((line, at) => { const score = at < from ? 0 : beginsAt(words, { words: mergeWords(line.text) }); if (score > best.score) best = { at, score }; });
-    from = best.at;
-    return best.at;
-  });
+  const begins = beginningsIn(questions, lines);
   const lastBefore = (test: (line: number) => boolean) => Math.max(0, begins.findLastIndex(test));
 
   (table.pictures ?? []).forEach((picture, index) => {
