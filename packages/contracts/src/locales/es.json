@@ -9476,7 +9476,10 @@
       "otherTypes": "Otros tipos",
       "numbering": "Numeración de las preguntas",
       "numberingPaper": "De 1 al final",
-      "numberingPart": "Desde 1 en cada parte"
+      "numberingPart": "Desde 1 en cada parte",
+      "scoring": "Los {{total}} puntos del examen",
+      "scoringPaper": "Toda la hoja",
+      "scoringPart": "La primera parte"
     },
     "types": {
       "mcq": "Opción múltiple",
@@ -10596,6 +10599,15 @@
         "signs": "Podrían perderse signos de operación"
       },
       "unplaced": "Preguntas leídas por la IA que no se encontraron en su texto: {{count}}. No se ha cambiado nada para ellas.",
+      "scoring": {
+        "title": "¿Una nota o varias?",
+        "why": "Las partes valen {{scores}} puntos y el examen se califica sobre {{total}}.",
+        "part": "Una nota por parte: {{scores}}",
+        "partHint": "La nota del examen, sobre {{total}}, es la de la primera parte. Las demás notas se imprimen, pero no se guardan con el examen.",
+        "paper": "Una sola nota sobre {{total}}",
+        "paperHint": "Los puntos de las preguntas se ajustan en proporción: {{scores}}. Las notas ya escritas en su texto no cambian.",
+        "cannot": "No es posible aquí: no hay puntos suficientes para todas las preguntas."
+      },
       "look": "Las preguntas toman la presentación del editor. Sus palabras no se reformulan.",
       "check": "Compruebe las respuestas de la clave: las propone la IA.",
       "problems": {

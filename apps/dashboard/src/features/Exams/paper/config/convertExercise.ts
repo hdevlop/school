@@ -3,7 +3,8 @@ import { beginningsIn, beginsAt, isRoom, linesOf, type Asked, type Line } from '
 import { createQuestion, hasBlank, spreadPoints, withoutSub } from './examPaperModel';
 import { EXERCISE_NAME, exerciseNumber } from './exerciseNames';
 import { mergeWords } from './paperImportMerge';
-import { leadingNumber, letterMark, SUB_LETTERS, writtenPoints } from './writingQuestion';
+import { leadingNumber, letterMark, SUB_LETTERS } from './writingQuestion';
+import { writtenPoints } from './writtenPoints';
 
 /**
  * An exercise a table frames (« التمرين 1 : أختبر فرضياتي (4 ن) »), as the

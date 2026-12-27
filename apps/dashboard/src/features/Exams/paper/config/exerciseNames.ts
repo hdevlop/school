@@ -1,4 +1,5 @@
 import type { FreeBlock, FreeTableBlock } from '@sms/contracts';
+import { writtenPoints } from './writtenPoints';
 
 /**
  * How a paper names its exercises (« Exercice 2 : », « التمرين الأول »), and
@@ -30,6 +31,9 @@ function answeredInside({ rows, merges, pictures }: FreeTableBlock) {
   return rows.some((row, at) => row.some((cell, column) => ROOM.test(cell) || (at > 0 && !cell.trim() && !covered(at, column) && !pictured(at, column))));
 }
 
+/** The first line of a table that has somewhere to answer. */
+const framedHeading = (block: FreeBlock) => (block.kind === 'table' && answeredInside(block) ? block.rows.flat().join('\n').split('\n').find((line) => line.trim()) ?? null : null);
+
 /**
  * The number the next question takes after this writing, `next` before it: an
  * exercise a table frames whole, left as it was written, keeps its own. Only a
@@ -39,8 +43,13 @@ function answeredInside({ rows, merges, pictures }: FreeTableBlock) {
  */
 export function numberAfter(blocks: readonly FreeBlock[], next: number): number {
   return blocks.reduce((number, block) => {
-    if (block.kind !== 'table') return number;
-    const named = exerciseNumber(block.rows.flat().join('\n').split('\n').find((line) => line.trim()) ?? '');
-    return named !== null && named >= number && answeredInside(block) ? named + 1 : number;
+    const named = exerciseNumber(framedHeading(block) ?? '');
+    return named !== null && named >= number ? named + 1 : number;
   }, next);
 }
+
+/** The marks printed on the exercises tables frame whole (« Exercice 2 : … (3 points) »). */
+export const writtenMarks = (blocks: readonly FreeBlock[]) => blocks.reduce((sum, block) => {
+  const heading = framedHeading(block);
+  return sum + (heading && exerciseNumber(heading) !== null ? writtenPoints(heading)?.value ?? 0 : 0);
+}, 0);

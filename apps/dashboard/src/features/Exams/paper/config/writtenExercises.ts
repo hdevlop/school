@@ -9,10 +9,8 @@ import { CLOSING } from './paperImportMerge';
 import { paperUnits, spanFits } from './paperSpan';
 import { cellWriting } from './tableWriting';
 import { freeValue, joinWriting, paragraphStyle, sliceWriting } from './writingFormat';
-import {
-  ANSWER_LINE, CHECKBOX, choicesOnLine, convertSource, CORRECT_MARK, leadingNumber, letterMark, onlyOperations, proposeQuestion, readSource, SUB_LETTER, SUB_LETTERS, writtenPoints,
-  type ConvertNote, type ConvertProposal, type ConvertType,
-} from './writingQuestion';
+import { ANSWER_LINE, CHECKBOX, choicesOnLine, convertSource, CORRECT_MARK, leadingNumber, letterMark, onlyOperations, proposeQuestion, readSource, SUB_LETTER, SUB_LETTERS, type ConvertNote, type ConvertProposal, type ConvertType } from './writingQuestion';
+import { writtenPoints } from './writtenPoints';
 
 /**
  * A whole paper's writing read for its exercises and questions, without AI

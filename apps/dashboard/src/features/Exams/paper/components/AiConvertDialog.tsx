@@ -5,9 +5,9 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { AlertCircle, AlertTriangle, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_IMPORT_LIMITS, EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperImport, type ExamPaperImportRequest } from '@sms/contracts';
+import { EXAM_PAPER_IMPORT_LIMITS, EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperImport, type ExamPaperImportRequest, type ExamPaperScoring } from '@sms/contracts';
 import { documentBlockId } from '../adapter/schoolHost';
-import { formatPoints, paperPoints } from '../config/examPaperModel';
+import { formatPoints, paperPoints, partScore, scalePaperPoints, scoredPoints, separateScores } from '../config/examPaperModel';
 import { certainItems, convertWriting, readConversion, withConversion, type Conversion, type ConvertItem } from '../config/paperConvert';
 import type { ImportStep } from '../config/paperImport';
 import { withWordPictures, writingPaper } from '../config/paperImportWord';
@@ -56,6 +56,7 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
   const [conversion, setConversion] = useState<Conversion | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [showPoints, setShowPoints] = useState(true);
+  const [scoring, setScoring] = useState<ExamPaperScoring>('part');
   const [shown, setShown] = useState<string | null>(null);
 
   const start = async (fresh: boolean) => {
@@ -92,12 +93,27 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
   }, []);
 
   const outcome = useMemo(() => (conversion ? withConversion(conversion, chosen, { showPoints: conversion.hiddenPoints && showPoints }) : null), [conversion, chosen, showPoints]);
-  const result = outcome && typeof outcome !== 'string' ? outcome : null;
+  const converted = outcome && typeof outcome !== 'string' ? outcome : null;
+  // Groups with scores of their own that are not the exam's total together: the teacher says which it is.
+  const scores = useMemo(() => {
+    const separate = converted && !converted.header.scoring ? separateScores(converted) : null;
+    if (!converted || !separate) return null;
+    const total = converted.header.totalPoints;
+    const together = scalePaperPoints(converted, total);
+    return {
+      total, separate, together: scoredPoints(together) === total ? together.parts.map((part) => partScore(together, part)) : null,
+      papers: { part: { ...converted, header: { ...converted.header, scoring: 'part' as const } }, paper: together },
+    };
+  }, [converted]);
+  const chosenScoring = scores?.together ? scoring : 'part';
+  const result = scores ? scores.papers[chosenScoring] : converted;
+  const pointsOf = useMemo(() => new Map(result?.parts.flatMap((part) => part.questions.map((question) => [question.id, question.points] as const))), [result]);
   const items = conversion?.items.filter((item) => item.questions.length) ?? [];
   const taken = items.filter((item) => chosen.has(item.key));
   const questions = taken.reduce((sum, item) => sum + item.questions.length, 0);
   const left = items.reduce((sum, item) => sum + item.questions.length, 0) - questions;
   const score = (value: number) => formatPoints(value, paper.language);
+  const scoresOf = (values: readonly number[]) => values.map(score).join(' + ');
 
   const [pageCount, setPageCount] = useState<number | null>(null);
   const onPages = useCallback((layout: { pages: readonly unknown[] }) => setPageCount(layout.pages.length), []);
@@ -138,7 +154,7 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
             {item.questions.map((question) => (
               <span key={question.id} className={cn('grid min-w-0', question.sub && 'ps-4')}>
                 <span dir="auto" className="line-clamp-2 break-words">{question.prompt.split('\n')[0] || t(`examPaper.types.${question.type}`)}</span>
-                {on && <span className="text-xs text-muted-foreground">{t(`examPaper.types.${question.type}`)}{question.points > 0 && ` · ${t('examPaper.exercises.planned', { points: score(question.points) })}`}</span>}
+                {on && <span className="text-xs text-muted-foreground">{t(`examPaper.types.${question.type}`)}{(pointsOf.get(question.id) ?? question.points) > 0 && ` · ${t('examPaper.exercises.planned', { points: score(pointsOf.get(question.id) ?? question.points) })}`}</span>}
               </span>
             ))}
           </button>
@@ -178,7 +194,7 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
           <div className="min-w-0 space-y-3 md:overflow-y-auto md:pe-1">
             <p aria-live="polite" className="text-sm tabular-nums">
               <span className="font-semibold">{t('examPaper.aiConvert.found', { questions, left })}</span>
-              {result && <span className="text-muted-foreground"> · {t('examPaper.convert.score', { before: score(paperPoints(paper)), after: score(paperPoints(result)) })}</span>}
+              {result && <span className="text-muted-foreground"> · {t('examPaper.convert.score', { before: score(paperPoints(paper)), after: scores && chosenScoring === 'part' ? scoresOf(scores.separate) : score(scoredPoints(result)) })}</span>}
             </p>
             {conversion.hiddenPoints && (
               <label className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md border p-2.5 text-sm">
@@ -188,6 +204,24 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
                   <span className="text-xs text-muted-foreground">{t('examPaper.exercises.showPointsHint')}</span>
                 </span>
               </label>
+            )}
+            {scores && (
+              <fieldset className="grid min-w-0 gap-2 rounded-md border border-primary/40 bg-primary/5 p-2.5 text-sm" data-scoring={chosenScoring}>
+                <legend className="px-1 font-semibold">{t('examPaper.aiConvert.scoring.title')}</legend>
+                <p className="text-xs text-muted-foreground">{t('examPaper.aiConvert.scoring.why', { scores: scoresOf(scores.separate), total: score(scores.total) })}</p>
+                {(['part', 'paper'] as const).map((value) => {
+                  const values = value === 'part' ? scores.separate : scores.together;
+                  return (
+                    <label key={value} className={cn('flex min-w-0 items-start gap-2', values ? 'cursor-pointer' : 'opacity-60')}>
+                      <input type="radio" name="ai-convert-scoring" className="mt-0.5 accent-primary" value={value} disabled={!values} checked={chosenScoring === value} onChange={() => setScoring(value)} />
+                      <span className="grid min-w-0 gap-0.5">
+                        <span>{t(`examPaper.aiConvert.scoring.${value}`, { scores: scoresOf(values ?? []), total: score(scores.total) })}</span>
+                        <span className="text-xs text-muted-foreground">{values ? t(`examPaper.aiConvert.scoring.${value}Hint`, { scores: scoresOf(values), total: score(scores.total) }) : t('examPaper.aiConvert.scoring.cannot')}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
             )}
             <ul className="space-y-1.5">
               {conversion.items.flatMap((item) => [

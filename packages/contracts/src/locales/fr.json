@@ -9577,7 +9577,10 @@
       "otherTypes": "Autres types",
       "numbering": "Numérotation des questions",
       "numberingPaper": "De 1 à la fin",
-      "numberingPart": "De 1 dans chaque partie"
+      "numberingPart": "De 1 dans chaque partie",
+      "scoring": "Les {{total}} points de l’examen",
+      "scoringPaper": "Toute la copie",
+      "scoringPart": "La première partie"
     },
     "types": {
       "mcq": "QCM",
@@ -10697,6 +10700,15 @@
         "signs": "Des signes d’opération seraient peut-être perdus"
       },
       "unplaced": "Questions lues par l’IA mais introuvables dans votre texte : {{count}}. Rien n’a été changé pour elles.",
+      "scoring": {
+        "title": "Une note ou plusieurs ?",
+        "why": "Les parties valent {{scores}} points, et l’examen est noté sur {{total}}.",
+        "part": "Une note par partie : {{scores}}",
+        "partHint": "La note de l’examen, sur {{total}}, est celle de la première partie. Les autres notes sont imprimées, mais pas enregistrées avec l’examen.",
+        "paper": "Une seule note sur {{total}}",
+        "paperHint": "Les points des questions sont ramenés en proportion : {{scores}}. Les notes déjà écrites dans votre texte ne changent pas.",
+        "cannot": "Impossible ici : il n’y a pas assez de points pour toutes les questions."
+      },
       "look": "Les questions prennent la présentation de l’éditeur. Vos mots ne sont pas reformulés.",
       "check": "Vérifiez les réponses du corrigé : c’est l’IA qui les propose.",
       "problems": {

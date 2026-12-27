@@ -24,6 +24,8 @@ const papers = () => ({
     { id: 'framed', kind: 'table', ...gap, rows: [['Exercice 1 : Je complète le schéma (8 points)', ''], ['', '1 : ……………………\n2 : ……………………\n3 : ……………………']], align: ['left', 'left'], header: false, pictures: [{ row: 1, column: 0, src: PIXEL, width: 60, ratio: 1.6 }] },
     { id: 'after', kind: 'table', ...gap, rows: [['Exercice 2 : Je nomme un organe (2 points)'], ['……………………']], align: ['left'], header: false },
   ] }),
+  scores: paperOf({ freeBlocks: [['Exercice 1 : Je nomme un organe', 8], ['Exercice 2 : Je cite un sens', 12], ['Exercice 1 : Je nomme une plante', 4], ['Exercice 2 : Je cite un animal', 6]]
+    .map(([title, points], at) => ({ id: `s${at}`, kind: 'table', ...gap, rows: [[`${title} (${points} points)`], ['……………………']], align: ['left'], header: false })) }),
   legacy: paperOf({ parts: [{ id: 'الجزء الأول', title: 'Partie', planned: 0, questions: [q('مرحبا', 'short_answer', 'Question ancienne')] }] }),
   rows: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
@@ -1381,6 +1383,42 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     { ...READ.parts[0].questions[0], type: 'label', prompt: 'Je complète le schéma', points: 8, expected: '' },
     { ...READ.parts[0].questions[0], prompt: 'Je nomme un organe', points: 2, expected: '', lines: 1 },
   ] }] } }],
+  ['groups with scores of their own: the teacher says whether they stay apart or make one, and may change it in the plan', 'id=scores', async (it) => {
+    const { page, dialog } = it;
+    const marks = () => it.questions().map((question) => question.points);
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.aiConvert.action);
+    const asked = dialog.locator('fieldset[data-scoring]');
+    await asked.waitFor();
+    assert.equal(await asked.getAttribute('data-scoring'), 'part');
+    assert.match(await asked.innerText(), /20 \+ 10/u);
+    await it.shot('convert-scoring');
+    // One score: the points come down together, in the list and on the pages.
+    await asked.locator('input[value="paper"]').check();
+    assert.equal(await asked.getAttribute('data-scoring'), 'paper');
+    assert.doesNotMatch(await dialog.locator('li[data-converted]').nth(1).innerText(), /12/u);
+    await asked.locator('input[value="part"]').check();
+    assert.match(await dialog.locator('li[data-converted]').nth(1).innerText(), /12/u);
+    await dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await it.until(() => it.paper().header.scoring === 'part');
+    assert.deepEqual(marks(), [8, 12, 4, 6]);
+    assert.equal(it.paper().header.totalPoints, 20);
+    const fit = page.getByRole('button', { name: it.t.meta.fit.replace('{{total}}', '20') });
+    const toCheck = page.getByRole('button', { name: new RegExp(`^${it.t.question.toCheck_one?.replace('{{count}}', '1') ?? it.t.question.toCheck.replace('{{count}}', '1')}`, 'u') });
+    assert.equal(await toCheck.count(), 0, 'the first part is the exam’s total: nothing to warn of');
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.panel.plan);
+    const setting = page.getByRole('radiogroup', { name: it.t.part.scoring.replace('{{total}}', '20') });
+    assert.equal(await setting.getByRole('radio', { name: it.t.part.scoringPart }).getAttribute('aria-checked'), 'true');
+    await it.shot('plan-scoring');
+    await setting.getByRole('radio', { name: it.t.part.scoringPaper }).click();
+    await it.until(() => it.paper().header.scoring === undefined);
+    await toCheck.first().hover();
+    await fit.first().click();
+    await it.until(() => marks().reduce((sum, value) => sum + value, 0) === 20);
+  }, { ai: { text: null, parts: [{ title: '', questions: [['Je nomme un organe', 8], ['Je cite un sens', 12], ['Je nomme une plante', 4], ['Je cite un animal', 6]]
+    .map(([prompt, points]) => ({ ...READ.parts[0].questions[0], prompt, points, expected: '', lines: 1 })) }] } }],
   ['words selected become a question where they stand, both sides kept with their look, in one step', 'id=words', async (it) => {
     const before = structuredClone(it.paper());
     await it.words('Avant').click();
