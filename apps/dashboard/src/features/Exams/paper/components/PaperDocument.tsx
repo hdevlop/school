@@ -296,7 +296,7 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   return (
     <SchoolBlocks value={source}>
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={schoolHost} extensions={extensions} words={words}
-        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
+        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
     </SchoolBlocks>
   );
 }

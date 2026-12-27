@@ -29,19 +29,19 @@ describe('a paper’s page on save', () => {
     expect(withChoice('false').success).toBe(false);
   });
 
-  it('keeps its orientation, margins, running lines and numbers', () => {
-    const page = { orientation: 'landscape', margins: { top: 8, right: 12.3, bottom: 40, left: 25 }, header: 'Classe A', footer: 'مدرسة', numbers: 'total' };
+  it('keeps its orientation, margins, running lines, numbers and frame', () => {
+    const page = { orientation: 'landscape', margins: { top: 8, right: 12.3, bottom: 40, left: 25 }, header: 'Classe A', footer: 'مدرسة', numbers: 'total', frame: 'thick' };
     const result = save(page);
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.paper.header.page).toEqual(page as never);
-    expect(save({ numbers: 'none' }).success).toBe(true);
+    expect(save({ numbers: 'none', frame: 'none' }).success).toBe(true);
   });
 
   it('refuses a margin that would not print, a line too long or of several lines, and what it does not know', () => {
     for (const page of [
       { margins: { ...margins, top: 7.9 } }, { margins: { ...margins, left: 40.1 } }, { margins: { top: 10 } },
       { header: 'x'.repeat(121) }, { footer: 'a\nb' },
-      { orientation: 'sideways' }, { numbers: 'roman' }, { size: 'A3' },
+      { orientation: 'sideways' }, { numbers: 'roman' }, { frame: 'double' }, { size: 'A3' },
     ]) expect([page, save(page).success]).toEqual([page, false]);
   });
 });

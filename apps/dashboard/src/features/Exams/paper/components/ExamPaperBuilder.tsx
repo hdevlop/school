@@ -64,6 +64,7 @@ import { TableDialog, PrintCheckDialog, PublishDialog, ShortcutsDialog } from '.
 import { AiConvertDialog } from './AiConvertDialog';
 import { ImportPaperDialog } from './ImportPaperDialog';
 import { WordImportDialog, type WordRead } from './WordImportDialog';
+import type { PageFrame } from '../config/paperPage';
 import { ConvertQuestionDialog } from './ConvertQuestionDialog';
 import { WrittenExercisesDialog } from './WrittenExercisesDialog';
 import { spanKept, spanRange } from '../config/paperSpan';
@@ -679,8 +680,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
   // A Word file read on this device, without AI: checked in its preview, then placed as one change to undo.
   const [word, setWord] = useState<WordRead | null>(null);
-  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null, on?: PasteTarget, showLetterhead?: boolean) => {
-    const placed = placeWordItems(on ? on.latest() : editor.latest(), items, placement, caret, newPaperId, page, showLetterhead);
+  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null, on?: PasteTarget, showLetterhead?: boolean, frame?: PageFrame) => {
+    const placed = placeWordItems(on ? on.latest() : editor.latest(), items, placement, caret, newPaperId, page, showLetterhead, frame);
     if (placed.outcome !== 'placed') {
       toast.error(placed.outcome === 'pictures' ? t('examPaper.word.tooManyPictures', { count: placed.count, room: placed.room })
         : t(placed.outcome === 'caret' ? 'examPaper.word.caretGone' : 'examPaper.word.refused.tooLong'));
@@ -707,9 +708,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const ownPage = Boolean(read.own && read.page && changesPage(editor.latest(), read.page));
       if (isPaperBlank(editor.latest()) && !heading && !ownPage && (!headed || headed.printed) && isWholeWord(items, notes)) {
         const taken = headed?.items ?? items;
-        if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null)) { wordImported(); return; }
+        if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null, null, undefined, undefined, read.frame)) { wordImported(); return; }
       }
-      setWord({ name: file.name, items, notes, caret, page: read.page, heading, headerSignature: read.headerSignature });
+      setWord({ name: file.name, items, notes, caret, page: read.page, frame: read.frame, heading, headerSignature: read.headerSignature });
     } catch (error) {
       toast.error(t(`examPaper.word.refused.${error instanceof DocxRefused ? error.reason : 'notDocx'}`));
     }
@@ -750,7 +751,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (!word) return;
     // Nothing left to import (everything left out by the teacher's choices): the paper stays as it is.
     if (!hasWordContent(items)) { toast.error(t('examPaper.word.nothingLeft')); return; }
-    if (!placeWord(items, placement, word.caret, page, undefined, showLetterhead)) return;
+    if (!placeWord(items, placement, word.caret, page, undefined, showLetterhead, word.frame)) return;
     setWord(null);
     if (review) setRecognising(true);
     else wordImported();

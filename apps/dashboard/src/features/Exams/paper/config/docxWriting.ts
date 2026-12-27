@@ -15,7 +15,7 @@ import { INDENT_STEP_PT, WORD_LINE, indentsOf } from './writingLayout';
 import { signatureAmong } from './printedHeader';
 import { isYearsLabel, schoolYears } from './schoolYears';
 import { EXPONENT, joinMath, scriptCharacters } from './writingMath';
-import { clampMargin } from './paperPage';
+import { clampMargin, type PageFrame } from './paperPage';
 import { cutLines, joinTables, layoutMerges, visualRows, type CellSegment, type InnerTable, type Layout, type LayoutCell, type OuterCell, type PlacedBox } from './docxLayout';
 
 /**
@@ -96,7 +96,9 @@ export type DocxWriting = {
   own?: true;
   /** The signature of the header the paper wrote at the top of its own copy (`printedHeader.ts`). */
   headerSignature?: string;
-  items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[]; page?: DocxPage };
+  items: DocxItem[]; pictures: DocxPicture[]; notes: DocxNote[]; page?: DocxPage;
+  /** The border around its pages, as the paper could have it; absent when the paper's own copy says none of it. */
+  frame?: PageFrame };
 
 /** Where the picture a drawing names is: one of the file's, by number, or why it cannot be imported. */
 export type PictureLookup = (id: string) => number | 'linkedPicture' | 'pictureFormat' | 'picture';
@@ -2937,9 +2939,11 @@ export function docxWritingFrom(document: string, styles?: string, numbering?: s
     : item.kind === 'table' ? [{ kind: 'table' as const, rows: item.rows, align: item.align }] : item.kind === 'lines' ? [item] : []);
   if (!freeTextFits(blocks)) throw new DocxRefused('tooLong');
   const headerSignature = reader.headerSignature();
+  // The paper's own copy that says nothing of its frame was made before it could.
+  const frame = root === 'w:body' && (wordFrame(body) ?? (reader.paperCopy() ? null : 'none'));
   return {
     items, pictures: [], notes: [...layoutNotes, ...reader.notes],
-    ...(reader.paperCopy() ? { own: true as const } : {}), ...(headerSignature ? { headerSignature } : {}),
+    ...(reader.paperCopy() ? { own: true as const } : {}), ...(headerSignature ? { headerSignature } : {}), ...(frame ? { frame } : {}),
   };
 }
 
@@ -3112,6 +3116,22 @@ function wordPage(document: string, rels: string | undefined, part: (name: strin
     orientation: isTurned(section) ? 'landscape' : 'portrait', margins, clamped,
     ...(fits(header) ? { header: header.text } : {}), ...(fits(footer) ? { footer: footer.text } : {}), ...(numbers ? { numbers } : {}),
   };
+}
+
+/**
+ * The border around the pages of the file's first section: a line of 2 pt or
+ * more, or a pair with a thick one, is the paper's thick line; any other, its
+ * usual one. Null when the file says nothing of it.
+ */
+function wordFrame(body: XmlNode): PageFrame | null {
+  const section = pageSections(body)[0];
+  const borders = section && child(section, 'w:pgBorders');
+  if (!borders) return null;
+  const drawn = elements(borders).filter(({ attrs }) => !/^(?:nil|none)$/u.test(attrs['w:val'] ?? 'nil'));
+  // A line at the top or the foot alone is no frame.
+  if (drawn.length < 3) return 'none';
+  const thick = drawn.filter(({ attrs }) => /thick/iu.test(attrs['w:val']) || (/^(?:single|double|triple)$/u.test(attrs['w:val']) && Number(attrs['w:sz'] ?? 0) >= 16));
+  return thick.length > drawn.length / 2 ? 'thick' : 'usual';
 }
 
 /**

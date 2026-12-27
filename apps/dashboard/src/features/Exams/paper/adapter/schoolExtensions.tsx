@@ -8,6 +8,7 @@ import { LinesGrip } from '@/features/Exams/paper/components/blockDrag';
 import { PaperBlock, type LiveBlock } from '@/features/Exams/paper/components/PaperPreview';
 import { formatPoints, partLanguage, showsPoints } from '@/features/Exams/paper/config/examPaperModel';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
+import { pageSetup, type PageFrame } from '@/features/Exams/paper/config/paperPage';
 import { BLOCK } from '@/features/Exams/paper/config/paperPages';
 import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
 import type { PaperOutput } from './toOutput';
@@ -132,11 +133,16 @@ export function schoolParagraphMark(paper: ExamPaper) {
   };
 }
 
-/** The border the paper prints around each of its pages, for najm-editor to draw (`decoratePage`). */
-export const schoolPageFrame = () => <div className="exam-page-frame" aria-hidden />;
+const FRAMES = {
+  usual: () => <div className="exam-page-frame" data-frame="usual" aria-hidden />,
+  thick: () => <div className="exam-page-frame" data-frame="thick" aria-hidden />,
+  none: undefined,
+} satisfies Record<PageFrame, NDocumentPagesProps['decoratePage']>;
+/** The border the paper prints around each of its pages, for najm-editor to draw (`decoratePage`), the same function while it is the same; none when the paper has none. */
+export const schoolPageFrame = ({ header }: Pick<ExamPaper, 'header'>) => FRAMES[pageSetup(header).frame];
 
 /** All that draws and prints one copy of a paper, for `NDocumentPages` or an editor that only reads. */
-export type SchoolPages = Required<Pick<NDocumentPagesProps, 'value' | 'host' | 'extensions' | 'style' | 'decoratePage'>> & Pick<NDocumentPagesProps, 'paragraphMark'>;
+export type SchoolPages = Required<Pick<NDocumentPagesProps, 'value' | 'host' | 'extensions' | 'style'>> & Pick<NDocumentPagesProps, 'paragraphMark' | 'decoratePage'>;
 
 /**
  * One copy of a paper, for its audience, from one `toOutput`: its document,
@@ -151,6 +157,6 @@ export function schoolPages(output: Extract<PaperOutput, { status: 'done' }>, la
   return {
     value: output.document, host: schoolHost, style: schoolPageStyle(output.paper),
     extensions: extensionsOf(labels, (props) => <SchoolBlock {...props} source={source} />),
-    paragraphMark: schoolParagraphMark(output.paper), decoratePage: schoolPageFrame,
+    paragraphMark: schoolParagraphMark(output.paper), decoratePage: schoolPageFrame(output.paper),
   };
 }

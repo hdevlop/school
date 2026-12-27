@@ -5,10 +5,10 @@ import { RectangleHorizontal, RectangleVertical } from 'lucide-react';
 import { cn, SegmentedControl } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import {
-  EXAM_PAPER_ORIENTATION_VALUES, EXAM_PAPER_PAGE, EXAM_PAPER_PAGE_NUMBER_VALUES,
+  EXAM_PAPER_ORIENTATION_VALUES, EXAM_PAPER_PAGE, EXAM_PAPER_PAGE_FRAME_VALUES, EXAM_PAPER_PAGE_NUMBER_VALUES,
   type ExamPaperHeader, type ExamPaperMargins, type ExamPaperOrientation, type ExamPaperPage,
 } from '@sms/contracts';
-import { changePage, clampMargin, MARGIN_PRESETS, marginPreset, pageSetup, type MarginPreset, type PageSetup } from '../config/paperPage';
+import { changePage, clampMargin, MARGIN_PRESETS, marginPreset, pageSetup, type MarginPreset, type PageFrame, type PageSetup } from '../config/paperPage';
 import { NumberField, TextField } from './paperFields';
 import type { PaperLayout } from './PaperFormat';
 import { TOOL } from './paperTools';
@@ -20,6 +20,7 @@ type Props = { header: ExamPaperHeader; onLayout: OnPage };
 export const ORIENTATION_ICONS = { portrait: RectangleVertical, landscape: RectangleHorizontal } as const;
 const MARGIN_SIDES = ['top', 'bottom', 'left', 'right'] as const;
 const NUMBER_CHOICES = ['auto', ...EXAM_PAPER_PAGE_NUMBER_VALUES] as const;
+export const FRAME_CHOICES = ['usual', ...EXAM_PAPER_PAGE_FRAME_VALUES] as const;
 const SMALL = 'text-xs font-medium text-muted-foreground';
 
 /** The patch a change to the page makes to the paper's header. */
@@ -45,7 +46,7 @@ export function OrientationChoice({ header, onLayout }: Props) {
 }
 
 /** A choice of a short list, its words and a sample of it on a row of their own. */
-function Choice({ checked, onClick, children, hint }: { checked: boolean; onClick: () => void; children: ReactNode; hint?: string }) {
+function Choice({ checked, onClick, children, hint }: { checked: boolean; onClick: () => void; children: ReactNode; hint?: ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={checked} onClick={onClick}
       className={cn(TOOL, 'h-auto min-h-8 w-full justify-between gap-4 px-2 text-foreground', checked && 'bg-primary/10 text-primary')}>
@@ -127,6 +128,33 @@ export function PageNumberChoices({ header, onLayout }: Props) {
   );
 }
 
+/** A frame on a small sheet, as it prints; none, the sheet's edge alone. */
+export function FrameIcon({ frame, className }: { frame: PageFrame; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={cn('size-4', className)} aria-hidden>
+      {frame === 'usual' && <><rect x="4" y="2" width="16" height="20" rx="1.5" strokeWidth="1.5" /><rect x="7.5" y="5.5" width="9" height="13" strokeWidth="1.5" /></>}
+      {frame === 'thick' && <rect x="5" y="3" width="14" height="18" strokeWidth="4" />}
+      {frame === 'none' && <rect x="4" y="2" width="16" height="20" rx="1" strokeWidth="1.5" strokeDasharray="2.5 3" />}
+    </svg>
+  );
+}
+
+/** The border around each page: the paper's usual double line, a thick one, or none. */
+export function PageFrameChoices({ header, onLayout }: Props) {
+  const { t } = useTranslation();
+  const { frame } = pageSetup(header);
+  return (
+    <div role="radiogroup" aria-label={t('examPaper.page.frame')} className="grid gap-0.5">
+      {FRAME_CHOICES.map((value) => (
+        <Choice key={value} checked={frame === value} hint={<FrameIcon frame={value} className="size-5" />}
+          onClick={() => onLayout(pagePatch(header, { frame: value === 'usual' ? undefined : value }))}>
+          {t(`examPaper.page.frameChoices.${value}`)}
+        </Choice>
+      ))}
+    </div>
+  );
+}
+
 /** All of it one under the other: a phone's Format sheet. */
 export function PageSetupChoices(props: Props) {
   const { t } = useTranslation();
@@ -135,6 +163,7 @@ export function PageSetupChoices(props: Props) {
     <div className="grid gap-4">
       {block(t('examPaper.page.orientation'), <OrientationChoice {...props} />)}
       {block(t('examPaper.page.margins'), <MarginChoices {...props} />)}
+      {block(t('examPaper.page.frame'), <PageFrameChoices {...props} />)}
       <RunningLines {...props} />
       {block(t('examPaper.page.numbers'), <PageNumberChoices {...props} />)}
     </div>

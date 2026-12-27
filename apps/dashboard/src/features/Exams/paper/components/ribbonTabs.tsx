@@ -3,7 +3,7 @@
 import {
   AArrowDown, AArrowUp, ALargeSmall, ArrowDown, ArrowRight, ArrowUp, Baseline, BookmarkPlus, BookOpenText, ChevronDown, ChevronsUpDown, ClipboardPaste, ClipboardType, Copy, FileCheck2, FileQuestion, FileText,
   FoldVertical, Frame, Hash, Highlighter, ImageIcon, ImagePlus, IndentIncrease, Keyboard, List, ListChecks, ListOrdered, ListTree, Maximize2, Minimize2, NotebookPen, PanelBottom, PanelTop, PenLine, Pilcrow, PilcrowLeft, PilcrowRight,
-  Plus, RemoveFormatting, Replace, Rows3, Search, SeparatorHorizontal, Shapes, SpellCheck2, Table2, Trash2, Type, UnfoldVertical, X, type LucideIcon, Sparkles,
+  Plus, RemoveFormatting, Replace, Rows3, Search, SeparatorHorizontal, Shapes, SpellCheck2, Table2, Trash2, Type, UnfoldVertical, X, type LucideIcon, Sparkles, Square,
 } from 'lucide-react';
 import { cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -13,7 +13,7 @@ import { paperSpacingStep, paperTextSize, paperTextSizeStep } from '../config/pa
 import { pageSetup } from '../config/paperPage';
 import { HIGHLIGHT_CSS } from '../config/writingColors';
 import { WRITING_PRESETS, writingPreset, type WritingPreset } from '../config/writingFormat';
-import { MarginChoices, ORIENTATION_ICONS, PageNumberChoices, pagePatch, RunningLines } from './PageSetup';
+import { MarginChoices, ORIENTATION_ICONS, PageFrameChoices, PageNumberChoices, pagePatch, RunningLines } from './PageSetup';
 import type { PaperFindBar } from './PaperFind';
 import type { PaperLayout } from './PaperFormat';
 import type { PaperEditBar } from './PreviewPanel';
@@ -210,11 +210,14 @@ export function LayoutTools(props: OnQuestion) {
           <RibbonTool key={value} icon={ORIENTATION_ICONS[value]} label={t(`examPaper.page.${value}`)} pressed={orientation === value}
             onClick={() => { if (orientation !== value) edit.onLayout(pagePatch(header, { orientation: value })); }} />
         ))}
-        lower={(
+        lower={<>
           <MenuTool keepFocus align="start" label={t('examPaper.page.margins')} trigger={choices(Frame, t('examPaper.page.margins'))}>
             <MarginChoices header={header} onLayout={edit.onLayout} />
           </MenuTool>
-        )} />
+          <MenuTool keepFocus align="start" label={t('examPaper.page.frame')} trigger={choices(Square, t('examPaper.page.frameShort'))}>
+            <PageFrameChoices header={header} onLayout={edit.onLayout} />
+          </MenuTool>
+        </>} />
       <RibbonGroup label={t('examPaper.panel.wholePaper')} icon={ALargeSmall} order={1}
         upper={<>
           {name(t('examPaper.format.textSize'))}

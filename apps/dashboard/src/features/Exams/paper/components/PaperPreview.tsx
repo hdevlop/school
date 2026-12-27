@@ -1610,7 +1610,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
               ...(props.edit?.writing?.pageBreakLabel ? { '--page-break-label': JSON.stringify(props.edit.writing.pageBreakLabel) } : {}),
             } as CSSProperties}
             data-write={props.edit?.writing ? '' : undefined} onMouseDown={props.edit?.writing ? (event) => { keepWritingUntilClick(event); writeWhereClicked(event); } : undefined}>
-            <div className="frame" aria-hidden />
+            <div className="frame" data-frame={setup.frame} aria-hidden />
             <PaperEditing value={props.edit ?? null}>
               <PaperBody {...props} assigned={assigned} pick={keys ? (key) => keys.get(key) ?? null : everything} />
             </PaperEditing>

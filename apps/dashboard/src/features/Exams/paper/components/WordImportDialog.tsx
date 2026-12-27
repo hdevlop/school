@@ -8,7 +8,7 @@ import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxNote, type DocxNoteKind, type DocxPage } from '../config/docxWriting';
 import type { FreeSelection } from '../config/paperFreeText';
-import { sheetWidthPx } from '../config/paperPage';
+import { sheetWidthPx, type PageFrame } from '../config/paperPage';
 import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordPictures, withWordPage, wordCaret, wordHeaderOf, type WordItem, type WordPlacement } from '../config/paperWordImport';
 
 const DOCX_GAP_KINDS = Object.keys(DOCX_GAPS) as DocxGap[];
@@ -19,7 +19,7 @@ import { inCm } from './PageSetup';
 const PaperPages = dynamic(() => import('./PaperDocument').then((module) => module.PaperPages), { ssr: false });
 
 /** A Word file read on this device, its pictures prepared, waiting for the teacher to place it. */
-export type WordRead = { heading?: { items: WordItem[]; notes: DocxNote[] }; name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage; headerSignature?: string };
+export type WordRead = { heading?: { items: WordItem[]; notes: DocxNote[] }; name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage; frame?: PageFrame; headerSignature?: string };
 
 type Props = {
   word: WordRead | null;
@@ -124,7 +124,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
     const kept = withoutPictures ? withoutWordPictures(taken) : taken;
     return fillDocxGaps(kept, markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
   }, [word.items, header, skipHeader, keepHeading, withoutPictures, markGaps, t]);
-  const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page, showLetterhead), [paper, items, chosen, word.caret, page, showLetterhead]);
+  const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page, showLetterhead, word.frame), [paper, items, chosen, word.caret, word.frame, page, showLetterhead]);
   // Nothing left once the teacher's choices are applied: there is nothing to import, and nothing to replace the paper with.
   const empty = !hasWordContent(items);
   const candidate = placed.outcome === 'placed' ? placed.paper : null;
