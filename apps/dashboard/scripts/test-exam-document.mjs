@@ -1507,6 +1507,22 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const selected = () => it.page.locator('.ne-ribbon').getByRole('tab', { name: it.t.editorBlocks.answerArea, exact: true });
     await selected().waitFor();
     await selected().click();
+    // As the Question tab: named groups, each thing once.
+    const panel = it.page.locator('.ne-ribbon .ne-panel');
+    const names = await panel.locator('.ne-group-name').allInnerTexts();
+    assert.deepEqual(names.slice(-4), [it.t.questionTab.settings, it.t.questionTab.ruling, it.t.questionTab.arrange, it.t.editorBlocks.answerArea]);
+    const said = await panel.getByRole('button').evaluateAll((all) => all.map((item) => item.getAttribute('aria-label')));
+    assert.equal(new Set(said).size, said.length, 'no tool twice');
+    // How many, typed: its digits are one step to undo.
+    const count = panel.getByRole('spinbutton', { name: it.t.answer.count, exact: true });
+    await count.click();
+    await it.page.keyboard.type('12');
+    await it.until(() => free(it, 'area').count === 12);
+    await area(it).click();
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => free(it, 'area').count === 4, 'its lines back in one step');
+    await area(it).click();
+    await selected().click();
     await it.tool(it.t.answer.more);
     await it.until(() => free(it, 'area').count === 5);
     await it.tool(it.t.answer.box);

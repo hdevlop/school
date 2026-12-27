@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Minus, MoveDown, MoveUp, Printer, Rows3, Search, Send, Shapes, Sigma, Trash2, Highlighter, Settings2, Sparkles,
+  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Highlighter, Settings2, Sparkles,
 } from 'lucide-react';
 import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -48,7 +48,7 @@ export type QuestionActions = {
 const FOOT_PX = 600;
 
 /** What is done with the words or the things selected on the sheet, and with the answer lines chosen there. */
-export type WritingActions = { onConvert: () => void; onKeep: () => void; onPoints: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void };
+export type WritingActions = { onConvert: () => void; onKeep: () => void; onPoints: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void; /** How many lines; `typed`: the digits of one number are one step to undo. */ onLinesCount: (id: string, count: number, typed: boolean) => void };
 
 type Props = Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPages' | 'onPageCount'> & {
   find: NonNullable<PreviewPanelProps['find']>;
@@ -100,6 +100,9 @@ const OWN_ICONS: Record<string, typeof Plus> = {
 const LINED: readonly ExamQuestionType[] = ['short_answer', 'writing', 'operations', 'chart', 'problem', 'label'];
 const fewestLines = ({ type }: ExamPaperQuestion) => (type === 'problem' || type === 'operations' ? 1 : 0);
 const POINTS_STEP = 0.5;
+
+/** The icons of the answer lines' looks. */
+const RULING_ICONS: Record<FreeLinesRuling, typeof Plus> = { dotted: Ellipsis, seyes: Grid3x3, seyes_large: Grid2x2, box: Square };
 
 /** How long after a press its click is waited for. */
 const RELEASE_MS = 80;
@@ -182,17 +185,21 @@ export function DocumentPanel({
     const area = ({ extension }: Parameters<ExtensionTool['run']>[1]) => (extension?.type === SCHOOL_TYPES.answerArea
       ? { ...(extension.data as { count: number; ruling: FreeLinesRuling; keep?: true }), id: extension.blockId.slice(BLOCK_ID.free.length) } : null);
     type Area = NonNullable<ReturnType<typeof area>>;
-    const onLines = (command: LinesCommand, label: string, Icon: typeof Plus | null, can: (lines: Area) => boolean = () => true, on?: (lines: Area) => boolean): ExtensionTool => ({
-      id: command, label, icon: Icon ? icon(Icon) : undefined, tab: 'selected',
+    // Its tab's groups (`examPaper.questionTab`), as the chosen question's: how many first, taking them away last and apart.
+    const onLines = (group: string, command: LinesCommand, label: string, Icon: typeof Plus, can: (lines: Area) => boolean = () => true, on?: (lines: Area) => boolean): ExtensionTool => ({
+      id: command, label, icon: icon(Icon), tab: 'selected', group,
       enabled: (state) => { const lines = area(state); return Boolean(lines && can(lines)); },
       pressed: on && ((state) => { const lines = area(state); return Boolean(lines && on(lines)); }),
       run: (_editor, state) => { const lines = area(state); if (lines) act.current.writing?.onLines(lines.id, command); },
     });
+    const danger = <Trash2 className="size-4 text-destructive" aria-hidden />;
+    const linesTab = { settings: t('examPaper.questionTab.settings'), ruling: t('examPaper.questionTab.ruling'), arrange: t('examPaper.questionTab.arrange'), area: t('examPaper.editorBlocks.answerArea') };
+    // At the foot, where few tools show, the lines' look comes before it.
+    const keepTogether = onLines(foot ? linesTab.arrange : linesTab.settings, 'keep', t('examPaper.answer.keep'), Link2, undefined, ({ keep }) => keep === true);
     const own = (toolNames ? JSON.parse(toolNames) as [string, boolean][] : []).map(([name, plain]) => ({
       name, group: OWN_GROUPS[name] ?? 'content', tool: onQuestion(`own:${name}`, capital(t(name)), plain ? OWN_ICONS[name] ?? PenLine : Plus, () => runSheetTool(name)),
     }));
     const has = (name: string) => own.some((each) => each.name === name);
-    const danger = <Trash2 className="size-4 text-destructive" aria-hidden />;
     // Of the words selected in the question, which stay open; else its words open, to select some.
     const piece = (label: string, Icon: typeof Plus) => onQuestion('piece', label, Icon, (now) => {
       // A word marked is an answer: seen with the answer key.
@@ -261,14 +268,18 @@ export function DocumentPanel({
       text: [insert('add', t('examPaper.toolbar.addText'), BookOpenText, () => act.current.edit?.onAddText?.(), () => latest().text.none)],
       answerArea: [
         insert('add', t('examPaper.answer.label'), NotebookPen, () => act.current.edit?.onLines()),
-        onLines('fewer', t('examPaper.answer.fewer'), Minus, ({ count }) => count > FREE_LINES.min),
-        onLines('more', t('examPaper.answer.more'), Plus, ({ count }) => count < FREE_LINES.max),
-        ...FREE_LINES_RULING_VALUES.map((ruling) => onLines(ruling, t(ruling === 'box' ? 'examPaper.answer.box' : `examPaper.question.rulings.${ruling}`), null, undefined, (lines) => lines.ruling === ruling)),
-        onLines('keep', t('examPaper.answer.keep'), Link2, undefined, ({ keep }) => keep === true),
-        onLines('up', t('examPaper.answer.up'), MoveUp, ({ id }) => Boolean(moveFreeLines(latest(), id, 'up'))),
-        onLines('down', t('examPaper.answer.down'), MoveDown, ({ id }) => Boolean(moveFreeLines(latest(), id, 'down'))),
-        onLines('exit', t('examPaper.answer.exit'), ArrowDown),
-        onLines('remove', t('examPaper.answer.remove'), Trash2),
+        {
+          id: 'count', label: t('examPaper.answer.count'), caption: t('examPaper.questionTab.lines'), tab: 'selected', group: linesTab.settings,
+          number: (state) => { const lines = area(state); return lines && { value: lines.count, min: FREE_LINES.min, max: FREE_LINES.max, less: t('examPaper.answer.fewer'), more: t('examPaper.answer.more') }; },
+          run: (_editor, state, asked) => { const lines = area(state); if (lines && asked) act.current.writing?.onLinesCount(lines.id, asked.value, asked.typed); },
+        },
+        ...(foot ? [] : [keepTogether]),
+        ...FREE_LINES_RULING_VALUES.map((ruling) => onLines(linesTab.ruling, ruling, t(ruling === 'box' ? 'examPaper.answer.box' : `examPaper.question.rulings.${ruling}`), RULING_ICONS[ruling], undefined, (lines) => lines.ruling === ruling)),
+        ...(foot ? [keepTogether] : []),
+        { ...onLines(linesTab.arrange, 'up', t('examPaper.answer.up'), ArrowUp, ({ id }) => Boolean(moveFreeLines(latest(), id, 'up'))), caption: t('examPaper.onPaper.moveUp') },
+        { ...onLines(linesTab.arrange, 'down', t('examPaper.answer.down'), ArrowDown, ({ id }) => Boolean(moveFreeLines(latest(), id, 'down'))), caption: t('examPaper.onPaper.moveDown') },
+        onLines(linesTab.arrange, 'exit', t('examPaper.answer.exit'), PenLine),
+        { ...onLines(linesTab.area, 'remove', t('examPaper.answer.remove'), Trash2), icon: danger, caption: t('examPaper.ribbon.remove') },
       ],
     };
   }, [foot, isSettingsButton, kind, latest, planOpen, readsWriting, settingsName, showKey, t, toReview, toolNames]);

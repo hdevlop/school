@@ -1551,6 +1551,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       // Moved, still chosen and in sight.
       if (command === 'up' || command === 'down') onSheet.current?.select(`${BLOCK_ID.free}${id}`);
     },
+    onLinesCount: (id: string, count: number, typed: boolean) => { onPaper.writing?.lines?.count(id, count, typed ? `lines:${id}` : undefined); },
   };
   const clipboard = canEdit ? sheetClipboard(() => onSheet.current, () => onPaper.writing?.span) : undefined;
   const preview = inDocument ? (
