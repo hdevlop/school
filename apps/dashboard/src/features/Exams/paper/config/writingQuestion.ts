@@ -6,6 +6,7 @@ import { createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, new
 import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
 import { withWritingLook } from './questionLooks';
+import { DIGITS, digitsOf, writtenPoints } from './writtenPoints';
 import { freeValue, paragraphStyle, sliceWriting } from './writingFormat';
 import { mathTokens, scriptCharacters } from './writingMath';
 
@@ -75,8 +76,6 @@ export type ConvertProposal = {
 
 const LINE_BREAK = /\n|\u2028/u;
 export const ANSWER_LINE = /^[\s._…ـ-]*[._…]{4,}[\s._…ـ-]*$/u;
-const DIGITS = '[0-9٠-٩]';
-const digitsOf = (text: string) => Number(text.replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[,٫]/u, '.'));
 /** « 2) Calcule », « 3- اكتب », « 1/ Trace », « Question 4 : »: the number the writing gave its instruction; the question prints its own. */
 const LEADING_NUMBER = new RegExp(`^\\s*(?:(?:question|السؤال|سؤال)\\s*(?:n[°º]|رقم)?\\s*(${DIGITS}{1,2})\\s*[:).\\-–]?|(${DIGITS}{1,3})\\s*(?:([).])(?=[^0-9٠-٩])|([-–_])(?=\\s*[\\p{L}«"])|(\\/)(?=\\s+\\p{L})))\\s*`, 'iu');
 /** The number a line begins with: its value, how it is written (« ) », « . », « - »…) and the characters it takes. */
@@ -114,39 +113,6 @@ const OPERATION_NUMBER = /^\s*\d{1,2}\s*[).]\s+/u;
 /** Only an operation's own number or letter before it: « b) ». */
 const OPERATION_LABEL = /^(?:\d{1,2}|[a-h]|[أابجدهوزح]|هـ)\s*[).\-–]$/iu;
 
-const AMOUNT = `(${DIGITS}+(?:[.,٫]${DIGITS}+)?)`;
-const UNIT = '(?:pts?|points?|p|ن|نقط(?:ة|تان|ات)?|نقاط)';
-/** Points in brackets: « (2 pts) », « (/5) », « [1,5 point] », never « (2) », which may number something. */
-const BRACKETED_POINTS = new RegExp(`[(（\\[]\\s*(?:(?:sur|\\/)\\s*${AMOUNT}\\s*${UNIT}?|${AMOUNT}\\s*${UNIT})\\s*\\.?\\s*[)）\\]]`, 'giu');
-/** Points that end a line without brackets: « …… /5 », « : 2 pts ». « place 3 points » is not marks: the whole word needs to stand apart. */
-const TRAILING_POINTS = new RegExp(`(?:\\/\\s*${AMOUNT}|(?<=\\s)${AMOUNT}\\s*pts?|(?<=[:\\t.…–—]\\s*|\\s{2,})${AMOUNT}\\s*(?:points?|نقط(?:ة|تان|ات)?|نقاط))\\s*\\.?\\s*$`, 'iu');
-/** Words in brackets, « (voir le texte) », not a calculation. */
-const ASIDE = /(?:^|\s)[(（][^()（）\d٠-٩+×*·÷=−/]*\p{L}{3}[^()（）\d٠-٩+×*·÷=−/]*[)）]$/u;
-/**
- * Whether a slash after these words divides them, « x/2 », « (x + 1) / 3 »,
- * « س/٢ », rather than giving the line's marks, « …… /5 », « Écris ton nom
- * /2 ». In doubt it divides: marks left in the words show, a changed
- * calculation does not.
- */
-function divides(before: string) {
-  const words = before.trimEnd();
-  const last = /\S+$/u.exec(words)?.[0] ?? '';
-  if (/[)）\]}|]$/u.test(last)) return words.length === before.length || !ASIDE.test(words);
-  if (/(?:\p{N}[!%°′']?|\p{Sk})$/u.test(last)) return true;
-  if (!/\p{L}\p{M}*$/u.test(last)) return false;
-  // A word and a slash without a space between them: « vitesse/2 ».
-  if (words.length === before.length || /[\p{N}√∛∜+×*·÷=^_−]/u.test(last)) return true;
-  const letters = last.replace(/^.*['’(]/u, '').replace(/\P{L}/gu, '');
-  return letters.length <= 2 || /^[A-Z]{3}$/u.test(letters) || /[+×*·÷^−]$/u.test(words.slice(0, words.length - last.length).trimEnd());
-}
-/** The marks a line gives, where they are written; the last in brackets, else what ends it. */
-export function writtenPoints(text: string): { start: number; end: number; text: string; value: number } | null {
-  const mark = [...text.matchAll(BRACKETED_POINTS)].at(-1) ?? TRAILING_POINTS.exec(text);
-  if (!mark || (mark[0].startsWith('/') && divides(text.slice(0, mark.index)))) return null;
-  const value = digitsOf(mark.slice(1).find((amount) => amount !== undefined) ?? '');
-  if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) return null;
-  return { start: mark.index, end: mark.index + mark[0].length, text: mark[0].trim(), value };
-}
 /** Where operations written on one line part: a tab, a semicolon, a wide gap, or the next one's number. */
 const OPERATION_GAP = /\t|\s*;\s*|\s{3,}|\s+(?=\d{1,2}\s*[).]\s+\d)/u;
 const OPERATION_START = /[\d(√∛∜−-]/u;

@@ -124,6 +124,8 @@ describe('a question’s items per line', () => {
     expect(render(paperWith({}, { ...mcq, perLine: 1 }))).toContain('class="choices cols" style="--cols:1"');
     const statements = createQuestion('true_false', { prompt: 'Vrai ou faux :', pairs: [{ id: 'a', left: 'Le ciel est bleu.', right: '' }, { id: 'b', left: 'La neige est noire.', right: '' }] });
     expect(render(paperWith({}, { ...statements, perLine: 2 }))).toContain('class="tf-list cols" style="--cols:2"');
+    // One to a line is the list's own layout, its boxes just after the longest statement.
+    expect(render(paperWith({}, { ...statements, perLine: 1 }))).toContain('class="tf-list"');
     const sentences = createQuestion('reorder', { prompt: 'Range :', sentences: ['Il se lève.', 'Il part.'] });
     expect(render(paperWith({}, { ...sentences, perLine: 2 }))).toContain('class="sentences numbered cols" style="--cols:2"');
     // Long rows go one to a line by themselves; a choice of two keeps them two to a line.

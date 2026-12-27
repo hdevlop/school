@@ -24,6 +24,7 @@ import {
   EXAM_PAPER_SHAPE_SIDE_VALUES,
   EXAM_PAPER_SHAPE_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
+  EXAM_PAPER_SCORING_VALUES,
   EXAM_PAPER_ORIENTATION_VALUES,
   EXAM_PAPER_PAGE,
   EXAM_PAPER_PAGE_FRAME_VALUES,
@@ -372,6 +373,7 @@ export const examPaperDto = z.object({
     showLetterhead: z.boolean().optional(),
     coefficient: text(limits.headerField).optional(),
     numbering: z.enum(EXAM_PAPER_NUMBERING_VALUES).optional(),
+    scoring: z.enum(EXAM_PAPER_SCORING_VALUES).optional(),
     textSize: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
     spacing: z.enum(EXAM_PAPER_SPACING_VALUES).optional(),
     page: z.object({

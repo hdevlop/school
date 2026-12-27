@@ -3,7 +3,8 @@ import {
   type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
   type FreeBlock, type FreeImageBlock, type FreeTableBlock, type FreeTextBlock, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
-import { ANSWER_LINE_MM as LINE_MM, DocxWriter, GREY, mathRun, TABLE_PT, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
+import { ANSWER_LINE_MM as LINE_MM, CS_MORE, DocxWriter, GREY, mathRun, TABLE_PT, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
+import { lineWidth } from './docxMarks';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
   isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partTotal, printOrder, problemFlows,
@@ -145,6 +146,17 @@ const inLook = (look: WritingStyle | null | undefined, size: number): DocxRunSty
   ...(look.color ? { color: look.color.toUpperCase() } : {}),
   ...(look.highlight ? { highlight: look.highlight } : {}),
 });
+/** The column of a statement's « Vrai » « Faux », in millimetres. */
+const TRUTH_MM = 52;
+/** About how wide runs are on one line, in millimetres, `size` the size of those that say none: estimated, so rather too wide than a line that wraps. */
+const runsWidth = (runs: readonly DocxRun[], size: number) => runs.reduce((sum, item) => {
+  if ('picture' in item) return sum + item.width;
+  const text = 'text' in item ? item.text : 'math' in item ? item.math.replace(/<[^>]+>/gu, '') : '';
+  const style: DocxRunStyle = 'text' in item ? item : {};
+  const pt = (style.size ?? size) + (style.exact || !ARABIC.test(text) ? 0 : CS_MORE / 2);
+  // The estimate is for Times: bold letters and the other fonts are wider.
+  return sum + lineWidth([{ text, pt }]) * MM_PER_PT * (style.bold ? 1.08 : 1) * (style.font ? 1.15 : 1);
+}, 0);
 const run = (text: string, style: DocxRunStyle = {}): DocxRun => ({ text, ...style, ...(ARABIC.test(text) ? { rtl: true } : {}) });
 
 class PaperExport {
@@ -704,15 +716,18 @@ class PaperExport {
           box(this.key && (answer === false || answer === 'false')), run(labels.false, { size }),
         ];
         if (!statements.length) return [this.paragraph(boxes(question.answer), context, { indent: 7.6 })];
+        const lines = statements.map((pair) => {
+          const picture = pair.leftPicture ? this.picture(pair.leftPicture, 20, context.near, 12) : null;
+          return [run('– ', { size }), ...this.words(question, `pair:${pair.id}:left`, { size }), ...(picture ? [run(' '), picture] : [])];
+        });
+        // The boxes in one column just after the longest statement, as the paper sets them; at the line's end when it is a long one.
+        const longest = Math.max(...lines.map((line) => runsWidth(line, size))) + 2 * CELL_SIDE_MM;
         return [{
-          kind: 'table', widths: [this.width - 52, 52], borders: 'none', rtl: context.rtl, cantSplit: true,
-          rows: statements.map((pair) => {
-            const picture = pair.leftPicture ? this.picture(pair.leftPicture, 20, context.near, 12) : null;
-            return [
-              { blocks: [this.paragraph([run('– ', { size }), ...this.words(question, `pair:${pair.id}:left`, { size }), ...(picture ? [run(' '), picture] : [])], context)] },
-              { blocks: [this.paragraph(boxes(pair.right), context)] },
-            ];
-          }),
+          kind: 'table', widths: [Math.min(longest, this.width - TRUTH_MM), TRUTH_MM], borders: 'none', rtl: context.rtl, cantSplit: true,
+          rows: lines.map((line, index) => [
+            { blocks: [this.paragraph(line, context)] },
+            { blocks: [this.paragraph(boxes(statements[index].right), context)] },
+          ]),
         }];
       }
       case 'short_answer':

@@ -296,6 +296,11 @@ ${TEXT_SIZE_CSS}
 .exam-paper .empty{color:#6b7280;text-align:center;margin-top:35mm;font-style:italic;font-size:11pt}
 .exam-paper .tf-list{list-style:none;margin:1.5mm 0 0;padding-inline-start:7.6mm;display:grid;gap:1.6mm}
 .exam-paper .tf-list li{display:flex;align-items:baseline;justify-content:space-between;gap:4mm}
+/* One statement to a line: the boxes in one column, just after the longest statement. A browser without subgrids keeps them at the line's end. */
+@supports (grid-template-columns:subgrid){
+.exam-paper .tf-list:not(.cols){grid-template-columns:minmax(min-content,max-content) max-content;column-gap:4mm}
+.exam-paper .tf-list:not(.cols) li{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
+}
 /* A question's items several to a line (perLine): its list as a grid of --cols columns, read row by row, after the lists' own layouts. */
 .exam-paper .cols{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));column-gap:6mm}
 .exam-paper .choices.cols{align-items:baseline}
