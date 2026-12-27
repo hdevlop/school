@@ -206,6 +206,14 @@ describe('ordinary pictures in the paper', () => {
     for (const inset of [{ left: -1, top: 0 }, { left: 101, top: 0 }, { left: 0, top: FREE_IMAGE_TOP_MAX + 1 }, { left: 0 }, { left: 0, top: 0, right: 0 }]) expect(save([{ ...picture, inset }]).success).toBe(false);
   });
 
+  it('keeps a picture at the foot of its page and its frame, never with text beside it', () => {
+    const border = { width: 3, color: '1f2937', shadow: true };
+    expect(save([{ ...picture, foot: true, border }]).success).toBe(true);
+    expect(save([{ ...picture, foot: true, wrap: true, align: 'left', width: 40 }]).success).toBe(false);
+    expect(save([{ ...picture, wrap: true, align: 'left', width: 40 }]).success).toBe(true);
+    for (const wrong of [{ width: 0, color: '000000' }, { width: 13, color: '000000' }, { width: 1, color: 'red' }, { width: 1 }]) expect(save([{ ...picture, border: wrong }]).success).toBe(false);
+  });
+
   it('refuses a picture wider than its shape allows, so it never prints taller than a page', () => {
     expect(save([{ ...picture, ratio: 0.3, width: 39 }]).success).toBe(true);
     expect(save([{ ...picture, ratio: 0.3, width: 70 }]).success).toBe(false);

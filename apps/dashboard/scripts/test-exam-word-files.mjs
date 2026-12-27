@@ -71,6 +71,16 @@ async function check(app, id, original = false) {
       // The drawn line and the closing picture: together as in Word, no page after them.
       assert.equal(texts.length, 2);
       assert.equal(await sheets.nth(1).locator('.ne-frame img').count(), 2);
+      // « Bonne chance » is where Word keeps it: at the foot of the last page, at the right, in its black frame.
+      const closing = saved.freeBlocks.at(-1);
+      assert.deepEqual([closing.kind, closing.align, closing.foot, closing.border], ['image', 'right', true, { width: 3, color: '000000', shadow: true }]);
+      const under = await sheets.nth(1).evaluate((sheet) => {
+        const picture = [...sheet.querySelectorAll('.ne-frame')].at(-1).getBoundingClientRect();
+        const box = sheet.getBoundingClientRect();
+        return (box.bottom - parseFloat(getComputedStyle(sheet).paddingBottom) - picture.bottom) * 25.4 / 96;
+      });
+      assert.ok(under >= 0 && under < 5, 'The closing picture ends ' + under + ' mm over the foot of its page');
+      await sheets.nth(1).screenshot({ path: join(output, name + '-page2.png') });
     }
     if (id === '6eme' || id === 'cm2') {
       assert.match(texts[1], /النسب/u);

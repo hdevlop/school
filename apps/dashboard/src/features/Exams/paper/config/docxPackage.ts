@@ -53,6 +53,10 @@ export type DocxPictureLook = {
   crop?: { left: number; top: number; right: number; bottom: number };
   /** At this side of the page, its paragraph's words beside it. */
   wrap?: 'left' | 'right';
+  /** The side it stands at, at the foot of its page. */
+  foot?: 'left' | 'center' | 'right';
+  /** The line around it, in points. */
+  border?: { width: number; color: string; shadow?: true };
 };
 
 export type DocxAlign = 'left' | 'center' | 'right' | 'justify';
@@ -291,22 +295,30 @@ export class DocxWriter {
     return this.lists.push({ bullet, start });
   }
 
-  private drawing(index: number, width: number, height: number, { crop, wrap }: DocxPictureLook) {
+  private drawing(index: number, width: number, height: number, { crop, wrap, foot, border }: DocxPictureLook) {
     const id = ++this.drawings;
     const cx = Math.max(1, Math.round(width * EMU_MM));
     const cy = Math.max(1, Math.round(height * EMU_MM));
     const cut = crop ? `<a:srcRect l="${Math.round(crop.left * 1000)}" t="${Math.round(crop.top * 1000)}" r="${Math.round(crop.right * 1000)}" b="${Math.round(crop.bottom * 1000)}"/>` : '';
+    // The room of what is drawn over its edges.
+    const edge = border ? Math.round((border.width / 2 + (border.shadow ? 5 : 0)) * 12_700) : 0;
+    const size = `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="${edge}" t="${edge}" r="${edge}" b="${edge}"/>`;
+    const line = border ? `<a:ln w="${Math.round(border.width * 12_700)}"><a:solidFill><a:srgbClr val="${border.color.toUpperCase()}"/></a:solidFill><a:miter lim="800000"/></a:ln>`
+      + (border.shadow ? '<a:effectLst><a:outerShdw blurRad="50800" dist="38100" dir="2700000" algn="tl" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="43000"/></a:srgbClr></a:outerShdw></a:effectLst>' : '') : '';
     const open = wrap
       ? `<wp:anchor distT="0" distB="36000" distL="144000" distR="144000" simplePos="0" relativeHeight="${id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="0"><wp:simplePos x="0" y="0"/>`
         + `<wp:positionH relativeFrom="column"><wp:align>${wrap}</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>`
-        + `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare wrapText="bothSides"/>`
-      : `<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>`;
+        + `${size}<wp:wrapSquare wrapText="bothSides"/>`
+      : foot
+        ? `<wp:anchor distT="0" distB="0" distL="144000" distR="144000" simplePos="0" relativeHeight="${id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="0"><wp:simplePos x="0" y="0"/>`
+          + `<wp:positionH relativeFrom="margin"><wp:align>${foot}</wp:align></wp:positionH><wp:positionV relativeFrom="margin"><wp:align>bottom</wp:align></wp:positionV>${size}<wp:wrapTopAndBottom/>`
+        : `<wp:inline distT="0" distB="0" distL="0" distR="0">${border ? size : `<wp:extent cx="${cx}" cy="${cy}"/>`}`;
     return `<w:r><w:drawing>${open}`
       + `<wp:docPr id="${id}" name="Image ${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>`
       + `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="image${index + 1}"/><pic:cNvPicPr/></pic:nvPicPr>`
       + `<pic:blipFill><a:blip r:embed="rIdImage${index + 1}"/>${cut}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
-      + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`
-      + `</pic:pic></a:graphicData></a:graphic></wp:${wrap ? 'anchor' : 'inline'}></w:drawing></w:r>`;
+      + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${line}</pic:spPr>`
+      + `</pic:pic></a:graphicData></a:graphic></wp:${wrap || foot ? 'anchor' : 'inline'}></w:drawing></w:r>`;
   }
 
   private paragraph(paragraph: DocxParagraph) {
