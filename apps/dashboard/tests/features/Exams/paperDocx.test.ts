@@ -109,6 +109,21 @@ describe('free writing comes back from Word as it went', () => {
     expect(read.items.find((item) => item.kind === 'picture')).toMatchObject({ width: 96, ratio: 2 });
   });
 
+  it('writes an item’s number as large as its first words, in their font', () => {
+    const list: FreeBlock = { id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Seize', 'Usuel'], runs: [{ start: 0, end: 5, pt: 16, font: 'calibri', bold: true }],
+      layout: [{ index: 0, list: 'number' }, { index: 1, list: 'bullet' }] };
+    const { bytes } = paperDocx({ ...paper, freeBlocks: [list] }, { key: false, pictures: new Map(), title: 'Papier' });
+    const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+    const items = Array.from(xml.matchAll(/<w:p><w:pPr>((?:(?!<\/w:pPr>).)*<w:numPr>(?:(?!<\/w:pPr>).)*)<\/w:pPr>(<w:r>.*?<\/w:r>)/gu), ([, props, first]) => ({ props, first }));
+    expect(items).toHaveLength(2);
+    const size = (part: string) => /<w:sz w:val="\d+"\/>/u.exec(part)?.[0];
+    expect(size(items[0].props)).toBe('<w:sz w:val="32"/>');
+    expect(items[0].props).toContain('w:ascii="Calibri"');
+    expect(items[0].props).not.toContain('<w:b/>');
+    // As its words beside it, whatever the paper's own size is.
+    for (const { props, first } of items) expect(size(props)).toBe(size(first));
+  });
+
   it('tells a picture it could not prepare, a Seyès ruling and a drawing made a picture', () => {
     const figure = createQuestion('figure', { prompt: 'Trace le symétrique' });
     const lined = createQuestion('short_answer', { prompt: 'Écris', lines: 2, ruling: 'seyes' });
