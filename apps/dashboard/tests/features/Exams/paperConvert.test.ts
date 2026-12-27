@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
 import { emptyPaper, clearedPaper, createPart, createQuestion } from '@/features/Exams/paper/config/examPaperModel';
+import { slotsOf } from '@/features/Exams/paper/config/convertDrawings';
 import { certainItems, convertWriting, readConversion, withConversion } from '@/features/Exams/paper/config/paperConvert';
 import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
 
@@ -140,12 +141,131 @@ describe('exercises laid out in tables', () => {
     expect(order).toEqual(['table']);
   });
 
+  it('go to their own table when two exercises begin alike', () => {
+    const { order } = convert(
+      paperWith(table([['Exercice 1 : Je complète'], ['Le mouvement volontaire naît au niveau du ………']]), table([['Exercice 5 : Je complète'], ['Le sang circule dans les ………']])),
+      answer({ questions: [question('Je complète\nLe mouvement volontaire naît au niveau du ………', { type: 'fill_blank' })] }),
+    );
+    expect(order).toEqual(['Q Je complète\nLe mouvement volontaire naît au niveau du ………', 'table']);
+  });
+
   it('do not print the same operations twice', () => {
     const { order } = convert(
       paperWith(text('Je pose et j’effectue :'), table([['437+48+149', '862-176'], ['', '']])),
       answer({ questions: [question('Je pose et j’effectue :', { type: 'operations', pairs: [{ left: '437 + 48 + 149', right: '' }, { left: '862 - 176', right: '' }] })] }),
     );
     expect(order).toEqual(['Q Je pose et j’effectue :']);
+  });
+});
+
+describe('a drawing to complete, its picture beside numbered lines', () => {
+  const dots = '……………………………';
+  const names = [1, 2, 3, 4, 5].map((number) => `${number} : ${dots}`);
+  const instruction = 'Écris le nom de chaque partie du système nerveux indiquée par un numéro :';
+  const other = 'data:image/png;base64,BB==';
+  const drawing = (): FreeBlock => ({
+    ...table([['Exercice 5 : Je complète le schéma (8 points)', ''], [instruction, ''], ['', names.join('\n')]]), header: true, widths: [35.3, 64.7],
+    merges: [{ row: 0, column: 0, rows: 1, columns: 2 }, { row: 1, column: 0, rows: 1, columns: 2 }],
+    pictures: [{ row: 2, column: 0, src: PICTURE, width: 48, ratio: 0.55, align: 'center' }],
+  } as FreeBlock);
+  const prompt = `Je complète le schéma\n${instruction}`;
+  const own = { pictures: [1], image: { src: PICTURE, width: 27 } };
+  const answers: [string, Partial<ImportedQuestion>][] = [
+    ['the picture without the lines', { type: 'label', ...own }],
+    ['the picture and the lines', { type: 'label', prompt: `${prompt}\n${names.join('\n')}`, ...own }],
+    ['the lines without the picture', { type: 'label', prompt: `${prompt}\n${names.join('\n')}`, review: 'picture' }],
+    ['neither', { type: 'short_answer', lines: 5 }],
+    ['the lines as rows', { type: 'table', table: { columns: [], rows: names.map((line) => [line]) } }],
+    ['the lines as gaps', { type: 'fill_blank', prompt: `${prompt}\n${names.join('\n')}`, ...own }],
+  ];
+  for (const [what, over] of answers) {
+    it(`keeps both as Word set them when the AI answers ${what}`, () => {
+      const { conversion, next, order } = convert(paperWith(drawing()), answer({ questions: [question(prompt, { points: 8, ...over })] }));
+      expect(conversion.items[0].doubt).toBeNull();
+      expect(order).toEqual([`Q ${prompt}`, 'table']);
+      const [made] = next.parts[0].questions;
+      expect(made).toMatchObject({ type: 'short_answer', points: 8, lines: 0 });
+      expect(made.image).toBeUndefined();
+      expect(made.review).toBeUndefined();
+      expect(next.freeBlocks).toMatchObject([{ rows: [['', names.join('\n')]], header: false, widths: [35.3, 64.7], pictures: [{ row: 0, column: 0, src: PICTURE, width: 48 }] }]);
+    });
+  }
+
+  it('changes nothing until the teacher takes it', () => {
+    const paper = paperWith(drawing());
+    const conversion = readConversion(convertWriting(paper)!, answer({ questions: [question(prompt, { type: 'label' })] }));
+    expect(withConversion(conversion, new Set())).toMatchObject({ freeBlocks: paper.freeBlocks });
+  });
+
+  it('gives a table’s picture to the question it stands with, and never another exercise’s', () => {
+    const pictured = (heading: string, src: string) => ({ ...table([[heading], ['']]), pictures: [{ row: 1, column: 0, src, width: 60, ratio: 1 }] } as FreeBlock);
+    const { conversion, next } = convert(
+      paperWith(pictured('Décris la première scène', PICTURE), pictured('Raconte la seconde histoire', other)),
+      answer({ questions: [question('Décris la première scène', { pictures: [2], image: { src: other, width: 30 } } as Partial<ImportedQuestion>), question('Raconte la seconde histoire', { review: 'picture' })] }),
+    );
+    expect(conversion.items.map((item) => item.doubt)).toEqual([null, null]);
+    expect(next.parts[0].questions.map((made) => made.image?.src)).toEqual([PICTURE, other]);
+    expect(next.freeBlocks).toEqual([]);
+  });
+
+  it('keeps on the paper a picture no question has a place for, even taken with a doubt', () => {
+    const block = { ...table([['Compare les deux photos', ''], ['', '']]), pictures: [{ row: 1, column: 0, src: PICTURE, width: 40, ratio: 1 }, { row: 1, column: 1, src: other, width: 40, ratio: 1 }] } as FreeBlock;
+    const conversion = readConversion(convertWriting(paperWith(block))!, answer({ questions: [question('Compare les deux photos', own as Partial<ImportedQuestion>)] }));
+    expect(conversion.items[0].doubt).toBe('picture');
+    const next = withConversion(conversion, new Set([conversion.items[0].key])) as ExamPaper;
+    expect(next.parts[0].questions[0].image?.src).toBe(PICTURE);
+    expect(next.freeBlocks).toMatchObject([{ kind: 'image', src: other, width: 21 }]);
+  });
+
+  it('keeps a picture when words would be lost and the teacher takes it all the same', () => {
+    const block = { ...table([['Observe bien le schéma du cœur humain et sa légende'], ['']]), pictures: [{ row: 1, column: 0, src: PICTURE, width: 60, ratio: 1 }] } as FreeBlock;
+    const conversion = readConversion(convertWriting(paperWith(block))!, answer({ questions: [question('Observe bien le schéma du cœur humain')] }));
+    expect(conversion.items[0].doubt).toBe('words');
+    const next = withConversion(conversion, new Set([conversion.items[0].key])) as ExamPaper;
+    expect(next.parts[0].questions[0].image?.src).toBe(PICTURE);
+  });
+
+  it('leaves a picture laid over the words where it is', () => {
+    const { next, order } = convert(paperWith(text('1) Observe la flèche.'), image({ over: 'front', inset: { left: 10, top: -5 } })), answer({ questions: [question('Observe la flèche.', own as Partial<ImportedQuestion>)] }));
+    expect(order).toEqual(['Q Observe la flèche.', 'image']);
+    expect(next.parts[0].questions[0].image).toBeUndefined();
+    expect(next.freeBlocks).toMatchObject([{ over: 'front', inset: { left: 10, top: -5 } }]);
+  });
+
+  it('keeps the paper’s picture rather than one the AI would draw again', () => {
+    const shape = { kind: 'square', measures: {} } as unknown as ImportedQuestion['shape'];
+    const { next, order } = convert(paperWith(text('1) Calcule le périmètre du carré.'), image()), answer({ questions: [question('Calcule le périmètre du carré.', { shape, review: 'shape' })] }));
+    expect(order).toEqual(['Q Calcule le périmètre du carré.', 'image']);
+    expect(next.parts[0].questions[0].shape).toBeUndefined();
+  });
+});
+
+describe('numbered lines to answer on', () => {
+  it('stay when the AI leaves them out, in the place of its answer lines', () => {
+    const lines = ['1) ……………………', '2) ……………………'];
+    const { conversion, next, order } = convert(paperWith(text('Cite deux organes des sens :', ...lines)), answer({ questions: [question('Cite deux organes des sens :', { lines: 2 })] }));
+    expect(conversion.items[0].doubt).toBeNull();
+    expect(order).toEqual([`Q ${['Cite deux organes des sens :', ...lines].join('\n')}`]);
+    expect(next.parts[0].questions[0].lines).toBe(0);
+  });
+
+  it('go to the question they stand under in a table that has two', () => {
+    const { conversion, next } = convert(
+      paperWith(table([['Cite deux organes'], ['a) ……………………\nb) ……………………'], ['Explique le rôle du cerveau'], ['……………………']])),
+      answer({ questions: [question('Cite deux organes'), question('Explique le rôle du cerveau', { lines: 1 })] }),
+    );
+    expect(conversion.items[0].doubt).toBeNull();
+    expect(next.parts[0].questions.map(({ prompt, lines }) => [prompt, lines])).toEqual([['Cite deux organes\na) ……………………\nb) ……………………', 0], ['Explique le rôle du cerveau', 1]]);
+  });
+
+  it('stay under the picture they name', () => {
+    const { order } = convert(paperWith(text('Nomme les parties de la fleur :'), image(), text('1 : ……………………', '2 : ……………………')),
+      answer({ questions: [question('Nomme les parties de la fleur :', { type: 'label', pictures: [1], image: { src: PICTURE, width: 40 } } as Partial<ImportedQuestion>)] }));
+    expect(order).toEqual(['Q Nomme les parties de la fleur :', '1 : ……………………|2 : ……………………']);
+  });
+
+  it('are not a calculation, nor a sentence with a gap', () => {
+    expect(['1 : ……', '2) ....', 'ب- ……………', '1 : ……   2 : ……', '12 ...... 15', '1) Le cœur ……', '3 + ....', '……………'].map((line) => slotsOf(line))).toEqual([['1'], ['2'], ['ب'], ['1', '2'], [], [], [], []]);
   });
 });
 

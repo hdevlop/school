@@ -1,9 +1,10 @@
 import {
   EXAM_PAPER_IMPORT_LIMITS, EXAM_PAPER_LIMITS, FREE_IMAGE_MM, examPaperPictureMark, examPaperShowsPoints, paperItemPictureCount, paperPictureCount,
-  type ExamPaper, type ExamPaperImport, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperReview, type FreeBlock, type FreeImageCrop, type FreeTextBlock,
+  type ExamPaper, type ExamPaperImport, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperReview, type FreeBlock, type FreeImageCrop, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
-import { importedQuestion, withPoints } from './paperImport';
+import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
+import { withPoints } from './paperImport';
 import { fold, gridKey, LINES_PICTURE, mergeWords, PRINTED_LABELS, questionWords } from './paperImportMerge';
 import type { CutQuestion } from './paperImportPictures';
 import { paperUnits, spanFits } from './paperSpan';
@@ -21,6 +22,9 @@ import { joinedTexts } from './writtenExercises';
  * lost or changed a word, or that the AI was unsure of, stays written as it
  * is unless the teacher ticks it. What no question took (a drawing, a table,
  * a reading text, a type the editor does not have) is never moved or removed.
+ * Nor is the AI trusted for the pictures and the numbered lines to answer on:
+ * they come from the writing itself (convertDrawings), and a picture no
+ * question holds stays on the paper, whatever the teacher ticks.
  */
 
 /** One paragraph, table, picture or answer area of the writing. */
@@ -33,6 +37,8 @@ export type ConvertPiece = {
   end: number;
   text: string;
   words: string[];
+  /** The number Word draws before a list's paragraph, which its words do not say. */
+  listed?: number;
   /** The pictures it holds, by the number the AI is shown; 0 for one it is not. */
   pictures: number[];
   /** Between which of the paper's own questions and titles it stands: a question never takes writing across one. */
@@ -77,7 +83,7 @@ export function convertWriting(written: ExamPaper): ConvertWriting | null {
         listed = list === 'number' ? listed + 1 : 0;
         // Word's own numbers and bullets are drawn, not written: the AI is told them.
         lines.push(`${text.trim() ? (listed ? `${listed}. ` : list ? '- ' : '') : ''}${text}`);
-        piece(text, { paragraph, start, end: start + text.length });
+        piece(text, { paragraph, start, end: start + text.length, ...(listed ? { listed } : {}) });
         start += text.length + 1;
       }
     } else if (block.kind === 'table') {
@@ -117,6 +123,10 @@ export type ConvertItem = {
   /** The piece it begins at, and those it takes the place of. */
   at: number;
   taken: number[];
+  /** The writing's pictures its questions hold, by their numbers. */
+  placed: ReadonlySet<number>;
+  /** By the piece it was in, the drawing to complete that stays written under the question: its picture beside its lines. */
+  drawings: ReadonlyMap<number, FreeTableBlock>;
   doubt: ConvertDoubt | null;
 };
 export type Conversion = {
@@ -128,7 +138,7 @@ export type Conversion = {
   hiddenPoints: boolean;
 };
 
-type Entry = { title: string; questions?: undefined } | { title?: undefined; questions: { made: ExamPaperQuestion; read: CutQuestion }[] };
+type Entry = { title: string; questions?: undefined } | { title?: undefined; questions: Asked[] };
 
 /** The words of a question a pupil reads: not its answers, which the AI gives and the teacher checks. */
 const shownWords = (question: ExamPaperQuestion) => mergeWords([
@@ -136,15 +146,6 @@ const shownWords = (question: ExamPaperQuestion) => mergeWords([
   ...(question.type === 'matching' ? question.pairs.map((pair) => pair.right) : []),
   ...question.sentences, ...question.table.columns, ...question.table.rows.flat(),
 ].join('\n').replace(/[{}]/gu, ''));
-
-/** How surely an entry begins at a piece: 0 when it does not. */
-function beginsAt(words: ReadonlySet<string>, piece: ConvertPiece) {
-  if (!words.size || !piece.words.length) return 0;
-  const there = new Set(piece.words);
-  const shared = [...words].filter((word) => there.has(word)).length;
-  const covered = shared / words.size;
-  return covered < 0.6 ? 0 : covered * 0.8 + (shared / there.size) * 0.2;
-}
 
 /** Where each entry begins, all in the paper's order: the best places together, -1 for one found nowhere. */
 function placesOf(entries: Entry[], pieces: ConvertPiece[]): number[] {
@@ -156,7 +157,14 @@ function placesOf(entries: Entry[], pieces: ConvertPiece[]): number[] {
   });
   const width = pieces.length + 1;
   const best = Array.from({ length: entries.length + 1 }, () => new Float64Array(width));
-  const scores = starts.map((words) => pieces.map((piece) => beginsAt(words, piece)));
+  // Two exercises may begin alike (« Je complète »): the table that has the question's other words too is its own.
+  const whole = entries.map((entry) => new Set(entry.questions?.flatMap(({ made }) => shownWords(made)) ?? []));
+  const scores = starts.map((words, entry) => pieces.map((piece) => {
+    const score = beginsAt(words, piece);
+    if (!score || piece.kind !== 'table' || !whole[entry].size) return score;
+    const there = new Set(piece.words);
+    return score + 0.2 * ([...whole[entry]].filter((word) => there.has(word)).length / whole[entry].size);
+  }));
   // One table may hold several questions; a paragraph begins one.
   const next = (at: number) => (pieces[at].kind === 'table' ? at : at + 1);
   for (let entry = entries.length - 1; entry >= 0; entry--) {
@@ -198,19 +206,13 @@ function saidBy(text: string) {
 /** A word whose loss is told: a letter or two may be a label the question prints for itself. */
 const telling = (word: string) => word.length > 2 || /\p{N}/u.test(word);
 const letters = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, '');
-/** The pictures the AI set in a question: its own, its items', its lines'. */
-const picturesOf = (question: CutQuestion) => [
-  ...question.choices.map((choice) => choice.picture), ...question.pairs.flatMap((pair) => [pair.leftPicture, pair.rightPicture]),
-  ...(question.linePictures ?? []), ...(question.image ? [question.pictures?.[0]] : []),
-].filter((number): number is number => Boolean(number));
-
 /** The AI's reading set against the writing: each question where it stands, with what it takes and whether to doubt it. */
 export function readConversion(writing: ConvertWriting, read: ExamPaperImport): Conversion {
   const { paper, pieces } = writing;
   const entries: Entry[] = read.parts.flatMap((part) => {
     const groups: Extract<Entry, { questions: unknown[] }>[] = [];
     for (const question of part.questions as CutQuestion[]) {
-      const own = { made: importedQuestion(question), read: question };
+      const own = asked(question);
       if (question.sub && groups.length) groups.at(-1)!.questions.push(own);
       else groups.push({ questions: [{ ...own, made: withoutSub(own.made) }] });
     }
@@ -230,13 +232,14 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
     while (places[index + together.length] === at || (places[index + together.length] === -1 && places.slice(index + together.length).find((place) => place >= 0) === at)) together.push(entries[index + together.length]);
     index += together.length;
     const title = together.find((entry) => entry.title !== undefined)?.title ?? null;
-    const own = together.flatMap((entry) => entry.questions ?? []);
-    const made = own.map(({ made: question }) => question);
     const first = pieces[at];
+    const next = places.slice(index).find((place) => place >= 0) ?? pieces.length;
+    const { own, drawings, left } = withWritten(writing, together.flatMap((entry) => entry.questions ?? []), { at, next });
+    const made = own.map(({ made: question }) => question);
     const written = title !== null && !own.length ? writtenPoints(first.text) : null;
     const heading = title !== null && first.kind === 'table' ? first.text.split('\n').find((line) => beginsAt(new Set(mergeWords(title)), { ...first, words: mergeWords(line) })) : undefined;
     const planned = title !== null ? (first.kind === 'text' ? paragraphStyle(textOf(paper, first.blockId), first.paragraph).points : undefined) ?? written?.value ?? (heading ? writtenPoints(heading)?.value : undefined) ?? 0 : 0;
-    const item: ConvertItem = { key: `${first.blockId}:${first.start}:${items.length}`, title, planned, questions: made, at, taken: [at], doubt: null };
+    const item: ConvertItem = { key: `${first.blockId}:${first.start}:${items.length}`, title, planned, questions: made, at, taken: [at], placed: new Set(own.flatMap((question) => [...question.placed])), drawings, doubt: null };
     items.push(item);
     // A title takes its own line alone, and only when that line says nothing more.
     if (!own.length) {
@@ -253,33 +256,34 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
       return [columns.some((cell) => cell.trim()) ? [columns, ...rows] : rows, two, ...(question.type === 'chart' ? [[two.map(([one]) => one), two.map(([, other]) => other)]] : [])].map(gridKey);
     }));
     const operations = new Set(made.filter((question) => question.type === 'operations').flatMap((question) => question.pairs.map((pair) => mergeWords(pair.left).join(' '))));
-    const placed = new Set(own.flatMap(({ read: question }) => picturesOf(question)));
+    const { placed } = item;
     const lined = made.some((question) => question.lines > 0);
-    let redrawn = made.filter((question) => question.shape).length;
-    let ruled = made.some((question) => question.ruling === 'seyes');
-    const next = places.slice(index).find((place) => place >= 0) ?? pieces.length;
     let last = at;
     let words = false;
     let twice = false;
+    let unheld = false;
     const priced = made.map((question) => question.points).filter((points) => points > 0);
     const given = new Set([...priced, priced.reduce((sum, points) => sum + points, 0), planned]);
     for (let step = at; step < next && pieces[step].stretch === first.stretch; step++) {
       const piece = pieces[step];
       const block = paper.freeBlocks!.find((one) => one.id === piece.blockId)!;
       let take: boolean;
-      if (block.kind === 'image') {
-        take = placed.has(piece.pictures[0]);
-        if (!take && redrawn > 0) { take = true; redrawn -= 1; }
-        if (!take && ruled && block.width >= LINES_PICTURE.width && block.ratio >= LINES_PICTURE.ratio) { take = true; ruled = false; }
-      } else if (block.kind === 'lines') take = lined;
+      const drawing = drawings.get(step);
+      if (block.kind === 'image') take = placed.has(piece.pictures[0]);
+      else if (left.has(step)) take = false;
+      else if (block.kind === 'lines') take = lined;
       else if (inPassage(piece)) take = false;
       else if (block.kind === 'table') {
-        const { words: said, marks } = saidBy(piece.text);
+        const rows = drawing ? block.rows.slice(0, block.rows.length - drawing.rows.length) : block.rows;
+        const { words: said, marks } = saidBy(rows.flat().join('\n'));
         const numbers = said.some((word) => /\p{N}/u.test(word));
         const all = said.every((word) => has.has(word) || !telling(word)) && marks.every((mark) => given.has(mark) || (!priced.length && !planned));
-        take = all && piece.pictures.every((picture) => placed.has(picture))
+        const pictured = drawing !== undefined || piece.pictures.every((picture) => placed.has(picture));
+        // Where the question begins, a picture it has no place for stays on the paper under it.
+        if (step === at && !pictured) unheld = true;
+        take = all && (pictured || step === at)
           && (Boolean(piece.words.length) || Boolean(piece.pictures.length) || lined || made.some((question) => question.table.rows.length > 0))
-          && (!numbers || step === at || grids.has(gridKey(block.rows))
+          && (!numbers || step === at || drawing !== undefined || grids.has(gridKey(block.rows))
             || (operations.size > 0 && block.rows.flat().every((cell) => !cell.trim() || operations.has(mergeWords(cell).join(' ')))));
         // The same words left under the question would print twice.
         if (!take && all && said.length) twice = true;
@@ -305,11 +309,89 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
     const passedOver = pieces.slice(at, last + 1).some((piece, step) => !held.has(at + step) && !inPassage(piece) && Boolean(piece.text.trim() || piece.kind !== 'text'));
     const invented = made.flatMap(shownWords).some((word) => !source.has(word) && !mergeWords(PRINTED_LABELS.join('\n')).includes(word) && telling(word));
     const unsure = made.find((question) => !LOOKED_AT.includes(question.review))?.review as ConvertDoubt | undefined;
-    item.doubt = words || invented ? 'words' : unsure ?? (twice ? 'table' : null) ?? (passedOver ? 'order' : null);
+    item.doubt = words || invented ? 'words' : unsure ?? (unheld ? 'picture' : null) ?? (twice ? 'table' : null) ?? (passedOver ? 'order' : null);
   }
   const marked = items.some((item) => item.taken.some((step) => saidBy(pieces[step].text).marks.length
     || (pieces[step].kind === 'text' && paragraphStyle(textOf(paper, pieces[step].blockId), pieces[step].paragraph).points)));
   return { writing, items: withShares(paper, writing, items), unplaced, hiddenPoints: marked && !examPaperShowsPoints(paper.header) };
+}
+
+/**
+ * The questions with what the writing itself says of their pictures and
+ * numbered lines, over the pieces from the one they begin at up to the next
+ * question. `drawings`: the tables, or their last rows, that stay written
+ * under them; `left`: the pieces they leave as they are.
+ */
+function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Asked[], { at, next }: { at: number; next: number }) {
+  const drawings = new Map<number, FreeTableBlock>();
+  const left = new Set<number>();
+  if (!questions.length) return { own: questions, drawings, left };
+  const blockOf = (piece: ConvertPiece) => paper.freeBlocks!.find((one) => one.id === piece.blockId)!;
+  const steps = Array.from({ length: next - at }, (_, step) => at + step).filter((step) => pieces[step].stretch === pieces[at].stretch);
+
+  // A picture of another exercise's table is not theirs; one laid over the words is tied to them, and no question's own.
+  const free = (piece: ConvertPiece) => !('over' in blockOf(piece));
+  const near = new Set(steps.map((step) => pieces[step]).filter(free).flatMap((piece) => piece.pictures));
+  const loose = new Set(pieces.filter((piece) => piece.kind === 'image' && free(piece)).flatMap((piece) => piece.pictures));
+  let own = questions.map((question) => withoutStrangers(question, (picture) => !near.has(picture) && !loose.has(picture)));
+
+  const settled = new Set<string>();
+  // Unnumbered lines typed under a question are its own to keep, whatever a drawing has.
+  const room = steps.filter((step) => pieces[step].kind === 'lines' || (pieces[step].kind === 'text' && !pieces[step].listed && ANSWER_LINE.test(pieces[step].text))).length;
+  for (const step of steps) {
+    const piece = pieces[step];
+    const block = blockOf(piece);
+    if (block.kind === 'image' && !own.some((question) => question.placed.has(piece.pictures[0]))) {
+      // It stays under them as it is: neither a figure drawn again by the AI nor lines ruled in its place print beside it.
+      const redrawn = block.foot ? -1 : own.findIndex(({ made }) => made.shape);
+      const ruled = own.findIndex(({ made }) => made.ruling === 'seyes');
+      const lined = ruled >= 0 && block.width >= LINES_PICTURE.width && block.ratio >= LINES_PICTURE.ratio;
+      own = own.map((question, index) => {
+        if (index === redrawn) return withoutShape(question);
+        if (lined && index === ruled) { const { ruling: _ruling, ...made } = question.made; return { ...question, made: { ...made, lines: 0 } }; }
+        return question;
+      });
+    } else if (block.kind === 'table') {
+      const from = drawingRow(block);
+      const drawing = from !== null && (from > 0 || step > at) ? drawingOf(block, from) : null;
+      const said = drawing ? saidBy(block.rows.slice(0, from!).flat().join('\n')).words : [];
+      const theirs = step === at || said.every((word) => !telling(word) || own.some(({ made }) => questionWords(made).has(word)));
+      if (drawing && theirs) {
+        const numbers = new Set(piece.pictures.slice(-(drawing.pictures?.length ?? 0)));
+        const lines = room + block.rows.slice(0, from!).flat().join('\n').split('\n').filter((line) => ANSWER_LINE.test(line)).length;
+        const over = own.map((question, index) => overDrawing(question, drawing, numbers, { last: index === own.length - 1, lines }));
+        if (over.every((question) => question !== null)) {
+          // A picture over the drawing's own rows still goes to the question it stands with.
+          own = withTableParts(over, { ...block, rows: block.rows.slice(0, from!), pictures: block.pictures!.filter((picture) => picture.row < from!) }, piece.pictures, (number) => pictures[number - 1]);
+          if (from) drawings.set(step, drawing); else left.add(step);
+          settled.add(own.at(-1)!.made.id);
+          continue;
+        }
+      }
+      if (step !== at) continue;
+      const before = own;
+      own = withTableParts(own, block, piece.pictures, (number) => pictures[number - 1]);
+      own.forEach((question, index) => { if (question.placed.size > before[index].placed.size) settled.add(question.made.id); });
+    } else if (block.kind === 'text') {
+      const line = piece.listed && ANSWER_LINE.test(piece.text) ? `${piece.listed}. ${piece.text.trim()}` : piece.text;
+      const labels = slotsOf(line);
+      if (!labels.length) continue;
+      const owner = Math.max(0, own.findLastIndex(({ made }) => steps.some((one) => one <= step && beginsAt(new Set(mergeWords(made.prompt.split('\n')[0])), pieces[one]))));
+      const { made } = own[owner];
+      if (holdsSlots(made, labels)) continue;
+      // Under words alone they are its next lines; under a picture or rows of its own they stay where they are.
+      const plain = ['short_answer', 'writing', 'fill_blank'].includes(made.type) && !made.image && !near.size;
+      const filled = plain ? withSlots(made, [line], room) : { ...made, lines: Math.min(made.lines, room) };
+      if (!holdsSlots(filled, labels)) left.add(step);
+      own = own.map((question, index) => (index === owner ? { ...question, made: filled } : question));
+    }
+  }
+  // The AI could not copy a picture that the paper keeps itself: nothing is left to check about it.
+  own = own.map((question) => {
+    const { review, ...made } = question.made;
+    return settled.has(made.id) && (review === 'picture' || review === 'drawing') ? { ...question, made } : question;
+  });
+  return { own, drawings, left };
 }
 
 const textOf = (paper: ExamPaper, id: string) => paper.freeBlocks!.find((block) => block.id === id) as FreeTextBlock;
@@ -385,11 +467,11 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
   // becomes a question, with its own words and look, and all that stands under it stays as it is.
   const left = converted ? items.flatMap((item) => {
     const own = !on.has(item) && item.questions.length && item.title === null ? numberedLine(paper, pieces[item.at], item.questions) : null;
-    return own ? [{ ...item, questions: [own], taken: [item.at] }] : [];
+    return own ? [{ ...item, questions: [own], taken: [item.at], placed: new Set<number>(), drawings: new Map<number, FreeTableBlock>() }] : [];
   }) : [];
   const placedItems = [...on, ...left];
   const begins = new Map(placedItems.map((item) => [item.at, item]));
-  const taken = new Set(placedItems.flatMap((item) => item.taken));
+  const taken = new Map(placedItems.flatMap((item) => item.taken.map((at) => [at, item] as const)));
   const parts: ExamPaperPart[] = [];
   const freeBlocks: FreeBlock[] = [];
   let waiting: FreeBlock[] = [];
@@ -439,7 +521,11 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
     if (block.kind !== 'text' || !own.some((at) => taken.has(at))) {
       const item = own.length ? begins.get(own[0]) : undefined;
       if (item) place(item);
-      if (!own.some((at) => taken.has(at))) { waiting.push(block); vacant = false; }
+      const by = own.length ? taken.get(own[0]) : undefined;
+      if (!by) { waiting.push(block); vacant = false; continue; }
+      // The table gone, its drawing stays as it was; and so does a picture none of its questions holds.
+      const drawing = by.drawings.get(own[0]);
+      if (block.kind === 'table') waiting.push(...(drawing ? [drawing] : leftPictures(block, pieces[own[0]].pictures, by.placed)));
       continue;
     }
     let first = true;
