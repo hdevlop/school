@@ -27,7 +27,7 @@ export const isPictureFile = (file: Blob) => file.type.startsWith('image/');
  * PNG, a photograph as JPEG), at the largest size that fits the limit.
  * Throws when the browser cannot read the file, or nothing fits.
  */
-export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMITS.image, sides: readonly number[] = IMAGE_SIDES, crop?: FreeImageCrop): Promise<string> {
+export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMITS.image, sides: readonly number[] | ((ratio: number) => readonly number[]) = IMAGE_SIDES, crop?: FreeImageCrop): Promise<string> {
   const bitmap = await createImageBitmap(file);
   try {
     // The part of it shown, when it is cut for good.
@@ -36,7 +36,7 @@ export async function paperImageData(file: Blob, limit: number = EXAM_PAPER_LIMI
       x: (bitmap.width * cut.left) / 100, y: (bitmap.height * cut.top) / 100,
       width: (bitmap.width * (100 - cut.left - cut.right)) / 100, height: (bitmap.height * (100 - cut.top - cut.bottom)) / 100,
     };
-    for (const side of sides) {
+    for (const side of typeof sides === 'function' ? sides(part.width / part.height) : sides) {
       const size = fitImage(part.width, part.height, side);
       const canvas = document.createElement('canvas');
       canvas.width = size.width;
@@ -63,11 +63,30 @@ export const paperImageCount = paperPictureCount;
 /** An answer choice's or a matching row's picture as the paper keeps it: small, as it prints. */
 export const itemPictureData = (file: Blob) => paperImageData(file, EXAM_PAPER_LIMITS.itemPicture, ITEM_PICTURE_SIDES);
 
+/** Pixels to the millimetre for a picture as sharp as a school's printer draws it: 300 dots to the inch. */
+const PRINT_DOTS = 300 / 25.4;
+/** How long the longer side of a picture prints when it is `width` wide: a tall one's is its height. */
+const longerSide = (width: number, ratio: number) => width / Math.min(1, ratio);
+
 /** The longest sides tried for a picture in a table's cell, which may be as wide as the page. */
-const CELL_PICTURE_SIDES = [1200, 900, 700, 500, 400, 300, 200] as const;
+const CELL_PICTURE_SIDES = [1600, 1200, 900, 700, 500, 400, 300, 200] as const;
+/** Those to try for a picture printed `width` millimetres wide: from the first as sharp as it prints, then smaller ones. */
+export const cellPictureSides = (width: number, ratio: number) =>
+  CELL_PICTURE_SIDES.filter((_, index, all) => index === all.length - 1 || all[index + 1] < longerSide(width, ratio) * PRINT_DOTS);
 /** A picture for a table's cell, `width` millimetres wide: as sharp as it prints there, as light as an answer's, what `crop` cuts left out for good. */
 export const cellPictureData = (file: Blob, width: number, crop?: FreeImageCrop) =>
-  paperImageData(file, EXAM_PAPER_LIMITS.itemPicture, CELL_PICTURE_SIDES.filter((_, index, all) => index === all.length - 1 || all[index + 1] < width * 8), crop);
+  paperImageData(file, EXAM_PAPER_LIMITS.itemPicture, (ratio) => cellPictureSides(width, ratio), crop);
+
+/**
+ * The width to ask najm-editor's `redrawPicture` for, in millimetres. It gives
+ * a picture's longer side 200 dots to the inch of the width asked: a tall
+ * picture asked for by its own width came out a third as sharp as it prints.
+ * `size`: the whole picture's, in pixels.
+ */
+export const redrawnWidth = (width: number, size: { width: number; height: number }, crop?: FreeImageCrop) => {
+  const cut = crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  return longerSide(width, (size.width * (100 - cut.left - cut.right)) / (size.height * (100 - cut.top - cut.bottom))) * (PRINT_DOTS / (200 / 25.4));
+};
 
 /** How many small pictures the paper holds: its choices', matching rows' and tables'. */
 export { paperItemPictureCount };
