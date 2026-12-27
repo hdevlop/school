@@ -178,6 +178,34 @@ describe('crop and wrapping through Word', () => {
     }
   });
 
+  test('keeps a picture at the foot of its page, with its frame, when nothing follows it there', () => {
+    const framed = (down: string) => anchor(`<wp:positionH relativeFrom="margin"><wp:posOffset>4000000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="margin">${down}</wp:positionV>${square}`)
+      .replace('</pic:pic>', '<pic:spPr><a:ln w="38100"><a:solidFill><a:srgbClr val="1F2937"/></a:solidFill></a:ln><a:effectLst><a:outerShdw/></a:effectLst></pic:spPr></pic:pic>');
+    const items = (body: string) => docxWritingFrom(`<w:document xmlns:w="w"><w:body>${body}</w:body></w:document>`, undefined, undefined, lookup).items;
+    const low = '<wp:posOffset>7200000</wp:posOffset>';
+    const border = { width: 3, color: '1f2937', shadow: true };
+    const [text, picture, ...more] = items(`<w:p>${framed(low)}${words('Fin')}</w:p><w:p/>`);
+    expect([text.kind, more]).toEqual(['text', []]);
+    expect(picture).toMatchObject({ kind: 'picture', align: 'right', foot: true, border });
+    expect(picture).not.toHaveProperty('wrap');
+    expect(wordPicture(picture as never, { src: SRC, ratio: 1 })).toMatchObject({ foot: true, align: 'right', border });
+    expect(items(`<w:p>${framed('<wp:align>bottom</wp:align>')}</w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr>${words('Suite')}</w:p>`)[0]).toMatchObject({ foot: true });
+    // Higher on the page, or with words after its own: beside its words, as before.
+    for (const body of [`<w:p>${framed('<wp:posOffset>3000000</wp:posOffset>')}${words('Fin')}</w:p>`, `<w:p>${framed(low)}${words('Un')}</w:p><w:p>${words('Deux')}</w:p>`]) {
+      expect(items(body)[0]).toMatchObject({ kind: 'picture', wrap: true, border });
+      expect(items(body)[0]).not.toHaveProperty('foot');
+    }
+  });
+
+  test('goes to Word and back at the foot of its page, in its frame', () => {
+    const border = { width: 1.5, color: '1f2937', shadow: true as const };
+    const { wrap: _wrap, ...alone } = image;
+    const { bytes } = word(paperOf([text('a', 'Avant'), { ...alone, align: 'right', foot: true, border }]));
+    expect(xmlOf(bytes)).toContain('<wp:positionV relativeFrom="margin"><wp:align>bottom</wp:align></wp:positionV>');
+    expect(readDocxWriting(bytes).items.at(-1)).toMatchObject({ kind: 'picture', align: 'right', foot: true, border });
+    expect(wrapImage({ ...alone, foot: true }, 'left')).not.toHaveProperty('foot');
+  });
+
   test('a picture too wide for text beside it stands alone', () => {
     const item = { kind: 'picture', picture: 0, width: 150, ratio: 2, align: 'left', near: '', wrap: true } as const;
     expect(wordPicture(item, { src: SRC, ratio: 2 }).wrap).toBeUndefined();

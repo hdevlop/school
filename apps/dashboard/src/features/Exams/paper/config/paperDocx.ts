@@ -355,7 +355,8 @@ class PaperExport {
     const width = (printedImage(image, this.setup).width / 100) * this.width;
     const found = this.picture(image.src, width, near, this.setup.pictureHeight);
     if (!found || !('picture' in found)) return null;
-    return image.crop ? { ...found, width, height: width / image.ratio, crop: image.crop } : found;
+    const look = { ...(image.foot && !image.wrap ? { foot: image.align } : {}), ...(image.border ? { border: image.border } : {}) };
+    return image.crop ? { ...found, ...look, width, height: width / image.ratio, crop: image.crop } : { ...found, ...look };
   }
 
   private besidePicture(image: FreeImageBlock, text: FreeTextBlock, context: Context): DocxBlock[] {

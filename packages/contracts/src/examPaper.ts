@@ -1073,7 +1073,13 @@ export type FreeImageBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   crop?: FreeImageCrop;
   /** Where it stands freely, over what `align` says: from the writing's left side in per cent of its width, and under what is before it in millimetres. */
   inset?: { left: number; top: number };
+  /** At the foot of its page, with what follows it there, whatever room is left over it. Never with text beside it. */
+  foot?: true;
+  /** A line around it, half of it over its edge, its `width` in points; `shadow`: a soft one behind it. */
+  border?: { width: number; color: string; shadow?: true };
 };
+/** A picture's line, in points. */
+export const FREE_IMAGE_BORDER = { min: 0.25, max: 12 } as const;
 export type FreeImageCrop = { left: number; top: number; right: number; bottom: number };
 /** The most two facing sides are cut together, and the widest a picture with text beside it may be, in per cent. */
 export const FREE_IMAGE_CROP_MAX = 95;
@@ -1085,8 +1091,8 @@ export const FREE_IMAGE_TOP_MAX = 250;
 export const FREE_IMAGE_CROPPED_MIN = 1;
 
 /** Whether a picture's crop leaves something to see, and the text beside it has room. */
-function freeImageLookFits({ width, ratio, align, wrap, crop }: Pick<FreeImageBlock, 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop'>>) {
-  if (wrap && (align === 'center' || width > FREE_IMAGE_WRAP_MAX)) return false;
+function freeImageLookFits({ width, ratio, align, wrap, crop, foot }: Pick<FreeImageBlock, 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop' | 'foot'>>) {
+  if (wrap && (foot || align === 'center' || width > FREE_IMAGE_WRAP_MAX)) return false;
   const max = freeImageMaxWidth(ratio, wrap);
   if (!crop && max < EXAM_PAPER_LIMITS.imageWidthMin) return width >= FREE_IMAGE_CROPPED_MIN && width <= max;
   if (!crop) return Number.isInteger(width) && width >= FREE_IMAGE_WIDTH_MIN && width <= max;

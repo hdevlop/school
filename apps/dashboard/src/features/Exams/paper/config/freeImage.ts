@@ -77,7 +77,8 @@ function aloneImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'wrap' | 
 /** Text beside the picture, or the picture on its own; one in the middle goes to `side` first. */
 export function wrapImage<T extends Pick<FreeImageBlock, 'width' | 'ratio' | 'align' | 'wrap' | 'crop'>>(image: T, side: 'left' | 'right'): T {
   if (image.wrap) return aloneImage(image);
-  const next: T = { ...image, wrap: true, align: image.align === 'center' ? side : image.align };
+  const { foot: _foot, ...flowing } = image as T & Pick<FreeImageBlock, 'foot'>;
+  const next = { ...flowing, wrap: true, align: image.align === 'center' ? side : image.align } as unknown as T;
   return { ...next, width: Math.min(image.width, imageMaxWidth(next)) };
 }
 

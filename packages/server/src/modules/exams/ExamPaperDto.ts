@@ -5,7 +5,7 @@ import {
   EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
-  FREE_IMAGE_RATIO, FREE_IMAGE_TOP_MAX, FREE_LINES, FREE_LINES_RULING_VALUES,
+  FREE_IMAGE_BORDER, FREE_IMAGE_RATIO, FREE_IMAGE_TOP_MAX, FREE_LINES, FREE_LINES_RULING_VALUES,
   freeCellLength,
   paperItemPictureCount,
   paperMarginFits,
@@ -309,6 +309,8 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   wrap: z.literal(true).optional(),
   crop: z.object({ left: cut, top: cut, right: cut, bottom: cut }).strict().optional(),
   inset: z.object({ left: z.number().min(0).max(100), top: z.number().min(0).max(FREE_IMAGE_TOP_MAX) }).strict().optional(),
+  foot: z.literal(true).optional(),
+  border: z.object({ width: z.number().min(FREE_IMAGE_BORDER.min).max(FREE_IMAGE_BORDER.max), color: z.string().regex(/^[0-9a-f]{6}$/), shadow: z.literal(true).optional() }).strict().optional(),
 }).strict(), z.object({
   id: id.regex(/^[a-zA-Z0-9_-]+$/),
   kind: z.literal('lines'),

@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROP_MAX, FREE_LINES, FREE_TABLE_PADDING_MAX, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTableBorders, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle, type WritingTabKind, type WritingTabLeader, type WritingTabStop,
+  EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_BORDER, FREE_IMAGE_CROP_MAX, FREE_LINES, FREE_TABLE_PADDING_MAX, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageBlock, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTableBorders, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle, type WritingTabKind, type WritingTabLeader, type WritingTabStop,
 } from '@sms/contracts';
 import { ANSWER_LINE_MM, ANSWER_STYLES, CS_MORE, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, TABLE_PT, twips, xmlText } from './docxPackage';
 import { normalWidths } from './freeTable';
@@ -77,7 +77,7 @@ export type DocxItem =
   | ({ kind: 'table'; rows: string[][]; align: DocxAlign[]; header: boolean; rightToLeft: boolean; pictures?: DocxCellPicture[]; layout?: true } & Pick<FreeTableBlock, 'placement' | 'widths' | 'heights' | 'merges' | 'borders' | 'shading' | 'formats'>)
   /** An answer area of the paper's own Word copy. */
   | Pick<FreeLinesBlock, 'kind' | 'count' | 'ruling' | 'keep'>
-  | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string; crop?: FreeImageCrop; wrap?: true; inset?: { left: number; top: number } };
+  | { kind: 'picture'; picture: number; width: number | null; ratio: number | null; align: DocxAlign; near: string; crop?: FreeImageCrop; wrap?: true; inset?: { left: number; top: number } } & Pick<FreeImageBlock, 'foot' | 'border'>;
 /** A picture of the file, as stored: drawn and made small by the browser before it is placed. */
 export type DocxPicture = { mediaType: string; bytes: Uint8Array };
 /**
@@ -538,7 +538,7 @@ type PictureEntry = PictureItem & { type: 'picture'; float?: PlacedBox; middle?:
 /** `column`: where Word's next column begins, taken away once its section is read. */
 type Entry = Paragraph | TableEntry | (LinesItem & { type: 'lines' }) | PictureEntry | { type: 'column' };
 /** `at`: how many of its paragraph's pieces come before an inline picture; a floating one has none, and where it floats, when Word says it. */
-type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right'; floating?: true; float?: PlacedBox; middle?: number };
+type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right'; floating?: true; float?: PlacedBox; middle?: number; foot?: 'left' | 'center' | 'right'; border?: FreeImageBlock['border'] };
 /** Words a cell holds, with the pictures over or under them, and where they stand. `aside`: its one picture stands at that side of them in Word, its `middle` that far from the cell's edge when Word says it. */
 type Cell = { lines: Paragraph[]; pictures: Omit<DocxCellPicture, 'row' | 'column'>[]; align?: DocxAlign; aside?: { side: 'left' | 'right'; middle?: number } };
 const NO_CELL: Cell = { lines: [], pictures: [] };
@@ -1371,7 +1371,7 @@ class DocumentReader {
     const beforeRows = pictures;
     const sideBySide = paragraph.pieces.some((piece) => piece.text.trim() || BREAKS.has(piece.text)) ? [] : pictureRows(pictures, para.bidi === true);
     pictures = pictures.filter((item) => !sideBySide.some((found) => found.pictures.includes(item)));
-    for (const item of beforeRows) if (item.floating && !item.beside && pictures.includes(item)) this.note('floatingPicture');
+    for (const item of beforeRows) if (item.floating && !item.beside && !item.foot && pictures.includes(item)) this.note('floatingPicture');
     this.current = null;
     if (paragraph.pieces.at(-1)?.clear) paragraph.pieces.pop();
     this.takePoints(paragraph);
@@ -1434,9 +1434,11 @@ class DocumentReader {
     const hasWords = (part: Part) => 'pieces' in part && part.pieces.some((piece) => piece.text.trim());
     const lead = Math.max(0, parts.findIndex(hasWords));
     const picture = (item: PendingPicture) => {
-      const { at: _at, beside: side, floating: _floating, float, ...shown } = item;
+      const { at: _at, beside: side, floating: _floating, float, foot, ...shown } = item;
       this.breakHere();
-      this.entries.push({ type: 'picture', kind: 'picture', ...shown, near, ...(item === beside && side ? { align: side, wrap: true as const } : { align: float ? floatSide(float) : sideOf(layout), ...(float ? { float } : {}) }) });
+      const placed: PictureEntry = { type: 'picture', kind: 'picture', ...shown, near, ...(item === beside && side ? { align: side, wrap: true as const } : { align: float ? floatSide(float) : sideOf(layout), ...(float ? { float } : {}) }) };
+      this.entries.push(placed);
+      if (foot) this.feet.set(placed, foot);
     };
     if (beside) picture(beside);
     const alone = !beside && !sideBySide.length && !row.length && !own && !title && !hidden;
@@ -1742,6 +1744,55 @@ class DocumentReader {
     // The page its first paragraph began, the table begins.
     this.entries.splice(start, this.entries.length - start, ...(first?.layout.pageBreak ? [{ type: 'paragraph' as const, pieces: [], layout: { pageBreak: true as const } }] : []), table);
     return true;
+  }
+
+  /** The pictures Word keeps at the foot of their page, and at which side. */
+  private readonly feet = new Map<Entry, 'left' | 'center' | 'right'>();
+
+  /**
+   * Such a picture stands at the foot of its page here too when nothing is
+   * written after it on that page, its own paragraph apart: it goes after
+   * those words, and the blank lines under it go. Any other stays in place.
+   */
+  settleFeet() {
+    for (const [entry, side] of this.feet) {
+      const at = this.entries.indexOf(entry);
+      if (at < 0 || !('type' in entry) || entry.type !== 'picture') continue;
+      if (this.paperCopy()) { Object.assign(entry, { align: side, foot: true }); continue; }
+      const next = this.entries.findIndex((item, index) => index > at && isParagraph(item) && Boolean(item.layout.pageBreak));
+      const after = this.entries.slice(at + 1, next < 0 ? undefined : next);
+      const words = entry.wrap ? after.slice(0, 1).filter((item) => isParagraph(item) && worded(item)) : [];
+      if (after.slice(words.length).some((item) => !isParagraph(item) || worded(item) || item.marker)) continue;
+      delete entry.wrap;
+      Object.assign(entry, { align: side, foot: true });
+      this.entries.splice(at, after.length + 1, ...words, entry);
+    }
+  }
+
+  /** The side of the page a drawing stands at when Word keeps it at the foot of it, wherever its paragraph is. */
+  private footOf(anchor: XmlNode, width: number, height: number): 'left' | 'center' | 'right' | undefined {
+    const twip = (node: XmlNode | undefined, name: string) => (Number(node?.attrs[name]) || 0) / 20 * POINT_MM;
+    const section = this.sections[Math.min(this.sectionWords.length, this.sections.length - 1)];
+    const margins = child(section, 'w:pgMar');
+    const page = twip(child(section, 'w:pgSz'), 'w:h') || 297;
+    const [top, bottom] = margins ? [twip(margins, 'w:top'), twip(margins, 'w:bottom')] : [25.4, 25.4];
+    const said = (node: XmlNode | undefined, name: string) => child(node, name)?.children.filter((item) => typeof item === 'string').join('').trim() ?? '';
+    const down = child(anchor, 'wp:positionV');
+    const from = down?.attrs.relativeFrom;
+    if (from !== 'margin' && from !== 'page') return undefined;
+    const align = said(down, 'wp:align');
+    if (align && align !== 'bottom') return undefined;
+    if (!align) {
+      const writing = page - top - bottom;
+      const y = (Number(said(down, 'wp:posOffset')) || 0) * EMU_MM - (from === 'page' ? top : 0);
+      if (y < writing / 2 || y + height < writing - FOOT_MM) return undefined;
+    }
+    const across = child(anchor, 'wp:positionH');
+    const to = said(across, 'wp:align');
+    if (to) return to === 'left' || to === 'inside' ? 'left' : to === 'right' || to === 'outside' ? 'right' : 'center';
+    const x = (Number(said(across, 'wp:posOffset')) || 0) * EMU_MM - (across?.attrs.relativeFrom === 'page' ? twip(margins, 'w:left') : 0);
+    const middle = (x + width / 2) / this.writingWidth();
+    return middle < 0.38 ? 'left' : middle > 0.62 ? 'right' : 'center';
   }
 
   /** The width of the file's writing, in millimetres. */
@@ -2162,8 +2213,29 @@ class DocumentReader {
     const floating = Boolean(anchor) || /position\s*:\s*absolute/iu.test(shapeStyle);
     const float = floating && !beside ? placeOf(anchor, width, ratio) : null;
     const middle = beside && this.inCell ? middleInCell(anchor!, width ?? 0) : undefined;
-    this.pending.push({ picture: found, width, ratio, ...(crop ? { crop } : {}), ...(beside ? { beside } : {}), ...(middle === undefined ? {} : { middle }), ...(floating ? { floating: true as const } : {}), ...(float ? { float } : {}), ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
+    const foot = anchor && !this.inCell && width && ratio ? this.footOf(anchor, width, width / ratio) : undefined;
+    const border = borderOf(node);
+    this.pending.push({ picture: found, width, ratio, ...(crop ? { crop } : {}), ...(beside ? { beside } : {}), ...(middle === undefined ? {} : { middle }), ...(floating ? { floating: true as const } : {}), ...(float ? { float } : {}), ...(foot ? { foot } : {}), ...(border && !this.inCell ? { border } : {}), ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
   }
+}
+
+/** How close to the last line of its page a picture is at its foot. */
+const FOOT_MM = 15;
+
+/** The line drawn around a picture, and whether it has a shadow behind it. */
+function borderOf(drawing: XmlNode): FreeImageBlock['border'] {
+  const look = find(drawing, 'pic:spPr');
+  const line = child(look, 'a:ln');
+  const fill = child(line, 'a:solidFill');
+  if (!line || !fill) return undefined;
+  const color = child(fill, 'a:srgbClr')?.attrs.val?.toLowerCase() ?? '';
+  const width = Math.round((Number(line.attrs.w ?? 9525) / 12_700) * 100) / 100;
+  if (!(width > 0)) return undefined;
+  const effects = child(look, 'a:effectLst');
+  return {
+    width: Math.min(FREE_IMAGE_BORDER.max, Math.max(FREE_IMAGE_BORDER.min, width)), color: /^[a-f0-9]{6}$/u.test(color) ? color : '000000',
+    ...(effects && find(effects, 'a:outerShdw') ? { shadow: true as const } : {}),
+  };
 }
 
 /** The words longer than this beside a floating picture are a text, not a name to pair with it. */
@@ -2708,6 +2780,7 @@ export function docxWritingFrom(document: string, styles?: string, numbering?: s
   reader.endSection(reader.sections.at(-1) ?? body);
   reader.placeMarks();
   reader.pairFloats();
+  reader.settleFeet();
   reader.breakBlanks();
   reader.fitRows();
   const layoutNotes = pageNotes(body, reader);

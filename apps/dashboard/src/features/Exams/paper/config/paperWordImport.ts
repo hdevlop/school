@@ -94,7 +94,7 @@ export function wordPicture(item: Extract<DocxItem, { kind: 'picture' }>, ready:
   const width = sizeImage({ ratio, crop: item.crop, wrap }, asked);
   return {
     kind: 'image', src: ready.src, width, ratio, align: item.align, ...(item.crop ? { crop: item.crop } : {}),
-    ...(wrap ? { wrap } : {}), ...(item.inset ? { inset: item.inset } : {}),
+    ...(wrap ? { wrap } : {}), ...(item.foot ? { foot: true as const } : {}), ...(item.border ? { border: item.border } : {}), ...(item.inset ? { inset: item.inset } : {}),
   };
 }
 
