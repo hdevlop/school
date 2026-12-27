@@ -11189,6 +11189,13 @@
         "total": "Page and total",
         "number": "Page only",
         "none": "None"
+      },
+      "frame": "Page frame",
+      "frameShort": "Frame",
+      "frameChoices": {
+        "usual": "Double line",
+        "thick": "Thick line",
+        "none": "None"
       }
     },
     "find": {

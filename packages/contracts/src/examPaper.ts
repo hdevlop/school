@@ -575,6 +575,10 @@ export type ExamPaperOrientation = (typeof EXAM_PAPER_ORIENTATION_VALUES)[number
 export const EXAM_PAPER_PAGE_NUMBER_VALUES = ['total', 'number', 'none'] as const;
 export type ExamPaperPageNumber = (typeof EXAM_PAPER_PAGE_NUMBER_VALUES)[number];
 
+/** The border around each page, instead of the paper's usual double line: one thick line, or none. */
+export const EXAM_PAPER_PAGE_FRAME_VALUES = ['thick', 'none'] as const;
+export type ExamPaperPageFrame = (typeof EXAM_PAPER_PAGE_FRAME_VALUES)[number];
+
 /** The room around the writing, in millimetres to the tenth, each side as it is on the sheet whatever the paper's direction. */
 export interface ExamPaperMargins { top: number; right: number; bottom: number; left: number }
 
@@ -604,6 +608,8 @@ export interface ExamPaperPage {
   footer?: string;
   /** Absent: « 1 / 3 » on a paper of several pages, nothing on a paper of one. */
   numbers?: ExamPaperPageNumber;
+  /** Absent: the double line every paper had. */
+  frame?: ExamPaperPageFrame;
 }
 
 export interface ExamPaperHeader {

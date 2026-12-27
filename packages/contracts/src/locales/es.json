@@ -10482,6 +10482,13 @@
         "total": "Página y total",
         "number": "Solo la página",
         "none": "Ninguno"
+      },
+      "frame": "Marco de la página",
+      "frameShort": "Marco",
+      "frameChoices": {
+        "usual": "Línea doble",
+        "thick": "Línea gruesa",
+        "none": "Ninguno"
       }
     },
     "find": {

@@ -180,6 +180,14 @@ async function testSetup(query, label) {
     assert.equal(await it.field('page.footer').inputValue(), FOOTER);
   });
   await it.within('page.numbers', () => it.choice('page.numberChoices.total').click());
+  // The frame around the pages, drawn as chosen; the usual one is not kept.
+  const frame = () => page.locator('.exam-pages .frame').first().evaluate((node) => { const { display, borderTopStyle } = getComputedStyle(node); return display === 'none' ? 'none' : borderTopStyle; });
+  assert.equal(await frame(), 'double');
+  for (const [name, kept, drawn] of [['thick', 'thick', 'solid'], ['none', 'none', 'none'], ['usual', undefined, 'double']]) {
+    await it.within('page.frame', () => it.choice('page.frameChoices.' + name).click());
+    await it.until((kept) => window.state.paper.header.page.frame === kept, kept);
+    assert.equal(await frame(), drawn);
+  }
   assert.deepEqual(await it.setup(), { orientation: 'landscape', margins, header: HEADER, footer: FOOTER, numbers: 'total' });
   assert.equal(await page.locator('.exam-pages .paper-head').count(), 1);
   assert.equal(await page.locator('.exam-pages > .exam-paper').first().locator('.run-head').count(), 0);

@@ -4,8 +4,8 @@ import {
 } from '@sms/contracts';
 import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
 import { headerSignature } from './printedHeader';
-import { clearedPaper, DEFAULT_IMAGE_WIDTH, partLanguage } from './examPaperModel';
-import { changePage, pageSetup } from './paperPage';
+import { clearedPaper, DEFAULT_IMAGE_WIDTH, isPaperBlank, partLanguage } from './examPaperModel';
+import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
 import { cellPictureWidth, cellRoom, mirrorTable } from './freeTable';
 import { cellFormat, cellText, withCellWriting } from './tableWriting';
@@ -145,9 +145,12 @@ export type WordPlaced =
  */
 export function placeWordItems(
   paper: ExamPaper, read: readonly WordItem[], placement: WordPlacement, at: FreeSelection | null, newId: () => string, page: DocxPage | null = null,
-  showLetterhead?: boolean,
+  showLetterhead?: boolean, frame?: PageFrame,
 ): WordPlaced {
-  const setup = page ? withWordPage(paper, page) : paper;
+  // The file's frame comes with it when it makes the whole paper: over one written before, or on an empty one with no choice of its own.
+  const framed = frame && (placement === 'replace' || (isPaperBlank(paper) && !paper.header.page?.frame))
+    ? { ...paper, header: { ...paper.header, page: changePage(paper.header.page, { frame: frame === 'usual' ? undefined : frame }) } } : paper;
+  const setup = page ? withWordPage(framed, page) : framed;
   const taken = showLetterhead === undefined || showLetterhead === (setup.header.showLetterhead !== false)
     ? setup : { ...setup, header: { ...setup.header, showLetterhead } };
   const base = placement === 'replace' ? clearedPaper(taken) : taken;

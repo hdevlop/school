@@ -1791,6 +1791,39 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => prompts(it)[0] === 'Réécrite');
     assert.equal(await it.panel.count(), 0);
   }],
+  ['the frame around the pages is chosen on the page’s tab: thick, none or the usual, printed as chosen, undone in one step', 'id=old', async (it) => {
+    const frames = (html) => [...new Set([...html.matchAll(/class="exam-page-frame" data-frame="(\w+)"/g)].map(([, name]) => name))];
+    const now = () => it.paper().header.page?.frame;
+    const print = () => printed(it, () => it.page.keyboard.press('Control+p'));
+    const tool = (name) => it.page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: it.t.page.frameChoices[name], exact: true });
+    await it.tab(it.t.ribbon.layout);
+    assert.equal(await tool('usual').getAttribute('aria-pressed'), 'true');
+    await tool('thick').click();
+    await it.until(() => now() === 'thick', 'the thick frame is saved');
+    assert.equal(await tool('thick').getAttribute('aria-pressed'), 'true');
+    const drawn = await it.page.locator('.exam-page-frame').first().evaluate((node) => { const { borderTopStyle, borderTopLeftRadius } = getComputedStyle(node); return [node.dataset.frame, borderTopStyle, borderTopLeftRadius]; });
+    assert.deepEqual(drawn, ['thick', 'solid', '0px']);
+    await it.shot('frame-thick');
+    assert.deepEqual(frames(await print()), ['thick']);
+    await tool('none').click();
+    await it.until(() => now() === 'none');
+    assert.equal(await it.page.locator('.exam-page-frame').count(), 0);
+    assert.deepEqual(frames(await print()), []);
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => now() === 'thick', 'undone in one step');
+    await tool('usual').click();
+    await it.until(() => now() === undefined, 'the usual frame is not kept');
+    assert.deepEqual(frames(await print()), ['usual']);
+  }],
+  ['on a phone, the frame around the pages is chosen from the tools at the foot', 'id=old', async (it) => {
+    await it.page.locator('.ne-dock select').first().selectOption({ label: it.t.ribbon.layout });
+    const thick = it.page.locator('.ne-dock, .ne-drawer').getByRole('button', { name: it.t.page.frameChoices.thick, exact: true });
+    if (!await thick.first().isVisible()) await it.page.locator('.ne-more').tap();
+    await it.shot('frame-phone');
+    await thick.first().tap();
+    await it.until(() => it.paper().header.page?.frame === 'thick');
+    await fits(it, 'phone frame');
+  }, { width: 390, height: 844, touch: true }],
   ['Ctrl+P prints the pupils’ copy alone, the key only from its own entry', 'id=old', async (it) => {
     await it.sheet.locator('[data-block="header"]').first().click();
     const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));

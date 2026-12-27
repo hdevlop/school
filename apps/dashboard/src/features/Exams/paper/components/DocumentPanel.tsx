@@ -14,11 +14,13 @@ import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
 import { findQuestion, moveQuestionBy, paperKeyCount } from '../config/examPaperModel';
 import { moveFreeLines } from '../config/freeLines';
 import { EDITOR_COLORS, EDITOR_FIT, EDITOR_NARROW, EDITOR_NARROW_PX } from '../config/editorLook';
+import { pageSetup } from '../config/paperPage';
 import { BLOCK, sliceKey } from '../config/paperPages';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { FloatingBar } from './FigureCanvas';
 import type { LinesCommand } from './FreeLines';
 import { BackLink, PaperStatusBadge, PaperTitle, SaveState } from './BuilderHeader';
+import { FRAME_CHOICES, FrameIcon, pagePatch } from './PageSetup';
 import { PaperDocument, type PaperDocumentHandle } from './PaperDocument';
 import type { LiveBlock } from './PaperPreview';
 import type { SheetClipboard } from './sheetClipboard';
@@ -136,6 +138,7 @@ export function DocumentPanel({
   const { latest } = editor;
   const { foot } = room;
   const planOpen = edit?.panel === 'plan';
+  const { frame } = pageSetup(paper.header);
   const readsWriting = Boolean(edit?.onAiConvert);
   const toolNames = useSheetToolNames();
   const kind = question?.question.type;
@@ -244,6 +247,11 @@ export function DocumentPanel({
     // Accueil's own, as on the builder's ribbon; at the foot, Insertion and the strip have them.
     const home = (...own: ExtensionTool[]): ExtensionTool[] => (foot ? [] : own.map((tool) => ({ ...tool, tab: 'home' })));
     return {
+      // The page's own, on its tab beside najm-editor's: which frame is around it.
+      header: FRAME_CHOICES.map((value): ExtensionTool => ({
+        id: `frame:${value}`, label: t(`examPaper.page.frameChoices.${value}`), icon: <FrameIcon frame={value} />, tab: 'layout', group: t('examPaper.page.frame'),
+        pressed: () => frame === value, run: () => act.current.edit?.onLayout(pagePatch(latest().header, { frame: value === 'usual' ? undefined : value })),
+      })),
       question: [
         insert('add', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert()),
         onQuestion('sub', t('examPaper.ribbon.addSub'), ListTree, (now) => now.edit?.onAddSub(), (state) => Boolean(chosen(state)), 'insert'),
@@ -282,7 +290,7 @@ export function DocumentPanel({
         { ...onLines(linesTab.area, 'remove', t('examPaper.answer.remove'), Trash2), icon: danger, caption: t('examPaper.ribbon.remove') },
       ],
     };
-  }, [foot, isSettingsButton, kind, latest, planOpen, readsWriting, settingsName, showKey, t, toReview, toolNames]);
+  }, [foot, frame, isSettingsButton, kind, latest, planOpen, readsWriting, settingsName, showKey, t, toReview, toolNames]);
 
   const checks = edit?.review?.checks;
   const flags = useMemo(() => {

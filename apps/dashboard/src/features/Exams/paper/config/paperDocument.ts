@@ -35,6 +35,9 @@ ${TEXT_SIZE_CSS}
 .exam-paper[data-spacing="airy"]{--q-gap:6mm;line-height:1.7}
 .exam-paper *{box-sizing:border-box}
 .exam-paper .frame,.exam-page-frame{position:absolute;box-sizing:border-box;inset:5mm;border:2.5pt double #1f2937;border-radius:2mm;pointer-events:none}
+/* A thick line reaches no further in than the double one: a page's number stands just past it. */
+:is(.exam-paper .frame,.exam-page-frame)[data-frame="thick"]{inset:4.7mm;border:3pt solid #111827;border-radius:0}
+:is(.exam-paper .frame,.exam-page-frame)[data-frame="none"]{display:none}
 
 /* The letterhead: the Ministry's emblem, what the paper is, the school. */
 .exam-paper .lh{display:grid;grid-template-columns:38mm minmax(0,1fr) 38mm;align-items:center;gap:4mm;padding-bottom:2.5mm;border-bottom:2.4pt double #1f2937}

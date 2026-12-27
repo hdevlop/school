@@ -130,6 +130,8 @@ function pageOf(paper: ExamPaper, document: EditorDocument, base: EditorDocument
     ...(orientation === 'landscape' ? { orientation } : {}),
     ...(same(margins, EXAM_PAPER_PAGE.margins) ? {} : { margins }),
     ...(header ? { header } : {}), ...(footer ? { footer } : {}), ...(numbers ? { numbers } : {}),
+    // The editor knows no frame: the paper's stays.
+    ...(paper.header.page?.frame ? { frame: paper.header.page.frame } : {}),
   };
   return Object.keys(page).length ? page : undefined;
 }

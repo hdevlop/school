@@ -1,6 +1,6 @@
 import {
   EXAM_PAPER_PAGE, FREE_IMAGE_MM,
-  type ExamPaperHeader, type ExamPaperMargins, type ExamPaperOrientation, type ExamPaperPage, type ExamPaperPageNumber, type FreeImageBlock,
+  type ExamPaperHeader, type ExamPaperMargins, type ExamPaperOrientation, type ExamPaperPage, type ExamPaperPageFrame, type ExamPaperPageNumber, type FreeImageBlock,
 } from '@sms/contracts';
 
 /**
@@ -20,6 +20,7 @@ export const NUMBER_MM = { bottom: 6, line: 3 } as const;
 const PICTURE_ROOM_MM = A4_HEIGHT - USUAL.top - USUAL.bottom - FREE_IMAGE_MM.height;
 
 type PageHeader = Pick<ExamPaperHeader, 'page'>;
+export type PageFrame = ExamPaperPageFrame | 'usual';
 
 export type PageSetup = {
   orientation: ExamPaperOrientation;
@@ -34,6 +35,8 @@ export type PageSetup = {
   footer: string;
   /** `auto`: « 1 / 3 » on a paper of several pages only. */
   numbers: ExamPaperPageNumber | 'auto';
+  /** `usual`: the double line. */
+  frame: PageFrame;
 };
 
 /** The paper's page as it prints: what it sets, else the usual. */
@@ -50,6 +53,7 @@ export function pageSetup({ page }: PageHeader): PageSetup {
     header: page?.header?.trim() ?? '',
     footer: page?.footer?.trim() ?? '',
     numbers: page?.numbers ?? 'auto',
+    frame: page?.frame ?? 'usual',
   };
 }
 
@@ -88,6 +92,7 @@ export function changePage(page: ExamPaperPage | undefined, change: Partial<Exam
     ...(line(next.header) ? { header: line(next.header) } : {}),
     ...(line(next.footer) ? { footer: line(next.footer) } : {}),
     ...(next.numbers ? { numbers: next.numbers } : {}),
+    ...(next.frame ? { frame: next.frame } : {}),
   };
   return Object.keys(kept).length ? kept : undefined;
 }

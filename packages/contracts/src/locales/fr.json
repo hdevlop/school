@@ -10583,6 +10583,13 @@
         "total": "Page et total",
         "number": "Page seule",
         "none": "Aucun"
+      },
+      "frame": "Cadre de la page",
+      "frameShort": "Cadre",
+      "frameChoices": {
+        "usual": "Double trait",
+        "thick": "Trait épais",
+        "none": "Aucun"
       }
     },
     "find": {
