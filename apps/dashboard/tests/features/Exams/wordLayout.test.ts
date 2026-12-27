@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { unzipSync } from 'fflate';
 import { EXAM_PAPER_LIMITS, freeTextFits, paperItemPictureCount, type ExamPaper, type FreeTableBlock } from '@sms/contracts';
 import { cutLines, joinTables, visualRows, type InnerTable } from '@/features/Exams/paper/config/docxLayout';
 import { docxWritingFrom, groupDocxNotes, readDocxWriting, type DocxItem, type PictureLookup } from '@/features/Exams/paper/config/docxWriting';
@@ -472,5 +473,51 @@ describe('blanks typed under the words they answer', () => {
   it('stay on their line when it holds them', () => {
     const text = `*المعلمتان..............${' '.repeat(24)}*المهندسان.............`;
     expect(words(read(p(r(text, '<w:rtl/>'), '<w:jc w:val="right"/>')).items)).toEqual([text]);
+  });
+});
+
+describe('small things of a school’s Word paper', () => {
+  const text = (items: DocxItem[]) => (items as Extract<DocxItem, { kind: 'text' }>[]).map(({ fragment }) => fragment);
+
+  it('keeps a word’s end raised (« 6ème »), digits as their own characters', () => {
+    const [{ paragraphs, runs }] = text(read(p(r('ÉVALUATION - 6') + r('ème', '<w:vertAlign w:val="superscript"/>') + r(' en m') + r('2', '<w:vertAlign w:val="superscript"/>'))).items);
+    expect(paragraphs).toEqual(['ÉVALUATION - 6ème en m²']);
+    expect(runs?.filter((run) => run.script)).toEqual([{ start: 14, end: 17, script: 'super' }]);
+  });
+
+  it('writes a list’s own sign (« ❖ ») where Word has it, a dot staying a bullet', () => {
+    const level = (sign: string, font: string) => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${sign}"/><w:pPr><w:ind w:left="1220" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr></w:lvl>`;
+    const numbering = `<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${level('\uF076', 'Wingdings')}</w:abstractNum><w:abstractNum w:abstractNumId="1">${level('\uF0B7', 'Symbol')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`;
+    const item = (id: number, said: string) => p(r(said, '<w:b/>'), `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr>`);
+    const [{ paragraphs, runs, layout }] = text(docxWritingFrom(doc(item(1, 'Le segment') + item(2, 'Un point')), undefined, numbering, lookup).items);
+    expect(paragraphs).toEqual(['❖ Le segment', 'Un point']);
+    expect(layout?.[0]).toMatchObject({ index: 0, indentStart: 61, firstLine: -18 });
+    expect(layout?.[0].list).toBeUndefined();
+    expect(layout?.[1]).toMatchObject({ index: 1, list: 'bullet' });
+    // The sign is not bold where only its words are.
+    expect(runs?.find((run) => run.bold)?.start).toBe(2);
+  });
+
+  const lines = (top: string, bottom: string) => `<w:pBdr>${top}${bottom}</w:pBdr><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs>`;
+  const over = '<w:top w:val="single" w:sz="18" w:space="4" w:color="1F3864"/>';
+  const under = '<w:bottom w:val="single" w:sz="6" w:space="4" w:color="1F3864"/>';
+  const pupil = (borders: string, tab = '<w:r><w:tab/><w:t>…… / 20</w:t></w:r>') => p(r('Nom et prénom : ………') + tab, borders);
+
+  it('keeps the lines over and under the pupil’s line, its mark at the right', () => {
+    const [table] = tables(read(pupil(lines(over, under))).items);
+    expect(table).toMatchObject({ rows: [['Nom et prénom : ………', '…… / 20']], header: false });
+    expect(table.align[1]).toBe('right');
+    const sidesOf = JSON.stringify([table.look, table.cellLooks]);
+    expect(sidesOf).toContain('"width":2.25,"color":"1f3864"');
+    expect(sidesOf).toContain('"width":0.75,"color":"1f3864"');
+    // Without a tab, one cell; with one line only, or in the paper's own way, words as any others.
+    expect(tables(read(pupil(lines(over, under), '')).items)[0].rows).toEqual([['Nom et prénom : ………']]);
+    expect(tables(read(pupil(lines('', under))).items)).toEqual([]);
+  });
+
+  it('goes back to Word in a frame around each page', () => {
+    const { bytes } = paperDocx({ ...emptyPaper(), parts: [] }, { key: false, pictures: exported, title: 'Copie' });
+    const xml = new TextDecoder().decode(unzipSync(bytes)['word/document.xml']);
+    expect(xml).toMatch(/<w:pgMar [^>]*\/><w:pgBorders w:offsetFrom="page">(<w:(top|left|bottom|right) w:val="double"[^>]*\/>){4}<\/w:pgBorders>/u);
   });
 });
