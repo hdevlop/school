@@ -359,7 +359,7 @@ export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, 
     layout.sort((a, b) => a.index - b.index);
   } else if (added) {
     // A new paragraph takes its alignment and list, never its heading, its points or its page break.
-    const { title: _title, points, pageBreak: _break, ...attrs } = paragraphStyle(block, first);
+    const { title: _title, points, pageBreak: _break, keepNext: _keep, ...attrs } = paragraphStyle(block, first);
     if (Object.keys(attrs).length) {
       for (let i = 1; i <= added; i++) layout.push({ ...attrs, index: first + i });
     }

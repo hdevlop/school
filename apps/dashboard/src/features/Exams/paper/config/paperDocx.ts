@@ -459,6 +459,7 @@ class PaperExport {
         ...(layout.direction === 'ltr' ? { ltr: true } : {}),
         ...(layout.align ?? cell ? { align: layout.align ?? cell?.align } : {}),
         ...(layout.pageBreak ? { pageBreakBefore: true } : {}),
+        ...(layout.keepNext ? { keepNext: true } : {}),
         ...(layout.list === 'number' ? { list } : layout.list === 'bullet' ? { list: this.bullets } : {}),
         // Said exactly, Word's own: a multiple of its line, or an exact height.
         ...(layout.lineSpacing ? ('pt' in layout.lineSpacing ? { exact: layout.lineSpacing.pt * MM_PER_PT } : { line: layout.lineSpacing.lines })

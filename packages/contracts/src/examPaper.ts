@@ -895,6 +895,8 @@ export interface WritingLayout {
    * in print. Never carried to the paragraph Enter makes after it.
    */
   pageBreak?: true;
+  /** Word's « Keep with next »: never the last of a page, an instruction with what it is about. */
+  keepNext?: true;
 }
 
 export interface FreeTextBlock {
@@ -923,7 +925,7 @@ export type FreeTableMerge = { row: number; column: number; rows: number; column
  * paragraph. Points and page breaks stay with free writing's paragraphs; an
  * alignment is over its column's.
  */
-export type FreeCellLayout = Omit<WritingLayout, 'points' | 'pageBreak'>;
+export type FreeCellLayout = Omit<WritingLayout, 'points' | 'pageBreak' | 'keepNext'>;
 export type FreeCellFormat = { row: number; column: number; runs?: WritingRun[]; layout?: (FreeCellLayout & { index: number })[] };
 /** The most paragraphs a cell holds. */
 export const FREE_CELL_LINES = 8;

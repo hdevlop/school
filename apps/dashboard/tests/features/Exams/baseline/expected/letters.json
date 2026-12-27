@@ -265,11 +265,13 @@
       "layout": [
        {
         "index": 0,
-        "before": 6
+        "before": 6,
+        "keepNext": true
        },
        {
         "index": 1,
         "before": 4,
+        "keepNext": true,
         "points": 6
        }
       ]
@@ -325,7 +327,8 @@
        {
         "index": 0,
         "indentStart": 21.55,
-        "before": 4
+        "before": 4,
+        "keepNext": true
        },
        {
         "index": 1,
@@ -334,7 +337,8 @@
        {
         "index": 2,
         "indentStart": 21.55,
-        "before": 4
+        "before": 4,
+        "keepNext": true
        },
        {
         "index": 3,
@@ -343,6 +347,7 @@
        {
         "index": 4,
         "before": 4,
+        "keepNext": true,
         "points": 4
        },
        {
@@ -359,11 +364,13 @@
        },
        {
         "index": 8,
-        "before": 6
+        "before": 6,
+        "keepNext": true
        },
        {
         "index": 9,
         "before": 4,
+        "keepNext": true,
         "points": 10
        }
       ]
@@ -437,7 +444,8 @@
        {
         "index": 0,
         "indentStart": 21.55,
-        "before": 4
+        "before": 4,
+        "keepNext": true
        },
        {
         "index": 1,
@@ -776,17 +784,20 @@
       "layout": [
        {
         "index": 0,
-        "before": 6
+        "before": 6,
+        "keepNext": true
        },
        {
         "index": 1,
         "before": 4,
+        "keepNext": true,
         "points": 6
        },
        {
         "index": 3,
         "indentStart": 21.55,
-        "before": 4
+        "before": 4,
+        "keepNext": true
        },
        {
         "index": 4,
@@ -795,7 +806,8 @@
        {
         "index": 5,
         "indentStart": 21.55,
-        "before": 4
+        "before": 4,
+        "keepNext": true
        },
        {
         "index": 6,
@@ -804,6 +816,7 @@
        {
         "index": 7,
         "before": 4,
+        "keepNext": true,
         "points": 4
        },
        {
@@ -820,11 +833,13 @@
        },
        {
         "index": 11,
-        "before": 6
+        "before": 6,
+        "keepNext": true
        },
        {
         "index": 12,
         "before": 4,
+        "keepNext": true,
         "points": 10
        }
       ]
@@ -921,7 +936,8 @@
        {
         "index": 1,
         "indentStart": 21.55,
-        "before": 4
+        "before": 4,
+        "keepNext": true
        },
        {
         "index": 2,

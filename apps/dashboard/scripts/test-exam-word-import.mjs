@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { fits, gap, header, open, paperOf, run, server } from './exam-builder-page.mjs';
 
 const folder = process.argv[2];
@@ -211,6 +211,20 @@ async function testCalculation(app) {
   await it.close();
 }
 
+/** A school year in a sentence is no fraction, on the sheet and in the Word copy alike; a real one still is. */
+async function testYear(app) {
+  const lines = ['Année scolaire 2026/2027 – CE2', 'Calcule 3/4 + 1.'];
+  const it = await start(app, server({ papers: { from: paperOf({ freeBlocks: [text('w', lines)] }) } }), 'from');
+  const sheet = it.page.locator('.ne-sheet').first();
+  await sheet.locator('.ne-frac').first().waitFor();
+  assert.equal(await sheet.locator('.ne-frac').count(), 1);
+  assert.ok((await sheet.innerText()).includes(lines[0]));
+  const xml = strFromU8(unzipSync(new Uint8Array(await exported(it)))['word/document.xml']);
+  assert.equal(xml.match(/<m:f>/gu)?.length, 1);
+  assert.ok(xml.replace(/<[^>]+>/gu, '').includes(lines[0]));
+  await it.close();
+}
+
 /** The preview's pages are the print's, words and all, whichever header is kept. */
 async function samePages(app, name, buffer, language, wordHeader) {
   const what = `${name}, ${wordHeader ? 'Word' : 'school'} header`;
@@ -261,4 +275,4 @@ const testFile = (name) => async (app) => {
   for (const word of [false, true]) await samePages(app, name, readFileSync(join(folder, name)), language, word);
 };
 
-await run([[testLikely, testOwn], [testCalculation, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing], ...files.map((name) => [testFile(name)])]);
+await run([[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing], ...files.map((name) => [testFile(name)])]);
