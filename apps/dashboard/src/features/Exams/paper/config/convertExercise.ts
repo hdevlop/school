@@ -1,13 +1,15 @@
 import { EXAM_PAPER_LIMITS, type ExamPaperQuestion, type FreeTableBlock } from '@sms/contracts';
-import { beginningsIn, isRoom, linesOf, type Asked, type Line } from './convertDrawings';
-import { createQuestion, spreadPoints, withoutSub } from './examPaperModel';
+import { beginningsIn, beginsAt, isRoom, linesOf, type Asked, type Line } from './convertDrawings';
+import { createQuestion, hasBlank, spreadPoints, withoutSub } from './examPaperModel';
 import { mergeWords } from './paperImportMerge';
-import { letterMark, SUB_LETTERS, writtenPoints } from './writingQuestion';
+import { leadingNumber, letterMark, SUB_LETTERS, writtenPoints } from './writingQuestion';
 
 /**
  * An exercise a table frames (« التمرين 1 : أختبر فرضياتي (4 ن) »), as the
  * writing sets it whatever the AI answered: its title and what it says before
- * its questions, their letters, and the marks printed beside each.
+ * its questions, their letters, and the marks printed beside each. Questions
+ * of several kinds in one exercise (boxes to tick, then a sentence to
+ * complete) stay together under its number, in the writing's order.
  */
 
 const NAME = '(?:exercices?|exercises?|ejercicios?|activit(?:é|e|y)s?|(?:ال)?تمرين|(?:ال)?نشاط)(?![\\p{L}])';
@@ -58,16 +60,100 @@ function letteredFrom(begins: readonly number[], lines: readonly Line[]) {
   return own.length > 1 && from <= 1 && follow && new Set(begins.slice(from)).size === own.length ? from : -1;
 }
 
+const itemWords = (made: ExamPaperQuestion) => new Set(mergeWords([
+  ...made.choices.map((choice) => choice.text), ...made.pairs.flatMap((pair) => [pair.left, pair.right]), ...made.sentences, ...made.table.columns, ...made.table.rows.flat(),
+].join('\n').replace(/[{}]/gu, '')));
+
+/**
+ * What the writing asks after a question's answers, once they are given: the
+ * AI put it in the instruction, where it would print over them, or left it
+ * out. It is a question of its own, with its words as written; a line left
+ * out is one only when it has a blank to complete.
+ */
+function withFollowing(questions: readonly Asked[], lines: readonly Line[]): Asked[] {
+  const begins = beginningsIn(questions, lines);
+  const known = wordsIn(questions.map(({ made }) => made));
+  return questions.flatMap((question, index) => {
+    const { made } = question;
+    const items = itemWords(made);
+    if (!items.size) return [question];
+    const end = begins[index + 1] ?? lines.length;
+    const own = lines.map((line, at) => ({ at, text: line.text.trim(), words: mergeWords(line.text) })).slice(begins[index], end);
+    const last = own.findLast(({ words }) => words.length > 0 && words.filter((word) => items.has(word)).length >= words.length * 0.6);
+    if (!last) return [question];
+    const after = own.filter(({ at, text }) => at > last.at && !isRoom(text));
+    // The instruction's lines that stand after the answers in the writing, but never its first.
+    const prompt = made.prompt.split('\n');
+    const holds = (line: string, words: readonly string[]) => beginsAt(new Set(mergeWords(line)), { words }) > 0;
+    const before = own.filter(({ at }) => at <= last.at);
+    const moved = prompt.map((line, at) => at > 0 && !before.some(({ words }) => holds(line, words)) && after.some(({ words }) => holds(line, words)));
+    const following = after.filter(({ text, words }) => prompt.some((line, at) => moved[at] && holds(line, words))
+      || (hasBlank(text) && words.some((word) => telling(word) && !known.has(word))));
+    if (!following.length || (moved.some(Boolean) && (made.underline || made.linePictures))) return [question];
+    const text = following.map((line) => withoutMarks(line.text)).join('\n');
+    const blanks = following.every((line) => hasBlank(line.text));
+    const room = own.filter((line) => line.at > following[0].at && isRoom(line.text)).length;
+    const points = spreadPoints(made.points, 2) ?? [made.points, 0];
+    return [
+      { ...question, made: { ...made, points: points[0], prompt: prompt.filter((_, at) => !moved[at]).join('\n') } },
+      {
+        made: createQuestion(blanks ? 'fill_blank' : 'short_answer', { prompt: text, points: points[1], ...(blanks ? {} : { lines: room }), ...(made.sub ? { sub: true } : {}) }),
+        read: { ...question.read, choices: [], pairs: [], linePictures: undefined, pictures: undefined, image: undefined },
+        placed: new Set<number>(),
+      },
+    ];
+  });
+}
+
+/** A question without its instruction's first line: what was set on the others follows them. */
+function withoutFirstLine(made: ExamPaperQuestion): ExamPaperQuestion {
+  const cut = made.prompt.indexOf('\n') + 1;
+  return {
+    ...made, prompt: made.prompt.slice(cut),
+    ...(made.underline ? { underline: made.underline.filter((run) => run.start >= cut).map((run) => ({ ...run, start: run.start - cut, end: run.end - cut })) } : {}),
+    ...(made.linePictures ? { linePictures: made.linePictures.slice(1) } : {}),
+  };
+}
+
+/**
+ * An exercise's several questions, no letter nor number of their own, set
+ * under its title: `from`, the first of them, 1 when the AI gave the title a
+ * question already. Null when they are not found each at a line of its own,
+ * or when the writing numbers them: a sub-question prints a letter.
+ */
+function groupedFrom(questions: readonly Asked[], lines: readonly Line[]): { own: Asked[]; from: number } | null {
+  if (questions.length < 2 || questions.some(({ made }) => made.sub)) return null;
+  const heading = new Set(mergeWords(lines[0].text));
+  const own = [...questions];
+  const [first, ...others] = own[0].made.prompt.split('\n');
+  if (others.some((line) => line.trim()) && mergeWords(first).every((word) => heading.has(word))) own[0] = { ...own[0], made: withoutFirstLine(own[0].made) };
+  const begins = beginningsIn(own, lines);
+  const { made, read } = own[0];
+  const said = new Set(lines.slice(0, begins[1]).flatMap(({ text }) => mergeWords(text)));
+  const isHead = made.type === 'short_answer' && !read.lines && (begins[0] === 0 || !made.points)
+    && !lines.slice(0, begins[1]).some(({ text }) => isRoom(text)) && mergeWords(made.prompt).every((word) => said.has(word));
+  const from = isHead ? 1 : 0;
+  const at = begins.slice(from);
+  if (at.length < 2 || new Set(at).size < at.length || at.some((line) => line === 0 || leadingNumber(lines[line].text))) return null;
+  // The title alone has no room to answer in.
+  if (isHead) own[0] = { ...own[0], made: { ...made, lines: 0 } };
+  return { own, from };
+}
+
 /** The questions of a table's exercise, with its title, its words before them, their letters and their marks. `numbers`: its pictures, as the AI was shown them. */
 export function withExercise(questions: readonly Asked[], table: FreeTableBlock, numbers: readonly number[]): Asked[] {
   const lines = linesOf(table).filter(({ text }) => text.trim());
   const heading = lines[0]?.text ?? '';
   if (!questions.length || !EXERCISE_NAME.test(heading)) return [...questions];
-  let own = [...questions];
+  let own = withFollowing(questions, lines);
   let begins = beginningsIn(own, lines);
   const title = titleOf(heading);
 
-  const from = letteredFrom(begins, lines);
+  let from = letteredFrom(begins, lines);
+  if (from < 0 && title) {
+    const grouped = groupedFrom(own, lines);
+    if (grouped) { ({ own, from } = grouped); begins = beginningsIn(own, lines); }
+  }
   if (from >= 0) {
     own = own.map((question, index) => {
       if (index < from) return question;
@@ -75,7 +161,8 @@ export function withExercise(questions: readonly Asked[], table: FreeTableBlock,
       return { ...question, made: { ...question.made, sub: true, ...(letter && !question.made.underline && !question.made.linePictures ? { prompt: question.made.prompt.slice(letter.text.length) } : {}) } };
     });
     // Their exercise's words over them, as written, where the AI gave none of them or only some.
-    const intro = lines.slice(1, begins[from]).filter(({ text }) => !isRoom(text)).map(({ text }) => text.trim());
+    const asked = wordsIn(own.slice(from).map(({ made }) => made));
+    const intro = lines.slice(1, begins[from]).filter(({ text }) => !isRoom(text) && mergeWords(text).some((word) => telling(word) && !asked.has(word))).map(({ text }) => text.trim());
     const words = [title, ...intro].filter(Boolean).join('\n');
     const head = from ? own[0].made : null;
     const there = head ? wordsIn([head]) : new Set<string>();
@@ -125,7 +212,8 @@ function withMarks(own: Asked[], begins: readonly number[], lines: readonly Line
     const read = waiting.reduce((sum, index) => sum + own[index].made.points, 0);
     const shares = whole && whole > given ? spreadPoints(whole - given, waiting.length) : null;
     if (!shares) return own;
-    waiting.forEach((index, at) => points.set(index, read === whole! - given && own[index].made.points > 0 ? own[index].made.points : shares[at]));
+    const agreed = read === whole! - given && waiting.every((index) => own[index].made.points > 0);
+    waiting.forEach((index, at) => points.set(index, agreed ? own[index].made.points : shares[at]));
   }
   const total = [...points.values()].reduce((sum, value) => sum + value, 0);
   if (whole && total !== whole) return own;

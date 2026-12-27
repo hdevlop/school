@@ -344,3 +344,48 @@ describe('exercises a table frames, in a paper of two languages', () => {
     expect(items[0].questions.filter(({ sub }) => sub).map(({ points }) => points)).toEqual([2, 2]);
   });
 });
+
+describe('questions of several kinds in one exercise', () => {
+  const title = 'L’alimentation et la santé';
+  const tick = 'Je coche les aliments bons pour la santé :';
+  const sentence = 'La malnutrition est due au manque de ……………………';
+  const frame = (...body: string[]) => table([[`Exercice 4 : ${title} (3 points)`], [body.join('\n')]]);
+  const mixed = () => paperWith(frame(tick, '☐ Fruits     ☐ Bonbons     ☐ Poisson', sentence), table([['Exercice 5 : Je nomme un organe (2 points)'], ['……………………']]));
+  const foods = { type: 'mcq' as const, choices: ['Fruits', 'Bonbons', 'Poisson'].map((text) => ({ text, correct: text !== 'Bonbons' })) };
+  const organ = question('Je nomme un organe', { points: 2, lines: 1 });
+  const wanted = [['short_answer', title, 0, false], ['mcq', tick, 1.5, true], ['fill_blank', sentence, 1.5, true], ['short_answer', organ.prompt, 2, false]];
+  const found = (next: ExamPaper) => next.parts[0].questions.map(({ type, prompt, points, sub }) => [type, prompt, points, Boolean(sub)]);
+  const gapped = (over = {}) => question(sentence, { type: 'fill_blank', ...over });
+
+  const answers: [string, ImportedQuestion[]][] = [
+    ['as questions of their own', [question(tick, foods), gapped()]],
+    ['with the title on the first', [question(`${title}\n${tick}`, { ...foods, points: 3 }), gapped()]],
+    ['with the title as a question', [question(title, { points: 3 }), question(tick, foods), gapped()]],
+    ['with the sentence in the instruction, over the boxes', [question(`${tick}\n${sentence}`, { ...foods, points: 3 })]],
+    ['without the sentence', [question(tick, { ...foods, points: 3 })]],
+  ];
+  for (const [how, given] of answers) {
+    it(`stay under its number, in the writing’s order, read ${how}`, () => {
+      const { next, conversion } = convert(mixed(), answer({ questions: [...given, organ] }));
+      expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null, null]);
+      expect(found(next)).toEqual(wanted);
+      expect(next.parts[0].questions[0].lines).toBe(0);
+    });
+  }
+
+  it('keep the marks the AI gave each when they make the exercise’s', () => {
+    const { next } = convert(mixed(), answer({ questions: [question(tick, { ...foods, points: 2 }), gapped({ points: 1 }), organ] }));
+    expect(next.parts[0].questions.map(({ points }) => points)).toEqual([0, 2, 1, 2]);
+  });
+
+  it('are left to check where the writing numbers them: a sub-question prints a letter', () => {
+    const { conversion } = convert(paperWith(frame(`1) ${tick}`, '☐ Fruits     ☐ Bonbons     ☐ Poisson', `2) ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
+    expect(conversion.items[0].questions.some(({ sub }) => sub)).toBe(false);
+    expect(conversion.items[0].doubt).toBe('words');
+  });
+
+  it('are not made of one question’s own instruction', () => {
+    const { next } = convert(paperWith(frame(tick, 'Attention aux sucreries.', '☐ Fruits     ☐ Bonbons     ☐ Poisson')), answer({ questions: [question(`${tick}\nAttention aux sucreries.`, foods)] }));
+    expect(next.parts[0].questions.map(({ prompt }) => prompt)).toEqual([`${title}\n${tick}\nAttention aux sucreries.`]);
+  });
+});
