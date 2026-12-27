@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import type { FreeCellSides, FreeLinesRuling, FreeTableLine, FreeTableLook } from '@sms/contracts';
-import { RUNNING_MM, type PageSetup } from './paperPage';
+import { NUMBER_MM, RUNNING_MM, type PageSetup } from './paperPage';
 import { headerStyle } from './printedHeader';
 import { schoolYears } from './schoolYears';
 
@@ -496,10 +496,18 @@ export class DocxWriter {
   private running(part: 'hdr' | 'ftr', text: string, rtl: boolean, page: PageSetup) {
     const size: DocxRunStyle = { size: 8.5, color: '4B5563' };
     const words = text ? textRun({ text, ...size, ...(rtl ? { rtl: true } : {}) }) : '';
-    const field = (name: string) => `<w:fldSimple w:instr=" ${name} ">${textRun({ text: '1', ...size })}</w:fldSimple>`;
-    const numbered = part === 'ftr' && (page.numbers === 'total' || page.numbers === 'number');
-    // Written close, « 1/3 » reads in that order in a line written from the right too.
-    const number = numbered ? field('PAGE') + (page.numbers === 'total' ? textRun({ text: '/', ...size }) + field('NUMPAGES') : '') : '';
+    // Each piece of a field has the number's look: Word writes its result as its code is.
+    const look = runProperties(size);
+    const mark = (type: string) => `<w:r>${look}<w:fldChar w:fldCharType="${type}"/></w:r>`;
+    const code = (words: string) => `<w:r>${look}<w:instrText xml:space="preserve">${words}</w:instrText></w:r>`;
+    const field = (name: string) => mark('begin') + code(` ${name} `) + mark('separate') + textRun({ text: '1', ...size }) + mark('end');
+    const numbered = part === 'ftr' && page.numbers !== 'none';
+    const total = field('PAGE') + textRun({ text: ' / ', ...size }) + field('NUMPAGES');
+    // `auto`: on a paper of several pages only, which Word alone can count. Its result, where a reader works none out, is the number itself.
+    const digits = !numbered ? '' : page.numbers === 'number' ? field('PAGE') : page.numbers === 'total' ? total
+      : mark('begin') + code(' IF ') + field('NUMPAGES') + code(' &gt; 1 "') + total + code('" "" ') + mark('separate') + total + mark('end');
+    // In a line written from the right, Word would turn « 1 / 3 » to « 3 / 1 ».
+    const number = digits && rtl && text ? `<w:bdo w:val="ltr">${digits}</w:bdo>` : digits;
     const apart = Boolean(text) && numbered;
     const props = (apart ? `<w:tabs><w:tab w:val="right" w:pos="${twips(page.textWidth)}"/></w:tabs>` : '') + (rtl && text ? '<w:bidi/>' : '')
       + '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>' + (part === 'hdr' || !text ? '<w:jc w:val="center"/>' : '');
@@ -518,7 +526,7 @@ export class DocxWriter {
     const body = this.blocks(blocks.length ? blocks : [{ kind: 'p', runs: [] }]);
     const turned = page.orientation === 'landscape';
     const { top, right, bottom, left } = page.margins;
-    const numbered = page.numbers === 'total' || page.numbers === 'number';
+    const numbered = page.numbers !== 'none';
     // The foot is the first page's too, where the top line is not: Word keeps a first page's lines apart.
     const runners = [
       ...(page.header ? [{ name: 'header1', kind: 'header', on: 'default', xml: this.running('hdr', page.header, rtl, page) }] : []),
@@ -527,7 +535,7 @@ export class DocxWriter {
     ];
     const section = `<w:sectPr>${runners.map(({ name, kind, on }) => `<w:${kind}Reference w:type="${on}" r:id="rId_${name}"/>`).join('')}`
       + `<w:pgSz w:w="${turned ? 16838 : 11906}" w:h="${turned ? 11906 : 16838}"${turned ? ' w:orient="landscape"' : ''}/>`
-      + `<w:pgMar w:top="${twips(top)}" w:right="${twips(right)}" w:bottom="${twips(bottom)}" w:left="${twips(left)}" w:header="${twips(page.header ? RUNNING_MM.top : 5)}" w:footer="${twips(page.footer || numbered ? RUNNING_MM.bottom : 5)}" w:gutter="0"/>`
+      + `<w:pgMar w:top="${twips(top)}" w:right="${twips(right)}" w:bottom="${twips(bottom)}" w:left="${twips(left)}" w:header="${twips(page.header ? RUNNING_MM.top : 5)}" w:footer="${twips(page.footer ? RUNNING_MM.bottom : numbered ? NUMBER_MM.bottom : 5)}" w:gutter="0"/>`
       + `<w:pgBorders w:offsetFrom="page">${['top', 'left', 'bottom', 'right'].map((side) => `<w:${side} ${PAGE_FRAME}/>`).join('')}</w:pgBorders>`
       + `${page.header ? '<w:titlePg/>' : ''}${rtl ? '<w:bidi/>' : ''}</w:sectPr>`;
     const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:m="${M}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:wps="${WPS}" xmlns:mc="${MC}"><w:body>${body}${section}</w:body></w:document>`;

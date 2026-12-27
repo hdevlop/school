@@ -58,7 +58,7 @@ describe('the pupils’ copy holds nothing of the key', () => {
   it('names no author, and every part is well-formed XML Word can read', () => {
     const files = unzipSync(paperDocx(keyedPaper(), { key: false, pictures: new Map(), title: 'Contrôle <1>' }).bytes);
     expect(Object.keys(files).sort()).toEqual([
-      '[Content_Types].xml', '_rels/.rels', 'docProps/core.xml', 'word/_rels/document.xml.rels', 'word/document.xml', 'word/numbering.xml', 'word/settings.xml', 'word/styles.xml',
+      '[Content_Types].xml', '_rels/.rels', 'docProps/core.xml', 'word/_rels/document.xml.rels', 'word/document.xml', 'word/footer1.xml', 'word/numbering.xml', 'word/settings.xml', 'word/styles.xml',
     ]);
     for (const [name, data] of Object.entries(files)) expect(() => parseXml(strFromU8(data)), name).not.toThrow();
     const core = strFromU8(files['docProps/core.xml']);
@@ -185,7 +185,8 @@ describe('an Arabic paper', () => {
     expect(document).toContain('<w:bidiVisual/>');
     expect(document).toMatch(/<w:bidi\/>[\s\S]*أجب عن السؤال/u);
     expect(document).toMatch(/<w:rtl\/><\/w:rPr><w:t xml:space="preserve">أجب عن السؤال/u);
-    expect(document).toContain('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>');
+    // The section itself is not turned.
+    expect(document).toMatch(/<w:sectPr>(?:<w:footerReference [^>]*>)?<w:pgSz w:w="11906" w:h="16838"\/>/u);
   });
 });
 

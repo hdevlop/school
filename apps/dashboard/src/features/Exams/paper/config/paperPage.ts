@@ -15,7 +15,7 @@ export const PX_MM = 96 / 25.4;
 /** From the sheet's edge to its running lines, and from them to the writing, in millimetres: past the paper's frame. */
 export const RUNNING_MM = { top: 7, bottom: 7, gap: 2 } as const;
 /** A page number alone, with no footer beside it: from the sheet's edge, and its line, as every paper had it before its page could be set. */
-const NUMBER_MM = { bottom: 6, line: 3 } as const;
+export const NUMBER_MM = { bottom: 6, line: 3 } as const;
 /** What a page keeps free of a picture as tall as it may be: its instruction's room. */
 const PICTURE_ROOM_MM = A4_HEIGHT - USUAL.top - USUAL.bottom - FREE_IMAGE_MM.height;
 

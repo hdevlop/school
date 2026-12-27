@@ -138,11 +138,36 @@ const files = (paper: ExamPaper, key = false) => {
 };
 
 describe('the page in Word', () => {
-  it('writes the usual page with no running part', () => {
+  it('writes the usual page with its number alone, on a paper of several pages', () => {
     const { names, text } = files(paperWith());
-    expect(names.some((name) => /header|footer/u.test(name))).toBe(false);
-    expect(text('word/document.xml')).toContain('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>');
+    expect(names.filter((name) => /header|footer/u.test(name))).toEqual(['word/footer1.xml']);
+    expect(text('word/document.xml')).toContain('<w:sectPr><w:footerReference w:type="default" r:id="rId_footer1"/><w:pgSz w:w="11906" w:h="16838"/>');
     expect(text('word/document.xml')).not.toContain('titlePg');
+    // Word alone counts its pages: it writes « 1 / 2 » only past one.
+    expect(text('word/footer1.xml')).toMatch(/> IF <[\s\S]*NUMPAGES[\s\S]*&gt; 1 "[\s\S]*PAGE[\s\S]*> \/ <[\s\S]*NUMPAGES[\s\S]*" "" /u);
+  });
+
+  it('keeps « 1 / 2 » in order beside a footer written from the right, every piece in the number’s size', () => {
+    const arabic = { ...paperWith(changePage(undefined, { footer: 'ورقة التلميذ' })), language: 'ar' as const };
+    const footer = files(arabic).text('word/footer1.xml');
+    expect(footer).toMatch(/<w:tab\/><\/w:r><w:bdo w:val="ltr">[\s\S]*NUMPAGES[\s\S]*<\/w:bdo><\/w:p>/u);
+    expect(footer).not.toMatch(/<w:r><w:(?:fldChar|instrText)/u);
+    expect(files(paperWith()).text('word/footer1.xml')).not.toContain('<w:bdo');
+  });
+
+  it('writes no number on a paper that asks for none', () => {
+    const { names } = files(paperWith(changePage(undefined, { numbers: 'none' })));
+    expect(names.some((name) => /header|footer/u.test(name))).toBe(false);
+  });
+
+  it('reads its own usual number back as the usual, never as a footer’s words', () => {
+    for (const footer of [undefined, 'École', 'ورقة التلميذ']) {
+      const paper = paperWith(changePage(undefined, { footer }));
+      const read = readDocxWriting(paperDocx(paper, { key: false, pictures: new Map(), title: 'Contrôle' }).bytes);
+      expect(read.page?.numbers).toBeUndefined();
+      expect(read.page?.footer).toBe(footer);
+      expect(read.notes.filter((note) => note.kind === 'footer').map((note) => note.near)).toEqual(footer ? [footer] : []);
+    }
   });
 
   for (const key of [false, true]) {
@@ -210,6 +235,12 @@ describe('the page of a Word file', () => {
     expect(line(t('صفحة ') + field('PAGE') + t(' من ') + field('NUMPAGES'))).toMatchObject({ numbers: 'total' });
     expect(line(t('صفحة ') + field('PAGE') + t(' من ') + field('NUMPAGES'))?.footer).toBeUndefined();
     expect(line(`<w:fldSimple w:instr=" PAGE ">${t('1')}</w:fldSimple>`)).toMatchObject({ numbers: 'number' });
+    // A number under another condition is still the page's.
+    const mark = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    const code = (words: string) => `<w:r><w:instrText xml:space="preserve">${words}</w:instrText></w:r>`;
+    expect(line(mark('begin') + code(' IF ') + field('PAGE') + code(' &gt; 1 "') + field('PAGE') + code('" "" ') + mark('separate') + field('PAGE') + mark('end'))).toMatchObject({ numbers: 'number' });
+    // As Word saves a number kept left to right beside Arabic words.
+    expect(line(t('ورقة التلميذ') + '<w:r><w:tab/></w:r>' + t('\u202D') + field('PAGE') + t(' / ') + field('NUMPAGES') + t('\u202C\u202C'))).toMatchObject({ footer: 'ورقة التلميذ', numbers: 'total' });
     // Words that only begin like it are kept.
     expect(line(t('Pages à lire'))).toMatchObject({ footer: 'Pages à lire' });
     expect(line(t('x'.repeat(200)))?.footer).toBeUndefined();

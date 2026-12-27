@@ -3029,8 +3029,10 @@ function runningLine(xml: string | undefined): { text: string; numbers?: 'total'
     if (/^\s*(NUMPAGES|SECTIONPAGES)\b/iu.test(code)) { codes.pages = true; return PAGES_FIELD; }
     return null;
   };
-  // A complex field: its code, then its result, kept unless it is a page's number.
-  const open: { code: string; result: boolean; dropped: boolean }[] = [];
+  // A complex field: its code, then its result, kept unless it is a page's number. `inner`, the page fields in its code.
+  const open: { code: string; result: boolean; dropped: boolean; inner: string[] }[] = [];
+  /** « IF NUMPAGES > 1 … »: numbered on several pages only, which is a paper's usual and nothing to set. */
+  const several = (one: typeof open[number]) => /^\s*NUMPAGES\b/iu.test(one.inner[0] ?? '') && /^\s*IF\s*>\s*"?1\b/iu.test(one.code);
   const walk = (node: XmlNode) => {
     for (const item of elements(node)) {
       if (item.name === 'mc:Fallback' || item.name === 'w:pPr' || item.name === 'w:rPr' || item.name === 'w:del') continue;
@@ -3042,14 +3044,20 @@ function runningLine(xml: string | undefined): { text: string; numbers?: 'total'
       } else if (item.name === 'w:fldChar') {
         const type = item.attrs['w:fldCharType'];
         const top = open.at(-1);
-        if (type === 'begin') open.push({ code: '', result: false, dropped: false });
+        if (type === 'begin') open.push({ code: '', result: false, dropped: false, inner: [] });
         else if (type === 'separate' && top) top.result = true;
         else if (type === 'end' && top) {
           open.pop();
-          const mark = field(top.code);
-          if (mark) add(mark);
+          // In another field's code, it counts once that one is known.
+          const outer = open.at(-1);
+          if (outer && !outer.result) outer.inner.push(top.code, ...top.inner);
+          else if (!open.some(several)) {
+            if (!several(top)) top.inner.forEach(field);
+            const mark = field(top.code);
+            if (mark) add(mark);
+          }
         }
-        if (type === 'separate' && top) top.dropped = /^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/iu.test(top.code);
+        if (type === 'separate' && top) top.dropped = /^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/iu.test(top.code) || several(top);
         continue;
       } else if (item.name === 'w:instrText') {
         const top = open.at(-1);
@@ -3061,7 +3069,8 @@ function runningLine(xml: string | undefined): { text: string; numbers?: 'total'
     }
   };
   walk(parseXml(xml));
-  const text = lines.map((line) => line.replace(PAGE_WORDS, ' ').replace(/[\uE010\uE011]/gu, ' ').replace(/\s+/gu, ' ').replace(/^[\s|–—-]+|[\s|–—-]+$/gu, ''))
+  // Word saves a number kept left to right between invisible marks: not words.
+  const text = lines.map((line) => line.replace(/[\u202A-\u202E\u2066-\u2069]/gu, '').replace(PAGE_WORDS, ' ').replace(/[\uE010\uE011]/gu, ' ').replace(/\s+/gu, ' ').replace(/^[\s|–—-]+|[\s|–—-]+$/gu, ''))
     .filter(Boolean).join(' – ');
   return { text, ...(codes.page ? { numbers: codes.pages ? 'total' as const : 'number' as const } : {}) };
 }
