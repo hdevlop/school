@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import type { ExamPaper } from '@sms/contracts';
+import type { ExamPaper, FreeBlock } from '@sms/contracts';
 import {
-  createPart, createQuestion, emptyPaper, isMathSubject, nextQuestionPoints, partPoints, spreadPartPoints, spreadPoints,
+  clearedPaper, createPart, createQuestion, emptyPaper, isMathSubject, nextQuestionPoints, paperIssues, partPoints, partScore, pointsLeft, scalePaperPoints, scoredPoints, separateScores,
+  spreadPartPoints, spreadPoints,
 } from '@/features/Exams/paper/config/examPaperModel';
 
 const total = (points: number[] | null) => (points ?? []).reduce((sum, value) => sum + value, 0);
@@ -49,6 +50,64 @@ describe('spreadPartPoints', () => {
     expect(spreadPartPoints(paper(10, 0), 'p')).toBeNull();
     expect(spreadPartPoints(paper(1, 3), 'p')).toBeNull();
     expect(spreadPartPoints(paper(10, 3), 'other')).toBeNull();
+  });
+});
+
+describe('a paper whose parts have scores of their own', () => {
+  const part = (id: string, points: number[], planned = 0) => ({ ...createPart(id, planned, points.map((value) => createQuestion('short_answer', { prompt: 'Cite.', points: value }))), id });
+  const paper = (over: Partial<ExamPaper['header']> = {}, parts = [part('fr', [8, 12]), part('ar', [4, 6])], freeBlocks: FreeBlock[] = []): ExamPaper => {
+    const base = emptyPaper({ header: { kind: 'continuous', totalPoints: 20, showPoints: true } });
+    return { ...base, header: { ...base.header, numbering: 'part', ...over }, text: { ...base.text, none: true }, parts, freeBlocks };
+  };
+  const points = (of: ExamPaper) => of.parts.map((item) => item.questions.map((question) => question.points));
+  const scoreIssues = (of: ExamPaper) => paperIssues(of).filter((issue) => issue.kind === 'total' || issue.kind === 'part');
+  const framed = (...lines: string[]): FreeBlock => ({ kind: 'table', id: 't', partId: 'fr', beforeQuestionId: null, rows: lines.map((line) => [line]), align: ['left'], header: false });
+
+  it('asks only where groups numbered on their own miss the exam’s total', () => {
+    expect(separateScores(paper())).toEqual([20, 10]);
+    expect(separateScores(paper({ totalPoints: 30 }))).toBeNull();
+    expect(separateScores(paper({ numbering: 'paper' }))).toBeNull();
+    expect(separateScores(paper({}, [part('fr', [8, 12])]))).toBeNull();
+    expect(separateScores(paper({}, [part('fr', [8, 12]), part('ar', [0])]))).toBeNull();
+  });
+
+  it('compares the exam’s total with the first part, the others keeping their own', () => {
+    expect(scoreIssues(paper())).toHaveLength(1);
+    const own = paper({ scoring: 'part' });
+    expect(scoredPoints(own)).toBe(20);
+    expect(scoreIssues(own)).toEqual([]);
+    expect(pointsLeft(own, 'fr')).toBe(0);
+    expect(pointsLeft(own, 'ar')).toBeUndefined();
+    // Still checked where it says something.
+    expect(scoreIssues(paper({ scoring: 'part' }, [part('fr', [8, 10]), part('ar', [4, 6])]))).toHaveLength(1);
+    expect(scoreIssues(paper({ scoring: 'part' }, [part('fr', [8, 12]), part('ar', [4, 6], 12)]))).toHaveLength(1);
+    // One part has nothing to be apart from.
+    expect(scoredPoints(paper({ scoring: 'part' }, [part('fr', [8, 10])]))).toBe(18);
+  });
+
+  it('brings the whole paper, or the first part alone, to the total', () => {
+    const together = scalePaperPoints(paper(), 20);
+    expect(scoredPoints(together)).toBe(20);
+    expect(together.parts.map((item) => partScore(together, item))).toEqual([13.5, 6.5]);
+    expect(points(scalePaperPoints(paper({ scoring: 'part' }), 10))).toEqual([[4, 6], [4, 6]]);
+  });
+
+  it('counts the marks printed on an exercise left as written', () => {
+    const left = paper({ scoring: 'part' }, [part('fr', [8, 9], 20), part('ar', [4, 6])], [framed('Exercice 2 : Je réponds (3 points)', '……………………')]);
+    expect(partScore(left, left.parts[0])).toBe(20);
+    expect(scoreIssues(left)).toEqual([]);
+    // They stay as printed when the rest is brought to one score.
+    const { scoring: _scoring, ...header } = left.header;
+    const together = scalePaperPoints({ ...left, header }, 20);
+    expect(scoredPoints(together)).toBe(20);
+    expect(scoreIssues(together)).toEqual([]);
+    // A table to read, and marks that no exercise heading gives, count nothing.
+    expect(partScore({ ...left, freeBlocks: [framed('Exercice 2 (3 points)', 'Le cœur bat.')] }, left.parts[0])).toBe(17);
+    expect(partScore({ ...left, freeBlocks: [framed('Nom (3 points)', '……………………')] }, left.parts[0])).toBe(17);
+  });
+
+  it('goes with the parts it is said of', () => {
+    expect(clearedPaper(paper({ scoring: 'part' })).header.scoring).toBeUndefined();
   });
 });
 

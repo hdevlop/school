@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperScoring, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
@@ -14,7 +14,7 @@ import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
   addPart, addSavedExercise, exercisePictureExcess, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, groupEnd, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES, newPaperId,
   nextQuestionPoints, partLanguage, pointsLeft, scalePaperPoints, scalingLimit, spreadPartPoints,
-  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, paperPoints, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
+  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, scoredPoints, withoutScoring, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
 import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
@@ -348,7 +348,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const questionIssueMap = useMemo(() => new Map<string, QuestionIssue[]>(
     issues.flatMap((issue) => (issue.kind === 'question' ? [[issue.questionId, issue.issues] as const] : [])),
   ), [issues]);
-  const points = paperPoints(paper);
+  const points = scoredPoints(paper);
   const count = questionCount(paper);
   const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
   // A part from the bank with its own reading text asks which one stays, when the paper has one.
@@ -634,6 +634,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       if (copy) notify(t('examPaper.toast.partDuplicated'), undo);
       else toast.error(t('examPaper.toast.partNotDuplicated'));
     },
+    setScoring: (scoring: ExamPaperScoring) => change((current) => (scoring === 'part' ? { ...current, header: { ...current.header, scoring } } : withoutScoring(current)), { undoable: true }),
     setNumbering: (numbering: ExamPaperNumbering) => change((current) => ({ ...current, header: { ...current.header, numbering } }), { undoable: true }),
     move: (next: ExamPaper, kind: 'question' | 'part') => {
       change(() => next, { undoable: true });

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { freeTextFits, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
 import { createPart, createQuestion, emptyPaper, newPaperId, paperPoints, questionNames } from '@/features/Exams/paper/config/examPaperModel';
 import { freeValue } from '@/features/Exams/paper/config/writingFormat';
-import { leadingNumber, writtenPoints } from '@/features/Exams/paper/config/writingQuestion';
+import { leadingNumber } from '@/features/Exams/paper/config/writingQuestion';
+import { writtenPoints } from '@/features/Exams/paper/config/writtenPoints';
 import {
   framedExercises, initialChoices, readWrittenExercises, withWrittenExercises,
   type WrittenChoices, type WrittenExercise, type WrittenQuestion, type WrittenReading, type WrittenResult,

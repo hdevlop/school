@@ -306,6 +306,15 @@ describe('a teacher’s own template', () => {
     expect(ids(template).some((id) => ids(source).includes(id))).toBe(false);
   });
 
+  it('brings what the exam’s total is for with its parts, and drops this paper’s own', () => {
+    const second = createPart('التمرين', 0, [createQuestion('short_answer', { prompt: 'واحد', points: 5 })]);
+    const two: ExamPaper = { ...source, header: { ...source.header, scoring: 'part' }, parts: [part, second] };
+    const { paper: next } = applySavedTemplate(mine, paperTemplate(two, true));
+    expect(next.header.scoring).toBe('part');
+    expect(next.parts.map((item) => item.questions.map((question) => question.points))).toEqual([[8, 12], [5]]);
+    expect(applySavedTemplate({ ...mine, header: { ...mine.header, scoring: 'part' } }, paperTemplate(source, true)).paper.header.scoring).toBeUndefined();
+  });
+
   it('gives a paper its content and look, as a copy, the exam keeping its name and mark', () => {
     const template = paperTemplate(source, true);
     const before = structuredClone(template);

@@ -106,11 +106,12 @@ describe('underlined words, marked words and the paper layout on save', () => {
   });
 
   it('takes a mark question’s way of marking, the coefficient and the numbering, and refuses others', () => {
-    const saved = saveExamPaperDto.parse(withQuestion({ prompt: 'Le chat {mange}.', mark: 'circle' }, { header: { coefficient: '2', numbering: 'part' } }));
+    const saved = saveExamPaperDto.parse(withQuestion({ prompt: 'Le chat {mange}.', mark: 'circle' }, { header: { coefficient: '2', numbering: 'part', scoring: 'part' } }));
     expect(saved.paper.parts[0].questions[0].mark).toBe('circle');
-    expect(saved.paper.header).toMatchObject({ coefficient: '2', numbering: 'part' });
+    expect(saved.paper.header).toMatchObject({ coefficient: '2', numbering: 'part', scoring: 'part' });
     expect(saveExamPaperDto.safeParse(withQuestion({ mark: 'highlight' })).success).toBe(false);
     expect(saveExamPaperDto.safeParse(withQuestion({}, { header: { numbering: 'section' } })).success).toBe(false);
+    expect(saveExamPaperDto.safeParse(withQuestion({}, { header: { scoring: 'section' } })).success).toBe(false);
     expect(saveExamPaperDto.safeParse(withQuestion({ type: 'classify', table: { columns: ['Noms', 'Verbes'], rows: [['chat', 'manger']] } })).success).toBe(true);
   });
 });

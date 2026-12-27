@@ -1,5 +1,5 @@
 import type { ExamPaper, ExamPaperHeader, ExamPaperLanguage, ExamPaperQuestion, ExamQuestionType } from '@sms/contracts';
-import { clearedPaper, createPart, createQuestion, emptyPaper, newPaperId, scalePaperPoints } from './examPaperModel';
+import { clearedPaper, createPart, createQuestion, emptyPaper, newPaperId, scalePaperPoints, withoutScoring } from './examPaperModel';
 import { MATH_HEADER, MATH_TEMPLATES, MATH_TITLE } from './mathTemplates';
 
 /**
@@ -274,7 +274,7 @@ const TEMPLATE_HEADER = {
  */
 export function applyTemplate(current: ExamPaper, template: ExamPaperTemplate): ExamPaper {
   // The mark's scale is the exam's: the template's points are brought to it, or kept where a question would pass its most.
-  return scalePaperPoints(templatePaper(current, template), current.header.totalPoints);
+  return scalePaperPoints(templatePaper(withoutScoring(current), template), current.header.totalPoints);
 }
 
 function templatePaper(current: ExamPaper, template: ExamPaperTemplate): ExamPaper {

@@ -12,7 +12,8 @@ import type { CutQuestion } from './paperImportPictures';
 import { paperUnits, spanFits } from './paperSpan';
 import { withWritingLook } from './questionLooks';
 import { freeValue, paragraphStyle, sliceWriting } from './writingFormat';
-import { ANSWER_LINE, convertSource, leadingNumber, proposeQuestion, writtenPoints } from './writingQuestion';
+import { ANSWER_LINE, convertSource, leadingNumber, proposeQuestion } from './writingQuestion';
+import { writtenPoints } from './writtenPoints';
 import { joinedTexts } from './writtenExercises';
 
 /**

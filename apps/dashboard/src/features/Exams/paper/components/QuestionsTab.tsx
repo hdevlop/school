@@ -20,9 +20,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, ArrowDown, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partTotal, questionLetters, roundHalf, TEXT_FOLD, type QuestionIssue,
+  findQuestion, formatPoints, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partScore, questionLetters, roundHalf, showsPoints, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
 import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
@@ -50,6 +50,8 @@ export type QuestionsTabActions = {
   addPart: () => void;
   /** Questions numbered across the paper or from 1 in each part. */
   setNumbering: (numbering: ExamPaperNumbering) => void;
+  /** The exam's total marks for the whole paper, or for the first part, the others scored on their own. */
+  setScoring: (scoring: ExamPaperScoring) => void;
   /** A question or part dropped somewhere else: one undoable change. */
   openWriting?: (at: FreeSelection) => void;
   move: (next: ExamPaper, kind: 'question' | 'part') => void;
@@ -157,7 +159,7 @@ function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: 
 function PartCardBody({ paper, part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, canAddItemPicture, actions, onAddText, bankFor, language }: PartCardProps & { language: ExamPaper['language'] }) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
-  const points = partTotal(paper, part);
+  const points = partScore(paper, part);
   // A sub-question's letter after its head's number: « 3a ».
   const letters = useMemo(() => questionLetters(paper), [paper]);
   const planned = roundHalf(part.planned);
@@ -314,6 +316,23 @@ export function QuestionsTab(props: Props) {
   );
 }
 
+/** One of two ways the parts go together. */
+function PartChoice<T extends string>({ id, label, values, chosen, onChoose, name }: { id: string; label: string; values: readonly T[]; chosen: T; onChoose: (value: T) => void; name: (value: T) => string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span id={id}>{label}</span>
+      <div className="inline-flex overflow-hidden rounded-md border" role="radiogroup" aria-labelledby={id}>
+        {values.map((value) => (
+          <button key={value} type="button" role="radio" aria-checked={value === chosen} onClick={() => onChoose(value)}
+            className={cn('px-2.5 py-1 font-medium', value === chosen ? 'bg-primary text-primary-foreground' : 'hover:bg-muted hover:text-foreground')}>
+            {name(value)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestionId, folded, actions, onText, bankFor }: Props) {
   const { t, words } = usePartTranslation();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -440,19 +459,13 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
       </button>
       {/* With one part both numberings print the same: the choice shows once there are two. */}
       {paper.parts.length > 1 && (
-        <div {...words} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground max-sm:px-2">
-          <span id="paper-numbering">{t('examPaper.part.numbering')}</span>
-          <div className="inline-flex overflow-hidden rounded-md border" role="radiogroup" aria-labelledby="paper-numbering">
-            {EXAM_PAPER_NUMBERING_VALUES.map((numbering) => {
-              const on = (paper.header.numbering ?? 'paper') === numbering;
-              return (
-                <button key={numbering} type="button" role="radio" aria-checked={on} onClick={() => actions.setNumbering(numbering)}
-                  className={cn('px-2.5 py-1 font-medium', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted hover:text-foreground')}>
-                  {t(numbering === 'part' ? 'examPaper.part.numberingPart' : 'examPaper.part.numberingPaper')}
-                </button>
-              );
-            })}
-          </div>
+        <div {...words} className="grid gap-2 text-xs text-muted-foreground max-sm:px-2">
+          <PartChoice id="paper-numbering" label={t('examPaper.part.numbering')} values={EXAM_PAPER_NUMBERING_VALUES} chosen={paper.header.numbering ?? 'paper'} onChoose={actions.setNumbering}
+            name={(numbering) => t(numbering === 'part' ? 'examPaper.part.numberingPart' : 'examPaper.part.numberingPaper')} />
+          {showsPoints(paper) && (
+            <PartChoice id="paper-scoring" label={t('examPaper.part.scoring', { total: formatPoints(paper.header.totalPoints, paper.language) })} values={EXAM_PAPER_SCORING_VALUES} chosen={paper.header.scoring ?? 'paper'} onChoose={actions.setScoring}
+              name={(scoring) => t(scoring === 'part' ? 'examPaper.part.scoringPart' : 'examPaper.part.scoringPaper')} />
+          )}
         </div>
       )}
     </div>

@@ -2,7 +2,7 @@ import {
   EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, tablePictureCount,
   type ExamBankExercise, type ExamBankSelection, type ExamPaper, type ExamPaperHeader, type ExamPaperPart, type FreeBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { copySavedContent, groupStart, isPaperBlank, newPaperId, paperPoints, scalePaperPoints, scalingLimit, withoutSub, type PointsLimit } from './examPaperModel';
+import { copySavedContent, groupStart, isPaperBlank, newPaperId, scalePaperPoints, scalingLimit, scoredPoints, withoutSub, type PointsLimit } from './examPaperModel';
 import { writingAt, type FreeSelection } from './paperFreeText';
 import { isOutlineHeading } from './paperOutline';
 import { placeBlocks, wordCaret, type WordPlaced } from './paperWordImport';
@@ -295,9 +295,11 @@ export function applySavedTemplate(current: ExamPaper, template: ExamPaper, tota
   };
   if (isLookOnly(template)) return { paper: { ...current, header }, pointsKept: null };
   const { freeBlocks: _blocks, ...rest } = current;
-  const next: ExamPaper = { ...rest, language: template.language, header, ...copySavedContent(template) };
+  // What the exam's total is for is said of the parts, so it comes with them.
+  const { scoring: _scoring, ...own } = header;
+  const next: ExamPaper = { ...rest, language: template.language, header: { ...own, ...(template.header.scoring ? { scoring: template.header.scoring } : {}) }, ...copySavedContent(template) };
   const from = template.header.totalPoints;
   if (!(from > 0) || !(total > 0) || from === total) return { paper: next, pointsKept: null };
-  const share = Math.round(paperPoints(next) * (total / from) * 2) / 2;
+  const share = Math.round(scoredPoints(next) * (total / from) * 2) / 2;
   return { paper: scalePaperPoints(next, share), pointsKept: scalingLimit(next, share) };
 }

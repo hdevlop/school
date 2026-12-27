@@ -53,6 +53,14 @@ export const EXAM_PAPER_NUMBERING_VALUES = ['paper', 'part'] as const;
 export type ExamPaperNumbering = (typeof EXAM_PAPER_NUMBERING_VALUES)[number];
 
 /**
+ * What the exam's total marks are given for: the whole paper, or its first
+ * part alone, each other part then having a score of its own (a French paper
+ * out of 20 and an Arabic one out of 10 on the same sheets).
+ */
+export const EXAM_PAPER_SCORING_VALUES = ['paper', 'part'] as const;
+export type ExamPaperScoring = (typeof EXAM_PAPER_SCORING_VALUES)[number];
+
+/**
  * How large the questions print: the whole paper's size, or one question's
  * own. Normal is the paper's usual size (12.5 pt in Arabic, 11.5 pt in
  * French); the school's Word papers use large to largest (14, 16, 18 pt in
@@ -641,6 +649,8 @@ export interface ExamPaperHeader {
   coefficient?: string;
   /** Optional: absent means across the paper. */
   numbering?: ExamPaperNumbering;
+  /** Optional: absent means the whole paper, as before. */
+  scoring?: ExamPaperScoring;
   /** How large the questions print. Optional: absent means normal, as before. */
   textSize?: ExamPaperTextSize;
   /** The room between questions and between lines. Optional: absent means normal, as before. */
