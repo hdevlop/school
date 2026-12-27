@@ -10,6 +10,7 @@ import { writingFontOf } from './writingFonts';
 import { INDENT_MM, cssColor, writingColorOf } from './writingColors';
 import { DRAWN_MARK_MM, DRAWN_MARK_PT, DRAWN_MARKS, circledNumber, lineWidth, markSpots, type DrawnMarkKind } from './docxMarks';
 import { equationRuns, equationText, symbolCharacter } from './docxMath';
+import { INDENT_STEP_PT, WORD_LINE, indentsOf } from './writingLayout';
 import { signatureAmong } from './printedHeader';
 import { isYearsLabel, schoolYears } from './schoolYears';
 import { EXPONENT, joinMath, scriptCharacters } from './writingMath';
@@ -232,8 +233,10 @@ type RunProps = {
 };
 type NumberRef = { id: string; level: number };
 type ParaProps = {
-  /** From the line's start, and how far before it the first line begins; in twips. */
-  left?: number; hanging?: number;
+  /** From the line's start, and how far before it the first line begins (after it, below zero); from its end; in twips. */
+  left?: number; hanging?: number; right?: number;
+  /** A line's height said in points, or at `least` so much; null where a multiple says it instead. */
+  height?: { pt: number; least?: true } | null;
   /** Room before and after, in twips, when Word states it. */
   before?: number; after?: number;
   jc?: string; bidi?: boolean; line?: number; title?: boolean; num?: NumberRef; pageBreakBefore?: boolean; keepNext?: boolean;
@@ -334,13 +337,16 @@ function paraProps(pPr: XmlNode | undefined): ParaProps {
   const numId = val(child(numPr, 'w:numId'));
   const ind = child(pPr, 'w:ind');
   const amount = (value: string | undefined) => (value !== undefined && Number.isFinite(Number(value)) ? Number(value) : undefined);
+  const first = amount(ind?.attrs['w:firstLine']);
   const room = (side: 'before' | 'after') => (onOff({ name: '', attrs: { 'w:val': spacing?.attrs[`w:${side}Autospacing`] ?? '0' }, children: [] }) ? undefined : amount(spacing?.attrs[`w:${side}`]));
   return defined({
-    left: amount(ind?.attrs['w:start'] ?? ind?.attrs['w:left']), hanging: amount(ind?.attrs['w:hanging']) ?? (ind?.attrs['w:firstLine'] !== undefined ? 0 : undefined),
+    left: amount(ind?.attrs['w:start'] ?? ind?.attrs['w:left']), hanging: amount(ind?.attrs['w:hanging']) ?? (first === undefined ? undefined : -first),
+    right: amount(ind?.attrs['w:end'] ?? ind?.attrs['w:right']),
     before: room('before'), after: room('after'),
     jc: val(child(pPr, 'w:jc')),
     bidi: onOff(child(pPr, 'w:bidi')),
     line: line > 0 && (!rule || rule === 'auto') ? line / 240 : undefined,
+    height: !(line > 0) ? undefined : rule === 'exact' ? { pt: line / 20 } : rule === 'atLeast' ? { pt: line / 20, least: true as const } : null,
     num: numId !== undefined ? { id: numId, level: Number(val(child(numPr, 'w:ilvl'))) || 0 } : undefined,
     pageBreakBefore: onOff(child(pPr, 'w:pageBreakBefore')),
     keepNext: onOff(child(pPr, 'w:keepNext')),
@@ -724,6 +730,9 @@ const pointsOf = (piece: Piece) => sizeOf(piece) / 2;
 const SPACED = /\S\s{8,}\S/u;
 const DOTS = /^[._…]{5,}$/u;
 const INDENT_TWIPS = twips(INDENT_MM);
+/** The most a paragraph's indents take of its line, in points, in the writing (some 540 wide) and in a cell: more is kept as steps. */
+const INDENTS_PT = 400;
+const CELL_INDENTS_PT = 100;
 /** What Word's older drawings are made of. */
 const VML_NAMES = ['v:shape', 'v:line', 'v:group', 'v:rect', 'v:oval', 'v:roundrect', 'v:polyline', 'v:arc', 'v:curve'];
 
@@ -1228,8 +1237,47 @@ class DocumentReader {
     const levels = para.num && para.num.id !== '0' ? this.lists.get(para.num.id) : undefined;
     const from = levels
       ? (direct.left ?? levels.get(para.num!.level)?.left ?? inherited.left ?? 0) - (levels.get(0)?.left ?? 720)
-      : (para.left ?? 0) - (para.hanging ?? 0);
+      : (para.left ?? 0) - Math.max(0, para.hanging ?? 0);
     return Math.min(WRITING_LIMITS.indent, Math.max(0, Math.round(from / INDENT_TWIPS)));
+  }
+
+  /**
+   * A paragraph's indents as Word says them. A list's own are where its
+   * marker stands, which the paper draws its way: its steps are kept. A line
+   * Word begins or ends in its margin begins or ends at the paper's, whose
+   * frame stands there; and room is left to write in.
+   */
+  private indents(para: ParaProps, direct: ParaProps, inherited: ParaProps): Pick<WritingLayout, 'indent' | 'indentStart' | 'indentEnd' | 'firstLine'> {
+    const points = (value: number | undefined) => Math.round(value ?? 0) / 20;
+    const end = Math.max(0, points(para.right));
+    const listed = Boolean(para.num && para.num.id !== '0');
+    const start = Math.max(0, points(para.left));
+    // The paper's own copy says what the paper had, as wide as it was.
+    const own = this.paperCopy();
+    const first = own ? -points(para.hanging) : Math.max(-start, -points(para.hanging));
+    const steps = this.indentSteps(para, direct, inherited);
+    const wide = !own && start + Math.max(0, first) + end > (this.inCell ? CELL_INDENTS_PT : INDENTS_PT);
+    if (listed || wide) return { ...(steps ? { indent: steps } : {}), ...(wide || end < 1 ? {} : { indentEnd: end }) };
+    // A whole step is said as one: what the paper's own tools set.
+    const whole = start / INDENT_STEP_PT;
+    return {
+      ...(start < 1 ? {} : Number.isInteger(whole) && whole <= WRITING_LIMITS.indent ? { indent: whole } : { indentStart: start }),
+      ...(end < 1 ? {} : { indentEnd: end }), ...(Math.abs(first) < 1 ? {} : { firstLine: first }),
+    };
+  }
+
+  /**
+   * A line's height said in points, kept but where it would cut its own words
+   * (Word cuts them; a pupil has to read them) or a fraction. « At least » is
+   * one only where it is more than the words take.
+   */
+  private lineHeight({ pt, least }: NonNullable<ParaProps['height']>, { pieces, base, layout }: Paragraph): WritingLayout['lineSpacing'] {
+    const words = pieces.filter((piece) => piece.text.trim());
+    const rtl = layout.direction === 'rtl' || startsRtl(words.map((piece) => piece.text).join(''));
+    const size = Math.max(...(words.length ? words.map(pointsOf) : [(base?.size ?? 22) / 2]));
+    const taken = least ? size * (rtl ? 1.5 : WORD_LINE) : words.length && !this.paperCopy() ? size * (rtl ? 1.2 : 1) : 0;
+    if (pt < taken || (words.some((piece) => piece.math) && !this.paperCopy())) return undefined;
+    return { pt: Math.min(WRITING_LIMITS.linePt.max, Math.max(WRITING_LIMITS.linePt.min, Math.round(pt * 20) / 20)) };
   }
 
   /** An answer area, or one more line of the one just before. */
@@ -1271,19 +1319,19 @@ class DocumentReader {
     else if ((jc === 'left' || jc === 'start') && (own || para.bidi === false)) layout.align = para.bidi ? 'right' : 'left';
     const inherited: ParaProps = Object.assign({}, this.styles.defaults.para, ...chain.map((style) => style.para));
     if (para.line !== undefined) {
-      const lines = Math.round(para.line * 100) / 100;
+      const lines = Math.min(WRITING_LIMITS.lines.max, Math.max(WRITING_LIMITS.lines.min, Math.round(para.line * 100) / 100));
+      const words = spoken(node).trim();
       // The paper's own copy says its three steps as 1.2, 1.5 and 2: another is one said exactly.
       if (own && !this.inCell && direct.line !== undefined && ![1.2, 1.5, 2].includes(lines)) layout.lineSpacing = { lines };
+      // A Word file's, as it says (1.08, 1.15, 1.75), or its pages end elsewhere: Word's single, 1.5 and double are the paper's own
+      // steps. Not a blank line, the room to write in, nor Arabic, whose letters need the paper's own.
+      else if (!own && !this.inCell && para.line > 1.05 && ![1.5, 2].includes(lines) && words && !para.bidi && !startsRtl(words)) layout.lineSpacing = { lines };
       else if (para.line >= 1.8) layout.spacing = 'airy';
       else if (para.line >= 1.4) layout.spacing = 'normal';
       // Tight, or tightened by the paragraph itself to what the paper's compact is (1.2): a file's usual 1.15 is not.
       else if (para.line <= 1.05 || (direct.line !== undefined && direct.line <= 1.22 && direct.line < (inherited.line ?? 1))) layout.spacing = 'compact';
-      // The file's usual, between those: kept as it says, or its lines stand further apart than Word's and its last ones go
-      // to a page more. Not a blank line, the room to write in, nor Arabic, whose letters need the paper's own.
-      else if (!own && !this.inCell && !para.bidi && spoken(node).trim() && !startsRtl(spoken(node))) layout.lineSpacing = { lines };
     }
-    const steps = this.indentSteps(para, direct, inherited);
-    if (steps) layout.indent = steps;
+    Object.assign(layout, this.indents(para, direct, inherited));
     // Room the paragraph sets itself. What its style puts after it is kept too: without it the lines of a list to match,
     // or to answer under, close up. In a cell, a heading or the paper's own copy, that is the paper's own spacing.
     for (const side of ['before', 'after'] as const) {
@@ -1304,7 +1352,15 @@ class DocumentReader {
     this.inline(node, runBase);
     // Its tab stops say nothing where it has no tab.
     const tabs = paragraph.pieces.some((piece) => piece.text.includes('\t')) ? layoutTabs([this.styles.defaults.para, ...chain.map((style) => style.para), direct]) : [];
-    if (tabs.length) layout.tabs = tabs;
+    // A hanging paragraph's own stop, where its other lines begin: « 1)⇥Calcule » lines up with them.
+    if (!own && layout.firstLine && layout.firstLine < 0 && paragraph.pieces.some((piece) => piece.text.includes('\t'))) {
+      const at = indentsOf(layout).start;
+      if (!tabs.some((stop) => stop.at <= at)) tabs.unshift({ at, kind: 'start' });
+    }
+    if (tabs.length) layout.tabs = tabs.slice(0, WRITING_LIMITS.tabs);
+    // An answer line's height is its ruling's, not that of words written on it.
+    const height = para.height && !ANSWER_RULINGS.has(styleId) && this.lineHeight(para.height, paragraph);
+    if (height) { layout.lineSpacing = height; delete layout.spacing; }
     const row = this.boxRows(paragraph, para.bidi === true);
     // An equation on its own line is centred, as Word shows it, where the paragraph sets no alignment of its own.
     if (this.displayMath === 'center' && !layout.align && para.jc === undefined) layout.align = 'center';
@@ -1611,7 +1667,7 @@ class DocumentReader {
     if (this.paperCopy()) return;
     const across = this.writingWidth() / POINT_MM;
     const broken = this.entries.flatMap((entry): Entry[] => {
-      if (!isParagraph(entry) || entry.layout.title || entry.layout.indent || entry.marker) return [entry];
+      if (!isParagraph(entry) || entry.layout.title || indentsOf(entry.layout).start || entry.layout.firstLine || entry.marker) return [entry];
       const text = wordsOf(entry);
       if (!SPACED.test(text) || /[\t\n\r]/u.test(text)) return [entry];
       const cut = (to: number, from = 0) => {
@@ -1710,7 +1766,7 @@ class DocumentReader {
       return { text: DRAWN_MARKS[mark.kind], props: { drawn: true, size: half, sizeCs: half } };
     };
     const told = (mark: DrawnMark) => { const at = this.notes.indexOf(mark.note!); if (at >= 0) this.notes.splice(at, 1); };
-    const height = (paragraph: Paragraph) => 1.15 * (paragraph.line ?? 1) * Math.max(...(paragraph.pieces.some((piece) => !piece.mark)
+    const height = (paragraph: Paragraph) => paragraph.layout.lineSpacing && 'pt' in paragraph.layout.lineSpacing ? paragraph.layout.lineSpacing.pt : WORD_LINE * (paragraph.line ?? 1) * Math.max(...(paragraph.pieces.some((piece) => !piece.mark)
       ? paragraph.pieces.filter((piece) => !piece.mark).map(pointsOf) : [(paragraph.base?.size ?? 22) / 2]));
     /** The line a mark that floats at `middle` points under this paragraph's top stands over. */
     const lineAt = (from: number, middle: number) => {
@@ -1755,7 +1811,8 @@ class DocumentReader {
       const marks = [...found].sort((a, b) => middle(a) - middle(b));
       const pieces = line.pieces.filter((piece) => !found.includes(piece));
       const side = sideOf(line.layout);
-      const indent = (line.layout.indent ?? 0) * INDENT_MM / POINT_MM;
+      const { start, firstLine } = indentsOf(line.layout);
+      const indent = start + firstLine;
       const spots = markSpots({
         pieces: pieces.map((piece) => ({ text: piece.text, pt: pointsOf(piece) })), tabs: (line.layout.tabs ?? []).map((stop) => stop.at),
         lead: (total) => (side === 'center' ? (width - total) / 2 : side === (rtl ? 'right' : 'left') ? indent : width - total - indent),

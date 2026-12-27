@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { strToU8, zipSync } from 'fflate';
 import { fits, gap, header, open, paperOf, run, server } from './exam-builder-page.mjs';
 
 const folder = process.argv[2];
@@ -122,6 +123,75 @@ async function testMargins(app) {
   await it.close();
 }
 
+/** What Word says of a paragraph's lines and indents, exactly: seen on the sheet, printed, and back from the paper's own copy. */
+async function testSpacing(app) {
+  const long = 'Calcule puis écris ta réponse en toutes lettres sur la ligne, sans oublier de la relire avant de rendre ta copie à la fin.';
+  const cases = [
+    ['Simple', ''], ['Large', '<w:spacing w:line="420" w:lineRule="auto"/>'], ['Exact', '<w:spacing w:line="360" w:lineRule="exact"/>'],
+    ['Droite', '<w:ind w:right="2835"/>'], ['Première', '<w:ind w:left="502" w:firstLine="567"/>'], ['Suspendu', '<w:ind w:left="567" w:hanging="284"/>'],
+  ];
+  const body = cases.map(([name, props]) => `<w:p><w:pPr>${props}</w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>${name} : ${long} ${long}</w:t></w:r></w:p>`).join('');
+  const word = Buffer.from(zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`),
+  }));
+  const layout = [
+    { index: 1, lineSpacing: { lines: 1.75 } }, { index: 2, lineSpacing: { pt: 18 } }, { index: 3, indentEnd: 141.75 },
+    { index: 4, indentStart: 25.1, firstLine: 28.35 }, { index: 5, indentStart: 28.35, firstLine: -14.2 },
+  ];
+  const kept = (paper) => paper.freeBlocks.flatMap((block) => block.layout ?? []).map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => ['index', 'lineSpacing', 'indent', 'indentStart', 'indentEnd', 'firstLine'].includes(key)))).filter((item) => Object.keys(item).length > 1);
+  /** Each paragraph's lines, in points: how far apart, and where the first, the second and the longest begin or end beside the plain one's. */
+  const measure = (root) => root.evaluate((box, names) => {
+    const lines = names.map((name) => {
+      const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      let node = walk.nextNode();
+      while (node && !node.data.startsWith(`${name} :`)) node = walk.nextNode();
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rows = [];
+      for (const rect of range.getClientRects()) if (rect.width > 1 && !rows.some((row) => Math.abs(row.top - rect.top) < 2)) rows.push(rect);
+      return rows;
+    });
+    const pt = (px) => Math.round(px * 7.5) / 10;
+    const [plain] = lines;
+    return lines.map((rows) => ({ apart: pt(rows[1].top - rows[0].top), first: pt(rows[0].left - plain[0].left), next: pt(rows[1].left - plain[0].left), end: pt(Math.max(...plain.map((row) => row.right)) - Math.max(...rows.map((row) => row.right))) }));
+  }, cases.map(([name]) => name));
+  const near = (value, wanted, what) => assert.ok(Math.abs(value - wanted) < 1, `${what}: ${value}, not ${wanted}`);
+  const check = (all, where) => {
+    const [, large, exact, right, first, hanging] = all;
+    near(large.apart, 12 * 1.75 * 1.15, `${where}, 1.75 lines`);
+    near(exact.apart, 18, `${where}, 18 points`);
+    // Its words end where they fit: within one of them of the indent.
+    assert.ok(right.end > 141.75 - 40 && right.end < 141.75 + 60, `${where}, the right indent: ${right.end}`);
+    near(first.first, 53.45, `${where}, the first line`);
+    near(first.next, 25.1, `${where}, the lines after it`);
+    near(hanging.first, 14.15, `${where}, the hanging line`);
+    near(hanging.next, 28.35, `${where}, the lines under it`);
+  };
+  const school = server({ papers: { to: paperOf({}), again: paperOf({}) } });
+  const it = await start(app, school, 'to');
+  await choose(it, 'mise-en-page.docx', word);
+  await it.saved(() => school.papers.to.freeBlocks.length);
+  assert.deepEqual(kept(school.papers.to), layout);
+  await it.page.locator('.ne-sheet', { hasText: 'Suspendu :' }).first().waitFor();
+  check(await measure(it.page.locator('.ne-sheet').first()), 'the sheet');
+  await it.shot('exact-layout');
+  await printMenu(it, it.t.menu.print);
+  await it.page.waitForFunction(() => window.printed);
+  const print = await it.context.newPage();
+  await print.route('**/*', (route) => (route.request().url() === 'http://paper.test/app.css' ? route.fulfill({ contentType: 'text/css', body: app.css }) : route.abort()));
+  await print.setContent(await it.page.evaluate(() => window.printed));
+  check(await measure(print.locator('body')), 'the print');
+  // Last: it tells what the copy leaves out, over the sheet.
+  const file = await exported(it);
+  await it.close();
+  const again = await start(app, school, 'again');
+  await choose(again, 'copie.docx', file);
+  await again.saved(() => school.papers.again.freeBlocks.length);
+  assert.deepEqual(kept(school.papers.again), layout);
+  await again.close();
+}
+
 /** An Arabic calculation on two years’ numbers, out to Word and back. */
 async function testCalculation(app) {
   const lines = ['احسب 2027/2026 + 1', 'السنة الدراسية : 2026/2027'];
@@ -191,4 +261,4 @@ const testFile = (name) => async (app) => {
   for (const word of [false, true]) await samePages(app, name, readFileSync(join(folder, name)), language, word);
 };
 
-await run([[testLikely, testOwn], [testCalculation, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins], ...files.map((name) => [testFile(name)])]);
+await run([[testLikely, testOwn], [testCalculation, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing], ...files.map((name) => [testFile(name)])]);
