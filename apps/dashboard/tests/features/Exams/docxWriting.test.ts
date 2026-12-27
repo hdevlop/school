@@ -182,6 +182,19 @@ describe('a Word file read as free writing, without AI', () => {
     expect(close.layout).toBeUndefined();
   });
 
+  it('keeps the line spacing Word’s usual says, for Latin words alone', () => {
+    const styles = (line: number) => `<w:styles ${W}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`;
+    // A blank line is room to write in, and Arabic letters need the paper's own line.
+    const words = p(r('Calcule')) + p('') + p(r('احسب'), '<w:bidi/>') + p(r('احسب'));
+    const layout = (line: number) => readText(doc(words), styles(line)).fragment.layout?.map(({ index, spacing, lineSpacing }) => ({ index, spacing, lineSpacing }));
+    expect(layout(259)?.filter((item) => item.lineSpacing)).toEqual([{ index: 0, spacing: undefined, lineSpacing: { lines: 1.08 } }]);
+    expect(layout(276)?.[0].lineSpacing).toEqual({ lines: 1.15 });
+    // The steps the paper has stay its own.
+    expect(layout(240)?.[0]).toEqual({ index: 0, spacing: 'compact', lineSpacing: undefined });
+    expect(layout(360)?.[0]).toEqual({ index: 0, spacing: 'normal', lineSpacing: undefined });
+    expect(layout(480)?.[0]).toEqual({ index: 0, spacing: 'airy', lineSpacing: undefined });
+  });
+
   it('keeps a heading’s font and size, and the colour its words have over their style’s', () => {
     const styles = `<w:styles ${W}><w:style w:type="paragraph" w:styleId="Titre1"><w:name w:val="heading 1"/><w:rPr><w:rFonts w:ascii="Arial"/><w:b/><w:color w:val="2F5496"/><w:sz w:val="32"/></w:rPr></w:style></w:styles>`;
     const { fragment } = readText(doc(

@@ -1271,10 +1271,16 @@ class DocumentReader {
     else if ((jc === 'left' || jc === 'start') && (own || para.bidi === false)) layout.align = para.bidi ? 'right' : 'left';
     const inherited: ParaProps = Object.assign({}, this.styles.defaults.para, ...chain.map((style) => style.para));
     if (para.line !== undefined) {
-      if (para.line >= 1.8) layout.spacing = 'airy';
+      const lines = Math.round(para.line * 100) / 100;
+      // The paper's own copy says its three steps as 1.2, 1.5 and 2: another is one said exactly.
+      if (own && !this.inCell && direct.line !== undefined && ![1.2, 1.5, 2].includes(lines)) layout.lineSpacing = { lines };
+      else if (para.line >= 1.8) layout.spacing = 'airy';
       else if (para.line >= 1.4) layout.spacing = 'normal';
       // Tight, or tightened by the paragraph itself to what the paper's compact is (1.2): a file's usual 1.15 is not.
       else if (para.line <= 1.05 || (direct.line !== undefined && direct.line <= 1.22 && direct.line < (inherited.line ?? 1))) layout.spacing = 'compact';
+      // The file's usual, between those: kept as it says, or its lines stand further apart than Word's and its last ones go
+      // to a page more. Not a blank line, the room to write in, nor Arabic, whose letters need the paper's own.
+      else if (!own && !this.inCell && !para.bidi && spoken(node).trim() && !startsRtl(spoken(node))) layout.lineSpacing = { lines };
     }
     const steps = this.indentSteps(para, direct, inherited);
     if (steps) layout.indent = steps;

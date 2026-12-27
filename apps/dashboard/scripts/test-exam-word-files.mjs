@@ -62,13 +62,15 @@ async function check(app, id, original = false) {
     assert.equal(await print.locator('.paper-head').count(), original ? 0 : 1);
     assert.equal(await print.locator('.ne-missing').count(), 0);
     assert.ok(!texts.join('').includes(t.word.gap.shapes));
-    // CE2 is written in 16 pt, as in Word: its last picture goes to a third page under the school's header (two in Word).
-    if (!original) assert.equal(texts.length, { ar: 1, control: 1, ce2: 3 }[id] ?? 2);
+    // CE2 is written in 16 pt with the line spacing of its file: two pages as in Word, under the school's header too.
+    if (!original) assert.equal(texts.length, { ar: 1, control: 1, ce2: 2 }[id] ?? 2);
     if (id === 'ce2') {
-      assert.match(texts[1], /Je trace/u);
+      // Its exercise flows where the first page has room; what is drawn for it stays together on the second.
+      assert.match(texts.join(''), /Je trace/u);
       assert.match(texts[1], /\(d\)/u);
-      // The drawn line and the closing picture: together as in Word, or the second on a page of its own under the school's header.
-      assert.deepEqual([await sheets.nth(1).locator('.ne-frame img').count(), await sheets.nth(2).locator('.ne-frame img').count()], original ? [2, 0] : [1, 1]);
+      // The drawn line and the closing picture: together as in Word, no page after them.
+      assert.equal(texts.length, 2);
+      assert.equal(await sheets.nth(1).locator('.ne-frame img').count(), 2);
     }
     if (id === '6eme' || id === 'cm2') {
       assert.match(texts[1], /النسب/u);

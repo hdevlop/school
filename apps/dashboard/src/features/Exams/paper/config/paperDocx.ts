@@ -118,6 +118,8 @@ type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels;
 type QuestionMark = { number?: number; letter?: string; points: number; showPoints: boolean; countPoints: boolean };
 /** The room at each side of a cell's words, in millimetres (docxPackage's cell margins). */
 const CELL_SIDE_MM = 1.5;
+/** The room under a table of the free writing, as the paper leaves it (`--q-gap`). */
+const TABLE_GAP_MM = 1.5;
 /** How far a sub-question is set in under its head, in mm: the number's width. */
 const SUB_INDENT = 7.6;
 
@@ -408,7 +410,8 @@ class PaperExport {
             blocks: this.cell(block, { row: index, column }, context, widths.slice(column, column + (merge?.columns ?? 1)).reduce((sum, width) => sum + width, 0)),
           }];
         })),
-      }, this.paragraph([], context, { after: 0 })];
+      // The line Word needs after a table is as high as the room the paper leaves there, not a line of words.
+      }, this.paragraph([], context, { exact: TABLE_GAP_MM, after: 0 })];
     }
     return this.writing(block, context);
   }
@@ -465,7 +468,8 @@ class PaperExport {
         ...(indents.firstLine && !layout.list ? { firstLine: indents.firstLine * MM_PER_PT } : {}),
         ...(layout.tabs?.length ? { tabs: layout.tabs.map((stop) => ({ ...stop, at: stop.at * MM_PER_PT })) } : {}),
         ...(layout.before !== undefined ? { before: layout.before } : {}),
-        ...(layout.after !== undefined ? { after: layout.after } : cell ? { after: 0 } : {}),
+        // None but its own, a heading's from its style: the paper sets its paragraphs one under the other.
+        ...(layout.after !== undefined ? { after: layout.after } : layout.title && !cell ? {} : { after: 0 }),
       });
     });
   }
