@@ -124,6 +124,24 @@ describe('free writing comes back from Word as it went', () => {
     for (const { props, first } of items) expect(size(props)).toBe(size(first));
   });
 
+  it('breaks the page right after a table, with no line between that a full page would send alone to the next', () => {
+    const table: FreeBlock = { id: 't', kind: 'table', partId: null, beforeQuestionId: null, rows: [['un', 'deux']], align: ['left', 'left'], header: false };
+    const next = (pageBreak: boolean): FreeBlock => ({ id: 'n', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['', 'Suite'], ...(pageBreak ? { layout: [{ index: 0, pageBreak: true }] } : {}) });
+    const write = (pageBreak: boolean) => {
+      const { bytes } = paperDocx({ ...paper, freeBlocks: [table, next(pageBreak)] }, { key: false, pictures: new Map(), title: 'Papier' });
+      const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+      return { bytes, after: xml.slice(xml.lastIndexOf('</w:tbl>') + 8) };
+    };
+    const broken = write(true);
+    expect(broken.after).toStartWith('<w:p><w:pPr><w:pageBreakBefore/>');
+    expect(write(false).after).not.toStartWith('<w:p><w:pPr><w:pageBreakBefore/>');
+    // Read again: the table, then its page.
+    const { items } = readDocxWriting(broken.bytes);
+    const at = items.findIndex((item) => item.kind === 'table' && item.rows[0][0] === 'un');
+    const after = items[at + 1];
+    expect(after.kind === 'text' && after.fragment.layout?.some((item) => item.pageBreak)).toBe(true);
+  });
+
   it('tells a picture it could not prepare, a Seyès ruling and a drawing made a picture', () => {
     const figure = createQuestion('figure', { prompt: 'Trace le symétrique' });
     const lined = createQuestion('short_answer', { prompt: 'Écris', lines: 2, ruling: 'seyes' });

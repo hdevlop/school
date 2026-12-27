@@ -259,6 +259,13 @@ function besideOf(anchor: XmlNode, width: number): 'left' | 'right' | undefined 
   return middle < (place?.attrs.relativeFrom === 'page' ? 105 : 85) ? 'left' : 'right';
 }
 
+/** How far from its cell's edge a floating picture's middle is, in millimetres, when Word gives it by a distance from there. */
+function middleInCell(anchor: XmlNode, width: number) {
+  const place = child(anchor, 'wp:positionH');
+  const offset = child(place, 'wp:posOffset')?.children.filter((item) => typeof item === 'string').join('').trim();
+  return offset && place?.attrs.relativeFrom === 'column' ? (Number(offset) || 0) * EMU_MM + width / 2 : undefined;
+}
+
 /** Whether a border is seen: one that is drawn, and not in the paper's white. */
 const drawnLine = (line: XmlNode) => !/^(nil|none)$/u.test(val(line) ?? 'none') && !/^f{6}$/iu.test(line.attrs['w:color'] ?? '');
 /** A paragraph with a line on its four sides: Word draws one frame around those that follow one another. */
@@ -520,13 +527,13 @@ const ANSWER_RULINGS = new Map<string | undefined, LinesItem['ruling']>(Object.e
 /** `cells`: the paragraphs each cell's words are, by row: their formatting is read with the whole file's. */
 type TableEntry = TableItem & { type: 'table'; cells: Paragraph[][][] };
 /** `float`: where the page shows it, when it floats over or between the words. */
-type PictureEntry = PictureItem & { type: 'picture'; float?: PlacedBox };
+type PictureEntry = PictureItem & { type: 'picture'; float?: PlacedBox; middle?: number };
 /** `column`: where Word's next column begins, taken away once its section is read. */
 type Entry = Paragraph | TableEntry | (LinesItem & { type: 'lines' }) | PictureEntry | { type: 'column' };
 /** `at`: how many of its paragraph's pieces come before an inline picture; a floating one has none, and where it floats, when Word says it. */
-type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right'; floating?: true; float?: PlacedBox };
-/** Words a cell holds, with the pictures over or under them, and where they stand. */
-type Cell = { lines: Paragraph[]; pictures: Omit<DocxCellPicture, 'row' | 'column'>[]; align?: DocxAlign };
+type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop'> & { at?: number; beside?: 'left' | 'right'; floating?: true; float?: PlacedBox; middle?: number };
+/** Words a cell holds, with the pictures over or under them, and where they stand. `aside`: its one picture stands at that side of them in Word, its `middle` that far from the cell's edge when Word says it. */
+type Cell = { lines: Paragraph[]; pictures: Omit<DocxCellPicture, 'row' | 'column'>[]; align?: DocxAlign; aside?: { side: 'left' | 'right'; middle?: number } };
 const NO_CELL: Cell = { lines: [], pictures: [] };
 /** A box Word draws: what it holds, whether it draws its edge, where it stands. `gap`: the mark left for an empty one. */
 type DrawnBox = { node: XmlNode; framed: boolean; filled: boolean; place: PlacedBox | null; gap?: Piece; note?: DocxNote; bubble?: boolean; color?: string };
@@ -663,9 +670,11 @@ function cellSegments(group: readonly (Paragraph | PictureEntry)[], own = false)
   return parts.map(({ over, lines, under }) => {
     const kept = cellParagraphs(lines, own);
     const words = kept.find(worded);
+    const [only, ...others] = [...over, ...under];
+    const aside = words && !others.length && only?.wrap && only.align !== 'center' ? { side: only.align, middle: only.middle } : undefined;
     const shown = ({ picture, width, ratio, crop, align }: PictureEntry) => ({ picture, width, ratio, align, ...(crop ? { crop } : {}) });
     return {
-      lines: kept, align: words ? sideOf(words.layout) : over[0]?.align,
+      lines: kept, align: words ? sideOf(words.layout) : over[0]?.align, ...(aside ? { aside } : {}),
       pictures: [...over.map(shown), ...under.map((item) => ({ ...shown(item), below: true as const }))],
     };
   });
@@ -748,6 +757,37 @@ function yearsAsShown(pieces: Piece[]) {
   if (shown === written) return;
   from = 0;
   for (const piece of pieces) { const { length } = piece.text; piece.text = shown.slice(from, from + length); from += length; }
+}
+
+/**
+ * A row that only sets words on the page (a letterhead's, with no lines),
+ * where a logo stands beside the words of its cell: the logo has a column of
+ * its own, at its side, as Word shows it. Over them, it would send them under
+ * the row's other logo. `wide`: the row's width, in millimetres.
+ */
+function withAsides(layout: Layout<Cell>, wide: number, rightToLeft: boolean): Layout<Cell> {
+  if (layout.rows !== 1 || layout.borders !== 'none' || layout.cells.some((cell) => cell.columns !== 1)) return layout;
+  const cells: typeof layout.cells = [];
+  const widths: number[] = [];
+  for (const cell of layout.cells) {
+    const { aside, ...content } = cell.content;
+    const [picture] = content.pictures;
+    const whole = layout.widths[cell.column];
+    const share = aside && picture?.width ? ((picture.width + CELL_ROOM_MM) / wide) * 100 : 0;
+    // Its words keep the most of it, as they have in Word.
+    if (!share || share > whole / 2) { cells.push({ ...cell, column: widths.length }); widths.push(whole); continue; }
+    const words = { ...cell, content: { ...content, pictures: [] } };
+    const { below: _below, ...shown } = picture;
+    const side = aside?.middle === undefined ? aside!.side : aside.middle < (whole * wide) / 200 ? 'left' : 'right';
+    const logo = { ...cell, content: { lines: [], pictures: [{ ...shown, align: side }], align: side } };
+    // A row from the right begins there.
+    const first = (side === 'left') !== rightToLeft;
+    for (const [item, width] of first ? [[logo, share], [words, whole - share]] as const : [[words, whole - share], [logo, share]] as const) {
+      cells.push({ ...item, column: widths.length });
+      widths.push(width);
+    }
+  }
+  return widths.length > layout.widths.length && widths.length <= EXAM_PAPER_LIMITS.freeTableColumns ? { ...layout, cells, widths } : layout;
 }
 
 class DocumentReader {
@@ -990,7 +1030,8 @@ class DocumentReader {
     };
     const plain = cells.every((cell) => cell.segments.length <= 1 && !cell.segments.some((segment) => 'table' in segment));
     if (plain) {
-      const layout = { ...outer, cells: cells.map(({ segments: [segment], ...cell }) => ({ ...cell, content: segment && 'content' in segment ? segment.content : NO_CELL })) };
+      const read = { ...outer, cells: cells.map(({ segments: [segment], ...cell }) => ({ ...cell, content: segment && 'content' in segment ? segment.content : NO_CELL })) };
+      const layout = gridColumns.length === width ? withAsides(read, (total / 20) * POINT_MM, rightToLeft) : read;
       if (!this.place(layout, { rightToLeft, header, near })) this.asLines(layout, near);
       return;
     }
@@ -2057,7 +2098,8 @@ class DocumentReader {
     const beside = anchor && besideOf(anchor, width ?? 0);
     const floating = Boolean(anchor) || /position\s*:\s*absolute/iu.test(shapeStyle);
     const float = floating && !beside ? placeOf(anchor, width, ratio) : null;
-    this.pending.push({ picture: found, width, ratio, ...(crop ? { crop } : {}), ...(beside ? { beside } : {}), ...(floating ? { floating: true as const } : {}), ...(float ? { float } : {}), ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
+    const middle = beside && this.inCell ? middleInCell(anchor!, width ?? 0) : undefined;
+    this.pending.push({ picture: found, width, ratio, ...(crop ? { crop } : {}), ...(beside ? { beside } : {}), ...(middle === undefined ? {} : { middle }), ...(floating ? { floating: true as const } : {}), ...(float ? { float } : {}), ...(floating || !this.current ? {} : { at: this.current.pieces.length }) });
   }
 }
 
