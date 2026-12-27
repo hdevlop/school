@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'bun:test';
+import { strFromU8, unzipSync } from 'fflate';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
 import { emptyPaper, clearedPaper, createPart, createQuestion, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import { slotsOf } from '@/features/Exams/paper/config/convertDrawings';
 import { certainItems, convertWriting, readConversion, withConversion } from '@/features/Exams/paper/config/paperConvert';
+import { PaperPreview } from '@/features/Exams/paper/components/PaperPreview';
+import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
 import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
 
 const PICTURE = 'data:image/png;base64,AA==';
@@ -130,11 +135,12 @@ describe('what the AI is not sure of stays as it was', () => {
 
 describe('exercises laid out in tables', () => {
   const cell = 'Exercice 1 : Je complète (3 points)';
-  it('are taken when all their words are kept, their name and marks being the question’s own', () => {
+  it('are taken when all their words are kept, their name kept, their marks the question’s own', () => {
     const { conversion, next } = convert(paperWith(table([[cell], ['Le cerveau commande le corps.']])), answer({ questions: [question('Je complète\nLe cerveau commande le corps.', { points: 3 })] }));
     expect(conversion).toMatchObject({ hiddenPoints: true });
     expect(next.freeBlocks).toEqual([]);
     expect(next.parts[0].questions[0].points).toBe(3);
+    expect(next.parts[0].questions[0].prompt).toBe('Exercice 1 : Je complète\nLe cerveau commande le corps.');
   });
 
   it('stay whole when a word would be lost', () => {
@@ -147,7 +153,7 @@ describe('exercises laid out in tables', () => {
       paperWith(table([['Exercice 1 : Je complète'], ['Le mouvement volontaire naît au niveau du ………']]), table([['Exercice 5 : Je complète'], ['Le sang circule dans les ………']])),
       answer({ questions: [question('Je complète\nLe mouvement volontaire naît au niveau du ………', { type: 'fill_blank' })] }),
     );
-    expect(order).toEqual(['Q Je complète\nLe mouvement volontaire naît au niveau du ………', 'table']);
+    expect(order).toEqual(['Q Exercice 1 : Je complète\nLe mouvement volontaire naît au niveau du ………', 'table']);
   });
 
   it('do not print the same operations twice', () => {
@@ -183,7 +189,7 @@ describe('a drawing to complete, its picture beside numbered lines', () => {
     it(`keeps both as Word set them when the AI answers ${what}`, () => {
       const { conversion, next, order } = convert(paperWith(drawing()), answer({ questions: [question(prompt, { points: 8, ...over })] }));
       expect(conversion.items[0].doubt).toBeNull();
-      expect(order).toEqual([`Q ${prompt}`, 'table']);
+      expect(order).toEqual([`Q Exercice 5 : ${prompt}`, 'table']);
       const [made] = next.parts[0].questions;
       expect(made).toMatchObject({ type: 'short_answer', points: 8, lines: 0 });
       expect(made.image).toBeUndefined();
@@ -299,9 +305,9 @@ describe('exercises a table frames, in a paper of two languages', () => {
   const where = question('أين تنشأ الرسالة العصبية؟', { lines: 1 });
   const how = question('كيف تنتقل الرسالة إلى المخ؟', { lines: 2 });
   const habit = question('أذكر عادة صحية', { lines: 1 });
-  const intro = 'أختبر فرضياتي\nألاحظ الوثيقة وأقرأ النص ثم أجيب عن الأسئلة:';
+  const intro = 'التمرين 1 : أختبر فرضياتي\nألاحظ الوثيقة وأقرأ النص ثم أجيب عن الأسئلة:';
   const arabicOf = (next: ExamPaper) => next.parts[1].questions.map(({ prompt, points, sub }) => [prompt, points, Boolean(sub)]);
-  const wanted = [[intro, 0, false], [where.prompt, 1, true], [how.prompt, 3, true], [habit.prompt, 6, false]];
+  const wanted = [[intro, 0, false], [where.prompt, 1, true], [how.prompt, 3, true], [`التمرين 2 : ${habit.prompt}`, 6, false]];
 
   it('begins a part where they are numbered from 1 again, each with its own marks', () => {
     const { next, conversion } = convert(paper(), answer({ questions: [...french, question('ألاحظ الوثيقة وأقرأ النص ثم أجيب عن الأسئلة:'), { ...where, sub: true, points: 1 }, { ...how, sub: true, points: 3 }, { ...habit, points: 6 }] }));
@@ -350,11 +356,12 @@ describe('questions of several kinds in one exercise', () => {
   const title = 'L’alimentation et la santé';
   const tick = 'Je coche les aliments bons pour la santé :';
   const sentence = 'La malnutrition est due au manque de ……………………';
+  const heading = `Exercice 4 : ${title}`;
   const frame = (...body: string[]) => table([[`Exercice 4 : ${title} (3 points)`], [body.join('\n')]]);
   const mixed = () => paperWith(frame(tick, '☐ Fruits     ☐ Bonbons     ☐ Poisson', sentence), table([['Exercice 5 : Je nomme un organe (2 points)'], ['……………………']]));
   const foods = { type: 'mcq' as const, choices: ['Fruits', 'Bonbons', 'Poisson'].map((text) => ({ text, correct: text !== 'Bonbons' })) };
   const organ = question('Je nomme un organe', { points: 2, lines: 1 });
-  const wanted = [['short_answer', title, 0, false], ['mcq', tick, 1.5, true], ['fill_blank', sentence, 1.5, true], ['short_answer', organ.prompt, 2, false]];
+  const wanted = [['short_answer', heading, 0, false], ['mcq', tick, 1.5, true], ['fill_blank', sentence, 1.5, true], ['short_answer', `Exercice 5 : ${organ.prompt}`, 2, false]];
   const found = (next: ExamPaper) => next.parts[0].questions.map(({ type, prompt, points, sub }) => [type, prompt, points, Boolean(sub)]);
   const gapped = (over = {}) => question(sentence, { type: 'fill_blank', ...over });
 
@@ -379,15 +386,85 @@ describe('questions of several kinds in one exercise', () => {
     expect(next.parts[0].questions.map(({ points }) => points)).toEqual([0, 2, 1, 2]);
   });
 
-  it('are left to check where the writing numbers them: a sub-question prints a letter', () => {
-    const { conversion } = convert(paperWith(frame(`1) ${tick}`, '☐ Fruits     ☐ Bonbons     ☐ Poisson', `2) ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
-    expect(conversion.items[0].questions.some(({ sub }) => sub)).toBe(false);
-    expect(conversion.items[0].doubt).toBe('words');
+  it('take a letter under its title where the writing numbers them', () => {
+    const numbered = () => paperWith(frame(`1) ${tick}`, '☐ Fruits     ☐ Bonbons     ☐ Poisson', `2) ${sentence}`));
+    for (const given of [
+      [question(tick, foods), gapped()],
+      [question(`1) ${tick}`, foods), question(`2) ${sentence}`, { type: 'fill_blank' })],
+      [question(title), question(tick, { ...foods, sub: true }), gapped({ sub: true })],
+      [question(tick, foods), gapped({ sub: true })],
+    ]) {
+      const { next, conversion } = convert(numbered(), answer({ questions: given }));
+      expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null]);
+      expect(found(next)).toEqual(wanted.slice(0, 3));
+    }
+  });
+
+  it('keep the title of a paper’s exercises, their questions numbered inside each', () => {
+    const soil = table([['Exercice 1 : Les constituants et les types de sol (/4)'], ['1. Cite deux constituants du sol :\n………………………… et …………………………\n\n2. Écris : sableux, argileux ou humifère.\nSol riche en humus : …………………………\nSol qui laisse passer l’eau vite : …………………………']]);
+    const living = table([['Exercice 2 : Le sol est un milieu vivant (/4)'], ['1. Entoure les êtres vivants du sol :\nVer de terre   -   Caillou   -   Fourmi   -   Sable\n2. Complète :\nLes animaux mangent les …………… qui poussent dans le ……………']]);
+    const { next, conversion } = convert(paperWith(soil, living), answer({ questions: [
+      question('Cite deux constituants du sol :\n………………………… et …………………………', { type: 'fill_blank', points: 2 }),
+      question('Écris : sableux, argileux ou humifère.\nSol riche en humus : …………………………\nSol qui laisse passer l’eau vite : …………………………', { type: 'fill_blank', points: 2 }),
+      question('Entoure les êtres vivants du sol :\n{Ver de terre}   -   Caillou   -   {Fourmi}   -   Sable', { type: 'mark', mark: 'circle', points: 2 }),
+      question('Complète :\nLes animaux mangent les …………… qui poussent dans le ……………', { type: 'fill_blank', points: 2 }),
+    ] }));
+    expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null, null]);
+    expect(next.parts[0].questions.map(({ prompt, points, sub }) => [prompt.split('\n')[0], points, Boolean(sub)])).toEqual([
+      ['Exercice 1 : Les constituants et les types de sol', 0, false], ['Cite deux constituants du sol :', 2, true], ['Écris : sableux, argileux ou humifère.', 2, true],
+      ['Exercice 2 : Le sol est un milieu vivant', 0, false], ['Entoure les êtres vivants du sol :', 2, true], ['Complète :', 2, true],
+    ]);
+  });
+
+  for (const [first, second] of [['1.', '2.'], ['1)', '2)'], ['1-', '2-'], ['1/', '2/'], ['١)', '٢)']]) {
+    it(`are taken without a doubt numbered « ${first} »`, () => {
+      const { next, conversion } = convert(paperWith(frame(`${first} ${tick}`, '☐ Fruits     ☐ Bonbons     ☐ Poisson', `${second} ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
+      expect(conversion.items[0].doubt).toBeNull();
+      expect(found(next)).toEqual(wanted.slice(0, 3));
+    });
+  }
+
+  it('are left to check where only some are numbered, or where one was not read', () => {
+    const some = convert(paperWith(frame(tick, '☐ Fruits     ☐ Bonbons     ☐ Poisson', `1) ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
+    expect(some.conversion.items[0].questions.some(({ sub }) => sub)).toBe(false);
+    expect(some.conversion.items[0].doubt).toBe('words');
+    const unread = convert(paperWith(frame(`1) ${tick}`, '☐ Fruits     ☐ Bonbons     ☐ Poisson', '2) Explique la digestion.', `3) ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
+    expect(unread.conversion.items[0].doubt).toBe('words');
+    // Taken all the same, the title is still there.
+    expect(unread.conversion.items[0].questions[0].prompt).toBe(heading);
   });
 
   it('are not made of one question’s own instruction', () => {
     const { next } = convert(paperWith(frame(tick, 'Attention aux sucreries.', '☐ Fruits     ☐ Bonbons     ☐ Poisson')), answer({ questions: [question(`${tick}\nAttention aux sucreries.`, foods)] }));
-    expect(next.parts[0].questions.map(({ prompt }) => prompt)).toEqual([`${title}\n${tick}\nAttention aux sucreries.`]);
+    expect(next.parts[0].questions.map(({ prompt }) => prompt)).toEqual([`${heading}\n${tick}\nAttention aux sucreries.`]);
+  });
+});
+
+describe('an exercise’s own name', () => {
+  it('stays on a line of the writing, given back over the question', () => {
+    const { order } = convert(paperWith(text('Exercice 1 : Je complète (3 points)', 'Le cerveau commande le ……………')), answer({ questions: [question('Je complète\nLe cerveau commande le ……………', { type: 'fill_blank', points: 3 })] }));
+    expect(order).toEqual(['Q Exercice 1 : Je complète\nLe cerveau commande le ……………']);
+  });
+
+  it('is written once, whether the AI gave it, its title alone, or neither', () => {
+    const framed = () => paperWith(table([['Exercice 3 : L’importance du sol (3 points)'], ['Complète :\nUn sol fertile donne de bonnes ……………']]));
+    for (const over of ['Exercice 3 : L’importance du sol\n', 'L’importance du sol\n', '']) {
+      const { order } = convert(framed(), answer({ questions: [question(`${over}Complète :\nUn sol fertile donne de bonnes ……………`, { type: 'fill_blank', points: 3 })] }));
+      expect(order).toEqual(['Q Exercice 3 : L’importance du sol\nComplète :\nUn sol fertile donne de bonnes ……………']);
+    }
+  });
+
+  it('is printed in place of the number, on the paper and in Word, and the next question goes on from it', () => {
+    const paper = clearedPaper(emptyPaper({ language: 'fr' }));
+    paper.parts = [createPart('', 0, [createQuestion('short_answer', { prompt: 'Exercice 3 : Je réponds' }), createQuestion('short_answer', { prompt: 'Nomme un arbre.' })])];
+    const numbers = questionNumbers(paper);
+    expect([...numbers.values()]).toEqual([3, 4]);
+    const html = renderToStaticMarkup(createElement(PaperPreview, { paper, numbers, activeQuestionId: null, showKey: false, emptyText: '' }));
+    expect(html).not.toContain('<span class="num">3</span>');
+    expect(html).toContain('<span class="num">4</span>');
+    const word = strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']);
+    expect(word).not.toContain('3. ');
+    expect(word).toContain('4. ');
   });
 });
 
@@ -405,9 +482,10 @@ describe('a paper converted in part', () => {
 
   it('keeps the number of an exercise left as written for it alone', () => {
     const paper = () => paperWith(...names.map((words, index) => framed(index + 1, words)));
-    expect(numbersOf(converted(paper(), read(), [1]))).toEqual([[names[0], 1], [names[2], 3]]);
-    expect(numbersOf(converted(paper(), read(), [0]))).toEqual([[names[1], 2], [names[2], 3]]);
-    expect(numbersOf(converted(paper(), read(), []))).toEqual([[names[0], 1], [names[1], 2], [names[2], 3]]);
+    const named = names.map((words, index) => `Exercice ${index + 1} : ${words}`);
+    expect(numbersOf(converted(paper(), read(), [1]))).toEqual([[named[0], 1], [named[2], 3]]);
+    expect(numbersOf(converted(paper(), read(), [0]))).toEqual([[named[1], 2], [named[2], 3]]);
+    expect(numbersOf(converted(paper(), read(), []))).toEqual([[named[0], 1], [named[1], 2], [named[2], 3]]);
   });
 
   it('gives no number to a heading over the questions, nor to a table that names no exercise', () => {

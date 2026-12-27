@@ -6,7 +6,7 @@ import type { FreeBlock, FreeTableBlock } from '@sms/contracts';
  */
 
 const NAME = '(?:exercices?|exercises?|ejercicios?|activit(?:é|e|y)s?|(?:ال)?تمرين|(?:ال)?نشاط)(?![\\p{L}])';
-/** « Exercice 2 : », « تمرين 2 - »: how a paper names an exercise, which the question's own number stands for. */
+/** « Exercice 2 : », « تمرين 2 - »: how a paper names an exercise. */
 export const EXERCISE_NAME = new RegExp(`^\\s*${NAME}\\s*(?:n\\s*[°º]|رقم)?\\s*\\p{N}*\\s*[:.)\\-–]*`, 'iu');
 const NUMBERED = new RegExp(`^\\s*${NAME}\\s*(?:n\\s*[°º]|رقم)?\\s*(?:([0-9]{1,2}|[٠-٩]{1,2})(?!\\p{N})|(\\p{L}+))`, 'iu');
 const ORDINALS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
@@ -19,6 +19,9 @@ export function exerciseNumber(line: string): number | null {
   const word = found[2].toLowerCase().replace(/^الاول$/u, 'الأول');
   return word === 'premier' ? 1 : ORDINALS.indexOf(word) + 1 || null;
 }
+
+/** The number of the exercise a question names itself, « Exercice 2 : Je complète »: the paper prints those words, and no number before them. */
+export const namedNumber = (prompt: string) => exerciseNumber(prompt.split('\n')[0]);
 
 /** Somewhere to answer: a blank, dots, a box to tick. */
 const ROOM = /_{3,}|\.{4,}|…{2,}|[□☐❑]/u;
