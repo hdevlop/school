@@ -34,7 +34,7 @@ export class DocxRefused extends Error {
 
 /** What the import changes or leaves out, each where it stands, in the order the preview lists them. */
 export const DOCX_NOTE_KINDS = [
-  'answerKey', 'header', 'pageLayout', 'pageMixed', 'pageColumns', 'columnsTable', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'nestedApart', 'cellLines',
+  'answerKey', 'header', 'footer', 'pageLayout', 'pageMixed', 'pageColumns', 'columnsTable', 'fonts', 'headerLike', 'tableAsText', 'tableFrame', 'mergedCells', 'nestedTable', 'nestedApart', 'cellLines',
   'picture', 'linkedPicture', 'pictureFormat', 'floatingPicture', 'floatingBeside', 'inlinePicture', 'croppedPicture',
   'mathConverted', 'equation', 'equationPicture', 'chart', 'shapes', 'object', 'objectPicture', 'symbol',
   'textBox', 'boxTable', 'pageBreak', 'footnote', 'strike', 'tracked', 'comment',
@@ -2561,10 +2561,11 @@ export function readDocxWriting(bytes: Uint8Array, extras?: WordExtras): DocxWri
   const { pictures, lookup } = pictureLookup(text('word/_rels/document.xml.rels'), files);
   const theme = text(Object.keys(files).find((name) => THEME.test(name)) ?? '');
   const result = docxWritingFrom(document, text('word/styles.xml'), text('word/numbering.xml'), lookup, theme, extras?.slots);
-  // The paper's own header (the school, the exam) stays: a Word page header is told, by its words, and offered with Word's page.
+  // The paper's own header (the school, the exam) stays: Word's page headers and footers are told, by their words, and offered with Word's page.
   // One that only numbers the pages says nothing that is lost.
-  const headers = new Set(Object.keys(files).filter((name) => HEADER.test(name)).map((name) => runningLine(text(name)).text).filter(Boolean));
-  result.notes.unshift(...[...headers].map((near) => ({ kind: 'header' as const, near })));
+  const running = (kind: 'header' | 'footer', part: RegExp) => [...new Set(Object.keys(files).filter((name) => part.test(name)).map((name) => runningLine(text(name)).text).filter(Boolean))]
+    .map((near) => ({ kind, near }));
+  result.notes.unshift(...running('header', HEADER), ...running('footer', FOOTER));
   const page = wordPage(document, text('word/_rels/document.xml.rels'), text, extras && ((path) => {
     if (!HEADER.test(path)) return;
     const header = text(path);

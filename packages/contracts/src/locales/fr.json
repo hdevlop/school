@@ -9079,6 +9079,7 @@
         "pageBreak": "Sauts de page dans un tableau non conservés",
         "footnote": "Notes de bas de page non importées",
         "header": "En-tête de page Word non importé : celui de l’école est conservé",
+        "footer": "Pied de page Word non importé",
         "tableAsText": "Tableaux trop grands importés comme texte, une ligne par rangée",
         "tableFrame": "Cadres (tableaux d’une case) importés comme texte",
         "mergedCells": "Cellules fusionnées séparées : le texte reste dans la première",

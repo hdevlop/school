@@ -9685,6 +9685,7 @@
         "pageBreak": "Page breaks inside a table not kept",
         "footnote": "Footnotes not imported",
         "header": "Word page header not imported: the school’s header is kept",
+        "footer": "Word page footer not imported",
         "tableAsText": "Tables too large imported as text, one line per row",
         "tableFrame": "Frames (one-cell tables) imported as text",
         "mergedCells": "Merged cells split: the text stays in the first",
