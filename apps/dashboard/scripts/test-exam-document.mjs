@@ -19,6 +19,11 @@ const papers = () => ({
   ...Object.fromEntries(['mixed', 'old', 'bilingual'].map((name) => [name, structuredClone(BASELINE[name].paper)])),
   twin: (() => { const paper = structuredClone(BASELINE.mixed.paper); paper.parts[0].questions[0].prompt = 'Autre copie'; return paper; })(),
   blank: paperOf({}),
+  drawing: paperOf({ freeBlocks: [
+    { id: 'rules', kind: 'text', ...gap, paragraphs: Array.from({ length: 28 }, (_, at) => `Consigne générale ${at + 1}.`) },
+    { id: 'framed', kind: 'table', ...gap, rows: [['Exercice 1 : Je complète le schéma (8 points)', ''], ['', '1 : ……………………\n2 : ……………………\n3 : ……………………']], align: ['left', 'left'], header: false, pictures: [{ row: 1, column: 0, src: PIXEL, width: 60, ratio: 1.6 }] },
+    { id: 'after', kind: 'table', ...gap, rows: [['Exercice 2 : Je nomme un organe (2 points)'], ['……………………']], align: ['left'], header: false },
+  ] }),
   legacy: paperOf({ parts: [{ id: 'الجزء الأول', title: 'Partie', planned: 0, questions: [q('مرحبا', 'short_answer', 'Question ancienne')] }] }),
   rows: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
@@ -116,7 +121,7 @@ async function start(query, options) {
   const params = new URLSearchParams(query);
   const id = params.get('id');
   const published = params.has('published') ? { [id]: papers()[id] } : {};
-  const school = server({ papers: papers(), published, marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai ? READ : null, spelling: options.spelling ?? null });
+  const school = server({ papers: papers(), published, marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai === true ? READ : options.ai ?? null, spelling: options.spelling ?? null });
   const it = await open(app, school, `document&${query}`, { ready: '.ne-sheet .ne-extension', ...options });
   const { page, t } = it;
   const sheet = page.locator('.ne-sheet');
@@ -1333,6 +1338,48 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.page.keyboard.press('Control+z');
     await it.until(() => !it.questions().length && JSON.stringify(it.paper().freeBlocks).includes('Que fait le chat ?'));
   }, { ai: true }],
+  ['a conversion is previewed on the pages it prints: a click on a question shows it, and the copy printed has the same pages', 'id=drawing', async (it) => {
+    const { page, dialog } = it;
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.aiConvert.action);
+    const rows = dialog.locator('li[data-converted]');
+    const preview = dialog.locator('[data-convert-preview]');
+    await preview.locator('.ne-page .q').nth(1).waitFor();
+    // On which sheet each question and the drawing's table stand.
+    const sheets = (root) => root.evaluate((element) => [...element.querySelectorAll('.ne-page')].map((sheet) => [...sheet.querySelectorAll('[data-block]')]
+      .flatMap((block) => (block.matches('[data-type="school.question"]') ? [block.querySelector('.q').textContent.match(/schéma|organe/u)[0]] : block.querySelector('table img') ? ['drawing'] : []))));
+    await page.waitForTimeout(400);
+    const seen = await sheets(preview);
+    assert.deepEqual(seen.flat(), ['schéma', 'drawing', 'organe']);
+    assert.ok(seen.length > 1, 'the paper takes more than a page');
+    assert.ok(await preview.evaluate((element) => element.scrollWidth <= element.clientWidth), 'a page fits its box');
+    assert.equal(await dialog.locator('[data-convert-pages]').getAttribute('data-convert-pages'), String(seen.length));
+    // The last question, out of sight, is brought into it and marked, on its page as it was.
+    await rows.nth(1).getByRole('button').click();
+    await page.waitForTimeout(900);
+    const last = preview.locator('.ne-page [data-type="school.question"]', { hasText: 'organe' });
+    const [box, view] = [await last.boundingBox(), await preview.boundingBox()];
+    assert.ok(box.y >= view.y && box.y + box.height <= view.y + view.height + 1, 'the question is in sight');
+    assert.equal(await last.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
+    assert.deepEqual(await sheets(preview), seen);
+    await it.shot('convert-preview');
+    // Left as written, it is no question of the pages any more.
+    await rows.nth(1).getByRole('checkbox').uncheck();
+    await last.waitFor({ state: 'detached' });
+    await rows.nth(1).getByRole('checkbox').check();
+    await last.waitFor();
+    await dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await it.until(() => it.questions().length === 2);
+    const copy = await printed(it, () => page.keyboard.press('Control+p'));
+    const paper = await it.context.newPage();
+    await paper.setContent(copy);
+    assert.deepEqual(await sheets(paper.locator('body')), seen);
+    await paper.close();
+  }, { ai: { text: null, parts: [{ title: '', questions: [
+    { ...READ.parts[0].questions[0], type: 'label', prompt: 'Je complète le schéma', points: 8, expected: '' },
+    { ...READ.parts[0].questions[0], prompt: 'Je nomme un organe', points: 2, expected: '', lines: 1 },
+  ] }] } }],
   ['words selected become a question where they stand, both sides kept with their look, in one step', 'id=words', async (it) => {
     const before = structuredClone(it.paper());
     await it.words('Avant').click();

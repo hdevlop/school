@@ -1,17 +1,22 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_IMPORT_LIMITS, EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperImport, type ExamPaperImportRequest } from '@sms/contracts';
-import { formatPoints, paperPoints, questionNumbers } from '../config/examPaperModel';
+import { documentBlockId } from '../adapter/schoolHost';
+import { formatPoints, paperPoints } from '../config/examPaperModel';
 import { certainItems, convertWriting, readConversion, withConversion, type Conversion, type ConvertItem } from '../config/paperConvert';
 import type { ImportStep } from '../config/paperImport';
 import { withWordPictures, writingPaper } from '../config/paperImportWord';
 import { sheetWidthPx } from '../config/paperPage';
+import { BLOCK } from '../config/paperPages';
 import { ImportProgress, readProblem } from './ImportProgress';
-import { PaperPreview } from './PaperPreview';
+
+// Loaded once there is a page to show: najm-editor and the paper's pages.
+const PaperPages = dynamic(() => import('./PaperDocument').then((module) => module.PaperPages), { ssr: false });
 
 type Props = {
   open: boolean;
@@ -24,13 +29,14 @@ type Props = {
 };
 
 const PREVIEW_ZOOM = 0.55;
-const PREVIEW_PADDING_PX = 26;
+/** The room najm-editor leaves around its pages, both sides together: the box has none of its own. */
+const PREVIEW_PADDING_PX = 34;
 /** The problems the import words in its own terms (« 8 Mo au plus »), said here of the writing. */
 const OWN_PROBLEMS = new Set(['tooLarge', 'nothing']);
 
 /**
  * The paper's writing read by the AI and proposed as the editor's own
- * questions, one by one, beside the paper they would make. Those it is sure of
+ * questions, one by one, beside the pages they would print. Those it is sure of
  * are ticked; the others say why and stay as written unless the teacher ticks
  * them. Nothing changes until it is confirmed; then it is one change to undo.
  */
@@ -87,13 +93,14 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
 
   const outcome = useMemo(() => (conversion ? withConversion(conversion, chosen, { showPoints: conversion.hiddenPoints && showPoints }) : null), [conversion, chosen, showPoints]);
   const result = outcome && typeof outcome !== 'string' ? outcome : null;
-  const numbers = useMemo(() => (result ? questionNumbers(result) : new Map<string, number>()), [result]);
   const items = conversion?.items.filter((item) => item.questions.length) ?? [];
   const taken = items.filter((item) => chosen.has(item.key));
   const questions = taken.reduce((sum, item) => sum + item.questions.length, 0);
   const left = items.reduce((sum, item) => sum + item.questions.length, 0) - questions;
   const score = (value: number) => formatPoints(value, paper.language);
 
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const onPages = useCallback((layout: { pages: readonly unknown[] }) => setPageCount(layout.pages.length), []);
   const [zoom, setZoom] = useState(PREVIEW_ZOOM);
   const box = useRef<HTMLDivElement | null>(null);
   const sheetWidth = sheetWidthPx(paper.header);
@@ -106,11 +113,13 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
     observer.observe(element);
     return () => observer.disconnect();
   }, [sheetWidth]);
+  /** Where the pages draw an item's first question. */
+  const placeOn = (item: ConvertItem) => `.ne-page [data-block="${documentBlockId(BLOCK.question(item.questions[0].id))}"]`;
   const show = (item: ConvertItem) => {
-    const id = item.questions[0].id;
     setShown(item.key);
-    box.current?.querySelector(`[data-question="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    box.current?.querySelector(placeOn(item))?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
+  const marked = taken.find((item) => item.key === shown);
   const tick = (key: string, on: boolean) => setChosen((current) => {
     const next = new Set(current);
     if (on) next.add(key); else next.delete(key);
@@ -202,12 +211,16 @@ function AiConvertContent({ paper, logo, ministry, read, onClose, onApply }: Omi
           </div>
 
           <section className="flex min-h-[18rem] flex-col overflow-hidden rounded-lg border bg-muted/70" aria-label={t('examPaper.word.preview')}>
-            <h3 className="shrink-0 border-b bg-card px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('examPaper.word.preview')}</h3>
-            <div ref={previewBox} className="min-h-0 flex-1 overflow-auto p-3">
+            <h3 className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('examPaper.word.preview')}
+              {result && pageCount !== null && <span className="normal-case tracking-normal tabular-nums" data-convert-pages={pageCount}>{t('examPaper.preview.pages', { count: pageCount })}</span>}
+            </h3>
+            <div ref={previewBox} data-convert-preview className="min-h-0 flex-1 overflow-auto">
               {result && (
                 <div className="relative mx-auto w-fit">
-                  <PaperPreview paper={result} numbers={numbers} activeQuestionId={items.find((item) => item.key === shown && chosen.has(item.key))?.questions[0].id ?? null} showKey={false}
-                    logo={logo ?? null} ministry={ministry ?? null} emptyText="" style={{ zoom }} />
+                  {/* An outline takes no room: the pages stay those that print. */}
+                  {marked && <style>{`[data-convert-preview] ${placeOn(marked)}{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}`}</style>}
+                  <PaperPages paper={result} logo={logo ?? null} ministry={ministry ?? null} zoom={zoom} onPages={onPages} />
                 </div>
               )}
             </div>
