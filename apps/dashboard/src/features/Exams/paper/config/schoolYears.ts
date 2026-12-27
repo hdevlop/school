@@ -18,6 +18,7 @@ export function isYearsLabel(text: string, start: number, end: number): boolean 
   return (!before.trim() && !after.trim()) || (YEARS_LABEL.test(before) && !CALCULATED.test(after));
 }
 
-/** Whether the fraction found from `start` to `end` is a school year alone on its line, or after its label: as najm-editor tells them on the sheet. */
+/** Whether the fraction found from `start` to `end` is a school year: alone on its line, after its label, or after words that say it. As najm-editor tells them on the sheet. */
 export const isSchoolYear = (text: string, start: number, end: number) =>
-  schoolYears(text).some((years) => years.start === start && years.end === end) && /(?:^|[:：])\s*$/u.test(text.slice(0, start)) && !text.slice(end).trim();
+  schoolYears(text).some((years) => years.start === start && years.end === end)
+  && ((/(?:^|[:：])\s*$/u.test(text.slice(0, start)) && !text.slice(end).trim()) || isYearsLabel(text, start, end));

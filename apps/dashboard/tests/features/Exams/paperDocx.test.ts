@@ -109,7 +109,7 @@ describe('free writing comes back from Word as it went', () => {
     expect(read.items.find((item) => item.kind === 'picture')).toMatchObject({ width: 96, ratio: 2 });
   });
 
-  it('writes an item’s number as large as its first words, in their font', () => {
+  it('writes an item’s number as large as its first words, in their font, and bold with them', () => {
     const list: FreeBlock = { id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Seize', 'Usuel'], runs: [{ start: 0, end: 5, pt: 16, font: 'calibri', bold: true }],
       layout: [{ index: 0, list: 'number' }, { index: 1, list: 'bullet' }] };
     const { bytes } = paperDocx({ ...paper, freeBlocks: [list] }, { key: false, pictures: new Map(), title: 'Papier' });
@@ -119,7 +119,7 @@ describe('free writing comes back from Word as it went', () => {
     const size = (part: string) => /<w:sz w:val="\d+"\/>/u.exec(part)?.[0];
     expect(size(items[0].props)).toBe('<w:sz w:val="32"/>');
     expect(items[0].props).toContain('w:ascii="Calibri"');
-    expect(items[0].props).not.toContain('<w:b/>');
+    expect(items[0].props).toContain('<w:b/><w:bCs/>');
     // As its words beside it, whatever the paper's own size is.
     for (const { props, first } of items) expect(size(props)).toBe(size(first));
   });

@@ -344,9 +344,9 @@ export class DocxWriter {
       const side = paragraph.align === 'justify' ? 'both' : paragraph.rtl && paragraph.align !== 'center' ? flip[paragraph.align] : paragraph.align;
       props += `<w:jc w:val="${side}"/>`;
     }
-    // Word draws an item's number as its paragraph's mark is: as large as its first words, and in their font.
+    // Word draws an item's number as its paragraph's mark is: as large as its first words, in their font, and bold with them.
     const lead = paragraph.list ? paragraph.runs[0] : undefined;
-    if (lead && 'text' in lead) props += runProperties({ font: lead.font, size: lead.size, exact: lead.exact });
+    if (lead && 'text' in lead) props += runProperties({ bold: lead.bold, font: lead.font, size: lead.size, exact: lead.exact });
     const runs = mergedRuns(directedRuns(paragraph.runs, Boolean(paragraph.rtl))).map((run) => {
       if ('math' in run) return `<m:oMath>${run.math}</m:oMath>`;
       if ('picture' in run) return this.drawing(run.picture, run.width, run.height, run);

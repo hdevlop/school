@@ -28,12 +28,12 @@ describe('the maths free writing prints', () => {
 
   it('leaves a school year alone on its line, or after its label, in writing and in a question, as the sheet does', () => {
     const fractions = (text: string) => mathPieces(text).filter((piece) => typeof piece === 'object');
-    for (const text of ['Année scolaire :2026/2027', 'السنة الدراسية : 2023/2024', '2024/2023', ' 2026/2027 ']) {
+    for (const text of ['Année scolaire :2026/2027', 'السنة الدراسية : 2023/2024', '2024/2023', ' 2026/2027 ', 'Année scolaire 2026/2027 – CE2', 'الموسم 2026/2027 القسم 6']) {
       expect(kinds(text)).toEqual([]);
       expect(fractions(text)).toEqual([]);
     }
     // Two other numbers, or two years a calculation is made of, stay a fraction.
-    for (const text of ['Calcule 2026/2027 + 1', '2020/2027', '1200/1201', '3/4']) {
+    for (const text of ['Calcule 2026/2027 + 1', 'السنة الدراسية 2027/2026 + 1', '2020/2027', '1200/1201', '3/4']) {
       expect(kinds(text)).toHaveLength(1);
       expect(fractions(text)).toHaveLength(1);
     }
