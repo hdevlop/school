@@ -1352,12 +1352,9 @@ class DocumentReader {
     this.inline(node, runBase);
     // Its tab stops say nothing where it has no tab.
     const tabs = paragraph.pieces.some((piece) => piece.text.includes('\t')) ? layoutTabs([this.styles.defaults.para, ...chain.map((style) => style.para), direct]) : [];
-    // A hanging paragraph's own stop, where its other lines begin: « 1)⇥Calcule » lines up with them.
-    if (!own && layout.firstLine && layout.firstLine < 0 && paragraph.pieces.some((piece) => piece.text.includes('\t'))) {
-      const at = indentsOf(layout).start;
-      if (!tabs.some((stop) => stop.at <= at)) tabs.unshift({ at, kind: 'start' });
-    }
-    if (tabs.length) layout.tabs = tabs.slice(0, WRITING_LIMITS.tabs);
+    if (tabs.length) layout.tabs = tabs;
+    // In the paper's own copy its title's style says it of every title.
+    if (!this.inCell && (own ? direct : para).keepNext) layout.keepNext = true;
     // An answer line's height is its ruling's, not that of words written on it.
     const height = para.height && !ANSWER_RULINGS.has(styleId) && this.lineHeight(para.height, paragraph);
     if (height) { layout.lineSpacing = height; delete layout.spacing; }
@@ -2373,6 +2370,41 @@ function usualOf(paragraphs: readonly Paragraph[], of?: Pick<RunProps, 'size' | 
 const writingOf = (entries: readonly Entry[]) => entries.flatMap((entry) => (isParagraph(entry) ? [entry]
   : entry.type === 'table' && entry.layout && entry.placement && !entry.placement.boxes ? entry.cells.flat(2) : []));
 
+/** What begins an exercise or one of its questions: « Exercice 2 », « 6)Je trace », « 3- أرتب ». */
+const NUMBERED = /^\s*[(]?(?:\d{1,2}|[٠-٩]{1,2}|[IVX]{1,4}|[a-hA-H])\s*[).:\-–](?!\d)/u;
+const EXERCISE = /^\s*(?:exercices?|exercises?|ejercicios?|activit(?:é|e|y)s?|(?:ال)?تمرين|(?:ال)?نشاط)(?!\p{L})/iu;
+/** As many lines as an instruction may have over what it is about. */
+const INSTRUCTION_LINES = 8;
+
+/**
+ * An instruction stays on the page of what it is about, though few Word files
+ * say so: an exercise's title and « 6)Je trace : » go with the line under
+ * them, and all of a question written over a drawing, a table, a picture or
+ * an answer area (`over`) goes with it, from its number down.
+ */
+function keepInstructions(fragment: WritingFragment, over: boolean): WritingFragment {
+  const layouts = new Map(fragment.layout?.map(({ index, ...item }) => [index, item]));
+  const lines = fragment.paragraphs;
+  const starts = (index: number) => layouts.get(index)?.title || layouts.get(index)?.list === 'number' || NUMBERED.test(lines[index]) || EXERCISE.test(lines[index]);
+  const asks = (index: number) => /[:：]\s*$/u.test(lines[index]);
+  const kept = new Set(lines.flatMap((_, index) => (index < lines.length - 1 && !layouts.get(index + 1)?.pageBreak && (layouts.get(index)?.title || EXERCISE.test(lines[index]) || (starts(index) && asks(index))) ? [index] : [])));
+  if (over) {
+    let from: number | null = null;
+    let worded = 0;
+    for (let index = lines.length - 1; index >= 0 && worded < INSTRUCTION_LINES; index--) {
+      if (lines[index].trim()) worded += 1;
+      if (starts(index)) { from = index; break; }
+      // Without a number: the line that asks, just over it.
+      if (worded === 1 && from === null && lines[index].trim() && asks(index)) from = index;
+      if (layouts.get(index)?.pageBreak) break;
+    }
+    if (from !== null) for (let index = from; index < lines.length; index++) kept.add(index);
+  }
+  if (!kept.size) return fragment;
+  for (const index of kept) layouts.set(index, { ...layouts.get(index), keepNext: true });
+  return { ...fragment, layout: [...layouts].sort(([a], [z]) => a - z).map(([index, item]) => ({ index, ...item })) };
+}
+
 /** `own`: the usual sizes of the paper's own Word copy. */
 type LineSlot = Connector & { fallback: DocxItem };
 
@@ -2512,6 +2544,13 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
     }
   }
   text(group);
+  if (own) return items;
+  // The line a drawing is put in the place of is what it is, not words over the next.
+  const drawn = new Set<DocxItem>(slots?.map((slot) => slot.fallback));
+  items.forEach((item, index) => {
+    const next = items[index + 1];
+    if (item.kind === 'text' && !drawn.has(item)) item.fragment = keepInstructions(item.fragment, Boolean(next && (next.kind !== 'text' || drawn.has(next))));
+  });
   return items;
 }
 

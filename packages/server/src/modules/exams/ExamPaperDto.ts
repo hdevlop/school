@@ -259,6 +259,7 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   layout: z.array(paragraphLayout.extend({
     points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
     pageBreak: z.literal(true).optional(),
+    keepNext: z.literal(true).optional(),
   }).strict()).max(limits.freeLines).optional(),
   paragraphs: z.array(text(limits.freeCharacters).regex(/^[^\r\u0000\u2028\u2029]*$/u)).min(1).max(limits.freeLines),
 }).strict(), z.object({

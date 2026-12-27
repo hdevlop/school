@@ -37,7 +37,7 @@ function keptCell(fragment: WritingFragment): { words: string } & Omit<FreeCellF
   const layout: NonNullable<FreeCellFormat['layout']> = [];
   let line = 0;
   fragment.paragraphs.forEach((paragraph, index) => {
-    const { points: _points, pageBreak: _break, ...own }: WritingLayout = layouts.get(index) ?? {};
+    const { points: _points, pageBreak: _break, keepNext: _keep, ...own }: WritingLayout = layouts.get(index) ?? {};
     const { list: _list, ...next } = own;
     paragraph.split('\n').forEach((_, soft) => {
       const props = soft ? next : own;
@@ -77,7 +77,7 @@ export function writingOf(paper: ExamPaper, id: string | undefined): FreeTextBlo
  * not take it (Word writes both on every line of an Arabic table). `rtl`: the
  * way a line goes there without any words yet.
  */
-export function ownCellLayout({ align, direction, points: _points, pageBreak: _break, ...layout }: WritingLayout, words: string, column: FreeTableBlock['align'][number], rtl?: boolean): WritingLayout {
+export function ownCellLayout({ align, direction, points: _points, pageBreak: _break, keepNext: _keep, ...layout }: WritingLayout, words: string, column: FreeTableBlock['align'][number], rtl?: boolean): WritingLayout {
   const first = /\p{L}/u.exec(words)?.[0];
   const usual = first ? /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(first) : rtl;
   const natural = usual === undefined || (usual ? 'rtl' : 'ltr') === direction;

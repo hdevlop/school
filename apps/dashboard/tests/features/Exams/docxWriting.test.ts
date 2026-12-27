@@ -73,7 +73,7 @@ describe('a Word file read as free writing, without AI', () => {
   it('keeps headings, automatic numbering, alignment, underline, italic and Arabic bold', () => {
     const { fragment } = readText(EXERCISE, STYLES, NUMBERING);
     const layout = new Map(fragment.layout?.map(({ index, ...rest }) => [index, rest]));
-    expect(layout.get(1)).toEqual({ title: true });
+    expect(layout.get(1)).toEqual({ title: true, keepNext: true });
     expect(layout.get(4)).toEqual({ list: 'number' });
     expect(layout.get(5)).toEqual({ list: 'number' });
     expect(layout.get(6)).toBeUndefined();
@@ -226,8 +226,30 @@ describe('a Word file read as free writing, without AI', () => {
     expect(layout('w:left="-1134" w:right="-851" w:firstLine="2"')).toEqual({});
     expect(layout('w:left="284" w:hanging="720"')).toEqual({ indentStart: 14.2, firstLine: -14.2 });
     expect(layout('w:left="5000" w:right="5000"')).toEqual({ indent: 6 });
-    // « 1)⇥Calcule »: the words after the tab begin where the lines under them do.
-    expect(layout('w:left="425" w:hanging="425"', '<w:r><w:t>1)</w:t><w:tab/><w:t>Calcule</w:t></w:r>')).toEqual({ indentStart: 21.25, firstLine: -21.25, tabs: [{ at: 21.25, kind: 'start' }] });
+    // « 1)⇥Calcule »: the editor lines the words after the tab up with those under them, no stop said.
+    expect(layout('w:left="425" w:hanging="425"', '<w:r><w:t>1)</w:t><w:tab/><w:t>Calcule</w:t></w:r>')).toEqual({ indentStart: 21.25, firstLine: -21.25 });
+  });
+
+  it('keeps an instruction with what it is about', () => {
+    const table = tbl(tr(tc(p(r('12 + 5'), '<w:keepNext/>')) + tc(p(r('17')))) + tr(tc(p(r('3 + 4'))) + tc(p(''))));
+    const kept = (body: string, styles?: string) => {
+      const [first] = docxWritingFrom(doc(body), styles).items;
+      return first.kind === 'text' ? first.fragment.layout?.filter((item) => item.keepNext).map((item) => item.index) ?? [] : null;
+    };
+    // Said by Word, by the paragraph or its style.
+    expect(kept(p(r('Un')) + p(r('Deux'), '<w:keepNext/>') + p(r('Trois')))).toEqual([1]);
+    expect(kept(p(r('Un'), '<w:pStyle w:val="K"/>') + p(r('Deux'), '<w:pStyle w:val="K"/><w:keepNext w:val="0"/>') + p(r('Trois')), `<w:styles ${W}><w:style w:type="paragraph" w:styleId="K"><w:name w:val="K"/><w:pPr><w:keepNext/></w:pPr></w:style></w:styles>`)).toEqual([0]);
+    // From its number down, blank lines and all, over a table; the question before it goes its own way.
+    expect(kept(p(r('1) Calcule.')) + p(r('6)Je trace :')) + p(r('- La droite (d1).')) + p(r('- La droite (d2).')) + table)).toEqual([1, 2, 3]);
+    expect(kept(p(r('5) أرتب')) + p(r('من الأصغر')) + table)).toEqual([0, 1]);
+    expect(kept(p(r('Un texte.')) + p(r('Complète le tableau :')) + table)).toEqual([1]);
+    expect(kept(p(r('Un texte.')) + p(r('Bon courage')) + table)).toEqual([]);
+    // Over words: the exercise's title and a numbered instruction that asks; not every line, nor a decimal number.
+    expect(kept(p(r('Exercice 2')) + p(r('1) Calcule :')) + p(r('2) Écris ton nom.')) + p(r('3.5 + 2 :')) + p(r('Nom :')) + p(r('Fin')))).toEqual([0, 1]);
+    expect(kept(p(r('Exercice 2')) + p(r('1) Calcule :'), '<w:pageBreakBefore/>') + p(r('Fin')))).toEqual([1]);
+    // Never the paper's last words, and nothing of it in a cell.
+    expect(kept(p(r('Un')) + p(r('2) Relis :')))).toEqual([]);
+    expect(JSON.stringify(docxWritingFrom(doc(p(r('Un')) + table)).items)).not.toContain('keepNext');
   });
 
   it('keeps a heading’s font and size, and the colour its words have over their style’s', () => {
@@ -236,7 +258,7 @@ describe('a Word file read as free writing, without AI', () => {
       p(r('Exercice 1'), '<w:pStyle w:val="Titre1"/>')
       + p(r('Exercice 2', '<w:rFonts w:ascii="Calibri"/><w:color w:val="C00000"/><w:sz w:val="40"/><w:highlight w:val="yellow"/>'), '<w:pStyle w:val="Titre1"/>'),
     ), styles);
-    expect(fragment.layout).toEqual([{ index: 0, title: true }, { index: 1, title: true }]);
+    expect(fragment.layout).toEqual([{ index: 0, title: true, keepNext: true }, { index: 1, title: true }]);
     expect(fragment.runs).toEqual([{ start: 0, end: 10, font: 'arial', pt: 16 }, { start: 11, end: 21, font: 'calibri', color: 'c00000', highlight: 'yellow', pt: 20 }]);
   });
 
@@ -351,7 +373,7 @@ describe('tables and pictures in reading order', () => {
       + p(r('Bon courage !')),
     ));
     expect(items).toEqual([
-      { kind: 'text', fragment: { paragraphs: ['Complète le tableau :'] } },
+      { kind: 'text', fragment: { paragraphs: ['Complète le tableau :'], layout: [{ index: 0, keepNext: true }] } },
       { kind: 'table', rows: [['Nombre', 'Divisible par 2'], ['14', ''], ['25', 'non']], align: ['center', 'left'], header: true, rightToLeft: false,
         formats: [{ row: 0, column: 0, layout: [{ index: 0, align: 'left' }] }] },
       { kind: 'text', fragment: { paragraphs: ['Bon courage !'] } },
@@ -530,7 +552,7 @@ describe('a Word file’s pages', () => {
     ));
     expect(layoutOf(items)).toEqual([[
       ['Exercice 1', 'Exercice 2', 'Fin de la page 2', 'Exercice 3', 'Exercice 4'],
-      [{ index: 1, pageBreak: true }, { index: 3, pageBreak: true }, { index: 4, pageBreak: true }],
+      [{ index: 1, pageBreak: true, keepNext: true }, { index: 3, pageBreak: true }, { index: 4, pageBreak: true }],
     ]]);
   });
 

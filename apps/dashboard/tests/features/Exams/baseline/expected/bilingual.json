@@ -535,12 +535,14 @@
        {
         "index": 0,
         "direction": "rtl",
-        "before": 6
+        "before": 6,
+        "keepNext": true
        },
        {
         "index": 1,
         "direction": "rtl",
         "before": 4,
+        "keepNext": true,
         "points": 2
        },
        {
@@ -552,6 +554,7 @@
         "index": 3,
         "direction": "rtl",
         "before": 4,
+        "keepNext": true,
         "points": 3
        }
       ]
@@ -1072,12 +1075,14 @@
        {
         "index": 0,
         "direction": "rtl",
-        "before": 6
+        "before": 6,
+        "keepNext": true
        },
        {
         "index": 1,
         "direction": "rtl",
         "before": 4,
+        "keepNext": true,
         "points": 2
        },
        {
@@ -1089,6 +1094,7 @@
         "index": 3,
         "direction": "rtl",
         "before": 4,
+        "keepNext": true,
         "points": 3
        },
        {
