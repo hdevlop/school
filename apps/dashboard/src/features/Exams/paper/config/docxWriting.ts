@@ -10,6 +10,7 @@ import { writingFontOf } from './writingFonts';
 import { INDENT_MM, cssColor, writingColorOf } from './writingColors';
 import { DRAWN_MARK_MM, DRAWN_MARK_PT, DRAWN_MARKS, circledNumber, lineWidth, markSpots, type DrawnMarkKind } from './docxMarks';
 import { equationRuns, equationText, symbolCharacter } from './docxMath';
+import { schoolYears } from './schoolYears';
 import { EXPONENT, joinMath, scriptCharacters } from './writingMath';
 import { clampMargin } from './paperPage';
 import { cutLines, joinTables, layoutMerges, visualRows, type CellSegment, type InnerTable, type Layout, type OuterCell, type PlacedBox } from './docxLayout';
@@ -724,6 +725,25 @@ function startsPage(node: XmlNode): boolean {
   return first(node) === 'w:lastRenderedPageBreak';
 }
 
+/**
+ * A right-to-left run holding « 2024/2023 » shows « 2023/2024 » in Word, which
+ * turns the two years round; the paper prints them as they are written. They
+ * are put in the order Word shows, the one a school year goes in.
+ */
+function yearsAsShown(pieces: Piece[]) {
+  const written = pieces.map((piece) => piece.text).join('');
+  let shown = written;
+  let from = 0;
+  const turned = pieces.flatMap((piece) => { const start = from; from += piece.text.length; return piece.props.rtl && !piece.math ? [{ start, end: from }] : []; });
+  const right = (at: number) => turned.some(({ start, end }) => start <= at && at < end);
+  for (const { start, end, first, last } of schoolYears(written)) {
+    if (first > last && right(start) && right(end - 1)) shown = shown.slice(0, start) + `${last}/${first}` + shown.slice(end);
+  }
+  if (shown === written) return;
+  from = 0;
+  for (const piece of pieces) { const { length } = piece.text; piece.text = shown.slice(from, from + length); from += length; }
+}
+
 class DocumentReader {
   readonly entries: Entry[] = [];
   readonly notes: DocxNote[] = [];
@@ -1243,6 +1263,7 @@ class DocumentReader {
     this.current = null;
     if (paragraph.pieces.at(-1)?.clear) paragraph.pieces.pop();
     this.takePoints(paragraph);
+    yearsAsShown(paragraph.pieces);
 
     // An equation beside words or another equation keeps its meaning: « 2 » then the equation « 1/3 » is not 21/3.
     paragraph.pieces.forEach((piece, index) => {

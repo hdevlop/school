@@ -136,6 +136,29 @@ describe('free writing comes back from Word as it went', () => {
   });
 });
 
+describe('a school year in Word’s file', () => {
+  const xmlOf = (...paragraphs: string[]) => {
+    const block: FreeBlock = { id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs };
+    const paper: ExamPaper = { ...emptyPaper({ language: 'ar', header: { kind: 'continuous' } }), parts: [], freeBlocks: [block] };
+    const bytes = paperDocx(paper, { key: false, pictures: new Map(), title: 'فرض' }).bytes;
+    return { bytes, xml: strFromU8(unzipSync(bytes)['word/document.xml']) };
+  };
+
+  it('is words, never a fraction, and left to right, or Word would turn its two years round', () => {
+    const { bytes, xml } = xmlOf('Année scolaire :2026/2027', 'السنة الدراسية : 2023/2024');
+    expect(xml).not.toContain('<m:f>');
+    expect(xml).toContain('Année scolaire :2026/2027');
+    const run = /<w:r>(?:(?!<\/w:r>).)*2023\/2024<\/w:t><\/w:r>/u.exec(xml)?.[0];
+    expect(run).toContain('>2023/2024<');
+    expect(run).not.toContain('<w:rtl/>');
+    // Read again, as it was.
+    const again = readDocxWriting(bytes).items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : []));
+    expect(again).toContain('السنة الدراسية : 2023/2024');
+  });
+
+  it('leaves a fraction one', () => { expect(xmlOf('احسب 3/4').xml).toContain('<m:f>'); });
+});
+
 describe('an Arabic paper', () => {
   it('writes its paragraphs and tables right to left, its Arabic words as such', () => {
     const paper = emptyPaper({ language: 'ar', header: { kind: 'continuous', subject: 'اللغة العربية' } });

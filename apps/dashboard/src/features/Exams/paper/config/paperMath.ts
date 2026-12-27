@@ -5,6 +5,7 @@
  */
 
 import type { ExamPaperFigure, ExamPaperFigureAxis } from '@sms/contracts';
+import { isSchoolYear } from './schoolYears';
 
 // ---------------------------------------------------------------------------
 // Fractions and units in the text
@@ -23,6 +24,7 @@ export function mathPieces(text: string): MathPiece[] {
   const pieces: MathPiece[] = [];
   let last = 0;
   for (const match of text.matchAll(MATH)) {
+    if (isSchoolYear(text, match.index, match.index + match[0].length)) continue;
     if (match.index > last) pieces.push(text.slice(last, match.index));
     pieces.push(match[1] !== undefined ? { fraction: [match[1], match[2]] } : { unit: match[3], power: match[4] });
     last = match.index + match[0].length;

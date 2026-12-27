@@ -516,3 +516,18 @@ describe('a Word file’s pages', () => {
     expect(docxWritingFrom(doc(p(r('Calcule.')))).notes).toEqual([]);
   });
 });
+
+describe('a school year in Arabic writing', () => {
+  const RTL = '<w:rtl/>';
+  const read = (runs: string) => docxWritingFrom(doc(p(runs, '<w:bidi/>')), STYLES, NUMBERING).items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : []));
+
+  it('goes in the order Word shows, in one run or several', () => {
+    expect(read(r('السنة الدراسية : 2024/2023', RTL))).toEqual(['السنة الدراسية : 2023/2024']);
+    expect(read(r('2024', RTL) + r('/', RTL) + r('2023', RTL))).toEqual(['2023/2024']);
+  });
+
+  it('stays as written where Word shows it so, or already in its order, and touches no date nor fraction', () => {
+    expect(read(r('2024/2023'))).toEqual(['2024/2023']);
+    for (const text of ['السنة 2023/2024', 'يوم 05/10/2026', 'لون 3/4', '2024/2020']) expect(read(r(text, RTL))).toEqual([text]);
+  });
+});

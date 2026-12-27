@@ -26,6 +26,20 @@ describe('the maths free writing prints', () => {
     expect(fractions('le 2021/06/12, 3,4/5 et 1/ 345')).toEqual([]);
   });
 
+  it('leaves a school year alone on its line, or after its label, in writing and in a question, as the sheet does', () => {
+    const fractions = (text: string) => mathPieces(text).filter((piece) => typeof piece === 'object');
+    for (const text of ['Année scolaire :2026/2027', 'السنة الدراسية : 2023/2024', '2024/2023', ' 2026/2027 ']) {
+      expect(kinds(text)).toEqual([]);
+      expect(fractions(text)).toEqual([]);
+    }
+    // Two other numbers, or two years a calculation is made of, stay a fraction.
+    for (const text of ['Calcule 2026/2027 + 1', '2020/2027', '1200/1201', '3/4']) {
+      expect(kinds(text)).toHaveLength(1);
+      expect(fractions(text)).toHaveLength(1);
+    }
+    expect(kinds('(2026)/(2027)')).toEqual([['fraction', '(2026)/(2027)']]);
+  });
+
   it('finds indices, and one structure inside another', () => {
     expect(kinds('u_n + u_(n+1) = CO_2')).toEqual([['index', '_n'], ['index', '_(n+1)'], ['index', '_2']]);
     expect(kinds('fichier_2, nom_de, ____ et ____(a)')).toEqual([]);

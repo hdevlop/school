@@ -1,3 +1,5 @@
+import { isSchoolYear } from './schoolYears';
+
 /**
  * The mathematics free writing prints from plain text, as typed, written in
  * the equation editor or imported from Word's equations: « 3/4 » or
@@ -106,7 +108,7 @@ function scan(text: string, from: number, to: number, groups: Groups): MathToken
     if (character === '(' || DIGIT.test(character)) {
       const num = operandAt(text, at, to, false, groups);
       const den = num && text[num.end] === '/' && startsFraction(text, num) ? operandAt(text, num.end + 1, to, false, groups) : null;
-      if (num && den && endsFraction(text, den)) token = { kind: 'fraction', start: at, end: den.end, num, den };
+      if (num && den && endsFraction(text, den) && !isSchoolYear(text, num.start, den.end)) token = { kind: 'fraction', start: at, end: den.end, num, den };
       // A number is one: its last digits start nothing of their own.
       else if (num && !num.grouped) next = num.end;
     } else if (character === '^') {

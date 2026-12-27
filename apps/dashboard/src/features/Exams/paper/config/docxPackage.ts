@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import type { FreeLinesRuling } from '@sms/contracts';
 import { RUNNING_MM, type PageSetup } from './paperPage';
+import { schoolYears } from './schoolYears';
 
 /**
  * A Word file (.docx) written from blocks: paragraphs with their runs,
@@ -226,9 +227,11 @@ const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFE
  * paragraph; a number with the word before it.
  */
 export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] {
-  if (!runs.some((run) => 'text' in run && run.rtl && /\p{L}/u.test(run.text.replace(new RegExp(ARABIC, 'gu'), '')))) return [...runs];
   // Anything but words (an equation, a picture) stands as one sign.
   const characters = runs.flatMap((run) => ('text' in run ? run.text.split('') : ['\uFFFC']));
+  // Word turns the two years of a right-to-left run round, « 2027/2026 »: they are written left to right.
+  const years = runs.some((run) => 'text' in run && run.rtl) ? schoolYears(characters.join('')) : [];
+  if (!years.length && !runs.some((run) => 'text' in run && run.rtl && /\p{L}/u.test(run.text.replace(new RegExp(ARABIC, 'gu'), '')))) return [...runs];
   const base = rtl ? 'R' : 'L';
   const sides: ('R' | 'L' | null)[] = [];
   let strong: 'R' | 'L' = base;
@@ -250,6 +253,7 @@ export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] 
     sides.fill(before === (sides[end] ?? base) ? before : base, at, end);
     at = end;
   }
+  for (const { start, end } of years) sides.fill('L', start, end);
   let from = 0;
   return runs.flatMap((run): DocxRun[] => {
     if (!('text' in run)) { from += 1; return [run]; }
