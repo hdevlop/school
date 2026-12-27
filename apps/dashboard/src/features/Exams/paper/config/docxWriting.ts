@@ -432,8 +432,8 @@ function styleChain(styles: Styles, id: string | undefined): Style[] {
 // and where they start; a list may start a level again elsewhere.
 // ---------------------------------------------------------------------------
 
-/** `left`: where its words begin, in twips. */
-type Level = { format: string; text: string; start: number; left?: number };
+/** `left`: where its words begin, in twips. `bold`: what the level says of its numbers, over their paragraph's mark. */
+type Level = { format: string; text: string; start: number; left?: number; bold?: boolean };
 type Lists = Map<string, Map<number, Level>>;
 
 function readLists(xml: string | undefined): Lists {
@@ -446,6 +446,7 @@ function readLists(xml: string | undefined): Lists {
     text: val(child(node, 'w:lvlText')) ?? '',
     start: Number(val(child(node, 'w:start')) ?? 1) || 0,
     left: paraProps(child(node, 'w:pPr')).left,
+    bold: onOff(child(child(node, 'w:rPr'), 'w:b')),
   });
   for (const node of elements(root)) {
     if (node.name !== 'w:abstractNum') continue;
@@ -522,7 +523,7 @@ const formatted = ({ parts, ...piece }: Piece): Piece[] => {
   const added = piece.text.slice(0, piece.text.length - parts.reduce((sum, part) => sum + part.text.length, 0));
   return parts.map((part, index) => ({ text: index ? part.text : added + part.text, props: part.props }));
 };
-type Marker = { bullet: true } | { label: string; value: number; plain: boolean };
+type Marker = { bullet: true } | { label: string; value: number; plain: boolean; bold?: boolean };
 /** `base`: the formatting its style gives, what its words have over it being their own. */
 type Paragraph = { type: 'paragraph'; pieces: Piece[]; layout: WritingLayout; base?: RunProps; marker?: Marker; /** How far its next line stands from its words, and how tall its own is, as Word sets them: room in points, a share of a line. */ after?: number; line?: number };
 type TableItem = Extract<DocxItem, { kind: 'table' }>;
@@ -1422,6 +1423,8 @@ class DocumentReader {
     this.open = [];
     const hidden = Boolean(hiddenMark) && !text;
     const marker = para.num && para.num.id !== '0' && !hidden ? this.number(para.num) : undefined;
+    // Word writes a number as its level says, else as its paragraph's mark is.
+    if (marker && 'label' in marker) marker.bold ??= this.runStyle(child(pPr, 'w:rPr'), runBase).bold;
     if (marker) paragraph.marker = marker;
     // Where Word last happened to begin a page says nothing here: words keep their size, and flow under another header.
     if (para.pageBreakBefore && !this.inCell && !hidden) this.breakNext = true;
@@ -1927,7 +1930,7 @@ class DocumentReader {
       return of ? formatNumber(index === ref.level ? level.format : of.format, counts[index] ?? of.start) : '';
     }).trim();
     if (!label) return undefined;
-    return { label, value: counts[ref.level], plain: level.format === 'decimal' && level.text === `%${ref.level + 1}.` };
+    return { label, value: counts[ref.level], plain: level.format === 'decimal' && level.text === `%${ref.level + 1}.`, bold: level.bold };
   }
 
   private inline(node: XmlNode, base: RunProps) {
@@ -2440,12 +2443,16 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
     for (const paragraph of paragraphs) {
       const props: WritingLayout = { ...paragraph.layout };
       let prefix = '';
+      let boldPrefix = false;
       const marker = paragraph.marker;
       if (marker && 'bullet' in marker) props.list = 'bullet';
       else if (marker && 'label' in marker) {
         // The paper numbers « 1. », « 2. » after one another itself; any other label is written as Word shows it.
         if (marker.plain && marker.value === counted + 1) props.list = 'number';
-        else prefix = `${marker.label} `;
+        else {
+          prefix = `${marker.label} `;
+          boldPrefix = Boolean(marker.bold) && !props.title && !plain;
+        }
       }
       counted = props.list === 'number' ? counted + 1 : 0;
 
@@ -2469,8 +2476,8 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
           color: writingColorOf(ownOf((from) => from.props.color)),
           highlight: (WRITING_HIGHLIGHT_VALUES as readonly string[]).includes(piece.props.highlight ?? '') ? piece.props.highlight as WritingHighlight : undefined,
         });
-        // A list's label is as large as the words it stands before.
-        if (prefix && value === prefix && !own) appendWritingRun(runs, offset, offset + prefix.length, { pt: style.pt, font: style.font });
+        // A list's label is as large as the words it stands before, and bold where Word's is.
+        if (prefix && value === prefix && !own) appendWritingRun(runs, offset, offset + prefix.length, defined({ bold: boldPrefix ? true as const : undefined, pt: style.pt, font: style.font }));
         appendWritingRun(runs, offset + value.length, offset + value.length + piece.text.length, style);
         value += piece.text;
       }

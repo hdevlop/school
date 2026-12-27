@@ -151,6 +151,20 @@ describe('a Word file read as free writing, without AI', () => {
     expect(fragment.runs).toEqual([{ start: 0, end: 3, pt: 16 }, { start: 3, end: 10, bold: true, pt: 16 }]);
   });
 
+  it('writes a list’s label bold where Word’s is: as its paragraph’s mark, unless its level says otherwise', () => {
+    const numbering = (level: string) => `<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/>${level}</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
+    const bold = (mark: string, level = '') => {
+      const { fragment } = readText(doc(p(r('Calcule'), list('1') + mark)), STYLES, numbering(level));
+      expect(fragment.paragraphs).toEqual(['1) Calcule']);
+      return (fragment.runs ?? []).filter((run) => run.bold).map(({ start, end }) => [start, end]);
+    };
+    const [mark, off, on] = ['<w:rPr><w:b/></w:rPr>', '<w:rPr><w:b w:val="0"/></w:rPr>', '<w:rPr><w:b/></w:rPr>'];
+    expect(bold(mark)).toEqual([[0, 3]]);
+    expect(bold('')).toEqual([]);
+    expect(bold(mark, off)).toEqual([]);
+    expect(bold('', on)).toEqual([[0, 3]]);
+  });
+
   it('takes the fonts a file names by its theme, as Word shows them', () => {
     const theme = '<a:theme xmlns:a="a"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="Calibri Light"/><a:cs typeface=""/></a:majorFont>'
       + '<a:minorFont><a:latin typeface="Calibri"/><a:cs typeface=""/><a:font script="Jpan" typeface="MS Mincho"/><a:font script="Arab" typeface="Arial"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>';
