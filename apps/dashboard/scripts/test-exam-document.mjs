@@ -1351,6 +1351,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await page.waitForTimeout(400);
     const seen = await sheets(preview);
     assert.deepEqual(seen.flat(), ['schéma', 'drawing', 'organe']);
+    assert.ok(seen.some((sheet) => sheet.includes('schéma') && sheet.includes('drawing')), 'the drawing is on its question’s page');
     assert.ok(seen.length > 1, 'the paper takes more than a page');
     assert.ok(await preview.evaluate((element) => element.scrollWidth <= element.clientWidth), 'a page fits its box');
     assert.equal(await dialog.locator('[data-convert-pages]').getAttribute('data-convert-pages'), String(seen.length));
