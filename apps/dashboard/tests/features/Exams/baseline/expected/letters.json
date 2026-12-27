@@ -95,6 +95,7 @@
     "docProps/core.xml",
     "word/_rels/document.xml.rels",
     "word/document.xml",
+    "word/footer1.xml",
     "word/numbering.xml",
     "word/settings.xml",
     "word/styles.xml"
@@ -547,6 +548,7 @@
     "docProps/core.xml",
     "word/_rels/document.xml.rels",
     "word/document.xml",
+    "word/footer1.xml",
     "word/numbering.xml",
     "word/settings.xml",
     "word/styles.xml"
