@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
-import type { ExamPaper, FreeTextBlock } from '@sms/contracts';
+import type { ExamPaper, FreeBlock, FreeTextBlock } from '@sms/contracts';
 import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
 import { emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
@@ -62,6 +62,27 @@ describe('Word gets them as Word writes them', () => {
     const said = read.find((fragment) => fragment.paragraphs.some((line) => line.startsWith('Nom')))!;
     const from = said.paragraphs.join('\n').indexOf('Nom');
     expect(said.runs?.some((run) => run.strike && run.start === from && run.end === from + 3)).toBe(true);
+  });
+
+  it('gives a line spacing said exactly, and the paper’s steps, back from its own copy', () => {
+    const layout = [{ index: 0, lineSpacing: { lines: 1.08 } }, { index: 1, spacing: 'compact' as const }, { index: 2, spacing: 'normal' as const }, { index: 3, spacing: 'airy' as const }];
+    const block: FreeTextBlock = { ...text(layout), paragraphs: ['Calcule :', 'Écris :', 'Trace :', 'Colorie :', 'Entoure :'] };
+    const read = readDocxWriting(paperDocx(paper(block), { key: false, pictures: new Map(), title: 'Papier' }).bytes).items.flatMap((item) => (item.kind === 'text' ? [item.fragment] : []));
+    const said = read.find((fragment) => fragment.paragraphs.includes('Calcule :'))!;
+    const from = said.paragraphs.indexOf('Calcule :');
+    const spacings = (said.layout ?? []).filter((item) => item.index >= from).map(({ index, spacing, lineSpacing, after }) => [index - from, spacing ?? lineSpacing, after]);
+    expect(spacings.filter(([, spacing]) => spacing)).toEqual([[0, { lines: 1.08 }, undefined], [1, 'compact', undefined], [2, 'normal', undefined], [3, 'airy', undefined]]);
+  });
+
+  it('leaves no room of Word’s own between paragraphs, nor a line of words under a table', () => {
+    const table: FreeBlock = { id: 't', kind: 'table', partId: null, beforeQuestionId: null, rows: [['un']], align: ['left'], header: false };
+    const written = documentXml(paperDocx({ ...paper(text([{ index: 0, title: true }])), freeBlocks: [table, { ...text(undefined), paragraphs: ['Titre', 'Suite'], layout: [{ index: 0, title: true }] }] }, { key: false, pictures: new Map(), title: 'Papier' }).bytes);
+    const after = written.slice(written.lastIndexOf('</w:tbl>'));
+    const [gap, title, words] = [...after.matchAll(/<w:p>.*?<\/w:p>/gu)].map(([found]) => found);
+    expect(gap).toContain('w:after="0" w:line="85" w:lineRule="exact"');
+    // A heading keeps the room of its style.
+    expect(title).not.toContain('w:after=');
+    expect(words).toContain('w:after="0"');
   });
 
   it('a list keeps its own hanging number, never the paragraph’s first line', () => {
