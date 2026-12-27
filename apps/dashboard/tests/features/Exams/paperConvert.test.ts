@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
-import { emptyPaper, clearedPaper, createPart, createQuestion } from '@/features/Exams/paper/config/examPaperModel';
+import { emptyPaper, clearedPaper, createPart, createQuestion, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
+import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import { slotsOf } from '@/features/Exams/paper/config/convertDrawings';
 import { certainItems, convertWriting, readConversion, withConversion } from '@/features/Exams/paper/config/paperConvert';
 import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
@@ -387,5 +388,67 @@ describe('questions of several kinds in one exercise', () => {
   it('are not made of one question’s own instruction', () => {
     const { next } = convert(paperWith(frame(tick, 'Attention aux sucreries.', '☐ Fruits     ☐ Bonbons     ☐ Poisson')), answer({ questions: [question(`${tick}\nAttention aux sucreries.`, foods)] }));
     expect(next.parts[0].questions.map(({ prompt }) => prompt)).toEqual([`${title}\n${tick}\nAttention aux sucreries.`]);
+  });
+});
+
+describe('a paper converted in part', () => {
+  const framed = (number: number, words: string) => table([[`Exercice ${number} : ${words} (2 points)`], ['……………………']]);
+  const names = ['Je nomme un arbre', 'Je nomme un fruit', 'Je nomme un animal'];
+  const read = () => answer({ questions: names.map((prompt) => question(prompt, { points: 2, lines: 1 })) });
+  const numbersOf = (next: ExamPaper) => { const numbers = questionNumbers(next); return next.parts.flatMap((part) => part.questions.map(({ id, prompt }) => [prompt, numbers.get(id)])); };
+  const converted = (paper: ExamPaper, given: ExamPaperImport, off: number[]) => {
+    const conversion = readConversion(convertWriting(paper)!, given);
+    const next = withConversion(conversion, new Set(conversion.items.filter((_, index) => !off.includes(index)).map(({ key }) => key)));
+    if (typeof next === 'string') throw new Error(next);
+    return next;
+  };
+
+  it('keeps the number of an exercise left as written for it alone', () => {
+    const paper = () => paperWith(...names.map((words, index) => framed(index + 1, words)));
+    expect(numbersOf(converted(paper(), read(), [1]))).toEqual([[names[0], 1], [names[2], 3]]);
+    expect(numbersOf(converted(paper(), read(), [0]))).toEqual([[names[1], 2], [names[2], 3]]);
+    expect(numbersOf(converted(paper(), read(), []))).toEqual([[names[0], 1], [names[1], 2], [names[2], 3]]);
+  });
+
+  it('gives no number to a heading over the questions, nor to a table that names no exercise', () => {
+    const paper = { ...paperWith(text('Exercice 1 : Les nombres'), table([['Nom', '……………………']])), parts: [createPart('', 0, [createQuestion('short_answer', { prompt: 'Compte.' })])] };
+    expect([...questionNumbers(paper).values()]).toEqual([1]);
+  });
+});
+
+describe('a picture the AI gave to the wrong question', () => {
+  const other = 'data:image/png;base64,AQ==';
+  const pictured = (heading: string, src: string) => ({ ...table([[heading], ['']]), pictures: [{ row: 1, column: 0, src, width: 60, ratio: 1 }] } as FreeBlock);
+  const given = (number: number, src: string) => ({ pictures: [number], image: { src, width: 30 } });
+  const printed = (next: ExamPaper) => JSON.stringify(next).match(/data:image/gu)?.length;
+
+  it('stays in its own exercise, printed once, even when that one was not read', () => {
+    const paper = paperWith(pictured('Exercice 1 : Je décris la plante', PICTURE), pictured('Exercice 2 : Je décris le cerveau', other));
+    const { next, conversion } = convert(paper, answer({ questions: [question('Je décris la plante', given(2, other) as Partial<ImportedQuestion>)] }));
+    expect(conversion.items[0].doubt).toBeNull();
+    expect(next.parts[0].questions[0].image?.src).toBe(PICTURE);
+    expect(printed(next)).toBe(2);
+  });
+
+  it('is not taken from after the next question', () => {
+    const { next } = convert(paperWith(text('1) Nomme un arbre fruitier.', '2) Que montre cette image ?'), image()),
+      answer({ questions: [question('Nomme un arbre fruitier.', given(1, PICTURE) as Partial<ImportedQuestion>), question('Que montre cette image ?')] }));
+    expect(next.parts[0].questions[0].image).toBeUndefined();
+    expect(printed(next)).toBe(1);
+  });
+});
+
+describe('a question answered on the drawing under it', () => {
+  const kept = (paper: ExamPaper) => toDocument(paper).blocks.map((block) => Boolean(block.kind === 'extension' && (block.data as { keep?: boolean }).keep));
+  const asks = (over = {}) => createPart('', 0, [createQuestion('short_answer', { prompt: 'Je complète le schéma', lines: 0, ...over })]);
+  const under = (part: ReturnType<typeof createPart>, block: FreeBlock): ExamPaper => ({ ...paperWith({ ...block, partId: part.id } as FreeBlock), parts: [part] });
+
+  it('stays on its page, unless it has room of its own or another exercise follows', () => {
+    const drawing = table([['', '1 : ……………………']]);
+    expect(kept(under(asks(), drawing)).some(Boolean)).toBe(true);
+    expect(kept(under(asks(), image())).some(Boolean)).toBe(true);
+    expect(kept(under(asks({ lines: 2 }), drawing)).some(Boolean)).toBe(false);
+    expect(kept(under(asks(), table([['Exercice 2 : Je réponds'], ['……………………']]))).some(Boolean)).toBe(false);
+    expect(kept(under(asks(), text('Bon courage !'))).some(Boolean)).toBe(false);
   });
 });

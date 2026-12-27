@@ -4,7 +4,8 @@ import {
 } from '@sms/contracts';
 import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
 import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
-import { EXERCISE_NAME, exerciseIn, isHeading, withExercise } from './convertExercise';
+import { exerciseIn, isHeading, withExercise } from './convertExercise';
+import { EXERCISE_NAME, exerciseNumber } from './exerciseNames';
 import { withPoints } from './paperImport';
 import { fold, gridKey, LINES_PICTURE, mergeWords, PRINTED_LABELS, questionWords } from './paperImportMerge';
 import type { CutQuestion } from './paperImportPictures';
@@ -236,7 +237,10 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
     const block = paper.freeBlocks!.find((one) => one.id === first.blockId)!;
     // « Exercice 1 : Je complète » over a table's questions is their own first line, not a part's title.
     const title = together.find((entry) => entry.title !== undefined && !(block.kind === 'table' && together.some((one) => one.questions) && isHeading(entry.title, block)))?.title ?? null;
-    const next = places.slice(index).find((place) => place >= 0) ?? pieces.length;
+    // Up to the next question, or the next exercise when the AI read none in it.
+    const following = places.slice(index).find((place) => place >= 0) ?? pieces.length;
+    const other = pieces.findIndex((piece, step) => step > at && step < following && exerciseOf(piece) !== null);
+    const next = other < 0 ? following : other;
     const { own, drawings, left } = withWritten(writing, together.flatMap((entry) => entry.questions ?? []), { at, next });
     const made = own.map(({ made: question }) => question);
     const written = title !== null && !own.length ? writtenPoints(first.text) : null;
@@ -333,11 +337,13 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
   const blockOf = (piece: ConvertPiece) => paper.freeBlocks!.find((one) => one.id === piece.blockId)!;
   const steps = Array.from({ length: next - at }, (_, step) => at + step).filter((step) => pieces[step].stretch === pieces[at].stretch);
 
-  // A picture of another exercise's table is not theirs; one laid over the words is tied to them, and no question's own.
+  // A picture that stands elsewhere is not theirs, and would print twice: another exercise's, one before their words,
+  // one in a table of other words. One laid over the words is tied to them, and no question's own.
   const free = (piece: ConvertPiece) => !('over' in blockOf(piece));
-  const near = new Set(steps.map((step) => pieces[step]).filter(free).flatMap((piece) => piece.pictures));
-  const loose = new Set(pieces.filter((piece) => piece.kind === 'image' && free(piece)).flatMap((piece) => piece.pictures));
-  let own = questions.map((question) => withoutStrangers(question, (picture) => !near.has(picture) && !loose.has(picture)));
+  const known = new Set(questions.flatMap(({ made }) => [...questionWords(made)]));
+  const theirs = (step: number) => step === at || pieces[step].kind !== 'table' || saidBy(pieces[step].text).words.every((word) => !telling(word) || known.has(word));
+  const near = new Set(steps.filter((step) => free(pieces[step]) && theirs(step)).flatMap((step) => pieces[step].pictures));
+  let own = questions.map((question) => withoutStrangers(question, (picture) => !near.has(picture)));
 
   const settled = new Set<string>();
   // Unnumbered lines typed under a question are its own to keep, whatever a drawing has.
@@ -434,13 +440,18 @@ function shared(questions: ExamPaperQuestion[], points: number, always = false) 
 /** Ticked to start with: every question read without a doubt. */
 export const certainItems = ({ items }: Conversion) => new Set(items.filter((item) => item.questions.length && !item.doubt).map((item) => item.key));
 
-/** The first line of a question left as written, as a question with no answer room: null when no number begins it. */
+/** The first line of a question left as written (« 6) Trace », « Exercice 2 : Trace »), as a question with no answer room: null when no number begins it. */
 function numberedLine(paper: ExamPaper, piece: ConvertPiece, questions: ExamPaperQuestion[]): ExamPaperQuestion | null {
   if (piece.kind !== 'text') return null;
   const block = textOf(paper, piece.blockId);
   const number = leadingNumber(piece.text);
-  if (!number && paragraphStyle(block, piece.paragraph).list !== 'number') return null;
-  const source = convertSource(paper, { partId: block.partId, beforeQuestionId: block.beforeQuestionId, id: block.id, start: piece.start + (number?.text.length ?? 0), end: piece.end });
+  // An exercise's name and its marks are printed by the question; with no words of its own, it stays as it is.
+  const named = !number && exerciseNumber(piece.text) !== null ? EXERCISE_NAME.exec(piece.text)![0].length : 0;
+  const marks = named ? writtenPoints(piece.text) : null;
+  const end = marks && marks.end === piece.text.trimEnd().length ? marks.start : piece.text.length;
+  if (named && !piece.text.slice(named, end).trim()) return null;
+  if (!number && !named && paragraphStyle(block, piece.paragraph).list !== 'number') return null;
+  const source = convertSource(paper, { partId: block.partId, beforeQuestionId: block.beforeQuestionId, id: block.id, start: piece.start + (number?.text.length ?? named), end: piece.start + end });
   if (!source) return null;
   const points = roundHalf(questions.reduce((sum, question) => sum + question.points, 0)) || 1;
   const { question, refused } = proposeQuestion(source, 'short_answer', { recognise: false, points });

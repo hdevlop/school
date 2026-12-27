@@ -1,6 +1,7 @@
 import { EXAM_PAPER_LIMITS, type ExamPaperQuestion, type FreeTableBlock } from '@sms/contracts';
 import { beginningsIn, beginsAt, isRoom, linesOf, type Asked, type Line } from './convertDrawings';
 import { createQuestion, hasBlank, spreadPoints, withoutSub } from './examPaperModel';
+import { EXERCISE_NAME, exerciseNumber } from './exerciseNames';
 import { mergeWords } from './paperImportMerge';
 import { leadingNumber, letterMark, SUB_LETTERS, writtenPoints } from './writingQuestion';
 
@@ -12,15 +13,10 @@ import { leadingNumber, letterMark, SUB_LETTERS, writtenPoints } from './writing
  * complete) stay together under its number, in the writing's order.
  */
 
-const NAME = '(?:exercices?|exercises?|ejercicios?|activit(?:é|e|y)s?|(?:ال)?تمرين|(?:ال)?نشاط)(?![\\p{L}])';
-/** « Exercice 2 : », « تمرين 2 - »: how a paper names an exercise, which the question's own number stands for. */
-export const EXERCISE_NAME = new RegExp(`^\\s*${NAME}\\s*(?:n\\s*[°º]|رقم)?\\s*\\p{N}*\\s*[:.)\\-–]*`, 'iu');
-const NUMBERED = new RegExp(`^\\s*${NAME}\\s*(?:n\\s*[°º]|رقم)?\\s*(?:([0-9٠-٩]{1,2})(?!\\p{N})|(premier|الأول|الاول)(?!\\p{L})|\\p{L}+)`, 'iu');
 /** Whether a line names an exercise, whether it is the first of a series (« Exercice 1 », « التمرين الأول »), and its marks. */
 export function exerciseIn(line: string): { first: boolean; points: number } | null {
-  const found = NUMBERED.exec(line);
-  if (!found || !(found[1] || found[2])) return null;
-  return { first: Boolean(found[2]) || found[1] === '1' || found[1] === '١', points: writtenPoints(line)?.value ?? 0 };
+  const number = exerciseNumber(line);
+  return number === null ? null : { first: number === 1, points: writtenPoints(line)?.value ?? 0 };
 }
 
 const telling = (word: string) => word.length > 2 || /\p{N}/u.test(word);

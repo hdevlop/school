@@ -91,9 +91,11 @@ export const schoolHost: EditorHost = {
     },
     [SCHOOL_TYPES.question]: {
       version: 1,
-      check: (data) => fields(data, { questionId: anId }, { from: anId }),
+      check: (data) => fields(data, { questionId: anId }, { from: anId, keep: (value) => value === true }),
       copy: copied('questionId'),
       text: (data) => copiedWords.question((data as { questionId: string }).questionId),
+      // Answered on what is under it (`toDocument`): never cut from it by the end of a page.
+      layout: (data) => ((data as { keep?: boolean }).keep ? { keepNext: true } : {}),
     },
     [SCHOOL_TYPES.answerArea]: {
       version: 1,
