@@ -23,7 +23,7 @@ import { takePaste, type PasteWarning } from '../config/writingPaste';
 import { moveFreeParagraphs } from '../config/freeLines';
 import { placeFreeBlock } from '../config/paperMove';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
-import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount } from '../config/paperImage';
+import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount, redrawnWidth } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
 import { isDocx, withImportedPaper } from '../config/paperImport';
 import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
@@ -213,7 +213,7 @@ const preparePicture = async (picture: DocxPicture, cell?: CellPictureSize) => {
   const size = pictureSize(picture.bytes);
   if (size) {
     const [{ redrawPicture }, { encodeAsset }] = await Promise.all([import('najm-editor/react'), import('najm-editor')]);
-    const ready = await redrawPicture({ ...picture, ...size }, cell ?? { width: FREE_IMAGE_MM.width },
+    const ready = await redrawPicture({ ...picture, ...size }, cell ? { ...cell, width: redrawnWidth(cell.width, size, cell.crop) } : { width: FREE_IMAGE_MM.width },
       cell ? EXAM_PAPER_LIMITS.itemPicture : EXAM_PAPER_LIMITS.image);
     if (!ready) throw new Error('Cannot prepare Word picture');
     const src = encodeAsset(ready);
