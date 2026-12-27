@@ -183,6 +183,8 @@ const BOXES = {
 } as const satisfies Record<DocxBox, { shape: string; adjust: string; share: number }>;
 /** The least a cell framed by itself is high, in millimetres; a line of its words, and how far down it their middle is, for each point of their size. */
 const BOX_MM = { row: 8, line: 0.51, middle: 0.2 } as const;
+/** The frame around each page, 5 mm from its edges, as the paper prints it. Word prints a double line filled: as thin as this, it is no heavier than the paper's. */
+const PAGE_FRAME = 'w:val="double" w:sz="4" w:space="14" w:color="1F2937"';
 /** A table's heading row, and other cells and lines set apart, where nothing else is chosen. */
 export const GREY = 'F3F4F6';
 /** An answer line's height, in millimetres: an empty box is as many of them high. */
@@ -526,6 +528,7 @@ export class DocxWriter {
     const section = `<w:sectPr>${runners.map(({ name, kind, on }) => `<w:${kind}Reference w:type="${on}" r:id="rId_${name}"/>`).join('')}`
       + `<w:pgSz w:w="${turned ? 16838 : 11906}" w:h="${turned ? 11906 : 16838}"${turned ? ' w:orient="landscape"' : ''}/>`
       + `<w:pgMar w:top="${twips(top)}" w:right="${twips(right)}" w:bottom="${twips(bottom)}" w:left="${twips(left)}" w:header="${twips(page.header ? RUNNING_MM.top : 5)}" w:footer="${twips(page.footer || numbered ? RUNNING_MM.bottom : 5)}" w:gutter="0"/>`
+      + `<w:pgBorders w:offsetFrom="page">${['top', 'left', 'bottom', 'right'].map((side) => `<w:${side} ${PAGE_FRAME}/>`).join('')}</w:pgBorders>`
       + `${page.header ? '<w:titlePg/>' : ''}${rtl ? '<w:bidi/>' : ''}</w:sectPr>`;
     const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:m="${M}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:wps="${WPS}" xmlns:mc="${MC}"><w:body>${body}${section}</w:body></w:document>`;
     const lang = language === 'ar' ? 'ar-MA' : 'fr-FR';

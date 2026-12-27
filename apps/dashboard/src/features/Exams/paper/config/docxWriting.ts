@@ -188,7 +188,7 @@ const val = (node: XmlNode | undefined) => node?.attrs['w:val'];
  * Words Word raises or lowers, as the paper writes them: a power's digits
  * raised (« m² », « 10⁻³ »), a decimal or a calculation with « ^ »
  * (« ^1.5 », « ^(n+1) »), an index lowered. Words (« 1er », « XIXe ») stay
- * as they are, a letter's place not being the paper's to change.
+ * as they are, raised as writing is (see `isScripted`).
  */
 function scripted(text: string, raised: boolean) {
   if (!text.trim()) return text;
@@ -200,6 +200,9 @@ function scripted(text: string, raised: boolean) {
   if (/^[\p{L}\s]+$/u.test(text)) return text;
   return /^[A-Za-z\d\s+\-−×*/=().,]+$/u.test(text) ? `^(${text.trim()})` : text;
 }
+
+/** Letters raised or lowered that no character of their own says: a word's end (« 6ème », « 1er »). */
+const isScripted = (text: string) => /\p{L}/u.test(text) && /^[\p{L}\s]+$/u.test(text) && text.normalize('NFKC') === text;
 
 /** Every element of that name a node holds, at any depth, in document order. */
 const all = (node: XmlNode, name: string): XmlNode[] => elements(node).flatMap((item) => [...(item.name === name ? [item] : []), ...all(item, name)]);
@@ -451,8 +454,19 @@ function styleChain(styles: Styles, id: string | undefined): Style[] {
 // ---------------------------------------------------------------------------
 
 /** `left`: where its words begin, in twips. `bold`: what the level says of its numbers, over their paragraph's mark. */
-type Level = { format: string; text: string; start: number; left?: number; bold?: boolean };
+type Level = { format: string; text: string; start: number; left?: number; hanging?: number; bold?: boolean; /** A bullet the paper has none like: « ❖ ». */ sign?: string };
 type Lists = Map<string, Map<number, Level>>;
+
+/** Wingdings' bullets that are no dot nor square, by their code. */
+const WINGDINGS_BULLETS: Record<number, string> = { 0x76: '❖', 0xd8: '➢', 0xfc: '✓', 0xe0: '→', 0xe8: '➔', 0xab: '★', 0x71: '❑', 0x6f: '□', 0xa8: '□' };
+const OWN_BULLETS = new Set([...Object.values(WINGDINGS_BULLETS), '✔', '☐', '➤', '✦', '⇒']);
+/** The sign a list's bullet draws when the paper's own dot does not stand for it. */
+function bulletSign(level: XmlNode) {
+  const text = val(child(level, 'w:lvlText')) ?? '';
+  const font = child(child(level, 'w:rPr'), 'w:rFonts')?.attrs['w:ascii'] ?? '';
+  const sign = /^wingdings$/iu.test(font) ? WINGDINGS_BULLETS[(text.codePointAt(0) ?? 0) & 0xff] : text;
+  return sign && OWN_BULLETS.has(sign) ? sign : undefined;
+}
 
 function readLists(xml: string | undefined): Lists {
   const lists: Lists = new Map();
@@ -463,8 +477,9 @@ function readLists(xml: string | undefined): Lists {
     format: val(child(node, 'w:numFmt')) ?? 'decimal',
     text: val(child(node, 'w:lvlText')) ?? '',
     start: Number(val(child(node, 'w:start')) ?? 1) || 0,
-    left: paraProps(child(node, 'w:pPr')).left,
+    left: paraProps(child(node, 'w:pPr')).left, hanging: paraProps(child(node, 'w:pPr')).hanging,
     bold: onOff(child(child(node, 'w:rPr'), 'w:b')),
+    sign: val(child(node, 'w:numFmt')) === 'bullet' ? bulletSign(node) : undefined,
   });
   for (const node of elements(root)) {
     if (node.name !== 'w:abstractNum') continue;
@@ -541,7 +556,7 @@ const formatted = ({ parts, ...piece }: Piece): Piece[] => {
   const added = piece.text.slice(0, piece.text.length - parts.reduce((sum, part) => sum + part.text.length, 0));
   return parts.map((part, index) => ({ text: index ? part.text : added + part.text, props: part.props }));
 };
-type Marker = { bullet: true } | { label: string; value: number; plain: boolean; bold?: boolean };
+type Marker = { bullet: true } | { label: string; value: number; plain: boolean; bold?: boolean; /** Where a sign written before its words stands, as Word's list says it. */ at?: { left: number; hanging: number } };
 /** `base`: the formatting its style gives, what its words have over it being their own. */
 type Paragraph = { type: 'paragraph'; pieces: Piece[]; layout: WritingLayout; base?: RunProps; marker?: Marker; /** How far its next line stands from its words, and how tall its own is, as Word sets them: room in points, a share of a line. */ after?: number; line?: number };
 type TableItem = Extract<DocxItem, { kind: 'table' }>;
@@ -905,9 +920,50 @@ class DocumentReader {
     }
   }
 
+  /**
+   * A line of words between two lines drawn across the page, as under a
+   * school's header (« Nom et prénom : …… / 20 »): a row with a line over it and
+   * one under it, what a tab sends to the right in a cell of its own there.
+   */
+  private band(node: XmlNode) {
+    const pPr = child(node, 'w:pPr');
+    const borders = child(pPr, 'w:pBdr');
+    if (this.inCell || this.paperCopy() || !borders || framedParagraph(node) || !spoken(node).trim()) return false;
+    const [over, under] = ['w:top', 'w:bottom'].map((name) => child(borders, name));
+    if (!over || !under || !drawnLine(over) || !drawnLine(under)) return false;
+    if (['w:numPr', 'w:sectPr', 'w:pageBreakBefore'].some((name) => child(pPr, name)) || ['w:drawing', 'w:pict', 'w:object', 'w:br'].some((name) => find(node, name))) return false;
+    const element = (name: string, attrs: Record<string, string> = {}, children: XmlNode[] = []): XmlNode => ({ name, attrs, children });
+    const look = elements(pPr).filter((item) => !['w:pBdr', 'w:tabs', 'w:spacing', 'w:ind', 'w:jc'].includes(item.name));
+    const words = elements(node).filter((item) => item.name !== 'w:pPr');
+    const stops = elements(child(pPr, 'w:tabs')).filter((stop) => val(stop) !== 'clear');
+    // One tab, to a stop at the right: the words after it stand there.
+    const at = words.findIndex((item) => item.name === 'w:r' && child(item, 'w:tab'));
+    const ends = stops.length === 1 && /^(right|end)$/u.test(val(stops[0]) ?? '') && at >= 0 && all(node, 'w:tab').length === stops.length + 1 && !onOff(child(pPr, 'w:bidi'));
+    const paragraph = (runs: XmlNode[], side?: string) => element('w:p', {}, [element('w:pPr', {}, [...look, element('w:spacing', { 'w:before': '0', 'w:after': '0' }), ...(side ? [element('w:jc', { 'w:val': side })] : elements(pPr).filter((item) => item.name === 'w:jc'))]), ...runs]);
+    let cells = [paragraph(words)];
+    if (ends) {
+      const run = words[at];
+      const cut = run.children.findIndex((item) => typeof item !== 'string' && item.name === 'w:tab');
+      const rPr = elements(run).filter((item) => item.name === 'w:rPr');
+      cells = [paragraph([...words.slice(0, at), { ...run, children: run.children.slice(0, cut) }]), paragraph([{ ...run, children: [...rPr, ...run.children.slice(cut + 1)] }, ...words.slice(at + 1)], 'right')];
+      if (!cells.every((cell) => spoken(cell).trim())) return false;
+    }
+    const room = (line: XmlNode) => String((Number(line.attrs['w:space']) || 1) * 20);
+    const none = (name: string) => element(name, { 'w:val': 'nil' });
+    this.table(element('w:tbl', {}, [
+      element('w:tblPr', {}, [
+        element('w:tblBorders', {}, [over, none('w:left'), under, none('w:right'), none('w:insideH'), none('w:insideV')]),
+        element('w:tblCellMar', {}, [element('w:top', { 'w:w': room(over) }), element('w:left', { 'w:w': '0' }), element('w:bottom', { 'w:w': room(under) }), element('w:right', { 'w:w': '0' })]),
+      ]),
+      element('w:tblGrid', {}, (cells.length > 1 ? ['7000', '3000'] : ['10000']).map((width) => element('w:gridCol', { 'w:w': width }))),
+      element('w:tr', {}, cells.map((cell) => element('w:tc', {}, [cell]))),
+    ]));
+    return true;
+  }
+
   private block(node: XmlNode) {
     switch (node.name) {
-      case 'w:p': this.paragraph(node); break;
+      case 'w:p': if (!this.band(node)) this.paragraph(node); break;
       case 'w:tbl': this.table(node); break;
       case 'w:sdt': this.body(child(node, 'w:sdtContent') ?? node); break;
       case 'w:customXml': case 'w:ins': case 'w:smartTag': this.body(node); break;
@@ -1503,6 +1559,12 @@ class DocumentReader {
     // Word writes a number as its level says, else as its paragraph's mark is.
     if (marker && 'label' in marker) marker.bold ??= this.runStyle(child(pPr, 'w:rPr'), runBase).bold;
     if (marker) paragraph.marker = marker;
+    // The paper sets its own lists in; a sign it writes as words stands where Word has it, its next lines under the first.
+    if (marker && 'label' in marker && marker.at && !this.inCell && !paragraph.layout.title) {
+      const direct = paraProps(pPr);
+      const { indent: _indent, indentStart: _start, firstLine: _first, ...layout } = paragraph.layout;
+      paragraph.layout = { ...layout, ...this.indents({ ...marker.at, ...defined({ left: direct.left, hanging: direct.hanging, right: direct.right }) }, {}, {}) };
+    }
     // Where Word last happened to begin a page says nothing here: words keep their size, and flow under another header.
     if (para.pageBreakBefore && !this.inCell && !hidden) this.breakNext = true;
     // A paragraph Word hides (its mark and all its words) is not shown; one holding pictures alone is where they stand;
@@ -2048,7 +2110,7 @@ class DocumentReader {
     const levels = this.lists.get(ref.id);
     const level = levels?.get(ref.level);
     if (!levels || !level) return undefined;
-    if (level.format === 'bullet') return { bullet: true };
+    if (level.format === 'bullet') return level.sign ? { label: level.sign, value: 0, plain: false, bold: false, at: { left: level.left ?? 0, hanging: level.hanging ?? 0 } } : { bullet: true };
     const counts = this.counters.get(ref.id) ?? [];
     counts[ref.level] = counts[ref.level] === undefined ? level.start : counts[ref.level] + 1;
     counts.length = ref.level + 1;
@@ -2621,8 +2683,9 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
           bold: !props.title && !plain && isBold(piece) ? true as const : undefined,
           italic: ownOf((from) => (complexScript(piece.text, piece.props) ? from.props.italicCs : from.props.italic)) ? true as const : undefined,
           underline: piece.props.underline ? true as const : undefined,
-          // A paper keeps words struck through; raised and lowered ones are written as characters (see `scripted`).
           strike: piece.props.strike && piece.text.trim() ? true as const : undefined,
+          // Raised digits and signs are written as characters (see `scripted`), letters as they are, raised.
+          script: piece.props.script && isScripted(piece.text) ? piece.props.script === 'superscript' ? 'super' as const : 'sub' as const : undefined,
           ...(set && piece.text.trim() ? { pt: PAPER_PT[script(piece)] } : {}),
           ...sized(piece, props.title ? sizeOf(base) : usual(piece)),
           // A font the paper offers is kept (the Word copy writes it); any other is the paper's own, and said.
