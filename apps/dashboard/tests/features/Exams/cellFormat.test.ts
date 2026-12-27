@@ -199,11 +199,11 @@ describe('cells through Word', () => {
     const { items } = docxWritingFrom(document);
     const read = items.find((item) => item.kind === 'table')!;
     expect(read.header).toBe(true);
-    expect(read.rows).toEqual([['Mot', 'Sens'], ['rouge puis grand\nà droite', 'deux mots usuels']]);
+    expect(read.rows).toEqual([['Mot', 'Sens'], ['rouge puis grand\nà droite', 'deux  mots usuels']]);
     expect(read.formats).toEqual([
       { row: 0, column: 0, runs: [{ start: 0, end: 3, pt: 9 }] }, { row: 0, column: 1, runs: [{ start: 0, end: 4, pt: 9 }] },
       { row: 1, column: 0, runs: [{ start: 0, end: 5, color: 'ff0000', pt: 9 }, { start: 5, end: 16, pt: 16 }, { start: 17, end: 25, pt: 9 }], layout: [{ index: 1, align: 'right' }] },
-      { row: 1, column: 1, runs: [{ start: 0, end: 16, pt: 9 }] },
+      { row: 1, column: 1, runs: [{ start: 0, end: 17, pt: 9 }] },
     ]);
   });
 });

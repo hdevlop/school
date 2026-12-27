@@ -1,4 +1,5 @@
 import { FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_TABLE_SIZE, freeCellLength, freeTextFits, type ExamPaper, type FreeBlock, type FreeCellPicture, type FreeTableBlock, type FreeTableBorders, type FreeTableMerge, type FreeTextBlock } from '@sms/contracts';
+import { turnedLines } from 'najm-editor';
 import { newPaperId } from './examPaperModel';
 import { openBlocks, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { cellFormat, cellWriting, withCellWriting, type CellPlace } from './tableWriting';
@@ -97,6 +98,7 @@ function tidy(table: FreeTableBlock): FreeTableBlock {
   const next = { ...table };
   if (!next.merges?.length) delete next.merges;
   if (!next.shading?.length) delete next.shading;
+  if (!next.cellLooks?.length) delete next.cellLooks;
   if (!next.formats?.length) delete next.formats;
   if (!next.pictures?.length) delete next.pictures;
   if (next.heights && next.heights.every((height) => height === null)) delete next.heights;
@@ -143,11 +145,12 @@ export function mirrorTable<T extends Omit<FreeTableBlock, 'id' | 'partId' | 'be
     return { ...item, column: last - item.column - ((merge?.columns ?? 1) - 1) };
   }).sort((a, b) => a.row - b.row || a.column - b.column);
   const shading = turned(table.shading);
+  const cellLooks = turned(table.cellLooks)?.map((item) => (item.lines ? { ...item, lines: turnedLines(item.lines) } : item));
   const formats = turned(table.formats);
   const pictures = turned(table.pictures);
   return {
     ...table, rows, align: [...table.align].reverse(),
-    ...(table.widths ? { widths: [...table.widths].reverse() } : {}), ...(merges ? { merges } : {}), ...(shading ? { shading } : {}), ...(formats ? { formats } : {}),
+    ...(table.widths ? { widths: [...table.widths].reverse() } : {}), ...(merges ? { merges } : {}), ...(shading ? { shading } : {}), ...(cellLooks ? { cellLooks } : {}), ...(formats ? { formats } : {}),
     ...(pictures ? { pictures } : {}),
   };
 }
@@ -171,10 +174,17 @@ export function mergeCells(table: FreeTableBlock, rect: CellRect): FreeTableBloc
   // The merge takes its first cell's shading.
   const first = table.shading?.find((item) => item.row === rect.top && item.column === rect.left);
   const shading = [...(table.shading ?? []).filter((item) => !inside(rect, item.row, item.column)), ...(first ? [first] : [])];
+  // Its lines are those around the cells it takes; where its words stand, its first cell's.
+  const look = (row: number, column: number) => table.cellLooks?.find((item) => item.row === row && item.column === column);
+  const side = (row: number, column: number, name: 'top' | 'end' | 'bottom' | 'start') => { const line = look(row, column)?.lines?.[name]; return line === undefined ? {} : { [name]: line }; };
+  const lines = { ...side(rect.top, rect.left, 'top'), ...side(rect.top, rect.right, 'end'), ...side(rect.bottom, rect.left, 'bottom'), ...side(rect.top, rect.left, 'start') };
+  const vertical = look(rect.top, rect.left)?.vertical;
+  const cellLooks = [...(table.cellLooks ?? []).filter((item) => !inside(rect, item.row, item.column)),
+    ...(vertical || Object.keys(lines).length ? [{ row: rect.top, column: rect.left, ...(Object.keys(lines).length ? { lines } : {}), ...(vertical ? { vertical } : {}) }] : [])].sort(inOrder);
   const formats = (table.formats ?? []).filter((item) => !inside(rect, item.row, item.column));
   // Its pictures too, in reading order.
   const pictures = table.pictures?.map((item) => (inside(rect, item.row, item.column) ? { ...item, row: rect.top, column: rect.left } : item)).sort(inOrder);
-  const merged = { ...table, rows, merges, shading, formats, pictures };
+  const merged = { ...table, rows, merges, shading, cellLooks, formats, pictures };
   return tidy(words ? withCellWriting(merged, { row: rect.top, column: rect.left }, words) : merged);
 }
 
@@ -220,7 +230,8 @@ export function shadeCells(table: FreeTableBlock, rect: CellRect, color: string 
   return tidy({ ...table, shading: [...kept, ...added].sort((a, b) => a.row - b.row || a.column - b.column) });
 }
 
-export const setBorders = (table: FreeTableBlock, borders: FreeTableBorders): FreeTableBlock => tidy({ ...table, borders });
+export const setBorders = (table: FreeTableBlock, borders: FreeTableBorders): FreeTableBlock =>
+  tidy({ ...table, borders, cellLooks: table.cellLooks?.flatMap(({ lines: _lines, ...item }) => (item.vertical ? [item] : [])) });
 
 /** Whether the header row can be turned on: no merge joins the first row to the rows under it. */
 export const headerAllowed = (table: FreeTableBlock) => table.header || !table.merges?.some((merge) => merge.row === 0 && merge.rows > 1);
@@ -261,6 +272,7 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
   const align = table.align;
   const merges = table.merges ?? [];
   const shading = table.shading ?? [];
+  const cellLooks = table.cellLooks ?? [];
   const formats = table.formats ?? [];
   const pictures = table.pictures ?? [];
   /** What cells hold once a line is added at `at`, or line `at` taken away. */
@@ -275,7 +287,7 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
         ...table, rows: rows.toSpliced(at, 0, align.map(() => '')),
         heights: table.heights?.toSpliced(at, 0, null),
         merges: merges.map((merge) => merge.row >= at ? { ...merge, row: merge.row + 1 } : merge.row + merge.rows > at ? { ...merge, rows: merge.rows + 1 } : merge),
-        shading: opened(shading, 'row', at), formats: opened(formats, 'row', at), pictures: opened(pictures, 'row', at),
+        shading: opened(shading, 'row', at), cellLooks: opened(cellLooks, 'row', at), formats: opened(formats, 'row', at), pictures: opened(pictures, 'row', at),
       });
     }
     case 'column': {
@@ -288,7 +300,7 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
         ...table, align: align.toSpliced(at, 0, align[at - 1]), rows: rows.map((r) => r.toSpliced(at, 0, '')),
         widths: table.widths ? normalWidths(widths.toSpliced(at - 1, 1, half, half)) : undefined,
         merges: merges.map((merge) => merge.column >= at ? { ...merge, column: merge.column + 1 } : merge.column + merge.columns > at ? { ...merge, columns: merge.columns + 1 } : merge),
-        shading: opened(shading, 'column', at), formats: opened(formats, 'column', at), pictures: opened(pictures, 'column', at),
+        shading: opened(shading, 'column', at), cellLooks: opened(cellLooks, 'column', at), formats: opened(formats, 'column', at), pictures: opened(pictures, 'column', at),
       });
     }
     case 'deleteRow': {
@@ -310,7 +322,7 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
       return tidy({
         ...table, header, rows: moved.toSpliced(row, 1), heights: table.heights?.toSpliced(row, 1),
         merges: kept.filter((merge) => merge.rows * merge.columns > 1),
-        shading: closed(withMerges(table, shading, down), 'row', row), formats: closed(withMerges(table, formats, down), 'row', row),
+        shading: closed(withMerges(table, shading, down), 'row', row), cellLooks: closed(withMerges(table, cellLooks, down), 'row', row), formats: closed(withMerges(table, formats, down), 'row', row),
         pictures: closed(withMerges(table, pictures, down), 'row', row),
       });
     }
@@ -331,7 +343,7 @@ export function editTable(table: FreeTableBlock, cell: TableCell, action: TableA
         ...table, align: align.toSpliced(column, 1), rows: moved.map((r) => r.toSpliced(column, 1)),
         widths: table.widths && widths.length > 1 ? normalWidths(widths.toSpliced(column, 1)) : undefined,
         merges: kept.filter((merge) => merge.rows * merge.columns > 1),
-        shading: closed(withMerges(table, shading, across), 'column', column), formats: closed(withMerges(table, formats, across), 'column', column),
+        shading: closed(withMerges(table, shading, across), 'column', column), cellLooks: closed(withMerges(table, cellLooks, across), 'column', column), formats: closed(withMerges(table, formats, across), 'column', column),
         pictures: closed(withMerges(table, pictures, across), 'column', column),
       });
     }

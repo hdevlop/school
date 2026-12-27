@@ -136,7 +136,7 @@
       "rows": [
        [
         "",
-        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "Examen normalisé local\nMathématiques\nCE2   ·   Durée : 1h",
         "École Test"
        ]
       ],
@@ -152,6 +152,9 @@
        22.9
       ],
       "borders": "none",
+      "look": {
+       "vertical": "middle"
+      },
       "rightToLeft": false,
       "formats": [
        {
@@ -173,7 +176,7 @@
          {
           "pt": 8.5,
           "start": 37,
-          "end": 53
+          "end": 57
          }
         ]
        },
@@ -194,7 +197,7 @@
       "kind": "table",
       "rows": [
        [
-        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Nom et prénom : …………………………    N° d’examen : …………………………",
         "Note\n…… / 20"
        ]
       ],
@@ -207,6 +210,16 @@
        76,
        24
       ],
+      "look": {
+       "vertical": "bottom"
+      },
+      "cellLooks": [
+       {
+        "row": 0,
+        "column": 1,
+        "vertical": "middle"
+       }
+      ],
       "rightToLeft": false,
       "formats": [
        {
@@ -216,7 +229,7 @@
          {
           "size": "large",
           "start": 26,
-          "end": 27
+          "end": 30
          }
         ],
         "layout": [
@@ -582,7 +595,7 @@
       "rows": [
        [
         "",
-        "Examen normalisé local\nMathématiques\nCE2 · Durée : 1h",
+        "Examen normalisé local\nMathématiques\nCE2   ·   Durée : 1h",
         "École Test"
        ]
       ],
@@ -598,6 +611,9 @@
        22.9
       ],
       "borders": "none",
+      "look": {
+       "vertical": "middle"
+      },
       "rightToLeft": false,
       "formats": [
        {
@@ -619,7 +635,7 @@
          {
           "pt": 8.5,
           "start": 37,
-          "end": 53
+          "end": 57
          }
         ]
        },
@@ -640,7 +656,7 @@
       "kind": "table",
       "rows": [
        [
-        "Nom et prénom : ………………………… N° d’examen : …………………………",
+        "Nom et prénom : …………………………    N° d’examen : …………………………",
         "Note\n…… / 20"
        ]
       ],
@@ -653,6 +669,16 @@
        76,
        24
       ],
+      "look": {
+       "vertical": "bottom"
+      },
+      "cellLooks": [
+       {
+        "row": 0,
+        "column": 1,
+        "vertical": "middle"
+       }
+      ],
       "rightToLeft": false,
       "formats": [
        {
@@ -662,7 +688,7 @@
          {
           "size": "large",
           "start": 26,
-          "end": 27
+          "end": 30
          }
         ],
         "layout": [

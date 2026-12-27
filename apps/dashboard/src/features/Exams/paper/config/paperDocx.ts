@@ -396,16 +396,20 @@ class PaperExport {
         borders: block.borders ?? 'all', rtl: context.rtl, header: block.header, rowHeights: block.heights,
         // Word counts a table's indent from the side its columns begin. A speech bubble is a framed box there.
         ...(placement ? { indent: (this.width * (context.rtl ? 100 - placement.left - placement.width : placement.left)) / 100, padding: placement.padding } : {}),
-        ...(placement?.boxes ? { boxes: true as const } : {}),
+        ...(placement?.boxes ? { boxes: true as const } : {}), ...(block.look ? { look: block.look } : {}),
         rows: block.rows.map((row, index) => row.flatMap((_, column) => {
           const merge = mergeAt(block, index, column);
           // A merged cell is written once a row: its words in the first, the rows under it going on.
           if (merge && merge.column !== column) return [];
           const top = merge ?? { row: index, column };
           const shade = block.shading?.find((item) => item.row === top.row && item.column === top.column)?.color.toUpperCase();
+          const own = block.cellLooks?.find((item) => item.row === top.row && item.column === top.column);
+          const vertical = own?.vertical ?? block.look?.vertical ?? (placement?.middle || placement?.boxes ? 'middle' : 'top');
           return [{
-            shading: shade ?? (block.header && index === 0 ? GREY : undefined),
-            ...(placement?.middle || placement?.boxes ? { align: 'center' as const } : {}),
+            shading: shade ?? (block.header && index === 0 && !block.look ? GREY : undefined),
+            ...(vertical === 'top' ? {} : { align: vertical === 'middle' ? 'center' as const : vertical }),
+            // Of a merged cell, each row has its sides, its first the line over it and its last the one under it.
+            ...(own?.lines ? { lines: { ...own.lines, ...(index > top.row ? { top: null } : {}), ...(merge && index < merge.row + merge.rows - 1 ? { bottom: null } : {}) } } : {}),
             span: merge && merge.columns > 1 ? merge.columns : undefined,
             vMerge: merge && merge.rows > 1 ? (merge.row === index ? 'restart' as const : 'continue' as const) : undefined,
             blocks: this.cell(block, { row: index, column }, context, widths.slice(column, column + (merge?.columns ?? 1)).reduce((sum, width) => sum + width, 0)),

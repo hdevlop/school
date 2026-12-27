@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import type { FreeLinesRuling } from '@sms/contracts';
+import type { FreeCellSides, FreeLinesRuling, FreeTableLine, FreeTableLook } from '@sms/contracts';
 import { RUNNING_MM, type PageSetup } from './paperPage';
 import { headerStyle } from './printedHeader';
 import { schoolYears } from './schoolYears';
@@ -105,6 +105,8 @@ export type DocxCell = {
   /** Merged with cells under it: the first of them, or one it covers. */
   vMerge?: 'restart' | 'continue';
   align?: 'top' | 'center' | 'bottom';
+  /** Lines of its own, over its table's; null: none at that side. */
+  lines?: FreeCellSides<FreeTableLine | null>;
 };
 
 export type DocxTable = {
@@ -128,6 +130,8 @@ export type DocxTable = {
   indent?: number;
   /** Room over and under its cells' words, in millimetres; none: Word's. */
   padding?: number;
+  /** How its lines are drawn, and the room at each side of its cells' words, over `padding`. */
+  look?: Pick<FreeTableLook, 'outside' | 'inside' | 'padding'>;
   /** Each cell framed by itself, apart from the others. */
   boxes?: true;
 };
@@ -370,11 +374,14 @@ export class DocxWriter {
 
   private table(table: DocxTable) {
     const width = table.widths.reduce((sum, column) => sum + column, 0);
-    const line = 'w:val="single" w:sz="6" w:space="0" w:color="000000"';
     const none = 'w:val="nil"';
+    const drawn = (own: FreeTableLine = { width: 0.75, color: '000000' }) => `w:val="single" w:sz="${Math.round(own.width * 8)}" w:space="0" w:color="${own.color}"`;
+    const [line, inside] = [drawn(table.look?.outside), drawn(table.look?.inside)];
+    // Word's left is where the columns begin, whatever their direction.
+    const sides = [['top', 'top'], ['left', 'start'], ['bottom', 'bottom'], ['right', 'end']] as const;
     const edge = table.borders === 'none' || table.boxes ? none : line;
-    const across = table.borders === 'all' || table.borders === 'rows' ? line : none;
-    const down = table.borders === 'all' ? line : none;
+    const across = table.borders === 'all' || table.borders === 'rows' ? inside : none;
+    const down = table.borders === 'all' ? inside : none;
     const side = table.borders === 'rows' ? none : edge;
     let props = '';
     if (table.rtl) props += '<w:bidiVisual/>';
@@ -385,7 +392,8 @@ export class DocxWriter {
     props += `<w:tblBorders><w:top ${edge}/><w:left ${side}/><w:bottom ${edge}/><w:right ${side}/><w:insideH ${across}/><w:insideV ${down}/></w:tblBorders>`;
     props += '<w:tblLayout w:type="fixed"/>';
     const room = (side: string) => (table.padding ? `<w:${side} w:w="${twips(table.padding)}" w:type="dxa"/>` : '');
-    props += `<w:tblCellMar>${room('top')}<w:left w:w="${twips(1.5)}" w:type="dxa"/>${room('bottom')}<w:right w:w="${twips(1.5)}" w:type="dxa"/></w:tblCellMar>`;
+    const margins = table.look?.padding;
+    props += margins ? `<w:tblCellMar>${sides.map(([name, at]) => `<w:${name} w:w="${twips(margins[at])}" w:type="dxa"/>`).join('')}</w:tblCellMar>` : `<w:tblCellMar>${room('top')}<w:left w:w="${twips(1.5)}" w:type="dxa"/>${room('bottom')}<w:right w:w="${twips(1.5)}" w:type="dxa"/></w:tblCellMar>`;
     const grid = table.widths.map((column) => `<w:gridCol w:w="${twips(column)}"/>`).join('');
     const rows = table.rows.map((row, index) => {
       let rowProps = '';
@@ -402,6 +410,7 @@ export class DocxWriter {
         if (span > 1) cellProps += `<w:gridSpan w:val="${span}"/>`;
         if (cell.vMerge) cellProps += cell.vMerge === 'restart' ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>';
         if (table.boxes) cellProps += `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map((name) => `<w:${name} ${line}/>`).join('')}</w:tcBorders>`;
+        else if (cell.lines) cellProps += `<w:tcBorders>${sides.map(([name, at]) => { const own = cell.lines![at]; return own === undefined ? '' : `<w:${name} ${own ? drawn(own) : none}/>`; }).join('')}</w:tcBorders>`;
         if (cell.shading) cellProps += `<w:shd w:val="clear" w:color="auto" w:fill="${cell.shading}"/>`;
         if (cell.align) cellProps += `<w:vAlign w:val="${cell.align}"/>`;
         // A cell ends with a paragraph, as Word requires.
