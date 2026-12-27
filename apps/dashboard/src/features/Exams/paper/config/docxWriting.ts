@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   EXAM_PAPER_LIMITS, EXAM_PAPER_PAGE, EXAM_PAPER_TEXT_SCALE, EXAM_PAPER_TEXT_SIZE_VALUES, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_CELL_ROOM_MAX, FREE_IMAGE_BORDER, FREE_IMAGE_CROP_MAX, FREE_LINES, FREE_TABLE_LINE, FREE_TABLE_PADDING_MAX, FREE_TABLE_SIZE, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, freeCellLength, freeTableShapeFits, freeTextFits, type ExamPaperMargins, type ExamPaperOrientation, type FreeImageBlock, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTableBorders, type FreeTableLine, type FreeTableLook, type WritingHighlight, type WritingLayout, type WritingRun, type WritingStyle, type WritingTabKind, type WritingTabLeader, type WritingTabStop,
 } from '@sms/contracts';
-import { ANSWER_LINE_MM, ANSWER_STYLES, CS_MORE, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, TABLE_PT, twips, xmlText } from './docxPackage';
+import { ANSWER_LINE_MM, ANSWER_STYLES, BOX_NAME, CS_MORE, EXACT_SIZE_STYLE, FONTS, GREY, KEY_STYLE, PAPER_STYLE, POINTS_STYLE, TABLE_PT, twips, xmlText } from './docxPackage';
 import { cellSides, describeLook, linesAt, type DrawnLook } from 'najm-editor';
 import { normalWidths } from './freeTable';
 import { ownCellLayout, withCellWriting } from './tableWriting';
@@ -741,7 +741,8 @@ const pictureEntry = ({ below: _below, align, ...picture }: Cell['pictures'][num
 /** A row's least height as the paper's, in millimetres; none under the least one it sets. */
 function rowHeight(trPr: XmlNode | undefined) {
   const height = Number(val(child(trPr, 'w:trHeight'))) / twips(1);
-  return height >= FREE_TABLE_SIZE.rowMin ? Math.min(FREE_TABLE_SIZE.rowMax, Math.round(height * 2) / 2) : null;
+  // The lowest there is, written in Word's own units, is a hair under itself.
+  return height >= FREE_TABLE_SIZE.rowMin - 0.05 ? Math.min(FREE_TABLE_SIZE.rowMax, Math.round(height * 2) / 2) : null;
 }
 /** An empty box to answer in, as many writing lines high. */
 const boxLines = (height: number) => Math.min(FREE_LINES.max, Math.max(FREE_LINES.min, Math.round(height / ANSWER_LINE_MM) || FREE_LINES.initial));
@@ -1035,7 +1036,7 @@ class DocumentReader {
     const wide = tenth(Math.min(100, over ? 100 - start : width));
     const left = tenth(Math.min(100 - wide, Math.max(0, turned && jc !== 'center' ? 100 - start - width : start)));
     const padding = Math.min(FREE_TABLE_PADDING_MAX, tenth(mm(child(child(tblPr, 'w:tblCellMar'), 'w:top')?.attrs['w:w'])));
-    table.placement = { left, width: wide, padding, ...(boxes ? { boxes: 'round' as const } : {}) };
+    table.placement = { left, width: wide, padding, ...(boxes ? { boxes: all(node, 'a:prstGeom').some((shape) => shape.attrs.prst === 'wedgeEllipseCallout') ? 'bubble' as const : 'round' as const } : {}) };
     // Boxes are drawn as such; and the room its copy gave a placed table is the one said of its place.
     if (boxes) { delete table.look; delete table.cellLooks; }
     if (table.look?.padding && this.paperCopy() && usualRoom(table.look.padding, padding)) {
@@ -2198,6 +2199,8 @@ class DocumentReader {
 
   /** A picture, a chart or a shape: a picture follows its paragraph, a text box's words too, the rest is told. */
   private drawing(node: XmlNode, props: RunProps = {}) {
+    // The frames of the paper's own boxes: said of their table (placeTable).
+    if (this.paperCopy() && ownBox(node)) return;
     const boxes = drawnBoxes(node, this.boxes.length);
     if (boxes.length) {
       // An empty box (a square to write or tick in) has no words to keep: it is told where it stood, not left as blank lines,
@@ -2412,6 +2415,9 @@ function styleLength(style: string, name: string): number | null {
   const unit = match[2]?.toLowerCase() ?? 'pt';
   return Number(match[1]) * (unit === 'in' ? 25.4 : unit === 'mm' ? 1 : unit === 'cm' ? 10 : unit === 'px' ? 25.4 / 96 : POINT_MM);
 }
+
+/** A frame the paper's own Word copy draws around a cell. */
+const ownBox = (node: XmlNode) => Boolean(find(node, 'wp:docPr')?.attrs.name?.startsWith(BOX_NAME));
 
 /** The older drawings' speech bubbles, by their kind. */
 const VML_BUBBLES = new Set(['#_x0000_t61', '#_x0000_t62', '#_x0000_t63', '#_x0000_t106']);
