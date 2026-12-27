@@ -98,6 +98,18 @@ describe('paper writing', () => {
     ]) expect(save([{ ...grid, ...bad }]).success).toBe(false);
   });
 
+  it('keeps how a Word table is drawn, and refuses a line, a room or a cell that cannot be', () => {
+    const line = { width: 1, color: '8ea9c1' };
+    const look = { outside: line, inside: { width: 0.5, color: '000000' }, padding: { top: 1.06, end: 2.47, bottom: 1.06, start: 2.47 }, vertical: 'middle' };
+    const cellLooks = [{ row: 0, column: 0, lines: { top: null, end: line }, vertical: 'bottom' }];
+    const saved = save([{ ...table, look, cellLooks }]);
+    expect(saved.success && saved.data.paper.freeBlocks).toMatchObject([{ look, cellLooks }]);
+    for (const bad of [
+      { look: { outside: { width: 0, color: '000000' } } }, { look: { inside: { width: 1, color: 'red' } } }, { look: { padding: { top: 1 } } }, { look: { vertical: 'top' } },
+      { look: { padding: { ...look.padding, end: 60 } } }, { cellLooks: [{ row: 90, column: 0 }] }, { cellLooks: [cellLooks[0], cellLooks[0]] }, { cellLooks: [{ row: 0, column: 0, lines: { left: null } }] },
+    ]) expect(save([{ ...table, ...bad }]).success).toBe(false);
+  });
+
   it('keeps where a narrower table stands and its boxes, and refuses one past the page', () => {
     const placed = (placement: object) => save([{ ...table, placement }]);
     const placement = { left: 34.1, width: 18.8, padding: 0, color: '222222', boxes: 'round', middle: true };

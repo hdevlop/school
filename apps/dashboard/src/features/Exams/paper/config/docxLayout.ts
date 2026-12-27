@@ -1,4 +1,5 @@
-import { EXAM_PAPER_LIMITS, FREE_CELL_LINES, FREE_TABLE_SIZE, freeCellLength, type FreeTableBorders, type FreeTableMerge } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_CELL_LINES, FREE_TABLE_SIZE, freeCellLength, type FreeTableBorders, type FreeTableLook, type FreeTableMerge } from '@sms/contracts';
+import { joinedLines, linesAt, turnedLines, type DrawnCell } from 'najm-editor';
 
 /**
  * Word's layouts as the paper's tables: a table inside a table joined to the
@@ -8,7 +9,7 @@ import { EXAM_PAPER_LIMITS, FREE_CELL_LINES, FREE_TABLE_SIZE, freeCellLength, ty
  */
 
 /** What stands in one place of a layout: its row, its column, how many it covers. */
-export type LayoutCell<C> = { row: number; column: number; rows: number; columns: number; content: C; fill?: string };
+export type LayoutCell<C> = { row: number; column: number; rows: number; columns: number; content: C; fill?: string } & Pick<DrawnCell, 'lines' | 'vertical'>;
 export type Layout<C> = {
   cells: LayoutCell<C>[];
   rows: number;
@@ -16,6 +17,8 @@ export type Layout<C> = {
   widths: number[];
   heights: (number | null)[];
   borders?: FreeTableBorders;
+  /** The room its cells give their words. */
+  padding?: FreeTableLook['padding'];
 };
 
 /** A table as it stands inside a cell: its owners' cells, its columns in the direction of the table that holds it, or turned. */
@@ -91,7 +94,8 @@ export function joinTables<C>(outer: Omit<Layout<C>, 'cells'> & { cells: OuterCe
       segments.forEach((segment, index) => {
         const extra = index === segments.length - 1 ? end - at - heightOf(segment) : 0;
         if ('content' in segment) {
-          cells.push({ row: at, column: left, rows: 1 + extra, columns: right - left, content: segment.content, ...(cell.fill ? { fill: cell.fill } : {}) });
+          cells.push({ row: at, column: left, rows: 1 + extra, columns: right - left, content: segment.content, ...(cell.fill ? { fill: cell.fill } : {}), ...(cell.vertical ? { vertical: cell.vertical } : {}),
+            ...(cell.lines ? { lines: linesAt(cell.lines, { top: index === 0, bottom: index === segments.length - 1 }) } : {}) });
           at += 1;
           return;
         }
@@ -101,7 +105,13 @@ export function joinTables<C>(outer: Omit<Layout<C>, 'cells'> & { cells: OuterCe
           const last = table.widths.length;
           const [from, to] = table.turned ? [last - inner.column - inner.columns, last - inner.column] : [inner.column, inner.column + inner.columns];
           const fill = inner.fill ?? cell.fill;
+          // Where it stands at the edge of the cell around it, that cell's line is its own too.
+          const around = linesAt(cell.lines, {
+            top: index === 0 && inner.row === 0, bottom: index === segments.length - 1 && inner.row + inner.rows === table.rows, start: from === 0, end: to === last,
+          });
+          const lines = joinedLines(table.turned && inner.lines ? turnedLines(inner.lines) : inner.lines, around);
           cells.push({
+            ...(lines ? { lines } : {}), ...(inner.vertical ? { vertical: inner.vertical } : {}),
             row: at + inner.row, rows: inner.rows + (inner.row + inner.rows === table.rows ? extra : 0),
             column: column(own[from]), columns: column(own[to]) - column(own[from]), content: inner.content, ...(fill ? { fill } : {}),
           });
@@ -111,7 +121,7 @@ export function joinTables<C>(outer: Omit<Layout<C>, 'cells'> & { cells: OuterCe
       });
     }
     cells.sort((a, b) => a.row - b.row || a.column - b.column);
-    return { cells, rows, widths: lines.slice(1).map((line, index) => line - lines[index]), heights, borders: joinedBorders(outer) };
+    return { cells, rows, widths: lines.slice(1).map((line, index) => line - lines[index]), heights, borders: joinedBorders(outer), ...(outer.padding ? { padding: outer.padding } : {}) };
   }
   return null;
 }

@@ -957,6 +957,26 @@ export type FreeTablePlacement = {
 /** The most room over and under a placed table's words, in millimetres. */
 export const FREE_TABLE_PADDING_MAX = 10;
 
+/** A table's line, its thickness in points and its colour, six hexadecimal digits in lower case. */
+export type FreeTableLine = { width: number; color: string };
+export const FREE_TABLE_LINE = { min: 0.25, max: 12 } as const;
+/** What is at each side of a cell; `start` is where its columns begin: the left, or the right of a paper read from there. */
+export type FreeCellSides<T> = { top?: T; end?: T; bottom?: T; start?: T };
+/** The most room a cell gives its words at a side, in millimetres. */
+export const FREE_CELL_ROOM_MAX = 25;
+export const FREE_TABLE_VERTICAL_VALUES = ['middle', 'bottom'] as const;
+export const FREE_CELL_VERTICAL_VALUES = ['top', ...FREE_TABLE_VERTICAL_VALUES] as const;
+/** How a table is drawn, as Word says it: its lines around it and between its cells, the room in these, where their words stand. */
+export type FreeTableLook = {
+  outside?: FreeTableLine;
+  inside?: FreeTableLine;
+  /** In millimetres. */
+  padding?: Required<FreeCellSides<number>>;
+  vertical?: (typeof FREE_TABLE_VERTICAL_VALUES)[number];
+};
+/** What one cell has over its table's look: a line at a side (null: none there), and where its words stand. */
+export type FreeCellLook = { row: number; column: number; lines?: FreeCellSides<FreeTableLine | null>; vertical?: (typeof FREE_CELL_VERTICAL_VALUES)[number] };
+
 export type FreeTableBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuestionId'> & {
   kind: 'table';
   rows: string[][];
@@ -974,6 +994,10 @@ export type FreeTableBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   borders?: FreeTableBorders;
   /** Shaded cells, each once: six hexadecimal digits in lower case. A merge's colour is its first cell's. */
   shading?: { row: number; column: number; color: string }[];
+  /** None: the paper's own lines, and a grey header. */
+  look?: FreeTableLook;
+  /** Cells drawn unlike the others, each once, in reading order. A merge's is its first cell's. */
+  cellLooks?: FreeCellLook[];
   /** Cells whose words are formatted, each once, in reading order. A merge's are its first cell's. */
   formats?: FreeCellFormat[];
   /** Small pictures in cells, in reading order, several in one cell side by side. A merge's are its first cell's. */
@@ -1007,13 +1031,13 @@ function formattingFits(paragraphs: readonly string[], runs: readonly WritingRun
     && !runs.some((run, i, all) => !(run.start >= 0 && run.start < run.end && run.end <= length) || (i > 0 && run.start < all[i - 1].end));
 }
 
-type TableShape = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'placement' | 'widths' | 'heights' | 'merges' | 'shading' | 'formats'>
+type TableShape = Pick<FreeTableBlock, 'rows' | 'align' | 'header' | 'placement' | 'widths' | 'heights' | 'merges' | 'shading' | 'cellLooks' | 'formats'>
   & { pictures?: readonly Omit<FreeCellPicture, 'src'>[] };
 /** Whether a table's widths, heights, merges, shading, cells' formatting and pictures fit its rows and columns. */
 export function freeTableShapeFits(table: TableShape) {
   const columns = table.align.length;
   const rows = table.rows.length;
-  const { placement, widths, heights, merges = [], shading = [], formats = [], pictures = [] } = table;
+  const { placement, widths, heights, merges = [], shading = [], cellLooks = [], formats = [], pictures = [] } = table;
   if (placement && !(placement.left >= 0 && placement.width >= 1 && placement.left + placement.width <= 100.01
     && placement.padding >= 0 && placement.padding <= FREE_TABLE_PADDING_MAX)) return false;
   if (widths && (widths.length !== columns || widths.some((width) => !(width >= FREE_TABLE_SIZE.column && width <= 100))
@@ -1038,6 +1062,11 @@ export function freeTableShapeFits(table: TableShape) {
     if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row >= rows || column >= columns
       || !/^[0-9a-f]{6}$/.test(color) || shaded.has(row * columns + column)) return false;
     shaded.add(row * columns + column);
+  }
+  const looked = new Set<number>();
+  for (const { row, column } of cellLooks) {
+    if (table.rows[row]?.[column] === undefined || looked.has(row * columns + column)) return false;
+    looked.add(row * columns + column);
   }
   const formatted = new Set<number>();
   for (const { row, column, runs, layout } of formats) {

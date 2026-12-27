@@ -58,7 +58,9 @@ async function check(app, id, original = false) {
     await print.evaluate(() => document.fonts.ready);
     const sheets = print.locator('.ne-page');
     const texts = await sheets.allInnerTexts();
-    await print.pdf({ path: join(output, name + '-school.pdf'), preferCSSPageSize: true, printBackground: true });
+    const pdf = await print.pdf({ path: join(output, name + '-school.pdf'), preferCSSPageSize: true, printBackground: true });
+    // Counted on paper: a page a little too tall is still one page on the screen, and two sheets once printed.
+    assert.equal(pdf.toString('latin1').match(/\/Type \/Page\b/gu)?.length, texts.length, name + ' prints on more sheets than it has pages');
     assert.equal(await print.locator('.paper-head').count(), original ? 0 : 1);
     assert.equal(await print.locator('.ne-missing').count(), 0);
     assert.ok(!texts.join('').includes(t.word.gap.shapes));

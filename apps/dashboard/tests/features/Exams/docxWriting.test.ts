@@ -389,6 +389,8 @@ describe('tables and pictures in reading order', () => {
     expect(items).toEqual([
       { kind: 'text', fragment: { paragraphs: ['Complète le tableau :'], layout: [{ index: 0, keepNext: true }] } },
       { kind: 'table', rows: [['Nombre', 'Divisible par 2'], ['14', ''], ['25', 'non']], align: ['center', 'left'], header: true, rightToLeft: false,
+        // Its file says no line: Word draws none.
+        borders: 'none', look: { padding: { top: 0, end: 1.9, bottom: 0, start: 1.9 } },
         formats: [{ row: 0, column: 0, layout: [{ index: 0, align: 'left' }] }] },
       { kind: 'text', fragment: { paragraphs: ['Bon courage !'] } },
     ]);

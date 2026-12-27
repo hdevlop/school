@@ -5,6 +5,7 @@ import {
   EXAM_PAPER_FIGURE_AXIS_VALUES,
   EXAM_PAPER_FIGURE_SQUARE_VALUES,
   EXAM_PAPER_IMAGE_PATTERN,
+  FREE_CELL_ROOM_MAX, FREE_CELL_VERTICAL_VALUES, FREE_TABLE_LINE, FREE_TABLE_VERTICAL_VALUES,
   FREE_IMAGE_BORDER, FREE_IMAGE_RATIO, FREE_IMAGE_TOP_MAX, FREE_LINES, FREE_LINES_RULING_VALUES,
   freeCellLength,
   paperItemPictureCount,
@@ -43,6 +44,10 @@ import {
 
 const id = z.string().trim().min(1).max(limits.id);
 const text = (max: number) => z.string().max(max);
+const tableLine = z.object({ width: z.number().min(FREE_TABLE_LINE.min).max(FREE_TABLE_LINE.max), color: z.string().regex(/^[0-9a-f]{6}$/) }).strict();
+/** A cell's own line at a side; null: none there. */
+const cellLine = tableLine.nullable().optional();
+const cellRoom = z.number().min(0).max(FREE_CELL_ROOM_MAX);
 /** Points go in steps of half a point. */
 const halfPoints = (max: number) => z.number().min(0).max(max).refine(
   (value) => Number.isInteger(value * 2),
@@ -285,6 +290,14 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   borders: z.enum(FREE_TABLE_BORDER_VALUES).optional(),
   shading: z.array(z.object({
     row: z.number().int().nonnegative(), column: z.number().int().nonnegative(), color: z.string().regex(/^[0-9a-f]{6}$/),
+  }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
+  look: z.object({
+    outside: tableLine.optional(), inside: tableLine.optional(), vertical: z.enum(FREE_TABLE_VERTICAL_VALUES).optional(),
+    padding: z.object({ top: cellRoom, end: cellRoom, bottom: cellRoom, start: cellRoom }).strict().optional(),
+  }).strict().optional(),
+  cellLooks: z.array(z.object({
+    row: z.number().int().nonnegative(), column: z.number().int().nonnegative(), vertical: z.enum(FREE_CELL_VERTICAL_VALUES).optional(),
+    lines: z.object({ top: cellLine, end: cellLine, bottom: cellLine, start: cellLine }).strict().optional(),
   }).strict()).max(limits.freeTableRows * limits.freeTableColumns).optional(),
   formats: z.array(z.object({
     row: z.number().int().nonnegative(), column: z.number().int().nonnegative(),
