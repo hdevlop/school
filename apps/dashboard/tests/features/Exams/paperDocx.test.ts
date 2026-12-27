@@ -247,3 +247,29 @@ describe('an Arabic paper imported from Word, back in Word', () => {
     expect(runs.filter((run) => /[5٫]|2023|Relie/u.test(run.text)).every((run) => !run.rtl)).toBe(true);
   });
 });
+
+describe('a statement’s « Vrai » « Faux » stand just after the longest statement', () => {
+  const columns = (...lefts: string[]) => {
+    const paper = emptyPaper({ title: 'Contrôle' });
+    paper.parts = [createPart('I', 0, [createQuestion('true_false', { prompt: 'Vrai ou faux ?', pairs: lefts.map((left, index) => ({ id: `s${index}`, left, right: '' })) })])];
+    const xml = strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map(), title: 'Contrôle' }).bytes)['word/document.xml']);
+    const table = xml.split('<w:tbl>').find((part) => part.includes(lefts[0]))!;
+    return [...table.matchAll(/<w:gridCol w:w="(\d+)"\/>/gu)].map((found) => Number(found[1]));
+  };
+  const short = 'Le ciel est bleu.';
+  const longer = 'Le sport et le repos sont bons pour le cerveau.';
+  const long = `${longer} `.repeat(5).trim();
+
+  it('as wide as the longest one, whatever the others are', () => {
+    const [words, boxes] = columns(short, longer);
+    expect(boxes).toBe(twips(52));
+    expect(words).toBe(columns(longer)[0]);
+    expect(words).toBeGreaterThan(columns(short)[0]);
+    expect(words).toBeLessThan(twips(110));
+  });
+
+  it('at the line’s end when a statement takes the whole line', () => {
+    const [words, boxes] = columns(short, long);
+    expect(words + boxes).toBe(twips(192));
+  });
+});

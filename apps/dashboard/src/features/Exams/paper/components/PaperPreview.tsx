@@ -874,7 +874,8 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       if (statements.length) {
         return (
           <>
-          <ul {...perLineProps('tf-list', question.perLine)}>
+          {/* One to a line is how the list is laid out by itself. */}
+          <ul {...perLineProps('tf-list', question.perLine === 1 ? undefined : question.perLine)}>
             {statements.map((pair) => (
               <li key={pair.id}>
                 <span dir="auto">– <EditableText at={`pair:${pair.id}:left`} value={pair.left} row={tools ? pairRow(question, pair.id, 'left', 'left') : undefined} math="text" onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, 'left', text))}>
