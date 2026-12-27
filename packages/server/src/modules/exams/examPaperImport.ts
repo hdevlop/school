@@ -183,12 +183,20 @@ const LANGUAGE_NAMES = { fr: 'French', ar: 'Arabic' } as const;
  */
 const PICTURES_FOLLOW = 'The file\'s pictures follow, each after its mark. Copy every mark into the field of what it goes with, as the instructions say, for the editor to print the picture there.';
 
+/**
+ * Said beside a paper's own text: an exercise's number is not its questions'.
+ * The model once made one question of « Exercice 1 » and the two numbered
+ * under it, their words mixed (2026-12-27). It also stopped at the end of the
+ * French exercises on some readings, the Arabic ones after them left out.
+ */
+const WRITING_NOTE = 'Read the text to its end: Arabic exercises after French ones are other exercises of the paper, not their translation, unless they ask the same thing. An exercise with a number and a title ("Exercice 1 : ...", "التمرين 1 : ...") is not one question when instructions numbered 1., 2. stand under it: each of those is a question of its own, with its own type, lines and share of the points. Numbered lines under a single instruction ("Complète :", then 1., 2.) are the lines of that one question.';
+
 /** The OpenRouter chat request: the instructions, then what the teacher gave. */
 export function examPaperImportBody(model: string, request: ExamPaperImportRequest) {
   const files = request.files ?? [];
   const content: unknown[] = [{
     type: 'text',
-    text: `The editor's paper is in ${LANGUAGE_NAMES[request.language]}.${files.length > 1 ? ` The ${files.length} files are the pages of one paper, in order.` : ''}`,
+    text: `The editor's paper is in ${LANGUAGE_NAMES[request.language]}.${files.length > 1 ? ` The ${files.length} files are the pages of one paper, in order.` : ''}${request.text?.trim() ? `\n${WRITING_NOTE}` : ''}`,
   }];
   files.forEach((file, index) => {
     const url = `data:${file.mediaType};base64,${file.data}`;

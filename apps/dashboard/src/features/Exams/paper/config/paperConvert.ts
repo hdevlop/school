@@ -99,7 +99,10 @@ export function convertWriting(written: ExamPaper): ConvertWriting | null {
           held.push(number);
           return examPaperPictureMark(number || undefined);
         });
-        return [cell.replace(/\s+/gu, ' ').trim(), ...marks].filter(Boolean).join(' ');
+        // The only words of their row, an exercise in its frame: a line each, or its questions run together.
+        const alone = cells.every((other, at) => at === column || !other.trim());
+        const words = alone ? cell.split(/\n|\u2028/u).map((line) => line.replace(/\s+/gu, ' ').trim()).filter(Boolean).join('\n') : cell.replace(/\s+/gu, ' ').trim();
+        return [words, ...marks].filter(Boolean).join(' ');
       }).join('\t')));
       piece(block.rows.flat().join('\n'), { pictures: held });
     } else if (block.kind === 'image') {

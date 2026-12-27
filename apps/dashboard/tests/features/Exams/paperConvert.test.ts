@@ -60,6 +60,11 @@ describe('the writing as the AI is sent it', () => {
   });
 });
 
+it('sends a framed exercise a line each, and a table’s rows as rows', () => {
+  const { text: sent } = convertWriting(paperWith(table([['Exercice 1 : Le sol'], ['1. Cite un animal :\n……………\n\n2. Complète :\nLe   sol']]), table([['a\nb', 'c']])))!;
+  expect(sent.split('\n')).toEqual(['Exercice 1 : Le sol', '1. Cite un animal :', '……………', '2. Complète :', 'Le sol', 'a b\tc']);
+});
+
 describe('questions the AI read, put where their words stood', () => {
   it('takes their words and leaves everything else written, in its place', () => {
     const { order, conversion } = convert(
@@ -424,11 +429,52 @@ describe('questions of several kinds in one exercise', () => {
     });
   }
 
-  it('are left to check where only some are numbered, or where one was not read', () => {
+  it('are made from the paper’s own lines when the AI ran them together, mixed their words or left one out', () => {
+    const soil = () => paperWith(table([['Exercice 1 : Les types de sol (/4)'], ['1. Cite deux constituants du sol :\n………………… et …………………\n\n2. Écris : sableux, argileux ou humifère.\nSol riche en humus : …………………\nSol qui laisse passer l’eau vite : …………………']]));
+    const mixed = question('Cite deux constituants du sol. Écris : sableux, argileux ou humifère.\nCite deux constituants du sol : ………………… et …………………\nSol riche en humus : …………………\nSol qui laisse passer l’eau vite : …………………', { type: 'fill_blank', points: 4 });
+    for (const over of [{}, { review: 'type' as const }]) {
+      const { next, conversion } = convert(soil(), answer({ questions: [{ ...mixed, ...over }] }));
+      expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null]);
+      expect(found(next)).toEqual([
+        ['short_answer', 'Exercice 1 : Les types de sol', 0, false],
+        ['fill_blank', 'Cite deux constituants du sol :\n………………… et …………………', 2, true],
+        ['fill_blank', 'Écris : sableux, argileux ou humifère.\nSol riche en humus : …………………\nSol qui laisse passer l’eau vite : …………………', 2, true],
+      ]);
+    }
+    // The one it did read as the paper has it stays the AI's; the other is the paper's.
+    const living = paperWith(table([['Exercice 2 : Le sol vivant (/4)'], ['1. Entoure les êtres vivants :\nCaillou   -   Fourmi\n2. Cite un animal du sol :\n……………………']]));
+    const { next } = convert(living, answer({ questions: [question('Entoure les êtres vivants :\nCaillou - {Fourmi}', { type: 'mark', mark: 'circle', points: 4 })] }));
+    expect(found(next).slice(1).map(([type, prompt, points]) => [type, prompt, points])).toEqual([['mark', 'Entoure les êtres vivants :\nCaillou - {Fourmi}', 2], ['short_answer', 'Cite un animal du sol :', 2]]);
+    expect(next.parts[0].questions[2].lines).toBe(1);
+  });
+
+  it('stay one question when the heading is their instruction and the numbers are its lines', () => {
+    const one = (heading: string, body: string, over: Partial<ImportedQuestion>, prompt = heading) => found(convert(paperWith(table([[`${heading} (/4)`], [body]])), answer({ questions: [question(prompt, { points: 4, ...over })] })).next);
+    const [truth, gaps, sums] = ['Exercice 2 : Réponds par vrai ou faux', 'Exercice 3 : Complète les phrases', 'Exercice 4 : Calcule'];
+    const statements = ['Le ver de terre vit dans le sol.', 'Le caillou est vivant.'];
+    const choices = statements.map((words, index) => ({ text: words, correct: index === 0 }));
+    expect(one(truth, `1. ${statements[0]} ………\n2. ${statements[1]} ………`, { type: 'true_false', choices })).toEqual([['true_false', truth, 4, false]]);
+    expect(one(truth, `1. ${statements[0]}\n☐ Vrai   ☐ Faux\n2. ${statements[1]}\n☐ Vrai   ☐ Faux`, { type: 'true_false', choices })).toEqual([['true_false', truth, 4, false]]);
+    const sentences = `${gaps}\nLe ver de terre vit dans le ……………\nLe cœur pompe le ……………`;
+    expect(one(gaps, '1. Le ver de terre vit dans le ……………\n2. Le cœur pompe le ……………', { type: 'fill_blank' }, sentences)).toEqual([['fill_blank', sentences, 4, false]]);
+    const calculations = `${sums}\n12 + 5 = ……\n8 x 3 = ……`;
+    expect(one(sums, '1. 12 + 5 = ……\n2. 8 x 3 = ……', { type: 'fill_blank' }, calculations)).toEqual([['fill_blank', calculations, 4, false]]);
+  });
+
+  it('stay one question when the AI says their instruction again over each of its lines', () => {
+    const { next, conversion } = convert(paperWith(table([['Exercice 3 : L’importance du sol (/3)'], ['Complète :\n1. Les plantes ont besoin de ……………\n2. Un sol fertile donne de ……………']])), answer({ questions: [
+      question('Complète :\nLes plantes ont besoin de ……………', { type: 'fill_blank', points: 2, expected: 'terre' }), question('Complète :\nUn sol fertile donne de ……………', { type: 'fill_blank', points: 1 }),
+    ] }));
+    expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null]);
+    expect(found(next)).toEqual([['fill_blank', 'Exercice 3 : L’importance du sol\nComplète :\nLes plantes ont besoin de ……………\nUn sol fertile donne de ……………', 3, false]]);
+    expect(next.parts[0].questions[0].expected).toBe('terre\n');
+  });
+
+  it('are left to check where only some are numbered, or where the AI alone could tell', () => {
     const some = convert(paperWith(frame(tick, '☐ Fruits     ☐ Bonbons     ☐ Poisson', `1) ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
     expect(some.conversion.items[0].questions.some(({ sub }) => sub)).toBe(false);
     expect(some.conversion.items[0].doubt).toBe('words');
-    const unread = convert(paperWith(frame(`1) ${tick}`, '☐ Fruits     ☐ Bonbons     ☐ Poisson', '2) Explique la digestion.', `3) ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
+    const unread = convert(paperWith(frame(`1) ${tick}`, '☐ Fruits     ☐ Bonbons     ☐ Poisson', '2) Observe.\na) Où vit la vache ?\nb) Que mange-t-elle ?', `3) ${sentence}`)), answer({ questions: [question(tick, foods), gapped()] }));
     expect(unread.conversion.items[0].doubt).toBe('words');
     // Taken all the same, the title is still there.
     expect(unread.conversion.items[0].questions[0].prompt).toBe(heading);

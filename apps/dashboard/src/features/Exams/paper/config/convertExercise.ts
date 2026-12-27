@@ -1,9 +1,9 @@
 import { EXAM_PAPER_LIMITS, type ExamPaperQuestion, type FreeTableBlock } from '@sms/contracts';
 import { beginningsIn, beginsAt, isRoom, linesOf, type Asked, type Line } from './convertDrawings';
-import { createQuestion, hasBlank, spreadPoints, withoutSub } from './examPaperModel';
+import { blankAnswers, createQuestion, emptyPaper, hasBlank, newPaperId, spreadPoints, withoutSub } from './examPaperModel';
 import { EXERCISE_NAME, exerciseNumber } from './exerciseNames';
-import { mergeWords } from './paperImportMerge';
-import { leadingNumber, letterMark, SUB_LETTERS } from './writingQuestion';
+import { mergeWords, PRINTED_LABELS } from './paperImportMerge';
+import { convertSource, guessConvertType, leadingNumber, letterMark, proposeQuestion, SUB_LETTERS } from './writingQuestion';
 import { writtenPoints } from './writtenPoints';
 
 /**
@@ -159,17 +159,97 @@ function groupedFrom(questions: readonly Asked[], lines: readonly Line[]): { own
   return { own, from };
 }
 
+/** The lines each numbered question of an exercise takes, « 1. … » right under its heading, then « 2. … »; none when it does not number its questions so. */
+function numberedSections(lines: readonly Line[]): Line[][] {
+  const sections: Line[][] = [];
+  let style = '';
+  for (const line of lines.slice(1)) {
+    const number = leadingNumber(line.text);
+    if (number && number.value === sections.length + 1 && (!sections.length || number.style === style)) { sections.push([line]); style = number.style; }
+    else if (sections.length) sections.at(-1)!.push(line);
+    else return [];
+  }
+  return sections.length > 1 && lines.every(({ column }) => column === 0) ? sections : [];
+}
+
+/** A numbered question made from its own lines, without the AI; null when it cannot be. */
+function writtenSection(section: readonly Line[], read: Asked['read']): Asked | null {
+  // Its lettered lines may be answers or questions: only the AI tells.
+  if (section.slice(1).some(({ text }) => letterMark(text))) return null;
+  const id = newPaperId();
+  const text = section.map((line) => line.text.trim()).join('\n');
+  const source = convertSource({ ...emptyPaper(), freeBlocks: [{ kind: 'text', id, partId: null, beforeQuestionId: null, paragraphs: text.split('\n') }] }, { partId: null, beforeQuestionId: null, id, start: 0, end: text.length });
+  if (!source) return null;
+  const guess = guessConvertType(source);
+  const type = guess === 'short_answer' && section.some((line) => !isRoom(line.text) && hasBlank(line.text)) ? 'fill_blank' : guess;
+  const { question, refused } = proposeQuestion(source, type, { recognise: true });
+  if (refused) return null;
+  return {
+    made: { ...withoutSub(question), points: 0, ...(type === 'short_answer' ? { lines: section.filter((line) => isRoom(line.text)).length } : {}) },
+    read: { ...read, choices: [], pairs: [], linePictures: undefined, pictures: undefined, image: undefined },
+    placed: new Set<number>(),
+  };
+}
+
+/**
+ * An exercise's questions as the writing numbers them, one for each number:
+ * the AI's when it says what those lines say, no more and no less, else one
+ * made from the lines themselves. The AI may run two together, mix their
+ * words or leave one out; the numbers on the paper say where each begins.
+ * Null when they number the lines of one question, whose instruction is the
+ * heading: « Exercice 2 : Réponds par vrai ou faux », then its statements.
+ */
+function sectionedFrom(questions: readonly Asked[], lines: readonly Line[]): { own: Asked[]; begins: number[] } | null {
+  const sections = numberedSections(lines);
+  if (!sections.length) return null;
+  const heading = new Set(mergeWords(lines[0].text));
+  const printed = new Set(mergeWords(PRINTED_LABELS.join('\n')));
+  const given = questions.map((question) => {
+    const [first, ...others] = question.made.prompt.split('\n');
+    return others.some((line) => line.trim()) && mergeWords(first).every((word) => heading.has(word)) ? { ...question, made: withoutFirstLine(question.made) } : question;
+  });
+  const ofHeading = ({ made }: Asked) => made.type !== 'short_answer' && mergeWords(made.prompt).every((word) => heading.has(word));
+  const lineEach = sections.every((section) => section.filter(({ text }) => !isRoom(text)).length === 1);
+  if (given.every(ofHeading) || (lineEach && given.length === 1 && given[0].made.type !== 'short_answer')) return null;
+  const own = sections.map((section) => {
+    const said = new Set(mergeWords(section.map(({ text }) => { const line = withoutMarks(text); return line.slice(leadingNumber(line)?.text.length ?? 0); }).join('\n')));
+    const same = given.filter(({ made }) => {
+      const words = wordsIn([made]);
+      return words.size > 0 && [...words].every((word) => said.has(word) || !telling(word)) && [...said].every((word) => words.has(word) || printed.has(word) || !telling(word));
+    });
+    return same.length === 1 ? { ...same[0], made: withoutSub(same[0].made) } : writtenSection(section, questions[0].read);
+  });
+  return own.every((question) => question !== null) && new Set(own.map(({ made }) => made.id)).size === own.length ? { own, begins: sections.map(([line]) => lines.indexOf(line)) } : null;
+}
+
+/** The questions the AI made of one instruction's lines, « Complète : » said again over each, as the one the writing asks. */
+function withoutRepeats(questions: readonly Asked[], lines: readonly Line[]): Asked[] {
+  const plain = ({ made }: Asked) => made.type === 'fill_blank' && !made.underline && !made.linePictures && !made.image && !made.shape;
+  const said = (text: string) => mergeWords(text).join(' ');
+  return questions.reduce<Asked[]>((kept, question) => {
+    const before = kept.at(-1);
+    const [first, ...rest] = question.made.prompt.split('\n');
+    const repeated = before && plain(before) && plain(question) && rest.length > 0 && said(first) && said(first) === said(before.made.prompt.split('\n')[0])
+      && lines.filter(({ text }) => said(text) === said(first)).length === 1;
+    const prompt = repeated ? [before.made.prompt, ...rest].join('\n') : '';
+    if (!repeated || prompt.length > EXAM_PAPER_LIMITS.prompt) return [...kept, question];
+    const answers = [...blankAnswers(before.made), ...blankAnswers(question.made)];
+    return [...kept.slice(0, -1), { ...before, made: { ...before.made, prompt, points: before.made.points + question.made.points, expected: answers.some((answer) => answer.trim()) ? answers.join('\n') : '' } }];
+  }, []);
+}
+
 /** The questions of a table's exercise, with its title, its words before them, their letters and their marks. `numbers`: its pictures, as the AI was shown them. */
 export function withExercise(questions: readonly Asked[], table: FreeTableBlock, numbers: readonly number[]): Asked[] {
   const lines = linesOf(table).filter(({ text }) => text.trim());
   const heading = lines[0]?.text ?? '';
   if (!questions.length || !EXERCISE_NAME.test(heading)) return [...questions];
-  let own = withFollowing(questions, lines);
-  let begins = beginningsIn(own, lines);
+  const sectioned = sectionedFrom(questions, lines);
+  let own = sectioned?.own ?? withFollowing(withoutRepeats(questions, lines), lines);
+  let begins = sectioned?.begins ?? beginningsIn(own, lines);
   // Its name and number stay as the paper writes them.
   const named = withoutMarks(heading);
 
-  let from = letteredFrom(begins, lines);
+  let from = sectioned ? 0 : letteredFrom(begins, lines);
   if (from < 0) {
     const grouped = groupedFrom(own, lines);
     if (grouped) { ({ own, from } = grouped); begins = beginningsIn(own, lines); }
@@ -205,7 +285,7 @@ export function withExercise(questions: readonly Asked[], table: FreeTableBlock,
           placed: new Set(over ? [number!] : []),
         }, over ? { ...first, made: rest, placed: new Set([...first.placed].filter((picture) => picture !== number)) } : first, ...own.slice(1)];
       }
-      begins = beginningsIn(own, lines);
+      begins = sectioned ? [0, ...begins] : beginningsIn(own, lines);
     }
     own[0] = { ...own[0], made: withoutSub(own[0].made) };
   }
