@@ -154,7 +154,8 @@ ${TEXT_SIZE_CSS}
 /* A sub-question: under its head, set in by the number's width, its letter in place of the number. */
 .exam-paper .q.sub{margin-inline-start:calc(7.6mm * var(--k) - 1.5mm)}
 .exam-paper .num.letter{min-width:0;padding:0;background:none;color:inherit;font-size:inherit;margin-top:0}
-.exam-paper.class-test .q-head .prompt::first-line{text-decoration:underline}
+/* A sub-question's is plain: the teacher underlines the words they choose. */
+.exam-paper.class-test .q:not(.sub) .q-head .prompt::first-line{text-decoration:underline}
 /* Inline-block: a class test's underlined first line leaves its points plain. */
 .exam-paper .pts{display:inline-block;margin-inline-start:1.5mm;font-weight:700;white-space:nowrap}
 

@@ -21,7 +21,8 @@ export function exerciseIn(line: string): { first: boolean; points: number } | n
 }
 
 const telling = (word: string) => word.length > 2 || /\p{N}/u.test(word);
-const withoutMarks = (line: string) => { const mark = writtenPoints(line); return (mark ? `${line.slice(0, mark.start)} ${line.slice(mark.end)}` : line).replace(/\s+/gu, ' ').trim(); };
+/** A line without the marks written in it. */
+export const withoutMarks = (line: string) => { const mark = writtenPoints(line); return (mark ? `${line.slice(0, mark.start)} ${line.slice(mark.end)}` : line).replace(/\s+/gu, ' ').trim(); };
 /** What an exercise is called, without its name, its number and its marks. */
 const titleOf = (heading: string) => withoutMarks(heading).replace(EXERCISE_NAME, '').trim();
 const wordsIn = (questions: readonly ExamPaperQuestion[]) => new Set(mergeWords(questions.flatMap((made) => [
@@ -45,6 +46,21 @@ function under(made: ExamPaperQuestion, words: string): ExamPaperQuestion {
     ...(made.underline ? { underline: made.underline.map((run) => ({ ...run, start: run.start + shift, end: run.end + shift })) } : {}),
     ...(made.linePictures ? { linePictures: [...words.split('\n').map(() => ''), ...made.linePictures] } : {}),
   };
+}
+
+/** The question under its exercise's own heading, « Exercice 3 : Je complète »: in place of the title the AI gave alone, else over its words. */
+export function headedBy(made: ExamPaperQuestion, heading: string): ExamPaperQuestion {
+  const [first] = made.prompt.split('\n');
+  if (first.trim() === heading) return made;
+  const there = new Set(mergeWords(heading));
+  const words = mergeWords(first);
+  const title = titleOf(heading);
+  const cut = words.length && words.every((word) => there.has(word)) ? first.length : title && first.startsWith(title) ? title.length : 0;
+  if (!cut) return under(made, heading);
+  const prompt = `${heading}${made.prompt.slice(cut)}`;
+  if (prompt.length > EXAM_PAPER_LIMITS.prompt) return made;
+  const shift = heading.length - cut;
+  return { ...made, prompt, ...(made.underline ? { underline: made.underline.filter((run) => run.start >= cut).map((run) => ({ ...run, start: run.start + shift, end: run.end + shift })) } : {}) };
 }
 
 /** Which questions begin at a lettered line, « أ - … », « b) … », when their letters follow from the first. */
@@ -113,25 +129,31 @@ function withoutFirstLine(made: ExamPaperQuestion): ExamPaperQuestion {
 }
 
 /**
- * An exercise's several questions, no letter nor number of their own, set
- * under its title: `from`, the first of them, 1 when the AI gave the title a
- * question already. Null when they are not found each at a line of its own,
- * or when the writing numbers them: a sub-question prints a letter.
+ * An exercise's several questions, with no letter of their own, set under its
+ * title: `from`, the first of them, 1 when the AI gave the title a question
+ * already. Those the writing numbers (« 1. Cite… », « 2. Écris… ») print a
+ * letter instead. Null when they are not found each at a line of its own, or
+ * when only some are numbered: the others may be a numbered one's own parts.
  */
 function groupedFrom(questions: readonly Asked[], lines: readonly Line[]): { own: Asked[]; from: number } | null {
-  if (questions.length < 2 || questions.some(({ made }) => made.sub)) return null;
+  if (questions.length < 2) return null;
   const heading = new Set(mergeWords(lines[0].text));
   const own = [...questions];
   const [first, ...others] = own[0].made.prompt.split('\n');
   if (others.some((line) => line.trim()) && mergeWords(first).every((word) => heading.has(word))) own[0] = { ...own[0], made: withoutFirstLine(own[0].made) };
   const begins = beginningsIn(own, lines);
   const { made, read } = own[0];
+  const numbers = begins.map((at) => leadingNumber(lines[at].text)?.value);
   const said = new Set(lines.slice(0, begins[1]).flatMap(({ text }) => mergeWords(text)));
-  const isHead = made.type === 'short_answer' && !read.lines && (begins[0] === 0 || !made.points)
+  // The first of two numbered questions is one of them, never the title over them.
+  const isHead = made.type === 'short_answer' && !read.lines && (numbers[0] === undefined || numbers[1] === undefined) && (begins[0] === 0 || !made.points)
     && !lines.slice(0, begins[1]).some(({ text }) => isRoom(text)) && mergeWords(made.prompt).every((word) => said.has(word));
   const from = isHead ? 1 : 0;
   const at = begins.slice(from);
-  if (at.length < 2 || new Set(at).size < at.length || at.some((line) => line === 0 || leadingNumber(lines[line].text))) return null;
+  if (at.length < 2 || new Set(at).size < at.length || at.includes(0)) return null;
+  const given = numbers.slice(from);
+  const numbered = given.every((number, index) => number !== undefined && (index === 0 || number > given[index - 1]!));
+  if (!numbered && (given.some((number) => number !== undefined) || questions.some(({ made: { sub } }) => sub))) return null;
   // The title alone has no room to answer in.
   if (isHead) own[0] = { ...own[0], made: { ...made, lines: 0 } };
   return { own, from };
@@ -144,23 +166,26 @@ export function withExercise(questions: readonly Asked[], table: FreeTableBlock,
   if (!questions.length || !EXERCISE_NAME.test(heading)) return [...questions];
   let own = withFollowing(questions, lines);
   let begins = beginningsIn(own, lines);
-  const title = titleOf(heading);
+  // Its name and number stay as the paper writes them.
+  const named = withoutMarks(heading);
 
   let from = letteredFrom(begins, lines);
-  if (from < 0 && title) {
+  if (from < 0) {
     const grouped = groupedFrom(own, lines);
     if (grouped) { ({ own, from } = grouped); begins = beginningsIn(own, lines); }
   }
   if (from >= 0) {
     own = own.map((question, index) => {
       if (index < from) return question;
-      const letter = letterMark(question.made.prompt);
-      return { ...question, made: { ...question.made, sub: true, ...(letter && !question.made.underline && !question.made.linePictures ? { prompt: question.made.prompt.slice(letter.text.length) } : {}) } };
+      // The letter printed stands for the writing's own, or for its number.
+      const number = leadingNumber(question.made.prompt);
+      const mark = letterMark(question.made.prompt) ?? (number && number.value === leadingNumber(lines[begins[index]].text)?.value ? number : null);
+      return { ...question, made: { ...question.made, sub: true, ...(mark && !question.made.underline && !question.made.linePictures ? { prompt: question.made.prompt.slice(mark.text.length) } : {}) } };
     });
     // Their exercise's words over them, as written, where the AI gave none of them or only some.
     const asked = wordsIn(own.slice(from).map(({ made }) => made));
     const intro = lines.slice(1, begins[from]).filter(({ text }) => !isRoom(text) && mergeWords(text).some((word) => telling(word) && !asked.has(word))).map(({ text }) => text.trim());
-    const words = [title, ...intro].filter(Boolean).join('\n');
+    const words = [named, ...intro].join('\n');
     const head = from ? own[0].made : null;
     const there = head ? wordsIn([head]) : new Set<string>();
     const lost = mergeWords(words).some((word) => telling(word) && !there.has(word));
@@ -184,11 +209,8 @@ export function withExercise(questions: readonly Asked[], table: FreeTableBlock,
     }
     own[0] = { ...own[0], made: withoutSub(own[0].made) };
   }
-  // One question, or one over its sub-questions: the exercise's title is its first line.
-  if (own.slice(1).every(({ made }) => made.sub)) {
-    const there = wordsIn(own.map(({ made }) => made));
-    if (mergeWords(title).some((word) => telling(word) && !there.has(word))) own[0] = { ...own[0], made: under(own[0].made, title) };
-  }
+  // One question, or one over its sub-questions: the exercise's heading is its first line.
+  if (own.slice(1).every(({ made }) => made.sub)) own[0] = { ...own[0], made: headedBy(own[0].made, named) };
   return withMarks(own, begins, lines);
 }
 

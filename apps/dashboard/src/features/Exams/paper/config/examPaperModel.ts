@@ -18,7 +18,7 @@ import {
   type ExamPaperState,
   type ExamQuestionType, type FreeBlock,
 } from '@sms/contracts';
-import { numberAfter, writtenMarks } from './exerciseNames';
+import { namedNumber, numberAfter, writtenMarks } from './exerciseNames';
 import { hasMarkedParagraph, hasWriting, leaveWriting, splitWriting, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
@@ -334,7 +334,8 @@ function scaledPoints(paper: ExamPaper, total: number): Map<string, number> | nu
 /**
  * Every question's number: 1, 2, 3… across the whole paper, or from 1 again
  * in each part when the header asks for it (I-1, II-1, as official papers).
- * An exercise a table frames whole among them (« Exercice 2 : … ») keeps its own.
+ * An exercise a table frames whole among them (« Exercice 2 : … ») keeps its
+ * own, and so does a question that names its exercise.
  */
 export function questionNumbers(paper: ExamPaper) {
   const numbers = new Map<string, number>();
@@ -346,7 +347,7 @@ export function questionNumbers(paper: ExamPaper) {
     if (restart && at > 0) next = 1;
     part.questions.forEach((question, index) => {
       // A sub-question takes its head's number: a), b) print under it.
-      if (!isSubQuestion(part, index)) { head = numberAfter(before(part.id, question.id), next); next = head + 1; }
+      if (!isSubQuestion(part, index)) { head = Math.max(numberAfter(before(part.id, question.id), next), namedNumber(question.prompt) ?? 0); next = head + 1; }
       numbers.set(question.id, head);
     });
     next = numberAfter(before(part.id, null), next);

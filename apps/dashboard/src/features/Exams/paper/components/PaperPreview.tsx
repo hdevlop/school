@@ -13,6 +13,7 @@ import { DRAG_CSS, dragBlock, keepFocusUntilClick, LinesGrip, MoveGrip, SHEET_GR
 import { FreeTable } from './FreeTable';
 import { FreeImage } from './FreeImage';
 import { wrapsText } from '../config/freeImage';
+import { namedNumber } from '../config/exerciseNames';
 import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
 import { keepWritingUntilClick, writeWhereClicked } from './clickToWrite';
@@ -1411,7 +1412,8 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         {/* A question continued from the page before goes on with its rows alone. */}
                         {range.from === 0 && (
                           <div className="q-head">
-                            <span className={sub ? 'num letter' : 'num'}>{sub ? `${letters.get(question.id)})` : numbers.get(question.id)}</span>
+                            {/* « Exercice 2 : … » says its number itself. */}
+                            {(sub || namedNumber(question.prompt) === null) && <span className={sub ? 'num letter' : 'num'}>{sub ? `${letters.get(question.id)})` : numbers.get(question.id)}</span>}
                             <span className="prompt" dir="auto">
                               <EditableText at="prompt" value={promptSource(question)} multiline block math="text" onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
                                 onPicture={(edit, picture) => edit.picture?.(question.id, picture)}

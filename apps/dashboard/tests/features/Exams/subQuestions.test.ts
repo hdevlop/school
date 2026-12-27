@@ -7,6 +7,7 @@ import {
 } from '@/features/Exams/paper/config/examPaperModel';
 import { convertSource, convertWriting, proposeQuestion } from '@/features/Exams/paper/config/writingQuestion';
 import { freeValue } from '@/features/Exams/paper/config/writingFormat';
+import { PAPER_CSS } from '@/features/Exams/paper/config/paperDocument';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
 import { withImportedPaper } from '@/features/Exams/paper/config/paperImport';
 
@@ -133,6 +134,21 @@ describe('the Word copy', () => {
     expect(text).toContain('b) Question b (2p)');
     expect(text).toContain('3. Question three');
     expect(text).not.toContain('4. ');
+  });
+});
+
+describe('the underline of a class test', () => {
+  const made = () => {
+    const value = paper();
+    value.parts[0].questions[3] = { ...value.parts[0].questions[3], underline: [{ start: 0, end: 8 }] };
+    return value;
+  };
+
+  it('is the instruction’s, never a sub-question’s: only the words the teacher chose', () => {
+    expect(PAPER_CSS).toContain('.exam-paper.class-test .q:not(.sub) .q-head .prompt::first-line{text-decoration:underline}');
+    const document = strFromU8(unzipSync(paperDocx(made(), { key: false, pictures: new Map(), title: 'Contrôle' }).bytes)['word/document.xml']);
+    const underlined = document.split('<w:r>').slice(1).filter((run) => run.includes('<w:u w:val="single"/>')).map((run) => /<w:t[^>]*>([^<]*)<\/w:t>/u.exec(run)?.[1]);
+    expect(underlined).toEqual(['Question one', 'Observe l’image.', 'Question', 'Question three']);
   });
 });
 

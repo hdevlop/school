@@ -4,7 +4,7 @@ import {
 } from '@sms/contracts';
 import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
 import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
-import { exerciseIn, isHeading, withExercise } from './convertExercise';
+import { exerciseIn, headedBy, isHeading, withExercise, withoutMarks } from './convertExercise';
 import { EXERCISE_NAME, exerciseNumber } from './exerciseNames';
 import { withPoints } from './paperImport';
 import { fold, gridKey, LINES_PICTURE, mergeWords, PRINTED_LABELS, questionWords } from './paperImportMerge';
@@ -202,7 +202,9 @@ function saidBy(text: string) {
     const mark = writtenPoints(line);
     if (mark) marks.push(mark.value);
     const said = mark ? `${line.slice(0, mark.start)} ${line.slice(mark.end)}` : line;
-    return said.replace(EXERCISE_NAME, '');
+    const own = said.replace(EXERCISE_NAME, '');
+    // « 1/ Cite », « ١) أذكر »: written in a way the words' own reading does not leave out.
+    return own.slice(leadingNumber(own)?.text.length ?? 0);
   });
   return { words: mergeWords(lines.join('\n')), marks };
 }
@@ -243,6 +245,8 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
     const other = pieces.findIndex((piece, step) => step > at && step < following && exerciseOf(piece) !== null);
     const next = other < 0 ? following : other;
     const { own, drawings, left } = withWritten(writing, together.flatMap((entry) => entry.questions ?? []), { at, next });
+    // « Exercice 1 : Je complète » on a line of the writing: the question that begins there keeps it.
+    if (own.length && title === null && first.kind === 'text' && exerciseNumber(first.text) !== null) own[0] = { ...own[0], made: headedBy(own[0].made, withoutMarks(first.text)) };
     const made = own.map(({ made: question }) => question);
     const written = title !== null && !own.length ? writtenPoints(first.text) : null;
     const heading = title !== null && first.kind === 'table' ? first.text.split('\n').find((line) => beginsAt(new Set(mergeWords(title)), { ...first, words: mergeWords(line) })) : undefined;
@@ -446,13 +450,13 @@ function numberedLine(paper: ExamPaper, piece: ConvertPiece, questions: ExamPape
   if (piece.kind !== 'text') return null;
   const block = textOf(paper, piece.blockId);
   const number = leadingNumber(piece.text);
-  // An exercise's name and its marks are printed by the question; with no words of its own, it stays as it is.
+  // An exercise's marks are printed by the question; its name with no words after it stays as it is.
   const named = !number && exerciseNumber(piece.text) !== null ? EXERCISE_NAME.exec(piece.text)![0].length : 0;
   const marks = named ? writtenPoints(piece.text) : null;
   const end = marks && marks.end === piece.text.trimEnd().length ? marks.start : piece.text.length;
   if (named && !piece.text.slice(named, end).trim()) return null;
   if (!number && !named && paragraphStyle(block, piece.paragraph).list !== 'number') return null;
-  const source = convertSource(paper, { partId: block.partId, beforeQuestionId: block.beforeQuestionId, id: block.id, start: piece.start + (number?.text.length ?? named), end: piece.start + end });
+  const source = convertSource(paper, { partId: block.partId, beforeQuestionId: block.beforeQuestionId, id: block.id, start: piece.start + (number?.text.length ?? 0), end: piece.start + end });
   if (!source) return null;
   const points = roundHalf(questions.reduce((sum, question) => sum + question.points, 0)) || 1;
   const { question, refused } = proposeQuestion(source, 'short_answer', { recognise: false, points });

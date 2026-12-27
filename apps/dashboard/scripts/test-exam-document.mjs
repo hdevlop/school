@@ -40,6 +40,12 @@ const papers = () => ({
       q('prob', 'problem', 'Un achat', { pairs: [{ id: 'r1', left: 'Combien ?', right: '' }, { id: 'r2', left: '', right: '', box: true }], lines: 2 }),
     ] }],
   }),
+  subs: paperOf({
+    header: { ...paperOf({}).header, kind: 'continuous' },
+    parts: [{ id: 'p', title: '', planned: 0, questions: [
+      q('head', 'short_answer', 'Exercice 1 : Le sol', { points: 0, lines: 0 }), q('cite', 'short_answer', 'Cite deux constituants', { sub: true }), q('say', 'short_answer', 'Explique ton choix', { sub: true }),
+    ] }],
+  }),
   fractions: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
       q('range', 'short_answer', 'Je range les fractions.\n1/2 ;  1/3  ;  7/2 fin', { lines: 1 }),
@@ -756,6 +762,23 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.shot('points-typed-edge');
     await it.choose('Un achat');
     await it.until(() => it.questions()[6].prompt === prompt + '\nSuite');
+  }],
+  ['a sub-question is not underlined by itself: the words chosen are, from the ribbon, and no more once chosen again', 'id=subs', async (it) => {
+    const line = (words) => it.sheet.locator('.q .prompt', { hasText: words }).first().evaluate((element) => getComputedStyle(element, '::first-line').textDecorationLine);
+    assert.equal(await line('Le sol'), 'underline');
+    assert.equal(await line('Cite deux'), 'none');
+    await it.shot('sub-plain');
+    await it.text('Cite deux constituants', 'prompt').click();
+    await it.page.keyboard.press('Control+a');
+    await it.tab(it.t.ribbon.home);
+    const button = it.page.locator('.ne-ribbon').getByRole('button', { name: /^Souligné/u }).first();
+    await button.click();
+    await it.until(() => it.questions()[1].underline?.length === 1);
+    assert.deepEqual(it.questions()[1].underline, [{ start: 0, end: 'Cite deux constituants'.length }]);
+    assert.equal(it.questions()[2].underline?.length ?? 0, 0);
+    await it.shot('sub-underlined');
+    await it.page.keyboard.press('Control+u');
+    await it.until(() => !it.questions()[1].underline?.length);
   }],
   ['operations are typed in their boxes, worked out as they are, and never printed solved', 'id=maths', async (it) => {
     const sum = () => it.questions()[0];

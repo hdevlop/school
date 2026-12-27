@@ -11,6 +11,7 @@ import {
   problemLettered, problemRows, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, subQuestionsOf,
 } from './examPaperModel';
+import { namedNumber } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
 import { printedSentences } from './paperEdits';
 import { wrapsText } from './freeImage';
@@ -627,14 +628,14 @@ class PaperExport {
     return mark.letter ? blocks.map((block) => (block.kind === 'p' ? { ...block, indent: (block.indent ?? 0) + SUB_INDENT } : block)) : blocks;
   }
 
-  /** The instruction, its first line bold (and underlined on a class test), its number before it and its points after it. */
+  /** The instruction, its first line bold (and underlined on a class test, but for a sub-question's), its number before it and its points after it. */
   private prompt(question: ExamPaperQuestion, mark: QuestionMark, context: Context): DocxBlock[] {
-    const classTest = this.paper.header.kind === 'continuous';
+    const underlined = this.paper.header.kind === 'continuous' && !mark.letter;
     const styles = questionRuns(question, 'prompt');
     const lines = question.prompt.split('\n');
     const answers = this.key && question.type === 'fill_blank' ? blankAnswers(question) : [];
     const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size, points: mark.countPoints }) : null;
-    const label = mark.letter ? `${mark.letter}) ` : mark.number !== undefined ? `${mark.number}. ` : '';
+    const label = mark.letter ? `${mark.letter}) ` : mark.number !== undefined && namedNumber(question.prompt) === null ? `${mark.number}. ` : '';
     const lead = label ? [run(label, { bold: true, size: context.size })] : [];
     if (!question.prompt.trim()) return [this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];
     let from = 0;
@@ -642,7 +643,7 @@ class PaperExport {
     const printed = lines.map((line, index) => {
       const lineFrom = from;
       from += line.length + 1;
-      const base: DocxRunStyle = { size: context.size, ...(index === 0 ? { bold: true, ...(classTest ? { underline: 'single' as const } : {}) } : {}) };
+      const base: DocxRunStyle = { size: context.size, ...(index === 0 ? { bold: true, ...(underlined ? { underline: 'single' as const } : {}) } : {}) };
       const runs: DocxRun[] = [];
       if (question.type === 'mark') {
         // Each word to mark prints plain; on the key, marked in green: underlined, or circled (a double line here).
