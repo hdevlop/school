@@ -174,7 +174,7 @@ describe('a Word file read as free writing, without AI', () => {
       + p(r('Automatique'), '<w:spacing w:before="100" w:beforeAutospacing="1"/>') + p(r('Très loin'), '<w:ind w:start="9000"/>'),
     ), `<w:styles ${W}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="200"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`);
     expect(fragment.layout).toEqual([
-      { index: 0, indent: 2, after: 10 }, { index: 1, after: 10 }, { index: 2, after: 10 }, { index: 3, before: 12, after: 6 },
+      { index: 0, indent: 2, after: 10 }, { index: 1, indentStart: 14.2, after: 10 }, { index: 2, indent: 1, firstLine: -36, after: 10 }, { index: 3, before: 12, after: 6 },
       { index: 4, after: 10 }, { index: 5, after: 10 }, { index: 6, indent: 6, after: 10 },
     ]);
     // Word's « no space between paragraphs of the same style » closes them up.
@@ -193,6 +193,41 @@ describe('a Word file read as free writing, without AI', () => {
     expect(layout(240)?.[0]).toEqual({ index: 0, spacing: 'compact', lineSpacing: undefined });
     expect(layout(360)?.[0]).toEqual({ index: 0, spacing: 'normal', lineSpacing: undefined });
     expect(layout(480)?.[0]).toEqual({ index: 0, spacing: 'airy', lineSpacing: undefined });
+  });
+
+  it('keeps a line spacing said exactly, in lines or in points', () => {
+    const spaced = (line: number, rule: string) => `<w:spacing w:line="${line}" w:lineRule="${rule}"/>`;
+    const spacing = (...paragraphs: string[]) => {
+      const layout = readText(doc(p(r('Avant')) + paragraphs.join('') + p(r('Après')))).fragment.layout ?? [];
+      return paragraphs.map((_, index) => { const said = layout.find((item) => item.index === index + 1); return said?.lineSpacing ?? said?.spacing; });
+    };
+    expect(spacing(p(r('Calcule'), spaced(420, 'auto')), p(r('Calcule'), spaced(360, 'exact')), p(r('Calcule'), spaced(300, 'auto')))).toEqual([{ lines: 1.75 }, { pt: 18 }, { lines: 1.25 }]);
+    // A blank line as low as Word shows it: the hair between two exercises.
+    expect(spacing(p('', spaced(40, 'exact')))).toEqual([{ pt: 2 }]);
+    // Never so low that it cuts its own words, in Arabic sooner; « at least » only where it is more than they take.
+    expect(spacing(p(r('Calcule'), spaced(160, 'exact')), p(r('احسب'), spaced(240, 'exact')), p(r('احسب'), spaced(360, 'exact')))).toEqual([undefined, undefined, { pt: 18 }]);
+    expect(spacing(p(r('Calcule'), spaced(120, 'atLeast')), p(r('Calcule'), spaced(480, 'atLeast')))).toEqual([undefined, { pt: 24 }]);
+    // The last said is the one kept: a paragraph's own multiple over its style's points, and the other way round.
+    const styled = (rule: string, line: number) => `<w:styles ${W}><w:docDefaults><w:pPrDefault><w:pPr>${spaced(line, rule)}</w:pPr></w:pPrDefault></w:docDefaults></w:styles>`;
+    expect(readText(doc(p(r('Calcule'), spaced(420, 'auto'))), styled('exact', 400)).fragment.layout).toEqual([{ index: 0, lineSpacing: { lines: 1.75 } }]);
+    expect(readText(doc(p(r('Calcule'), spaced(400, 'exact'))), styled('auto', 420)).fragment.layout).toEqual([{ index: 0, lineSpacing: { pt: 20 } }]);
+  });
+
+  it('keeps the indents of both sides and of the first line exactly, inside the page', () => {
+    const layout = (ind: string, words = r('Calcule'), more = '') => {
+      const { index: _index, ...said } = readText(doc(p(words, `<w:ind ${ind}/>${more}`))).fragment.layout?.[0] ?? { index: 0 };
+      return said;
+    };
+    expect(layout('w:left="502" w:right="568" w:firstLine="284"')).toEqual({ indentStart: 25.1, indentEnd: 28.4, firstLine: 14.2 });
+    expect(layout('w:left="425" w:hanging="65"')).toEqual({ indentStart: 21.25, firstLine: -3.25 });
+    // The start of an Arabic line is on its right, as Word's.
+    expect(layout('w:left="360" w:right="568"', r('احسب', '<w:rtl/>'), '<w:bidi/>')).toEqual({ direction: 'rtl', indentStart: 18, indentEnd: 28.4 });
+    // In Word's margin there is the paper's frame; a hair says nothing; and words keep room to be written in.
+    expect(layout('w:left="-1134" w:right="-851" w:firstLine="2"')).toEqual({});
+    expect(layout('w:left="284" w:hanging="720"')).toEqual({ indentStart: 14.2, firstLine: -14.2 });
+    expect(layout('w:left="5000" w:right="5000"')).toEqual({ indent: 6 });
+    // « 1)⇥Calcule »: the words after the tab begin where the lines under them do.
+    expect(layout('w:left="425" w:hanging="425"', '<w:r><w:t>1)</w:t><w:tab/><w:t>Calcule</w:t></w:r>')).toEqual({ indentStart: 21.25, firstLine: -21.25, tabs: [{ at: 21.25, kind: 'start' }] });
   });
 
   it('keeps a heading’s font and size, and the colour its words have over their style’s', () => {

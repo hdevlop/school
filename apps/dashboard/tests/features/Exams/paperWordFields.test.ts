@@ -64,6 +64,16 @@ describe('Word gets them as Word writes them', () => {
     expect(said.runs?.some((run) => run.strike && run.start === from && run.end === from + 3)).toBe(true);
   });
 
+  it('gives exact indents and a line in points back from its own copy', () => {
+    const layout = [{ index: 0, lineSpacing: { pt: 18 }, indentStart: 25.1, indentEnd: 28.4, firstLine: 14.2 }, { index: 1, indent: 2, firstLine: -18 }, { index: 2, lineSpacing: { pt: 8 }, indentStart: 300, indentEnd: 150 }];
+    const block: FreeTextBlock = { ...text(layout), paragraphs: ['Calcule :', 'Écris :', 'Trace :', 'Colorie.'] };
+    const read = readDocxWriting(paperDocx(paper(block), { key: false, pictures: new Map(), title: 'Papier' }).bytes).items.flatMap((item) => (item.kind === 'text' ? [item.fragment] : []));
+    const said = read.find((fragment) => fragment.paragraphs.includes('Calcule :'))!;
+    const from = said.paragraphs.indexOf('Calcule :');
+    const back = (said.layout ?? []).filter((item) => item.index >= from).map(({ index, lineSpacing, indent, indentStart, indentEnd, firstLine }) => JSON.parse(JSON.stringify({ index: index - from, lineSpacing, indent, indentStart, indentEnd, firstLine })));
+    expect(back.slice(0, 3)).toEqual(layout);
+  });
+
   it('gives a line spacing said exactly, and the paper’s steps, back from its own copy', () => {
     const layout = [{ index: 0, lineSpacing: { lines: 1.08 } }, { index: 1, spacing: 'compact' as const }, { index: 2, spacing: 'normal' as const }, { index: 3, spacing: 'airy' as const }];
     const block: FreeTextBlock = { ...text(layout), paragraphs: ['Calcule :', 'Écris :', 'Trace :', 'Colorie :', 'Entoure :'] };
