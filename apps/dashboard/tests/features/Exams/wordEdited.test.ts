@@ -46,7 +46,7 @@ describe('a paper to Word and back', () => {
       expect(back.freeBlocks!.slice(0, 5).map(bare)).toEqual([words(text), table, picture, words(after), lines]);
       expect(paperPoints(back)).toBe(paperPoints(paper));
       expect(back.header.page).toEqual(paper.header.page!);
-      expect(notes.map((note) => note.kind).filter((kind) => !['header', 'pageLayout', 'headerLike'].includes(kind))).toEqual(['mathConverted']);
+      expect(notes.map((note) => note.kind).filter((kind) => !['header', 'footer', 'pageLayout', 'headerLike'].includes(kind))).toEqual(['mathConverted']);
     });
 
     it(`comes back the same the second time (${language})`, async () => {

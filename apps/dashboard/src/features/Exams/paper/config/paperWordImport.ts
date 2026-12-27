@@ -394,7 +394,7 @@ export function wordHeaderOf(items: readonly WordItem[], signature?: string): { 
   return likely && { ...likely, printed: false };
 }
 
-/** What a file may have and still come in as it is: lines like the school's header, asked about apart (`wordHeaderOf`), and other fonts. The words of its pages' running header are told first. */
+/** What a file may have and still come in as it is: lines like the school's header, asked about apart (`wordHeaderOf`), and other fonts. The words of its pages' running header and footer are told first. */
 const SMALL_NOTES = new Set<DocxNote['kind']>(['headerLike', 'fonts']);
 /** Whether the paper holds the whole file, with nothing left out, redrawn or put elsewhere to tell. */
 export const isWholeWord = (items: readonly WordItem[], notes: readonly DocxNote[]) =>

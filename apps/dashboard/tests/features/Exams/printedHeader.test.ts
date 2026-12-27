@@ -50,6 +50,16 @@ describe('the header of the paper’s own Word copy', () => {
     expect(found?.header.join(' ')).toContain('durée 45 min');
   });
 
+  it('is only a likely one once its words were moved about in Word', () => {
+    const paper = written('fr', true, 'Calcule.');
+    paper.header.session = 'Groupe A matin — Groupe B soir';
+    const file = fileOf(paper);
+    expect(headerOf(file).found?.printed).toBe(true);
+    const { found } = headerOf(changed(file, (xml) => xml.replace('Groupe A matin — Groupe B soir', 'Groupe B matin — Groupe A soir')));
+    expect(found?.printed).toBe(false);
+    expect(found?.header.join(' ')).toContain('Groupe B matin — Groupe A soir');
+  });
+
   it('is only a likely one in a copy made before headers were signed', () => {
     const files = unzipSync(fileOf(written('fr', true, 'Calcule.')));
     const styles = strFromU8(files['word/styles.xml']).replace(/<w:style [^>]*w:styleId="ExamPaperHeader[^"]*">.*?<\/w:style>/u, '');
@@ -65,26 +75,31 @@ describe('the header of the paper’s own Word copy', () => {
   });
 });
 
-describe('the running header of a Word file’s pages', () => {
+describe('the running header and footer of a Word file’s pages', () => {
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const file = (...headers: string[]) => zipSync({
     '[Content_Types].xml': strToU8('<Types/>'),
     'word/document.xml': strToU8(`<w:document ${W}><w:body><w:p><w:r><w:t>Calcule.</w:t></w:r></w:p></w:body></w:document>`),
     ...Object.fromEntries(headers.map((xml, index) => [`word/header${index + 1}.xml`, strToU8(`<w:hdr ${W}><w:p>${xml}</w:p></w:hdr>`)])),
   });
+  const footed = (xml: string) => { const files = unzipSync(file()); return zipSync({ ...files, 'word/footer1.xml': strToU8(`<w:ftr ${W}><w:p>${xml}</w:p></w:ftr>`) }); };
   const words = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const page = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>';
   const read = (bytes: Uint8Array) => {
     const { items, notes } = readDocxWriting(bytes);
-    return { whole: isWholeWord(items as WordItem[], notes), headers: notes.filter((note) => note.kind === 'header').map((note) => note.near) };
+    const told = (kind: string) => notes.filter((note) => note.kind === kind).map((note) => note.near);
+    return { whole: isWholeWord(items as WordItem[], notes), headers: told('header'), footers: told('footer') };
   };
 
   it('is told by its words, each once, so that the file is not taken without asking', () => {
-    expect(read(file(words('Contrôle n°2 — 45 min'), words('Contrôle n°2 — 45 min'), words('Première page')))).toEqual({ whole: false, headers: ['Contrôle n°2 — 45 min', 'Première page'] });
+    expect(read(file(words('Contrôle n°2 — 45 min'), words('Contrôle n°2 — 45 min'), words('Première page')))).toEqual({ whole: false, headers: ['Contrôle n°2 — 45 min', 'Première page'], footers: [] });
+    expect(read(footed(words('Bon travail — page ') + page))).toEqual({ whole: false, headers: [], footers: ['Bon travail'] });
   });
 
   it('asks nothing when it is empty, or only numbers the pages', () => {
-    expect(read(file())).toEqual({ whole: true, headers: [] });
-    expect(read(file('', words('Page ') + page))).toEqual({ whole: true, headers: [] });
+    const none = { whole: true, headers: [], footers: [] };
+    expect(read(file())).toEqual(none);
+    expect(read(file('', words('Page ') + page))).toEqual(none);
+    expect(read(footed(words('Page ') + page))).toEqual(none);
   });
 });

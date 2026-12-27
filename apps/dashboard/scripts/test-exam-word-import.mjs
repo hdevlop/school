@@ -82,10 +82,9 @@ async function testOwn(app) {
   await it.close();
 }
 
-/** The running header of the file's pages is told before the import, by its words, and kept with Word's page. */
-async function testRunning(app) {
-  const words = 'Contrôle n°2 — 45 min';
-  const school = server({ papers: { from: paperOf({ header: { ...header(20), page: { header: words } }, freeBlocks: [text('w', ['Calcule.'])] }), to: paperOf({}) } });
+/** The running header or footer of the file's pages is told before the import, by its words, and kept with Word's page. */
+const testRunning = (side, words) => async (app) => {
+  const school = server({ papers: { from: paperOf({ header: { ...header(20), page: { [side]: words } }, freeBlocks: [text('w', ['Calcule.'])] }), to: paperOf({}) } });
   const from = await start(app, school, 'from');
   const file = await exported(from);
   await from.close();
@@ -94,12 +93,32 @@ async function testRunning(app) {
   const told = it.dialog.locator('section[aria-live]', { hasText: words });
   await told.waitFor();
   await it.dialog.locator('[data-word-pages]').waitFor();
-  await it.shot('running-header');
+  await fits(it, `the running ${side}`);
+  await told.scrollIntoViewIfNeeded();
+  await it.shot(`running-${side}`);
   await it.dialog.getByRole('checkbox', { name: new RegExp(`^${it.t.word.pageTake}`) }).check();
   await told.waitFor({ state: 'detached' });
   await submit(it);
   await it.saved(() => school.papers.to.freeBlocks.length);
-  assert.equal(school.papers.to.header.page.header, words);
+  assert.equal(school.papers.to.header.page[side], words);
+  await it.close();
+};
+
+/** The paper's own copy with margins of its own: shown before the import, and kept with its page. */
+async function testMargins(app) {
+  const margins = { top: 25, right: 20, bottom: 25, left: 20 };
+  const school = server({ papers: { from: paperOf({ header: { ...header(20), page: { margins } }, freeBlocks: [text('w', ['Calcule.'])] }), to: paperOf({}) } });
+  const from = await start(app, school, 'from');
+  const file = await exported(from);
+  await from.close();
+  const it = await start(app, school, 'to');
+  await choose(it, 'copie.docx', file);
+  await it.dialog.locator('[data-word-pages]').waitFor();
+  assert.equal(school.papers.to.freeBlocks.length, 0);
+  await it.dialog.getByRole('checkbox', { name: new RegExp(`^${it.t.word.pageTake}`) }).check();
+  await submit(it);
+  await it.saved(() => school.papers.to.freeBlocks.length);
+  assert.deepEqual(school.papers.to.header.page.margins, margins);
   await it.close();
 }
 
@@ -172,4 +191,4 @@ const testFile = (name) => async (app) => {
   for (const word of [false, true]) await samePages(app, name, readFileSync(join(folder, name)), language, word);
 };
 
-await run([[testLikely, testOwn], [testCalculation, testRunning], [testPages], ...files.map((name) => [testFile(name)])]);
+await run([[testLikely, testOwn], [testCalculation, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins], ...files.map((name) => [testFile(name)])]);

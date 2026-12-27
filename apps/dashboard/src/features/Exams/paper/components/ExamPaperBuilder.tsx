@@ -29,7 +29,7 @@ import { isDocx, withImportedPaper } from '../config/paperImport';
 import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
 import { convertWriting as writingToConvert } from '../config/paperConvert';
 import { DOCX_LIMITS, DocxRefused, pictureSize, pictureTooLarge, readExamDocx, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
-import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, wordHeaderOf, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, wordHeaderOf, changesPage, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
 import { paperShown, suggestedPaperTitle } from '../config/paperShown';
@@ -703,7 +703,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       // What it would lose or change is told first, in its preview.
       // A Word header is: the teacher says which one to keep. Only the header the paper itself wrote is left out unasked.
       const headed = wordHeaderOf(items, read.headerSignature);
-      if (isPaperBlank(editor.latest()) && !heading && (!headed || headed.printed) && isWholeWord(items, notes)) {
+      // A paper's own copy whose page was set (its margins, its numbers) is another: told too. A Word file's margins are Word's usual ones.
+      const ownPage = Boolean(read.own && read.page && changesPage(editor.latest(), read.page));
+      if (isPaperBlank(editor.latest()) && !heading && !ownPage && (!headed || headed.printed) && isWholeWord(items, notes)) {
         const taken = headed?.items ?? items;
         if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null)) { wordImported(); return; }
       }

@@ -39,7 +39,9 @@ const previewId = () => `word-preview-${++previewIds}`;
 const SHOWN_PLACES = 3;
 const MARGIN_ORDER = ['top', 'bottom', 'left', 'right'] as const;
 /** Told of the whole file, not of a place in it. */
-const PLACELESS = new Set<DocxNoteKind>(['answerKey', 'header', 'pageLayout', 'fonts']);
+const PLACELESS = new Set<DocxNoteKind>(['answerKey', 'header', 'footer', 'pageLayout', 'fonts']);
+/** Told by their words, whole. */
+const RUNNING = new Set<DocxNoteKind>(['header', 'footer']);
 
 /**
  * The Word file before it is imported: where it goes, what changes or is left
@@ -105,7 +107,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   }, [sheetWidth]);
   const notes = useMemo(() => {
     // Word's page taken, what it would have lost is not told.
-    const told = word.notes.filter((note) => !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header === note.near)));
+    const told = word.notes.filter((note) => !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header === note.near)) && !(note.kind === 'footer' && page?.footer === note.near));
     if (keepHeading) told.push(...keepHeading.notes.filter((note) => note.kind !== 'headerLike'));
     if (!header) return groupDocxNotes(told);
     // What stood in the header left out (its logo, the emblem) is not imported anyway: not told.
@@ -281,9 +283,9 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
               <ul className="space-y-2 text-sm">
                 {notes.map((note) => (
                   <li key={note.kind}>
-                    <span className="font-medium">{t(`examPaper.word.note.${note.kind}`)}{note.count > 1 && note.kind !== 'fonts' && note.kind !== 'header' ? ` (${note.count})` : ''}</span>
-                    {/* The fonts the paper prints in instead, named, and the page header's words, whole; the page's own layout has no place in it. */}
-                    {note.kind === 'header' && note.near.map((words) => <p key={words} className="mt-0.5 break-words text-xs opacity-90" dir="auto">« {words} »</p>)}
+                    <span className="font-medium">{t(`examPaper.word.note.${note.kind}`)}{note.count > 1 && note.kind !== 'fonts' && !RUNNING.has(note.kind) ? ` (${note.count})` : ''}</span>
+                    {/* The fonts the paper prints in instead, named, and the words of the pages' header or footer, whole; the page's own layout has no place in it. */}
+                    {RUNNING.has(note.kind) && note.near.map((words) => <p key={words} className="mt-0.5 break-words text-xs opacity-90" dir="auto">« {words} »</p>)}
                     {note.kind === 'fonts' && <p className="mt-0.5 text-xs opacity-90" dir="auto">{note.near.join(', ')}</p>}
                     {!PLACELESS.has(note.kind) && (
                       <ul className="mt-0.5 space-y-0.5 text-xs opacity-90">
@@ -323,7 +325,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
         <NButton type="button" variant="outline" autoLoading={false} onClick={onClose}>{t('examPaper.word.cancel')}</NButton>
         <NButton type="button" autoLoading={false} disabled={!candidate || empty} onClick={submit}
           variant={chosen === 'replace' ? 'destructive' : 'default'}>
-          {withoutPictures ? t('examPaper.word.withoutPictures') : notes.some((note) => note.kind !== 'header') ? t('examPaper.word.submitSimplified') : t('examPaper.word.submit')}
+          {withoutPictures ? t('examPaper.word.withoutPictures') : notes.some((note) => !RUNNING.has(note.kind)) ? t('examPaper.word.submitSimplified') : t('examPaper.word.submit')}
         </NButton>
       </DialogFooter>
     </DialogContent>

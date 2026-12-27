@@ -12,10 +12,10 @@ const STYLE = /^ExamPaperHeader([0-9a-f]{8})$/u;
 /** Whatever Word may set otherwise: spaces, and the dots to write on. */
 const wordsOf = (text: string) => text.replace(/[.…_]{2,}|…/gu, ' ').split(/\s+/u).filter(Boolean);
 
-/** The same words, in any order (a table may be read from its other side), with as many pictures. */
+/** The same words in the same order, with as many pictures: « Groupe A matin, B soir » is not « B matin, A soir ». */
 export function headerSignature(texts: readonly string[], pictures: number): string {
   let hash = 0x811c9dc5;
-  for (const character of [...texts.flatMap(wordsOf).sort(), `${pictures}`].join('\n')) hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193);
+  for (const character of [...texts.flatMap(wordsOf), `${pictures}`].join('\n')) hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193);
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 

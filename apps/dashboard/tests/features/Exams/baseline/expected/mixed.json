@@ -800,6 +800,10 @@
       "near": "Contrôle continu"
      },
      {
+      "kind": "footer",
+      "near": "Bon travail"
+     },
+     {
       "kind": "headerLike",
       "near": "Nom et prénom : ………………………… N° d’examen : …………………"
      }
@@ -1405,6 +1409,10 @@
      {
       "kind": "header",
       "near": "Contrôle continu"
+     },
+     {
+      "kind": "footer",
+      "near": "Bon travail"
      },
      {
       "kind": "answerKey",

@@ -8978,6 +8978,7 @@
         "pageBreak": "Saltos de página dentro de una tabla no conservados",
         "footnote": "Notas al pie no importadas",
         "header": "Encabezado de página de Word no importado: se conserva el del centro",
+        "footer": "Pie de página de Word no importado",
         "tableAsText": "Tablas demasiado grandes importadas como texto, una línea por fila",
         "tableFrame": "Marcos (tablas de una celda) importados como texto",
         "mergedCells": "Celdas combinadas separadas: el texto queda en la primera",
