@@ -1,23 +1,25 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import { AlertTriangle, FileText, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxNote, type DocxNoteKind, type DocxPage } from '../config/docxWriting';
-import { questionNumbers } from '../config/examPaperModel';
 import type { FreeSelection } from '../config/paperFreeText';
 import { sheetWidthPx } from '../config/paperPage';
-import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordHeader, withoutWordPictures, withWordPage, wordCaret, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordPictures, withWordPage, wordCaret, wordHeaderOf, type WordItem, type WordPlacement } from '../config/paperWordImport';
 
 const DOCX_GAP_KINDS = Object.keys(DOCX_GAPS) as DocxGap[];
 import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
 import { inCm } from './PageSetup';
-import { PaperPreview } from './PaperPreview';
+
+// Loaded with the first file read: najm-editor's pages, the ones that print.
+const PaperPages = dynamic(() => import('./PaperDocument').then((module) => module.PaperPages), { ssr: false });
 
 /** A Word file read on this device, its pictures prepared, waiting for the teacher to place it. */
-export type WordRead = { heading?: { items: WordItem[]; notes: DocxNote[] }; name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage };
+export type WordRead = { heading?: { items: WordItem[]; notes: DocxNote[] }; name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage; headerSignature?: string };
 
 type Props = {
   word: WordRead | null;
@@ -38,8 +40,6 @@ const SHOWN_PLACES = 3;
 const MARGIN_ORDER = ['top', 'bottom', 'left', 'right'] as const;
 /** Told of the whole file, not of a place in it. */
 const PLACELESS = new Set<DocxNoteKind>(['answerKey', 'header', 'pageLayout', 'fonts']);
-/** How much of the header left out is shown: enough to recognise it. */
-const HEADER_SHOWN = 90;
 
 /**
  * The Word file before it is imported: where it goes, what changes or is left
@@ -57,6 +57,17 @@ export function WordImportDialog({ word, ...props }: Props) {
   );
 }
 
+/** The lines of a header, whole: they are what is lost. */
+function HeaderLines({ lines, faded = false }: { lines: readonly string[]; faded?: boolean }) {
+  return (
+    <ul className="space-y-1 text-xs text-muted-foreground" data-word-header-lines>
+      {lines.map((line, index) => (
+        <li key={index} dir="auto" className={cn('break-words rounded bg-muted/60 px-2 py-1', faded && 'opacity-60')}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
 function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImport }: Props & { word: WordRead }) {
   const { t, language } = useTranslation();
   const caretValid = Boolean(wordCaret(paper, word.caret));
@@ -64,11 +75,17 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const chosen: WordPlacement = blank ? 'end' : placement;
   const [withoutPictures, setWithoutPictures] = useState(false);
   // The school's header that opens the file: the paper prints its own, so it is left out unless the teacher keeps it.
-  const header = useMemo(() => withoutWordHeader(word.items), [word.items]);
+  const header = useMemo(() => wordHeaderOf(word.items, word.headerSignature), [word.items, word.headerSignature]);
   const [skipHeader, setSkipHeader] = useState(true);
   const wholePaper = blank || chosen === 'replace';
   const heading = word.heading && hasWordContent(word.heading.items) ? word.heading : undefined;
   const chooseHeader = wholePaper && Boolean(header || heading);
+  // All that goes with the file's header, told before it is left out: its own lines, and those of Word's page header.
+  const headerLines = useMemo(() => [
+    ...(heading?.items ?? []).flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.map((row) => row.join(' ')) : []))
+      .map((line) => line.replace(/\s+/gu, ' ').trim()).filter(Boolean),
+    ...(header?.header ?? []),
+  ], [header, heading]);
   const showLetterhead = chooseHeader ? skipHeader : undefined;
   const keepHeading = chooseHeader && !skipHeader && heading;
   // Word's page (its orientation, margins and running lines), taken only when the teacher says so, and seen first in the preview.
@@ -88,7 +105,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   }, [sheetWidth]);
   const notes = useMemo(() => {
     // Word's page taken, what it would have lost is not told.
-    const told = word.notes.filter((note) => !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header)));
+    const told = word.notes.filter((note) => !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header === note.near)));
     if (keepHeading) told.push(...keepHeading.notes.filter((note) => note.kind !== 'headerLike'));
     if (!header) return groupDocxNotes(told);
     // What stood in the header left out (its logo, the emblem) is not imported anyway: not told.
@@ -109,7 +126,8 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   // Nothing left once the teacher's choices are applied: there is nothing to import, and nothing to replace the paper with.
   const empty = !hasWordContent(items);
   const candidate = placed.outcome === 'placed' ? placed.paper : null;
-  const numbers = useMemo(() => (candidate ? questionNumbers(candidate) : new Map<string, number>()), [candidate]);
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const onPages = useCallback(({ pages }: { pages: readonly unknown[] }) => setPageCount(pages.length), []);
 
   // Its exercises and questions, to review once it is imported: nothing more than writing is imported here.
   const exercises = useMemo(() => (candidate ? readWrittenExercises(candidate).items.length || framedExercises(candidate) : 0), [candidate]);
@@ -186,7 +204,9 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
                   <span>{t(`examPaper.word.${label}`)}</span>
                 </label>
               ))}
-              <p className="text-xs text-muted-foreground">{t('examPaper.word.headerChoiceHint')}</p>
+              {skipHeader
+                ? <><p className="text-xs text-muted-foreground">{t('examPaper.word.headerSkipHint')}</p><HeaderLines lines={headerLines} /></>
+                : <p className="text-xs text-muted-foreground">{t('examPaper.word.headerChoiceHint')}</p>}
             </fieldset>
           )}
           {!wholePaper && header && (
@@ -199,13 +219,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
                   <span className="text-xs text-muted-foreground">{t('examPaper.word.headerSkipHint')}</span>
                 </span>
               </label>
-              <ul className="space-y-1 text-xs text-muted-foreground">
-                {header.header.map((line, index) => (
-                  <li key={index} dir="auto" className={cn('truncate rounded bg-muted/60 px-2 py-1', !skipHeader && 'opacity-60')} title={line}>
-                    {line.length > HEADER_SHOWN ? `${line.slice(0, HEADER_SHOWN)}…` : line}
-                  </li>
-                ))}
-              </ul>
+              <HeaderLines lines={header.header} faded={!skipHeader} />
             </fieldset>
           )}
 
@@ -267,8 +281,9 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
               <ul className="space-y-2 text-sm">
                 {notes.map((note) => (
                   <li key={note.kind}>
-                    <span className="font-medium">{t(`examPaper.word.note.${note.kind}`)}{note.count > 1 && note.kind !== 'fonts' ? ` (${note.count})` : ''}</span>
-                    {/* The fonts the paper prints in instead, named; the page's own layout has no place in it. */}
+                    <span className="font-medium">{t(`examPaper.word.note.${note.kind}`)}{note.count > 1 && note.kind !== 'fonts' && note.kind !== 'header' ? ` (${note.count})` : ''}</span>
+                    {/* The fonts the paper prints in instead, named, and the page header's words, whole; the page's own layout has no place in it. */}
+                    {note.kind === 'header' && note.near.map((words) => <p key={words} className="mt-0.5 break-words text-xs opacity-90" dir="auto">« {words} »</p>)}
                     {note.kind === 'fonts' && <p className="mt-0.5 text-xs opacity-90" dir="auto">{note.near.join(', ')}</p>}
                     {!PLACELESS.has(note.kind) && (
                       <ul className="mt-0.5 space-y-0.5 text-xs opacity-90">
@@ -286,12 +301,14 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
         </div>
 
         <section className="flex min-h-[18rem] flex-col overflow-hidden rounded-lg border bg-muted/70" aria-label={t('examPaper.word.preview')}>
-          <h3 className="shrink-0 border-b bg-card px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('examPaper.word.preview')}</h3>
+          <h3 className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('examPaper.word.preview')}
+            {candidate && pageCount !== null && <span className="normal-case tracking-normal tabular-nums" data-word-pages={pageCount}>{t('examPaper.preview.pages', { count: pageCount })}</span>}
+          </h3>
           <div ref={previewBox} className="min-h-0 flex-1 overflow-auto p-3">
             {candidate ? (
               <div className="relative mx-auto w-fit">
-                <PaperPreview paper={candidate} numbers={numbers} activeQuestionId={null} showKey={false}
-                  logo={logo ?? null} ministry={ministry ?? null} emptyText="" style={{ zoom }} />
+                <PaperPages paper={candidate} logo={logo ?? null} ministry={ministry ?? null} zoom={zoom} onPages={onPages} />
               </div>
             ) : (
               <p className="p-4 text-sm text-muted-foreground">

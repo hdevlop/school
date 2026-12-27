@@ -10,6 +10,7 @@ import {
   problemLettered, problemRows, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, subQuestionsOf,
 } from './examPaperModel';
+import { signatureOfBlocks } from './printedHeader';
 import { printedSentences } from './paperEdits';
 import { wrapsText } from './freeImage';
 import { cellPictures, mergeAt } from './freeTable';
@@ -954,7 +955,8 @@ class PaperExport {
     const classTest = header.kind === 'continuous';
     const numbers = questionNumbers(paper);
     const letters = questionLetters(paper);
-    const blocks: DocxBlock[] = [...(header.showLetterhead === false ? [] : this.header(context)), ...this.readingText(context), ...this.free(null, null, context)];
+    const printed = header.showLetterhead === false ? [] : this.header(context);
+    const blocks: DocxBlock[] = [...printed, ...this.readingText(context), ...this.free(null, null, context)];
     const same = (a: string, b: string) => {
       const bare = (text: string) => text.normalize('NFKD').replace(/\p{M}|ـ/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
       return Boolean(bare(a)) && bare(a) === bare(b);
@@ -991,7 +993,8 @@ class PaperExport {
       });
       blocks.push(...this.free(part.id, null, partContext));
     });
-    return this.writer.build(blocks, { rtl, title: this.options.title, language, size: context.size, titleSize: context.size * TITLE_SCALE, page: this.setup, key: this.key });
+    return this.writer.build(blocks, { rtl, title: this.options.title, language, size: context.size, titleSize: context.size * TITLE_SCALE, page: this.setup, key: this.key,
+      ...(printed.length ? { header: signatureOfBlocks(printed) } : {}) });
   }
 }
 

@@ -128,7 +128,7 @@ async function start(query, options) {
       await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: t.word.menu, exact: true }).click()]);
       await chooser.setFiles({ name, mimeType: DOCX, buffer });
-      if (!direct) await it.dialog.locator('.exam-paper').first().waitFor();
+      if (!direct) await it.dialog.locator('.ne-page').first().waitFor();
     },
     /** The exercises proposed, turned into questions. */
     turn: () => it.dialog.getByRole('button', { name: t.exercises.confirm, exact: true }).click(),

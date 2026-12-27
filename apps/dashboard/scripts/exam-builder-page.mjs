@@ -185,7 +185,8 @@ export async function build(mode, more = {}) {
 /** Every group of tests on both builds: a few pages at a time, as with more at once a slow computer makes one time out. */
 export async function run(groups) {
   try {
-    const css = await styles();
+    // najm-editor's own too, which the app loads with its pages: without it they are laid another way.
+    const css = `${await styles()}\n${readFileSync(createRequire(import.meta.url).resolve('najm-editor/styles.css'), 'utf8')}`;
     for (const mode of ['development', 'production']) {
       const app = { css, source: await build(mode) };
       const results = [];

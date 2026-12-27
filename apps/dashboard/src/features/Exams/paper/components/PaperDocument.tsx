@@ -4,7 +4,7 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import { flushSync } from 'react-dom';
 import { FREE_CELL_PICTURE, type ExamPaper } from '@sms/contracts';
 import { selectAll, type EditorDocument, type RefusalReason } from 'najm-editor';
-import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type HostWords, type NDocumentEditorProps, type NDocumentPagesHandle } from 'najm-editor/react';
+import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type HostWords, type NDocumentEditorProps, type NDocumentPagesHandle, type NDocumentPagesProps } from 'najm-editor/react';
 import 'najm-editor/styles.css';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
@@ -128,6 +128,21 @@ export function PaperPrint({ paper, title, logo, ministry, done, onEnd }: { pape
     return output.status === 'done' ? { pages: schoolPages(output, labels, { logo, ministry }), title, done } : null;
   });
   return print && <><style>{PAPER_BLOCK_CSS}</style><PrintedCopy print={print} locale={locale} onEnd={onEnd} /></>;
+}
+
+/**
+ * The pupils' copy of a paper on its pages, to look at before it is taken: laid
+ * out as it prints, by the very component that prints it, so that its pages
+ * are those on paper. Never one drawn another way.
+ */
+export function PaperPages({ paper, logo, ministry, zoom, onPages }: { paper: ExamPaper; zoom: number } & Pick<NDocumentPagesProps, 'onPages'> & Pick<Props, 'logo' | 'ministry'>) {
+  const { language: locale } = useTranslation();
+  const labels = useBlockLabels();
+  const pages = useMemo(() => {
+    const output = toOutput(paper, 'pupil', { canSeeKey: false });
+    return output.status === 'done' ? schoolPages(output, labels, { logo, ministry }) : null;
+  }, [labels, logo, ministry, paper]);
+  return pages && <><style>{PAPER_BLOCK_CSS}</style><NDocumentPages {...pages} fonts={FONTS} locale={locale} zoom={zoom} onPages={onPages} /></>;
 }
 
 /**

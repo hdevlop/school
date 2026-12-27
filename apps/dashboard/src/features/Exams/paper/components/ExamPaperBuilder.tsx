@@ -29,7 +29,7 @@ import { isDocx, withImportedPaper } from '../config/paperImport';
 import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
 import { convertWriting as writingToConvert } from '../config/paperConvert';
 import { DOCX_LIMITS, DocxRefused, pictureSize, pictureTooLarge, readExamDocx, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
-import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, withoutWordHeader, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, wordHeaderOf, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
 import { paperShown, suggestedPaperTitle } from '../config/paperShown';
@@ -701,13 +701,13 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const { items, notes } = await resolveDocxPictures(read, preparePicture);
       // On a paper with nothing on it, a file the paper can hold as it is goes straight in: there is nothing to choose.
       // What it would lose or change is told first, in its preview.
-      // A Word header is: the teacher says which one to keep. The paper's own copy has the header the paper prints.
-      const headed = withoutWordHeader(items);
-      if (isPaperBlank(editor.latest()) && !heading && (!headed || read.own) && isWholeWord(items, notes)) {
+      // A Word header is: the teacher says which one to keep. Only the header the paper itself wrote is left out unasked.
+      const headed = wordHeaderOf(items, read.headerSignature);
+      if (isPaperBlank(editor.latest()) && !heading && (!headed || headed.printed) && isWholeWord(items, notes)) {
         const taken = headed?.items ?? items;
         if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null)) { wordImported(); return; }
       }
-      setWord({ name: file.name, items, notes, caret, page: read.page, heading });
+      setWord({ name: file.name, items, notes, caret, page: read.page, heading, headerSignature: read.headerSignature });
     } catch (error) {
       toast.error(t(`examPaper.word.refused.${error instanceof DocxRefused ? error.reason : 'notDocx'}`));
     }
