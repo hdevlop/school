@@ -517,6 +517,45 @@ describe('a Word file’s pages', () => {
   });
 });
 
+describe('a letterhead with a logo at each side', () => {
+  const lookup: PictureLookup = (id) => (id === 'crest' ? 0 : 1);
+  const image = (id: string, wrap: string, inner = '') => `<w:r><w:drawing><${wrap}>${inner}<wp:extent cx="1080000" cy="720000"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></${wrap}></w:drawing></w:r>`;
+  const square = '<wp:wrapSquare wrapText="bothSides"/>';
+  const from = (mm: number) => `<wp:positionH relativeFrom="column"><wp:posOffset>${mm * 36000}</wp:posOffset></wp:positionH>`;
+  // 40 mm for the crest, 120 mm for the words and the other logo.
+  const head = (floating: string, { bidi = false, borders = 'nil' } = {}) => {
+    const cell = (inner: string, width: number) => `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+    const lines = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((side) => `<w:${side} w:val="${borders}"/>`).join('');
+    const table = `<w:tbl><w:tblPr>${bidi ? '<w:bidiVisual/>' : ''}<w:tblW w:w="9071" w:type="dxa"/><w:tblBorders>${lines}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2268"/><w:gridCol w:w="6803"/></w:tblGrid>`
+      + `<w:tr>${cell(p(image('crest', 'wp:inline')), 2268)}${cell(p(floating + r('Académie')) + p(r('Évaluation')), 6803)}</w:tr></w:tbl>`;
+    const found = docxWritingFrom(doc(table), STYLES, NUMBERING, lookup).items.find((item) => item.kind === 'table');
+    if (found?.kind !== 'table') throw new Error('no table');
+    return { row: found.rows[0], widths: found.widths, pictures: found.pictures?.map(({ picture, column, align }) => [picture, column, align ?? found.align[column]]) };
+  };
+
+  it('keeps the words between the two, the logo beside them in a column of its own', () => {
+    const { row, widths, pictures } = head(image('logo', 'wp:anchor', from(88) + square));
+    expect(row).toEqual(['', 'Académie\nÉvaluation', '']);
+    expect(pictures).toEqual([[0, 0, 'left'], [1, 2, 'right']]);
+    // As wide as the logo and a little room, taken from its words' cell.
+    expect(widths!.reduce((sum, width) => sum + width, 0)).toBeCloseTo(100, 0);
+    expect(widths![2]).toBeCloseTo(((30 + 4.5) / 160) * 100, 0);
+  });
+
+  it('finds its side in its cell, not on the page', () => {
+    // Its middle 65 mm from the edge of a cell of 120 mm: past the cell's half, not the page's.
+    expect(head(image('logo', 'wp:anchor', from(50) + square)).pictures![1]).toEqual([1, 2, 'right']);
+    const left = head(image('logo', 'wp:anchor', from(0) + square));
+    expect(left.row).toEqual(['', '', 'Académie\nÉvaluation']);
+    expect(left.pictures![1]).toEqual([1, 1, 'left']);
+  });
+
+  it('leaves a table with lines its columns, and a logo among the words where it was', () => {
+    expect(head(image('logo', 'wp:anchor', from(88) + square), { borders: 'single' }).row).toHaveLength(2);
+    expect(head(image('logo', 'wp:inline')).row).toHaveLength(2);
+  });
+});
+
 describe('a school year in Arabic writing', () => {
   const RTL = '<w:rtl/>';
   const read = (runs: string) => docxWritingFrom(doc(p(runs, '<w:bidi/>')), STYLES, NUMBERING).items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : []));

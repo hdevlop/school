@@ -401,7 +401,14 @@ export class DocxWriter {
   }
 
   private blocks(blocks: readonly DocxBlock[]): string {
-    return blocks.map((block) => (block.kind === 'p' ? this.paragraph(block) : this.table(block))).join('');
+    return blocks.map((block, index) => {
+      if (block.kind !== 'p') return this.table(block);
+      // The line that keeps a table apart from what follows: not before a page break, which does, or a table that fills
+      // its page would send it alone to the next, and what follows to the one after.
+      const next = blocks[index + 1];
+      if (!block.runs.length && !block.pageBreakBefore && blocks[index - 1]?.kind === 'table' && next?.kind === 'p' && next.pageBreakBefore) return '';
+      return this.paragraph(block);
+    }).join('');
   }
 
   /**
