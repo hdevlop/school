@@ -5,13 +5,18 @@ import { DIGITS, digitsOf } from './writtenPoints';
 
 /** The box a paper's own writing keeps for the pupil's mark: « Note : …… / 10 », « النقطة: ……… / 10 ». */
 
-const AMOUNT = `(${DIGITS}+(?:[.,٫]${DIGITS}+)?)(?!${DIGITS})`;
+const AMOUNT = `(${DIGITS}+(?:[.,٫]${DIGITS}+)?)(?!${DIGITS}|\\/)`;
 const LABEL = '(?<!\\p{L})(?:notes?|scores?|nota|puntuaci[oó]n|marks?|grade|(?:ال)?نقطة|(?:ال)?علامة)(?!\\p{L})';
 const OUT_OF = '(?:\\/|(?:sur|sobre|out of|على|من)(?!\\p{L}))';
-const LABELLED = new RegExp(`${LABEL}(?:\\s+\\p{L}+)?[\\s:._…\\-–]*${OUT_OF}\\s*${AMOUNT}`, 'iu');
-const LABEL_ALONE = new RegExp(LABEL, 'iu');
+/** « Total …… / 10 »: a sum may say « total » too, so only with room to write the mark. */
+const TOTAL = '(?<!\\p{L})(?:total|(?:ال)?مجموع)\\s*:?\\s*(?:\\.{3,}|_{3,}|…+)[\\s._…]*';
+const LABELLED = new RegExp(`(?:${LABEL}(?:\\s+\\p{L}+)?[\\s:._…\\-–]*|${TOTAL})${OUT_OF}\\s*${AMOUNT}`, 'iu');
+const LABEL_ALONE = new RegExp(`${LABEL}|${TOTAL}`, 'iu');
 /** The mark's cell in a table that says « Note » in another one. */
 const ROOM = new RegExp(`^[\\s:._…\\-–]*${OUT_OF}\\s*${AMOUNT}\\s*$`, 'iu');
+
+/** « …… / 10 » alone on its line, with room for the mark. */
+const ALONE = new RegExp(`^\\s*(?:\\.{3,}|_{3,}|…+)[\\s._…]*${OUT_OF}\\s*${AMOUNT}\\s*$`, 'iu');
 
 /** The new total as the old one was written: « 6,5 », « 6.5 », « ٦٫٥ ». */
 function amountLike(written: string, value: number, words: string) {
@@ -26,7 +31,7 @@ function withScore(text: FreeTextBlock, pattern: RegExp, words: string, scoreOf:
   // A line at a time: those before it may have changed length.
   for (const line of freeValue(text).split('\n')) {
     let length = line.length;
-    const found = pattern.exec(line);
+    const found = pattern.exec(line) ?? ALONE.exec(line);
     if (found) {
       const value = digitsOf(found[1]);
       const score = scoreOf(value);

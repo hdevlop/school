@@ -673,11 +673,11 @@ describe('a French paper and an Arabic one in the same file', () => {
       expect(separateScores(next)).toEqual([20, 10]);
       expect(scoredPoints({ ...next, header: { ...next.header, scoring: 'part' } })).toBe(20);
     }
-    // The part left as written says what it is worth, in Word as on the sheet.
+    // The part left as written says what it is worth, in its own language, in Word as on the sheet.
     const half = taking(0, 1);
     const word = strFromU8(unzipSync(paperDocx({ ...half, header: { ...half.header, kind: 'local' } }, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']);
-    const worth = [...word.replace(/<[^>]+>/gu, '').matchAll(/I{1,2}\. …+ \((\d+)/gu)].map((found) => found[1]);
-    expect(worth).toEqual(['20', '10']);
+    const worth = [...word.replace(/<[^>]+>/gu, '').matchAll(/(I|ثانيا|2)\. …+ \((\d+)([^)]*)/gu)].map((found) => found.slice(1).map((each) => each.trim()));
+    expect(worth).toEqual([['I', '20', 'p'], ['ثانيا', '10', 'ن']]);
     // Nothing taken: the paper as it was.
     expect(taking().parts).toEqual([]);
   });

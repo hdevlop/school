@@ -132,11 +132,13 @@ function placesOf(paper: ExamPaper, tables: ReadonlySet<string>) {
   }).join(' ');
 }
 
-/** `after`, a change made of `before`, with its exercises numbered in order again when they were before it and it moved, added or removed one. */
+/** `after`, a change made of `before`, with its exercises numbered in order again when they were before it and it moved, added or removed one, or changed how the paper is numbered. */
 export function withExercisesNumbered(before: ExamPaper, after: ExamPaper): ExamPaper {
   if (before === after) return after;
   const tables = new Set((before.freeBlocks ?? []).filter((block) => block.kind === 'table').map(({ id }) => id));
-  if (placesOf(before, tables) === placesOf(after, tables)) return after;
+  // Numbered across the paper, then from 1 in each part, or back: the exercises that name themselves follow too.
+  const renumbered = (before.header.numbering ?? 'paper') !== (after.header.numbering ?? 'paper');
+  if (!renumbered && placesOf(before, tables) === placesOf(after, tables)) return after;
   const was = bySeries(namedExercises(before));
   if (!was.size) return after;
   const seriesOf = new Map([...was].flatMap(([series, named]) => named.map(({ id }) => [id, series] as const)));
