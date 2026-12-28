@@ -26,7 +26,7 @@ import { rebaseBold } from './paperBold';
 import { copiedLooks, withLooksMoved } from './questionLooks';
 import { withScoreBoxes } from './scoreBox';
 import { paperImageCount, paperItemPictureCount, withoutItemPictures } from './paperImage';
-import { belowQuestion, writingOf } from './questionBelow';
+import { belowQuestion, pastBelow, writingOf } from './questionBelow';
 
 /**
  * The exam builder's model: pure functions over the paper, so the editor, the
@@ -1244,16 +1244,22 @@ export function addQuestion(paper: ExamPaper, partId: string, question: ExamPape
   });
 }
 
-/** The chooser commits the new part, question and any split text as one history step. */
-export function insertPaperQuestion(paper: ExamPaper, partId: string | null, question: ExamPaperQuestion, afterId?: string, at?: FreeSelection) {
-  if (!at) {
+/**
+ * The chooser commits the new part, question and any split text as one history
+ * step. As a move does, it never comes between a question and what that one is
+ * answered on.
+ */
+export function insertPaperQuestion(paper: ExamPaper, partId: string | null, question: ExamPaperQuestion, afterId?: string, caret?: FreeSelection) {
+  if (!caret) {
     const into = ensurePart(paper, partId);
-    const part = into.paper.parts.find((item) => item.id === into.partId);
-    const after = afterId && part ? part.questions.findIndex((item) => item.id === afterId) : -1;
+    const part = into.paper.parts.find((item) => item.id === into.partId)!;
+    const after = afterId ? part.questions.findIndex((item) => item.id === afterId) : -1;
+    const index = after >= 0 ? after + 1 : part.questions.length;
     // Put between a head and its sub-questions, or between two of them, it is one of them.
-    const joins = part !== undefined && after >= 0 && isSubQuestion(part, after + 1);
-    return addQuestion(into.paper, into.partId, joins ? { ...question, sub: true } : question, afterId);
+    const joins = isSubQuestion(part, index);
+    return putQuestions(into.paper, part.id, index, [joins ? { ...question, sub: true } : question], { held: belowQuestion(into.paper, part, index - 1) });
   }
+  const at = pastBelow(paper, caret);
   const before = paper.parts.find((item) => item.id === at.partId);
   const beforeIndex = before ? before.questions.findIndex((item) => item.id === at.beforeQuestionId) : -1;
   if (before && beforeIndex > 0 && isSubQuestion(before, beforeIndex)) question = { ...question, sub: true };

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperQuestion, type FreeBlock } from '@sms/contracts';
-import { createPart, createQuestion, duplicateQuestion, emptyPaper, moveQuestion, moveQuestionBy } from '@/features/Exams/paper/config/examPaperModel';
+import { createPart, createQuestion, duplicateQuestion, emptyPaper, insertPaperQuestion, moveQuestion, moveQuestionBy } from '@/features/Exams/paper/config/examPaperModel';
 import { withExercisesNumbered } from '@/features/Exams/paper/config/exerciseNumbering';
+import { placeAfterQuestion, placeSelection } from '@/features/Exams/paper/config/paperReuse';
 import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
 
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -97,6 +98,51 @@ describe('moving a head and its sub-questions', () => {
 
   it('moves a sub-question among the others with its own drawing, under the head’s', () => {
     expect(read(moveQuestionBy(group(), 'b', -1))).toBe('[p] head dhead b db a say next last');
+  });
+});
+
+describe('adding a question by one answered on what is under it', () => {
+  const fresh = (change: Partial<ExamPaperQuestion> = {}) => q('new', { lines: 2, ...change });
+
+  it('goes after its drawing, with the open question or at its part’s end', () => {
+    expect(read(insertPaperQuestion(three(), 'p', fresh(), 'one'))).toBe('[p] one d1 new two d2 three');
+    expect(read(insertPaperQuestion(three(), 'p', fresh(), 'two'))).toBe('[p] one d1 two d2 new three');
+    const last = paperOf({ p: [q('one')] }, [drawing('d1', at(null)), lines('l1', at(null)), text('end', at(null))]);
+    expect(read(insertPaperQuestion(last, 'p', fresh(), 'one'))).toBe('[p] one d1 l1 new end');
+    expect(read(insertPaperQuestion(last, 'p', fresh()))).toBe('[p] one d1 l1 new end');
+  });
+
+  it('goes after a head’s drawing as its sub-question, and after the last one’s own', () => {
+    const group = paperOf({ p: [q('head'), q('a', { sub: true }), q('last')] }, [drawing('dhead', at('a')), picture('da', at('last'))]);
+    const inside = insertPaperQuestion(group, 'p', fresh(), 'head');
+    expect(read(inside)).toBe('[p] head dhead new a da last');
+    expect(inside.parts[0].questions[1].sub).toBe(true);
+    expect(read(insertPaperQuestion(group, 'p', fresh({ sub: true }), 'a'))).toBe('[p] head dhead a da new last');
+  });
+
+  it('goes after it from a caret before it or on it too', () => {
+    const paper = paperOf({ p: [q('one'), q('two')] }, [drawing('d1', at('two')), lines('l1', at('two')), text('w', at('two'))]);
+    const from = (caret: { id?: string; beforeBlockId?: string }) => read(insertPaperQuestion(paper, 'p', fresh(), undefined, { ...at('two'), start: 0, end: 0, ...caret }));
+    for (const caret of [{ beforeBlockId: 'd1' }, { id: 'd1' }, { beforeBlockId: 'l1' }, { id: 'l1' }, { beforeBlockId: 'w' }]) expect(from(caret)).toBe('[p] one d1 l1 new w two');
+    expect(read(insertPaperQuestion(three(), 'p', fresh(), undefined, { ...at('two'), beforeBlockId: 'd1', start: 0, end: 0 }))).toBe('[p] one d1 new two d2 three');
+  });
+
+  it('stays right under a question whose writing is not its own, as before', () => {
+    const own = paperOf({ p: [q('one', { lines: 2 }), q('two')] }, [picture('i', at('two'))]);
+    expect(read(insertPaperQuestion(own, 'p', fresh(), 'one'))).toBe('[p] one new i two');
+  });
+
+  it('leaves the drawing under its question when saved writing is put after it', () => {
+    const placed = placeSelection(three(), { blocks: [text('saved', { partId: 'x', beforeQuestionId: null }, 'Lis bien.')] }, placeAfterQuestion(three(), 'p', 'one'));
+    if (placed.outcome !== 'placed') throw new Error(placed.outcome);
+    expect(read(placed.paper)).toMatch(/^\[p\] one d1 \w+ two d2 three$/u);
+  });
+
+  it('is numbered in its place, the exercises after it going on from it', () => {
+    const paper = paperOf({ p: [q('one', { prompt: 'Exercice 1 : Le schéma' }), q('two', { prompt: 'Exercice 2 : Un organe' })] }, [drawing('d1', at('two'))]);
+    const next = withExercisesNumbered(paper, insertPaperQuestion(paper, 'p', fresh(), 'one'));
+    expect(read(next)).toBe('[p] one d1 new two');
+    expect(next.parts[0].questions.map((item) => item.prompt)).toEqual(['Exercice 1 : Le schéma', 'Question new', 'Exercice 3 : Un organe']);
   });
 });
 

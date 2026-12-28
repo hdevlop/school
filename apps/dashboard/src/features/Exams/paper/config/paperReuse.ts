@@ -6,6 +6,7 @@ import { copySavedContent, groupStart, isPaperBlank, newPaperId, scalePaperPoint
 import { writingAt, type FreeSelection } from './paperFreeText';
 import { isOutlineHeading } from './paperOutline';
 import { placeBlocks, wordCaret, type WordPlaced } from './paperWordImport';
+import { pastBelow } from './questionBelow';
 import { joinWriting, sliceWriting } from './writingFormat';
 
 // ---------------------------------------------------------------------------
@@ -240,13 +241,13 @@ export function placeSelection(paper: ExamPaper, saved: ExamBankSelection, at: F
   return placeBlocks(paper, copies, gap, place.caret, newPaperId);
 }
 
-/** Right after a question, before any writing that follows it; at the part's end without one. */
+/** Right after a question and what it is answered on, before any writing that follows them; at the part's end without one. */
 export function placeAfterQuestion(paper: ExamPaper, partId: string | null, afterQuestionId?: string): FreeSelection {
   const part = paper.parts.find((item) => item.id === partId);
   const after = part && afterQuestionId ? part.questions.findIndex((question) => question.id === afterQuestionId) : -1;
   const gap = { partId: part?.id ?? null, beforeQuestionId: after >= 0 ? part?.questions[after + 1]?.id ?? null : null };
   const next = after >= 0 ? writingAt(paper, gap.partId, gap.beforeQuestionId)[0] : undefined;
-  return { ...gap, ...(next ? { beforeBlockId: next.id } : {}), start: 0, end: 0 };
+  return pastBelow(paper, { ...gap, ...(next ? { beforeBlockId: next.id } : {}), start: 0, end: 0 });
 }
 
 // ---------------------------------------------------------------------------
