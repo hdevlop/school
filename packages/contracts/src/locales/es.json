@@ -10605,7 +10605,7 @@
         "part": "Una nota por parte: {{scores}}",
         "partHint": "La nota del examen, sobre {{total}}, es la de la primera parte. Las demás notas se imprimen, pero no se guardan con el examen.",
         "paper": "Una sola nota sobre {{total}}",
-        "paperHint": "Los puntos de las preguntas se ajustan en proporción: {{scores}}. Las notas ya escritas en su texto no cambian.",
+        "paperHint": "Los puntos de las preguntas se ajustan en proporción: {{scores}}. Una casilla «Nota: … / 10» de su texto sigue a su parte; los puntos de los ejercicios dejados tal cual no cambian.",
         "cannot": "No es posible aquí: no hay puntos suficientes para todas las preguntas."
       },
       "look": "Las preguntas toman la presentación del editor. Sus palabras no se reformulan.",

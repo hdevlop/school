@@ -7,7 +7,7 @@ import { ANSWER_LINE_MM as LINE_MM, CS_MORE, DocxWriter, GREY, mathRun, TABLE_PT
 import { lineWidth } from './docxMarks';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
-  isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partTotal, printOrder, problemFlows,
+  isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partScore, printOrder, problemFlows,
   problemLettered, problemRows, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, subQuestionsOf,
 } from './examPaperModel';
@@ -992,7 +992,7 @@ class PaperExport {
       const partLang = partLanguage(part, language);
       const partContext: Context = { ...context, language: partLang, rtl: languageDirection(partLang) === 'rtl', labels: PAPER_LABELS[partLang] };
       const title = part.title.trim();
-      const total = part.planned > 0 ? part.planned : partTotal(paper, part);
+      const total = part.planned > 0 ? part.planned : partScore(paper, part);
       const repeats = classTest && paper.parts.length === 1 && [header.component, header.subject].some((line) => same(line, title));
       if (classTest) {
         if (title && !repeats) {

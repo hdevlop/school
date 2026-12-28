@@ -4,6 +4,7 @@ import {
 } from '@sms/contracts';
 import { checkDocument, type Block, type EditorDocument, type ExtensionBlock } from 'najm-editor';
 import { copyQuestion, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
+import { withExercisesNumbered } from '@/features/Exams/paper/config/exerciseNumbering';
 import { writingRequestFits } from '@/features/Exams/paper/config/paperFreeText';
 import { alike as same } from './alike';
 import type { CopiedBlocks } from './copied';
@@ -145,7 +146,8 @@ function pageOf(paper: ExamPaper, document: EditorDocument, base: EditorDocument
  * the paper's own copy, with new ids for itself and its answers. The texts
  * are the editor's, as it left them (it joins two it left side by side); one
  * left with no words goes. What is not changed is the paper's own object,
- * and a document that changed nothing gives the paper itself.
+ * and a document that changed nothing gives the paper itself. Exercises
+ * numbered in order (« Exercice 2 : … ») stay so (`withExercisesNumbered`).
  *
  * `from` is the paper the change was made from: the same exam's or
  * assessment's, whose document is still this paper's, or the change is
@@ -234,7 +236,7 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
   const freeBlocks = writing.filter((block) => !isEmptyText(block));
   const page = pageOf(paper, document, base);
   if (page === null) return refused('format', 'the page is not one a paper may have');
-  const next: ExamPaper = {
+  const next = withExercisesNumbered(paper, {
     ...paper,
     header: page === paper.header.page ? paper.header : withPage(paper.header, page),
     parts: parts.map((part) => {
@@ -242,7 +244,7 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
       return own && same(own.questions.map((q) => q.id), part.questions.map((q) => q.id)) && part.questions.every((q, i) => q === own.questions[i]) ? own : part;
     }),
     ...(paper.freeBlocks || freeBlocks.length ? { freeBlocks } : {}),
-  };
+  });
   if (same(next, paper)) return { status: 'done', paper, changed: false };
   if (next.parts.length > EXAM_PAPER_LIMITS.parts || next.parts.reduce((sum, part) => sum + part.questions.length, 0) > EXAM_PAPER_LIMITS.questions) {
     return refused('paper', 'more parts or questions than a paper takes');

@@ -10706,7 +10706,7 @@
         "part": "Une note par partie : {{scores}}",
         "partHint": "La note de l’examen, sur {{total}}, est celle de la première partie. Les autres notes sont imprimées, mais pas enregistrées avec l’examen.",
         "paper": "Une seule note sur {{total}}",
-        "paperHint": "Les points des questions sont ramenés en proportion : {{scores}}. Les notes déjà écrites dans votre texte ne changent pas.",
+        "paperHint": "Les points des questions sont ramenés en proportion : {{scores}}. Une case « Note : … / 10 » de votre texte suit sa partie ; les points des exercices laissés tels quels ne changent pas.",
         "cannot": "Impossible ici : il n’y a pas assez de points pour toutes les questions."
       },
       "look": "Les questions prennent la présentation de l’éditeur. Vos mots ne sont pas reformulés.",

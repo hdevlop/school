@@ -12,13 +12,29 @@ export const EXERCISE_NAME = new RegExp(`^\\s*${NAME}\\s*(?:n\\s*[°º]|رقم)?
 const NUMBERED = new RegExp(`^\\s*${NAME}\\s*(?:n\\s*[°º]|رقم)?\\s*(?:([0-9]{1,2}|[٠-٩]{1,2})(?!\\p{N})|(\\p{L}+))`, 'iu');
 const ORDINALS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
 
-/** The number of the exercise a line names; null when it names none. */
-export function exerciseNumber(line: string): number | null {
+/** What names an exercise in a line: its number, where that is written, and the series it counts in (exercises or activities, Latin or Arabic). */
+export type ExerciseName = { number: number; start: number; end: number; written: string; series: string };
+export function exerciseNamed(line: string): ExerciseName | null {
   const found = NUMBERED.exec(line);
   if (!found) return null;
-  if (found[1]) return Number(found[1].replace(/[٠-٩]/gu, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))) || null;
-  const word = found[2].toLowerCase().replace(/^الاول$/u, 'الأول');
-  return word === 'premier' ? 1 : ORDINALS.indexOf(word) + 1 || null;
+  const written = found[1] ?? found[2];
+  const word = written.toLowerCase().replace(/^الاول$/u, 'الأول');
+  const number = found[1] ? Number(written.replace(/[٠-٩]/gu, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))) : word === 'premier' ? 1 : ORDINALS.indexOf(word) + 1;
+  if (!number) return null;
+  const end = found[0].length;
+  const series = `${/activ|نشاط/iu.test(found[0]) ? 'activity' : 'exercise'}:${/\p{Script=Arabic}/u.test(found[0].slice(0, end - written.length)) ? 'ar' : 'latin'}`;
+  return { number, start: end - written.length, end, written, series };
+}
+
+/** The number of the exercise a line names; null when it names none. */
+export const exerciseNumber = (line: string): number | null => exerciseNamed(line)?.number ?? null;
+
+/** An exercise's number written as another one was: « 03 », « ٣ », « الثالث ». */
+export function numberLike(written: string, number: number): string {
+  if (/[٠-٩]/u.test(written)) return String(number).replace(/\d/gu, (digit) => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
+  if (/^\p{Script=Arabic}/u.test(written)) return ORDINALS[number - 1] ?? String(number);
+  if (/^\p{L}/u.test(written)) return number === 1 ? written : String(number);
+  return String(number).padStart(/^0\d$/u.test(written) ? 2 : 1, '0');
 }
 
 /** The number of the exercise a question names itself, « Exercice 2 : Je complète »: the paper prints those words, and no number before them. */
@@ -35,7 +51,7 @@ function answeredInside({ rows, merges, pictures }: FreeTableBlock) {
 }
 
 /** The first line of a table that has somewhere to answer. */
-const framedHeading = (block: FreeBlock) => (block.kind === 'table' && answeredInside(block) ? block.rows.flat().join('\n').split('\n').find((line) => line.trim()) ?? null : null);
+export const framedHeading = (block: FreeBlock) => (block.kind === 'table' && answeredInside(block) ? block.rows.flat().join('\n').split('\n').find((line) => line.trim()) ?? null : null);
 
 /**
  * The number the next question takes after this writing, `next` before it: an
