@@ -1445,7 +1445,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const { page, dialog } = it;
     // What stands on the sheet, in its order: each question by its words, the drawing by its picture.
     const onSheet = () => it.sheet.evaluate((element) => [...element.querySelectorAll('[data-block]')]
-      .flatMap((block) => (block.matches('[data-type="school.question"]') ? [block.textContent.match(/schéma|organe/u)[0]] : block.querySelector('table img') ? ['drawing'] : [])).join(' '));
+      .flatMap((block) => (block.matches('[data-type="school.question"]') ? [block.textContent.match(/schéma|organe/u)?.[0] ?? 'autre'] : block.querySelector('table img') ? ['drawing'] : [])).join(' '));
     const stands = async (order, why) => {
       for (let tries = 0; tries < 50 && await onSheet() !== order; tries++) await page.waitForTimeout(100);
       assert.equal(await onSheet(), order, why);
@@ -1512,6 +1512,20 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.shot('drawing-copied');
     await page.keyboard.press('Control+z');
     await stands(first, 'the copy and its drawing taken back in one step');
+    // A question added after it, by its keys and from the ribbon: under the drawing, never over it.
+    const added = 'schéma drawing autre organe';
+    await choose();
+    await page.keyboard.press('Control+Enter');
+    await stands(added, 'added by its keys');
+    await it.shot('drawing-added');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+z');
+    await stands(first, 'the question added taken back in one step');
+    await choose();
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.toolbar.question);
+    await dialog.getByRole('button', { name: it.t.types.mcq }).first().click();
+    await stands(added, 'added from the ribbon');
   }, { ai: { text: null, parts: [{ title: '', questions: [
     { ...READ.parts[0].questions[0], type: 'label', prompt: 'Je complète le schéma', points: 8, expected: '' },
     { ...READ.parts[0].questions[0], prompt: 'Je nomme un organe', points: 2, expected: '', lines: 1 },
