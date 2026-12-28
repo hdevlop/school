@@ -2981,6 +2981,12 @@
         "invalidBirthplace": "Birthplace names must be at most 200 characters."
       }
     },
+    "candidateList": {
+      "label": "Candidate list ({{level}})",
+      "help": "Local exam, with signatures",
+      "check": "These names could not be split safely, or have no birth date. Check them on the list: {{names}}",
+      "failed": "The candidate list could not be prepared. Try again."
+    },
     "photoSheet": {
       "label": "Photo sheet",
       "help": "Photos and names, one page per class",

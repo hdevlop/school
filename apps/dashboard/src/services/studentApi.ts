@@ -1,3 +1,4 @@
+import type { MassarLetterhead } from '@sms/contracts';
 import { api, formApi } from './http';
 
 export const validateStudentAdmissionApi = async (data: { studentCode: string; classId: string; sectionId: string; yearEnrolledOn: string }) => {
@@ -9,6 +10,9 @@ export const getStudentsApi = async () => {
   const res = await api.get('/students');
   return res.data;
 };
+
+// The school and its levels as Massar names them, or null before the year's first import.
+export const getMassarLetterheadApi = async (): Promise<MassarLetterhead | null> => (await api.get('/massar/letterhead')).data.data ?? null;
 
 // The students enrolled and placed on one day of the year, each with the
 // class and section valid that day.

@@ -28,6 +28,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { Table } from '@tanstack/react-table';
 import { useStudentsPrint } from '../hooks/useStudentsPrint';
 import { useStudentPhotoSheet } from '../hooks/useStudentPhotoSheet';
+import { useCandidateList } from '../hooks/useCandidateList';
 import { StudentsPrintMenu } from './StudentsPrintMenu';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -84,7 +85,7 @@ function StudentsTable() {
   const tableMode = useRememberedTableMode('students');
   const router = useRouter();
   // A parent sees their children here and a student themselves, read-only.
-  const { role, isFamily } = useViewerRole();
+  const { role, isFamily, isSchoolWide } = useViewerRole();
   const { can } = usePermissions();
   const canCreate = !isFamily && can('create:students');
   const title = role === 'parent' ? t('navigation.myChildren')
@@ -128,6 +129,8 @@ function StudentsTable() {
     }));
   const printStudents = useStudentsPrint({ title, academicYear: viewingYear ?? activeYear, details: printDetails });
   const printPhotoSheet = useStudentPhotoSheet({ academicYear: viewingYear ?? activeYear });
+  // Only staff who see every student: another's list would miss candidates.
+  const candidates = useCandidateList({ students: isSchoolWide ? students : undefined, academicYear: viewingYear ?? activeYear });
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
   const [importProgress, setImportProgress] = useState<StudentImportProgress | null>(null);
 
@@ -386,6 +389,7 @@ function StudentsTable() {
             loading={isStudentsLoading}
             count={total}
             showPhotoSheet={!isFamily}
+            candidates={candidates}
             tableRef={printTable}
             onPrintList={printStudents}
             onPrintPhotoSheet={printPhotoSheet}

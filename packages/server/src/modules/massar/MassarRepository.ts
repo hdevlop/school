@@ -69,6 +69,7 @@ export class MassarRepository {
       .where(and(eq(exams.academicYearId, this.year.id), isNotNull(exams.planningEntryId), ne(exams.status, 'cancelled')));
   }
   async yearConfig() { return (await this.db.select().from(massarYears).where(eq(massarYears.academicYearId, this.year.id)))[0]; }
+  async yearLevels() { return this.db.select({ code: massarLevels.code, label: massarLevels.label }).from(massarLevels).where(eq(massarLevels.academicYearId, this.year.id)); }
   async subjectForImport(levelId: string, code: string) { return (await this.db.select().from(massarSubjects).where(and(eq(massarSubjects.academicYearId, this.year.id), eq(massarSubjects.levelId, levelId), eq(massarSubjects.code, code))))[0]; }
   async saveYear(data: Omit<typeof massarYears.$inferInsert, 'academicYearId'>) {
     return this.db.insert(massarYears).values({ ...data, academicYearId: this.year.id }).onConflictDoUpdate({ target: massarYears.academicYearId, set: { ...data, importedAt: sql`CURRENT_TIMESTAMP` } });

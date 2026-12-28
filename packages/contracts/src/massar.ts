@@ -100,6 +100,8 @@ export interface MassarImportPreview extends MassarMappings {
  * kept from an earlier plan and no longer decide it. Integrated activities
  * (Contrôle 4) are outside the plan.
  */
+/** The school and its levels as Massar names them, for the lists printed in the ministry's words. */
+export interface MassarLetterhead { academy: string; direction: string; schoolName: string; levels: Array<{ code: string; label: string }> }
 export interface MassarPlan { primary: number; college: number; dates: Array<{ term: number; exam: number; dueDate: string | null }> }
 export const MASSAR_DEFAULT_PLAN: MassarPlan = { primary: 2, college: 3, dates: [] };
 /**

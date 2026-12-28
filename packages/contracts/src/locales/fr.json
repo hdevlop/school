@@ -5884,6 +5884,12 @@
         "invalidBirthplace": "Le lieu de naissance ne doit pas dépasser 200 caractères."
       }
     },
+    "candidateList": {
+      "label": "Liste des candidats ({{level}})",
+      "help": "Examen local, avec signatures",
+      "check": "Nom à séparer ou date de naissance manquante, à vérifier sur la liste : {{names}}",
+      "failed": "La liste des candidats n’a pas pu être préparée. Réessayez."
+    },
     "photoSheet": {
       "label": "Trombinoscope",
       "help": "Photos et noms, une page par classe",

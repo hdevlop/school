@@ -25,6 +25,12 @@ export class MassarController {
   @ResMsg('massar.success.loaded')
   availability() { return this.service.availability(); }
 
+  // Printed by whoever prints the class lists, who may have no access to Massar itself.
+  @Get('/letterhead')
+  @CanSchoolWide('read:students')
+  @ResMsg('massar.success.loaded')
+  letterhead() { return this.service.letterhead(); }
+
   @Get('/setup')
   @CanSchoolWide('manage:massar')
   @ResMsg('massar.success.loaded')

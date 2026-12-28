@@ -4,7 +4,7 @@ import { StorageService } from 'najm-storage';
 import { matchPermission } from 'najm-auth/client';
 import {
   examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, withStatementDefaults,
-  type MassarComponent, type MassarGradeSource, type MassarMark, type MassarSheetDetail, type MassarSheetParts, type MassarSheetRow, type MassarStudent,
+  type MassarComponent, type MassarGradeSource, type MassarLetterhead, type MassarMark, type MassarSheetDetail, type MassarSheetParts, type MassarSheetRow, type MassarStudent,
 } from '@sms/contracts';
 import { Inject, LoggerService, On, Service, Transaction, TransactionService } from '../../najm';
 import { EXAM_CONTROLS_CHANGED } from '../examPlanning/examPlanningEvents';
@@ -289,6 +289,12 @@ export class MassarService {
       plan: config?.plan ?? null,
       statement: config ? withStatementDefaults(config.statement) : null,
     };
+  }
+
+  /** How the ministry's own lists name the school and its levels; null until a Massar file of the year is imported. */
+  async letterhead(): Promise<MassarLetterhead | null> {
+    const [config, levels] = await Promise.all([this.repository.yearConfig(), this.repository.yearLevels()]);
+    return config ? { academy: config.academy, direction: config.direction, schoolName: config.schoolName, levels } : null;
   }
 
   // ── Import: check (preview) ───────────────────────────────────────────────

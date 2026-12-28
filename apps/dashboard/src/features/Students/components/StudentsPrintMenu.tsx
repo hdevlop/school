@@ -2,7 +2,7 @@
 
 import { useEffect, type RefObject } from 'react';
 import type { Table } from '@tanstack/react-table';
-import { Contact, Printer, TableProperties } from 'lucide-react';
+import { ClipboardPen, Contact, Printer, TableProperties } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuTrigger, NButton, NSkeleton, useTableStore,
@@ -16,13 +16,15 @@ type Props = {
   count: number;
   /** Families print the list only; the photo sheet is for staff. */
   showPhotoSheet: boolean;
+  /** The local exam's candidates: the whole level, whatever the filters; none hides the choice. */
+  candidates: { level: string; count: number; onPrint: () => void };
   tableRef: RefObject<Table<any> | null>;
   onPrintList: (table: Table<any> | null) => void;
   onPrintPhotoSheet: (table: Table<any> | null) => void;
 };
 
-/** One print button for the students page: the filtered list, or the class photo sheet. */
-export function StudentsPrintMenu({ loading, count, showPhotoSheet, tableRef, onPrintList, onPrintPhotoSheet }: Props) {
+/** One print button for the students page: the filtered list, the class photo sheet, or the local exam's candidates. */
+export function StudentsPrintMenu({ loading, count, showPhotoSheet, candidates, tableRef, onPrintList, onPrintPhotoSheet }: Props) {
   const { t } = useTranslation();
   const table = useTableStore.use.table();
   useEffect(() => {
@@ -39,8 +41,9 @@ export function StudentsPrintMenu({ loading, count, showPhotoSheet, tableRef, on
   }
 
   const choices = [
-    { key: 'list', icon: TableProperties, label: t('students.printMenu.list'), help: t('students.printMenu.listHelp'), onSelect: onPrintList },
-    ...(showPhotoSheet ? [{ key: 'photos', icon: Contact, label: t('students.photoSheet.label'), help: t('students.photoSheet.help'), onSelect: onPrintPhotoSheet }] : []),
+    { key: 'list', icon: TableProperties, label: t('students.printMenu.list'), help: t('students.printMenu.listHelp'), count, onSelect: onPrintList },
+    ...(showPhotoSheet ? [{ key: 'photos', icon: Contact, label: t('students.photoSheet.label'), help: t('students.photoSheet.help'), count, onSelect: onPrintPhotoSheet }] : []),
+    ...(candidates.count ? [{ key: 'candidates', icon: ClipboardPen, label: t('students.candidateList.label', { level: candidates.level }), help: t('students.candidateList.help'), count: candidates.count, onSelect: candidates.onPrint }] : []),
   ];
 
   return (
@@ -61,7 +64,7 @@ export function StudentsPrintMenu({ loading, count, showPhotoSheet, tableRef, on
         <div className={printStyles.printMenu} data-columns={1}>
           <DropdownMenuGroup className={printStyles.printColumn}>
             <DropdownMenuLabel className={printStyles.printTitle}><Printer aria-hidden />{t('insurance.print')}</DropdownMenuLabel>
-            {choices.map(({ key, icon: Icon, label, help, onSelect }) => (
+            {choices.map(({ key, icon: Icon, label, help, count, onSelect }) => (
               <DropdownMenuItem key={key} className={printStyles.printItem} disabled={!count} onSelect={() => onSelect(tableRef.current)}>
                 <Icon aria-hidden />
                 <span><strong>{label}</strong><small>{help}</small></span>
