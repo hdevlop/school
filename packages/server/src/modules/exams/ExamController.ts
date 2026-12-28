@@ -107,6 +107,15 @@ export class ExamController {
     return this.examPaperService.get(id);
   }
 
+  // Taking the paper away is an edit of it, as emptying it in the builder is; the exam stays.
+  @Delete('/:id/paper')
+  @Can('update:exam-papers')
+  @Validate({ params: examIdParam })
+  @ResMsg('exams.success.paperDeleted')
+  async deletePaper(@Params('id') id: string) {
+    return this.examPaperService.delete(id);
+  }
+
   @Put('/:id/paper')
   @Can('update:exam-papers')
   @Validate({ params: examIdParam, body: saveExamPaperDto })

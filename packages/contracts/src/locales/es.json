@@ -3851,6 +3851,7 @@
       "updated": "Examen actualizado correctamente",
       "paperRetrieved": "Examen escrito recuperado",
       "paperSaved": "Examen escrito guardado",
+      "paperDeleted": "Examen escrito eliminado",
       "paperPublished": "Examen escrito publicado",
       "spellchecked": "Examen revisado",
       "paperImported": "Examen leído"
@@ -3878,6 +3879,12 @@
     "fromPlanning": "Planificación",
     "fromPlanningHint": "Previsto en la Planificación: cambie allí el título, las lecciones, la fecha, la asignatura o la hora.",
     "deleteInPlanning": "Este examen viene de la Planificación. Elimínelo en la Planificación: su examen se va con él.",
+    "deletePaper": {
+      "title": "Eliminar el examen escrito",
+      "planned": "El examen escrito se elimina definitivamente, para todas las secciones. El examen sigue en la Planificación, con su fecha y sus notas.",
+      "marked": "Este examen ya tiene notas: sigue en la lista, con ellas. Solo se elimina su examen escrito, definitivamente.",
+      "failed": "No se pudo eliminar el examen escrito. Inténtelo de nuevo."
+    },
     "parts": {
       "title": "Preguntas de la prueba",
       "hint": "Después de la prueba, el informe de clase cuenta cuántos alumnos respondieron bien cada pregunta.",

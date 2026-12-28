@@ -17,7 +17,8 @@ import { TableFilesView } from '@/components/TableFilesView';
 import { usePaperImport } from '../import/usePaperImport';
 import { usePaperFileExport } from '../paper/hooks/usePaperFileExport';
 import { FilesViewButton } from '@/components/FilesViewButton';
-import { isExamFile, useExamFiles } from '../hooks/useExamFiles';
+import { useExamPaperDelete } from '../paper/hooks/useExamPaper';
+import { canDeletePaper, isExamFile, useExamFiles } from '../hooks/useExamFiles';
 import { useFolderPath } from '@/hooks/useFolderPath';
 import { useRememberedTableMode } from '@/hooks/useRememberedTableMode';
 import { NO_FOLDER } from '@/shared/folderTree';
@@ -37,7 +38,7 @@ import { useExamsTableFilters } from '../hooks/useExamsTableFilters';
 import { useExamCycleTeacherFilters } from '../hooks/useExamCycleTeacherFilters';
 import { useClassSectionTableScope } from '@/features/Classes/hooks/useClassSectionTableScope';
 import PageHeaderGlobalActions from '@/shared/PageHeaderGlobalActions';
-import { hasFailedToLoad, isCountUnknown, isAuthorizationError } from '@/services/apiError';
+import { hasFailedToLoad, isCountUnknown, isAuthorizationError, isConflictError } from '@/services/apiError';
 import { permissionMenuItem } from '@/shared/actionPermissions';
 import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
@@ -209,14 +210,35 @@ function ExamsTable() {
     label: t('exams.newHere'), icon: Plus, onSelect: () => createExamIn(folder),
   })])]);
 
-  const handleDelete = (exam) => {
+  const paperDelete = useExamPaperDelete();
+  const confirmPaperDelete = (exam, warningText: string) => confirmDelete({
+    title: t('exams.deletePaper.title'),
+    warningText,
+    cancelText: t('common.cancel'),
+    itemName: [examTitle(exam), exam.class?.name].filter(Boolean).join(' · '),
+    confirmText: t('common.delete'),
+    loading: paperDelete.isPending,
+    onConfirm: async () => {
+      try {
+        await paperDelete.mutateAsync(exam.id);
+        toast.success(t('exams.success.paperDeleted'));
+      } catch (error) {
+        toast.error(error instanceof Error && error.message ? error.message : t('exams.deletePaper.failed'));
+      }
+    },
+  });
+  const handleDelete = async (exam) => {
+    // In the folders a file is a paper: it can always leave them, whatever keeps its exam.
+    const paperCanGo = mode === 'files' && canDeletePaper(exam, paperAccess);
     // Planning owns its exams: one deleted here would come back with the next
     // Planning save, so the entry is deleted there.
     if (exam.planningEntryId) {
-      openDialog({ title: t('common.delete'), children: <p className="text-sm">{t('exams.deleteInPlanning')}</p>, showButtons: false });
+      if (paperCanGo) void confirmPaperDelete(exam, t('exams.deletePaper.planned'));
+      else openDialog({ title: t('common.delete'), children: <p className="text-sm">{t('exams.deleteInPlanning')}</p>, showButtons: false });
       return;
     }
-    confirmDelete({
+    let hasMarks = false;
+    await confirmDelete({
       title: t('common.delete'),
       warningText: t('common.deleteConfirm'),
       cancelText: t('common.cancel'),
@@ -224,9 +246,16 @@ function ExamsTable() {
       confirmText: t('exams.dialogs.deleteButton'),
       loading: isDeleting,
       onConfirm: async () => {
-        await deleteExam(exam.id);
+        try {
+          await deleteExam(exam.id);
+        } catch (error) {
+          // An exam with marks stays, with them; its paper can still go.
+          if (!paperCanGo || !isConflictError(error)) throw error;
+          hasMarks = true;
+        }
       },
     });
+    if (hasMarks) void confirmPaperDelete(exam, t('exams.deletePaper.marked'));
   };
 
   const total = examRows.length;

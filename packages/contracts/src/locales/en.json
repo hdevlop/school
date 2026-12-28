@@ -4853,6 +4853,7 @@
       "seeded": "Exams seeded successfully",
       "paperRetrieved": "Exam paper retrieved",
       "paperSaved": "Exam paper saved",
+      "paperDeleted": "Exam paper deleted",
       "paperPublished": "Exam paper published",
       "spellchecked": "Paper checked",
       "paperImported": "Paper read"
@@ -4880,6 +4881,12 @@
     "fromPlanning": "Planning",
     "fromPlanningHint": "Planned in Planning: change the title, lessons, date, subject or time there.",
     "deleteInPlanning": "This exam comes from Planning. Delete it in Planning: its exam goes with it.",
+    "deletePaper": {
+      "title": "Delete the paper",
+      "planned": "The paper is deleted for good, for every section of this exam. The exam stays in Planning, with its date and its marks.",
+      "marked": "This exam already has marks: it stays in the list, with them. Only its paper is deleted, for good.",
+      "failed": "The paper could not be deleted. Try again."
+    },
     "parts": {
       "title": "Questions of the test",
       "hint": "After the test, the class report counts how many pupils answered each question correctly.",

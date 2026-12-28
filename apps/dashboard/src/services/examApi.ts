@@ -77,6 +77,12 @@ export const saveExamPaperApi = async ({ id, paper }: { id: string; paper: unkno
   return res.data;
 };
 
+/** The paper taken away from every section's exam it is written for; the exams stay. */
+export const deleteExamPaperApi = async (id: string) => {
+  const res = await api.delete(`/exams/${id}/paper`);
+  return res.data as { data: { ids: string[] } };
+};
+
 /** The builder's spelling and grammar check: the paper's texts in, findings out. */
 export const spellcheckExamPaperApi = async (texts: SpellcheckText[]) => {
   const res = await api.post('/exams/paper/spellcheck', { texts });
