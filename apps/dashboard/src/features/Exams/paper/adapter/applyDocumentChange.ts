@@ -3,9 +3,10 @@ import {
   type ExamPaper, type ExamPaperPage, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeImageBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { checkDocument, type Block, type EditorDocument, type ExtensionBlock } from 'najm-editor';
-import { copyQuestion, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
+import { copyQuestion, findQuestion, groupEnd, groupStart, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
 import { withExercisesNumbered } from '@/features/Exams/paper/config/exerciseNumbering';
 import { writingRequestFits } from '@/features/Exams/paper/config/paperFreeText';
+import { writingOf } from '@/features/Exams/paper/config/questionBelow';
 import { alike as same } from './alike';
 import type { CopiedBlocks } from './copied';
 import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
@@ -25,8 +26,8 @@ export type AppliedChange = { status: 'done'; paper: ExamPaper; changed: boolean
 
 /** A paper and whose it is: the exam's or the assessment's, `exams:<id>`. Two papers may hold the same ids; two owners are never the same. */
 export type OwnedPaper = { owner: string; paper: ExamPaper };
-/** A document the editor gives, and the paper it was made from, as it was then. */
-export type DocumentChange = { document: EditorDocument; from: OwnedPaper };
+/** A document the editor gives, and the paper it was made from, as it was then; `moved`: the one question it moved, if that is what it did. */
+export type DocumentChange = { document: EditorDocument; from: OwnedPaper; moved?: string };
 
 type Ref = { kind: 'part' | 'question'; id: string; from?: string; block: ExtensionBlock };
 
@@ -70,10 +71,10 @@ function refOf(block: Block): Ref | null {
 }
 
 /**
- * Sub-questions stay with their head, as on the paper: a head the editor moved
+ * Sub-questions stay with their head, as on the paper: a head put elsewhere
  * alone takes its sub-questions along, right after it; writing that stood
  * before them stays where it was, before the question that now follows it
- * there, as `moveQuestion` leaves it.
+ * there.
  */
 function regrouped(blocks: readonly Block[], paper: ExamPaper): Block[] {
   let list = [...blocks];
@@ -92,6 +93,56 @@ function regrouped(blocks: readonly Block[], paper: ExamPaper): Block[] {
       list.splice(at(head.id) + 1, 0, ...moving);
     });
   }
+  return list;
+}
+
+/**
+ * A question the teacher dragged, with all that goes with it, as `moveQuestion`
+ * takes it: its sub-questions, the writing among them, and what the last one
+ * is answered on. It lands after the group it was dropped in, or after what
+ * the question before it is answered on, never between them. A sub-question
+ * moves among its own head's; dropped elsewhere, it stays where it was, as a
+ * question dropped on what is its own does. `own`: the blocks before the move.
+ */
+function movedWhole(blocks: readonly Block[], own: readonly Block[], paper: ExamPaper, questionId: string): readonly Block[] {
+  const place = findQuestion(paper, questionId);
+  // A question is known by the id it holds: one just pasted, or an old paper's, has another for its block.
+  const nameOf = (block: Block | undefined) => {
+    const ref = block && refOf(block);
+    return ref ? `${ref.kind}:${ref.id}` : block?.id ?? '';
+  };
+  const at = blocks.findIndex((block) => nameOf(block) === `question:${questionId}`);
+  if (!place || at < 0) return regrouped(blocks, paper);
+  const idsOf = (part: ExamPaperPart, first: number, last: number) => {
+    const { inside, below } = writingOf(paper, part, first, last);
+    return new Set([...part.questions.slice(first, last + 1).map(({ id }) => `question:${id}`), ...[...inside, ...below].map(({ id }) => `${BLOCK_ID.free}${id}`)]);
+  };
+  const { part, index } = place;
+  const sub = isSubQuestion(part, index);
+  const going = idsOf(part, index, sub ? index : groupEnd(part, index));
+  if (going.has(nameOf(blocks[at - 1])) || going.has(nameOf(blocks[at + 1]))) return own;
+  const next = blocks[at + 1];
+  const list = blocks.filter((block) => !going.has(nameOf(block)));
+  let to = next ? list.indexOf(next) : list.length;
+
+  // The editor joins two texts it leaves side by side: one that goes along is taken out of the one that stays.
+  const first = own.findIndex((block) => going.has(nameOf(block)));
+  const [before, after] = [own[first - 1], own[first + 1]];
+  if (going.has(nameOf(after)) && !blocks.some((block) => nameOf(block) === nameOf(after))) {
+    const joined = list.findIndex((block) => block.id === before?.id);
+    const [text, one, two] = [list[joined], before, after];
+    if (text?.kind !== 'text' || one?.kind !== 'text' || two.kind !== 'text' || text.paragraphs.length !== one.paragraphs.length + two.paragraphs.length) return own;
+    list[joined] = one;
+  }
+
+  const previous = list.slice(0, to).map(refOf).findLast((ref) => ref !== null);
+  const beside = previous?.kind === 'question' ? findQuestion(paper, previous.id) : null;
+  if (sub && !(beside && beside.part === part && groupStart(part, beside.index) === groupStart(part, index))) return own;
+  if (beside) {
+    const kept = idsOf(beside.part, beside.index, sub ? beside.index : groupEnd(beside.part, beside.index));
+    to = Math.max(to, list.findLastIndex((block) => kept.has(nameOf(block))) + 1);
+  }
+  list.splice(to, 0, ...own.filter((block) => going.has(nameOf(block))));
   return list;
 }
 
@@ -155,10 +206,14 @@ function pageOf(paper: ExamPaper, document: EditorDocument, base: EditorDocument
  * answers) may have changed since: it is kept, and a change that would take
  * it away is refused.
  *
+ * `moved`: the question dragged on the sheet, which takes along what is its
+ * own (`movedWhole`). A drawing dragged from under its question is the
+ * teacher's own doing: the document alone would not tell one from the other.
+ *
  * `copied`: the parts and questions copied last, as they were then. A pasted
  * one is taken from there first: the paper may have it no more, or changed.
  */
-export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, from }: DocumentChange, copied?: CopiedBlocks): AppliedChange {
+export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, from, moved }: DocumentChange, copied?: CopiedBlocks): AppliedChange {
   if (from.owner !== owner) return refused('owner', `the change was made from ${from.owner}, not ${owner}`);
   const base = toDocument(paper);
   if (from.paper !== paper && !same(toDocument(from.paper), base)) return refused('stale', 'the change was made from another state of the paper');
@@ -177,7 +232,8 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
   const questions = new Map(paper.parts.flatMap((part) => part.questions.map((question) => [question.id, question] as const)));
   const ownParts = new Map(paper.parts.map((part) => [part.id, part]));
   const ownWriting = new Map((paper.freeBlocks ?? []).map((block) => [block.id, block]));
-  const blocks = regrouped(document.blocks.slice(fixed.length), paper);
+  const written = document.blocks.slice(fixed.length);
+  const blocks = moved === undefined ? regrouped(written, paper) : movedWhole(written, base.blocks.slice(fixed.length), paper, moved);
 
   // A head taken away: its first sub-question still there heads the others.
   const kept = new Set(blocks.map(refOf).filter((ref) => ref?.kind === 'question').map((ref) => ref!.id));

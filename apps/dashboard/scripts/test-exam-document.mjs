@@ -1407,6 +1407,81 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     { ...READ.parts[0].questions[0], type: 'label', prompt: 'Je complète le schéma', points: 8, expected: '' },
     { ...READ.parts[0].questions[0], prompt: 'Je nomme un organe', points: 2, expected: '', lines: 1 },
   ] }] } }],
+  ['an exercise moved or copied takes the drawing under it along, one step to undo', 'id=drawing', async (it) => {
+    const { page, dialog } = it;
+    // What stands on the sheet, in its order: each question by its words, the drawing by its picture.
+    const onSheet = () => it.sheet.evaluate((element) => [...element.querySelectorAll('[data-block]')]
+      .flatMap((block) => (block.matches('[data-type="school.question"]') ? [block.textContent.match(/schéma|organe/u)[0]] : block.querySelector('table img') ? ['drawing'] : [])).join(' '));
+    const stands = async (order, why) => {
+      for (let tries = 0; tries < 50 && await onSheet() !== order; tries++) await page.waitForTimeout(100);
+      assert.equal(await onSheet(), order, why);
+    };
+    const [first, moved] = ['schéma drawing organe', 'organe schéma drawing'];
+    const choose = async () => {
+      await it.sheet.locator('.q', { hasText: 'schéma' }).first().click();
+      await it.chosen();
+      await it.tab('Question');
+    };
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.aiConvert.action);
+    await dialog.locator('li[data-converted]').first().waitFor();
+    await dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await stands(first, 'converted');
+    await choose();
+    await it.tool(it.t.onPaper.moveDown);
+    await stands(moved, 'down, from the ribbon');
+    await it.shot('drawing-moved');
+    await page.keyboard.press('Control+z');
+    await stands(first, 'one step to undo');
+    await choose();
+    await it.tool(it.t.onPaper.moveDown);
+    await stands(moved);
+    await it.tool(it.t.onPaper.moveUp);
+    await stands(first, 'and up again');
+    for (const keys of ['Alt', 'Alt+Shift']) {
+      await choose();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press(`${keys}+ArrowDown`);
+      await stands(moved, `down with ${keys}`);
+      await page.keyboard.press(`${keys}+ArrowUp`);
+      await stands(first, `up with ${keys}`);
+    }
+    // Dragged by its grip, under the last question; then that one over it.
+    const pull = async (name, y) => {
+      await it.sheet.locator('.q', { hasText: name }).first().click();
+      await it.chosen();
+      const grip = page.locator('.ne-handle-move');
+      await grip.scrollIntoViewIfNeeded();
+      const from = await grip.boundingBox();
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      const to = await y();
+      await page.mouse.move(from.x + 60, (from.y + to) / 2, { steps: 5 });
+      await page.mouse.move(from.x + 60, await y(), { steps: 5 });
+      await page.mouse.up();
+    };
+    const edge = (name, side) => async () => {
+      const box = await it.sheet.locator('[data-type="school.question"]', { hasText: name }).first().boundingBox();
+      return side === 'top' ? box.y + 2 : box.y + box.height - 2;
+    };
+    await pull('schéma', edge('organe', 'bottom'));
+    await stands(moved, 'dragged under the last one');
+    await page.keyboard.press('Control+z');
+    await stands(first, 'the drag taken back in one step');
+    // Dropped between a question and its drawing, it goes after both.
+    await pull('organe', edge('schéma', 'bottom'));
+    await stands(first, 'never between them');
+    await choose();
+    await it.tool(it.t.actions.duplicate);
+    await stands('schéma drawing schéma drawing organe', 'copied');
+    await it.shot('drawing-copied');
+    await page.keyboard.press('Control+z');
+    await stands(first, 'the copy and its drawing taken back in one step');
+  }, { ai: { text: null, parts: [{ title: '', questions: [
+    { ...READ.parts[0].questions[0], type: 'label', prompt: 'Je complète le schéma', points: 8, expected: '' },
+    { ...READ.parts[0].questions[0], prompt: 'Je nomme un organe', points: 2, expected: '', lines: 1 },
+  ] }] } }],
   ['groups with scores of their own: the teacher says whether they stay apart or make one, and may change it in the plan', 'id=scores', async (it) => {
     const { page, dialog } = it;
     const marks = () => it.questions().map((question) => question.points);

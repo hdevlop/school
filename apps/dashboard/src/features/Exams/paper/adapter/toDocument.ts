@@ -1,8 +1,8 @@
-import type { ExamPaper, ExamPaperQuestion, FreeBlock } from '@sms/contracts';
+import type { ExamPaper, FreeBlock } from '@sms/contracts';
 import type { Block, EditorDocument, Json } from 'najm-editor';
 import { pageSetup } from '@/features/Exams/paper/config/paperPage';
-import { exerciseNumber } from '@/features/Exams/paper/config/exerciseNames';
-import { paperUnits, type SpanUnit } from '@/features/Exams/paper/config/paperSpan';
+import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
+import { answeredOn } from '@/features/Exams/paper/config/questionBelow';
 import { BLOCK_ID, documentBlockId, SCHOOL_TYPES } from './schoolHost';
 
 /** A field taken away: what the document does not hold of a paper's block. */
@@ -28,17 +28,6 @@ export function writingBlock(block: FreeBlock): Block {
 }
 
 /**
- * Whether a question is answered on what stands under it: it has no room of
- * its own, and a drawing or a table follows, which is no other exercise.
- */
-function answeredBelow(question: ExamPaperQuestion, next: SpanUnit | undefined) {
-  if (!['short_answer', 'label', 'writing'].includes(question.type) || question.lines || question.image || !next || !('block' in next)) return false;
-  const { block } = next;
-  if (block.kind === 'table') return exerciseNumber(block.rows.flat().find((cell) => cell.trim()) ?? '') === null;
-  return block.kind === 'image' && !('over' in block) && !block.foot;
-}
-
-/**
  * The paper as the editor's document: its header and its reading text first,
  * as blocks with nothing in them, its writing as the editor's own blocks,
  * each part and question as a reference in its place, the page as the paper
@@ -57,7 +46,10 @@ export function toDocument(paper: ExamPaper): EditorDocument {
       ...(paper.text.none ? [] : [{ id: BLOCK_ID.text, kind: 'extension', type: SCHOOL_TYPES.text, version: 1, data: {} } satisfies Block]),
       ...paperUnits(paper).map((unit, index, units): Block => {
         if (unit.kind === 'title') return { id: documentBlockId(unit.key), kind: 'extension', type: SCHOOL_TYPES.part, version: 1, data: { partId: unit.part.id } satisfies Json };
-        if (unit.kind === 'question') return { id: documentBlockId(unit.key), kind: 'extension', type: SCHOOL_TYPES.question, version: 1, data: { questionId: unit.question.id, ...(answeredBelow(unit.question, units[index + 1]) ? { keep: true } : {}) } satisfies Json };
+        if (unit.kind === 'question') {
+          const next = units[index + 1];
+          return { id: documentBlockId(unit.key), kind: 'extension', type: SCHOOL_TYPES.question, version: 1, data: { questionId: unit.question.id, ...(next && 'block' in next && answeredOn(unit.question, next.block) ? { keep: true } : {}) } satisfies Json };
+        }
         return writingBlock(unit.block);
       }),
     ],
