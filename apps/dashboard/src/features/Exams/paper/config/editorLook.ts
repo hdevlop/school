@@ -24,3 +24,14 @@ export const EDITOR_FIT = cn(
 /** On a laptop with the menu open, narrower than this: the tabs stand closer, so that the chosen question's own is read whole. */
 export const EDITOR_NARROW_PX = 1360;
 export const EDITOR_NARROW = '[&_.ne-strip_[role=tab]]:px-1.5!';
+
+// Najm keeps the ribbon mounted in Focus. Leave its exit button in a small
+// margin above the paper so neither it nor the tools button covers the text.
+export const EDITOR_FOCUS = cn(
+  'fixed inset-0 z-40 h-dvh rounded-none border-0',
+  '[&_.najm-editor[data-focus]]:pt-11 [&_.ne-leave-focus]:absolute! [&_.ne-leave-focus]:end-2 [&_.ne-leave-focus]:top-1.5! [&_.ne-leave-focus]:m-0!',
+  'max-sm:[&_.ne-leave-focus_kbd]:hidden',
+);
+// The phone ribbon uses display:contents to put its editing tools below the sheet.
+export const FOCUS_TOOLS = '[&_.najm-editor[data-focus]>.ne-ribbon]:block! [&_.najm-editor[data-focus]>.ne-ribbon[data-compact]]:contents!';
+export const FOCUS_SHEET = '[&_.ne-ruler]:hidden! [&_.ne-vruler]:hidden!';

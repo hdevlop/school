@@ -183,7 +183,7 @@ The mockups show the eventual toolbar. Keep unfinished controls out of the first
    4. *Indent markers.* First-line and hanging triangles, the square moving both, and the end-indent triangle, for the paragraph at the caret, in the paragraph's direction. Before any of them, add backward-compatible length fields beside today's `indent` levels. Draw and measure them the same on screen and in print, and prove the Word round trip (`w:ind`).
    5. *Tab stops.* Left, centred, right, decimal and bar, from a selector in the rulers' corner. Click to place, drag to move, drag off to remove. Only after a paragraph `tabs` field, tab layout and the Word round trip (`w:tabs`) are tested.
    Use the tools' colours (charcoal with a charcoal ribbon), about 18 px thick at every zoom.
-6. **Later host work.** Durable versions and restore need separate storage and authorization. Extend concentration mode separately. Track both in [School Steps 20–21](EXAM-PAPER-FREE-WRITING-PLAN.md#steps-2021-next-improvements).
+6. **School integration.** [Step 21](EXAM-PAPER-FREE-WRITING-PLAN.md#step-21-full-screen-writing) extends the shared editor's Focus mode with full-screen writing and tools on demand. Durable versions and restore in [Step 20](EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versions) still need separate storage and authorization.
 
 **Status W5.1 (typography)** — Built 2026-12-21 as `b43e448` on `feat/najm-editor-ui`, after W4 (`7d20c91`). Not pushed, merged or published. Manifests unchanged.
 - **Model:** `TextStyle.strike: true` and `script: 'sub' | 'super'`, a look of the words. Mathematics stays the editor's own (`x^2`), never this. Older documents are unchanged; an unknown `script` value is refused by `checkDocument`.

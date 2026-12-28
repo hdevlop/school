@@ -10543,6 +10543,7 @@
       "details": "En-tête de l’épreuve",
       "focus": "Mode écriture plein écran",
       "focusExit": "Quitter le mode plein écran (Échap)",
+      "focusTools": "Outils",
       "file": "Fichier",
       "fold": "Réduire le ruban",
       "unfold": "Garder le ruban ouvert",

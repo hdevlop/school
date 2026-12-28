@@ -276,6 +276,81 @@ const lookOf = (it, id, at) => looksOf(it, id).find((look) => look.at === at)?.r
 
 const range = (it) => it.questions()[0].prompt.split('\n')[1];
 const CHECKS = [
+  ['full-screen writing keeps the caret, reveals tools on demand and leaves with Escape', 'id=words', async (it) => {
+    const { page, t } = it;
+    const ribbon = page.locator('.ne-strip');
+    const tools = page.getByRole('button', { name: t.ribbon.focusTools, exact: true });
+    // The surrounding dashboard normally reserves space on both sides.
+    await page.locator('#app').evaluate((node) => { node.style.padding = '18px 72px'; });
+    await it.words('Avant').getByText('Cite deux').click();
+    await page.keyboard.press('End');
+    await it.tab('Affichage');
+    await it.tool('Mode Focus');
+    await tools.waitFor();
+    assert.deepEqual(await page.locator('[data-focus-view]').boundingBox(), { x: 0, y: 0, ...page.viewportSize() });
+    assert.equal(await ribbon.isVisible(), false);
+    assert.equal(await page.locator('.ne-vruler, .ne-ruler').first().isVisible(), false);
+    await it.shot('focus-sheet');
+    await page.keyboard.type(' ABC');
+    await tools.click();
+    await ribbon.waitFor();
+    await it.tab(t.ribbon.home);
+    await tools.click();
+    await ribbon.waitFor({ state: 'hidden' });
+    await page.keyboard.type('D');
+    await it.until(() => free(it, 'all').paragraphs[1] === 'Cite deux fruits. ABCD');
+    await page.keyboard.press('Alt+F10');
+    await ribbon.locator('[role=tab]:focus').waitFor();
+    await page.keyboard.press('Escape');
+    await tools.waitFor({ state: 'detached' });
+    assert.ok(await ribbon.isVisible());
+    assert.ok((await ribbon.boundingBox()).x >= 72);
+    assert.equal(free(it, 'all').paragraphs[1], 'Cite deux fruits. ABCD');
+  }],
+  ['full-screen writing lets the teacher retry a failed save with the ribbon hidden', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    await it.words('Avant').getByText('Cite deux').click();
+    await page.keyboard.press('End');
+    await it.tab('Affichage');
+    await it.tool('Mode Focus');
+    await page.locator('[data-focus-view=sheet]').waitFor();
+    school.refuseSaves(true);
+    await page.keyboard.type(' XYZ');
+    const retry = page.getByRole('button', { name: t.save.failed, exact: true });
+    await retry.waitFor({ timeout: 15_000 });
+    assert.equal(await page.locator('.ne-strip').isVisible(), false);
+    school.refuseSaves(false);
+    await retry.click();
+    await it.until(() => free(it, 'all').paragraphs[1] === 'Cite deux fruits. XYZ');
+    await retry.waitFor({ state: 'hidden' });
+    await it.words('Avant').getByText('Cite deux').click();
+    await page.keyboard.press('Control+z');
+    await it.until(() => free(it, 'all').paragraphs[1] === 'Cite deux fruits.');
+    await page.keyboard.press('Escape');
+    await page.locator('.ne-strip').waitFor();
+  }],
+  ['full-screen writing on a phone keeps a reachable exit and the tools at the foot', 'id=words&lang=ar&assessment', async (it) => {
+    const { page, t } = it;
+    await it.words('Avant').getByText('Cite deux').tap();
+    await page.locator('.ne-tab-list').selectOption('view');
+    await page.locator('.ne-more').tap();
+    await page.locator('.ne-drawer').getByRole('button', { name: 'وضع التركيز', exact: true }).tap();
+    const tools = page.getByRole('button', { name: t.ribbon.focusTools, exact: true });
+    const exit = page.locator('.ne-leave-focus');
+    await tools.waitFor();
+    const [one, two] = await Promise.all([tools.boundingBox(), exit.boundingBox()]);
+    assert.ok(one.x + one.width <= two.x || two.x + two.width <= one.x);
+    assert.ok(Math.max(one.x + one.width, two.x + two.width) <= page.viewportSize().width);
+    assert.equal(await page.locator('.ne-dock').isVisible(), false);
+    await it.shot('focus-phone');
+    await tools.tap();
+    await page.locator('.ne-dock').waitFor();
+    await page.locator('.ne-tab-list').selectOption('home');
+    await tools.tap();
+    await exit.tap();
+    await tools.waitFor({ state: 'detached' });
+    assert.ok(await page.locator('.ne-dock').isVisible());
+  }, { width: 360, height: 740, touch: true }],
   ['fractions stay as they print while a question is typed in, their numbers changed in their place', 'id=fractions', async (it) => {
     const field = it.text('Je range', 'prompt');
     const drawn = () => field.evaluate((element) => [...element.querySelectorAll('.frac')].map((item) => [...item.children].filter((child) => child.className !== 'ed-stroke').map((child) => child.textContent).join('|')));

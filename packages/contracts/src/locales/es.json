@@ -10442,6 +10442,7 @@
       "details": "Encabezado del examen",
       "focus": "Modo de escritura a pantalla completa",
       "focusExit": "Salir de la pantalla completa (Esc)",
+      "focusTools": "Herramientas",
       "file": "Archivo",
       "fold": "Contraer la cinta",
       "unfold": "Mantener la cinta abierta",

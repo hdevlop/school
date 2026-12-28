@@ -1,6 +1,6 @@
 # Word import and editing for exams and assessments
 
-Revised 2026-12-26 · Steps 0 and 10–19 are implemented. The shared editor and the [Word import checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) extend Step 17. Steps 20 and 21 remain separate work.
+Revised 2026-12-28 · Steps 0, 10–19 and 21 are implemented. The shared editor and the [Word import checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) extend Step 17. Step 20 remains separate work.
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
@@ -355,10 +355,23 @@ Known limits:
 
 ## Steps 20–21. Next improvements
 
-Proposed by the owner on 2026-12-19, not started. Each one gets its own section, with its limits and check, when it begins.
+### Step 20. Versions
 
-- **Step 20. Versions.** Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
-- **Step 21. Full-screen writing.** Extend the existing focused view: the sheet alone, tools on demand, and a clear way out.
+Proposed. Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
+
+### Step 21. Full-screen writing
+
+Implemented for editable exams and assessments in the shared editor. Choose **Affichage → Mode Focus**. On a phone choose **Affichage** at the foot of the screen, then **Plus → Mode Focus**.
+
+- The paper fills the app window. The ribbon, rulers and side panel are hidden. The browser keeps its own controls.
+- Use **Outils** to show or hide the same editing tools. **Alt+F10** shows and focuses the ribbon. A failed save still offers a retry while the tools are hidden.
+- Use **Échap** or **Quitter le mode Focus** to return. This view does not change the paper, its printed layout or its undo history.
+
+**Teacher check.** Type in the middle of a paragraph, open the tools, hide them and continue typing at the same spot. Try the phone controls in Arabic. The browser checks include a failed save, retry and undo.
+
+```sh
+bun apps/dashboard/scripts/test-exam-document.mjs "full-screen writing"
+```
 
 ## Checks for every delivery
 

@@ -13,7 +13,7 @@ import type { SchoolBlockTools } from '../adapter/schoolExtensions';
 import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
 import { findQuestion, moveQuestionBy, paperKeyCount } from '../config/examPaperModel';
 import { moveFreeLines } from '../config/freeLines';
-import { EDITOR_COLORS, EDITOR_FIT, EDITOR_NARROW, EDITOR_NARROW_PX } from '../config/editorLook';
+import { EDITOR_COLORS, EDITOR_FIT, EDITOR_FOCUS, EDITOR_NARROW, EDITOR_NARROW_PX, FOCUS_SHEET, FOCUS_TOOLS } from '../config/editorLook';
 import { pageSetup } from '../config/paperPage';
 import { BLOCK, sliceKey } from '../config/paperPages';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
@@ -129,6 +129,10 @@ export function DocumentPanel({
   const { t } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const large = useMediaQuery('(min-width: 1280px)');
+  // Najm owns entry, Escape and exit. Showing the tools never changes its
+  // selection, the paper's history or the teacher's usual ribbon settings.
+  const [focusView, setFocusView] = useState<'sheet' | 'tools' | null>(null);
+  const sheetOnly = !!edit && focusView === 'sheet';
   // The room of the panel over the sheets, and whether the editor's tools are at its foot.
   const [room, setRoom] = useState({ top: 0, bottom: 0, foot: false, narrow: false });
 
@@ -340,7 +344,7 @@ export function DocumentPanel({
     if (press.current.down) press.current.tell = tell; else tell();
   }, []);
   const overText = useCallback(() => root.current?.querySelector<HTMLElement>('.ne-sheet [data-reading-text]') ?? null, []);
-  const closes = aside?.onClose ?? (textTools ? onTextClose : undefined);
+  const closes = sheetOnly ? undefined : aside?.onClose ?? (textTools ? onTextClose : undefined);
 
   const pagesTold = useCallback<NonNullable<NDocumentEditorProps['onPages']>>(({ pages }) => {
     onPages(pages.map((page) => page.map(({ blockId, from, to }) => sliceKey(paperBlockId(blockId), from, to))));
@@ -362,7 +366,7 @@ export function DocumentPanel({
     observer.observe(body);
     return () => observer.disconnect();
   }, []);
-  const asideWidth = aside ? (aside.wide ? ASIDE_PX.wide : large ? ASIDE_PX.large : ASIDE_PX.normal) : 0;
+  const asideWidth = aside && !sheetOnly ? (aside.wide ? ASIDE_PX.wide : large ? ASIDE_PX.large : ASIDE_PX.normal) : 0;
 
   const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
   // With the answer key shown, how many questions have their answer, unless they all do.
@@ -381,7 +385,9 @@ export function DocumentPanel({
   const status = edit ? false : { end: summary };
 
   return (
-    <section ref={root} {...clipboard} aria-label={t('examPaper.preview.title')} className={cn('relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card', EDITOR_FIT, room.narrow && EDITOR_NARROW)} style={EDITOR_COLORS}
+    <section ref={root} {...clipboard} aria-label={t('examPaper.preview.title')} data-focus-view={edit && focusView ? focusView : undefined}
+      className={cn('relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card', EDITOR_FIT, room.narrow && EDITOR_NARROW,
+        edit && focusView && [EDITOR_FOCUS, sheetOnly ? FOCUS_SHEET : FOCUS_TOOLS])} style={EDITOR_COLORS}
       // A click on the sheets, beside a question or the reading text, closes the panel, as outside a sheet; the ribbon's leave it open.
       onPointerDownCapture={closes ? (event) => {
         if (event.shiftKey || !(event.target instanceof Element) || !event.target.closest('.ne-desk')) return;
@@ -402,6 +408,11 @@ export function DocumentPanel({
         find.open(keys === 'Ctrl+H');
       }}
       onKeyDownCapture={writing ? (event) => {
+        // Reveal the ribbon before the editor handles its focus shortcut.
+        if (sheetOnly && event.altKey && event.key === 'F10' && !event.defaultPrevented && !event.nativeEvent.isComposing &&
+            event.target instanceof Element && event.target.closest('.najm-editor')) {
+          flushSync(() => setFocusView('tools'));
+        }
         if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.target instanceof Element &&
             event.target.closest('.najm-editor') && onFindKey(event.nativeEvent)) {
           event.preventDefault();
@@ -420,6 +431,21 @@ export function DocumentPanel({
       onDoubleClick={writing ? (event) => {
         if (event.target instanceof Element && event.target.closest(DRAWN_MATH)?.closest('.ne-sheet [data-ne-field]')) writing.onEquation();
       } : undefined}>
+      {edit && focusView && (
+        <button type="button" aria-expanded={!sheetOnly} aria-keyshortcuts="Alt+F10"
+          className="absolute start-2 top-1.5 z-10 inline-flex h-8 items-center gap-2 rounded-full border bg-card px-3 text-sm text-foreground shadow-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setFocusView(sheetOnly ? 'tools' : 'sheet')}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') root.current?.querySelector<HTMLButtonElement>('.ne-leave-focus')?.click();
+          }}>
+          {t('examPaper.ribbon.focusTools')}
+          <ChevronDown className={cn('size-4', !sheetOnly && 'rotate-180')} aria-hidden />
+        </button>
+      )}
+      {sheetOnly && file.save.status === 'failed' && (
+        <div role="alert" className="absolute start-2 top-12 z-10 rounded-md border bg-card p-2 shadow-sm"><SaveState {...file.save} /></div>
+      )}
       {!edit && (
         <div className="flex min-h-11 shrink-0 items-center gap-1 border-b px-1.5">
           <BackLink owner={file.owner} />
@@ -446,6 +472,7 @@ export function DocumentPanel({
       <div ref={paperRef} className="min-h-0 flex-1">
         <PaperDocument handle={handle} owner={documentId} editor={editor} describe={describe} readOnly={!edit} showKey={showKey} canSeeKey logo={logo} ministry={ministry}
           live={live} onChosen={onChosen} tools={tools} onPages={pagesTold} status={status}
+          onFocusMode={(on) => setFocusView(on ? 'sheet' : null)}
           ribbon={{
             start: <BackLink owner={file.owner} />,
             file: {
@@ -499,8 +526,8 @@ export function DocumentPanel({
           }} />
       </div>
       {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} at={settings.at} isOpener={isSettingsButton} onAll={question.onEdit} onClose={() => setSettings(null)} />}
-      {textTools && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
-      {aside && (
+      {textTools && !sheetOnly && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
+      {aside && !sheetOnly && (
         <div data-builder-panel="" className={cn('absolute end-0 z-30 flex max-w-full')} style={{ width: asideWidth, top: room.top, bottom: room.bottom }}>{aside.node}</div>
       )}
     </section>

@@ -85,7 +85,7 @@ type Props = {
   onChosen?: (block: string | null) => void;
   /** The ribbon's tools of School's blocks. Keep them from one render to the next. */
   tools?: SchoolBlockTools;
-} & Pick<NDocumentEditorProps, 'ribbon' | 'status' | 'onPages'>;
+} & Pick<NDocumentEditorProps, 'ribbon' | 'status' | 'onPages' | 'onFocusMode'>;
 
 type Print = { pages: SchoolPages; title?: string; done: (printed: boolean) => void };
 
@@ -150,7 +150,7 @@ export function PaperPages({ paper, logo, ministry, zoom, onPages }: { paper: Ex
  * undo steps and its saving are the builder's (`useExamPaperEditor`): the
  * editor writes in them, and keeps neither steps nor drafts of its own.
  */
-export function PaperDocument({ owner, editor, describe, readOnly = false, showKey, canSeeKey, logo, ministry, handle, live, onChosen, tools, ribbon, status, onPages }: Props) {
+export function PaperDocument({ owner, editor, describe, readOnly = false, showKey, canSeeKey, logo, ministry, handle, live, onChosen, tools, ribbon, status, onPages, onFocusMode }: Props) {
   const { t, language: locale } = useTranslation();
   const inner = useRef<NDocumentEditorHandle>(null);
   const labels = useBlockLabels();
@@ -238,7 +238,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
       <style>{readOnly || !live ? PAPER_BLOCK_CSS : PAPER_BLOCK_CSS + LIVE_BLOCK_CSS}</style>
       {readOnly
         ? <PaperReader {...{ owner, paper, labels, locale, logo, ministry, status, onPages }} audience={showKey && canSeeKey ? 'key' : 'pupil'} canSeeKey={canSeeKey} />
-        : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, written, live, onChosen, tools, ribbon, status, onPages }} showKey={showKey && canSeeKey} onRefused={refused} />}
+        : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, written, live, onChosen, tools, ribbon, status, onPages, onFocusMode }} showKey={showKey && canSeeKey} onRefused={refused} />}
       {print && <PrintedCopy print={print} locale={locale} onEnd={endPrint} />}
     </div>
   );
@@ -255,7 +255,7 @@ function PaperReader({ owner, paper, labels, locale, logo, ministry, status = tr
   return pages && <NDocumentEditor {...pages} documentId={`${owner}:${audience}`} readOnly find={false} permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} onPages={onPages} />;
 }
 
-function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, written, live, onChosen, tools, ribbon = true, status = true, onPages, onRefused }: Around & Pick<Props, 'live' | 'onChosen' | 'tools' | 'ribbon'> & {
+function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, written, live, onChosen, tools, ribbon = true, status = true, onPages, onFocusMode, onRefused }: Around & Pick<Props, 'live' | 'onChosen' | 'tools' | 'ribbon' | 'onFocusMode'> & {
   editor: Props['editor']; showKey: boolean; inner: Ref<NDocumentEditorHandle> & { current: NDocumentEditorHandle | null }; written: Ref<() => EditorDocument>; onRefused: (reason: DocumentRefusal | RefusalReason) => void;
 }) {
   const { undo, redo, canUndo, canRedo, change, latest } = editor;
@@ -296,7 +296,7 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   return (
     <SchoolBlocks value={source}>
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={schoolHost} extensions={extensions} words={words}
-        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} layout="fill" />
+        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} onFocusMode={onFocusMode} layout="fill" />
     </SchoolBlocks>
   );
 }
