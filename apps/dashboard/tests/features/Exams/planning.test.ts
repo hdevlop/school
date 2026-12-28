@@ -197,6 +197,11 @@ describe('the period Planning shows', () => {
     expect(periodControls(controls, '1ac').map(control => control.id)).toEqual(['nov', 'fr']);
   });
 
+  it('keeps the local exam apart from a Contrôle of other classes on the same days', () => {
+    const days = [at('cp', '2027-01-18', '2027-01-19', ['cp']), { ...at('local', '2027-01-18', '2027-01-19', ['3ac']), local: true }];
+    expect(periodControls(days, null).map(control => control.id)).toEqual(['cp', 'local']);
+  });
+
   it('opens on the Contrôle under way, else the next, else the last', () => {
     const periods = periodControls(controls, null);
     expect(currentControl(periods, '2026-11-18')?.id).toBe('fr');

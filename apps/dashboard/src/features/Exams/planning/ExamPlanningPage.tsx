@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BookOpenCheck, CalendarDays, Check, Download, FileText, List, Plus, Printer, Settings, Upload, Users } from 'lucide-react';
+import { BookOpenCheck, CalendarDays, Check, Contact, Download, FileText, List, Plus, Printer, Settings, Upload, Users } from 'lucide-react';
 import { SchoolPageHeader as NPageHeader } from '@/components/SchoolPageHeader';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NajmScroll, NButton, NEmptyState, NErrorState, NForbiddenState, NLoadingState, NPageHeaderActions, NSheet, SelectInput, Tabs, TabsContent, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -25,6 +25,7 @@ import { useExamPlanning } from './useExamPlanning';
 import { useExamControls } from './useExamControls';
 import { ExamControlDialog } from './ExamControlDialog';
 import { ControlPicker } from './ControlPicker';
+import { LocalExamPrintDialog } from './LocalExamPrintDialog';
 import { useDialog } from '@/shared/useDialog';
 import { periodControls, examPlanningControlNumbers, teacherControls, examPlanningEntries, examPlanningRecords, mayPlanEntry, plannableInClass, planningTextLanguage, printedSubjectChoices, printedSubjectKey, updatePlanningMonthDraft, type ExamPlanningDrafts, type PlanningEntrySelection } from './examPlanningModel';
 import { PlanningEntryEditor } from './PlanningEntryEditor';
@@ -63,6 +64,7 @@ function PlanningContent() {
   const [drafts, setDrafts] = useState<ExamPlanningDrafts>({});
   const [classSettings, setClassSettings] = useState<string[] | null>(null);
   const [isPrinting, setPrinting] = useState(false);
+  const [localPrintOpen, setLocalPrintOpen] = useState(false);
   // Which subjects the A4 prints, as the planner ticked them (printedSubjectKey); kept while the class and Contrôle change.
   const [printedSubjects, setPrintedSubjects] = useState<Record<string, boolean>>({});
   const [savingDrafts, setSavingDrafts] = useState(false);
@@ -101,7 +103,7 @@ function PlanningContent() {
     const numbers = controlNumbers(examControls.controls ?? [], item, classId ? [classId] : teacherPlanner ? classes.map(cls => cls.id) : undefined);
     const day = (value: string) => narrow ? displayDate(value, { day: '2-digit', month: '2-digit' }) : displayDate(value);
     const days = item.dateFrom === item.dateTo ? day(item.dateFrom) : `${day(item.dateFrom)} – ${day(item.dateTo)}`;
-    return `${t('massar.flow.controlNumber', { exam: numbers.join(' / ') })} · ${days}`;
+    return `${item.local ? t('examPlanning.localExam.name') : t('massar.flow.controlNumber', { exam: numbers.join(' / ') })} · ${days}`;
   };
   const noControl = !examControls.isLoading && !activeControl;
   // No Contrôle: nothing is shown (an empty span), and the page asks for one.
@@ -109,6 +111,10 @@ function PlanningContent() {
   const entriesFor = (cls: ExamPlanningClass) => examPlanningEntries(cls, range, drafts);
   const monthEntriesFor = (cls: ExamPlanningClass, month: string) => drafts[cls.id]?.[month] ?? cls.months[month] ?? [];
   const shownClasses = visibleClasses.filter(cls => !classId || cls.id === classId);
+  // The local exam's convocations and lists number the whole class, so only for who reads every student of it:
+  // the school-wide roles, and the class's supervisor.
+  const calledClasses = activeControl?.local && (viewer.isSchoolWide || isSupervisor) && viewer.can('read:students')
+    ? shownClasses.filter(cls => activeControl.classIds.includes(cls.id)) : [];
   const allowedIn = (cls: ExamPlanningClass) => plannableInClass(planningSubjects.plannable, cls.id);
   const canChange = (cls: ExamPlanningClass, entry: ExamPlanningEntry) => mayPlanEntry(allowedIn(cls), planningSubjects.catalog, entry.subject, cls.name);
   // The school plans the exams; a teacher writes their lessons, adding and removing none.
@@ -149,7 +155,7 @@ function PlanningContent() {
   const outputDisabled = !records.length || dirty || !!error || isLoading || isSettingsLoading || !!settingsError || isPrinting || saving;
   const semesters = [...new Set(records.map(record => record.planning?.semester))];
   // The Contrôle these exams are, numbered the way Massar opens them.
-  const control = examPlanningControlNumbers(examControls.controls, records)
+  const control = activeControl?.local ? t('examPlanning.localExam.name') : examPlanningControlNumbers(examControls.controls, records)
     .map(exam => t('massar.flow.controlNumber', { exam })).join(' / ');
   const documentOptions: PlanningDocumentOptions = {
     title: t('examPlanning.documentTitle'), schoolName: settings?.schoolName || schoolApp.appName,
@@ -327,6 +333,8 @@ function PlanningContent() {
                 <DropdownMenuItem disabled={planningJson.unavailable} onSelect={planningJson.openImport}><Upload className="size-4" aria-hidden="true" />{t('examPlanning.json.import')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>}
+            {calledClasses.length > 0 && <NButton variant="outline" disabled={dirty || saving || isLoading || !!error} leftIcon={<Contact className="size-4" />}
+              onClick={() => setLocalPrintOpen(true)}>{t('examPlanning.localExam.print')}</NButton>}
             <PlanningPrintedSubjects choices={subjectChoices} excluded={excludedSubjects} onChange={setExcludedSubjects} />
             <NButton variant="outline" size="icon" aria-label={t('assessmentPlanning.print')} title={t('assessmentPlanning.print')} disabled={outputDisabled} onClick={print} leftIcon={<Printer className="size-4" />} />
           </div></MobileFeatureActions>
@@ -390,9 +398,10 @@ function PlanningContent() {
       canDelete={viewer.can('delete:exam-controls')} onChange={examControls.change} onClose={() => setControlDialog(null)}
       onSaved={(input, saved) => {
         // The Contrôle just saved is the one picked; a removed one gives way to the default.
-        const found = input && Array.isArray(saved) ? (saved as ExamControl[]).find(item => item.dateFrom === input.dateFrom && item.dateTo === input.dateTo && input.classIds.every(id => item.classIds.includes(id))) : undefined;
+        const found = input && Array.isArray(saved) ? (saved as ExamControl[]).find(item => item.dateFrom === input.dateFrom && item.dateTo === input.dateTo && !!item.local === !!input.local && input.classIds.every(id => item.classIds.includes(id))) : undefined;
         setControl(found?.id ?? null); setSelected(null);
       }} />}
+    <LocalExamPrintDialog open={localPrintOpen} classes={calledClasses} entriesFor={entriesFor} subjects={planningSubjects.catalog?.subjects} onClose={() => setLocalPrintOpen(false)} />
     {canManage && planningJson.dialog}
     {canManage && <PlanningClassSettings classes={classes} selection={classSettings} saving={saving} onChange={setClassSettings} onClose={() => setClassSettings(null)} onSave={saveClasses} />}
   </div>;

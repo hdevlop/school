@@ -5,30 +5,35 @@ import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { withAcademicYear } from '@/features/AcademicYears/utils/yearScope';
 import { getMassarLetterheadApi } from '@/services/studentApi';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
-import { buildCandidateList, CANDIDATE_LEVEL, candidatesToCheck, examCandidates } from '../config/candidateList';
+import { buildCandidateList, CANDIDATE_LEVELS, candidatesToCheck, examCandidates, type Candidate, type CandidateLevel, type ListTeacher } from '../config/candidateList';
 
-/** Prints the local exam's candidates: every active student of the level, whatever the page's filters. */
+/**
+ * Prints a level's candidates, once or a copy for each teacher given, and says
+ * which rows to check. Throws when the list cannot be prepared.
+ */
+export function usePrintCandidateList(academicYear?: string | null) {
+  const { t } = useTranslation();
+  const { school } = useSchoolPrintBranding('ar');
+  return useCallback(async (level: CandidateLevel, candidates: readonly Candidate[], teachers?: readonly ListTeacher[]) => {
+    if (!academicYear) return;
+    const letterhead = await withAcademicYear(academicYear, getMassarLetterheadApi);
+    const unsure = candidatesToCheck(candidates);
+    if (unsure.length) toast.warning(t('students.candidateList.check', { names: unsure.map(item => item.fullName).join('، ') }), { duration: 15_000 });
+    await printSchoolDocument(buildCandidateList(candidates, {
+      level, teachers, letterhead, schoolName: school.name, schoolLogo: school.logo, academicYear, assetOrigin: window.location.origin,
+    }));
+  }, [academicYear, school, t]);
+}
+
+/** Prints the local exam's candidates, one list per level: all its active students, whatever the page's filters. */
 export function useCandidateList({ students, academicYear }: {
   students?: Parameters<typeof examCandidates>[0] | null;
   academicYear?: string | null;
 }) {
   const { t } = useTranslation();
-  const { school } = useSchoolPrintBranding('ar');
-  const candidates = useMemo(() => examCandidates(students ?? []), [students]);
-
-  const onPrint = useCallback(async () => {
-    if (!academicYear) return;
-    try {
-      const letterhead = await withAcademicYear(academicYear, getMassarLetterheadApi);
-      const unsure = candidatesToCheck(candidates);
-      if (unsure.length) toast.warning(t('students.candidateList.check', { names: unsure.map(item => item.fullName).join('، ') }), { duration: 15_000 });
-      await printSchoolDocument(buildCandidateList(candidates, {
-        letterhead, schoolName: school.name, schoolLogo: school.logo, academicYear, assetOrigin: window.location.origin,
-      }));
-    } catch {
-      toast.error(t('students.candidateList.failed'));
-    }
-  }, [academicYear, candidates, school, t]);
-
-  return { level: CANDIDATE_LEVEL, count: candidates.length, onPrint };
+  const print = usePrintCandidateList(academicYear);
+  return useMemo(() => CANDIDATE_LEVELS.map(level => {
+    const candidates = examCandidates(students ?? [], level);
+    return { level, count: candidates.length, onPrint: () => { print(level, candidates).catch(() => toast.error(t('students.candidateList.failed'))); } };
+  }), [students, print, t]);
 }

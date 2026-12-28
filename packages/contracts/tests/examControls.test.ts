@@ -226,3 +226,26 @@ describe('a Planning exam\'s paper', () => {
     expect(withExamFacts(paper, { ...planned, title: 'Dictée' }).header.component).toBe('Dictée');
   });
 });
+
+describe('the local exam', () => {
+  const november = saved({ id: 'nov' }), december = saved({ id: 'dec', dateFrom: '2026-12-14', dateTo: '2026-12-18' });
+  const january = saved({ id: 'local', dateFrom: '2027-01-18', dateTo: '2027-01-19', local: true });
+
+  it('takes no number, fills no Massar fard and moves none, wherever it falls', () => {
+    const early = { ...january, dateFrom: '2026-11-23', dateTo: '2026-11-24' };
+    for (const local of [january, early]) {
+      const controls = [november, local, december], days = examDaysOf([{ classId: 'cp', subjectId: 'maths', date: local.dateFrom }]);
+      expect(controlNumbers(controls, local)).toEqual([]);
+      expect(classControlNumber(controls, december, 'cp')).toBe(2);
+      expect(massarControlsOfYear(controls, [], days)).toEqual(massarControlsOfYear([november, december], [], days));
+      expect(examControlOf(controls, { classId: 'cp', subjectId: 'maths', date: local.dateFrom }, days)).toBeNull();
+      expect(examControlChoices(controls, { classId: 'cp', subjectId: 'maths' })).toEqual([{ term: 1, number: 1 }, { term: 1, number: 2 }]);
+    }
+  });
+
+  it('shares no day with a Contrôle of the same class', () => {
+    const others = [november, december];
+    expect(examControlProblem({ ...january, dateFrom: '2026-12-18' }, others, '2026-2027')).toBe('overlap');
+    expect(examControlProblem(january, others, '2026-2027')).toBeNull();
+  });
+});

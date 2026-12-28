@@ -19,10 +19,15 @@ export type ExamControl = {
   classIds: string[];
   /** The subjects it tests; empty: every subject. */
   subjectIds: string[];
+  /**
+   * The local exam (الامتحان الموحد المحلي), planned like any other but no
+   * Contrôle: it takes no number, so it fills no Massar fard and moves none.
+   */
+  local?: boolean;
   derived?: boolean;
 };
 
-export type ExamControlInput = Pick<ExamControl, 'dateFrom' | 'dateTo' | 'classIds' | 'subjectIds'>;
+export type ExamControlInput = Pick<ExamControl, 'dateFrom' | 'dateTo' | 'classIds' | 'subjectIds' | 'local'>;
 
 export const EXAM_CONTROL_PROBLEMS = ['invalidDates', 'outsideYear', 'twoSemesters', 'noClasses', 'overlap'] as const;
 export type ExamControlProblem = typeof EXAM_CONTROL_PROBLEMS[number];
@@ -66,7 +71,8 @@ export function yearExamControls(stored: readonly ExamControl[], plans: Planning
  * the Contrôles that class sits in that subject in its semester, in date order
  * (the first is 1). A null subject numbers among the Contrôles of every
  * subject. A Contrôle read from Planning's months keeps its place across the
- * school, as it always had. 0: the Contrôle does not test it there.
+ * school, as it always had. 0: the Contrôle does not test it there, or is the
+ * local exam, which is never counted.
  *
  * With `examDays`, a Contrôle of every subject is a subject's fard only where
  * the class has an exam of it: collège examines a few subjects each week, so
@@ -75,7 +81,7 @@ export function yearExamControls(stored: readonly ExamControl[], plans: Planning
  * every one counts, as before.
  */
 export function classControlNumber(controls: readonly ExamControl[], control: ExamControl, classId: string, subjectId: string | null = null, examDays?: ExamDays) {
-  let sat = controls.filter(other => other.term === control.term
+  let sat = controls.filter(other => !other.local && other.term === control.term
     && (control.derived ? other.derived : other.classIds.includes(classId) && (subjectId == null ? everySubject(other) : controlTests(other, subjectId))))
     .sort(byDate);
   // A subject the class has exams of in its Contrôles of every subject counts only those it is examined in.

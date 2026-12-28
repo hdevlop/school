@@ -28,6 +28,8 @@ export const examControls = pgTable('exam_controls', {
   classIds: jsonb('class_ids').$type<string[]>().notNull().default([]),
   /** The subjects it tests; empty: every subject. */
   subjectIds: jsonb('subject_ids').$type<string[]>().notNull().default([]),
+  /** The local exam: planned here, never a Contrôle Massar counts. */
+  local: boolean('local_exam').notNull().default(false),
   createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
   ...timestamps,
 }, table => [index('exam_controls_year_idx').on(table.academicYearId)]);

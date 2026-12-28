@@ -182,14 +182,15 @@ export function controlDayCount(control: Pick<ExamControl, 'dateFrom' | 'dateTo'
 
 /**
  * The Contrôles the school's Planning picks its period from: those a class
- * sits (every class's for "all classes"), one per set of days, in date order.
+ * sits (every class's for "all classes"), one per set of days, in date order;
+ * the local exam stays its own.
  */
 export function periodControls(controls: readonly ExamControl[], classId: string | null) {
   const seen = new Set<string>();
   return [...controls].sort((a, b) => a.dateFrom.localeCompare(b.dateFrom) || a.dateTo.localeCompare(b.dateTo) || a.id.localeCompare(b.id))
     .filter(control => {
       if (classId && !control.derived && !control.classIds.includes(classId)) return false;
-      const key = `${control.dateFrom}:${control.dateTo}`;
+      const key = `${control.dateFrom}:${control.dateTo}:${control.local ? 'local' : ''}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

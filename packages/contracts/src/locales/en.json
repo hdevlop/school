@@ -8575,6 +8575,21 @@
       "saveFailed": "The Contrôle could not be saved. Try again.",
       "deleteWarning": "Remove this Contrôle? Its exams and their marks stay in Planning and Exams."
     },
+    "localExam": {
+      "name": "Local exam",
+      "help": "For 3AC and CE6. It is not counted as a Contrôle in Massar.",
+      "convocations": "Convocations",
+      "students": "Students",
+      "allStudents": "All students ({{count}})",
+      "noExams": "Add the subjects of this exam first.",
+      "noTime": "Give these exams a day and a start and end time first: {{subjects}}",
+      "printFailed": "The document could not be prepared. Try again.",
+      "print": "Convocations and lists",
+      "printHelp": "Convocations have one page per student. Each list holds the whole class, with exam numbers and signatures.",
+      "list": "Candidate list",
+      "teacherLists": "One list per teacher ({{count}})",
+      "noTeacher": "No teacher yet, the name stays blank on the list: {{subjects}}"
+    },
     "deleteExamWarning": "The exam is removed from the planning now, with its lessons.",
     "examDeleted": "Exam deleted"
   },

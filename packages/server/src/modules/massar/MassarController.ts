@@ -25,9 +25,10 @@ export class MassarController {
   @ResMsg('massar.success.loaded')
   availability() { return this.service.availability(); }
 
-  // Printed by whoever prints the class lists, who may have no access to Massar itself.
+  // Printed by whoever prints the class lists, a supervisor included, who may have no access to
+  // Massar itself. It holds the school's own names, no student and no owned row.
   @Get('/letterhead')
-  @CanSchoolWide('read:students')
+  @Can('read:students')
   @ResMsg('massar.success.loaded')
   letterhead() { return this.service.letterhead(); }
 
