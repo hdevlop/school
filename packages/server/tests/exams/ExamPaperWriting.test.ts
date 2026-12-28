@@ -218,6 +218,12 @@ describe('ordinary pictures in the paper', () => {
     for (const inset of [{ left: -1, top: 0 }, { left: 101, top: 0 }, { left: 0, top: FREE_IMAGE_TOP_MAX + 1 }, { left: 0 }, { left: 0, top: 0, right: 0 }]) expect(save([{ ...picture, inset }]).success).toBe(false);
   });
 
+  it('keeps a picture over the words or behind them, where it was put, even above them', () => {
+    const over = { ...picture, width: 30.25, inset: { left: 10, top: -12.5 }, over: 'front' };
+    expect(save([opening, over, { ...over, id: 'other', over: 'behind' }]).success).toBe(true);
+    for (const wrong of [{ over: 'beside' }, { inset: undefined }, { foot: true }, { wrap: true, align: 'left' }, { over: undefined, width: 30 }, { inset: { left: 10, top: -FREE_IMAGE_TOP_MAX - 1 } }]) expect(save([{ ...over, ...wrong }]).success).toBe(false);
+  });
+
   it('keeps a picture at the foot of its page and its frame, never with text beside it', () => {
     const border = { width: 3, color: '1f2937', shadow: true };
     expect(save([{ ...picture, foot: true, border }]).success).toBe(true);

@@ -1,11 +1,12 @@
 import {
   EXAM_PAPER_IMPORT_LIMITS, EXAM_PAPER_LIMITS, FREE_IMAGE_MM, examPaperPictureMark, examPaperShowsPoints, paperItemPictureCount, paperPictureCount,
-  type ExamPaper, type ExamPaperImport, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperReview, type FreeBlock, type FreeImageCrop, type FreeTableBlock, type FreeTextBlock,
+  type ExamPaper, type ExamPaperImport, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperReview, type FreeBlock, type FreeImageBlock, type FreeImageCrop, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
 import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutFrame, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
 import { exerciseIn, headedBy, isHeading, withExercise, withoutMarks } from './convertExercise';
 import { EXERCISE_NAME, exerciseNumber, withExercisesNamed } from './exerciseNames';
+import { sizeImage } from './freeImage';
 import { withPoints } from './paperImport';
 import { fold, gridKey, LINES_PICTURE, mergeWords, PRINTED_LABELS, questionWords } from './paperImportMerge';
 import type { CutQuestion } from './paperImportPictures';
@@ -51,6 +52,27 @@ export type ConvertPiece = {
 };
 export type ConvertPicture = { src: string; crop?: FreeImageCrop; width: number };
 export type ConvertWriting = { paper: ExamPaper; text: string; pieces: ConvertPiece[]; pictures: ConvertPicture[] };
+
+/** The least a line of the writing is high, in millimetres. */
+const LINE_MM = 5;
+/**
+ * The drawings laid over the words. `held`: the lines it goes with, those of
+ * the text after it down to its foot; `under`: those of them it stands over,
+ * for one can hang from an instruction, over the blank lines below it.
+ */
+function laidOver({ paper, pieces }: Pick<ConvertWriting, 'paper' | 'pieces'>) {
+  const found = new Map<string, { held: number[]; under: number[] }>();
+  pieces.forEach((piece, at) => {
+    const block = piece.kind === 'image' ? paper.freeBlocks!.find((one): one is FreeImageBlock => one.id === piece.blockId && one.kind === 'image') : undefined;
+    if (!block?.over || !block.inset) return;
+    const under = pieces.findIndex((other, step) => step > at && !(other.kind === 'image' && paper.freeBlocks!.some((one) => one.id === other.blockId && one.kind === 'image' && one.over)));
+    if (under < 0 || pieces[under].stretch !== piece.stretch) return;
+    const foot = block.inset.top + ((block.width / 100) * FREE_IMAGE_MM.width) / block.ratio;
+    const held = pieces.flatMap((other, step) => (other.blockId === pieces[under].blockId && other.paragraph * LINE_MM < foot ? [step] : []));
+    found.set(block.id, { held, under: held.filter((step) => (pieces[step].paragraph + 1) * LINE_MM > block.inset!.top) });
+  });
+  return found;
+}
 
 /** The dotted lines an answer area is shown to the AI as: enough to count, never a page of them. */
 const AREA_LINES = 12;
@@ -233,6 +255,7 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
   const passage = new Set(read.text ? mergeWords(`${read.text.title}\n${read.text.body}`) : []);
   const inPassage = (piece: ConvertPiece) => piece.words.length > 3 && piece.words.filter((word) => passage.has(word)).length >= piece.words.length * 0.6;
 
+  const over = [...laidOver(writing).values()];
   const items: ConvertItem[] = [];
   let unplaced = 0;
   for (let index = 0; index < entries.length;) {
@@ -324,6 +347,8 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
     const within = item.taken.filter((step) => step <= last);
     const held = new Set(within);
     item.taken = within;
+    // Its words gone, what is drawn over them would point at nothing.
+    if (over.some(({ under }) => under.some((step) => held.has(step) && pieces[step].text.trim()))) unheld = true;
     const passedOver = pieces.slice(at, last + 1).some((piece, step) => !held.has(at + step) && !inPassage(piece) && Boolean(piece.text.trim() || piece.kind !== 'text'));
     const invented = made.flatMap(shownWords).some((word) => !source.has(word) && !mergeWords(PRINTED_LABELS.join('\n')).includes(word) && telling(word));
     const unsure = made.find((question) => !LOOKED_AT.includes(question.review))?.review as ConvertDoubt | undefined;
@@ -619,6 +644,16 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
       return block?.kind === 'text' ? [{ block, start, end }] : [];
     });
     item.questions.forEach((question) => add(withWritingLook(question, from)));
+    waiting.push(...loose.filter((one) => one.item === item).map((one) => alone(one.block)));
+    loose = loose.filter((one) => one.item !== item);
+  };
+  // A drawing whose words are taken stands under their question, as a picture on its own.
+  const over = laidOver({ paper, pieces });
+  let loose: { block: FreeBlock; item: ConvertItem }[] = [];
+  const alone = (block: FreeBlock): FreeBlock => {
+    if (block.kind !== 'image') return block;
+    const { over: _over, inset: _inset, ...rest } = block;
+    return { ...rest, width: sizeImage(rest, block.width) };
   };
   const begin = (at: number) => { if (starts.has(at)) { open(createPart()); begun.set(part!.id, at); vacant = true; } };
   const plain = (block: FreeTextBlock, paragraph: number) => {
@@ -643,6 +678,14 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
       const item = own.length ? begins.get(own[0]) : undefined;
       if (item) place(item);
       const by = own.length ? taken.get(own[0]) : undefined;
+      const above = over.get(block.id)?.held.find((at) => taken.has(at) && pieces[at].text.trim());
+      if (above !== undefined) {
+        const item = taken.get(above)!;
+        // Its question is on the paper already, or comes with the words.
+        if (item.at < own[0]) waiting.push(alone(block)); else loose.push({ block, item });
+        vacant = false;
+        continue;
+      }
       if (!by) { waiting.push(block); vacant = false; continue; }
       // The table gone, its drawing stays as it was; and so does a picture none of its questions holds.
       const drawing = by.drawings.get(own[0]);
@@ -677,6 +720,8 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
     }
     write(false, cut);
   }
+  // Never a drawing lost with its words.
+  waiting.push(...loose.map((one) => alone(one.block)));
   settle(null);
   const titles = [...on].flatMap((item) => (item.title !== null ? [item.at] : []));
   if (groups.length) {

@@ -324,7 +324,9 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   // How the sides cut and the width beside text fit is checked with the rest of the free writing (freeTextFits).
   wrap: z.literal(true).optional(),
   crop: z.object({ left: cut, top: cut, right: cut, bottom: cut }).strict().optional(),
-  inset: z.object({ left: z.number().min(0).max(100), top: z.number().min(0).max(FREE_IMAGE_TOP_MAX) }).strict().optional(),
+  // Below zero only over the words: freeTextFits.
+  inset: z.object({ left: z.number().min(0).max(100), top: z.number().min(-FREE_IMAGE_TOP_MAX).max(FREE_IMAGE_TOP_MAX) }).strict().optional(),
+  over: z.enum(['front', 'behind']).optional(),
   foot: z.literal(true).optional(),
   border: z.object({ width: z.number().min(FREE_IMAGE_BORDER.min).max(FREE_IMAGE_BORDER.max), color: z.string().regex(/^[0-9a-f]{6}$/), shadow: z.literal(true).optional() }).strict().optional(),
 }).strict(), z.object({

@@ -91,6 +91,11 @@ export function wordPicture(item: Extract<DocxItem, { kind: 'picture' }>, ready:
   const ratio = clampRatio(item.ratio ?? (ready.ratio * shown.across) / shown.down);
   const asked = item.width === null ? DEFAULT_IMAGE_WIDTH : (item.width / FREE_IMAGE_MM.width) * 100;
   const wrap = item.wrap && sizeImage({ ratio, crop: item.crop }, asked) <= FREE_IMAGE_WRAP_MAX ? true as const : undefined;
+  if (item.over) {
+    const width = sizeImage({ ratio, crop: item.crop, over: item.over.layer }, asked);
+    const inset = { left: Math.max(0, (item.over.x / FREE_IMAGE_MM.width) * 100), top: Math.round(item.over.y * 10) / 10 };
+    return { kind: 'image', src: ready.src, width, ratio, align: 'left', ...(item.crop ? { crop: item.crop } : {}), ...(item.border ? { border: item.border } : {}), inset, over: item.over.layer };
+  }
   const width = sizeImage({ ratio, crop: item.crop, wrap }, asked);
   return {
     kind: 'image', src: ready.src, width, ratio, align: item.align, ...(item.crop ? { crop: item.crop } : {}),
@@ -156,7 +161,8 @@ export function placeWordItems(
   const base = placement === 'replace' ? clearedPaper(taken) : taken;
   // Pictures come at Word's size on a usual page: the same size on a page wider or narrower.
   const scale = FREE_IMAGE_MM.width / pageSetup(base.header).textWidth;
-  const items = scale === 1 ? read : read.map((item) => (item.kind === 'image' ? { ...item, width: sizeImage(item, item.width * scale) } : item));
+  const items = scale === 1 ? read : read.map((item) => (item.kind !== 'image' ? item
+    : item.over && item.inset ? { ...item, width: sizeImage(item, item.width * scale), inset: { ...item.inset, left: Math.min(100, item.inset.left * scale) } } : { ...item, width: sizeImage(item, item.width * scale) }));
   const count = items.filter((item) => item.kind === 'image').length;
   const room = EXAM_PAPER_LIMITS.images - paperPictureCount(base);
   if (count > room) return { outcome: 'pictures', count, room: Math.max(0, room) };
@@ -193,7 +199,7 @@ export function placeWordItems(
       // A short geometry label positioned with spaces moves when the font changes.
       // Anchor it by the line's right edge with a real paragraph indent.
       const label = /^( {8,})\([\p{L}\p{N}′']{1,5}\)\s*$/u.exec(block.paragraphs[0] ?? '');
-      if (label && previous?.kind === 'image' && previous.inset) {
+      if (label && previous?.kind === 'image' && previous.inset && !previous.over) {
         const edge = Math.min(95, previous.inset.left + previous.width);
         const indentStart = Math.max(0, Math.round(pageSetup(base.header).textWidth * edge / 100 * 72 / 25.4) - 6);
         const trimmed = sliceWriting(block, label[1].length, freeValue(block).length);

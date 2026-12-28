@@ -53,6 +53,9 @@ export type DocxRun =
 /** A frame with round corners, or a speech bubble. */
 export type DocxBox = 'round' | 'bubble';
 
+/** The height of a paragraph that only holds what stands over a table. */
+export const OVER_ANCHOR_MM = 0.35;
+
 export type DocxPictureLook = {
   /** Cut from each side, in per cent of the picture. */
   crop?: { left: number; top: number; right: number; bottom: number };
@@ -60,6 +63,8 @@ export type DocxPictureLook = {
   wrap?: 'left' | 'right';
   /** The side it stands at, at the foot of its page. */
   foot?: 'left' | 'center' | 'right';
+  /** Over its paragraph's words or behind them: from the writing's left side and from its paragraph's top, in millimetres. */
+  over?: { layer: 'front' | 'behind'; x: number; y: number };
   /** The line around it, in points. */
   border?: { width: number; color: string; shadow?: true };
 };
@@ -332,7 +337,7 @@ export class DocxWriter {
     return this.lists.push({ bullet, start });
   }
 
-  private drawing(index: number, width: number, height: number, { crop, wrap, foot, border }: DocxPictureLook) {
+  private drawing(index: number, width: number, height: number, { crop, wrap, foot, over, border }: DocxPictureLook) {
     const id = ++this.drawings;
     const cx = Math.max(1, Math.round(width * EMU_MM));
     const cy = Math.max(1, Math.round(height * EMU_MM));
@@ -342,7 +347,10 @@ export class DocxWriter {
     const size = `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="${edge}" t="${edge}" r="${edge}" b="${edge}"/>`;
     const line = border ? `<a:ln w="${Math.round(border.width * 12_700)}"><a:solidFill><a:srgbClr val="${border.color.toUpperCase()}"/></a:solidFill><a:miter lim="800000"/></a:ln>`
       + (border.shadow ? '<a:effectLst><a:outerShdw blurRad="50800" dist="38100" dir="2700000" algn="tl" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="43000"/></a:srgbClr></a:outerShdw></a:effectLst>' : '') : '';
-    const open = wrap
+    const open = over
+      ? `<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${id}" behindDoc="${over.layer === 'behind' ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>`
+        + `<wp:positionH relativeFrom="column"><wp:posOffset>${Math.round(over.x * EMU_MM)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>${Math.round(over.y * EMU_MM)}</wp:posOffset></wp:positionV>${size}<wp:wrapNone/>`
+      : wrap
       ? `<wp:anchor distT="0" distB="36000" distL="144000" distR="144000" simplePos="0" relativeHeight="${id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="0"><wp:simplePos x="0" y="0"/>`
         + `<wp:positionH relativeFrom="column"><wp:align>${wrap}</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>`
         + `${size}<wp:wrapSquare wrapText="bothSides"/>`
@@ -355,7 +363,7 @@ export class DocxWriter {
       + `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="image${index + 1}"/><pic:cNvPicPr/></pic:nvPicPr>`
       + `<pic:blipFill><a:blip r:embed="rIdImage${index + 1}"/>${cut}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
       + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${line}</pic:spPr>`
-      + `</pic:pic></a:graphicData></a:graphic></wp:${wrap || foot ? 'anchor' : 'inline'}></w:drawing></w:r>`;
+      + `</pic:pic></a:graphicData></a:graphic></wp:${over || wrap || foot ? 'anchor' : 'inline'}></w:drawing></w:r>`;
   }
 
   /** A frame around the words of its line, behind them: they stay the cell's own. */

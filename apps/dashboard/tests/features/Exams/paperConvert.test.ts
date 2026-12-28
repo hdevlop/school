@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
+import { freeTextFits, type ExamPaper, type ExamPaperImport, type FreeBlock, type ImportedQuestion } from '@sms/contracts';
 import { emptyPaper, clearedPaper, createPart, createQuestion, partScore, questionNumbers, scalePaperPoints, scoredPoints, separateScores } from '@/features/Exams/paper/config/examPaperModel';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import { slotsOf } from '@/features/Exams/paper/config/convertDrawings';
@@ -242,6 +242,41 @@ describe('a drawing to complete, its picture beside numbered lines', () => {
     expect(order).toEqual(['Q Observe la flèche.', 'image']);
     expect(next.parts[0].questions[0].image).toBeUndefined();
     expect(next.freeBlocks).toMatchObject([{ over: 'front', inset: { left: 10, top: -5 } }]);
+  });
+
+  it('leaves the words a drawing stands over as written, and puts it under their question when they are taken', () => {
+    const line = image({ over: 'front', inset: { left: 20, top: 1 }, width: 30.25, ratio: 20 });
+    const conversion = readConversion(convertWriting(paperWith(text('1) Cite un arbre.'), line, text('2) Complète la flèche du dessin.', '', '3) Nomme un fruit.')))!,
+      answer({ questions: ['Cite un arbre.', 'Complète la flèche du dessin.', 'Nomme un fruit.'].map((prompt) => question(prompt)) }));
+    // Only the lines it reaches are its own.
+    expect(conversion.items.map((item) => item.doubt)).toEqual([null, 'picture', null]);
+    const all = withConversion(conversion, new Set(conversion.items.map((item) => item.key))) as ExamPaper;
+    expect(orderOf(all).filter((each) => each.trim())).toEqual(['Q Cite un arbre.', 'Q Complète la flèche du dessin.', 'image', 'Q Nomme un fruit.']);
+    const [alone] = all.freeBlocks!.filter((block) => block.kind === 'image');
+    expect(alone).not.toHaveProperty('over');
+    expect(alone).not.toHaveProperty('inset');
+    expect(freeTextFits(all.freeBlocks!)).toBe(true);
+  });
+
+  it('puts a drawing that hangs from an instruction, over the blank lines below it, under its question', () => {
+    const { conversion, next, order } = convert(paperWith(image({ over: 'front', inset: { left: 20, top: 8 }, ratio: 20 }), text('Trace le segment du dessin.', '', '', '', 'Nomme un fruit rouge.')),
+      answer({ questions: [question('Trace le segment du dessin.'), question('Nomme un fruit rouge.')] }));
+    expect(conversion.items.map((item) => item.doubt)).toEqual([null, null]);
+    expect(order).toEqual(['Q Trace le segment du dessin.', 'image', 'Q Nomme un fruit rouge.']);
+    expect(next.freeBlocks![0]).not.toHaveProperty('over');
+  });
+
+  it('leaves a drawing over words that stay as written over them', () => {
+    const { conversion, next } = convert(paperWith(text('Cite un arbre.'), image({ over: 'behind', inset: { left: 20, top: 1 }, ratio: 20 }), text('Complète la flèche du dessin.')),
+      answer({ questions: [question('Cite un arbre.'), question('Complète la flèche du dessin.')] }));
+    expect(conversion.items.map((item) => item.doubt)).toEqual([null, 'picture']);
+    expect(next.freeBlocks).toMatchObject([{ kind: 'image', over: 'behind', inset: { left: 20, top: 1 } }, { kind: 'text', paragraphs: ['Complète la flèche du dessin.'] }]);
+  });
+
+  it('keeps a drawing over the blank lines under a question where it was drawn', () => {
+    const { next } = convert(paperWith(text('1) Trace un segment.'), image({ over: 'front', inset: { left: 20, top: 3 }, ratio: 20 }), text('', '', '', '')), answer({ questions: [question('Trace un segment.')] }));
+    expect(next.parts[0].questions).toHaveLength(1);
+    expect(next.freeBlocks).toMatchObject([{ kind: 'image', over: 'front', inset: { left: 20, top: 3 } }, { kind: 'text', paragraphs: ['', '', '', ''] }]);
   });
 
   it('keeps the paper’s picture rather than one the AI would draw again', () => {

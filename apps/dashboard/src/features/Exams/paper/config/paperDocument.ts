@@ -80,6 +80,10 @@ ${LETTERHEAD_CSS}
 .exam-paper .free-pic img{display:block;width:100%;height:auto;max-height:var(--picture-h,250mm);object-fit:contain}
 .exam-paper .free-crop{display:block;position:relative;width:100%;overflow:hidden}
 /* A picture with the text after it beside it: that text alone, which is at least as tall. */
+.exam-paper .free-image[data-over]{float:left;position:relative;z-index:1;width:100%;height:0;margin:0}
+/* Behind the words, and still over the page they are on. */
+.exam-paper .free-image[data-over=behind]{z-index:-1}
+.exam-paper:has(.free-image[data-over=behind]){isolation:isolate}
 .exam-paper .free-image[data-wrap]{position:relative;z-index:1;width:var(--wrap-w);margin-bottom:1mm}
 .exam-paper .free-image[data-wrap=left]{float:left;margin-right:4mm}
 .exam-paper .free-image[data-wrap=right]{float:right;margin-left:4mm}

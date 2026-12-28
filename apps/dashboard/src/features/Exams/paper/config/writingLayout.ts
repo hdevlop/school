@@ -2,6 +2,8 @@ import type { WritingLayout, WritingStyle } from '@sms/contracts';
 
 /** A line of Word's, as a share of the words' size: what `lineSpacing: { lines: 1 }` draws. */
 export const WORD_LINE = 1.15;
+/** A line of Calibri, Word's own font, is taller than those of the others. */
+export const CALIBRI_LINE = 1.22;
 /** The paper's own steps of line spacing, as shares of the words' size. */
 export const SPACING_LINE = { compact: 1.2, normal: 1.5, airy: 2 } as const;
 /** One step of `indent`, Word's 1.27 cm, in points. */
