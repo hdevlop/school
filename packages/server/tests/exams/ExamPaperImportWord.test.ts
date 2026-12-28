@@ -23,7 +23,12 @@ describe('a Word file’s pictures in the request', () => {
 
   it('sends no word on pictures when there are none', () => {
     const body = examPaperImportBody('m/x', { language: 'fr', text: '1) Calcule' });
-    expect((body.messages[1] as { content: any[] }).content).toHaveLength(2);
+    const { content } = body.messages[1] as { content: any[] };
+    expect(content).toHaveLength(2);
+    // Beside a paper's own text: numbered instructions inside an exercise are questions of their own.
+    expect(content[0].text).toContain('each of those is a question of its own');
+    const scanned = examPaperImportBody('m/x', { language: 'fr', files: [{ mediaType: 'application/pdf', data: 'JVBERi0=' }] });
+    expect((scanned.messages[1] as { content: any[] }).content[0].text).not.toContain('each of those');
   });
 
   it('asks for the layout in one field: two would make the grammar too large', () => {
