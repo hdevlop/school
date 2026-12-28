@@ -16,6 +16,7 @@ import {
   type ExamBankExercise,
   type ExamPaperReview,
   type ExamPaperState,
+  type ExamPaperSubLabels,
   type ExamQuestionType, type FreeBlock,
 } from '@sms/contracts';
 import { namedNumber, numberAfter, writtenMarks } from './exerciseNames';
@@ -409,14 +410,31 @@ export function subQuestionsOf(part: ExamPaperPart, index: number) {
   return part.questions.slice(index + 1, groupEnd(part, index) + 1);
 }
 
-/** Every sub-question's letter, a b c… or أ ب ج… in its part's language, from a for each head. */
+/** Whether the question at `index` is a head whose title was erased, or never written: it prints its number, and its sub-questions right under it. */
+export const isUntitledHead = (part: ExamPaperPart, index: number) => !part.questions[index]?.prompt.trim() && subQuestionsOf(part, index).length > 0;
+
+/**
+ * The language of the question at `index` of its part. One that says nothing
+ * of it (an erased title, « 345 + 27 ») is in its group's, then in its part's:
+ * « التمرين 6 » stays Arabic on a French paper.
+ */
+export const languageInPart = (part: ExamPaperPart, index: number, partLang: ExamPaperLanguage) =>
+  questionLanguage(part.questions[index], groupLanguage(part, index, partLang));
+
+/** The language of a head and its sub-questions together, as most of their words are. */
+function groupLanguage(part: ExamPaperPart, index: number, partLang: ExamPaperLanguage) {
+  return textLanguage(part.questions.slice(groupStart(part, index), groupEnd(part, index) + 1).map(({ prompt }) => prompt).join(' '), partLang);
+}
+
+/** Every sub-question's label, from the first for each head: a b c… or أ ب ج… in its exercise's language, or what its teacher chose (`subLabels`). */
 export function questionLetters(paper: ExamPaper) {
   const letters = new Map<string, string>();
   for (const part of paper.parts) {
-    const alphabet = ORDER_LETTERS[partLanguage(part, paper.language)];
+    const partLang = partLanguage(part, paper.language);
+    let alphabet: readonly string[] = [];
     let count = 0;
     part.questions.forEach((question, index) => {
-      if (!isSubQuestion(part, index)) { count = 0; return; }
+      if (!isSubQuestion(part, index)) { count = 0; alphabet = question.subLabels ? SUB_LABELS[question.subLabels] : ORDER_LETTERS[languageInPart(part, index, partLang)]; return; }
       letters.set(question.id, alphabet[count] ?? String(count + 1));
       count += 1;
     });
@@ -424,11 +442,17 @@ export function questionLetters(paper: ExamPaper) {
   return letters;
 }
 
-/** Each question as the editor names it: « 2 », or « 2b » for a sub-question. */
+/** The side a sub-question's label reads from: « a) » keeps its bracket on its right in an Arabic exercise too; a number goes with its line. */
+export const labelDirection = (label: string) => (/\p{Script=Arabic}/u.test(label) ? 'rtl' : /\p{L}/u.test(label) ? 'ltr' : undefined);
+
+/** Each question as the editor names it: « 2 », or « 2b » for a sub-question, « 2.1 » where these are numbered. */
 export function questionNames(paper: ExamPaper) {
   const numbers = questionNumbers(paper);
   const letters = questionLetters(paper);
-  return new Map([...numbers].map(([id, number]) => [id, `${number}${letters.get(id) ?? ''}`]));
+  return new Map([...numbers].map(([id, number]) => {
+    const label = letters.get(id) ?? '';
+    return [id, `${number}${/^\d/u.test(label) ? '.' : ''}${label}`];
+  }));
 }
 
 /** A head's points with its sub-questions', printed beside its number; a question's own otherwise. */
@@ -805,6 +829,11 @@ export const ORDER_LETTERS: Record<ExamPaperLanguage, readonly string[]> = {
   ar: ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل'],
 };
 
+/** The labels a teacher chooses for an exercise's sub-questions. */
+const SUB_LABELS: Record<ExamPaperSubLabels, readonly string[]> = {
+  latin: ORDER_LETTERS.fr, arabic: ORDER_LETTERS.ar, digits: ORDER_LETTERS.fr.map((_, index) => String(index + 1)),
+};
+
 /** The answer key: the printed letters, read in the correct order. */
 export function orderKey(order: number[], language: ExamPaperLanguage) {
   const letters = ORDER_LETTERS[language];
@@ -870,10 +899,10 @@ export function addLabel(question: ExamPaperQuestion, x: number, y: number): { q
 
 export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify' | 'image' | 'labels' | 'result' | 'review';
 
-/** What a question still lacks; none when it is complete. Points count only on a paper that shows them. */
-export function questionIssues(question: ExamPaperQuestion, options: { points?: boolean } = {}): QuestionIssue[] {
+/** What a question still lacks; none when it is complete. Points count only on a paper that shows them, and a title over sub-questions may be left out (`prompt`). */
+export function questionIssues(question: ExamPaperQuestion, options: { points?: boolean; prompt?: boolean } = {}): QuestionIssue[] {
   const issues: QuestionIssue[] = [];
-  if (!question.prompt.trim()) issues.push('prompt');
+  if ((options.prompt ?? true) && !question.prompt.trim()) issues.push('prompt');
   if ((options.points ?? true) && !(question.points > 0)) issues.push('points');
   if (question.type === 'mcq') {
     if (question.choices.filter(choiceShown).length < 2) issues.push('choices');
@@ -1061,8 +1090,9 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
     const actual = partScore(paper, part);
     if (pointed && planned > 0 && actual !== planned) issues.push({ kind: 'part', partId: part.id, title: part.title, index, points: actual, planned });
     for (const [at, question] of part.questions.entries()) {
-      // A head over sub-questions may carry none of its own: its points are theirs.
-      const missing = questionIssues(question, { points: pointed && !subQuestionsOf(part, at).length });
+      // A head over sub-questions may carry none of its own: its points are theirs, and it needs no title.
+      const head = subQuestionsOf(part, at).length > 0;
+      const missing = questionIssues(question, { points: pointed && !head, prompt: !head });
       if (missing.length) issues.push({ kind: 'question', partId: part.id, questionId: question.id, number: numbers.get(question.id) ?? 0, issues: missing });
     }
   });
@@ -1462,9 +1492,12 @@ export function removeQuestion(paper: ExamPaper, questionId: string) {
   const next = leaveWriting(paper, place.part.id, questionId, place.part.questions[place.index + 1]?.id ?? null);
   return mapPart(next, place.part.id, (part) => ({
     ...part,
-    questions: part.questions.filter((question) => question.id !== questionId).map((question) => (question.id === heir?.id ? withoutSub(question) : question)),
+    questions: part.questions.filter((question) => question.id !== questionId).map((question) => (question.id === heir?.id ? headAfter(place.question, question) : question)),
   }));
 }
+
+/** The sub-question that heads the others once their head is gone: it labels them as that one did. */
+export const headAfter = (head: ExamPaperQuestion, heir: ExamPaperQuestion): ExamPaperQuestion => ({ ...withoutSub(heir), ...(head.subLabels ? { subLabels: head.subLabels } : {}) });
 
 /** A question no longer a sub-question. */
 export function withoutSub(question: ExamPaperQuestion): ExamPaperQuestion {

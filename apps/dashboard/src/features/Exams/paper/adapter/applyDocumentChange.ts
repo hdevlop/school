@@ -3,7 +3,7 @@ import {
   type ExamPaper, type ExamPaperPage, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeImageBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { checkDocument, type Block, type EditorDocument, type ExtensionBlock } from 'najm-editor';
-import { copyQuestion, findQuestion, groupEnd, groupStart, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
+import { copyQuestion, findQuestion, groupEnd, groupStart, headAfter, isSubQuestion, newPaperId, subQuestionsOf, withoutSub } from '@/features/Exams/paper/config/examPaperModel';
 import { withExercisesNumbered } from '@/features/Exams/paper/config/exerciseNumbering';
 import { writingRequestFits } from '@/features/Exams/paper/config/paperFreeText';
 import { writingOf } from '@/features/Exams/paper/config/questionBelow';
@@ -237,12 +237,12 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
 
   // A head taken away: its first sub-question still there heads the others.
   const kept = new Set(blocks.map(refOf).filter((ref) => ref?.kind === 'question').map((ref) => ref!.id));
-  const heirs = new Set<string>();
+  const heirs = new Map<string, ExamPaperQuestion>();
   for (const part of paper.parts) {
     part.questions.forEach((head, index) => {
       if (isSubQuestion(part, index) || kept.has(head.id)) return;
       const heir = subQuestionsOf(part, index).find((question) => kept.has(question.id));
-      if (heir) heirs.add(heir.id);
+      if (heir) heirs.set(heir.id, head);
     });
   }
 
@@ -277,7 +277,9 @@ export function applyDocumentChange({ owner, paper }: OwnedPaper, { document, fr
       if (!source) return refused('structure', `the question ${ref.id} is not one of the paper's`);
       usedQuestions.add(ref.id);
       let question: ExamPaperQuestion = own ?? { ...copyQuestion(source), id: ref.id };
-      if (heirs.has(question.id) || (question.sub && !part.questions.length)) question = withoutSub(question);
+      const gone = heirs.get(question.id);
+      if (gone) question = headAfter(gone, question);
+      else if (question.sub && !part.questions.length) question = withoutSub(question);
       part.questions.push(question);
       settle(question.id);
       continue;

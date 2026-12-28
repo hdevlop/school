@@ -9345,6 +9345,7 @@
       "tickHint": "Active «Corrección» para marcar la respuesta correcta",
       "expected": "Respuesta",
       "criteria": "Criterios",
+      "titleHere": "título (opcional)",
       "answerHere": "escriba aquí la respuesta correcta (solo en la clave)",
       "mixed": "Escríbalas en el orden correcto: la copia de los alumnos las mezcla.",
       "sentence": "Frase {{number}}",
@@ -9749,6 +9750,8 @@
       "nextToCheck": "Ir a la pregunta {{number}}",
       "boldShortcut": "Negrita en el examen (Ctrl+B)",
       "italicShortcut": "Cursiva en el examen (Ctrl+I)",
+      "subLabels": "Numeración de las subpreguntas",
+      "subLabelsAuto": "Auto",
       "mediaPlace": "Lugar de la imagen y la forma",
       "mediaPlaces": {
         "before": "Antes de la respuesta",

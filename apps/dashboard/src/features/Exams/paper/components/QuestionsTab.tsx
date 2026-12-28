@@ -22,7 +22,7 @@ import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBER_STYLE_VALUES, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, formatPoints, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partScore, questionLetters, roundHalf, showsPoints, TEXT_FOLD, type QuestionIssue,
+  findQuestion, formatPoints, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partScore, questionNames, roundHalf, showsPoints, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
 import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
@@ -163,7 +163,7 @@ function PartCardBody({ paper, part, index, numbers, issues, openQuestionId, foc
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partScore(paper, part);
   // A sub-question's letter after its head's number: « 3a ».
-  const letters = useMemo(() => questionLetters(paper), [paper]);
+  const names = useMemo(() => questionNames(paper), [paper]);
   const planned = roundHalf(part.planned);
   const difference = planned > 0 ? roundHalf(points - planned) : 0;
   // Another subject's paper lists operations, figures and charts last, under "Other types".
@@ -251,7 +251,7 @@ function PartCardBody({ paper, part, index, numbers, issues, openQuestionId, foc
                 <SortableQuestion
                   partId={part.id}
                   question={question}
-                  number={`${numbers.get(question.id) ?? 0}${letters.get(question.id) ?? ''}`}
+                  number={names.get(question.id) ?? '0'}
                   open={openQuestionId === question.id}
                   focusPrompt={focusQuestionId === question.id}
                   issues={issues.get(question.id) ?? []}

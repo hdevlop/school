@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
 import { PaperPreview } from '@/features/Exams/paper/components/PaperPreview';
-import { clearedPaper, createPart, createQuestion, emptyPaper, moveQuestionBy, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
+import { clearedPaper, createPart, createQuestion, emptyPaper, moveQuestionBy, paperIssues, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
 import { PAPER_CSS } from '@/features/Exams/paper/config/paperDocument';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
 import { certainItems, convertWriting, readConversion, withConversion } from '@/features/Exams/paper/config/paperConvert';
@@ -21,7 +21,7 @@ const imported = (...parts: Parameters<typeof read>) => withImportedPaper(blank(
 
 const html = (paper: ExamPaper) => renderToStaticMarkup(createElement(PaperPreview, { paper, numbers: questionNumbers(paper), activeQuestionId: null, showKey: false, emptyText: '' }));
 /** What each question prints before its words: the preview draws the paper twice, once to measure it. */
-const marks = (paper: ExamPaper) => [...html(paper).matchAll(/<span class="(num[^"]*)">([^<]*)<\/span>/gu)].map(([, kind, words]) => `${kind}: ${words}`).filter((_, at, all) => at < all.length / 2);
+const marks = (paper: ExamPaper) => [...html(paper).matchAll(/<span (?:dir="[a-z]+" )?class="(num[^"]*)">([^<]*)<\/span>/gu)].map(([, kind, words]) => `${kind}: ${words}`).filter((_, at, all) => at < all.length / 2);
 /** The Word copy's paragraphs. */
 const paragraphs = (paper: ExamPaper) => (strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']).match(/<w:p[ >][^]*?<\/w:p>/gu) ?? [])
   .map((each) => [...each.matchAll(/<w:t[^>]*>([^<]*)/gu)].map(([, words]) => words).join('').trim()).filter(Boolean);
@@ -92,6 +92,58 @@ describe('a paper the AI import read', () => {
   it('keeps the numbers of a paper that had questions already', () => {
     const own = { ...blank(), parts: [createPart('', 0, [createQuestion('short_answer', { prompt: 'À moi' })])] };
     expect(marks(withImportedPaper(own, read({ questions: [asked('Cite un os.')] })).paper)).toEqual(['num: 1', 'num: 2']);
+  });
+});
+
+describe('the title over sub-questions, erased', () => {
+  const erased = (from: ExamPaper, at: number) => ({ ...from, parts: [{ ...from.parts[0], questions: from.parts[0].questions.map((question, index) => (index === at ? { ...question, prompt: '' } : question)) }] });
+  const dots = '……………………';
+
+  it('leaves the exercise’s name with its points, and its sub-questions right under it', () => {
+    const next = erased(paper(), 1);
+    expect(marks(next)).toEqual(marks(paper()));
+    expect(html(next)).toContain('class="q-head named untitled"');
+    expect(html(next)).not.toContain(dots);
+    const lines = paragraphs(next);
+    const at = lines.findIndex((line) => line.startsWith('Exercice 2 :'));
+    expect(lines[at]).toBe('Exercice 2 : (1p)');
+    expect(lines[at + 1]).toStartWith('a) Je coche les aliments');
+    expect(underlined(next)).toEqual(['Exercice 1 :', 'Exercice 2 :', 'Exercice 3 :']);
+  });
+
+  it('is not asked for again, when a question alone still is', () => {
+    const missing = (from: ExamPaper) => paperIssues(from).filter((issue) => issue.kind === 'question' && issue.issues.includes('prompt')).length;
+    expect(missing(erased(paper(), 1))).toBe(0);
+    expect(missing(erased(paper(), 3))).toBe(1);
+    expect(html(erased(paper(), 3))).toContain(dots);
+  });
+
+  it('leaves the number alone on a paper in circles', () => {
+    const { numberStyle: _style, ...header } = paper().header;
+    const next = { ...erased(paper(), 1), header };
+    expect(marks(next)).toEqual(['num: 1', 'num: 2', 'num letter: a)', 'num: 3']);
+    expect(html(next)).not.toContain(dots);
+    expect(paragraphs(next)).toContain('2. (1p)');
+  });
+});
+
+describe('an Arabic exercise on a French paper', () => {
+  const both = () => imported({ questions: [
+    asked('Explique comment le cerveau commande un mouvement volontaire, puis donne deux exemples de mouvements de la vie de tous les jours.'),
+    asked('ألاحظ الوثيقة ثم أجيب عن الأسئلة', { points: 0 }), asked('أين تنشأ الرسالة؟', { sub: true }), asked('345 + 27', { sub: true }),
+    asked('Observe le document.', { points: 0 }), asked('Où naît le message ?', { sub: true }),
+  ] });
+  const lettered = ['num name: Exercice 1 :', 'num name: التمرين 2 :', 'num letter: أ)', 'num letter: ب)', 'num name: Exercice 3 :', 'num letter: a)'];
+
+  it('letters its questions أ, ب, on the sheet and in the Word copy', () => {
+    expect(marks(both())).toEqual(lettered);
+    expect(paragraphs(both()).some((line) => line.startsWith('أ) أين'))).toBe(true);
+  });
+
+  it('stays Arabic with its title erased', () => {
+    const base = both();
+    const [first, , ...rest] = base.parts[0].questions;
+    expect(marks({ ...base, parts: [{ ...base.parts[0], questions: [first, { ...base.parts[0].questions[1], prompt: '' }, ...rest] }] })).toEqual(lettered);
   });
 });
 

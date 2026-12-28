@@ -24,6 +24,7 @@ import {
   EXAM_PAPER_SHAPE_SIDE_VALUES,
   EXAM_PAPER_SHAPE_VALUES,
   EXAM_PAPER_NUMBER_STYLE_VALUES,
+  EXAM_PAPER_SUB_LABEL_VALUES,
   EXAM_PAPER_NUMBERING_VALUES,
   EXAM_PAPER_SCORING_VALUES,
   EXAM_PAPER_ORIENTATION_VALUES,
@@ -195,6 +196,7 @@ export const examPaperQuestionDto = z.object({
   mediaPlace: z.enum(EXAM_PAPER_MEDIA_PLACE_VALUES).optional(),
   pageBreak: z.boolean().optional(),
   sub: z.boolean().optional(),
+  subLabels: z.enum(EXAM_PAPER_SUB_LABEL_VALUES).optional(),
 }).strict()
   .transform(({ underline, bold, italic, looks, ...rest }) => {
     const styled = tidyRuns(tidyRuns(tidyRuns(rest, 'underline', rest.prompt, underline), 'bold', rest.prompt, bold), 'italic', rest.prompt, italic);

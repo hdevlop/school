@@ -147,6 +147,9 @@ ${LETTERHEAD_CSS}
 /* « Exercice 2 : » in place of the number: a line of its own, underlined, the question's words under it. */
 .exam-paper .q-head.named{flex-wrap:wrap;row-gap:0}
 .exam-paper .num.name{flex:0 0 100%;justify-content:flex-start;min-width:0;height:auto;padding:0;margin:0;background:none;color:inherit;font-size:inherit;font-weight:700;text-decoration:underline}
+/* Its title erased: the points, and on screen the place to write one again, stand beside the name; nothing under it. */
+.exam-paper .q-head.named.untitled{align-items:baseline;column-gap:0}
+.exam-paper .q-head.untitled .num.name{flex:0 0 auto}
 /* A sub-question: under its head, set in by the number's width, its letter in place of the number. */
 .exam-paper .q.sub{margin-inline-start:calc(7.6mm * var(--k) - 1.5mm)}
 .exam-paper .num.letter{min-width:0;padding:0;background:none;color:inherit;font-size:inherit;margin-top:0}

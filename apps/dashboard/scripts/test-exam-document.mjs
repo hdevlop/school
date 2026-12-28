@@ -48,6 +48,13 @@ const papers = () => ({
       q('head', 'short_answer', 'Exercice 1 : Le sol', { points: 0, lines: 0 }), q('cite', 'short_answer', 'Cite deux constituants', { sub: true }), q('say', 'short_answer', 'Explique ton choix', { sub: true }),
     ] }],
   }),
+  titled: paperOf({
+    header: { ...paperOf({}).header, kind: 'continuous', showPoints: true, numberStyle: 'exercise' },
+    parts: [{ id: 'p', title: '', planned: 0, questions: [
+      q('food', 'short_answer', 'L’alimentation et la santé de tous les jours', { points: 0, lines: 0 }), q('good', 'short_answer', 'Cite les aliments bons pour la santé', { sub: true }), q('bad', 'short_answer', 'Explique la malnutrition et ses causes', { sub: true }),
+      q('touch', 'short_answer', 'ألاحظ الوثيقة ثم أجيب', { points: 0, lines: 0 }), q('where', 'short_answer', 'أين تنشأ الرسالة؟', { sub: true }), q('how', 'short_answer', 'كيف تنتقل؟', { sub: true }),
+    ] }],
+  }),
   fractions: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
       q('range', 'short_answer', 'Je range les fractions.\n1/2 ;  1/3  ;  7/2 fin', { lines: 1 }),
@@ -844,6 +851,76 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.shot('points-typed-edge');
     await it.choose('Un achat');
     await it.until(() => it.questions()[6].prompt === prompt + '\nSuite');
+  }],
+  ['a title over sub-questions, erased, leaves nothing: no dots, no line, on screen and in print; it is written again beside the name', 'id=titled', async (it) => {
+    const { page } = it;
+    const heads = () => it.sheet.locator('.q-head').evaluateAll((all) => all.map((head) => head.querySelector('.num').textContent));
+    const names = ['Exercice 1 :', 'a)', 'b)', 'التمرين 2 :', 'أ)', 'ب)'];
+    assert.deepEqual(await heads(), names);
+    const top = (words) => it.sheet.locator('.q', { hasText: words }).first().evaluate((element) => element.getBoundingClientRect().top);
+    const before = await top('Cite les aliments');
+    await it.shot('title-there');
+    await it.text('L’alimentation', 'prompt').click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
+    await it.text('Cite les aliments', 'prompt').click();
+    await it.until(() => it.questions()[0].prompt === '');
+    const head = it.sheet.locator('.q-head.untitled').first();
+    await head.waitFor();
+    assert.doesNotMatch(await head.textContent(), /…|\.\.\./u);
+    const after = await top('Cite les aliments');
+    assert.ok(after < before - 10, `its line is gone: ${before} then ${after}`);
+    assert.deepEqual(await heads(), names);
+    const [name, points] = await head.evaluate((element) => ['.num.name', '.pts'].map((each) => element.querySelector(each).getBoundingClientRect().toJSON()));
+    assert.ok(Math.abs((name.top + name.bottom) / 2 - (points.top + points.bottom) / 2) < 2 && points.left - name.right < 12, `the points stand beside the name: ${JSON.stringify([name, points])}`);
+    await it.shot('title-erased');
+    // Chosen, it says where a title goes, and nothing moves.
+    await head.locator('.num.name').click();
+    const hint = head.getByText(it.t.onPaper.titleHere);
+    await hint.waitFor();
+    assert.ok(Math.abs(await top('Cite les aliments') - after) < 0.6, 'nothing moves');
+    await it.shot('title-hint');
+    const copy = await printed(it, () => page.keyboard.press('Control+p'));
+    assert.ok(!copy.includes(it.t.onPaper.titleHere), 'the hint is not printed');
+    assert.ok(!copy.includes('……………………'), 'nor are dots');
+    await hint.click();
+    await page.keyboard.type('La santé');
+    await it.text('Explique la malnutrition', 'prompt').click();
+    await it.until(() => it.questions()[0].prompt === 'La santé');
+    assert.equal(await it.sheet.locator('.q-head.untitled').count(), 0);
+  }],
+  ['the sub-questions of an exercise are labelled as the teacher chooses, from any of them, kept and printed', 'id=titled', async (it) => {
+    const { page } = it;
+    const labels = () => it.sheet.locator('.num.letter').evaluateAll((all) => all.map((each) => each.textContent));
+    const stands = async (wanted) => {
+      for (let tries = 0; tries < 50 && (await labels()).join() !== wanted.join(); tries++) await page.waitForTimeout(100);
+      assert.deepEqual(await labels(), wanted);
+    };
+    await stands(['a)', 'b)', 'أ)', 'ب)']);
+    const choose = async (words, name) => {
+      await it.text(words, 'prompt').click();
+      await it.chosen();
+      await it.tab('Question');
+      await it.tool(it.t.questionTab.look);
+      const setting = page.getByRole('radiogroup', { name: it.t.question.subLabels });
+      await setting.waitFor();
+      await it.shot(`labels-${name.slice(0, 1) === '1' ? 'digits' : 'latin'}`);
+      await setting.getByRole('radio', { name }).click();
+      await page.keyboard.press('Escape');
+    };
+    await choose('كيف تنتقل', 'a, b, c');
+    await stands(['a)', 'b)', 'a)', 'b)']);
+    await it.until(() => it.questions()[3].subLabels === 'latin');
+    assert.equal(it.questions()[5].subLabels, undefined);
+    // « a) » whole, at the right of its Arabic words.
+    const [label, words, direction] = await it.sheet.locator('.q-head', { hasText: 'أين تنشأ' }).evaluate((head) => [head.querySelector('.num'), head.querySelector('.prompt')].map((each) => each.getBoundingClientRect().left).concat(getComputedStyle(head.querySelector('.num')).direction));
+    assert.ok(label > words, 'at the right of its words');
+    assert.equal(direction, 'ltr');
+    await choose('L’alimentation', '1, 2, 3');
+    await stands(['1)', '2)', 'a)', 'b)']);
+    await it.shot('labels-chosen');
+    const copy = await printed(it, () => page.keyboard.press('Control+p'));
+    assert.deepEqual([...copy.matchAll(/class="num letter"[^>]*>([^<]*)</gu)].map(([, each]) => each), ['1)', '2)', 'a)', 'b)']);
   }],
   ['a sub-question is not underlined by itself: the words chosen are, from the ribbon, and no more once chosen again', 'id=subs', async (it) => {
     const line = (words) => it.sheet.locator('.q .prompt', { hasText: words }).first().evaluate((element) => getComputedStyle(element, '::first-line').textDecorationLine);

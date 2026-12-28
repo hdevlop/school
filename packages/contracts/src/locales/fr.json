@@ -9446,6 +9446,7 @@
       "tickHint": "Activez « Corrigé » pour cocher la bonne réponse",
       "expected": "Réponse",
       "criteria": "Critères",
+      "titleHere": "titre (facultatif)",
       "answerHere": "écrivez ici la bonne réponse (corrigé seulement)",
       "mixed": "Écrivez dans le bon ordre : la copie des élèves mélange.",
       "sentence": "Phrase {{number}}",
@@ -9850,6 +9851,8 @@
       "nextToCheck": "Aller à la question {{number}}",
       "boldShortcut": "Gras sur la copie (Ctrl+B)",
       "italicShortcut": "Italique sur la copie (Ctrl+I)",
+      "subLabels": "Numérotation des sous-questions",
+      "subLabelsAuto": "Auto",
       "mediaPlace": "Place de l’image et de la forme",
       "mediaPlaces": {
         "before": "Avant la réponse",

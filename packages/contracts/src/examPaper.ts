@@ -59,6 +59,10 @@ export type ExamPaperNumbering = (typeof EXAM_PAPER_NUMBERING_VALUES)[number];
 export const EXAM_PAPER_NUMBER_STYLE_VALUES = ['circle', 'exercise'] as const;
 export type ExamPaperNumberStyle = (typeof EXAM_PAPER_NUMBER_STYLE_VALUES)[number];
 
+/** What an exercise's sub-questions are labelled with, where its teacher chose: a b c, أ ب ج or 1 2 3. */
+export const EXAM_PAPER_SUB_LABEL_VALUES = ['latin', 'arabic', 'digits'] as const;
+export type ExamPaperSubLabels = (typeof EXAM_PAPER_SUB_LABEL_VALUES)[number];
+
 /**
  * What the exam's total marks are given for: the whole paper, or its first
  * part alone, each other part then having a score of its own (a French paper
@@ -566,12 +570,14 @@ export interface ExamPaperQuestion {
   pageBreak?: boolean;
   /**
    * A sub-question of the question before it: it prints a letter, a) b) c)
-   * (أ ب ج on an Arabic part), under that question's number instead of a
+   * (أ ب ج in an Arabic exercise, or as `subLabels` says), under that question's number instead of a
    * number of its own, as « 3) Observe l'image. a) … b) … ». Keeps its own
    * type, answer and points. Ignored on a part's first question. Optional:
    * absent on a paper saved before.
    */
   sub?: boolean;
+  /** How its sub-questions are labelled. Optional: absent means the letters of the exercise's language. */
+  subLabels?: ExamPaperSubLabels;
 }
 
 export interface ExamPaperPart {

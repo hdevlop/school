@@ -6,13 +6,13 @@ import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError } from '@/services/apiError';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
-  addPart, addSavedExercise, exercisePictureExcess, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, groupEnd, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES, newPaperId,
+  addPart, addSavedExercise, exercisePictureExcess, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, groupEnd, groupStart, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES, newPaperId,
   nextQuestionPoints, partLanguage, pointsLeft, scalePaperPoints, scalingLimit, spreadPartPoints,
   moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, scoredPoints, withoutScoring, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
@@ -1248,8 +1248,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const open = openQuestionId ? findQuestion(paper, openQuestionId) : null;
   // In the open question's part's language, as its form: a French part's « Tableau », « 10 p ».
   const openLanguage = open ? partCode(open.part) : null;
+  // The exercise it is in, when it has sub-questions: they are labelled alike, whichever of them is chosen.
+  const group = open && groupEnd(open.part, open.index) > groupStart(open.part, open.index) ? open.part.questions[groupStart(open.part, open.index)] : null;
   const questionActions = open && {
     question: open.question,
+    subLabels: group && { value: group.subLabels, onChange: (subLabels: ExamPaperSubLabels | undefined) => actions.changeQuestion(group.id, { subLabels }, { undoable: true }) },
     canMoveUp: moveQuestionBy(paper, open.question.id, -1) !== paper,
     canMoveDown: moveQuestionBy(paper, open.question.id, 1) !== paper,
     onPoints: (value: number) => actions.changeQuestion(open.question.id, { points: value }),

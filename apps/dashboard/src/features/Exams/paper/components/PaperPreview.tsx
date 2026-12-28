@@ -4,8 +4,8 @@ import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo,
 import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, lookPieces, questionRuns, styledPieces, type WritingRun, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, headingLanguage, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partScore,
-  problemBox, problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
-  groupPoints, isSubQuestion, questionLetters, questionNumbers, subQuestionsOf,
+  problemBox, problemFlows, problemLettered, problemRows, questionCount, showsPoints, printOrder, splitBlanks,
+  groupPoints, isSubQuestion, isUntitledHead, labelDirection, languageInPart, questionLetters, questionNumbers, subQuestionsOf,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { writingFontFaces } from '../config/writingFonts';
@@ -299,15 +299,17 @@ function Box({ ticked }: { ticked: boolean }) {
  * The question's words, line by line: blanks drawn where a fill-in question
  * has them, fractions stacked, a calculation printed left to right, and
  * `after` (its points) right at the end of the first line, the instruction,
- * as the school's papers write them: "أضع وأنجز ما يلي: (7 ن)".
+ * as the school's papers write them: "أضع وأنجز ما يلي: (7 ن)". `untitled`:
+ * what stands for the words of a head that has none (isUntitledHead).
  */
-function Prompt({ question, after, showKey = false }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean }) {
+function Prompt({ question, after, showKey = false, untitled }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean; untitled?: ReactNode }) {
   const lines = question.prompt.split('\n');
   const lineStarts = pieceStarts(lines, 0, () => 1);
   const styles = questionRuns(question, 'prompt');
   // The answer key writes each blank's answer in it: a line's first blank is numbered after the lines above.
   const answers = showKey && question.type === 'fill_blank' ? blankAnswers(question) : [];
   const firstBlank = lines.map((_, index) => lines.slice(0, index).reduce((sum, line) => sum + countBlanks(line), 0));
+  if (!question.prompt.trim() && untitled !== undefined) return <span className="pl">{untitled}{after}</span>;
   // A question not written yet prints dots after its number, not a lone number that reads as a stray mark.
   if (!question.prompt.trim()) return <span className="pl">{LONG_DOTS}{after}</span>;
   const printed = lines.map((line, index) => {
@@ -1377,7 +1379,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                 {headed && heading}
                 {shown.map(({ question, at, range, before }) => {
                   if (!range) return <Fragment key={question.id}>{before}</Fragment>;
-                  const questionLang = questionLanguage(question, partLang);
+                  const questionLang = languageInPart(part, at, partLang);
                   // A sub-question prints its letter under its head's number; a head prints its group's points.
                   const sub = isSubQuestion(part, at);
                   const named = sub ? null : exerciseHeading(paper, part, question, numbers.get(question.id) ?? at + 1, questionLang);
@@ -1386,6 +1388,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                   const active = Boolean(edit) && question.id === activeQuestionId;
                   const sheet = Boolean(edit && alone);
                   const tools = sheet && active;
+                  const untitled = isUntitledHead(part, at);
                   const drawn = (inside: ReactNode) => {
                     const worded = <QuestionWords value={question}>{inside}</QuestionWords>;
                     const said = tools ? <PartLanguage language={questionLang}>{worded}</PartLanguage> : worded;
@@ -1413,15 +1416,15 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         {drawn(<>
                         {/* A question continued from the page before goes on with its rows alone. */}
                         {range.from === 0 && (
-                          <div className={named ? 'q-head named' : 'q-head'}>
+                          <div className={['q-head', named && 'named', untitled && 'untitled'].filter(Boolean).join(' ')}>
                             {/* « Exercice 2 : … » says its number itself. */}
-                            {(sub || namedNumber(question.prompt) === null) && <span className={sub ? 'num letter' : named ? 'num name' : 'num'}>{sub ? `${letters.get(question.id)})` : named ?? numbers.get(question.id)}</span>}
+                            {(sub || namedNumber(question.prompt) === null) && <span dir={sub ? labelDirection(letters.get(question.id) ?? '') : undefined} className={sub ? 'num letter' : named ? 'num name' : 'num'}>{sub ? `${letters.get(question.id)})` : named ?? numbers.get(question.id)}</span>}
                             <span className="prompt" dir="auto">
                               <EditableText at="prompt" value={promptSource(question)} multiline block math="text" onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
                                 onPicture={(edit, picture) => edit.picture?.(question.id, picture)}
                                 pieces={question.type === 'fill_blank' ? (sheet && !showKey ? 'blanks-asked' : 'blanks') : question.type === 'mark' ? (sheet && !showKey ? 'marks-asked' : 'marks') : undefined} styled={promptStyling(question)}
                                 after={pointsShown ? `(${points(shownPoints, questionLang)})` : undefined}>
-                                <Prompt question={question} showKey={showKey} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />
+                                <Prompt question={question} showKey={showKey} untitled={untitled ? (tools ? <>{' '}<Hint name="examPaper.onPaper.titleHere" /></> : '\u200b') : undefined} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />
                               </EditableText>
                               {question.mediaPlace !== 'after' && <QuestionMedia question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} />}
                             </span>

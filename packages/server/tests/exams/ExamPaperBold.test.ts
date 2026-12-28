@@ -113,6 +113,10 @@ describe('underlined words, marked words and the paper layout on save', () => {
     expect(saveExamPaperDto.safeParse(withQuestion({}, { header: { numbering: 'section' } })).success).toBe(false);
     expect(saveExamPaperDto.safeParse(withQuestion({}, { header: { scoring: 'section' } })).success).toBe(false);
     expect(saveExamPaperDto.safeParse(withQuestion({}, { header: { numberStyle: 'roman' } })).success).toBe(false);
+    // How a teacher labels an exercise's sub-questions; none on a paper saved before.
+    expect(saveExamPaperDto.parse(withQuestion({ subLabels: 'arabic' })).paper.parts[0].questions[0].subLabels).toBe('arabic');
+    expect(saveExamPaperDto.parse(withQuestion({})).paper.parts[0].questions[0].subLabels).toBeUndefined();
+    expect(saveExamPaperDto.safeParse(withQuestion({ subLabels: 'roman' })).success).toBe(false);
     expect(saveExamPaperDto.safeParse(withQuestion({ type: 'classify', table: { columns: ['Noms', 'Verbes'], rows: [['chat', 'manger']] } })).success).toBe(true);
   });
 });

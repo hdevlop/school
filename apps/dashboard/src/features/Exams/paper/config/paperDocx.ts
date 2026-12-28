@@ -8,8 +8,8 @@ import { lineWidth } from './docxMarks';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
   headingLanguage, isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partScore, printOrder, problemFlows,
-  problemLettered, problemRows, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
-  groupPoints, isSubQuestion, questionLetters, subQuestionsOf,
+  problemLettered, problemRows, questionNumbers, rowShown, showsPoints, splitBlanks,
+  groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, subQuestionsOf,
 } from './examPaperModel';
 import { exerciseHeading, namedNumber } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
@@ -117,7 +117,7 @@ export const exportDrawnId = (kind: DrawnKind, question: ExamPaperQuestion, key:
 
 type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels; size: number; near: string };
 /** What goes before and after a question's instruction: its number or a sub-question's letter, and the points printed. */
-type QuestionMark = { number?: number; letter?: string; part: ExamPaperPart; points: number; showPoints: boolean; countPoints: boolean };
+type QuestionMark = { number?: number; letter?: string; language: ExamPaperLanguage; untitled: boolean; part: ExamPaperPart; points: number; showPoints: boolean; countPoints: boolean };
 /** The room at each side of a cell's words, in millimetres (docxPackage's cell margins). */
 const CELL_SIDE_MM = 1.5;
 /** The room under a table of the free writing, as the paper leaves it (`--q-gap`). */
@@ -617,9 +617,8 @@ class PaperExport {
 
   // ---- Questions ---------------------------------------------------------------------------
 
-  private question(question: ExamPaperQuestion, mark: QuestionMark, partContext: Context): DocxBlock[] {
-    const number = mark.number;
-    const language = questionLanguage(question, partContext.language);
+  private question(question: ExamPaperQuestion, mark: QuestionMark): DocxBlock[] {
+    const { number, language } = mark;
     const scale = EXAM_PAPER_TEXT_SCALE[question.textSize ?? this.paper.header.textSize ?? 'normal'];
     const context: Context = {
       language, rtl: languageDirection(language) === 'rtl', labels: PAPER_LABELS[language], size: BASE_PT * scale,
@@ -650,6 +649,8 @@ class PaperExport {
     const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size, points: mark.countPoints }) : null;
     const named = mark.letter || mark.number === undefined ? null : exerciseHeading(this.paper, mark.part, question, mark.number, context.language);
     const underlined = this.paper.header.kind === 'continuous' && !mark.letter && !named;
+    // A head without a title: its name or number and its points, its sub-questions right under it.
+    if (mark.untitled) return [this.paragraph([run(named ?? `${mark.number}.`, { bold: true, size: context.size, ...(named ? { underline: 'single' as const } : {}) }), ...(points ? [points] : [])], context, { keepNext: true, before: 4 })];
     // « Exercice 2 : » on a line of its own, underlined, its question kept under it.
     const name = named ? [this.paragraph([run(named, { bold: true, underline: 'single', size: context.size })], context, { keepNext: true, before: 4 })] : [];
     const label = named ? '' : mark.letter ? `${mark.letter}) ` : mark.number !== undefined && namedNumber(question.prompt) === null ? `${mark.number}. ` : '';
@@ -1030,11 +1031,11 @@ class PaperExport {
         const separate = head && question.points > 0 && totalPoints > EXAM_PAPER_LIMITS.points;
         if (!sub) countGroup = head && question.points > 0 && !separate;
         const mark: QuestionMark = {
-          part, number: numbers.get(question.id), letter: sub ? letters.get(question.id) : undefined,
+          part, number: numbers.get(question.id), language: languageInPart(part, at, partLang), untitled: isUntitledHead(part, at), letter: sub ? letters.get(question.id) : undefined,
           points: separate ? question.points : totalPoints, showPoints: !sub || question.points > 0,
           countPoints: head ? question.points > 0 : !countGroup,
         };
-        blocks.push(...this.free(part.id, question.id, partContext), ...this.question(question, mark, partContext));
+        blocks.push(...this.free(part.id, question.id, partContext), ...this.question(question, mark));
       });
       blocks.push(...this.free(part.id, null, partContext));
     });

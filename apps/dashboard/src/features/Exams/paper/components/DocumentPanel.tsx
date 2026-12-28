@@ -28,7 +28,7 @@ import { ReviewChip } from './PaperStatusBar';
 import { PrintItems, StripMenu } from './PaperRibbon';
 import { Tool, TOOL } from './paperTools';
 import type { OnQuestionChange } from './QuestionRow';
-import { QuestionSettings } from './QuestionSettings';
+import { QuestionSettings, type SubLabelsChoice } from './QuestionSettings';
 import { runSheetTool, useSheetToolNames } from './sheetTools';
 import { questionTarget } from './styleTarget';
 import { ASIDE_PX, type PreviewPanelProps } from './PreviewPanel';
@@ -37,6 +37,8 @@ import { ASIDE_PX, type PreviewPanelProps } from './PreviewPanel';
 export type QuestionActions = {
   question: ExamPaperQuestion;
   onChange: OnQuestionChange;
+  /** How the sub-questions of its exercise are labelled; null where it has none. */
+  subLabels: SubLabelsChoice | null;
   /** Its words opened to type in. */
   onWords: () => void;
   onEdit: () => void; onMove: (delta: -1 | 1) => void; onDuplicate: () => void; onSaveToBank: () => void; onDelete: () => void;
@@ -525,7 +527,7 @@ export function DocumentPanel({
             ),
           }} />
       </div>
-      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} at={settings.at} isOpener={isSettingsButton} onAll={question.onEdit} onClose={() => setSettings(null)} />}
+      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} subLabels={question.subLabels} at={settings.at} isOpener={isSettingsButton} onAll={question.onEdit} onClose={() => setSettings(null)} />}
       {textTools && !sheetOnly && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
       {aside && !sheetOnly && (
         <div data-builder-panel="" className={cn('absolute end-0 z-30 flex max-w-full')} style={{ width: asideWidth, top: room.top, bottom: room.bottom }}>{aside.node}</div>

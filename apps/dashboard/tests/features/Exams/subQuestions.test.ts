@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import type { ExamPaper, ExamPaperQuestion } from '@sms/contracts';
 import {
   createPart, createQuestion, duplicateQuestion, emptyPaper, groupEnd, groupPoints, insertPaperQuestion, moveQuestion, moveQuestionBy, paperIssues,
-  questionLetters, questionNames, questionNumbers, removeQuestion,
+  labelDirection, questionLetters, questionNames, questionNumbers, removeQuestion,
 } from '@/features/Exams/paper/config/examPaperModel';
 import { convertSource, convertWriting, proposeQuestion } from '@/features/Exams/paper/config/writingQuestion';
 import { freeValue } from '@/features/Exams/paper/config/writingFormat';
@@ -54,6 +54,50 @@ describe('numbers and letters', () => {
   it('asks no points of a head over sub-questions', () => {
     const issues = paperIssues(paper()).filter((issue) => issue.kind === 'question');
     expect(issues.some((issue) => issue.kind === 'question' && issue.questionId === 'head' && issue.issues.includes('points'))).toBe(false);
+  });
+});
+
+describe('the labels a teacher chooses', () => {
+  const choose = (from: ExamPaper, subLabels: ExamPaperQuestion['subLabels']) => ({ ...from, parts: [{ ...from.parts[0], questions: from.parts[0].questions.map((item) => (item.id === 'head' ? { ...item, subLabels } : item)) }] });
+  const labels = (from: ExamPaper) => [...questionLetters(from).values()];
+
+  it('take the place of the letters of its language, whatever that is', () => {
+    expect(labels(choose(paper(), 'arabic'))).toEqual(['أ', 'ب']);
+    expect(labels(choose(paper(), 'digits'))).toEqual(['1', '2']);
+    expect(labels(choose(paper('ar'), 'latin'))).toEqual(['a', 'b']);
+    expect(labels(choose(paper(), undefined))).toEqual(['a', 'b']);
+  });
+
+  it('name a numbered one « 2.1 », never « 21 »', () => {
+    const names = questionNames(choose(paper(), 'digits'));
+    expect([names.get('head'), names.get('a'), names.get('b')]).toEqual(['2', '2.1', '2.2']);
+    expect(questionNames(paper()).get('a')).toBe('2a');
+  });
+
+  it('are kept when their head goes, and counted again', () => {
+    const next = removeQuestion(choose(paper(), 'arabic'), 'head');
+    expect(next.parts[0].questions.map((item) => [item.id, item.sub ?? false, item.subLabels])).toEqual([['one', false, undefined], ['a', false, 'arabic'], ['b', true, undefined], ['three', false, undefined]]);
+    expect(labels(next)).toEqual(['أ']);
+  });
+
+  it('never run out', () => {
+    const many = Array.from({ length: 15 }, (_, index) => q(`s${index}`, { sub: true }));
+    for (const style of [undefined, 'latin', 'arabic', 'digits'] as const) {
+      const all = labels({ ...paper(), parts: [{ ...paper().parts[0], questions: [q('head', { subLabels: style }), ...many] }] });
+      expect(all).toHaveLength(15);
+      expect(all.every(Boolean)).toBe(true);
+      expect(new Set(all).size).toBe(15);
+    }
+  });
+
+  it('read from their own side: « a) » stays whole in an Arabic exercise', () => {
+    expect(['a', 'أ', 'هـ', '3'].map(labelDirection)).toEqual(['ltr', 'rtl', 'rtl', undefined]);
+  });
+
+  it('print in the Word copy', () => {
+    const xml = strFromU8(unzipSync(paperDocx(choose(paper(), 'arabic'), { key: true, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']);
+    expect(xml).toMatch(/أ\)/u);
+    expect(xml).not.toMatch(/>a\)/u);
   });
 });
 

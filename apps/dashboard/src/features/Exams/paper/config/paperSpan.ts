@@ -2,7 +2,7 @@ import {
   EXAM_PAPER_LIMITS, freeTextFits, graphemeBounds, paperPictureCount,
   type ExamPaper, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { copyQuestion, createPart, groupStart, newPaperId, questionCount, withoutSub } from './examPaperModel';
+import { copyQuestion, createPart, groupStart, headAfter, newPaperId, questionCount, withoutSub } from './examPaperModel';
 import { cellsState, formatCells } from './freeTable';
 import { gaps, openBlocks, splitBlocks, withoutOnce, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { paperItemPictureCount } from './paperImage';
@@ -251,17 +251,20 @@ const startsParagraph = (value: string, at: number) => at === 0 || value[at - 1]
 /** Sub-questions whose own question went away: the first one left takes its place. */
 function withHeads(paper: ExamPaper, units: SpanUnit[]): SpanUnit[] {
   const kept = new Set(units.flatMap((unit) => (unit.kind === 'question' ? [unit.question.id] : [])));
-  const heirs = new Set<string>();
+  const heirs = new Map<string, ExamPaperQuestion>();
   for (const part of paper.parts) {
     const orphaned = new Set<string>();
     part.questions.forEach((question, index) => {
-      const head = part.questions[groupStart(part, index)].id;
-      if (head === question.id || !kept.has(question.id) || kept.has(head) || orphaned.has(head)) return;
-      orphaned.add(head);
-      heirs.add(question.id);
+      const head = part.questions[groupStart(part, index)];
+      if (head.id === question.id || !kept.has(question.id) || kept.has(head.id) || orphaned.has(head.id)) return;
+      orphaned.add(head.id);
+      heirs.set(question.id, head);
     });
   }
-  return heirs.size ? units.map((unit) => (unit.kind === 'question' && heirs.has(unit.question.id) ? questionUnit(withoutSub(unit.question)) : unit)) : units;
+  return units.map((unit) => {
+    const head = unit.kind === 'question' ? heirs.get(unit.question.id) : undefined;
+    return unit.kind === 'question' && head ? questionUnit(headAfter(head, unit.question)) : unit;
+  });
 }
 
 /**

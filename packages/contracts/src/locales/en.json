@@ -10052,6 +10052,7 @@
       "tickHint": "Turn on “Answer key” to tick the right answer",
       "expected": "Answer",
       "criteria": "Criteria",
+      "titleHere": "title (optional)",
       "answerHere": "type the right answer here (answer key only)",
       "mixed": "Write them in the right order: the pupils’ copy mixes them.",
       "sentence": "Sentence {{number}}",
@@ -10456,6 +10457,8 @@
       "nextToCheck": "Go to question {{number}}",
       "boldShortcut": "Bold on the paper (Ctrl+B)",
       "italicShortcut": "Italic on the paper (Ctrl+I)",
+      "subLabels": "Sub-question labels",
+      "subLabelsAuto": "Auto",
       "mediaPlace": "Where the picture and shape go",
       "mediaPlaces": {
         "before": "Before the answer",

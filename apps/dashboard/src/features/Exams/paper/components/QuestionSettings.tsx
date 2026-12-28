@@ -3,8 +3,8 @@
 import { PenLine, Trash2, X } from 'lucide-react';
 import { Checkbox, cn, NButton, Popover, PopoverAnchor, PopoverContent, SegmentedControl, SimpleTooltip } from 'najm-kit';
 import {
-  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES,
-  type ExamPaperChart, type ExamPaperMark, type ExamPaperMatch, type ExamPaperQuestion, type ExamPaperRuling, type ExamQuestionType,
+  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_PAPER_SUB_LABEL_VALUES, EXAM_QUESTION_TYPE_VALUES,
+  type ExamPaperChart, type ExamPaperMark, type ExamPaperMatch, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperSubLabels, type ExamQuestionType,
 } from '@sms/contracts';
 import { changeQuestionType } from '../config/examPaperModel';
 import { Field, SelectField } from './paperFields';
@@ -12,7 +12,11 @@ import { PerLineChoice } from './PaperFormat';
 import { usePartTranslation } from './partLanguage';
 import { CHART_LABELS, MARK_LABELS, MATCH_LABELS, ReviewNotice, type OnQuestionChange } from './QuestionRow';
 
-type Props = { question: ExamPaperQuestion; onChange: OnQuestionChange };
+/** What the sub-questions of an exercise are labelled with; undefined, the letters of its language. */
+export type SubLabelsChoice = { value: ExamPaperSubLabels | undefined; onChange: (value: ExamPaperSubLabels | undefined) => void };
+type Props = { question: ExamPaperQuestion; onChange: OnQuestionChange; subLabels: SubLabelsChoice | null };
+/** Each shown as it prints, the same in every language. */
+const SUB_LABEL_SAMPLES: Record<ExamPaperSubLabels, string> = { latin: 'a, b, c', arabic: 'أ، ب، ج', digits: '1, 2, 3' };
 
 /**
  * What of the chosen question is picked rather than typed, under its button in
@@ -47,7 +51,7 @@ function Choice<Value extends string>({ label, value, options, onValue }: { labe
 }
 
 /** Its type, its lines' look, how its answers are laid out or marked. */
-function Settings({ question, onChange }: Props) {
+function Settings({ question, onChange, subLabels }: Props) {
   const { t } = usePartTranslation();
   const set = (patch: Partial<ExamPaperQuestion>) => onChange(patch, { undoable: true });
   return (
@@ -80,6 +84,10 @@ function Settings({ question, onChange }: Props) {
         </label>
       )}
       <PerLineChoice question={question} onChange={set} />
+      {subLabels && (
+        <Choice<ExamPaperSubLabels | 'auto'> label={t('examPaper.question.subLabels')} value={subLabels.value ?? 'auto'} onValue={(value) => subLabels.onChange(value === 'auto' ? undefined : value)}
+          options={[{ value: 'auto', label: t('examPaper.question.subLabelsAuto') }, ...EXAM_PAPER_SUB_LABEL_VALUES.map((value) => ({ value, label: SUB_LABEL_SAMPLES[value] }))]} />
+      )}
     </>
   );
 }
