@@ -16,8 +16,8 @@ type Props = {
   count: number;
   /** Families print the list only; the photo sheet is for staff. */
   showPhotoSheet: boolean;
-  /** The local exam's candidates: the whole level, whatever the filters; none hides the choice. */
-  candidates: { level: string; count: number; onPrint: () => void };
+  /** The local exam's candidates: each whole level, whatever the filters; a level with none is not offered. */
+  candidates: ReadonlyArray<{ level: string; count: number; onPrint: () => void }>;
   tableRef: RefObject<Table<any> | null>;
   onPrintList: (table: Table<any> | null) => void;
   onPrintPhotoSheet: (table: Table<any> | null) => void;
@@ -43,7 +43,7 @@ export function StudentsPrintMenu({ loading, count, showPhotoSheet, candidates, 
   const choices = [
     { key: 'list', icon: TableProperties, label: t('students.printMenu.list'), help: t('students.printMenu.listHelp'), count, onSelect: onPrintList },
     ...(showPhotoSheet ? [{ key: 'photos', icon: Contact, label: t('students.photoSheet.label'), help: t('students.photoSheet.help'), count, onSelect: onPrintPhotoSheet }] : []),
-    ...(candidates.count ? [{ key: 'candidates', icon: ClipboardPen, label: t('students.candidateList.label', { level: candidates.level }), help: t('students.candidateList.help'), count: candidates.count, onSelect: candidates.onPrint }] : []),
+    ...candidates.filter(({ count }) => count > 0).map(({ level, count, onPrint }) => ({ key: `candidates-${level}`, icon: ClipboardPen, label: t('students.candidateList.label', { level }), help: t('students.candidateList.help'), count, onSelect: onPrint })),
   ];
 
   return (

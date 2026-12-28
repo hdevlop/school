@@ -3,8 +3,17 @@ import { LETTERHEAD_CSS, MINISTRY_EMBLEM, paperFontFaces } from '@/features/Exam
 import { escapePrintHtml, safePrintImageUrl } from '@/shared/schoolPrintDocument';
 import { isStudentDisabled } from './studentActivity';
 
-/** The level that sits the local exam for the lower-secondary certificate. */
-export const CANDIDATE_LEVEL = '3AC';
+/** The levels that sit the local exam, and the certificate it counts for. */
+const CERTIFICATES = { '3AC': 'لنيل شهادة السلك الإعدادي', CE6: 'لنيل شهادة الدروس الابتدائية' } as const;
+export type CandidateLevel = keyof typeof CERTIFICATES;
+export const CANDIDATE_LEVELS = Object.keys(CERTIFICATES) as CandidateLevel[];
+
+/** The level a class sits the local exam at, by its name in School or in Massar; none when it does not. */
+export const candidateLevel = (className: string) => CANDIDATE_LEVELS.find(level => level === toAppClassName(className));
+export const sitsLocalExam = (className: string) => !!candidateLevel(className);
+
+/** A teacher given a copy of the list, with their exams' subjects; no name leaves the line to write in. */
+export type ListTeacher = { name: string; subjects: string[] };
 
 type CandidateStudent = {
   studentCode?: string | null;
@@ -26,6 +35,9 @@ export type Candidate = {
 };
 
 export type CandidateListOptions = {
+  level: CandidateLevel;
+  /** One copy for each, headed with their name and subjects; none prints the list once, for nobody in particular. */
+  teachers?: readonly ListTeacher[];
   letterhead: MassarLetterhead | null;
   schoolName: string;
   schoolLogo?: string | null;
@@ -55,10 +67,10 @@ export function splitCandidateName(massarName?: string | null, arabicName?: stri
   return places.length === 1 ? part(places[0]) : null;
 }
 
-/** Every active student of the level, in one list, by Massar code. */
-export function examCandidates(students: readonly CandidateStudent[]): Candidate[] {
+/** Every active student of the level, its sections in one list, by Massar code: a row is the student's exam number. */
+export function examCandidates(students: readonly CandidateStudent[], level: string): Candidate[] {
   return students
-    .filter(student => toAppClassName(student.class?.name ?? '') === CANDIDATE_LEVEL && !isStudentDisabled(student))
+    .filter(student => toAppClassName(student.class?.name ?? '') === toAppClassName(level) && !isStudentDisabled(student))
     .map(student => ({
       code: student.studentCode ?? '',
       fullName: words(student.massarName || student.arabicName || student.name).join(' '),
@@ -80,8 +92,10 @@ export function candidateSession(academicYear: string) {
 
 /** The rows share one A4 page, tall enough to sign in; a class past about 33 runs on to a second page. */
 const TABLE_MM = 205;
-export const candidateRowHeight = (count: number) =>
-  Math.round(Math.min(10, Math.max(6.2, TABLE_MM / Math.max(1, count))) * 10) / 10;
+/** The teacher's line above the table takes this much of it. */
+const TEACHER_MM = 8;
+export const candidateRowHeight = (count: number, forTeacher = false) =>
+  Math.floor(Math.min(10, Math.max(6.2, (TABLE_MM - (forTeacher ? TEACHER_MM : 0)) / Math.max(1, count))) * 10) / 10;
 
 /**
  * لائحة المرشحين: the ministry's candidate list with a column to sign in, under
@@ -89,10 +103,10 @@ export const candidateRowHeight = (count: number) =>
  */
 export function buildCandidateList(candidates: readonly Candidate[], options: CandidateListOptions): string {
   const e = escapePrintHtml;
-  const { letterhead, assetOrigin } = options;
+  const { letterhead, assetOrigin, level: code } = options;
   const logo = safePrintImageUrl(options.schoolLogo, assetOrigin);
-  const official = toOfficialClassName(CANDIDATE_LEVEL);
-  const level = letterhead?.levels.find(item => item.code === official)?.label || toArabicClassName(CANDIDATE_LEVEL);
+  const official = toOfficialClassName(code);
+  const level = letterhead?.levels.find(item => item.code === official)?.label || toArabicClassName(code);
   const schoolName = letterhead?.schoolName || options.schoolName;
   const session = candidateSession(options.academicYear);
   const title = 'لائحة المرشحين للامتحان الموحد المحلي';
@@ -105,34 +119,37 @@ export function buildCandidateList(candidates: readonly Candidate[], options: Ca
       ? `<td class="name">${e(candidate.split.surname)}</td><td class="name">${e(candidate.split.firstName)}</td>`
       : `<td class="name" colspan="2"><bdi>${e(candidate.fullName)}</bdi></td>`
   }<td><bdi dir="ltr">${e(candidate.birthDate)}</bdi></td><td></td></tr>`).join('');
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${title} - ${CANDIDATE_LEVEL}</title><style>
+  const sheet = (teacher: ListTeacher | null) => `<main class="exam-paper">
+<header class="lh">
+<div class="lh-side"><img class="ministry" src="${e(safePrintImageUrl(MINISTRY_EMBLEM, assetOrigin))}" alt=""></div>
+<div class="lh-title"><h2>${title}</h2><h3>${CERTIFICATES[code]}</h3>${session ? `<span class="pill">دورة: ${session}</span>` : ''}</div>
+<div class="lh-side">${logo ? `<img class="school-logo" src="${e(logo)}" alt="">` : `<span class="lh-note school">${e(schoolName)}</span>`}</div>
+</header>
+<dl class="facts">
+${fact('الأكاديمية', letterhead?.academy)}${fact('القاعة')}
+${fact('المديرية الإقليمية', letterhead?.direction)}${fact('المؤسسة', schoolName)}
+${fact('المستوى', level)}${fact('السنة الدراسية', options.academicYear.replace('-', '/'), true)}${teacher ? `
+${fact('الأستاذ(ة)', teacher.name)}${fact('المادة', teacher.subjects.join('، '))}` : ''}
+</dl>
+<table><colgroup><col style="width:7%"><col style="width:17%"><col style="width:21%"><col style="width:19%"><col style="width:15%"><col style="width:21%"></colgroup>
+<thead><tr><th>ر.ت</th><th>الرمز</th><th>النسب</th><th>الاسم</th><th>تاريخ الازدياد</th><th>التوقيع</th></tr></thead><tbody>${rows}</tbody></table>
+</main>`;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${title} - ${code}</title><style>
 ${paperFontFaces(assetOrigin)}
 ${LETTERHEAD_CSS}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html{color-scheme:light}body{margin:0;background:#fff}
 .exam-paper{padding:10mm 9mm;color:#111;font:11pt/1.35 var(--paper-font,serif);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.exam-paper+.exam-paper{break-before:page}
 .exam-paper .lh-title h2{font-size:15pt}
 .facts{display:grid;grid-template-columns:3fr 2fr;gap:1mm 8mm;margin:3.5mm 0}
 .facts div{display:flex;gap:2mm;min-width:0}.facts dt{font-weight:700;white-space:nowrap}.facts dd{margin:0;min-width:0}
 .blank{display:inline-block;width:32mm;border-bottom:.9pt dotted #374151}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 th,td{border:.75pt solid #1f2937;padding:0 1.8mm;text-align:center;vertical-align:middle;line-height:1.2;overflow-wrap:anywhere}
-th{height:9mm;background:#f3f4f6;font-weight:700}td{height:${candidateRowHeight(candidates.length)}mm;font-size:10.5pt}
+th{height:9mm;background:#f3f4f6;font-weight:700}td{height:${candidateRowHeight(candidates.length, !!options.teachers)}mm;font-size:10.5pt}
 td.number{font-weight:700}td.name{text-align:start}
 thead{display:table-header-group}tr{break-inside:avoid}
 @page{size:A4 portrait;margin:0}
-</style></head><body><main class="exam-paper">
-<header class="lh">
-<div class="lh-side"><img class="ministry" src="${e(safePrintImageUrl(MINISTRY_EMBLEM, assetOrigin))}" alt=""></div>
-<div class="lh-title"><h2>${title}</h2><h3>لنيل شهادة السلك الإعدادي</h3>${session ? `<span class="pill">دورة: ${session}</span>` : ''}</div>
-<div class="lh-side">${logo ? `<img class="school-logo" src="${e(logo)}" alt="">` : `<span class="lh-note school">${e(schoolName)}</span>`}</div>
-</header>
-<dl class="facts">
-${fact('الأكاديمية', letterhead?.academy)}${fact('القاعة')}
-${fact('المديرية الإقليمية', letterhead?.direction)}${fact('المؤسسة', schoolName)}
-${fact('المستوى', level)}${fact('السنة الدراسية', options.academicYear.replace('-', '/'), true)}
-</dl>
-<table><colgroup><col style="width:7%"><col style="width:17%"><col style="width:21%"><col style="width:19%"><col style="width:15%"><col style="width:21%"></colgroup>
-<thead><tr><th>ر.ت</th><th>الرمز</th><th>النسب</th><th>الاسم</th><th>تاريخ الازدياد</th><th>التوقيع</th></tr></thead><tbody>${rows}</tbody></table>
-</main></body></html>`;
+</style></head><body>${(options.teachers ?? [null]).map(sheet).join('')}</body></html>`;
 }

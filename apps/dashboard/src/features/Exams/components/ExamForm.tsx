@@ -89,13 +89,13 @@ const ControlField = ({ controls, subjects }: { controls: readonly ExamControl[]
   const subjectName = subjects.find((subject) => subject.id === subjectId)?.name;
   const language = subjectPaperLanguage(subjectName) === 'ar' || subjectPaperLanguage(title) === 'ar' ? 'ar' : 'fr';
   // Before the class is chosen, every Contrôle of the year, numbered in its semester; then the class's own, numbered for it.
-  const items = useMemo(() => controls
+  const items = useMemo(() => controls.filter((control) => !control.local)
     .filter((control) => !classId || ((control.derived || control.classIds.includes(classId)) && controlTests(control, subjectId || null)))
     .map((control) => ({
       control,
       number: classId
         ? classControlNumber(controls, control, classId, subjectId || null)
-        : controls.filter((other) => other.term === control.term).findIndex((other) => other.id === control.id) + 1,
+        : controls.filter((other) => !other.local && other.term === control.term).findIndex((other) => other.id === control.id) + 1,
     }))
     .filter(({ number }) => number > 0)
     .map(({ control, number }) => ({ value: control.id, label: controlLabel({ term: control.term, number }, language), from: control.dateFrom })), [controls, classId, subjectId, language]);

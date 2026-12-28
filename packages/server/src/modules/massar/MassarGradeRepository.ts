@@ -23,7 +23,7 @@ export class MassarGradeRepository {
 
   /** The year's saved Contrôles; none until a Contrôle is opened, when Planning's months stand for them. */
   async storedControls(): Promise<ExamControl[]> {
-    const rows = await this.db.select({ id: examControls.id, term: examControls.term, dateFrom: examControls.dateFrom, dateTo: examControls.dateTo, classIds: examControls.classIds, subjectIds: examControls.subjectIds })
+    const rows = await this.db.select({ id: examControls.id, term: examControls.term, dateFrom: examControls.dateFrom, dateTo: examControls.dateTo, classIds: examControls.classIds, subjectIds: examControls.subjectIds, local: examControls.local })
       .from(examControls).where(eq(examControls.academicYearId, this.year.id));
     return rows.map(row => ({ ...row, term: row.term === 2 ? 2 : 1, classIds: row.classIds ?? [], subjectIds: row.subjectIds ?? [] }));
   }

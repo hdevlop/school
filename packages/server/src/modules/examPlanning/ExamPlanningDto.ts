@@ -17,6 +17,8 @@ export const examControlDto = z.object({
   dateTo: day,
   classIds: z.array(z.string().min(1).max(100)).min(1).max(300).transform(ids => [...new Set(ids)]),
   subjectIds: z.array(z.string().min(1).max(100)).max(100).transform(ids => [...new Set(ids)]),
+  /** The local exam rather than a Contrôle; left out, a change keeps what was saved. */
+  local: z.boolean().optional(),
 }).strict();
 export const examControlParam = z.object({ id: z.string().min(1).max(100) });
 /** Several Contrôles opened together: a week's fards of several subjects, or a class's fards copied to others. */

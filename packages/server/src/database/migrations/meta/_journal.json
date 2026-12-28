@@ -1233,6 +1233,13 @@
       "when": 1798039449732,
       "tag": "0175_assessment_paper_reading",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798125849732,
+      "tag": "0176_local_exam",
+      "breakpoints": true
     }
   ]
 }

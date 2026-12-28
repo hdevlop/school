@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { getGuardMetadata } from 'najm-guard';
 import { ExamPlanningController } from '../../src/modules/examPlanning/ExamPlanningController';
 import { ExamPlanningService } from '../../src/modules/examPlanning/ExamPlanningService';
+import { MassarController } from '../../src/modules/massar/MassarController';
 import { EXAM_CONTROLS_CHANGED } from '../../src/modules/examPlanning/examPlanningEvents';
 import type { ExamControl } from '@sms/contracts';
 import { examControlDto } from '../../src/modules/examPlanning/ExamPlanningDto';
@@ -42,8 +43,32 @@ describe('Contrôles', () => {
     const valid = { dateFrom: '2026-12-07', dateTo: '2026-12-11', classIds: ['cp', 'cp'], subjectIds: ['maths', 'maths'] };
     expect(examControlDto.parse(valid)).toMatchObject({ classIds: ['cp'], subjectIds: ['maths'] });
     expect(examControlDto.safeParse({ ...valid, subjectIds: [] }).success).toBe(true);
+    // The local exam is marked; a page that does not send the mark leaves the saved one as it is.
+    expect(examControlDto.parse({ ...valid, local: true }).local).toBe(true);
+    expect(examControlDto.parse(valid).local).toBeUndefined();
     for (const wrong of [{ massarExam: 2 }, { classIds: [] }, { subjectIds: undefined }, { dateFrom: '07/12/2026' }, { extra: true }]) {
       expect(examControlDto.safeParse({ ...valid, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+});
+
+describe('the local exam', () => {
+  it('is added to an existing school with every saved Contrôle still one', () => {
+    const migration = readFileSync(new URL('../../src/database/migrations/0176_local_exam.sql', import.meta.url), 'utf8');
+    expect(migration).toContain('"local_exam" boolean DEFAULT false NOT NULL');
+  });
+
+  it('gives the supervisor who plans it the letterhead its candidate list opens with', () => {
+    const guards = getGuardMetadata(MassarController, 'letterhead').map((guard: any) => [guard.guardClass?.name, guard.params ?? null]);
+    expect(guards).toContainEqual(['PermissionGuard', 'read:students']);
+    expect(guards.map(([name]: unknown[]) => name)).not.toContain('SchoolWideGuard');
+    expect(grants('supervisor')).toContain('read:students');
+  });
+
+  // Each of these numbers the Contrôles: one that lost the mark would count the local exam as a Massar fard.
+  it('is read with its mark wherever Contrôles are read', () => {
+    for (const file of ['examPlanning/ExamPlanningRepository', 'exams/ExamRepository', 'massar/MassarRepository', 'massar/MassarGradeRepository']) {
+      expect(readFileSync(new URL(`../../src/modules/${file}.ts`, import.meta.url), 'utf8'), file).toContain('local: examControls.local');
     }
   });
 });

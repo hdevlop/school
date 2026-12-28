@@ -7962,6 +7962,21 @@
       "saveFailed": "Impossible d’enregistrer le contrôle. Réessayez.",
       "deleteWarning": "Supprimer ce contrôle ? Ses examens et leurs notes restent dans le Planning et les Examens."
     },
+    "localExam": {
+      "name": "Examen local",
+      "help": "Pour la 3AC et le CE6. Il ne compte pas comme un contrôle dans Massar.",
+      "convocations": "Convocations",
+      "students": "Élèves",
+      "allStudents": "Tous les élèves ({{count}})",
+      "noExams": "Ajoutez d’abord les matières de cet examen.",
+      "noTime": "Indiquez d’abord le jour et les heures de début et de fin de ces examens : {{subjects}}",
+      "printFailed": "Impossible de préparer le document. Réessayez.",
+      "print": "Convocations et listes",
+      "printHelp": "Une convocation par élève. Chaque liste contient toute la classe, avec numéros d’examen et signatures.",
+      "list": "Liste des candidats",
+      "teacherLists": "Une liste par enseignant ({{count}})",
+      "noTeacher": "Pas encore d’enseignant, le nom reste à écrire sur la liste : {{subjects}}"
+    },
     "deleteExamWarning": "L’examen est retiré du planning tout de suite, avec ses leçons.",
     "examDeleted": "Examen supprimé"
   },
