@@ -315,18 +315,20 @@ function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
  * The boxes for the pupil's mark written on the paper (« النقطة : …… / 10 »
  * over an Arabic part) out of what their part is worth now. One that stands
  * after a part's last question may be the next part's. The first part's says
- * the whole paper's total when that is what it is out of.
+ * the whole paper's total when that is what it is out of, and so does one
+ * written before every part.
  */
 function withScoresWritten(before: ExamPaper, after: ExamPaper): ExamPaper {
   const scores = before.parts.map((part, index) => ({ was: partScore(before, part), now: partScore(after, after.parts[index]) }));
   if (scores.every(({ was, now }) => was === now)) return after;
-  const total = scoredPoints(after);
+  const [whole, total] = [scoredPoints(before), scoredPoints(after)];
   const freeBlocks = after.freeBlocks?.map((block) => {
     const at = Math.max(0, before.parts.findIndex((part) => part.id === block.partId));
     const near = block.partId !== null && block.beforeQuestionId === null ? [at + 1, at] : [at];
     return withScoreBoxes(block, (value) => {
       const own = near.find((index) => scores[index]?.was === value);
-      return own === undefined || (own === 0 && value === total) ? value : scores[own].now;
+      if (own === undefined) return block.partId === null && value === whole ? total : value;
+      return own === 0 && value === total ? value : scores[own].now;
     });
   });
   return freeBlocks ? { ...after, freeBlocks } : after;
@@ -1673,6 +1675,12 @@ export function questionLanguage(question: ExamPaperQuestion, fallback: ExamPape
 /** The language a part prints in: its title's, else most of its questions'; else the paper's. */
 export function partLanguage(part: ExamPaperPart, fallback: ExamPaperLanguage): ExamPaperLanguage {
   return textLanguage(part.title, textLanguage(part.questions.map((question) => question.prompt).join(' '), fallback));
+}
+
+/** The language a part's heading prints in: a part whose exercises all stay as they were written says it in their words. */
+export function headingLanguage(paper: ExamPaper, part: ExamPaperPart): ExamPaperLanguage {
+  if (part.title.trim() || part.questions.length) return partLanguage(part, paper.language);
+  return textLanguage(blocksOf(paper, part).flatMap((block) => (block.kind === 'text' ? block.paragraphs : block.kind === 'table' ? block.rows.flat() : [])).join(' '), paper.language);
 }
 
 export const languageDirection = (language: ExamPaperLanguage) => (language === 'ar' ? 'rtl' : 'ltr');

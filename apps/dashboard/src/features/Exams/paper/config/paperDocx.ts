@@ -7,7 +7,7 @@ import { ANSWER_LINE_MM as LINE_MM, CS_MORE, DocxWriter, GREY, mathRun, TABLE_PT
 import { lineWidth } from './docxMarks';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
-  isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partScore, printOrder, problemFlows,
+  headingLanguage, isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partScore, printOrder, problemFlows,
   problemLettered, problemRows, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, subQuestionsOf,
 } from './examPaperModel';
@@ -993,6 +993,7 @@ class PaperExport {
     };
     paper.parts.forEach((part, index) => {
       const partLang = partLanguage(part, language);
+      const headLang = headingLanguage(paper, part);
       const partContext: Context = { ...context, language: partLang, rtl: languageDirection(partLang) === 'rtl', labels: PAPER_LABELS[partLang] };
       const title = part.title.trim();
       const total = part.planned > 0 ? part.planned : partScore(paper, part);
@@ -1002,7 +1003,7 @@ class PaperExport {
           blocks.push(this.paragraph([run(title, { bold: true, underline: 'single', size: 13 * scale }), ...(this.pointed ? [run(` ${this.points(total, partLang)}`, { bold: true, size: 13 * scale })] : [])], partContext, { align: 'center', keepNext: true, before: 6 }));
         }
       } else {
-        blocks.push(this.paragraph([run(`${PART_NUMERALS[partLang][index] ?? index + 1}. ${title || DOTS} ${this.points(total, partLang)}`, { bold: true, size: 11.5 * scale })], partContext, { shading: GREY, keepNext: true, before: 6 }));
+        blocks.push(this.paragraph([run(`${PART_NUMERALS[headLang][index] ?? index + 1}. ${title || DOTS} ${this.points(total, headLang)}`, { bold: true, size: 11.5 * scale })], { ...partContext, language: headLang, rtl: languageDirection(headLang) === 'rtl' }, { shading: GREY, keepNext: true, before: 6 }));
       }
       let countGroup = false;
       part.questions.forEach((question, at) => {

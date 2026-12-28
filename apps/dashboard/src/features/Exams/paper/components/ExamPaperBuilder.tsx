@@ -640,7 +640,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     },
     setScoring: (scoring: ExamPaperScoring) => change((current) => (scoring === 'part' ? { ...current, header: { ...current.header, scoring } } : withoutScoring(current)), { undoable: true }),
     setNumberStyle: (numberStyle: ExamPaperNumberStyle) => change((current) => ({ ...current, header: { ...current.header, numberStyle } }), { undoable: true }),
-    setNumbering: (numbering: ExamPaperNumbering) => change((current) => ({ ...current, header: { ...current.header, numbering } }), { undoable: true }),
+    setNumbering: (numbering: ExamPaperNumbering) => rearrange((current) => ({ ...current, header: { ...current.header, numbering } })),
     move: (next: ExamPaper, kind: 'question' | 'part') => {
       rearrange(() => next);
       notify(kind === 'part' ? t('examPaper.toast.partMoved') : t('examPaper.toast.questionMoved'), undo);

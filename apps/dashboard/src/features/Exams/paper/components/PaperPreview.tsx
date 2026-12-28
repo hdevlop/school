@@ -3,7 +3,7 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, lookPieces, questionRuns, styledPieces, type WritingRun, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partScore,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, headingLanguage, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partScore,
   problemBox, problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, questionNumbers, subQuestionsOf,
 } from '../config/examPaperModel';
@@ -1361,6 +1361,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
             const title = part.title.trim();
             // A mixed paper: each part, and each question in it, lays out in the language it is written in.
             const partLang = partLanguage(part, language);
+            const headLang = headingLanguage(paper, part);
             const titled = (shown: ReactNode) => (
               <EditableText at="title" value={part.title} focusId={BLOCK.part(part.id)} onCommit={(change, typed) => change.part(part.id, { title: typed })}>{shown}</EditableText>
             );
@@ -1370,7 +1371,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
               ? (title && !repeatsHeader(title)
                 ? <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && ` (${points(partTotal, partLang)})`}</h4>
                 : titleToType && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)} data-screen-only="">{titled(<span className="ph">{placeholders?.part}</span>)}</h4>)
-              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[partLang][index] ?? index + 1}. {titled(title || DOTS)} ({points(partTotal, partLang)})</h4>;
+              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[headLang][index] ?? index + 1}. {titled(title || DOTS)} ({points(partTotal, headLang)})</h4>;
             return (
               <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
                 {headed && heading}

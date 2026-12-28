@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { ExamPaper, FreeBlock } from '@sms/contracts';
 import { applyDocumentChange } from '@/features/Exams/paper/adapter/applyDocumentChange';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
-import { createPart, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, insertPaperQuestion, moveQuestion, moveQuestionBy, removeQuestion, scalePaperPoints, updateQuestion } from '@/features/Exams/paper/config/examPaperModel';
+import { createPart, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, headingLanguage, insertPaperQuestion, moveQuestion, moveQuestionBy, removeQuestion, scalePaperPoints, updateQuestion } from '@/features/Exams/paper/config/examPaperModel';
 import { withExercisesNumbered } from '@/features/Exams/paper/config/exerciseNumbering';
 import { paperUnits } from '@/features/Exams/paper/config/paperSpan';
 import { withScoreBoxes } from '@/features/Exams/paper/config/scoreBox';
@@ -41,6 +41,17 @@ describe('exercises that name themselves', () => {
     expect(names(after(insertPaperQuestion(paper, 'f', asked('new', 'Exercice 7 : Je dessine'), 'f1')))).toEqual([...count('Exercice', 6), ...two]);
     // Past the end of its part, an Arabic exercise is still counted with the Arabic ones.
     expect(names(after(moveQuestion(paper, 'f5', 'a', 0)))).toEqual([...count('Exercice', 4), 'Exercice 1', ...two]);
+  });
+
+  it('follow the way the paper is numbered when it changes', () => {
+    const paper = paperOf([part('f', 'Exercice 1 : Je lis', 'Exercice 2 : Je coche'), part('g', 'Exercice 3 : Je relie', 'Exercice 4 : Je nomme')]);
+    const numbered = (on: ExamPaper, numbering: 'part' | 'paper') => withExercisesNumbered(on, { ...on, header: { ...on.header, numbering } });
+    const own = numbered(paper, 'part');
+    expect(names(own)).toEqual([...count('Exercice', 2), ...count('Exercice', 2)]);
+    expect(names(numbered(own, 'paper'))).toEqual(count('Exercice', 4));
+    // Numbers of the teacher's own stay.
+    const chosen = paperOf([part('f', 'Exercice 3 : Je lis', 'Exercice 7 : Je coche'), part('g', 'Exercice 1 : Je relie')]);
+    expect(names(numbered(chosen, 'part'))).toEqual(names(chosen));
   });
 
   it('keep the numbers the teacher set, and those of a change that moves nothing', () => {
@@ -116,8 +127,29 @@ describe('a score written over a part', () => {
     expect(cells).toMatchObject({ rows: [['Note', '…… / 6,5', '5 / 10']] });
   });
 
+  it('is told by a total or by room for the mark alone, never in a date', () => {
+    expect(said('Total ...... /10')).toBe('Total ...... /6,5');
+    expect(said('المجموع : …… / 10')).toBe('المجموع : …… / 6.5');
+    expect(said('…… / 10')).toBe('…… / 6,5');
+    for (const kept of ['Note : …… / 10/2026', 'Total : 4 + 6 / 10', 'Le total sur 10', '/ 10', '3 …… / 10']) expect(said(kept)).toBe(kept);
+  });
+
+  it('is the exam’s own before every part, and each part’s in it', () => {
+    const paper = paperOf([{ ...part('p'), questions: [asked('p1', 'Cite.', { points: 20 })] }, { ...part('q'), questions: [asked('q1', 'Cite.', { points: 10 })] }],
+      [line('Note : …… / 30'), { ...line('Note : …… / 10'), id: 'm', partId: 'q', beforeQuestionId: 'q1' }]);
+    const after = scalePaperPoints(paper, 15);
+    expect(after.freeBlocks!.map((block) => block.kind === 'text' && block.paragraphs[0])).toEqual(['Note : …… / 15', 'Note : …… / 5']);
+  });
+
   it('follows the paper’s total, when it says it', () => {
     const paper = paperOf([{ ...part('p'), questions: [asked('p1', 'Cite.', { points: 20 })] }], [line('Note : …… / 20')]);
     expect(scalePaperPoints(paper, 10).freeBlocks![0]).toMatchObject({ paragraphs: ['Note : …… / 10'] });
   });
+});
+
+it('heads a part left as written in the language of its words', () => {
+  const paper = paperOf([french(), part('a')], [framed('t', 'التمرين 1 : أذكر نبتة', 'a')]);
+  expect(paper.language).toBe('fr');
+  expect(paper.parts.map((each) => headingLanguage(paper, each))).toEqual(['fr', 'ar']);
+  expect(headingLanguage({ ...paper, freeBlocks: [] }, paper.parts[1])).toBe('fr');
 });
