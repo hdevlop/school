@@ -9483,6 +9483,9 @@
       "numbering": "Numeración de las preguntas",
       "numberingPaper": "De 1 al final",
       "numberingPart": "Desde 1 en cada parte",
+      "numberStyle": "Antes de cada pregunta",
+      "numberStyleExercise": "Exercice 1 :",
+      "numberStyleCircle": "Un número",
       "scoring": "Los {{total}} puntos del examen",
       "scoringPaper": "Toda la hoja",
       "scoringPart": "La primera parte"

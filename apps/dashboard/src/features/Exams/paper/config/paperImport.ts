@@ -8,6 +8,7 @@ import {
   type ExamPaperQuestion,
 } from '@sms/contracts';
 import { createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints, subQuestionsOf } from './examPaperModel';
+import { withExercisesNamed } from './exerciseNames';
 import { paperImageCount, paperImageData, paperItemPictureCount } from './paperImage';
 import { takesPerLine } from './paperLayout';
 import type { CutQuestion } from './paperImportPictures';
@@ -141,12 +142,14 @@ export function withImportedPaper(paper: ExamPaper, read: ExamPaperImport): Impo
   const sharedParts = added.map((part) => ({ ...part, questions: part.questions.map(() => priced.questions[at++]) }));
   const takesText = Boolean(read.text) && !paper.text.body.trim();
   const parts = [...kept, ...sharedParts];
+  const next: ExamPaper = {
+    ...paper,
+    parts: parts.length ? parts : paper.parts,
+    text: read.text && takesText ? { ...paper.text, none: false, title: read.text.title || paper.text.title, body: read.text.body } : paper.text,
+  };
   return {
-    paper: {
-      ...paper,
-      parts: parts.length ? parts : paper.parts,
-      text: read.text && takesText ? { ...paper.text, none: false, title: read.text.title || paper.text.title, body: read.text.body } : paper.text,
-    },
+    // « Exercice 1 : » over each question; a paper that had some keeps the numbers the teacher has.
+    paper: imported.length && !questionCount(paper) ? withExercisesNamed(next) : next,
     questions: added.reduce((sum, part) => sum + part.questions.length, 0),
     text: read.text ? (takesText ? 'added' : 'kept') : null,
     cut,

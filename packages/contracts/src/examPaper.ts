@@ -53,6 +53,13 @@ export const EXAM_PAPER_NUMBERING_VALUES = ['paper', 'part'] as const;
 export type ExamPaperNumbering = (typeof EXAM_PAPER_NUMBERING_VALUES)[number];
 
 /**
+ * How a question's number prints: in a circle beside its words, or as its
+ * exercise's name on a line of its own, « Exercice 2 : », the words under it.
+ */
+export const EXAM_PAPER_NUMBER_STYLE_VALUES = ['circle', 'exercise'] as const;
+export type ExamPaperNumberStyle = (typeof EXAM_PAPER_NUMBER_STYLE_VALUES)[number];
+
+/**
  * What the exam's total marks are given for: the whole paper, or its first
  * part alone, each other part then having a score of its own (a French paper
  * out of 20 and an Arabic one out of 10 on the same sheets).
@@ -649,6 +656,8 @@ export interface ExamPaperHeader {
   coefficient?: string;
   /** Optional: absent means across the paper. */
   numbering?: ExamPaperNumbering;
+  /** Optional: absent means a circle, as before. */
+  numberStyle?: ExamPaperNumberStyle;
   /** Optional: absent means the whole paper, as before. */
   scoring?: ExamPaperScoring;
   /** How large the questions print. Optional: absent means normal, as before. */

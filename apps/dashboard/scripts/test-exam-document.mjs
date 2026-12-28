@@ -27,6 +27,7 @@ const papers = () => ({
   scores: paperOf({ freeBlocks: [['Exercice 1 : Je nomme un organe', 8], ['Exercice 2 : Je cite un sens', 12], ['Exercice 1 : Je nomme une plante', 4], ['Exercice 2 : Je cite un animal', 6]]
     .map(([title, points], at) => ({ id: `s${at}`, kind: 'table', ...gap, rows: [[`${title} (${points} points)`], ['……………………']], align: ['left'], header: false }))
     .toSpliced(2, 0, { id: 'box', kind: 'table', ...gap, rows: [['Note : ……… / 10', 'Nom : ……………………']], align: ['left', 'left'], header: false }) }),
+  numbered: paperOf({ freeBlocks: [text('w', gap, '1) Je nomme un organe', '2) Je cite un sens')] }),
   legacy: paperOf({ parts: [{ id: 'الجزء الأول', title: 'Partie', planned: 0, questions: [q('مرحبا', 'short_answer', 'Question ancienne')] }] }),
   rows: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
@@ -1407,6 +1408,39 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     { ...READ.parts[0].questions[0], type: 'label', prompt: 'Je complète le schéma', points: 8, expected: '' },
     { ...READ.parts[0].questions[0], prompt: 'Je nomme un organe', points: 2, expected: '', lines: 1 },
   ] }] } }],
+  ['a converted paper names its exercises, each on a line over its question; moved, they are numbered again; the plan gives the numbers back', 'id=numbered', async (it) => {
+    const { page, dialog } = it;
+    const heads = () => it.sheet.locator('.q-head').evaluateAll((all) => all.map((head) => [...head.children].map((each) => each.textContent.replace(/\s*\(.*/u, '').trim()).join(' / ')));
+    const stands = async (wanted) => {
+      for (let tries = 0; tries < 50 && (await heads()).join() !== wanted.join(); tries++) await page.waitForTimeout(100);
+      assert.deepEqual(await heads(), wanted);
+    };
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.aiConvert.action);
+    await dialog.locator('[data-convert-preview] .num.name').first().waitFor();
+    await dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await stands(['Exercice 1 : / Je nomme un organe', 'Exercice 2 : / Je cite un sens']);
+    const [name, words] = await it.sheet.locator('.q-head').first().evaluate((head) => [...head.children].map((each) => each.getBoundingClientRect().toJSON()));
+    assert.ok(words.top >= name.bottom - 1, 'the question is under its exercise’s name');
+    assert.ok(Math.abs(words.left - name.left) < 2, 'and begins where it does');
+    await it.shot('exercises-named');
+    await it.sheet.locator('.q', { hasText: 'organe' }).first().click();
+    await it.chosen();
+    await it.tab('Question');
+    await it.tool(it.t.onPaper.moveDown);
+    await stands(['Exercice 1 : / Je cite un sens', 'Exercice 2 : / Je nomme un organe']);
+    const copy = await printed(it, () => page.keyboard.press('Control+p'));
+    assert.match(copy, /Exercice 1 :/u);
+    // The plan's choice, one step to undo.
+    await it.tab(it.t.ribbon.home);
+    await it.tool(it.t.panel.plan);
+    const setting = page.getByRole('radiogroup', { name: it.t.part.numberStyle });
+    assert.equal(await setting.getByRole('radio', { name: it.t.part.numberStyleExercise }).getAttribute('aria-checked'), 'true');
+    await it.shot('exercises-plan');
+    await setting.getByRole('radio', { name: it.t.part.numberStyleCircle }).click();
+    await stands(['1 / Je cite un sens', '2 / Je nomme un organe']);
+  }, { ai: { text: null, parts: [{ title: '', questions: ['Je nomme un organe', 'Je cite un sens'].map((prompt) => ({ ...READ.parts[0].questions[0], prompt, points: 5, expected: '', lines: 1 })) }] } }],
   ['an exercise moved or copied takes the drawing under it along, one step to undo', 'id=drawing', async (it) => {
     const { page, dialog } = it;
     // What stands on the sheet, in its order: each question by its words, the drawing by its picture.

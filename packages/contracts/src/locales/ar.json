@@ -9497,6 +9497,9 @@
       "numbering": "ترقيم الأسئلة",
       "numberingPaper": "من 1 إلى النهاية",
       "numberingPart": "من 1 في كل جزء",
+      "numberStyle": "قبل كل سؤال",
+      "numberStyleExercise": "التمرين 1 :",
+      "numberStyleCircle": "رقم",
       "scoring": "نقط الامتحان ({{total}})",
       "scoringPaper": "الورقة كلها",
       "scoringPart": "الجزء الأول"

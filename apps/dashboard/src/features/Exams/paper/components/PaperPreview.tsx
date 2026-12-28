@@ -13,7 +13,7 @@ import { DRAG_CSS, dragBlock, keepFocusUntilClick, LinesGrip, MoveGrip, SHEET_GR
 import { FreeTable } from './FreeTable';
 import { FreeImage } from './FreeImage';
 import { wrapsText } from '../config/freeImage';
-import { namedNumber } from '../config/exerciseNames';
+import { exerciseHeading, namedNumber } from '../config/exerciseNames';
 import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
 import { keepWritingUntilClick, writeWhereClicked } from './clickToWrite';
@@ -1379,6 +1379,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                   const questionLang = questionLanguage(question, partLang);
                   // A sub-question prints its letter under its head's number; a head prints its group's points.
                   const sub = isSubQuestion(part, at);
+                  const named = sub ? null : exerciseHeading(paper, part, question, numbers.get(question.id) ?? at + 1, questionLang);
                   const shownPoints = sub ? question.points : subQuestionsOf(part, at).length ? groupPoints(part, at) : question.points;
                   const pointsShown = pointed && !(sub && !(question.points > 0));
                   const active = Boolean(edit) && question.id === activeQuestionId;
@@ -1411,9 +1412,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         {drawn(<>
                         {/* A question continued from the page before goes on with its rows alone. */}
                         {range.from === 0 && (
-                          <div className="q-head">
+                          <div className={named ? 'q-head named' : 'q-head'}>
                             {/* « Exercice 2 : … » says its number itself. */}
-                            {(sub || namedNumber(question.prompt) === null) && <span className={sub ? 'num letter' : 'num'}>{sub ? `${letters.get(question.id)})` : numbers.get(question.id)}</span>}
+                            {(sub || namedNumber(question.prompt) === null) && <span className={sub ? 'num letter' : named ? 'num name' : 'num'}>{sub ? `${letters.get(question.id)})` : named ?? numbers.get(question.id)}</span>}
                             <span className="prompt" dir="auto">
                               <EditableText at="prompt" value={promptSource(question)} multiline block math="text" onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
                                 onPicture={(edit, picture) => edit.picture?.(question.id, picture)}

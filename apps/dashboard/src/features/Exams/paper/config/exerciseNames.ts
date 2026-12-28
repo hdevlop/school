@@ -1,4 +1,5 @@
-import type { FreeBlock, FreeTableBlock } from '@sms/contracts';
+import type { ExamPaper, ExamPaperLanguage, ExamPaperPart, ExamPaperQuestion, FreeBlock, FreeTableBlock } from '@sms/contracts';
+import { PAPER_LABELS } from './paperLabels';
 import { writtenPoints } from './writtenPoints';
 
 /**
@@ -39,6 +40,30 @@ export function numberLike(written: string, number: number): string {
 
 /** The number of the exercise a question names itself, « Exercice 2 : Je complète »: the paper prints those words, and no number before them. */
 export const namedNumber = (prompt: string) => exerciseNumber(prompt.split('\n')[0]);
+
+/**
+ * What a question prints over its words where the paper names its exercises,
+ * « Exercice 2 : »; null where its number prints alone. One that names itself
+ * needs no other name, and those of a part called « Exercice 1 » are its
+ * questions, not exercises. Never for a sub-question, which has its letter.
+ */
+export function exerciseHeading(paper: ExamPaper, part: Pick<ExamPaperPart, 'title'>, question: Pick<ExamPaperQuestion, 'prompt'>, number: number, language: ExamPaperLanguage): string | null {
+  if (paper.header.numberStyle !== 'exercise' || namedNumber(question.prompt) !== null || exerciseNumber(part.title) !== null) return null;
+  return `${PAPER_LABELS[language].exercise} ${number} :`;
+}
+
+/** A line that is an exercise's heading, not a sentence that begins with one (« Exercice 2 de la page 14 »). */
+export const isHeadingLine = (line: string, end: number) => /^\s*(?:$|[:.)(\-–—])/u.test(line.slice(end));
+
+/**
+ * The paper as an AI reading leaves it: its questions are exercises, named one
+ * by one. Not where a line of the writing already names one over the questions
+ * under it, which would say it twice.
+ */
+export function withExercisesNamed(paper: ExamPaper): ExamPaper {
+  const named = paper.freeBlocks?.some((block) => block.kind === 'text' && block.paragraphs.some((line) => { const name = exerciseNamed(line); return name !== null && isHeadingLine(line, name.end); }));
+  return named ? paper : { ...paper, header: { ...paper.header, numberStyle: 'exercise' } };
+}
 
 /** Somewhere to answer: a blank, dots, a box to tick. */
 const ROOM = /_{3,}|\.{4,}|…{2,}|[□☐❑]/u;

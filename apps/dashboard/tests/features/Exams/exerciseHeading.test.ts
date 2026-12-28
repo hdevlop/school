@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'bun:test';
+import { strFromU8, unzipSync } from 'fflate';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
+import { PaperPreview } from '@/features/Exams/paper/components/PaperPreview';
+import { clearedPaper, createPart, createQuestion, emptyPaper, moveQuestionBy, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
+import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
+import { certainItems, convertWriting, readConversion, withConversion } from '@/features/Exams/paper/config/paperConvert';
+import { withImportedPaper } from '@/features/Exams/paper/config/paperImport';
+import { applySavedTemplate, paperTemplate } from '@/features/Exams/paper/config/paperReuse';
+
+const asked = (prompt: string, over: Partial<ImportedQuestion> = {}): ImportedQuestion => ({
+  type: 'short_answer', prompt, points: 1, choices: [], expected: '', lines: 0, sentences: [], pairs: [], table: { columns: [], rows: [] }, example: false,
+  mark: 'underline', match: 'line', underline: [], order: [], chart: 'read', figure: null, picture: null, shape: null, review: null, ...over,
+});
+const read = (...parts: { title?: string; questions: ImportedQuestion[] }[]): ExamPaperImport => ({ text: null, parts: parts.map((part) => ({ title: part.title ?? '', questions: part.questions })) });
+const blank = (): ExamPaper => clearedPaper(emptyPaper({ language: 'fr', header: { kind: 'continuous', totalPoints: 10, showPoints: true } }));
+const imported = (...parts: Parameters<typeof read>) => withImportedPaper(blank(), read(...parts)).paper;
+
+const html = (paper: ExamPaper) => renderToStaticMarkup(createElement(PaperPreview, { paper, numbers: questionNumbers(paper), activeQuestionId: null, showKey: false, emptyText: '' }));
+/** What each question prints before its words: the preview draws the paper twice, once to measure it. */
+const marks = (paper: ExamPaper) => [...html(paper).matchAll(/<span class="(num[^"]*)">([^<]*)<\/span>/gu)].map(([, kind, words]) => `${kind}: ${words}`).filter((_, at, all) => at < all.length / 2);
+/** The Word copy's paragraphs. */
+const paragraphs = (paper: ExamPaper) => (strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']).match(/<w:p[ >][^]*?<\/w:p>/gu) ?? [])
+  .map((each) => [...each.matchAll(/<w:t[^>]*>([^<]*)/gu)].map(([, words]) => words).join('').trim()).filter(Boolean);
+
+/** The first questions of « Exam 2 SVT CE6.pdf », numbered in circles, as the AI reads them. */
+const paper = () => imported({ questions: [
+  asked('Je complète\nLe mouvement réflexe est rapide et .....', { type: 'fill_blank' }),
+  asked('L’alimentation et la santé', { points: 0 }),
+  asked('Je coche les aliments bons pour la santé', { type: 'mcq', sub: true, choices: [{ text: 'Poisson', correct: false }, { text: 'Soda', correct: false }] }),
+  asked('Cite deux aliments.', { lines: 1 }),
+] });
+
+describe('a paper the AI import read', () => {
+  it('names each question « Exercice 1 : », and leaves its words as they were', () => {
+    expect(marks(paper())).toEqual(['num name: Exercice 1 :', 'num name: Exercice 2 :', 'num letter: a)', 'num name: Exercice 3 :']);
+    expect(paper().parts[0].questions.map(({ prompt }) => prompt.split('\n')[0])).toEqual(['Je complète', 'L’alimentation et la santé', 'Je coche les aliments bons pour la santé', 'Cite deux aliments.']);
+  });
+
+  it('prints it on a line of its own in the Word copy too, the points with the question’s words', () => {
+    const lines = paragraphs(paper());
+    const at = lines.indexOf('Exercice 1 :');
+    expect(lines[at + 1]).toStartWith('Je complète');
+    expect(lines[at + 1]).toContain('(1p)');
+    expect(lines[lines.indexOf('Exercice 3 :') + 1]).toStartWith('Cite deux aliments.');
+    expect(lines.some((line) => /^\d\. /u.test(line))).toBe(false);
+  });
+
+  it('says it in the question’s language, numbered on across the paper', () => {
+    const both = imported({ questions: [asked('Cite un os.'), asked('أذكر عظما واحدا')] });
+    expect(marks(both)).toEqual(['num name: Exercice 1 :', 'num name: التمرين 2 :']);
+  });
+
+  it('numbers them again as they are moved, and those added after', () => {
+    const [first] = paper().parts[0].questions;
+    const base = paper();
+    const moved = moveQuestionBy(base, base.parts[0].questions[0].id, 1);
+    expect(moved.parts[0].questions[2].prompt).toBe(first.prompt);
+    expect(marks(moved).filter((mark) => mark.startsWith('num name'))).toEqual(['num name: Exercice 1 :', 'num name: Exercice 2 :', 'num name: Exercice 3 :']);
+    const added = { ...base, parts: [{ ...base.parts[0], questions: [...base.parts[0].questions, createQuestion('short_answer', { prompt: 'Encore' })] }] };
+    expect(marks(added).at(-1)).toBe('num name: Exercice 4 :');
+  });
+
+  it('never names twice: a question that names itself, and those of a part called « Exercice 1 »', () => {
+    expect(marks(imported({ questions: [asked('Exercice 1 : Je complète'), asked('Cite un os.')] }))).toEqual(['num name: Exercice 2 :']);
+    expect(marks(imported({ title: 'Exercice 1', questions: [asked('Je complète'), asked('Cite un os.')] }))).toEqual(['num: 1', 'num: 2']);
+    expect(marks(imported({ title: 'Lecture', questions: [asked('Cite un os.')] }))).toEqual(['num name: Exercice 1 :']);
+  });
+
+  it('keeps the numbers of a paper that had questions already', () => {
+    const own = { ...blank(), parts: [createPart('', 0, [createQuestion('short_answer', { prompt: 'À moi' })])] };
+    expect(marks(withImportedPaper(own, read({ questions: [asked('Cite un os.')] })).paper)).toEqual(['num: 1', 'num: 2']);
+  });
+});
+
+describe('a paper the AI converted in the editor', () => {
+  const written = (...lines: string[]): ExamPaper => ({ ...blank(), freeBlocks: [{ kind: 'text', id: 'w', partId: null, beforeQuestionId: null, paragraphs: lines } as FreeBlock] });
+  const converted = (from: ExamPaper, ...questions: ImportedQuestion[]) => {
+    const conversion = readConversion(convertWriting(from)!, read({ questions }));
+    const next = withConversion(conversion, certainItems(conversion));
+    if (typeof next === 'string') throw new Error(next);
+    return next;
+  };
+
+  it('names the questions the paper only numbered', () => {
+    expect(marks(converted(written('1) Cite deux os du corps.', '2) Explique la digestion.'), asked('Cite deux os du corps.'), asked('Explique la digestion.')))).toEqual(['num name: Exercice 1 :', 'num name: Exercice 2 :']);
+  });
+
+  it('adds no second name where a line left as written names the exercise over its questions', () => {
+    const next = converted(written('Exercice 1 : Le corps', '1) Cite deux os du corps.', '2) Explique la digestion.'), asked('Cite deux os du corps.'), asked('Explique la digestion.'));
+    expect(marks(next)).toEqual(['num: 1', 'num: 2']);
+  });
+});
+
+describe('a paper as it was', () => {
+  it('keeps its circles until the teacher chooses, and a template brings its own choice', () => {
+    const { numberStyle, ...header } = paper().header;
+    expect(numberStyle).toBe('exercise');
+    const old = { ...paper(), header };
+    expect(marks(old)).toEqual(['num: 1', 'num: 2', 'num letter: a)', 'num: 3']);
+    expect(applySavedTemplate(old, paperTemplate(paper(), false)).paper.header.numberStyle).toBe('exercise');
+    expect(applySavedTemplate(paper(), paperTemplate(old, false)).paper.header.numberStyle).toBeUndefined();
+  });
+});

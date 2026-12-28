@@ -1,6 +1,6 @@
 import {
   EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, FREE_CELL_PICTURE, lookPieces, questionRuns, questionText, styledPiecesAt,
-  type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
+  type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
   type FreeBlock, type FreeImageBlock, type FreeTableBlock, type FreeTextBlock, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
 import { ANSWER_LINE_MM as LINE_MM, CS_MORE, DocxWriter, GREY, mathRun, TABLE_PT, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
@@ -11,7 +11,7 @@ import {
   problemLettered, problemRows, questionLanguage, questionNumbers, rowShown, showsPoints, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, subQuestionsOf,
 } from './examPaperModel';
-import { namedNumber } from './exerciseNames';
+import { exerciseHeading, namedNumber } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
 import { printedSentences } from './paperEdits';
 import { wrapsText } from './freeImage';
@@ -117,7 +117,7 @@ export const exportDrawnId = (kind: DrawnKind, question: ExamPaperQuestion, key:
 
 type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels; size: number; near: string };
 /** What goes before and after a question's instruction: its number or a sub-question's letter, and the points printed. */
-type QuestionMark = { number?: number; letter?: string; points: number; showPoints: boolean; countPoints: boolean };
+type QuestionMark = { number?: number; letter?: string; part: ExamPaperPart; points: number; showPoints: boolean; countPoints: boolean };
 /** The room at each side of a cell's words, in millimetres (docxPackage's cell margins). */
 const CELL_SIDE_MM = 1.5;
 /** The room under a table of the free writing, as the paper leaves it (`--q-gap`). */
@@ -635,9 +635,12 @@ class PaperExport {
     const lines = question.prompt.split('\n');
     const answers = this.key && question.type === 'fill_blank' ? blankAnswers(question) : [];
     const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size, points: mark.countPoints }) : null;
-    const label = mark.letter ? `${mark.letter}) ` : mark.number !== undefined && namedNumber(question.prompt) === null ? `${mark.number}. ` : '';
+    const named = mark.letter || mark.number === undefined ? null : exerciseHeading(this.paper, mark.part, question, mark.number, context.language);
+    // « Exercice 2 : » on a line of its own, its question kept under it.
+    const name = named ? [this.paragraph([run(named, { bold: true, size: context.size })], context, { keepNext: true, before: 4 })] : [];
+    const label = named ? '' : mark.letter ? `${mark.letter}) ` : mark.number !== undefined && namedNumber(question.prompt) === null ? `${mark.number}. ` : '';
     const lead = label ? [run(label, { bold: true, size: context.size })] : [];
-    if (!question.prompt.trim()) return [this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];
+    if (!question.prompt.trim()) return [...name, this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];
     let from = 0;
     let blank = 0;
     const printed = lines.map((line, index) => {
@@ -680,12 +683,12 @@ class PaperExport {
       return { runs, index };
     });
     const paragraphs = printed.map(({ runs, index }) => this.paragraph(index === 0 ? [...lead, ...runs, ...(points ? [points] : [])] : runs, context, {
-      ...(index === 0 ? { keepNext: true, before: 4 } : { indent: 7.6 }),
+      ...(index === 0 ? { keepNext: true, ...(named ? {} : { before: 4 }) } : { indent: 7.6 }),
     }));
     if (question.perLine && (question.type === 'fill_blank' || question.type === 'mark') && paragraphs.length > 2) {
-      return [paragraphs[0], ...this.grid(paragraphs.slice(1).map((paragraph) => [{ ...paragraph, indent: undefined }]), question.perLine, context, 7.6)];
+      return [...name, paragraphs[0], ...this.grid(paragraphs.slice(1).map((paragraph) => [{ ...paragraph, indent: undefined }]), question.perLine, context, 7.6)];
     }
-    return paragraphs;
+    return [...name, ...paragraphs];
   }
 
   private answer(question: ExamPaperQuestion, context: Context): DocxBlock[] {
@@ -1012,7 +1015,7 @@ class PaperExport {
         const separate = head && question.points > 0 && totalPoints > EXAM_PAPER_LIMITS.points;
         if (!sub) countGroup = head && question.points > 0 && !separate;
         const mark: QuestionMark = {
-          number: numbers.get(question.id), letter: sub ? letters.get(question.id) : undefined,
+          part, number: numbers.get(question.id), letter: sub ? letters.get(question.id) : undefined,
           points: separate ? question.points : totalPoints, showPoints: !sub || question.points > 0,
           countPoints: head ? question.points > 0 : !countGroup,
         };

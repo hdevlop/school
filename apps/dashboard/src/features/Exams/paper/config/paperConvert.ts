@@ -5,7 +5,7 @@ import {
 import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
 import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutFrame, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
 import { exerciseIn, headedBy, isHeading, withExercise, withoutMarks } from './convertExercise';
-import { EXERCISE_NAME, exerciseNumber } from './exerciseNames';
+import { EXERCISE_NAME, exerciseNumber, withExercisesNamed } from './exerciseNames';
 import { withPoints } from './paperImport';
 import { fold, gridKey, LINES_PICTURE, mergeWords, PRINTED_LABELS, questionWords } from './paperImportMerge';
 import type { CutQuestion } from './paperImportPictures';
@@ -675,7 +675,9 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
   }
   const kept = parts.filter((item) => item.questions.length || item.title.trim() || item.planned || freeBlocks.some((block) => block.partId === item.id));
   const restarts = converted && !questionCount(paper) && (starts.size > 0 || numbersRestart(items.filter((item) => on.has(item)), pieces));
-  const next: ExamPaper = { ...paper, header: { ...paper.header, ...(restarts ? { numbering: 'part' as const } : {}), ...(options.showPoints && converted ? { showPoints: true } : {}) }, parts: on.size ? kept : parts, freeBlocks };
+  const made: ExamPaper = { ...paper, header: { ...paper.header, ...(restarts ? { numbering: 'part' as const } : {}), ...(options.showPoints && converted ? { showPoints: true } : {}) }, parts: on.size ? kept : parts, freeBlocks };
+  // « Exercice 1 : » over each question that does not name itself; a paper that had some keeps the numbers the teacher has.
+  const next = converted && !questionCount(paper) ? withExercisesNamed(made) : made;
   if (next.parts.length > EXAM_PAPER_LIMITS.parts) return 'parts';
   if (questionCount(next) > EXAM_PAPER_LIMITS.questions) return 'questions';
   return spanFits(next) && paperPictureCount(next) <= EXAM_PAPER_LIMITS.images && paperItemPictureCount(next) <= EXAM_PAPER_LIMITS.itemPictures ? next : 'size';
