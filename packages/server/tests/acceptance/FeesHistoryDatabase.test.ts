@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { OVERDUE_GRACE_DAYS } from '@sms/contracts';
 import { scopedHistoryRepository } from '../academicYears/fixtures/scopedHistoryRepository';
 import { getBusinessDate } from '../../src/shared/businessDate';
 import { formatDateOnly } from '../../src/modules/financial/utils/dateOnly';
@@ -53,8 +54,9 @@ describe('fee year scope on the marked PostgreSQL fixture', () => {
         const beforeAnnual = await read('annually');
         const beforeAll = await read();
         const today = formatDateOnly(getBusinessDate())!;
-        const yesterday = getBusinessDate();
-        yesterday.setDate(yesterday.getDate() - 1);
+        // The first day an unpaid installment is late.
+        const late = getBusinessDate();
+        late.setDate(late.getDate() - OVERDUE_GRACE_DAYS - 1);
         await tx.insert(feeTypes).values([
           { id: 'schedule-type-monthly', name: 'Schedule filter monthly', category: 'tuition',
             amount: '1200', paymentType: 'recurring', status: 'active' },
@@ -73,9 +75,9 @@ describe('fee year scope on the marked PostgreSQL fixture', () => {
           paymentDate: today, paymentMethod: 'cash', status: 'completed' });
         await tx.insert(feeInstallments).values([
           { id: 'schedule-month-inst', feeId: 'schedule-monthly', number: 1,
-            dueDate: formatDateOnly(yesterday)!, amount: '1200' },
+            dueDate: formatDateOnly(late)!, amount: '1200' },
           { id: 'schedule-annual-inst', feeId: 'schedule-annual', number: 1,
-            dueDate: formatDateOnly(yesterday)!, amount: '500' },
+            dueDate: formatDateOnly(late)!, amount: '500' },
         ]);
         await tx.insert(paymentAllocations).values([
           { id: 'schedule-alloc-monthly', paymentId: 'schedule-receipt', feeId: 'schedule-monthly',
@@ -109,7 +111,7 @@ describe('fee year scope on the marked PostgreSQL fixture', () => {
     }
   });
 
-  it('counts collected money and overdue installment balances only through today', async () => {
+  it('counts collected money through today, and an installment as overdue only past the grace days', async () => {
     const day = (offset: number) => {
       const date = getBusinessDate();
       date.setDate(date.getDate() + offset);
@@ -128,16 +130,14 @@ describe('fee year scope on the marked PostgreSQL fixture', () => {
           category: 'tuition', amount: '1550', paymentType: 'recurring', status: 'active' });
         await tx.insert(fees).values({ id: feeId, studentId, feeTypeId: 'history-type-asof',
           academicYear: '2026-2027', baseAmount: '1550', grossAmount: '1550', netAmount: '1550' });
-        const nextMonth = new Date(getBusinessDate());
-        nextMonth.setDate(1);
-        nextMonth.setMonth(nextMonth.getMonth() + 1);
+        const late = day(-OVERDUE_GRACE_DAYS - 1);
         await tx.insert(feeInstallments).values([
-          { id: 'asof-past', feeId, number: 1, dueDate: day(-1), amount: '400', status: 'partiallyPaid' },
+          { id: 'asof-past', feeId, number: 1, dueDate: late, amount: '400', status: 'partiallyPaid' },
           { id: 'asof-today', feeId, number: 2, dueDate: day(0), amount: '200' },
           { id: 'asof-future', feeId, number: 3, dueDate: day(1), amount: '500' },
-          { id: 'asof-cancelled', feeId, number: 4, dueDate: day(-1), amount: '100', status: 'cancelled' },
-          { id: 'asof-paid', feeId, number: 5, dueDate: day(-1), amount: '100', status: 'paid' },
-          { id: 'asof-next-month', feeId, number: 6, dueDate: formatDateOnly(nextMonth)!, amount: '250' },
+          { id: 'asof-cancelled', feeId, number: 4, dueDate: late, amount: '100', status: 'cancelled' },
+          { id: 'asof-paid', feeId, number: 5, dueDate: late, amount: '100', status: 'paid' },
+          { id: 'asof-last-grace-day', feeId, number: 6, dueDate: day(-OVERDUE_GRACE_DAYS), amount: '250' },
         ]);
         const receipts = [
           { id: 'asof-received', status: 'completed' as const, paymentMethod: 'cash' as const, amount: '100', paymentDate: day(0), installmentId: 'asof-past' },
@@ -181,10 +181,9 @@ describe('fee year scope on the marked PostgreSQL fixture', () => {
           'collectedBankDepositToDate', 'collectedTpeToDate', 'collectedOnlineToDate', 'collectedMobilePaymentToDate'] as const;
         expect(methodFields.reduce((total, field) => total + Number(after[field]) - Number(before?.[field] ?? 0), 0)).toBe(395.5);
         expect(Number(after.overdueAmount) - Number(before?.overdueAmount ?? 0)).toBe(300);
-        // Month-end debt includes this month's upcoming installments, but
-        // only allocations already received reduce it. Cancelled rows do not count.
-        const futureFallsThisMonth = day(1).slice(0, 7) === day(0).slice(0, 7);
-        expect(Number(after.dueThroughMonth) - Number(before?.dueThroughMonth ?? 0)).toBe(374.5 + (futureFallsThisMonth ? 430 : 0));
+        // What is owed now is what is late: this month's installments wait for their
+        // grace days too. Only money already received reduces it.
+        expect(Number(after.dueThroughMonth) - Number(before?.dueThroughMonth ?? 0)).toBe(300);
         expect(Number(after.overdueInstallmentCount) - Number(before?.overdueInstallmentCount ?? 0)).toBe(1);
         expect(after.lastPayment).toBe(day(0));
         // The existing annual balance still includes the future-dated completed receipts.
