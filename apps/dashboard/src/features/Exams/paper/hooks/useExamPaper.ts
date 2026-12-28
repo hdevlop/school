@@ -35,6 +35,23 @@ export function useExamSave(owner: PaperOwner = 'exams') {
 }
 
 /**
+ * Takes an exam's paper away, from the exams list: its file leaves the
+ * folders, and opened again the exam begins a new paper.
+ */
+export function useExamPaperDelete() {
+  const queryClient = useQueryClient();
+  const scope = useAcademicYearScope();
+  return useMutation({
+    mutationFn: (id: string) => withAcademicYear(scope.academicYear, () => examApi.deleteExamPaperApi(id)),
+    onSuccess: ({ data }) => {
+      // Never the paper read before: the builder would save it back.
+      for (const id of data.ids) queryClient.removeQueries({ queryKey: yearScopedKey('exams', scope, 'paper', id) });
+      return queryClient.invalidateQueries({ queryKey: yearScopedKey('exams', scope), exact: true });
+    },
+  });
+}
+
+/**
  * Saving and publishing. Both answer with the paper's new state; the exams
  * list is refreshed for its paper status, never the open builder's draft.
  */

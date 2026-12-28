@@ -340,6 +340,15 @@ export class ExamRepository {
       .where(and(inArray(exams.id, ids), this.inSelectedYear()));
   }
 
+  /** Takes the paper away, the draft and the version published. */
+  async deletePaper(ids: string[]) {
+    if (!ids.length) return;
+    await this.db
+      .update(exams)
+      .set({ paper: null, publishedPaper: null, paperUpdatedAt: null, paperPublishedAt: null })
+      .where(and(inArray(exams.id, ids), this.inSelectedYear()));
+  }
+
   /** Makes the draft the version the staff print, and its parts the exam's. */
   async publishPaper(ids: string[], paper: ExamPaper, parts: TestPart[] | undefined, at: string) {
     if (!ids.length) return;

@@ -25,6 +25,10 @@ export const EXAM_FOLDERS: ReadonlyArray<FolderLevel<FiledExam>> = [
 export const isExamFile = (exam: FiledExam, canReadPaper: boolean) =>
   !canReadPaper || (exam.members ?? [exam]).some((member) => member.hasPaper);
 
+/** Whether the reader may take an exam's paper away, which removes its file and leaves the exam. */
+export const canDeletePaper = (exam: FiledExam, paperAccess: { canRead: boolean; canWrite: boolean }) =>
+  paperAccess.canRead && paperAccess.canWrite && isExamFile(exam, true);
+
 /** An exam as a file: its name alone; the rest is read by resting the mouse on it. */
 export function useExamFiles(canReadPaper: boolean) {
   const { t } = useTranslation();

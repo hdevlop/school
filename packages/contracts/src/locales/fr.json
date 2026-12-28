@@ -4760,6 +4760,7 @@
       "updated": "Examen mis à jour avec succès",
       "paperRetrieved": "Copie de l’examen récupérée",
       "paperSaved": "Copie de l’examen enregistrée",
+      "paperDeleted": "Copie de l’examen supprimée",
       "paperPublished": "Copie de l’examen publiée",
       "spellchecked": "Copie vérifiée",
       "paperImported": "Épreuve lue"
@@ -4787,6 +4788,12 @@
     "fromPlanning": "Planning",
     "fromPlanningHint": "Prévu dans le Planning : modifiez-y le titre, les leçons, la date, la matière ou l’heure.",
     "deleteInPlanning": "Cet examen vient du Planning. Supprimez-le dans le Planning : son examen part avec lui.",
+    "deletePaper": {
+      "title": "Supprimer la copie",
+      "planned": "La copie est supprimée définitivement, pour toutes les sections de cet examen. L’examen reste dans le Planning, avec sa date et ses notes.",
+      "marked": "Cet examen a déjà des notes : il reste dans la liste, avec elles. Seule sa copie est supprimée, définitivement.",
+      "failed": "La copie n’a pas pu être supprimée. Réessayez."
+    },
     "parts": {
       "title": "Questions de l’épreuve",
       "hint": "Après l’épreuve, le rapport de classe compte les élèves ayant bien répondu à chaque question.",

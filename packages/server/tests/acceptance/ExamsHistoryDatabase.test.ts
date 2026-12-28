@@ -54,6 +54,27 @@ async function inRolledBackTransaction(run: (tx: typeof db) => Promise<void>) {
 const ids = (rows: Array<{ id: string }>) => rows.map((row) => row.id).sort();
 
 describe('Exams selected-year repository on the marked PostgreSQL fixture', () => {
+  it('takes a paper away from its exams alone, in the selected year, and keeps the exams with their questions', async () => {
+    await inRolledBackTransaction(async (tx) => {
+      const paper = { version: 1, title: 'Copie', parts: [{ id: 'p', title: '', planned: 0, questions: [{ id: 'q' }] }] } as any;
+      const parts = [{ id: 'p', label: 'I' }];
+      const at = '2025-12-02T10:00:00.000Z';
+      await tx.insert(exams).values(cases.map((row) => ({ ...row, paper, publishedPaper: paper, paperUpdatedAt: at, paperPublishedAt: at, parts })));
+      const { repo, inYear } = await scopedHistoryRepository(ExamRepository, tx);
+      // The last one is another year's: the selected year never reaches it.
+      await inYear('history-year-2025', () => repo.deletePaper(['history-exam-2025-a', 'history-exam-2025-feb-a', 'history-exam-2024']));
+      await inYear('history-year-2025', () => repo.deletePaper([]));
+      const rows = await tx.select().from(exams);
+      const of = (id: string) => rows.find((row) => row.id === id)!;
+      for (const id of ['history-exam-2025-a', 'history-exam-2025-feb-a']) {
+        expect(of(id)).toMatchObject({ paper: null, publishedPaper: null, paperUpdatedAt: null, paperPublishedAt: null, parts });
+      }
+      for (const id of ['history-exam-2024', 'history-exam-2025-feb-ab']) expect(of(id).paper).toEqual(paper);
+      expect(await inYear('history-year-2025', () => repo.getWrittenPaperIds(['history-exam-2025-a', 'history-exam-2025-feb-ab'])))
+        .toEqual(['history-exam-2025-feb-ab']);
+    });
+  });
+
   it('reads each year\'s exams by stored year, else by date, in lists, filters, detail and counts', async () => {
     await inRolledBackTransaction(async (tx) => {
       await tx.insert(exams).values(cases);

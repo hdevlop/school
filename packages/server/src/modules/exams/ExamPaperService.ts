@@ -123,6 +123,19 @@ export class ExamPaperService {
     return this.get(id);
   }
 
+  /**
+   * Takes the paper away, its draft and what was published, from every
+   * section's exam it is written for. The exams stay as they are: their date,
+   * their marks, and the questions the class report counts.
+   */
+  async delete(id: string) {
+    const exam = await this.examValidator.ensureExists(id);
+    const targets = await this.examRepository.getPaperTargets(exam.id, exam.planningEntryId ?? null);
+    const ids = targets.map((row) => row.id);
+    await this.examRepository.deletePaper(ids);
+    return { ids };
+  }
+
   /** Publishes the saved draft for every section's exam it is written for. */
   async publish(id: string, supportsFreeText = false) {
     const { targets, source, facts } = await this.context(id);
