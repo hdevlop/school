@@ -48,6 +48,7 @@
     "test:history:discipline:transport": "bun test packages/server/tests/acceptance/DisciplineHistoryTransport.test.ts",
     "test:history:exams:db": "bun test packages/server/tests/acceptance/ExamsHistoryDatabase.test.ts",
     "test:history:exams:transport": "bun test packages/server/tests/acceptance/ExamsHistoryTransport.test.ts",
+    "test:history:exam-papers:transport": "bun test packages/server/tests/acceptance/ExamPaperDeleteTransport.test.ts",
     "test:history:grades:db": "bun test packages/server/tests/acceptance/GradesHistoryDatabase.test.ts",
     "test:history:grades:transport": "bun test packages/server/tests/acceptance/GradesHistoryTransport.test.ts",
     "test:history:notifications:transport": "bun test packages/server/tests/acceptance/NotificationsHistoryTransport.test.ts",
