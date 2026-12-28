@@ -7,6 +7,7 @@ import type { DocumentChange as EditorChange } from 'najm-editor/react';
 import { alike } from './alike';
 import { lastCopied } from './copied';
 import { applyDocumentChange, isEmptyText, isFixed, type DocumentRefusal } from './applyDocumentChange';
+import { SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
 
 /** A paper, and the document najm-editor shows of it. */
@@ -43,6 +44,13 @@ export function firstPlace({ blocks }: EditorDocument): DocumentSelection {
   return first?.kind === 'text' ? { blockId: first.id, start: 0, end: 0 } : { before: first?.id ?? null };
 }
 
+/** The one question the editor moved, dragged on the sheet by its grip: it stays chosen where it was dropped. */
+export function questionMoved({ blocks }: EditorDocument, { operation, selection }: Pick<EditorChange, 'operation' | 'selection'>): string | undefined {
+  if (operation !== 'move' || !selection || !('anchor' in selection) || selection.anchor.blockId !== selection.focus.blockId) return undefined;
+  const block = blocks.find(({ id }) => id === selection.anchor.blockId);
+  return block?.kind === 'extension' && block.type === SCHOOL_TYPES.question ? (block.data as { questionId: string }).questionId : undefined;
+}
+
 type Options = {
   /** Whose paper it is (`exams:<id>`): a change made from another's is refused. */
   owner: string;
@@ -69,7 +77,7 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused }: Op
   const onChange = useCallback((document: EditorDocument, made: EditorChange): false | void => {
     const { paper: from, document: known, given } = has.current;
     if (made.base !== known && made.base !== given) { onRefused('stale'); return false; }
-    const result = applyDocumentChange({ owner, paper: latest() }, { document, from: { owner, paper: from } }, lastCopied);
+    const result = applyDocumentChange({ owner, paper: latest() }, { document, from: { owner, paper: from }, moved: questionMoved(document, made) }, lastCopied);
     if (result.status === 'refused') { onRefused(result.reason); return false; }
     const next = { paper: result.paper, document: documentKept(document, result.paper) };
     has.current = { ...next, given: document };

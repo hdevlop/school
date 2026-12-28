@@ -26,6 +26,7 @@ import { rebaseBold } from './paperBold';
 import { copiedLooks, withLooksMoved } from './questionLooks';
 import { withScoreBoxes } from './scoreBox';
 import { paperImageCount, paperItemPictureCount, withoutItemPictures } from './paperImage';
+import { belowQuestion, writingOf } from './questionBelow';
 
 /**
  * The exam builder's model: pure functions over the paper, so the editor, the
@@ -1463,14 +1464,40 @@ export function withoutSub(question: ExamPaperQuestion): ExamPaperQuestion {
   return rest;
 }
 
-/** A copy right after the question, with new ids for itself and its answers. */
+/**
+ * Questions put in a part, before the one at `at`, with the writing that goes
+ * with them: `inside`, before the ones it stands before, and `below`, right
+ * under the last. What the question before them is answered on (`held`) stays
+ * right under it, and the rest of the writing there comes after them.
+ */
+function putQuestions(paper: ExamPaper, partId: string, at: number, questions: ExamPaperQuestion[], { held = [], inside = [], below = [] }: Partial<Record<'held' | 'inside' | 'below', FreeBlock[]>>): ExamPaper {
+  const next = paper.parts.find((part) => part.id === partId)?.questions[at]?.id ?? null;
+  const put = mapPart(paper, partId, (part) => ({ ...part, questions: part.questions.toSpliced(at, 0, ...questions) }));
+  if (!held.length && !inside.length && !below.length) return put;
+  return { ...put, freeBlocks: [
+    ...inside.map((block) => ({ ...block, partId })),
+    ...below.map((block) => ({ ...block, partId, beforeQuestionId: next })),
+    ...(paper.freeBlocks ?? []).map((block) => (held.some(({ id }) => id === block.id) ? { ...block, beforeQuestionId: questions[0].id } : block)),
+  ] };
+}
+
+/**
+ * A copy right after the question, with new ids for itself and its answers,
+ * and what it is answered on copied under it. Past what a paper holds, the
+ * copy goes without, as it does without its own picture.
+ */
 export function duplicateQuestion(paper: ExamPaper, questionId: string): { paper: ExamPaper; id: string | null } {
   const place = findQuestion(paper, questionId);
   if (!place) return { paper, id: null };
   const [copy] = withinImageRoom([copyQuestion(place.question)], imageRoom(paper));
   // A head's copy goes after its sub-questions, which stay its own.
-  const after = subQuestionsOf(place.part, place.index).at(-1)?.id ?? questionId;
-  return { paper: addQuestion(paper, place.part.id, copy, after), id: copy.id };
+  const last = place.index + subQuestionsOf(place.part, place.index).length;
+  const held = belowQuestion(paper, place.part, last);
+  const below = belowQuestion(paper, place.part, place.index).map((block) => ({ ...structuredClone(block), id: newPaperId() }));
+  const whole = putQuestions(paper, place.part.id, last + 1, [copy], { held, below });
+  const fits = !below.length || (freeTextFits(whole.freeBlocks ?? []) && writingRequestFits(whole) &&
+    paperImageCount(whole) <= EXAM_PAPER_LIMITS.images && paperItemPictureCount(whole) <= EXAM_PAPER_LIMITS.itemPictures);
+  return { paper: fits ? whole : putQuestions(paper, place.part.id, last + 1, [copy], { held }), id: copy.id };
 }
 
 /**
@@ -1559,22 +1586,29 @@ export function addSavedExercise(paper: ExamPaper, copy: NonNullable<ReturnType<
   return !copy.blocks.length || (freeTextFits(next.freeBlocks ?? []) && writingRequestFits(next)) ? next : null;
 }
 
-/** Moves a question to a place in a part (that part's index, counted without the question). */
+/**
+ * Moves a question to a place in a part (that part's index, counted without
+ * the question), with what it is answered on under it. A head's group goes
+ * whole, with the writing inside it; what stands before it stays.
+ */
 export function moveQuestion(paper: ExamPaper, questionId: string, toPartId: string, toIndex: number) {
   const place = findQuestion(paper, questionId);
   if (!place || !paper.parts.some((part) => part.id === toPartId)) return paper;
   // A head takes its sub-questions along; a sub-question goes alone.
   const sub = isSubQuestion(place.part, place.index);
   const moving = sub ? [place.question] : place.part.questions.slice(place.index, groupEnd(place.part, place.index) + 1);
-  const without = moving.reduce((current, question) => removeQuestion(current, question.id), paper);
-  return mapPart(without, toPartId, (part) => {
-    const questions = [...part.questions];
-    let at = Math.max(0, Math.min(toIndex, questions.length));
-    // A question or a group never lands between a head and its sub-questions: it goes after them.
-    if (!sub && isSubQuestion(part, at)) at = groupEnd(part, at) + 1;
-    questions.splice(at, 0, ...moving);
-    return { ...part, questions };
-  });
+  const { inside, below } = writingOf(paper, place.part, place.index, place.index + moving.length - 1);
+  const taken = new Set([...inside, ...below]);
+  const left = taken.size ? { ...paper, freeBlocks: paper.freeBlocks?.filter((block) => !taken.has(block)) } : paper;
+  const without = moving.reduce((current, question) => removeQuestion(current, question.id), left);
+  const part = without.parts.find((item) => item.id === toPartId)!;
+  let at = Math.max(0, Math.min(toIndex, part.questions.length));
+  // A question or a group never lands between a head and its sub-questions: it goes after them.
+  if (!sub && isSubQuestion(part, at)) at = groupEnd(part, at) + 1;
+  // Nor between a question and what it is answered on, as the paper had them before the move.
+  const previous = at > 0 ? findQuestion(paper, part.questions[at - 1].id) : null;
+  const held = previous ? belowQuestion(paper, previous.part, previous.index) : [];
+  return putQuestions(without, toPartId, at, moving, { held, inside, below });
 }
 
 /**
