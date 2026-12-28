@@ -20,7 +20,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, ArrowDown, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBER_STYLE_VALUES, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
 import {
   findQuestion, formatPoints, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partScore, questionLetters, roundHalf, showsPoints, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
@@ -50,6 +50,8 @@ export type QuestionsTabActions = {
   addPart: () => void;
   /** Questions numbered across the paper or from 1 in each part. */
   setNumbering: (numbering: ExamPaperNumbering) => void;
+  /** Whether the paper prints « Exercice 2 : » over a question, or its number in a circle. */
+  setNumberStyle: (style: ExamPaperNumberStyle) => void;
   /** The exam's total marks for the whole paper, or for the first part, the others scored on their own. */
   setScoring: (scoring: ExamPaperScoring) => void;
   /** A question or part dropped somewhere else: one undoable change. */
@@ -316,7 +318,7 @@ export function QuestionsTab(props: Props) {
   );
 }
 
-/** One of two ways the parts go together. */
+/** One of two ways the paper prints its questions, or its parts go together. */
 function PartChoice<T extends string>({ id, label, values, chosen, onChoose, name }: { id: string; label: string; values: readonly T[]; chosen: T; onChoose: (value: T) => void; name: (value: T) => string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -457,6 +459,12 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
         className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-muted-foreground/40 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary max-sm:mx-2">
         <Plus className="size-4" aria-hidden />{t('examPaper.part.addPart')}
       </button>
+      {paper.parts.some((part) => part.questions.length) && (
+        <div {...words} className="text-xs text-muted-foreground max-sm:px-2">
+          <PartChoice id="paper-number-style" label={t('examPaper.part.numberStyle')} values={EXAM_PAPER_NUMBER_STYLE_VALUES} chosen={paper.header.numberStyle ?? 'circle'} onChoose={actions.setNumberStyle}
+            name={(style) => t(style === 'exercise' ? 'examPaper.part.numberStyleExercise' : 'examPaper.part.numberStyleCircle')} />
+        </div>
+      )}
       {/* With one part both numberings print the same: the choice shows once there are two. */}
       {paper.parts.length > 1 && (
         <div {...words} className="grid gap-2 text-xs text-muted-foreground max-sm:px-2">

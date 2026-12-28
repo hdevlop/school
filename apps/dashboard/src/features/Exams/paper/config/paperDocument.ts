@@ -140,6 +140,9 @@ ${LETTERHEAD_CSS}
 .exam-paper .num{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:calc(5.6mm * var(--k));height:calc(5.6mm * var(--k));padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:calc(9pt * var(--k));font-weight:700;line-height:1}
 .exam-paper .prompt{white-space:pre-wrap;flex:1;min-width:0;overflow-wrap:anywhere}
 .exam-paper .q-head .prompt::first-line{font-weight:700}
+/* « Exercice 2 : » in place of the number: a line of its own, the question's words under it. */
+.exam-paper .q-head.named{flex-wrap:wrap;row-gap:0}
+.exam-paper .num.name{flex:0 0 100%;justify-content:flex-start;min-width:0;height:auto;padding:0;margin:0;background:none;color:inherit;font-size:inherit;font-weight:700}
 /* A sub-question: under its head, set in by the number's width, its letter in place of the number. */
 .exam-paper .q.sub{margin-inline-start:calc(7.6mm * var(--k) - 1.5mm)}
 .exam-paper .num.letter{min-width:0;padding:0;background:none;color:inherit;font-size:inherit;margin-top:0}

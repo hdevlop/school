@@ -10190,6 +10190,9 @@
       "numbering": "Question numbers",
       "numberingPaper": "1 to the end",
       "numberingPart": "From 1 in each part",
+      "numberStyle": "Before each question",
+      "numberStyleExercise": "Exercice 1 :",
+      "numberStyleCircle": "A number",
       "scoring": "The exam’s {{total}} marks",
       "scoringPaper": "The whole paper",
       "scoringPart": "The first part"

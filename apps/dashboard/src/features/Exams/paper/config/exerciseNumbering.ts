@@ -1,6 +1,6 @@
 import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeBlock } from '@sms/contracts';
 import { updatePart, updateQuestion } from './examPaperModel';
-import { exerciseNamed, framedHeading, numberLike } from './exerciseNames';
+import { exerciseNamed, framedHeading, isHeadingLine, numberLike } from './exerciseNames';
 import { paperUnits } from './paperSpan';
 import { cellWriting, withCellWriting } from './tableWriting';
 import { freeValue, replaceWriting } from './writingFormat';
@@ -26,9 +26,6 @@ type Named = {
   position: number;
   write: (paper: ExamPaper, number: number) => ExamPaper;
 };
-
-/** A line that is an exercise's heading, not a sentence that begins with one (« Exercice 2 de la page 14 »). */
-const isHeadingLine = (line: string, end: number) => /^\s*(?:$|[:.)(\-–—])/u.test(line.slice(end));
 
 /** A line with its exercise's number changed. */
 function withNumber(line: string, number: number): string {
