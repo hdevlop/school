@@ -1,6 +1,6 @@
 import type { ExamPaper, ExamPaperPart, ExamPaperQuestion, FreeBlock } from '@sms/contracts';
 import { exerciseNumber } from './exerciseNames';
-import { writingAt } from './paperFreeText';
+import { writingAt, type FreeSelection } from './paperFreeText';
 
 /**
  * What stands under a question and is answered on there: a drawing to label, a
@@ -27,6 +27,22 @@ export function belowQuestion(paper: ExamPaper, part: ExamPaperPart, index: numb
   let end = under[0] && answeredOn(question, under[0]) ? 1 : 0;
   while (under[end]?.kind === 'lines') end += 1;
   return under.slice(0, end);
+}
+
+/**
+ * A place on the paper for a question or saved writing, never between a
+ * question and what it is answered on: a caret there goes under it.
+ */
+export function pastBelow(paper: ExamPaper, at: FreeSelection): FreeSelection {
+  const part = paper.parts.find((item) => item.id === at.partId);
+  if (!part) return at;
+  const next = at.beforeQuestionId === null ? part.questions.length : part.questions.findIndex((question) => question.id === at.beforeQuestionId);
+  const held = belowQuestion(paper, part, next - 1);
+  const block = held.findIndex(({ id }) => id === (at.id ?? at.beforeBlockId));
+  // On its last block, the place is under it already.
+  if (block < 0 || (at.id && block === held.length - 1)) return at;
+  const after = writingAt(paper, at.partId, at.beforeQuestionId)[held.length];
+  return { partId: at.partId, beforeQuestionId: at.beforeQuestionId, ...(after ? { beforeBlockId: after.id } : {}), start: 0, end: 0 };
 }
 
 /** The writing that goes with the questions from `first` to `last`, moved together: what stands between them, and what is the last one's. */

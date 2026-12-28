@@ -593,6 +593,25 @@ describe('a picture the AI gave to the wrong question', () => {
     expect(typeOf(paperWith(text(built, 'Document 1 : le quadrillage'), image()))[0]).toBe('short_answer');
   });
 
+  it('takes no frame from a figure to draw for a picture at the foot of the page', () => {
+    const built = 'Construis un triangle ABC sur le quadrillage.';
+    const made = (over: Partial<ImportedQuestion>, ...blocks: FreeBlock[]) => {
+      const { next } = convert(paperWith(text(built), ...blocks), answer({ questions: [question(built, { type: 'figure', figure: figure(), ...over })] }));
+      const [drawn] = next.parts[0].questions;
+      return [drawn.type, drawn.image, next.freeBlocks!.filter((block) => block.kind === 'image').length];
+    };
+    const foot = () => image({ foot: true, width: 80 });
+    // Left out by the AI, given to the question as its own, or set beside its line.
+    expect(made({}, foot())).toEqual(['figure', undefined, 1]);
+    expect(made(given(1, PICTURE) as Partial<ImportedQuestion>, foot())).toEqual(['figure', undefined, 1]);
+    expect(made({ linePictures: [1], itemPictures: { 1: PICTURE } } as Partial<ImportedQuestion>, foot())).toEqual(['figure', undefined, 1]);
+    // Nor the lines ruled to write on.
+    const ruled = convert(paperWith(text('Raconte ta journée au bord de la mer.'), foot()), answer({ questions: [question('Raconte ta journée au bord de la mer.', { type: 'writing', lines: 6, ruling: 'seyes' } as Partial<ImportedQuestion>)] }));
+    expect(ruled.next.parts[0].questions[0].lines).toBe(6);
+    // One under the words is still what the pupil draws on, with another at the foot.
+    expect(made({}, image({ src: other }), foot())).toEqual(['short_answer', undefined, 2]);
+  });
+
   it('stays in its own exercise, printed once, even when that one was not read', () => {
     const paper = paperWith(pictured('Exercice 1 : Je décris la plante', PICTURE), pictured('Exercice 2 : Je décris le cerveau', other));
     const { next, conversion } = convert(paper, answer({ questions: [question('Je décris la plante', given(2, other) as Partial<ImportedQuestion>)] }));
@@ -634,7 +653,8 @@ describe('a French paper and an Arabic one in the same file', () => {
     );
     return { ...written, header: { ...written.header, totalPoints: 20, showPoints: true } };
   };
-  const read = answer({ questions: ['Je cite un organe', 'Je nomme un nerf', 'أذكر عضوا', 'أسمي عصبا'].map((prompt) => question(prompt, { lines: 1 })) });
+  const asks = ['Je cite un organe', 'Je nomme un nerf', 'أذكر عضوا', 'أسمي عصبا'].map((prompt) => question(prompt, { lines: 1 }));
+  const read = answer({ questions: asks });
   const taking = (...at: number[]) => {
     const conversion = readConversion(convertWriting(paper())!, read);
     expect(conversion.items).toHaveLength(4);
@@ -660,6 +680,40 @@ describe('a French paper and an Arabic one in the same file', () => {
     expect(worth).toEqual(['20', '10']);
     // Nothing taken: the paper as it was.
     expect(taking().parts).toEqual([]);
+  });
+
+  it('stay two parts, each with its score, when the AI reads a title over either or both', () => {
+    const [french, arabic] = ['Sciences de la vie', 'علوم الحياة والأرض'];
+    for (const [over, under] of [['', arabic], [french, ''], [french, arabic]]) {
+      const base = paper();
+      const blocks = base.freeBlocks!;
+      const written = { ...base, freeBlocks: [...(over ? [text(over)] : []), ...blocks.slice(0, 4), ...(under ? [text(under)] : []), ...blocks.slice(4)] };
+      const conversion = readConversion(convertWriting(written)!, answer({ title: over, questions: asks.slice(0, 2) }, { title: under, questions: asks.slice(2) }));
+      const own = conversion.items.filter((item) => item.questions.length);
+      expect(own).toHaveLength(4);
+      for (const taken of [[0, 1, 2, 3], [0, 1], [2, 3], [1], [2], [0, 3], [1, 2]]) {
+        const next = withConversion(conversion, new Set(taken.map((index) => own[index].key))) as ExamPaper;
+        const said = `${over} / ${under}, ${taken}`;
+        expect([said, next.parts.length, next.parts.map((part) => partScore(next, part)), next.header.numbering, separateScores(next)]).toEqual([said, 2, [20, 10], 'part', [20, 10]]);
+        expect(scoredPoints({ ...next, header: { ...next.header, scoring: 'part' } })).toBe(20);
+        // Each title once, over its own exercises: its part's when a question under it is taken, else as written.
+        [over, under].forEach((title, index) => {
+          if (!title) return;
+          expect(JSON.stringify(next).split(title)).toHaveLength(2);
+          const part = next.parts[index];
+          const written = next.freeBlocks!.some((block) => block.kind === 'text' && block.paragraphs.includes(title) && (block.partId ?? next.parts[0].id) === part.id);
+          expect(part.title === title || written).toBe(true);
+          if (taken.some((at) => (at < 2 ? 0 : 1) === index)) expect(part.title).toBe(title);
+        });
+      }
+    }
+  });
+
+  it('are numbered on, not again, where a title stands among one series’ exercises', () => {
+    const written = paperWith(text('Lecture'), table([['Exercice 1 : Je cite un organe (6 points)'], [dots]]), text('Écriture'), table([['Exercice 2 : Je nomme un nerf (4 points)'], [dots]]));
+    const { next } = convert(written, answer({ title: 'Lecture', questions: [asks[0]] }, { title: 'Écriture', questions: [asks[1]] }));
+    expect(next.parts.map(({ title, planned }) => [title, planned])).toEqual([['Lecture', 0], ['Écriture', 0]]);
+    expect(next.header.numbering).toBeUndefined();
   });
 
   it('say the same score in the box over the Arabic part once they make one', () => {
