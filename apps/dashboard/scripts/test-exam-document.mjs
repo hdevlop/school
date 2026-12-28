@@ -115,6 +115,11 @@ const wordOf = (lines, section = '') => Buffer.from(zipSync({
   '[Content_Types].xml': strToU8('<Types/>'),
   'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${lines.map((line) => `<w:p><w:r><w:t>${line}</w:t></w:r></w:p>`).join('')}${section}</w:body></w:document>`),
 }));
+/** A Word file with a red line drawn over the blank lines under its first words, 5 mm under them and 30 mm from their side. */
+const drawnOver = () => Buffer.from(zipSync({
+  '[Content_Types].xml': strToU8('<Types/>'),
+  'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="column"><wp:posOffset>1080000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>360000</wp:posOffset></wp:positionV><wp:extent cx="1800000" cy="720000"/><wp:wrapNone/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="line"/><a:ln w="19050"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:ln></wps:spPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r><w:r><w:t>Prolonge la droite.</w:t></w:r></w:p>${'<w:p/>'.repeat(5)}<w:p><w:r><w:t>Nomme la figure.</w:t></w:r></w:p></w:body></w:document>`),
+}));
 /** What the AI is said to have read. */
 const READ = { text: { title: '', body: 'Le chat dort.' }, parts: [{ title: 'Compréhension', questions: [{
   type: 'short_answer', prompt: 'Que fait le chat ?', points: 2, choices: [], expected: 'Il dort.', lines: 0, sentences: [], pairs: [], table: { columns: [], rows: [] }, example: false,
@@ -1392,6 +1397,36 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => it.paper().header.page?.orientation === 'landscape');
     const box = await it.sheet.boundingBox();
     assert.ok(box.width > 1000, `a landscape sheet, ${box.width} wide`);
+  }],
+  ['a line drawn over the words in Word stands over them here, and is put on its own and back', 'id=blank', async (it) => {
+    const { page, sheet } = it;
+    await it.word('droite.docx', drawnOver(), { direct: true });
+    const picture = () => it.paper().freeBlocks.find((block) => block.kind === 'image');
+    await it.until(() => Boolean(picture()));
+    assert.equal(picture().over, 'front');
+    const words = () => it.paper().freeBlocks.find((block) => block.kind === 'text').paragraphs;
+    assert.deepEqual(words(), ['Prolonge la droite.', '', '', '', '', '', 'Nomme la figure.']);
+    // As far under the top of its words, and from their side, as Word drew it.
+    const frame = sheet.locator('.ne-image .ne-frame');
+    const seen = async () => { const [line, text] = [await frame.boundingBox(), await sheet.locator('.ne-text', { hasText: 'Prolonge' }).boundingBox()]; const mm = (await sheet.boundingBox()).width / 210; return { left: (line.x - text.x) / mm, top: (line.y - text.y) / mm, width: line.width / mm, line, text }; };
+    const at = await seen();
+    for (const [name, one, other] of [['left', at.left, 29.7], ['top', at.top, 9.7], ['width', at.width, 50.5]]) assert.ok(Math.abs(one - other) < 1.5, `${name}: ${one}, not ${other}`);
+    await it.shot('over-words');
+    // Beside the line, the words under it are written.
+    await page.mouse.click(at.line.x + 6, at.line.y + at.line.height - 6);
+    await page.keyboard.type('ici');
+    await it.until(() => words().some((line) => line.includes('ici')));
+    // On the line, it is taken: on its own it has its room, over the text again it has none.
+    await page.mouse.click(at.line.x + at.line.width / 2, at.line.y + at.line.height / 2);
+    const tool = page.locator('.ne-ribbon').getByRole('button', { name: 'Par-dessus le texte', exact: true });
+    await tool.click();
+    await it.until(() => !picture().over);
+    assert.ok((await seen()).top < 0, 'above its words');
+    await tool.click();
+    await it.until(() => picture().over === 'front');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await it.until(() => Math.abs((picture().inset?.top ?? 0) - at.top) < 1.5);
   }],
   ['a Word file goes straight onto a blank paper, and its exercises become questions', 'id=blank', async (it) => {
     await it.word('essai.docx', wordOf(['1) Cite deux fruits. (2 pts)', '2) Écris ton nom.']), { direct: true });

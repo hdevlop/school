@@ -328,12 +328,12 @@ export const isEmptyText = (block: { kind: string; layout?: readonly unknown[]; 
  * at its full width, and draws it to any size.
  */
 function fittedImage(image: FreeImageBlock): FreeImageBlock {
-  const own = image.crop ? freeImageCroppedMaxWidth(image.ratio) : freeImageMaxWidth(image.ratio, image.wrap);
+  const own = image.crop || image.over ? freeImageCroppedMaxWidth(image.ratio) : freeImageMaxWidth(image.ratio, image.wrap);
   const most = image.wrap ? Math.min(own, FREE_IMAGE_WRAP_MAX) : own;
   const free = image.crop || most < EXAM_PAPER_LIMITS.imageWidthMin;
-  const width = Math.min(most, Math.max(free ? FREE_IMAGE_CROPPED_MIN : FREE_IMAGE_WIDTH_MIN, free ? image.width : Math.round(image.width)));
-  // Lower than the paper takes, on a longer sheet: as low as it may stand.
-  const inset = image.inset && image.inset.top > FREE_IMAGE_TOP_MAX ? { ...image.inset, top: FREE_IMAGE_TOP_MAX } : image.inset;
+  const width = Math.min(most, Math.max(free ? FREE_IMAGE_CROPPED_MIN : FREE_IMAGE_WIDTH_MIN, free || image.over ? image.width : Math.round(image.width)));
+  // Lower than the paper takes, on a longer sheet, or higher over the words: as far as it may stand.
+  const inset = image.inset && Math.abs(image.inset.top) > FREE_IMAGE_TOP_MAX ? { ...image.inset, top: Math.sign(image.inset.top) * FREE_IMAGE_TOP_MAX } : image.inset;
   return width === image.width && inset === image.inset ? image : { ...image, width, ...(inset ? { inset } : {}) };
 }
 

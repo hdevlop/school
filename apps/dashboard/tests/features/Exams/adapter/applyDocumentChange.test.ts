@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { ExamPaper } from '@sms/contracts';
+import { FREE_IMAGE_TOP_MAX, freeTextFits, type ExamPaper } from '@sms/contracts';
 import { applyCommand, copySelection, type DocumentSelection, type EditorCommand, type EditorDocument } from 'najm-editor';
 import { applyDocumentChange, type OwnedPaper } from '@/features/Exams/paper/adapter/applyDocumentChange';
 import { keepCopied, type CopiedBlocks } from '@/features/Exams/paper/adapter/copied';
@@ -227,6 +227,21 @@ describe('a question pasted is the one that was copied', () => {
   it('and refused once nothing says what it was', () => {
     const result = pasted(without);
     expect(result.status === 'refused' && result.reason).toBe('structure');
+  });
+  it('keeps a picture over the words where it is dragged, no farther than the paper takes', () => {
+    const { paper: own } = BASELINE.mixed;
+    const document = toDocument(own);
+    const moved = (top: number) => {
+      const blocks = document.blocks.map((block) => (block.id === 'free:m-picture' && block.kind === 'image' ? (({ wrap: _wrap, ...rest }) => ({ ...rest, width: 30.257, over: 'behind' as const, inset: { left: 10, top } }))(block) : block));
+      const result = applyDocumentChange(owned(own), { document: { ...document, blocks }, from: owned(own) });
+      if (result.status !== 'done') throw new Error(JSON.stringify(result));
+      const picture = result.paper.freeBlocks!.find((block) => block.id === 'm-picture')!;
+      expect(freeTextFits([picture])).toBe(true);
+      expect(toDocument(result.paper).blocks.find((block) => block.id === 'free:m-picture')).toMatchObject({ over: 'behind' });
+      return picture;
+    };
+    expect(moved(-12.5)).toMatchObject({ over: 'behind', inset: { left: 10, top: -12.5 } });
+    expect(moved(-600)).toMatchObject({ inset: { top: -FREE_IMAGE_TOP_MAX } });
   });
   it('gives other programs its instruction alone, and only while it is the last copy', () => {
     const said = () => schoolHost.extensions![SCHOOL_TYPES.question].text!({ questionId: 'm-q1' });

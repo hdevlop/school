@@ -1127,6 +1127,11 @@ export type FreeImageBlock = Pick<FreeTextBlock, 'id' | 'partId' | 'beforeQuesti
   crop?: FreeImageCrop;
   /** Where it stands freely, over what `align` says: from the writing's left side in per cent of its width, and under what is before it in millimetres. */
   inset?: { left: number; top: number };
+  /**
+   * Over the words after it, or behind them, taking no room of its own (a line drawn across blanks): `inset` says where,
+   * `top` then from the top of what comes after it, over which it can begin (below zero). Its width goes to the hundredth.
+   */
+  over?: 'front' | 'behind';
   /** At the foot of its page, with what follows it there, whatever room is left over it. Never with text beside it. */
   foot?: true;
   /** A line around it, half of it over its edge, its `width` in points; `shadow`: a soft one behind it. */
@@ -1145,10 +1150,12 @@ export const FREE_IMAGE_TOP_MAX = 250;
 export const FREE_IMAGE_CROPPED_MIN = 1;
 
 /** Whether a picture's crop leaves something to see, and the text beside it has room. */
-function freeImageLookFits({ width, ratio, align, wrap, crop, foot }: Pick<FreeImageBlock, 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop' | 'foot'>>) {
+function freeImageLookFits({ width, ratio, align, wrap, crop, foot, inset, over }: Pick<FreeImageBlock, 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop' | 'foot' | 'inset' | 'over'>>) {
+  if (over ? !inset || wrap || foot : inset && inset.top < 0) return false;
   if (wrap && (foot || align === 'center' || width > FREE_IMAGE_WRAP_MAX)) return false;
   const max = freeImageMaxWidth(ratio, wrap);
   if (!crop && max < EXAM_PAPER_LIMITS.imageWidthMin) return width >= FREE_IMAGE_CROPPED_MIN && width <= max;
+  if (!crop && over) return width >= FREE_IMAGE_WIDTH_MIN && width <= freeImageCroppedMaxWidth(ratio);
   if (!crop) return Number.isInteger(width) && width >= FREE_IMAGE_WIDTH_MIN && width <= max;
   return width >= FREE_IMAGE_CROPPED_MIN && width <= freeImageCroppedMaxWidth(ratio) && (Object.values(crop).every((side) => side >= 0) && Object.values(crop).some((side) => side > 0)
     && crop.left + crop.right <= FREE_IMAGE_CROP_MAX && crop.top + crop.bottom <= FREE_IMAGE_CROP_MAX);
@@ -1236,7 +1243,7 @@ export const freeCellLength = (columns: number) => (columns === 1 ? 720 : Math.m
 
 type FreeContent = Pick<FreeTextBlock, 'kind' | 'paragraphs' | 'runs' | 'layout'>
   | Pick<FreeTableBlock, 'kind' | 'rows' | 'align'> | (Pick<FreeTableBlock, 'kind'> & TableShape)
-  | (Pick<FreeImageBlock, 'kind' | 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop'>>)
+  | (Pick<FreeImageBlock, 'kind' | 'width' | 'ratio'> & Partial<Pick<FreeImageBlock, 'align' | 'wrap' | 'crop' | 'foot' | 'inset' | 'over'>>)
   | Pick<FreeLinesBlock, 'kind' | 'count'>;
 
 export function freeTextFits(blocks: readonly FreeContent[]) {

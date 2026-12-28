@@ -193,9 +193,9 @@ export function FreeImage({ block, edit, mover, beside }: {
   };
 
   return (
-    <div className="free-image" data-block={BLOCK.image(block.id)} data-wrap={beside ? block.align : undefined}
-      style={beside ? wrapStyle(block) : block.inset ? { textAlign: 'left', paddingTop: `${block.inset.top}mm` } : { textAlign: block.align }}>
-      <span ref={frame} className="free-pic" style={{ width: beside ? '100%' : `${block.width}%`, ...(block.border ? { isolation: 'isolate', outline: `${block.border.width}pt solid #${block.border.color}`, outlineOffset: `${-block.border.width / 2}pt` } : {}), ...(block.inset && !beside ? { marginLeft: `${Math.max(0, Math.min(100 - block.width, block.inset.left))}%` } : {}) }}
+    <div className="free-image" data-block={BLOCK.image(block.id)} data-wrap={beside ? block.align : undefined} data-over={beside ? undefined : block.over}
+      style={beside ? wrapStyle(block) : block.over ? { textAlign: 'left' } : block.inset ? { textAlign: 'left', paddingTop: `${block.inset.top}mm` } : { textAlign: block.align }}>
+      <span ref={frame} className="free-pic" style={{ width: beside ? '100%' : `${block.width}%`, ...(block.border ? { isolation: 'isolate', outline: `${block.border.width}pt solid #${block.border.color}`, outlineOffset: `${-block.border.width / 2}pt` } : {}), ...(block.inset && !beside ? { marginLeft: `${Math.max(0, Math.min(100 - block.width, block.inset.left))}%`, ...(block.over ? { top: `${block.inset.top}mm` } : {}) } : {}) }}
         data-selected={selected ? '' : undefined}
         tabIndex={edit ? 0 : undefined} role={edit ? 'button' : undefined} aria-label={edit?.label} aria-pressed={edit ? selected : undefined}
         // A finger on it scrolls the paper: the handle moves it there.

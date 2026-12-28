@@ -3,7 +3,7 @@ import {
   type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
   type FreeBlock, type FreeImageBlock, type FreeTableBlock, type FreeTextBlock, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
-import { ANSWER_LINE_MM as LINE_MM, CS_MORE, DocxWriter, GREY, mathRun, TABLE_PT, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
+import { ANSWER_LINE_MM as LINE_MM, CS_MORE, DocxWriter, GREY, mathRun, OVER_ANCHOR_MM, TABLE_PT, type DocxAlign, type DocxBlock, type DocxCell, type DocxParagraph, type DocxRun, type DocxRunStyle } from './docxPackage';
 import { lineWidth } from './docxMarks';
 import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
@@ -356,11 +356,25 @@ class PaperExport {
     const part = this.paper.parts.find((item) => item.id === partId);
     const language = part ? partLanguage(part, this.paper.language) : this.paper.language;
     const own = { ...context, language, rtl: languageDirection(language) === 'rtl' };
+    let over: DocxRun[] = [];
     return writingAt(this.paper, partId, beforeQuestionId).flatMap((block, index, all) => {
+      const next = all[index + 1];
+      if (block.kind === 'image' && block.over && block.inset) {
+        const picture = this.freePicture(block, own.near);
+        if (picture) over.push({ ...picture, over: { layer: block.over, x: (block.inset.left / 100) * this.width, y: block.inset.top } });
+        // Anchored in the first paragraph of the words it stands over, with any other over them; or in one of its own.
+        if (!over.length || next?.kind === 'text' || (next?.kind === 'image' && next.over)) return [];
+        const runs = over;
+        over = [];
+        return [{ kind: 'p' as const, runs, align: 'left' as const, rtl: false, exact: OVER_ANCHOR_MM, before: 0, after: 0 }];
+      }
       // A picture beside text is anchored in that text's first paragraph.
       if (wrapsText(block, all[index + 1])) return [];
       const before = all[index - 1];
-      return block.kind === 'text' && wrapsText(before, block) ? this.besidePicture(before, block, own) : this.freeBlock(block, own);
+      const written = block.kind === 'text' && wrapsText(before, block) ? this.besidePicture(before, block, own) : this.freeBlock(block, own);
+      const [first] = written;
+      if (over.length && first?.kind === 'p') { first.runs.unshift(...over); over = []; }
+      return written;
     });
   }
 
