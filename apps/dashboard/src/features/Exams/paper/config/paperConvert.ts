@@ -3,7 +3,7 @@ import {
   type ExamPaper, type ExamPaperImport, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperReview, type FreeBlock, type FreeImageCrop, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
-import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
+import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutFrame, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
 import { exerciseIn, headedBy, isHeading, withExercise, withoutMarks } from './convertExercise';
 import { EXERCISE_NAME, exerciseNumber } from './exerciseNames';
 import { withPoints } from './paperImport';
@@ -351,7 +351,8 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
   const known = new Set(questions.flatMap(({ made }) => [...questionWords(made)]));
   const theirs = (step: number) => step === at || pieces[step].kind !== 'table' || saidBy(pieces[step].text).words.every((word) => !telling(word) || known.has(word));
   const near = new Set(steps.filter((step) => free(pieces[step]) && theirs(step)).flatMap((step) => pieces[step].pictures));
-  let own = questions.map((question) => withoutStrangers(question, (picture) => !near.has(picture)));
+  const pictureOf = (number: number) => pictures[number - 1];
+  let own = questions.map((question) => withoutFrame(withoutStrangers(question, (picture) => !near.has(picture)), pictureOf));
 
   const settled = new Set<string>();
   // Unnumbered lines typed under a question are its own to keep, whatever a drawing has.
@@ -366,6 +367,7 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
       const lined = ruled >= 0 && block.width >= LINES_PICTURE.width && block.ratio >= LINES_PICTURE.ratio;
       own = own.map((question, index) => {
         if (index === redrawn) return withoutShape(question);
+        if (own.length === 1 && question.made.type === 'figure') return withoutFrame(question, pictureOf, true);
         if (lined && index === ruled) { const { ruling: _ruling, ...made } = question.made; return { ...question, made: { ...made, lines: 0 } }; }
         return question;
       });
@@ -380,7 +382,7 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
         const over = own.map((question, index) => overDrawing(question, drawing, numbers, { last: index === own.length - 1, lines }));
         if (over.every((question) => question !== null)) {
           // A picture over the drawing's own rows still goes to the question it stands with.
-          own = withTableParts(over, { ...block, rows: block.rows.slice(0, from!), pictures: block.pictures!.filter((picture) => picture.row < from!) }, piece.pictures, (number) => pictures[number - 1]);
+          own = withTableParts(over, { ...block, rows: block.rows.slice(0, from!), pictures: block.pictures!.filter((picture) => picture.row < from!) }, piece.pictures, pictureOf);
           if (step === at) own = withExercise(own, { ...block, rows: block.rows.slice(0, from!) }, piece.pictures);
           if (from) drawings.set(step, drawing); else left.add(step);
           settled.add(own.at(-1)!.made.id);
@@ -390,7 +392,7 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
       if (step !== at) continue;
       own = withExercise(own, block, piece.pictures);
       const before = own;
-      own = withTableParts(own, block, piece.pictures, (number) => pictures[number - 1]);
+      own = withTableParts(own, block, piece.pictures, pictureOf);
       own.forEach((question, index) => { if (question.placed.size > before[index].placed.size) settled.add(question.made.id); });
     } else if (block.kind === 'text') {
       const line = piece.listed && ANSWER_LINE.test(piece.text) ? `${piece.listed}. ${piece.text.trim()}` : piece.text;
@@ -407,7 +409,8 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
     }
   }
   // The AI could not copy a picture that the paper keeps itself: nothing is left to check about it.
-  own = own.map((question) => {
+  own = own.map((one) => {
+    const question = withoutFrame(one, pictureOf);
     const { review, ...made } = question.made;
     return settled.has(made.id) && (review === 'picture' || review === 'drawing') ? { ...question, made } : question;
   });

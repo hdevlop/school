@@ -546,6 +546,32 @@ describe('a picture the AI gave to the wrong question', () => {
   const given = (number: number, src: string) => ({ pictures: [number], image: { src, width: 30 } });
   const printed = (next: ExamPaper) => JSON.stringify(next).match(/data:image/gu)?.length;
 
+  it('is what the pupil draws on: no empty frame is added under it, whatever the AI says of it', () => {
+    const arrows = 'Trace les flèches : en rouge le sang qui part du cœur.';
+    const figure = (shapes = '') => ({ grid: true, columns: 32, rows: 10, axis: null, shapes });
+    const heart = () => ({ ...table([['Exercice 5 : Le cœur (/4)'], [`1. ${arrows}\n2. Complète :\nLe cœur pompe le ……………`]]), pictures: [{ row: 1, column: 0, src: PICTURE, width: 80, ratio: 1 }] } as FreeBlock);
+    const read = (over: Partial<ImportedQuestion>) => answer({ questions: [question(arrows, { type: 'figure', figure: figure(), ...over }), question('Complète :\nLe cœur pompe le ……………', { type: 'fill_blank' })] });
+    // Left out, left to check, copied as its own, or set small beside its line.
+    const beside = { linePictures: [1], itemPictures: { 1: PICTURE } } as Partial<ImportedQuestion>;
+    for (const over of [{}, { review: 'drawing' }, { review: 'picture' }, { pictures: [1], image: { src: PICTURE, width: 47 } }, beside, { ...beside, review: 'drawing' }, { ...beside, prompt: `1. ${arrows}` }] as Partial<ImportedQuestion>[]) {
+      const { conversion, next } = convert(paperWith(heart()), read(over));
+      expect(conversion.items.map(({ doubt }) => doubt)).toEqual([null]);
+      const drawn = next.parts[0].questions[1];
+      expect([drawn.type, drawn.prompt, drawn.lines, drawn.points, drawn.sub, drawn.image?.src, drawn.linePictures]).toEqual(['short_answer', arrows, 0, 2, true, PICTURE, undefined]);
+      expect(printed(next)).toBe(1);
+    }
+    // A picture under the words, on its own, stays there: no frame either.
+    const under = convert(paperWith(text(arrows), image()), answer({ questions: [question(arrows, { type: 'figure', figure: figure() })] }));
+    expect([under.next.parts[0].questions[0].type, printed(under.next)]).toEqual(['short_answer', 1]);
+  });
+
+  it('leaves the frame of a figure with no picture, or with something given to draw from', () => {
+    const built = 'Construis un triangle EFG.';
+    const typeOf = (block: FreeBlock, shapes: string) => convert(paperWith(block), answer({ questions: [question(built, { type: 'figure', figure: { grid: true, columns: 32, rows: 10, axis: null, shapes } })] })).next.parts[0].questions[0].type;
+    expect(typeOf(text(built), '')).toBe('figure');
+    expect(typeOf({ ...table([[built]]), pictures: [{ row: 0, column: 0, src: PICTURE, width: 60, ratio: 1 }] } as FreeBlock, 'E 2,9 F 10,9')).toBe('figure');
+  });
+
   it('stays in its own exercise, printed once, even when that one was not read', () => {
     const paper = paperWith(pictured('Exercice 1 : Je décris la plante', PICTURE), pictured('Exercice 2 : Je décris le cerveau', other));
     const { next, conversion } = convert(paper, answer({ questions: [question('Je décris la plante', given(2, other) as Partial<ImportedQuestion>)] }));
