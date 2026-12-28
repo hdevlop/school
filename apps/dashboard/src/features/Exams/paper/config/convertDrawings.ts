@@ -48,6 +48,23 @@ export function withoutShape(question: Asked): Asked {
   return { ...question, made: { ...made, ...(review && review !== 'shape' ? { review } : {}) } };
 }
 
+/**
+ * « Trace les flèches » over the paper's own picture: the pupil draws on it.
+ * The AI reads a figure to draw, whose empty frame the paper does not have;
+ * one it gives something to draw from (its shapes) keeps its frame. The one
+ * picture it set beside a line, small, is the question's, as large as written.
+ */
+export function withoutFrame(question: Asked, pictureOf: (number: number) => { src: string; width: number } | undefined, kept = false): Asked {
+  const { review, linePictures, ...rest } = question.made;
+  if (rest.type !== 'figure' || rest.figure.shapes.trim() || rest.figure.mirror) return question;
+  const beside = (question.read.linePictures ?? []).filter((number) => number && question.placed.has(number));
+  const own = !rest.image && beside.length === 1 ? pictureOf(beside[0]) : undefined;
+  if (!rest.image && !own && !kept) return question;
+  const made = { ...rest, ...(own ? { image: { src: own.src, width: wordPictureWidth(own.width) } } : linePictures ? { linePictures } : {}) };
+  const plain = createQuestion('short_answer');
+  return { ...question, made: { ...made, type: plain.type, figure: plain.figure, lines: 0, ...(review && review !== 'drawing' && review !== 'picture' ? { review } : {}) } };
+}
+
 /** How surely words begin at a line or a piece of the writing: 0 when they do not. */
 export function beginsAt(words: ReadonlySet<string>, piece: { words: readonly string[] }) {
   if (!words.size || !piece.words.length) return 0;
