@@ -213,6 +213,8 @@ function saidBy(text: string) {
 }
 /** A word whose loss is told: a letter or two may be a label the question prints for itself. */
 const telling = (word: string) => word.length > 2 || /\p{N}/u.test(word);
+/** « Document 1 », « الوثيقة 2 : … »: a line that names a picture, and asks nothing. */
+const PICTURE_NAME = /^\s*(?:documents?|docs?|figures?|fig|schémas?|images?|photos?|(?:ال)?وثيقة|(?:ال)?شكل|(?:ال)?صورة)\.?\s*(?:n\s*[°º]\s*)?\p{N}/iu;
 const letters = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, '');
 /** The AI's reading set against the writing: each question where it stands, with what it takes and whether to doubt it. */
 export function readConversion(writing: ConvertWriting, read: ExamPaperImport): Conversion {
@@ -352,7 +354,37 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
   const theirs = (step: number) => step === at || pieces[step].kind !== 'table' || saidBy(pieces[step].text).words.every((word) => !telling(word) || known.has(word));
   const near = new Set(steps.filter((step) => free(pieces[step]) && theirs(step)).flatMap((step) => pieces[step].pictures));
   const pictureOf = (number: number) => pictures[number - 1];
-  let own = questions.map((question) => withoutFrame(withoutStrangers(question, (picture) => !near.has(picture)), pictureOf));
+  // The writing a row at a time, and the words of another question between one and a picture: those after it up to
+  // the picture's row, or from there down to it. A line the AI left out is one, unless it only names the picture.
+  const rows = steps.flatMap((step) => {
+    const piece = pieces[step];
+    const block = blockOf(piece);
+    if (block.kind !== 'table') return [{ step, row: 0, lines: [piece.listed && piece.text.trim() ? `${piece.listed}. ${piece.text}` : piece.text] }];
+    return block.rows.map((cells, row) => ({ step, row, lines: cells.flatMap((cell) => cell.split(/\n|\u2028/u)) }));
+  });
+  const rowsOf = (number: number) => rows.flatMap(({ step, row }, at) => {
+    const block = blockOf(pieces[step]);
+    return pieces[step].pictures.some((picture, index) => picture === number && (block.kind !== 'table' || block.pictures![index].row === row)) ? [at] : [];
+  });
+  const othersBefore = ({ made }: Asked, places: readonly number[]) => {
+    const words = new Set(mergeWords(made.prompt.split('\n').find((line) => mergeWords(line).length) ?? ''));
+    let begin = { row: 0, line: 0, score: 0 };
+    rows.forEach(({ lines }, row) => lines.forEach((line, at) => { const score = beginsAt(words, { words: mergeWords(line) }); if (score > begin.score) begin = { row, line: at, score }; }));
+    const place = [...places].sort((a, b) => Math.abs(a - begin.row) - Math.abs(b - begin.row))[0];
+    if (place === undefined || place === begin.row) return [];
+    const under = place > begin.row;
+    const between = rows.slice(Math.min(place, begin.row), Math.max(place, begin.row) + 1)
+      .flatMap((each) => (each !== rows[begin.row] ? each.lines : under ? each.lines.slice(begin.line + 1) : each.lines.slice(0, begin.line)));
+    const said = questionWords(made);
+    return between.filter((line) => {
+      const { words: there } = saidBy(line);
+      return there.length > 0 && !PICTURE_NAME.test(line) && there.filter((word) => !said.has(word)).length > there.length / 2;
+    });
+  };
+  const standsWith = (question: Asked, picture: number) => !othersBefore(question, rowsOf(picture)).length;
+  // Under another question's number it is that one's, whichever the AI gave it to.
+  const stranger = (question: Asked, picture: number) => !near.has(picture) || othersBefore(question, rowsOf(picture)).some((line) => leadingNumber(line) !== null);
+  let own = questions.map((question) => withoutFrame(withoutStrangers(question, (picture) => stranger(question, picture)), pictureOf, standsWith));
 
   const settled = new Set<string>();
   // Unnumbered lines typed under a question are its own to keep, whatever a drawing has.
@@ -362,12 +394,14 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
     const block = blockOf(piece);
     if (block.kind === 'image' && !own.some((question) => question.placed.has(piece.pictures[0]))) {
       // It stays under them as it is: neither a figure drawn again by the AI nor lines ruled in its place print beside it.
-      const redrawn = block.foot ? -1 : own.findIndex(({ made }) => made.shape);
-      const ruled = own.findIndex(({ made }) => made.ruling === 'seyes');
+      const place = rows.findIndex((row) => row.step === step);
+      const theirs = (question: Asked) => !othersBefore(question, [place]).length;
+      const redrawn = block.foot ? -1 : own.findIndex((question) => question.made.shape && theirs(question));
+      const ruled = own.findIndex((question) => question.made.ruling === 'seyes' && theirs(question));
       const lined = ruled >= 0 && block.width >= LINES_PICTURE.width && block.ratio >= LINES_PICTURE.ratio;
       own = own.map((question, index) => {
         if (index === redrawn) return withoutShape(question);
-        if (own.length === 1 && question.made.type === 'figure') return withoutFrame(question, pictureOf, true);
+        if (own.length === 1 && question.made.type === 'figure' && theirs(question)) return withoutFrame(question, pictureOf, standsWith, true);
         if (lined && index === ruled) { const { ruling: _ruling, ...made } = question.made; return { ...question, made: { ...made, lines: 0 } }; }
         return question;
       });
@@ -410,7 +444,7 @@ function withWritten({ paper, pieces, pictures }: ConvertWriting, questions: Ask
   }
   // The AI could not copy a picture that the paper keeps itself: nothing is left to check about it.
   own = own.map((one) => {
-    const question = withoutFrame(one, pictureOf);
+    const question = withoutFrame(one, pictureOf, standsWith);
     const { review, ...made } = question.made;
     return settled.has(made.id) && (review === 'picture' || review === 'drawing') ? { ...question, made } : question;
   });
@@ -495,19 +529,30 @@ function groupPoints(pieces: ConvertPiece[], taken: (at: number) => boolean, fro
 
 /**
  * Where exercises are numbered from 1 again (a French paper, then an Arabic
- * one in the same file) with a question to convert from there on: the pieces
- * a part begins at. None where a title already begins one.
+ * one in the same file): the pieces a part begins at. None where a title
+ * already begins one. A group the teacher leaves as written is a part all the
+ * same, the first one too, or its marks would count in another's.
  */
-function groupStarts(pieces: ConvertPiece[], on: ReadonlySet<ConvertItem>): Set<number> {
+function groupStarts(pieces: ConvertPiece[], items: readonly ConvertItem[], on: ReadonlySet<ConvertItem>): Set<number> {
+  if (![...on].some((item) => item.questions.length)) return new Set();
   const starts: number[] = [];
+  // At its title, when no question under it is taken and the title stays as written.
+  const begin = (after: number, at: number) => {
+    const title = items.find((item) => item.title !== null && item.at > after && item.at <= at);
+    if (!title || !on.has(title)) starts.push(title?.at ?? at);
+  };
+  let first = -1;
   let before = -1;
   pieces.forEach((piece, at) => {
     const named = exerciseOf(piece);
     if (!named) return;
-    if (named.first && before >= 0 && ![...on].some((item) => item.title !== null && item.at > before && item.at <= at)) starts.push(at);
+    if (before < 0) first = at;
+    else if (named.first) begin(before, at);
     before = at;
   });
-  return new Set(starts.filter((at, index) => [...on].some((item) => item.questions.length && item.at >= at && item.at < (starts[index + 1] ?? pieces.length))));
+  const [second] = starts;
+  if (second !== undefined && ![...on].some((item) => item.at < second)) begin(-1, first);
+  return new Set(starts);
 }
 
 export type ConvertRefusal = 'parts' | 'questions' | 'size';
@@ -530,7 +575,7 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
   const begins = new Map(placedItems.map((item) => [item.at, item]));
   const taken = new Map(placedItems.flatMap((item) => item.taken.map((at) => [at, item] as const)));
   // A question already on the paper stays in its own part.
-  const starts = questionCount(paper) ? new Set<number>() : groupStarts(pieces, on);
+  const starts = questionCount(paper) ? new Set<number>() : groupStarts(pieces, items, on);
   const parts: ExamPaperPart[] = [];
   const freeBlocks: FreeBlock[] = [];
   let waiting: FreeBlock[] = [];
@@ -621,7 +666,7 @@ export function withConversion({ writing: { paper, pieces }, items }: Conversion
   settle(null);
   if (starts.size) {
     if (parts[0] && !begun.has(parts[0].id)) begun.set(parts[0].id, 0);
-    const from = [...starts];
+    const from = [...starts].sort((a, b) => a - b);
     for (const each of parts) {
       const start = begun.get(each.id);
       if (start === undefined || each.title.trim() || each.planned || !each.questions.length) continue;

@@ -11312,7 +11312,7 @@
         "part": "A score for each part: {{scores}}",
         "partHint": "The exam’s mark, out of {{total}}, is the first part’s. The other scores are printed, but not recorded with the exam.",
         "paper": "One score out of {{total}}",
-        "paperHint": "The questions’ marks are brought down or up in proportion: {{scores}}. Scores already written in your text do not change.",
+        "paperHint": "The questions’ marks are brought down or up in proportion: {{scores}}. A “Score: … / 10” box in your text follows its part; the marks of exercises left as written do not change.",
         "cannot": "Not possible here: there are not enough marks for every question."
       },
       "look": "Questions take the editor’s layout. Your words are not rephrased.",

@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
-import { emptyPaper, clearedPaper, createPart, createQuestion, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
+import { emptyPaper, clearedPaper, createPart, createQuestion, partScore, questionNumbers, scalePaperPoints, scoredPoints, separateScores } from '@/features/Exams/paper/config/examPaperModel';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import { slotsOf } from '@/features/Exams/paper/config/convertDrawings';
 import { certainItems, convertWriting, readConversion, withConversion } from '@/features/Exams/paper/config/paperConvert';
@@ -545,10 +545,10 @@ describe('a picture the AI gave to the wrong question', () => {
   const pictured = (heading: string, src: string) => ({ ...table([[heading], ['']]), pictures: [{ row: 1, column: 0, src, width: 60, ratio: 1 }] } as FreeBlock);
   const given = (number: number, src: string) => ({ pictures: [number], image: { src, width: 30 } });
   const printed = (next: ExamPaper) => JSON.stringify(next).match(/data:image/gu)?.length;
+  const figure = (shapes = '') => ({ grid: true, columns: 32, rows: 10, axis: null, shapes });
 
   it('is what the pupil draws on: no empty frame is added under it, whatever the AI says of it', () => {
     const arrows = 'Trace les flèches : en rouge le sang qui part du cœur.';
-    const figure = (shapes = '') => ({ grid: true, columns: 32, rows: 10, axis: null, shapes });
     const heart = () => ({ ...table([['Exercice 5 : Le cœur (/4)'], [`1. ${arrows}\n2. Complète :\nLe cœur pompe le ……………`]]), pictures: [{ row: 1, column: 0, src: PICTURE, width: 80, ratio: 1 }] } as FreeBlock);
     const read = (over: Partial<ImportedQuestion>) => answer({ questions: [question(arrows, { type: 'figure', figure: figure(), ...over }), question('Complète :\nLe cœur pompe le ……………', { type: 'fill_blank' })] });
     // Left out, left to check, copied as its own, or set small beside its line.
@@ -570,6 +570,27 @@ describe('a picture the AI gave to the wrong question', () => {
     const typeOf = (block: FreeBlock, shapes: string) => convert(paperWith(block), answer({ questions: [question(built, { type: 'figure', figure: { grid: true, columns: 32, rows: 10, axis: null, shapes } })] })).next.parts[0].questions[0].type;
     expect(typeOf(text(built), '')).toBe('figure');
     expect(typeOf({ ...table([[built]]), pictures: [{ row: 0, column: 0, src: PICTURE, width: 60, ratio: 1 }] } as FreeBlock, 'E 2,9 F 10,9')).toBe('figure');
+  });
+
+  it('takes no frame from a figure to draw when it stands under other words', () => {
+    const built = 'Construis un triangle ABC sur le quadrillage.';
+    const read = (over: Partial<ImportedQuestion> = {}) => answer({ questions: [question(built, { type: 'figure', figure: figure(), ...over })] });
+    const typeOf = (paper: ExamPaper, over?: Partial<ImportedQuestion>) => {
+      const conversion = readConversion(convertWriting(paper)!, read(over));
+      const next = withConversion(conversion, new Set(conversion.items.map(({ key }) => key))) as ExamPaper;
+      return [next.parts[0].questions[0].type, next.parts[0].questions[0].image?.src, printed(next)];
+    };
+    const observe = 'Observe la photographie du système nerveux.';
+    // Under the next question, which the AI did not read; also when it gave this one the picture.
+    expect(typeOf(paperWith(text(`1) ${built}`, `2) ${observe}`), image()))).toEqual(['figure', undefined, 1]);
+    expect(typeOf(paperWith(text(`1) ${built}`, `2) ${observe}`), image()), { pictures: [1], image: { src: PICTURE, width: 40 } } as Partial<ImportedQuestion>)).toEqual(['figure', undefined, 1]);
+    expect(typeOf(paperWith(text(built, observe), image()))).toEqual(['figure', undefined, 1]);
+    expect(typeOf(paperWith(text(built), text('Exercice 2 : Le corps', observe), image()))).toEqual(['figure', undefined, 1]);
+    // In one table, a row lower.
+    const rows = { ...table([[built], [observe]]), pictures: [{ row: 1, column: 0, src: PICTURE, width: 60, ratio: 1 }] } as FreeBlock;
+    expect(typeOf(paperWith(rows))[0]).toBe('figure');
+    // Its own picture, only named between them: drawn on, with no frame.
+    expect(typeOf(paperWith(text(built, 'Document 1 : le quadrillage'), image()))[0]).toBe('short_answer');
   });
 
   it('stays in its own exercise, printed once, even when that one was not read', () => {
@@ -600,5 +621,58 @@ describe('a question answered on the drawing under it', () => {
     expect(kept(under(asks({ lines: 2 }), drawing)).some(Boolean)).toBe(false);
     expect(kept(under(asks(), table([['Exercice 2 : Je réponds'], ['……………………']]))).some(Boolean)).toBe(false);
     expect(kept(under(asks(), text('Bon courage !'))).some(Boolean)).toBe(false);
+  });
+});
+
+describe('a French paper and an Arabic one in the same file', () => {
+  const dots = '……………………';
+  const box = { ...table([['النقطة: ……… / 10', `الاسم: ${dots}`]]), align: ['center', 'right'] } as FreeBlock;
+  const paper = () => {
+    const written = paperWith(
+      table([['Exercice 1 : Je cite un organe (12 points)'], [dots]]), table([['Exercice 2 : Je nomme un nerf (8 points)'], [dots]]), text(''), box,
+      table([['التمرين 1 : أذكر عضوا (4 ن)'], [dots]]), table([['التمرين 2 : أسمي عصبا (6 ن)'], [dots]]),
+    );
+    return { ...written, header: { ...written.header, totalPoints: 20, showPoints: true } };
+  };
+  const read = answer({ questions: ['Je cite un organe', 'Je nomme un nerf', 'أذكر عضوا', 'أسمي عصبا'].map((prompt) => question(prompt, { lines: 1 })) });
+  const taking = (...at: number[]) => {
+    const conversion = readConversion(convertWriting(paper())!, read);
+    expect(conversion.items).toHaveLength(4);
+    return withConversion(conversion, new Set(at.map((index) => conversion.items[index].key))) as ExamPaper;
+  };
+  const shapeOf = (next: ExamPaper) => next.parts.map((part) => [part.questions.length, partScore(next, part)]);
+  const boxOf = (next: ExamPaper) => next.freeBlocks!.flatMap((block) => (block.kind === 'table' ? block.rows.flat() : [])).find((cell) => cell.includes('النقطة'));
+
+  it('stay two parts, each with its score, whichever the teacher converts', () => {
+    for (const [taken, shape] of [
+      [[0, 1, 2, 3], [[2, 20], [2, 10]]], [[0, 1], [[2, 20], [0, 10]]], [[2, 3], [[0, 20], [2, 10]]], [[1], [[1, 20], [0, 10]]], [[1, 2], [[1, 20], [1, 10]]],
+    ] as [number[], number[][]][]) {
+      const next = taking(...taken);
+      expect(shapeOf(next)).toEqual(shape);
+      expect(next.header.numbering).toBe('part');
+      expect(separateScores(next)).toEqual([20, 10]);
+      expect(scoredPoints({ ...next, header: { ...next.header, scoring: 'part' } })).toBe(20);
+    }
+    // The part left as written says what it is worth, in Word as on the sheet.
+    const half = taking(0, 1);
+    const word = strFromU8(unzipSync(paperDocx({ ...half, header: { ...half.header, kind: 'local' } }, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']);
+    const worth = [...word.replace(/<[^>]+>/gu, '').matchAll(/I{1,2}\. …+ \((\d+)/gu)].map((found) => found[1]);
+    expect(worth).toEqual(['20', '10']);
+    // Nothing taken: the paper as it was.
+    expect(taking().parts).toEqual([]);
+  });
+
+  it('say the same score in the box over the Arabic part once they make one', () => {
+    const next = taking(0, 1, 2, 3);
+    expect(boxOf(next)).toBe('النقطة: ……… / 10');
+    const together = scalePaperPoints(next, 20);
+    expect([scoredPoints(together), shapeOf(together)]).toEqual([20, [[2, 13.5], [2, 6.5]]]);
+    expect(boxOf(together)).toBe('النقطة: ……… / 6.5');
+    const word = strFromU8(unzipSync(paperDocx(together, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']);
+    expect(word).toContain('/ 6.5');
+    expect(word).not.toContain('/ 10');
+    // Left as written, its marks stay, and its box with them.
+    const french = scalePaperPoints(taking(0, 1), 20);
+    expect([shapeOf(french), boxOf(french)]).toEqual([[[2, 10], [0, 10]], 'النقطة: ……… / 10']);
   });
 });

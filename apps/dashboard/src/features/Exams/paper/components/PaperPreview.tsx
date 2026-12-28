@@ -3,7 +3,7 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, lookPieces, questionRuns, styledPieces, type WritingRun, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partTotal as partMarks,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partScore,
   problemBox, problemFlows, problemLettered, problemRows, questionCount, questionLanguage, showsPoints, printOrder, splitBlanks,
   groupPoints, isSubQuestion, questionLetters, questionNumbers, subQuestionsOf,
 } from '../config/examPaperModel';
@@ -1357,7 +1357,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
             const last = part.questions.at(-1);
             const tail = free(part.id, null, last ? pick(BLOCK.question(last.id))?.to === null : headed);
             if (!headed && shown.length === 0 && !tail.some(Boolean)) return null;
-            const partTotal = part.planned > 0 ? part.planned : partMarks(paper, part);
+            const partTotal = part.planned > 0 ? part.planned : partScore(paper, part);
             const title = part.title.trim();
             // A mixed paper: each part, and each question in it, lays out in the language it is written in.
             const partLang = partLanguage(part, language);

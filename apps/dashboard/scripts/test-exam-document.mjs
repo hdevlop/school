@@ -25,7 +25,8 @@ const papers = () => ({
     { id: 'after', kind: 'table', ...gap, rows: [['Exercice 2 : Je nomme un organe (2 points)'], ['……………………']], align: ['left'], header: false },
   ] }),
   scores: paperOf({ freeBlocks: [['Exercice 1 : Je nomme un organe', 8], ['Exercice 2 : Je cite un sens', 12], ['Exercice 1 : Je nomme une plante', 4], ['Exercice 2 : Je cite un animal', 6]]
-    .map(([title, points], at) => ({ id: `s${at}`, kind: 'table', ...gap, rows: [[`${title} (${points} points)`], ['……………………']], align: ['left'], header: false })) }),
+    .map(([title, points], at) => ({ id: `s${at}`, kind: 'table', ...gap, rows: [[`${title} (${points} points)`], ['……………………']], align: ['left'], header: false }))
+    .toSpliced(2, 0, { id: 'box', kind: 'table', ...gap, rows: [['Note : ……… / 10', 'Nom : ……………………']], align: ['left', 'left'], header: false }) }),
   legacy: paperOf({ parts: [{ id: 'الجزء الأول', title: 'Partie', planned: 0, questions: [q('مرحبا', 'short_answer', 'Question ancienne')] }] }),
   rows: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
@@ -1440,6 +1441,51 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await toCheck.first().hover();
     await fit.first().click();
     await it.until(() => marks().reduce((sum, value) => sum + value, 0) === 20);
+    // The box over the second part is out of what that part is worth now, on the sheet too.
+    const [, second] = it.paper().parts.map((part) => part.questions.reduce((sum, { points }) => sum + points, 0));
+    assert.notEqual(second, 10);
+    const box = `Note : ……… / ${String(second).replace('.', ',')}`;
+    assert.equal(free(it, 'box').rows[0][0], box);
+    await it.sheet.locator('.ne-table', { hasText: box }).waitFor();
+  }, { ai: { text: null, parts: [{ title: '', questions: [['Je nomme un organe', 8], ['Je cite un sens', 12], ['Je nomme une plante', 4], ['Je cite un animal', 6]]
+    .map(([prompt, points]) => ({ ...READ.parts[0].questions[0], prompt, points, expected: '', lines: 1 })) }] } }],
+  ['a group left as written is still a part of its own, and its exercises stay numbered in order as they move', 'id=scores', async (it) => {
+    const { dialog } = it;
+    await it.tab(it.t.ribbon.insert);
+    await it.tool(it.t.aiConvert.action);
+    const items = dialog.locator('li[data-converted]');
+    await items.first().waitFor();
+    for (const at of [2, 3]) await items.nth(at).locator('input').uncheck();
+    const asked = dialog.locator('fieldset[data-scoring]');
+    assert.match(await asked.innerText(), /20 \+ 10/u);
+    await it.shot('convert-half');
+    await dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await it.until(() => it.paper().header.scoring === 'part');
+    assert.deepEqual(it.paper().parts.map((part) => part.questions.length), [2, 0]);
+    // Its heading says what its own exercises are worth.
+    assert.deepEqual(await it.sheet.locator('.part h4').evaluateAll((all) => all.map((each) => /\((\d+)/u.exec(each.textContent)?.[1])), ['20', '10']);
+    const names = () => prompts(it).map((prompt) => prompt.split(' :')[0]);
+    const said = () => prompts(it).map((prompt) => prompt.split(': ')[1]);
+    const [organ, sense] = ['Je nomme un organe', 'Je cite un sens'];
+    await it.sheet.locator('.q', { hasText: organ }).first().click();
+    await it.chosen();
+    await it.tab('Question');
+    await it.tool(it.t.actions.duplicate);
+    await it.until(() => names().join() === 'Exercice 1,Exercice 2,Exercice 3');
+    assert.deepEqual(said(), [organ, organ, sense]);
+    await it.block('Exercice 3 : Je cite un sens').waitFor();
+    await it.shot('renumbered');
+    await it.tab('Question');
+    await it.tool(it.t.onPaper.moveDown);
+    await it.until(() => said().join() === [organ, sense, organ].join());
+    assert.deepEqual(names(), ['Exercice 1', 'Exercice 2', 'Exercice 3']);
+    // One step each: the numbers go back with the move.
+    await it.page.keyboard.press('Control+z');
+    await it.until(() => said().join() === [organ, organ, sense].join());
+    assert.deepEqual(names(), ['Exercice 1', 'Exercice 2', 'Exercice 3']);
+    // The other group, left as written, keeps its own.
+    assert.deepEqual(it.paper().freeBlocks.filter(({ id }) => ['s2', 's3'].includes(id)).map(({ rows }) => rows[0][0].split(' :')[0]), ['Exercice 1', 'Exercice 2']);
   }, { ai: { text: null, parts: [{ title: '', questions: [['Je nomme un organe', 8], ['Je cite un sens', 12], ['Je nomme une plante', 4], ['Je cite un animal', 6]]
     .map(([prompt, points]) => ({ ...READ.parts[0].questions[0], prompt, points, expected: '', lines: 1 })) }] } }],
   ['words selected become a question where they stand, both sides kept with their look, in one step', 'id=words', async (it) => {

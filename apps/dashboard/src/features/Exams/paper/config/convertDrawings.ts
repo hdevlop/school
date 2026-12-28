@@ -51,15 +51,20 @@ export function withoutShape(question: Asked): Asked {
 /**
  * « Trace les flèches » over the paper's own picture: the pupil draws on it.
  * The AI reads a figure to draw, whose empty frame the paper does not have;
- * one it gives something to draw from (its shapes) keeps its frame. The one
- * picture it set beside a line, small, is the question's, as large as written.
+ * one it gives something to draw from (its shapes) keeps its frame, and so
+ * does one whose picture stands under other words (`standsWith`): « Construis
+ * un triangle », then « Observe la photographie ». The one picture it set
+ * beside a line, small, is the question's, as large as written.
  */
-export function withoutFrame(question: Asked, pictureOf: (number: number) => { src: string; width: number } | undefined, kept = false): Asked {
+export function withoutFrame(
+  question: Asked, pictureOf: (number: number) => { src: string; width: number } | undefined, standsWith: (question: Asked, picture: number) => boolean, kept = false,
+): Asked {
   const { review, linePictures, ...rest } = question.made;
   if (rest.type !== 'figure' || rest.figure.shapes.trim() || rest.figure.mirror) return question;
-  const beside = (question.read.linePictures ?? []).filter((number) => number && question.placed.has(number));
+  const beside = (question.read.linePictures ?? []).filter((number) => number && question.placed.has(number) && standsWith(question, number));
   const own = !rest.image && beside.length === 1 ? pictureOf(beside[0]) : undefined;
-  if (!rest.image && !own && !kept) return question;
+  const drawnOn = rest.image ? !question.placed.size || [...question.placed].some((number) => standsWith(question, number)) : own !== undefined || kept;
+  if (!drawnOn) return question;
   const made = { ...rest, ...(own ? { image: { src: own.src, width: wordPictureWidth(own.width) } } : linePictures ? { linePictures } : {}) };
   const plain = createQuestion('short_answer');
   return { ...question, made: { ...made, type: plain.type, figure: plain.figure, lines: 0, ...(review && review !== 'drawing' && review !== 'picture' ? { review } : {}) } };

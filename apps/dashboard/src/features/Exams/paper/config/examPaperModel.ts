@@ -24,6 +24,7 @@ import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
 import { copiedLooks, withLooksMoved } from './questionLooks';
+import { withScoreBoxes } from './scoreBox';
 import { paperImageCount, paperItemPictureCount, withoutItemPictures } from './paperImage';
 
 /**
@@ -236,8 +237,8 @@ export const partTotal = (paper: ExamPaper, part: ExamPaperPart) => roundHalf(pa
 export const paperPoints = (paper: ExamPaper) => roundHalf(sum(paper.parts.map(partPoints)) + writingPoints(paper.freeBlocks));
 /** The part whose writing a block is: the opening writing goes with the first. */
 const blocksOf = (paper: ExamPaper, part: ExamPaperPart) => (paper.freeBlocks ?? []).filter((block) => block.partId === part.id || (block.partId === null && part === paper.parts[0]));
-/** A part's marks as they print: `partTotal`, and those printed on the exercises left as written among its questions. */
-export const partScore = (paper: ExamPaper, part: ExamPaperPart) => roundHalf(partTotal(paper, part) + (part.questions.length ? writtenMarks(blocksOf(paper, part)) : 0));
+/** A part's marks as they print: `partTotal`, and those printed on its exercises left as written, on a paper with questions of the editor's. */
+export const partScore = (paper: ExamPaper, part: ExamPaperPart) => roundHalf(partTotal(paper, part) + (questionCount(paper) ? writtenMarks(blocksOf(paper, part)) : 0));
 /** Whether the exam's total marks are the first part's alone. */
 export const scoresParts = (paper: ExamPaper) => paper.header.scoring === 'part' && paper.parts.length > 1;
 /** What the exam's total marks are compared with: the first part's score when each part has its own, else the paper's. */
@@ -268,7 +269,8 @@ export const questionCount = (paper: ExamPaper) => paper.parts.reduce((total, pa
  * share what the total leaves. All of it or none: where a question or a part
  * would pass the most it may carry, every point stays as written
  * (`scalingLimit`). Where each part has its own score, the total is the
- * first's, and the others stay.
+ * first's, and the others stay. A score written over a part (« Note : … / 10 »)
+ * follows its part's (`withScoresWritten`).
  */
 export function scalePaperPoints(paper: ExamPaper, total: number): ExamPaper {
   const scaled = scaledPaper(paper, total);
@@ -293,7 +295,7 @@ function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
   const points = scaledPoints(scored, total);
   if (!points) return paper;
   const before = scoredPoints(paper);
-  return {
+  const next: ExamPaper = {
     ...paper,
     parts: paper.parts.map((part) => {
       if (!scored.parts.includes(part)) return part;
@@ -305,6 +307,28 @@ function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
       return { ...scaled, planned };
     }),
   };
+  return withScoresWritten(paper, next);
+}
+
+/**
+ * The boxes for the pupil's mark written on the paper (« النقطة : …… / 10 »
+ * over an Arabic part) out of what their part is worth now. One that stands
+ * after a part's last question may be the next part's. The first part's says
+ * the whole paper's total when that is what it is out of.
+ */
+function withScoresWritten(before: ExamPaper, after: ExamPaper): ExamPaper {
+  const scores = before.parts.map((part, index) => ({ was: partScore(before, part), now: partScore(after, after.parts[index]) }));
+  if (scores.every(({ was, now }) => was === now)) return after;
+  const total = scoredPoints(after);
+  const freeBlocks = after.freeBlocks?.map((block) => {
+    const at = Math.max(0, before.parts.findIndex((part) => part.id === block.partId));
+    const near = block.partId !== null && block.beforeQuestionId === null ? [at + 1, at] : [at];
+    return withScoreBoxes(block, (value) => {
+      const own = near.find((index) => scores[index]?.was === value);
+      return own === undefined || (own === 0 && value === total) ? value : scores[own].now;
+    });
+  });
+  return freeBlocks ? { ...after, freeBlocks } : after;
 }
 
 /** Each question's points once the paper's are brought to `total`; null when there is nothing to bring. */

@@ -22,6 +22,7 @@ import { applyInstructionPoints, breakPage, writingState, type WritingState } fr
 import { takePaste, type PasteWarning } from '../config/writingPaste';
 import { moveFreeParagraphs } from '../config/freeLines';
 import { placeFreeBlock } from '../config/paperMove';
+import { withExercisesNumbered } from '../config/exerciseNumbering';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
 import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount, redrawnWidth } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
@@ -383,6 +384,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
   // ---- actions ------------------------------------------------------------
 
+  /** A change that moves, copies, adds or takes away what stands on the paper: a step of its own to undo, the exercises still numbered in order. */
+  const rearrange = useCallback((update: (paper: ExamPaper) => ExamPaper) => change((current) => withExercisesNumbered(current, update(current)), { undoable: true }), [change]);
+
   const unfold = (id: string) => setFolded((current) => (current.has(id) ? new Set([...current].filter((key) => key !== id)) : current));
 
   /**
@@ -449,9 +453,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       toast.error(t('examPaper.bank.noRoom'));
       return;
     }
-    change(() => next, { undoable: true });
+    rearrange(() => next);
     openQuestion(question.id, { focus: true, issue: 'prompt', field: { at: 'prompt', words: true } });
-  }, [change, editor, openQuestion, t]);
+  }, [editor, openQuestion, rearrange, t]);
 
   // From the bank: a question after the open question or at its part's end, a part (an exercise) after the part
   // it was taken into, with its reading text when the paper has none. Chosen on the paper; undone from its toast.
@@ -464,7 +468,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           : t(placed.outcome === 'caret' ? 'examPaper.reuse.caretGone' : 'examPaper.bank.noRoom'));
         return;
       }
-      if (!change(() => placed.paper, { undoable: true })) return;
+      if (!rearrange(() => placed.paper)) return;
       countBankUse(entry.id);
       openQuestion(null);
       setWritingFocus(placed.focus);
@@ -478,7 +482,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const copy = copySavedExercise(latest, entry.exercise, { text });
       const next = copy && addSavedExercise(latest, copy, partId ?? undefined);
       if (!copy || !next) { toast.error(t('examPaper.bank.noRoom')); return; }
-      if (!change(() => next, { undoable: true })) return;
+      if (!rearrange(() => next)) return;
       countBankUse(entry.id);
       if (copy.part.questions[0]) openQuestion(copy.part.questions[0].id, { panel: docked });
       notify([
@@ -495,19 +499,19 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       toast.error(t('examPaper.bank.noRoom'));
       return;
     }
-    if (!change(() => next, { undoable: true })) return;
+    if (!rearrange(() => next)) return;
     countBankUse(entry.id);
     openQuestion(question.id, { panel: docked });
     notify(t(lostPictures ? 'examPaper.bank.insertedWithoutPicture' : 'examPaper.bank.inserted'), undo);
-  }, [change, countBankUse, docked, editor, notify, openQuestion, t, undo]);
+  }, [countBankUse, docked, editor, notify, openQuestion, rearrange, t, undo]);
 
   const deleteQuestion = useCallback((questionId: string) => {
     const number = names.get(questionId);
-    if (change((current) => removeQuestion(current, questionId), { undoable: true })) {
+    if (rearrange((current) => removeQuestion(current, questionId))) {
       if (openQuestionId === questionId) openQuestion(null);
       notify(t('examPaper.toast.questionDeleted', { number }), undo);
     }
-  }, [change, names, notify, openQuestion, openQuestionId, t, undo]);
+  }, [names, notify, openQuestion, openQuestionId, rearrange, t, undo]);
 
   // Points a question or a part may not carry are never sent: they stay as they were, and the teacher is told why.
   const warnPointsKept = useCallback((total: number, limit: PointsLimit) => {
@@ -599,7 +603,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     },
     duplicateQuestion: (questionId: string) => {
       let copy: string | null = null;
-      change((current) => { const result = duplicateQuestion(current, questionId); copy = result.id; return result.paper; }, { undoable: true });
+      rearrange((current) => { const result = duplicateQuestion(current, questionId); copy = result.id; return result.paper; });
       if (copy) openQuestion(copy, { focus: true, panel: docked });
     },
     deleteQuestion,
@@ -623,21 +627,21 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     deletePart: (partId: string) => {
       const part = editor.latest().parts.find((item) => item.id === partId);
       if (editor.latest().freeBlocks?.some((b) => b.partId === partId) && !window.confirm(t('examPaper.writing.remove'))) return;
-      if (change((current) => removePart(current, partId), { undoable: true })) {
+      if (rearrange((current) => removePart(current, partId))) {
         notify(t('examPaper.toast.partDeleted', { name: part?.title.trim() || t('examPaper.part.untitledShort') }), undo);
       }
     },
     addPart: () => change((current) => addPart(current), { undoable: true }),
     duplicatePart: (partId: string) => {
       let copy: string | null = null;
-      change((current) => { const result = duplicatePart(current, partId); copy = result.id; return result.paper; }, { undoable: true });
+      rearrange((current) => { const result = duplicatePart(current, partId); copy = result.id; return result.paper; });
       if (copy) notify(t('examPaper.toast.partDuplicated'), undo);
       else toast.error(t('examPaper.toast.partNotDuplicated'));
     },
     setScoring: (scoring: ExamPaperScoring) => change((current) => (scoring === 'part' ? { ...current, header: { ...current.header, scoring } } : withoutScoring(current)), { undoable: true }),
     setNumbering: (numbering: ExamPaperNumbering) => change((current) => ({ ...current, header: { ...current.header, numbering } }), { undoable: true }),
     move: (next: ExamPaper, kind: 'question' | 'part') => {
-      change(() => next, { undoable: true });
+      rearrange(() => next);
       notify(kind === 'part' ? t('examPaper.toast.partMoved') : t('examPaper.toast.questionMoved'), undo);
     },
     toggleFold: (partId: string, fold?: boolean) => setFolded((current) => {
@@ -645,7 +649,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       if (fold ?? !current.has(partId)) next.add(partId); else next.delete(partId);
       return next;
     }),
-  }), [addQuestionOf, change, chooseCell, chooseImage, chooseLines, deleteQuestion, docked, editor, facts, notify, openQuestion, t, undo, warnPointsKept]);
+  }), [addQuestionOf, change, chooseCell, chooseImage, chooseLines, deleteQuestion, docked, editor, facts, notify, openQuestion, rearrange, t, undo, warnPointsKept]);
 
   // A new question goes after the open one, or at the end of the last part; a paper without a part takes one first.
   const startInsert = useCallback(() => {
@@ -993,7 +997,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // The paper's tables and pictures, and what is pasted on it.
   const placing = useMemo(() => {
     const confirmPaste = (warning: PasteWarning) => window.confirm(t(`examPaper.writing.${warning}`));
-    const edited = { latest: editor.latest, save: (next: ExamPaper, typingId?: string) => { change(() => next, { undoable: !typingId, typingId }); } };
+    const edited = { latest: editor.latest, save: (next: ExamPaper, typingId?: string) => { if (typingId) change(() => next, { typingId }); else rearrange(() => next); } };
     const tables = (on: Pick<Parameters<typeof tableEditor>[0], 'latest' | 'save'>) => tableEditor({
       ...on,
       active: activeCell,
@@ -1056,7 +1060,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         if (items) placeWord(items, 'caret', at);
       },
     };
-  }, [activeCell, activeImage, change, chooseCell, chooseImage, editor, openQuestion, placeWord, redo, t, undo]);
+  }, [activeCell, activeImage, change, chooseCell, chooseImage, editor, openQuestion, placeWord, rearrange, redo, t, undo]);
 
   // A text typed on the paper is one change, taken back whole by Ctrl+Z: its field is gone by then.
   const onPaper = useMemo<PaperEdit>(() => ({
@@ -1079,7 +1083,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         place: (id, to, side) => {
           const next = placeFreeBlock(editor.latest(), id, to, side);
           if (!next) { toast.error(t('examPaper.writing.limit')); return; }
-          change(() => next, { undoable: true });
+          rearrange(() => next);
           // Chosen where it is now: its tools by it, its keys ready.
           const block = next.freeBlocks?.find((item) => item.id === id);
           if (block?.kind === 'image') chooseImage(id);
@@ -1102,7 +1106,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         begin: () => openQuestion(null),
         select: (at) => { selection.current = at; },
         write: (at) => { openQuestion(null); setWritingFocus(at); },
-        save: (next) => change(() => next, { undoable: true }),
+        save: (next) => rearrange(() => next),
         paste: placing.pasteOver,
         history: (forward) => { if (forward) redo(); else undo(); },
         refuse: (reason) => toast.error(t(reason === 'limit' ? 'examPaper.bank.noRoom' : reason === 'pictures' ? 'examPaper.insert.noRoom'
@@ -1174,7 +1178,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, redo, t, undo, writingFocus, showAnswer]);
+  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, rearrange, redo, t, undo, writingFocus, showAnswer]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {
