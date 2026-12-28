@@ -145,7 +145,7 @@ describe('the underline of a class test', () => {
   };
 
   it('is the instruction’s, never a sub-question’s: only the words the teacher chose', () => {
-    expect(PAPER_CSS).toContain('.exam-paper.class-test .q:not(.sub) .q-head .prompt::first-line{text-decoration:underline}');
+    expect(PAPER_CSS).toContain('.exam-paper.class-test .q:not(.sub) .q-head:not(.named) .prompt::first-line{text-decoration:underline}');
     const document = strFromU8(unzipSync(paperDocx(made(), { key: false, pictures: new Map(), title: 'Contrôle' }).bytes)['word/document.xml']);
     const underlined = document.split('<w:r>').slice(1).filter((run) => run.includes('<w:u w:val="single"/>')).map((run) => /<w:t[^>]*>([^<]*)<\/w:t>/u.exec(run)?.[1]);
     expect(underlined).toEqual(['Question one', 'Observe l’image.', 'Question', 'Question three']);

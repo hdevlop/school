@@ -642,16 +642,16 @@ class PaperExport {
     return mark.letter ? blocks.map((block) => (block.kind === 'p' ? { ...block, indent: (block.indent ?? 0) + SUB_INDENT } : block)) : blocks;
   }
 
-  /** The instruction, its first line bold (and underlined on a class test, but for a sub-question's), its number before it and its points after it. */
+  /** The instruction, its first line bold (and underlined on a class test, but for a sub-question's or one under its exercise's name), its number before it and its points after it. */
   private prompt(question: ExamPaperQuestion, mark: QuestionMark, context: Context): DocxBlock[] {
-    const underlined = this.paper.header.kind === 'continuous' && !mark.letter;
     const styles = questionRuns(question, 'prompt');
     const lines = question.prompt.split('\n');
     const answers = this.key && question.type === 'fill_blank' ? blankAnswers(question) : [];
     const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size, points: mark.countPoints }) : null;
     const named = mark.letter || mark.number === undefined ? null : exerciseHeading(this.paper, mark.part, question, mark.number, context.language);
-    // « Exercice 2 : » on a line of its own, its question kept under it.
-    const name = named ? [this.paragraph([run(named, { bold: true, size: context.size })], context, { keepNext: true, before: 4 })] : [];
+    const underlined = this.paper.header.kind === 'continuous' && !mark.letter && !named;
+    // « Exercice 2 : » on a line of its own, underlined, its question kept under it.
+    const name = named ? [this.paragraph([run(named, { bold: true, underline: 'single', size: context.size })], context, { keepNext: true, before: 4 })] : [];
     const label = named ? '' : mark.letter ? `${mark.letter}) ` : mark.number !== undefined && namedNumber(question.prompt) === null ? `${mark.number}. ` : '';
     const lead = label ? [run(label, { bold: true, size: context.size })] : [];
     if (!question.prompt.trim()) return [...name, this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];

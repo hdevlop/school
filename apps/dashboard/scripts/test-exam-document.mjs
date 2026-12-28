@@ -27,7 +27,7 @@ const papers = () => ({
   scores: paperOf({ freeBlocks: [['Exercice 1 : Je nomme un organe', 8], ['Exercice 2 : Je cite un sens', 12], ['Exercice 1 : Je nomme une plante', 4], ['Exercice 2 : Je cite un animal', 6]]
     .map(([title, points], at) => ({ id: `s${at}`, kind: 'table', ...gap, rows: [[`${title} (${points} points)`], ['……………………']], align: ['left'], header: false }))
     .toSpliced(2, 0, { id: 'box', kind: 'table', ...gap, rows: [['Note : ……… / 10', 'Nom : ……………………']], align: ['left', 'left'], header: false }) }),
-  numbered: paperOf({ freeBlocks: [text('w', gap, '1) Je nomme un organe', '2) Je cite un sens')] }),
+  numbered: paperOf({ header: { ...paperOf({}).header, kind: 'continuous' }, freeBlocks: [text('w', gap, '1) Je nomme un organe', '2) Je cite un sens')] }),
   legacy: paperOf({ parts: [{ id: 'الجزء الأول', title: 'Partie', planned: 0, questions: [q('مرحبا', 'short_answer', 'Question ancienne')] }] }),
   rows: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
@@ -1534,6 +1534,8 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const [name, words] = await it.sheet.locator('.q-head').first().evaluate((head) => [...head.children].map((each) => each.getBoundingClientRect().toJSON()));
     assert.ok(words.top >= name.bottom - 1, 'the question is under its exercise’s name');
     assert.ok(Math.abs(words.left - name.left) < 2, 'and begins where it does');
+    assert.deepEqual(await it.sheet.locator('.q-head').first().evaluate((head) => [getComputedStyle(head.querySelector('.num.name')).textDecorationLine, getComputedStyle(head.querySelector('.prompt'), '::first-line').textDecorationLine]),
+      ['underline', 'none'], 'the name is underlined, not the question');
     await it.shot('exercises-named');
     await it.sheet.locator('.q', { hasText: 'organe' }).first().click();
     await it.chosen();

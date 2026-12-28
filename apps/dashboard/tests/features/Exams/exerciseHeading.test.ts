@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ExamPaper, ExamPaperImport, FreeBlock, ImportedQuestion } from '@sms/contracts';
 import { PaperPreview } from '@/features/Exams/paper/components/PaperPreview';
 import { clearedPaper, createPart, createQuestion, emptyPaper, moveQuestionBy, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
+import { PAPER_CSS } from '@/features/Exams/paper/config/paperDocument';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
 import { certainItems, convertWriting, readConversion, withConversion } from '@/features/Exams/paper/config/paperConvert';
 import { withImportedPaper } from '@/features/Exams/paper/config/paperImport';
@@ -24,6 +25,10 @@ const marks = (paper: ExamPaper) => [...html(paper).matchAll(/<span class="(num[
 /** The Word copy's paragraphs. */
 const paragraphs = (paper: ExamPaper) => (strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']).match(/<w:p[ >][^]*?<\/w:p>/gu) ?? [])
   .map((each) => [...each.matchAll(/<w:t[^>]*>([^<]*)/gu)].map(([, words]) => words).join('').trim()).filter(Boolean);
+
+/** The words the Word copy underlines. */
+const underlined = (paper: ExamPaper) => strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map(), title: 'T' }).bytes)['word/document.xml']).split('<w:r>').slice(1)
+  .filter((run) => run.includes('<w:u w:val="single"/>')).map((run) => /<w:t[^>]*>([^<]*)/u.exec(run)?.[1]);
 
 /** The first questions of « Exam 2 SVT CE6.pdf », numbered in circles, as the AI reads them. */
 const paper = () => imported({ questions: [
@@ -46,6 +51,21 @@ describe('a paper the AI import read', () => {
     expect(lines[at + 1]).toContain('(1p)');
     expect(lines[lines.indexOf('Exercice 3 :') + 1]).toStartWith('Cite deux aliments.');
     expect(lines.some((line) => /^\d\. /u.test(line))).toBe(false);
+  });
+
+  it('underlines the exercise’s name, never the question under it', () => {
+    expect(underlined(paper())).toEqual(['Exercice 1 :', 'Exercice 2 :', 'Exercice 3 :']);
+    expect(PAPER_CSS).toMatch(/\.exam-paper \.num\.name\{[^}]*text-decoration:underline\}/u);
+    expect(PAPER_CSS).toContain('.q-head:not(.named) .prompt::first-line{text-decoration:underline}');
+    // In circles, a class test underlines the questions, as before.
+    const { numberStyle: _style, ...header } = paper().header;
+    expect(underlined({ ...paper(), header })).toEqual(['Je complète', 'L’alimentation et la santé', 'Cite deux aliments.']);
+  });
+
+  it('leaves no lines to answer on under a title over sub-questions', () => {
+    expect(paper().parts[0].questions.map(({ lines }) => lines)).toEqual([0, 0, 0, 1]);
+    // Its own printed lines stay, and a question alone gets the usual room.
+    expect(imported({ questions: [asked('Observe.', { lines: 3 }), asked('Combien ?', { sub: true }), asked('Cite un os.')] }).parts[0].questions.map(({ lines }) => lines)).toEqual([3, 2, 2]);
   });
 
   it('says it in the question’s language, numbered on across the paper', () => {
@@ -86,6 +106,14 @@ describe('a paper the AI converted in the editor', () => {
 
   it('names the questions the paper only numbered', () => {
     expect(marks(converted(written('1) Cite deux os du corps.', '2) Explique la digestion.'), asked('Cite deux os du corps.'), asked('Explique la digestion.')))).toEqual(['num name: Exercice 1 :', 'num name: Exercice 2 :']);
+  });
+
+  it('leaves no lines to answer on under a title over sub-questions', () => {
+    const next = converted(written('1) L’alimentation et la santé', 'a) Cite deux aliments.', 'b) Explique la malnutrition.'),
+      asked('L’alimentation et la santé', { points: 0 }), asked('Cite deux aliments.', { sub: true }), asked('Explique la malnutrition.', { sub: true }));
+    expect(next.parts.flatMap((part) => part.questions).map(({ prompt, sub, lines }) => [prompt, sub ?? false, lines])).toEqual([
+      ['L’alimentation et la santé', false, 0], ['Cite deux aliments.', true, 2], ['Explique la malnutrition.', true, 2],
+    ]);
   });
 
   it('adds no second name where a line left as written names the exercise over its questions', () => {

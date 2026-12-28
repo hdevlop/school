@@ -39,7 +39,9 @@ export function withoutStrangers(question: Asked, stranger: (picture: number) =>
     pairs: read.pairs.map((pair) => ({ ...pair, leftPicture: own(pair.leftPicture), rightPicture: own(pair.rightPicture) })),
     ...(read.linePictures ? { linePictures: read.linePictures.map((picture) => own(picture) ?? 0) } : {}),
   });
-  return question.made.sub === next.made.sub ? next : { ...next, made: { ...next.made, sub: question.made.sub } };
+  // What the conversion settled since: its place under a head, or a head's having no lines.
+  const { sub, lines } = question.made;
+  return sub === next.made.sub && lines === next.made.lines ? next : { ...next, made: { ...next.made, sub, lines } };
 }
 
 /** The question without the figure the AI would draw again: the paper's own picture is there. */

@@ -245,7 +245,12 @@ export function readConversion(writing: ConvertWriting, read: ExamPaperImport): 
     const groups: Extract<Entry, { questions: unknown[] }>[] = [];
     for (const question of part.questions as CutQuestion[]) {
       const own = asked(question);
-      if (question.sub && groups.length) groups.at(-1)!.questions.push(own);
+      if (question.sub && groups.length) {
+        const { questions } = groups.at(-1)!;
+        // A title over sub-questions has no room to answer in, but for the lines the paper prints.
+        if (questions.length === 1) questions[0] = { ...questions[0], made: { ...questions[0].made, lines: questions[0].read.lines } };
+        questions.push(own);
+      }
       else groups.push({ questions: [{ ...own, made: withoutSub(own.made) }] });
     }
     return [...(part.title.trim() ? [{ title: part.title.trim() }] : []), ...groups];

@@ -22,8 +22,9 @@ import type { CutQuestion } from './paperImportPictures';
 /**
  * An imported question as the builder keeps it, with the picture cut out for
  * it (paperImportPictures) and its items' and lines' pictures (paperImportWord).
+ * A head is a title over its sub-questions, which are what is answered.
  */
-export function importedQuestion(question: CutQuestion): ExamPaperQuestion {
+export function importedQuestion(question: CutQuestion, head = false): ExamPaperQuestion {
   const pictureOf = (ref: number | undefined) => (ref ? question.itemPictures?.[ref] : undefined);
   const choices = question.choices.map((choice) => ({ id: newPaperId(), text: choice.text, correct: choice.correct, picture: pictureOf(choice.picture) }));
   const linePictures = (question.linePictures ?? []).map((ref) => pictureOf(ref) ?? '');
@@ -35,8 +36,8 @@ export function importedQuestion(question: CutQuestion): ExamPaperQuestion {
     // One answer marked on the paper; several, or none, are the teacher's to choose.
     correctChoiceId: choices.filter((choice) => choice.correct).length === 1 ? choices.find((choice) => choice.correct)!.id : null,
     expected: question.expected,
-    // A lined answer the paper printed no lines for gets the type's usual room.
-    lines: question.lines || (LINED_TYPES.includes(question.type) ? DEFAULT_LINES[question.type] : 0),
+    // A lined answer the paper printed no lines for gets the type's usual room; a head gets none.
+    lines: question.lines || (!head && LINED_TYPES.includes(question.type) ? DEFAULT_LINES[question.type] : 0),
     sentences: question.sentences,
     pairs: question.pairs.map((pair) => {
       const left = pictureOf(pair.leftPicture);
@@ -62,6 +63,9 @@ export function importedQuestion(question: CutQuestion): ExamPaperQuestion {
   // Items side by side only where it has two or more to set so.
   return question.perLine && takesPerLine(created) ? { ...created, perLine: question.perLine } : created;
 }
+
+/** Whether a question read stands over sub-questions, as `subQuestionsOf` tells of the paper's own. */
+const isHead = (questions: readonly CutQuestion[], index: number) => !(index > 0 && questions[index].sub) && questions[index + 1]?.sub === true;
 
 /** How many of its items' and lines' pictures an imported question will hold. */
 const itemPictureRefs = (question: CutQuestion) => (question.itemPictures
@@ -130,7 +134,7 @@ export function withImportedPaper(paper: ExamPaper, read: ExamPaperImport): Impo
     const questions = part.questions.slice(0, Math.max(0, questionRoom));
     if (partRoom <= 0 || !questions.length) { cut = true; break; }
     if (questions.length < part.questions.length) cut = true;
-    added.push(createPart(part.title, 0, questions.map((question) => importedQuestion(fitting(question)))));
+    added.push(createPart(part.title, 0, questions.map((question, index) => importedQuestion(fitting(question), isHead(questions, index)))));
     partRoom -= 1;
     questionRoom -= questions.length;
   }
