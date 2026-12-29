@@ -1,4 +1,5 @@
 import type { DocumentSelection } from 'najm-editor';
+import { ASKED_TEXT } from '../adapter/nativeWords';
 import { BLOCK } from '../config/paperPages';
 
 /**
@@ -26,6 +27,8 @@ type Point = [node: Node, offset: number];
 
 const isGap = (element: Element) => element.classList.contains('ne-gap');
 const isWriting = (element: Element) => element.matches(WRITING);
+/** A question's words, where they are the document's own text (`nativeWords`): its answer lines stand between them and what comes next. */
+const isAsked = (element: Element) => element.matches(ASKED_TEXT);
 
 /** The nodes whose characters are typed, in order; the element itself when it is empty. */
 function typedNodes(element: HTMLElement): Node[] {
@@ -36,6 +39,8 @@ function typedNodes(element: HTMLElement): Node[] {
   while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest(PIECE)) nodes.push(walker.currentNode);
   return nodes.length ? nodes : [element];
 }
+/** The fraction a character is written in, in the document's own text: one piece of its line, its two numbers over and under it. */
+const fractionOf = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest('.ne-frac') ?? null;
 const lengthOf = (node: Node) => (node.nodeType === Node.TEXT_NODE ? node.textContent!.length : 0);
 
 function boxAt([node, offset]: Point, to = offset): DOMRect {
@@ -86,7 +91,8 @@ export function leaving(element: HTMLElement, key: string): 'before' | 'after' |
     if (atEnd(element, caret, down)) return down ? 'after' : 'before';
     const nodes = typedNodes(element);
     const edge = down ? nodes.at(-1)! : nodes[0];
-    const [own, last] = [boxAt(caret), boxAt([edge, down ? lengthOf(edge) : 0])];
+    const whole = fractionOf(caret[0]) ? null : fractionOf(edge);
+    const [own, last] = [boxAt(caret), whole?.getBoundingClientRect() ?? boxAt([edge, down ? lengthOf(edge) : 0])];
     const middle = (own.top + own.bottom) / 2;
     return (down ? last.top >= middle : last.bottom <= middle) ? null : down ? 'after' : 'before';
   }
@@ -105,11 +111,13 @@ export function nearestPoint(element: HTMLElement, across: number, line: 'first'
   const nodes = typedNodes(element);
   if (line === 'last') nodes.reverse();
   const start: Point = [nodes[0], line === 'last' ? lengthOf(nodes[0]) : 0];
-  const row = boxAt(start);
+  const row = fractionOf(nodes[0])?.getBoundingClientRect() ?? boxAt(start);
   const onRow = (box: DOMRect) => Math.min(box.bottom, row.bottom) > Math.max(box.top, row.top) + 1;
-  let best = { point: start, apart: Math.abs(row.left - across) };
+  let best = { point: start, apart: Math.abs(boxAt(start).left - across) };
   const see = (point: Point, x: number) => { const apart = Math.abs(x - across); if (apart < best.apart) best = { point, apart }; };
   for (const node of nodes) {
+    // Beside it: its upper or its lower number is no place to come to from another line.
+    if (fractionOf(node)) continue;
     const length = lengthOf(node);
     for (let step = 0; step <= length; step++) {
       const at = line === 'last' ? length - step : step;
@@ -209,7 +217,7 @@ export function nextText(sheet: HTMLElement, from: HTMLElement, way: 'before' | 
     const line = across === undefined || !into ? [next] : rest.filter((text) => !isWriting(text) && questionOf(text) === into && (text === next || abreast(next, text)));
     return { kind: 'field', field: nearestAcross(line, across ?? 0).dataset.field!, outside: into !== question };
   }
-  if (own) return null;
+  if (own && !isAsked(from) && !(next && isAsked(next))) return null;
   // Nothing is written above the reading text; above the first part, the place nearest to it, under the header.
   const text = next ?? (way === 'after' ? rest.at(-1) : from.dataset.field === BLOCK.text ? undefined : rest[0]);
   if (!text) return null;
@@ -232,4 +240,14 @@ export function nextText(sheet: HTMLElement, from: HTMLElement, way: 'before' | 
 export function textTyped(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof HTMLElement) || !target.closest('.ne-sheet')) return null;
   return (isWriting(target) && !target.closest('[data-cell]')) || (target.matches(FIELD) && target.matches(TYPED)) ? target : null;
+}
+
+/** Whether a click fell on what is drawn before a text, a question's number or its exercise's name: no words are there. */
+export function onNumber({ target, clientX, clientY }: { target: EventTarget; clientX: number; clientY: number }): boolean {
+  if (!(target instanceof HTMLElement) || !target.matches('.ne-sheet .ne-text')) return false;
+  const first = target.querySelector('[data-paragraph]')?.getBoundingClientRect();
+  if (!first) return false;
+  // Beside the first line, or on a line of its own over it: more than the room every question has above.
+  const over = first.top - target.getBoundingClientRect().top > first.height / 3 && clientY < first.top;
+  return over || (getComputedStyle(target).direction === 'rtl' ? clientX > first.right : clientX < first.left);
 }

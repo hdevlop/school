@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3 and F12a built and F4a decided the same day, next is [F4b](#f4b-short-answers-and-multiple-choice).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3 and F12a, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3 and F12a built, F4a decided and F3 opened to teachers the same day, next is [F4b](#f4b-short-answers-and-multiple-choice).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3 and F12a, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -31,7 +31,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F2](#f2-edit-the-words-the-teacher-sees) | **Built 2026-12-29.** Correct all visible question wording on the page, from the first click or with the arrows | School, build on F1 |
 | [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | **Built 2026-12-29.** Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
 | [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | **Decided 2026-12-29: prompts become ordinary text.** A trial that settles how F3 and F4 are built, nothing for a teacher to see yet | After F1, no change to stored data |
-| [F3](#f3-make-editing-across-boundaries-predictable) | **Built 2026-12-29, for developers only until [it is opened](#what-opens-it-to-teachers).** Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
+| [F3](#f3-make-editing-across-boundaries-predictable) | **Built 2026-12-29, [opened to teachers](#how-it-was-opened-to-teachers) the same day.** Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
 | [F12a](#f12a-keep-and-restore-versions) | **Built 2026-12-29.** Go back to an earlier copy of a paper | School migration, before F4b |
 | [F4b–F4c](#f4b-short-answers-and-multiple-choice) | Attach questions to ordinary document content | School contracts and persistence, Najm document operations, after F3 and F12a |
 | [F4d](#f4d-version-2-only-if-needed) | Edits the current format cannot hold | Only if F4a–F4c prove the need. Gated by F10 |
@@ -165,9 +165,9 @@ Use `config/exerciseNames.ts` and `config/exerciseNumbering.ts` for authored tit
 
 ## F3. Make editing across boundaries predictable
 
-**Built 2026-12-29, not pushed.** In a short answer, the words of the question are ordinary document text: a selection starts in one question, ends in another, and is formatted, copied, replaced, deleted and undone as one. Teachers do not see that part yet, see *What opens it to teachers*. Two protections already apply to today's editor.
+**Built 2026-12-29, not pushed.** In a short answer, the words of the question are ordinary document text: a selection starts in one question, ends in another, and is formatted, copied, replaced, deleted and undone as one. Teachers have it since [it was opened](#how-it-was-opened-to-teachers).
 
-### What teachers get now
+### Protections on every paper
 
 - Typing, pasting or deleting text over whole questions asks first and names them. Cancelling changes nothing.
 - Undo and redo bring back the selection as well as the words.
@@ -188,11 +188,23 @@ Use `config/exerciseNames.ts` and `config/exerciseNumbering.ts` for authored tit
 
 These settle the five points F4a left to F3. The caret in a question's words now chooses the question, so **Points** and **Convertir** work, and what is inserted goes to the right place.
 
-### What opens it to teachers
+### How it was opened to teachers
 
-The new text stays behind `?words=native`, in development only. The two things it waited for are done: version history ([F12a](#f12a-keep-and-restore-versions)) and najm-editor 0.5.8, published and pinned on 29 December 2026, whose tabs know that a text belongs to the object after it (`EditorHost.goesWith`).
+Opened 29 December 2026, on `main`, not pushed. Every short answer without a picture beside a line is now drawn this way, on exams and assessments. **The way back:** `?words=school` in a paper's address draws School's fields as before, in production too. The paper stored is the same either way.
 
-What is left is to settle the drawing rules named at the end of F4a, since `nativeCss` still repeats those of `.q-head`, then to change `nativeAsked` in `adapter/nativePrompts.ts`.
+- One source for the look of a number, a letter, an exercise's name and the points: `config/questionHead.ts`, read by the sheet (`nativeCss`) and by the printed copy (`PAPER_CSS`).
+- What worked in School's fields works in these words: a click on the number chooses the question, Escape goes back to its words, the arrows, Ctrl+Enter, Alt+arrows, the « à vérifier » bar, the hint of an empty name.
+- The printed pupil copy is compared with the one made from School's fields, words and pages, on 6 papers.
+
+**What a teacher may notice**
+
+| Gesture | Before | Now |
+| --- | --- | --- |
+| Escape in the words of a short answer | Took back what was typed | Leaves the words as typed. Ctrl+Z takes them back |
+| Ctrl+Z | A whole visit to the question | What was typed since the last pause, as in the rest of the document |
+| Ctrl+A | The words of the question | The same, then the whole paper when pressed again |
+| « 3 x 4 » typed | Shown as × on the sheet | Shown as typed, printed as × |
+| End in a fraction | The end of the line | The end of the number the caret is in |
 
 ### Carried to later steps
 
@@ -206,7 +218,7 @@ What is left is to settle the drawing rules named at the end of F4a, since `nati
 - `adapter/nativeEdits.ts`: the rules above (`settleNative`).
 - `adapter/nativePrompts.ts`: draws the paper and takes each change back.
 - `adapter/places.ts`: where a caret or a selection is in the paper.
-- Checks: `scripts/test-exam-native-prompts.mjs` (35, on an exam and an assessment), `nativePrompts.test.ts` and `places.test.ts`.
+- Checks: `scripts/test-exam-native-prompts.mjs` (45, on an exam and an assessment), `nativePrompts.test.ts` and `places.test.ts`.
 
 ### The work order
 
@@ -236,7 +248,7 @@ This is the largest step, so it ships in four parts. Each one can stop the next.
 
 **How it is drawn.** A question is two blocks in place of one: its words as a native text, then the rest of it (picture, answer lines, key) as the School block it already was. A mark on the first paragraph of the words says a question begins there. The rest says which question. `adapter/nativePrompts.ts` draws the paper so (`toNativeDocument`) and takes each change back (`applyNativeChange`, over the existing `applyDocumentChange`). No answer enters the document. Najm needed no change.
 
-**How to try it.** Add `?words=native` to the address of an exam or an assessment paper in development. F3 made it all the short answers of the paper. In production nothing reads it.
+**How to compare.** The trial read `?words=native`. Since F3 was opened, this is how every paper is drawn, and `?words=school` shows School's fields.
 
 | Asked | Result |
 | --- | --- |
@@ -268,7 +280,7 @@ A paragraph added inside a question is held: it is a new line of the prompt.
 - The caret in a prompt does not choose its question, so tools such as **Points** and **Convertir** stay off.
 - `adapter/places.ts` does not know a prompt's words. From the code, a question or an equation inserted from there goes to the wrong place.
 
-**For the drawing.** The number and the letter are drawn by School's style rules (`nativeCss`), which repeat those of `.q-head`. Najm's mark for points stands at the margin, so the same rules move it after the words. Before this reaches teachers, a mark before a paragraph and one after its words belong in Najm, or `nativeCss` and `PAPER_CSS` must share one source.
+**For the drawing.** The number and the letter are drawn by School's style rules (`nativeCss`), which repeat those of `.q-head`. Najm's mark for points stands at the margin, so the same rules move it after the words. Settled when F3 was opened: both read `config/questionHead.ts`.
 
 **Which types follow.** The same mapping suits any type whose prompt is plain words. The blanks of `fill_blank` and the marked words of `mark` stay School fields until F4c.
 

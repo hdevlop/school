@@ -13,9 +13,10 @@ import { questionNames } from '../config/examPaperModel';
 import { wordCommand } from '../config/questionLooks';
 import { shortcutKey } from '../config/shortcutKey';
 import { askedIn, placeOf, selectionOf, spanOf, splitsQuestion, wholeBlock, wordsAt, writingPlaceOf } from '../adapter/places';
-import { BLOCK_ID, documentBlockId, schoolHost } from '../adapter/schoolHost';
+import { BLOCK_ID, documentBlockId, SCHOOL_TYPES, schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
 import { nativeAsked, nativeCss, nativeHost } from '../adapter/nativePrompts';
+import { idOf, isRest } from '../adapter/nativeWords';
 import { toDocument } from '../adapter/toDocument';
 import { toOutput, type OutputAudience } from '../adapter/toOutput';
 import { firstPlace, usePaperDocument } from '../adapter/usePaperDocument';
@@ -27,7 +28,7 @@ import { WRITING_PRESETS } from '../config/writingFormat';
 import { copiedPictures } from '../config/writingPaste';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { LIVE_BLOCK_CSS, PAPER_BLOCK_CSS, type LiveBlock } from './PaperPreview';
-import { caretAcross, edgeField, isDrawn, leaving, nextText, textTyped } from './paperArrows';
+import { caretAcross, edgeField, isDrawn, leaving, nextText, onNumber, textTyped } from './paperArrows';
 import { fieldKey, type FieldPlace } from './PaperEditing';
 import { useStyleTarget } from './styleTarget';
 
@@ -294,10 +295,22 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
     const mod = event.ctrlKey || event.metaKey;
     const { key } = event;
+    if (key === 'Escape' && event.target instanceof HTMLElement && event.target.matches('.ne-holder')) {
+      // Chosen whole, then let go: back to its own words, where najm-editor would go on to the next question's.
+      const chosen = sheet().blocks.find(({ id }) => id === inner.current?.getState().extension?.blockId);
+      const own = isRest(chosen) ? wordsAt(sheet(), idOf(chosen), Infinity) : null;
+      if (!own) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      inner.current?.focus(own);
+      return true;
+    }
     const next = mod && key === 'Enter';
-    const move = event.altKey && !mod && !event.shiftKey && (key === 'ArrowUp' || key === 'ArrowDown');
+    const move = event.altKey && !mod && (key === 'ArrowUp' || key === 'ArrowDown');
     if (next || move) {
-      if (!askedNow(event.target)) return false;
+      // Or chosen whole: Ctrl+Enter adds one after it too. Moving it is najm-editor's then.
+      const chosen = next && event.target instanceof HTMLElement && event.target.matches('.ne-holder') && inner.current?.getState().extension?.type === SCHOOL_TYPES.question;
+      if (!chosen && !askedNow(event.target)) return false;
       event.preventDefault();
       event.stopPropagation();
       // The builder's own keys, which it hears from the page: najm-editor would break the page there, or move the paragraph.
@@ -326,7 +339,13 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
   };
 
   return (
-    <div ref={root} className="h-full min-h-0" onPointerDownCapture={() => { across.current = null; }} onPasteCapture={readOnly || !live?.edit.picture ? undefined : (event) => {
+    <div ref={root} className="h-full min-h-0" onPointerDownCapture={() => { across.current = null; }} onClickCapture={readOnly ? undefined : (event) => {
+      // A question's number, drawn before its words: it chooses the question whole, as in a block of School's. A press there that went on to select words is not one.
+      const asked = event.detail === 1 && !event.shiftKey && onNumber(event) ? askedNow(event.target) : null;
+      if (!asked || window.getSelection()?.toString()) return;
+      event.stopPropagation();
+      inner.current?.focus(wholeBlock(documentBlockId(`${BLOCK_ID.question}${asked}`)));
+    }} onPasteCapture={readOnly || !live?.edit.picture ? undefined : (event) => {
       // A picture alone pasted in a question's words is the question's own, as in a field of School's.
       const question = askedNow(event.target);
       const pictures = question ? copiedPictures(event.clipboardData) : [];
@@ -341,6 +360,15 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
           !(event.ctrlKey || event.metaKey) || shortcutKey(event) !== 'a' ||
           !(event.target instanceof HTMLElement) || !event.target.matches('.ne-holder, .ne-sheet .ne-text[data-ne-field]')) return;
       const document = sheet();
+      // In a question's words, those words first, as in a field of School's; everything once they are, or when there are none.
+      const asked = askedNow(event.target);
+      const words = asked === null ? null : wordsAt(document, asked, 'all');
+      const at = inner.current?.getState().selection;
+      if (words && 'start' in words && words.end > 0 && !(at && 'start' in at && at.blockId === words.blockId && at.start === 0 && at.end === words.end)) {
+        event.preventDefault();
+        inner.current?.focus(words);
+        return;
+      }
       const all = selectAll({ ...document, blocks: document.blocks.filter((block) => !isFixed(block)) }, nativeAsked() ? nativeHost : schoolHost);
       event.preventDefault();
       if (all) inner.current?.focus(all);
@@ -409,12 +437,20 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   const source = useMemo(() => ({ paper, showKey, logo, ministry, live, onSelected }), [live, logo, ministry, onSelected, paper, showKey]);
   const paragraphMark = useMemo(() => schoolParagraphMark(paper), [paper]);
   const style = useMemo(() => schoolPageStyle(paper), [paper]);
-  const history = useMemo(() => ({ undo: () => { if (undo()) onTravelled(false); }, redo: () => { if (redo()) onTravelled(true); }, canUndo, canRedo }), [canRedo, canUndo, onTravelled, redo, undo]);
+  const follow = live?.edit.follow;
+  const history = useMemo(() => {
+    const travel = (go: () => boolean, forward: boolean) => () => {
+      const before = latest();
+      // A change made in a text of School's own: the caret goes to what it changed.
+      if (go() && !onTravelled(forward)) follow?.(before);
+    };
+    return { undo: travel(undo, false), redo: travel(redo, true), canUndo, canRedo };
+  }, [canRedo, canUndo, follow, latest, onTravelled, redo, undo]);
   // Made as small here as one inserted by hand: nothing leaves the device, and the paper has room for it.
   const storePicture = useCallback((picture: Blob) => (inner.current?.getState().table ? cellPictureData(picture, FREE_CELL_PICTURE.max) : paperImageData(picture)), [inner]);
   return (
     <SchoolBlocks value={source}>
-      {native && <style>{nativeCss(paper)}</style>}
+      {native && <style>{nativeCss(paper, t('examPaper.onPaper.titleHere'))}</style>}
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={native ? nativeHost : schoolHost} extensions={extensions} words={words}
         history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} onFocusMode={onFocusMode} layout="fill" />
     </SchoolBlocks>

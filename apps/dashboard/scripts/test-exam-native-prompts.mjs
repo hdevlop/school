@@ -1,7 +1,7 @@
 // Run with bun apps/dashboard/scripts/test-exam-native-prompts.mjs [words of a check's name]
-// F4a and F3 of the continuous editing plan: the words of short answers as the editor's own text (`?words=native`, never in
-// production), beside the same papers as they are today, then a selection over several questions. SHOTS=<folder>: the screens.
-// NAJM_EDITOR=<folder of najm-editor, built>: with one not published yet. The checks named « its question » need 0.5.8.
+// F3 of the continuous editing plan: the words of short answers as the editor's own text, beside the same papers in
+// School's fields (`?words=school`), then a selection over several questions. SHOTS=<folder>: the screens.
+// NAJM_EDITOR=<folder of najm-editor, built>: with one not published yet.
 import assert from 'node:assert/strict';
 import { BASELINE } from '../tests/features/Exams/baseline/papers.ts';
 import { browser, build, editorStyles, open, paperOf, PIXEL, question, server, styles } from './exam-builder-page.mjs';
@@ -48,8 +48,8 @@ async function start(app, id, words, options = {}) {
   it.page.on('dialog', (dialog) => { it.said.push(dialog.message()); return it.answer ? dialog.accept() : dialog.dismiss(); });
   return Object.assign(it, own, { sheet: it.page.locator('.ne-sheet'), paper: () => school.papers[id], words: (question) => it.page.locator(`.ne-sheet [data-block="ask:${question}"] [data-paragraph]`) });
 }
-const NATIVE = '&words=native';
-const both = async (run) => Promise.all([run('', 'today'), run(NATIVE, 'native')]);
+const NATIVE = '', FIELDS = '&words=school';
+const both = async (run) => Promise.all([run(FIELDS, 'today'), run(NATIVE, 'native')]);
 
 /** Where each question begins and ends on the sheet, and where its words end, in millimetres of paper. */
 const layout = ({ page }) => page.evaluate(() => {
@@ -137,10 +137,27 @@ const CHECKS = [
     const off = native.flatMap((one, at) => Object.entries(one).flatMap(([name, value]) => (typeof value === 'number' && Math.abs(value - today[at][name]) > 0.35 ? [`${one.id} ${name} ${today[at][name].toFixed(1)} → ${value.toFixed(1)}`] : [])));
     assert.deepEqual(off, []);
   }])),
+  ...['two', 'subs', 'rtl', 'picture', 'pages', 'mixed'].map((id) => [`${id}: the pupils’ copy printed is the same, words and pages`, async (app) => {
+    const [today, native] = await both(async (words) => {
+      const it = await start(app, id, words, { init: () => { if (window !== window.top) window.print = () => { window.top.printed = '<!doctype html>' + document.documentElement.outerHTML; window.dispatchEvent(new Event('afterprint')); }; } });
+      await it.page.keyboard.press('Control+p');
+      const anyway = it.page.getByRole('dialog').getByRole('button', { name: it.t.printCheck.anyway, exact: true });
+      const sent = it.page.waitForFunction(() => window.printed);
+      if (await Promise.race([anyway.waitFor().then(() => true, () => false), sent.then(() => false)])) await anyway.click();
+      await sent;
+      const copy = await it.context.newPage();
+      await copy.setContent(await it.page.evaluate(() => window.printed));
+      const pages = await copy.locator('.ne-page').allInnerTexts();
+      await it.close();
+      return pages;
+    });
+    assert.ok(native.join('').length > 100);
+    assert.deepEqual(native, today);
+  }]),
   ...['', '&assessment'].map((owner) => [`the same words typed give the same paper${owner && ', of an assessment'}`, async (app) => {
     const saved = await both(async (words) => {
       const it = await start(app, 'two', words + owner);
-      const target = words ? it.words('b').first() : it.page.locator('.ne-sheet [data-question=b] [data-find=prompt]');
+      const target = words === NATIVE ? it.words('b').first() : it.page.locator('.ne-sheet [data-question=b] [data-find=prompt]');
       await target.click({ position: { x: 60, y: 8 } });
       await it.page.keyboard.press('Home');
       await it.page.keyboard.type('Bien ');
@@ -160,8 +177,16 @@ const CHECKS = [
     assert.deepEqual(await caret(it), { block: 'ask:a', ribbon: it.t.ribbon.home });
     await it.page.keyboard.press('ArrowDown');
     assert.equal((await caret(it)).block, 'ask:b');
+    // Up into a line with a fraction: beside it, wherever the caret comes from, and out again by one arrow.
+    const { x, width } = await it.words('b').first().boundingBox();
+    for (const across of [5, 14, 18, 22, 30]) {
+      await it.words('b').first().click({ position: { x: width * across / 100, y: 8 } });
+      await it.page.keyboard.press('ArrowUp');
+      assert.deepEqual([(await caret(it)).block, await it.page.evaluate(() => Boolean(getSelection().focusNode.parentElement.closest('.ne-frac')))], ['ask:a', false], `from ${x} + ${across}%`);
+      await it.page.keyboard.press('ArrowDown');
+      assert.equal((await caret(it)).block, 'ask:b');
+    }
     await it.page.keyboard.press('ArrowUp');
-    assert.equal((await caret(it)).block, 'ask:a');
     await it.page.keyboard.press('Home');
     // Its line's end, the rest of its question, then some letters of the next.
     await it.page.keyboard.press('Shift+End');
@@ -367,6 +392,7 @@ const CHECKS = [
     const it = await start(app, 'around', NATIVE);
     await put(it, 'a', 'Explique');
     await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.press('Control+a');
     await it.page.keyboard.press('Delete');
     await it.saved(() => it.paper().parts.length === 0);
     assert.ok(it.said.length <= 1);
@@ -384,10 +410,62 @@ const CHECKS = [
     assert.ok(await it.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await it.close();
   }],
-  ['nothing of it in production', async (_app, production) => {
-    const it = await start(production, 'two', NATIVE);
-    assert.equal(await it.page.locator('.ne-sheet [data-block^="ask:"]').count(), 0);
+  ...['around', 'rtl'].map((id) => [`${id}: its number chooses a question, Escape goes back to its words, and Ctrl+Enter adds one after it`, async (app) => {
+    const it = await start(app, id, NATIVE);
+    const { page } = it;
+    const chosen = () => page.evaluate(() => [...document.querySelectorAll('.ne-sheet [data-selected]')].map((block) => block.dataset.block));
+    const words = it.sheet.locator('[data-block="ask:a"]');
+    const number = async () => {
+      await words.scrollIntoViewIfNeeded();
+      const box = await words.boundingBox();
+      await page.mouse.click(id === 'rtl' ? box.x + box.width - 7 : box.x + 7, box.y + 14);
+      await page.waitForTimeout(150);
+    };
+    await number();
+    assert.deepEqual(await chosen(), ['q:a']);
+    await it.shot(`number-${id}`);
+    await page.keyboard.press('Escape');
+    assert.deepEqual([(await caret(it)).block, await chosen()], ['ask:a', []]);
+    await number();
+    await page.keyboard.press('Control+Enter');
+    await it.saved(() => questionsOf(it).length === (id === 'rtl' ? 3 : 5) && questionsOf(it)[0].id === 'a' && questionsOf(it)[1].id !== 'b');
     await it.close();
+  }]),
+  ['Ctrl+A takes the words of the question, and the paper once they are taken', async (app) => {
+    const it = await start(app, 'around', NATIVE);
+    const { page } = it;
+    await put(it, 'b', 'Décris');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
+    await it.saved(() => prompt(it, 'b') === '' && questionsOf(it).length === 4);
+    assert.deepEqual(it.said, [], 'nothing else goes');
+    await page.keyboard.press('Control+z');
+    await it.saved(() => prompt(it, 'b') === 'Décris la deuxième image.');
+    await put(it, 'b', 'Décris');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+a');
+    assert.ok((await copy(it)).includes('Lis bien avant.'), 'the whole paper');
+    await it.close();
+  }],
+  ['an undo of a School text goes back to it from a question’s words', async (app) => {
+    const it = await start(app, 'around', NATIVE);
+    const { page } = it;
+    await it.sheet.locator('[data-field="q:m:prompt"]').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Bien');
+    await put(it, 'a', 'Explique');
+    await it.saved(() => prompt(it, 'm') === 'Choisis. Bien');
+    await page.keyboard.press('Control+z');
+    await it.saved(() => prompt(it, 'm') === 'Choisis.');
+    await page.waitForFunction(() => document.activeElement.dataset.field === 'q:m:prompt');
+    await it.close();
+  }],
+  ['what teachers are given in production, and School’s own fields asked for by the address', async (_app, production) => {
+    for (const [words, texts] of [[NATIVE, 3], [FIELDS, 0]]) {
+      const it = await start(production, 'two', words);
+      assert.equal(await it.page.locator('.ne-sheet [data-block^="ask:"]').count(), texts);
+      await it.close();
+    }
   }],
 ];
 

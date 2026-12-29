@@ -3,18 +3,18 @@ import type { Block, DocumentSelection, EditorDocument, EditorHost } from 'najm-
 import { groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, questionNumbers, partLanguage, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
 import { exerciseHeading, namedNumber } from '@/features/Exams/paper/config/exerciseNames';
 import { isMathLine, LONG_DOTS } from '@/features/Exams/paper/config/paperMath';
+import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent } from '@/features/Exams/paper/config/questionHead';
 import { alike } from './alike';
 import { applyDocumentChange, type AppliedChange, type DocumentChange, type OwnedPaper } from './applyDocumentChange';
 import type { CopiedBlocks } from './copied';
-import { ASK, askId, foldNative, idOf, isRest, type Words } from './nativeWords';
+import { ASK, ASKED_TEXT, askId, foldNative, idOf, isRest, type Words } from './nativeWords';
 import { settleNative, type NativeEdit } from './nativeEdits';
 import { documentBlockId, schoolHost, SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
 
 /**
- * F4a and F3 of the continuous editing plan, still shown to developers alone
- * (`nativeAsked`): the words of short answers as the
- * editor's own text, followed by the rest of the question (its picture, its
+ * F3 of the continuous editing plan: the words of short answers as the editor's
+ * own text, followed by the rest of the question (its picture, its
  * lines), in place of one block of School's. The paper is stored as it always
  * was, and each change maps back to it.
  */
@@ -40,21 +40,25 @@ export const nativeHost: EditorHost = {
   },
 };
 
-/** Whether this page draws them so: never, unless a developer asks for it (`?words=native`). */
-export const nativeAsked = () => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('words') === 'native';
+/** Whether this page draws them so: always, but for `?words=school` in its address, the way back to fields of School's if this drawing fails someone. */
+export const nativeAsked = () => typeof window === 'undefined' || new URLSearchParams(window.location.search).get('words') !== 'school';
 
 /**
  * The number, the bold instruction and the points after its words, as the
- * paper prints them (PAPER_CSS's `.q-head`): the editor draws no mark before
+ * paper prints them (`questionHead`, which PAPER_CSS reads too): the editor draws no mark before
  * a text, and sets a paragraph's at the margin. The number is no text: it is
  * not selected, copied or saved.
  */
-export function nativeCss(paper: ExamPaper): string {
+export function nativeCss(paper: ExamPaper, titleHere = ''): string {
   const ids = nativeQuestions(paper);
   const [numbers, letters] = [questionNumbers(paper), questionLetters(paper)];
-  return paper.parts.flatMap((part) => part.questions.map((question, at) => {
+  // The grip of a chosen question stands beside its number, not on it.
+  const grip = `.najm-editor:has(:is(${ASKED_TEXT})+[data-selected]) .ne-handle-move{translate:-3.5mm 0}`;
+  return [grip, ...paper.parts.flatMap((part) => part.questions.map((question, at) => {
     if (!ids.has(question.id)) return '';
-    const [words, rest] = [`.najm-editor [data-block="${askId(question.id)}"]`, `.najm-editor [data-block="${documentBlockId(`q:${question.id}`)}"]`];
+    // The rest of a question is the block after its words, and only there: on a printed copy its block is whole, words and all.
+    const words = `.najm-editor [data-block="${askId(question.id)}"]`, block = `[data-block="${documentBlockId(`q:${question.id}`)}"]`;
+    const rest = `${words}+${block}`;
     const sub = isSubQuestion(part, at);
     const language = languageInPart(part, at, partLanguage(part, paper.language));
     const named = sub ? null : exerciseHeading(paper, part, question, numbers.get(question.id) ?? at + 1, language);
@@ -62,27 +66,46 @@ export function nativeCss(paper: ExamPaper): string {
     const scale = EXAM_PAPER_TEXT_SCALE[question.textSize ?? paper.header.textSize ?? 'normal'];
     const own = scale / EXAM_PAPER_TEXT_SCALE[paper.header.textSize ?? 'normal'];
     const first = `${words}>[data-paragraph="0"]`;
-    const mark = named ? 'font-weight:700;text-decoration:underline;line-height:1;grid-column:1/-1;'
-      : sub ? 'font-weight:700;grid-column:1;grid-row:1/span 200;'
-        : `grid-column:1;grid-row:1/span 200;display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:${5.6 * scale}mm;height:${5.6 * scale}mm;padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:${9 * scale}pt;font-weight:700;line-height:1;`;
+    // A head whose title was erased: its points beside its name, and while it is chosen where a title goes.
+    const untitled = !question.prompt.trim() && isUntitledHead(part, at);
+    const mark = named ? `${untitled ? 'grid-column:1' : 'grid-column:1/-1'};${EXERCISE_NAME}`
+      : `grid-column:1;grid-row:1/span 200;${sub ? SUB_LETTER : `display:flex;${numberDisc(scale)}`}`;
     const plainLine = paper.header.kind === 'continuous' && !sub && !named;
     const lines = question.prompt.split('\n');
     // An expression on a line of its own is set in the middle, left to right; with no words yet, dots stand for them.
     const drawn = lines.flatMap((line, index) => (isMathLine(line)
       ? [`${words}>[data-paragraph="${lines.slice(0, index).reduce((sum, each) => sum + each.length + 1, 0)}"]{direction:ltr;unicode-bidi:isolate;font-weight:700;font-size:${11.5 * scale}pt;${index ? 'text-align:center;padding:1.2mm 0' : `text-align:${language === 'ar' ? 'right' : 'left'}`}}`] : []));
-    if (!question.prompt.trim() && !isUntitledHead(part, at)) drawn.push(`${first}{display:flex}`, `${first}::before{content:"${LONG_DOTS}";font-weight:700;order:1}`, `${first}::after{order:2}`);
+    if (!question.prompt.trim()) {
+      drawn.push(`${first}{display:flex}`, `${first}::after{order:2}`, untitled ? `:is(${words}:focus,${words}:has(+${block}[data-selected]))>[data-paragraph="0"]::before{content:${JSON.stringify(titleHere)};color:#9ca3af;font-style:italic;font-weight:400;margin-inline-start:1mm;order:1}`
+        : `${first}::before{content:"${LONG_DOTS}";font-weight:700;order:1}`);
+    }
     return `${drawn.join('\n')}
-${words}{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;padding-top:1.2mm;margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${7.6 * scale}mm;` : ''}${number && !named ? 'column-gap:2mm;' : ''}}
-${words}>[data-paragraph]{grid-column:${number && !named ? '2' : '1/-1'}}
-${number ? `${words}::before{content:${JSON.stringify(number)};${mark}}` : ''}
-${first}::first-line{font-weight:700;${plainLine ? 'text-decoration:underline;' : ''}}
+${words}{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:${untitled ? 'baseline' : 'start'};padding-top:${QUESTION_TOP};margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${subIndent(scale)};` : ''}${number && !named ? `column-gap:${NUMBER_GAP};` : ''}}
+${words}>[data-paragraph]{grid-column:${number && (!named || untitled) ? '2' : '1/-1'}}
+${number ? `${words}::before{content:${JSON.stringify(number)};cursor:pointer;${mark}}` : ''}
+${first}::first-line{${INSTRUCTION};${plainLine ? PLAIN_INSTRUCTION : ''}}
 ${first}[data-note]{padding-inline-end:0}
-${first}[data-note]::after{position:static;display:inline-block;margin-inline-start:1.5mm}
+${first}[data-note]::after{position:static;display:inline-block;margin-inline-start:${POINTS_GAP}}
 ${rest} .q-head>.num{height:0;overflow:hidden;visibility:hidden;margin:0}
 ${rest} .q-head .prompt>:not(.q-pic){display:none}
-${rest} .q{padding-top:0}`;
-  })).join('\n');
+${rest} .q{padding-top:0}
+${CHOSEN(words, block)}
+${FLAGGED(words, block, language === 'ar' ? 1 : -1)}`;
+  }))].join('\n');
 }
+
+/** To check (PaperEditing's `data-flag`): its bar goes on beside the words, outside them, where nothing moves. */
+const FLAGGED = (words: string, block: string, side: 1 | -1) => (['f59e0b', '0ea5e9'] as const).map((color, at) =>
+  `${words}:has(+${block} .q[data-flag="${at ? 'key' : 'fix'}"]){box-shadow:${side * 0.35}mm 0 0 #fff,${side * 1.25}mm 0 0 #${color}}`).join('\n') + `\n${words}+${block} .q[data-flag]::before{inset-block-start:0}`;
+
+/** Chosen whole: one dashed line around its words and the rest of it, as around a block of School's. */
+const CHOSEN = (words: string, block: string) => {
+  const line = 'content:"";position:absolute;inset-inline:-2px;pointer-events:none;border:1.5px dashed color-mix(in oklab,var(--ne-accent,var(--primary)) 70%,transparent);';
+  return `${words}+.ne-extension${block}[data-selected]{outline:none;position:relative}
+${words}:has(+${block}[data-selected]){position:relative}
+${words}+${block}[data-selected]::after{${line}top:0;bottom:-2px;border-top:0}
+${words}:has(+${block}[data-selected])::after{${line}top:-2px;bottom:0;border-bottom:0}`;
+};
 
 function wordsBlock(paper: ExamPaper, question: ExamPaperQuestion): Block {
   const part = paper.parts.find((item) => item.questions.includes(question))!;

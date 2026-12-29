@@ -87,7 +87,7 @@ const takesThings = (at: DocumentSelection | null) => Boolean(at && 'anchor' in 
  * there, typing that goes on one step, as the editor names it.
  */
 export function usePaperDocument({ owner, paper, latest, change, onRefused, selected, onSelect, onBoundary, confirmLoss, onRemoved }: Options) {
-  // The words of short answers as the editor's own text: for a developer alone, until F12a keeps versions.
+  // The words of short answers as the editor's own text.
   const [native] = useState(nativeAsked);
   const draw: Draw = native ? toNativeDocument : toDocument;
   const [shown, setShown] = useState<Shown>(() => ({ paper, document: draw(paper) }));
@@ -131,7 +131,10 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused, sele
   }, [change, draw, latest, native, onRefused, owner, places]);
   /** The document on the sheet at this moment, the paper as it is now: with it, an empty paragraph the paper never keeps still has its place. */
   const onSheet = useCallback(() => documentShown(has.current, latest(), draw), [draw, latest]);
-  /** An undo or a redo of the paper just made: what was selected then is again, once the sheet shows it. */
-  const onTravelled = useCallback((forward: boolean) => { going.current = (forward ? places.after : places.before).get(latest()) ?? null; }, [latest, places]);
+  /** An undo or a redo of the paper just made: what was selected then is again, once the sheet shows it. False when the change was not made on the sheet. */
+  const onTravelled = useCallback((forward: boolean) => {
+    going.current = (forward ? places.after : places.before).get(latest()) ?? null;
+    return going.current !== null;
+  }, [latest, places]);
   return { value, onChange, onSheet, onTravelled, native };
 }

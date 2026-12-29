@@ -184,6 +184,18 @@ const read = (paper) => {
   return JSON.parse(JSON.stringify(paper, (key, value) => (['id', 'partId', 'beforeQuestionId'].includes(key) ? ids.get(value) ?? value : value)));
 };
 
+/** Questions as School's blocks, and the words of those whose words are the document's own text. */
+const BLOCKS = '.ne-extension[data-type="school.question"]', ASKED = ':is(.ne-text[data-block^="ask:"], .ne-text[data-block^="encoded:00610073006b003a"])';
+/** What the sheet draws before a question's words: its number, its letter or its exercise's name. */
+async function numberOf(it, asked, tap) {
+  await asked.scrollIntoViewIfNeeded();
+  const { x, y } = await asked.evaluate((block) => {
+    const [box, first] = [block, block.querySelector('[data-paragraph]')].map((each) => each.getBoundingClientRect());
+    if (first.top - box.top > first.height / 3) return { x: getComputedStyle(block).direction === 'rtl' ? box.right - 12 : box.left + 12, y: first.top - 5 };
+    return { x: getComputedStyle(block).direction === 'rtl' ? box.right - 6 : box.left + 6, y: first.top + 9 };
+  });
+  await it.page[tap ? 'touchscreen' : 'mouse'][tap ? 'tap' : 'click'](x, y);
+}
 async function start(query, options) {
   const params = new URLSearchParams(query);
   const id = params.get('id');
@@ -225,13 +237,22 @@ async function start(query, options) {
       await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.preview.answerKey, exact: true }).click();
     },
     /** One of a question's texts on the sheet. */
-    text: (words, at) => it.block(words).locator(`[data-find="${at}"]`),
+    text: (words, at) => (at === 'prompt' ? sheet.locator(ASKED, { hasText: words }).or(sheet.locator(`${BLOCKS} [data-find="prompt"]`, { hasText: words })).first() : it.block(words).locator(`[data-find="${at}"]`)),
     paper: () => school.papers[id],
     questions: () => school.papers[id].parts.flatMap((part) => part.questions),
-    block: (words) => sheet.locator('.ne-extension[data-type="school.question"]', { hasText: words }),
+    /** A question's block: after its words, when they are the document's own text. */
+    block: (words) => sheet.locator(BLOCKS, { hasText: words }).or(sheet.locator(ASKED, { hasText: words }).locator('xpath=following::*[@data-type="school.question"][1]')),
     words: (words) => sheet.locator('.ne-text', { hasText: words }).first(),
-    /** Clicks a question beside its words: chosen, nothing typed in it. */
-    choose: async (words) => { await it.block(words).locator('.num').first().click(); },
+    /** Clicks a question's number, by its words or its ID: chosen, nothing typed in it. `tap`: with a finger. */
+    choose: async (words, tap = false) => {
+      const asked = sheet.locator(ASKED, { hasText: words }).first();
+      if (!await asked.count()) { await it.block(words).locator('.num').first()[tap ? 'tap' : 'click'](); return; }
+      await numberOf(it, asked, tap);
+    },
+    chooseId: async (id, tap = false) => {
+      const asked = sheet.locator(`[data-block="ask:${id}"]`);
+      if (await asked.count()) await numberOf(it, asked, tap); else await sheet.locator(`[data-question=${id}] .num`).first()[tap ? 'tap' : 'click']();
+    },
     tab: (name) => page.locator('.ne-ribbon').getByRole('tab', { name, exact: true }).click(),
     tool: (name) => page.locator('.ne-ribbon .ne-panel').getByRole('button', { name, exact: true }).click(),
     until: async (check, said) => { try { await it.saved(check); } catch { throw new Error(`not saved: ${said ?? check}\n${JSON.stringify(school.papers[id]).slice(0, 1500)}`); } },
@@ -278,14 +299,18 @@ async function still(it, ids) {
   const before = await tops();
   const moved = [];
   for (const id of ids) {
-    await it.sheet.locator(`[data-question=${id}] .num`).first().click();
+    await it.chooseId(id);
     await it.page.waitForFunction((question) => document.querySelector(`[data-question=${question}].is-active`), id);
     await it.page.waitForTimeout(250);
     const after = await tops();
     for (const block of Object.keys(before)) if (before[block].some((value, index) => Math.abs(value - after[block][index]) > 1)) moved.push(`${id} chosen: ${block} ${before[block]} -> ${after[block]}`);
     const look = await it.sheet.locator(`[data-question=${id}]`).first().evaluate((question) => {
       const block = question.closest('.ne-extension');
-      return [getComputedStyle(question).backgroundColor, getComputedStyle(block).backgroundColor, getComputedStyle(block).outlineStyle];
+      // One line around the words and the rest, when the words are the document's own text.
+      const asked = block.previousElementSibling?.dataset.block === `ask:${question.dataset.question}` ? block.previousElementSibling : null;
+      const lines = asked ? [getComputedStyle(asked, '::after').borderTopStyle, getComputedStyle(block, '::after').borderBottomStyle] : [getComputedStyle(block).outlineStyle];
+      if (asked && getComputedStyle(block).outlineStyle !== 'none') lines.push('twice');
+      return [getComputedStyle(question).backgroundColor, getComputedStyle(block).backgroundColor, [...new Set(lines)].join()];
     });
     assert.deepEqual(look, ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'dashed'], id);
     await it.shot(`still-${id}`);
@@ -296,7 +321,7 @@ async function still(it, ids) {
 /** Each question chosen in turn is as tall on the sheet as where the pages are measured. */
 async function sameRoom(it, ids) {
   for (const id of ids) {
-    await it.sheet.locator(`[data-question=${id}] .num`).first().click();
+    await it.chooseId(id);
     await it.page.waitForFunction((question) => document.querySelector(`[data-question=${question}].is-active`), id);
     await it.page.waitForTimeout(250);
     const [shown, measured] = await it.page.evaluate((question) => ['.ne-sheet', '.ne-measure'].map((root) => Math.round(document.querySelector(`${root} [data-block="q:${question}"]`).getBoundingClientRect().height / (root === '.ne-sheet' ? document.querySelector('.ne-sheet').getBoundingClientRect().width / document.querySelector('.ne-sheet').offsetWidth : 1))), id);
@@ -326,7 +351,7 @@ async function drag(it, block, at, words) {
   await it.page.mouse.move((box.left + box.right) / 2, box.y, { steps: 4 });
   await it.page.mouse.move(box.right - 1, box.y, { steps: 4 });
   await it.page.mouse.up();
-  await it.page.waitForFunction((wanted) => document.activeElement.dataset.field && document.getSelection().toString() === wanted, words);
+  await it.page.waitForFunction((wanted) => (document.activeElement.dataset.field || document.activeElement.dataset.block?.startsWith('ask:')) && document.getSelection().toString() === wanted, words);
 }
 const ribbon = (it, name) => it.page.locator('.ne-ribbon .ne-panel').getByRole('button', { name }).first();
 const YELLOW = /^Surligner.*Jaune$/u, RED = /^Couleur de police.*Rouge foncé$/u;
@@ -342,13 +367,14 @@ const at = (it) => it.page.evaluate(() => {
   before.selectNodeContents(element);
   before.setEnd(selection.focusNode, selection.focusOffset);
   const caret = selection.getRangeAt(0).getClientRects()[0] ?? element.getBoundingClientRect();
-  return { on: element.dataset.field ?? (element.classList.contains('ne-gap') ? 'gap' : element.closest('[data-cell]') ? `cell:${element.closest('[data-cell]').dataset.cell}` : element.dataset.block ?? element.className),
+  const asked = element.dataset.block?.match(/^ask:(.*)$/u)?.[1];
+  return { on: element.dataset.field ?? (asked ? `q:${asked}:prompt` : null) ?? (element.classList.contains('ne-gap') ? 'gap' : element.closest('[data-cell]') ? `cell:${element.closest('[data-cell]').dataset.cell}` : element.dataset.block ?? element.className),
     offset: before.toString().length, x: Math.round(caret.left), y: Math.round(caret.top), panel: document.querySelectorAll('[data-builder-panel]').length, seen: caret.top > 0 && caret.bottom < innerHeight };
 });
 const press = async (it, ...keys) => { for (const key of keys) await it.page.keyboard.press(key); await it.page.waitForTimeout(150); return at(it); };
 /** The caret put after some words of a question's instruction, with the mouse. */
 const clickAfter = async (it, id, words) => {
-  const prompt = it.sheet.locator(`[data-question=${id}] [data-find=prompt]`);
+  const prompt = it.sheet.locator(`[data-block="ask:${id}"], [data-question=${id}] [data-find=prompt]:not(:empty)`).first();
   await prompt.scrollIntoViewIfNeeded();
   const place = await prompt.evaluate((element, wanted) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -364,7 +390,7 @@ const clickAfter = async (it, id, words) => {
     throw new Error('no words: ' + wanted);
   }, words);
   await it.page.mouse.click(place.x, place.y);
-  await it.page.waitForFunction((field) => document.activeElement.dataset.field === field, `q:${id}:prompt`);
+  await it.page.waitForFunction((question) => document.activeElement.dataset.field === `q:${question}:prompt` || document.activeElement.dataset.block === `ask:${question}`, id);
 };
 /** A click after some words of any text on the sheet, wherever they print, and its field open there: no panel, no second click. */
 const clickWord = async (it, field, words) => {
@@ -374,7 +400,7 @@ const clickWord = async (it, field, words) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const from = node.textContent.indexOf(wanted);
-        if (from < 0 || !node.parentElement.closest('[data-field]') || getComputedStyle(node.parentElement).visibility === 'hidden') continue;
+        if (from < 0 || !node.parentElement.closest('[data-field], [data-block^="ask:"]') || getComputedStyle(node.parentElement).visibility === 'hidden') continue;
         node.parentElement.scrollIntoView({ block: 'center' });
         // What floats over the paper follows it a frame later.
         for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
@@ -387,10 +413,10 @@ const clickWord = async (it, field, words) => {
       }
     }
     return null;
-  }, [field.startsWith('q:') ? `.ne-sheet [data-question="${id}"]` : `.ne-sheet [data-field="${field}"]`, words]);
+  }, [field.startsWith('q:') ? `${field.endsWith(':prompt') ? `.ne-sheet [data-block="ask:${id}"], ` : ''}.ne-sheet [data-question="${id}"]` : `.ne-sheet [data-field="${field}"]`, words]);
   assert.ok(place, `« ${words} » is printed in ${field}`);
   await it.page.mouse.click(place.x, place.y);
-  await it.page.waitForFunction((name) => document.activeElement.dataset.field === name && document.activeElement.classList.contains('is-editing'), field).catch(async () => { throw new Error(`${field}: the first click left the keyboard on ${JSON.stringify(await at(it))}`); });
+  await it.page.waitForFunction((name) => (document.activeElement.dataset.field === name && document.activeElement.classList.contains('is-editing')) || `q:${document.activeElement.dataset.block?.slice(4)}:prompt` === name, field).catch(async () => { throw new Error(`${field}: the first click left the keyboard on ${JSON.stringify(await at(it))}`); });
   // A narrow letter's click may fall on its other side.
   if (!await it.page.evaluate((said) => {
     const before = document.createRange();
@@ -549,7 +575,7 @@ const CHECKS = [
     assert.ok(steps >= 17, `every letter is passed: ${steps}`);
     assert.equal((await press(it, 'ArrowUp')).on, 'q:two:prompt');
   }],
-  ['F1 words typed in a question are saved while the caret is in it, one step to undo', 'id=arrows', async (it) => {
+  ['F1 words typed in a question are saved while the caret is in it, undone as they were typed', 'id=arrows', async (it) => {
     await clickAfter(it, 'two', 'La commande');
     await it.page.keyboard.type(' très');
     await it.until(() => promptOf(it, 'two') === 'La commande très nerveuse');
@@ -557,22 +583,25 @@ const CHECKS = [
     await it.page.waitForTimeout(1100);
     await it.page.keyboard.type(' vite');
     await it.until(() => promptOf(it, 'two') === 'La commande très vite nerveuse');
-    // Left, the whole visit is one step.
+    // Left, what was typed after a pause is a step, as anywhere in the document.
     await press(it, 'ArrowUp');
+    await press(it, 'Control+z');
+    await it.until(() => promptOf(it, 'two') === 'La commande très nerveuse');
     await press(it, 'Control+z');
     await it.until(() => promptOf(it, 'two') === 'La commande nerveuse');
     const now = await at(it);
-    assert.deepEqual([now.on, now.offset], ['q:two:prompt', 12], 'the caret is where the words were');
+    assert.deepEqual([now.on, now.offset], ['q:two:prompt', 11], 'the caret is where it was before them');
     await it.page.keyboard.type('!');
-    await it.until(() => promptOf(it, 'two') === 'La commande !nerveuse');
+    await it.until(() => promptOf(it, 'two') === 'La commande! nerveuse');
   }],
-  ['F1 Escape puts back the words the field opened on, saved or not', 'id=arrows', async (it) => {
-    await clickAfter(it, 'two', 'La commande');
-    await it.page.keyboard.type(' neuve');
-    await it.until(() => promptOf(it, 'two') === 'La commande neuve nerveuse');
+  // A field of School's. A short answer's words are the document's own text, where Escape takes nothing back: Ctrl+Z does.
+  ['F1 Escape puts back the words the field opened on, saved or not', 'id=every', async (it) => {
+    await clickAfter(it, 'write', 'Raconte');
+    await it.page.keyboard.type(' vite');
+    await it.until(() => promptOf(it, 'write') === 'Raconte vite ta matinée');
     await it.page.keyboard.type(' et');
     await it.page.keyboard.press('Escape');
-    await it.until(() => promptOf(it, 'two') === 'La commande nerveuse');
+    await it.until(() => promptOf(it, 'write') === 'Raconte ta matinée');
   }],
   ['F1 the caret stays through an undo made elsewhere, and typing goes on', 'id=arrows', async (it) => {
     await clickAfter(it, 'one', 'Le mouvement');
@@ -581,7 +610,7 @@ const CHECKS = [
     await press(it, 'Control+z');
     assert.equal((await at(it)).on, 'q:one:prompt');
     await it.page.keyboard.type(' B');
-    await it.until(() => promptOf(it, 'one').startsWith('Le mouvement  Bvolontaire') && promptOf(it, 'two') === 'La commande nerveuse');
+    await it.until(() => promptOf(it, 'one').startsWith('Le mouvement B volontaire') && promptOf(it, 'two') === 'La commande nerveuse');
     // Typed, then taken back letter by letter in the field itself: the next one takes back what was before it.
     await clickAfter(it, 'two', 'La');
     await it.page.keyboard.type('X');
@@ -705,9 +734,11 @@ const CHECKS = [
       // Its first line alone stands at the foot of the window: chosen, the question comes up.
       const place = await it.page.evaluate(async (room) => {
         const desk = document.querySelector('.ne-desk');
-        const prompt = document.querySelector('.ne-sheet [data-question=bars] [data-find=prompt]');
-        desk.scrollTop += prompt.getBoundingClientRect().top - desk.getBoundingClientRect().bottom + room;
+        const found = () => document.querySelector('.ne-sheet [data-question=bars] [data-find=prompt]');
         for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        desk.scrollTop += found().getBoundingClientRect().top - desk.getBoundingClientRect().bottom + room;
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        const prompt = found();
         const words = document.createTreeWalker(prompt, NodeFilter.SHOW_TEXT).nextNode();
         const range = document.createRange();
         range.setStart(words, 2);
@@ -774,7 +805,9 @@ const CHECKS = [
       await clickWord(it, field, letters);
       // A click falls beside a letter on one side or the other: the caret is put by the keys, as many letters in as wanted.
       await it.page.evaluate((words) => {
-        const node = [...document.activeElement.childNodes].flatMap((child) => (child.nodeType === 3 ? [child] : [...child.childNodes])).find((child) => child.textContent.includes(words));
+        const walker = document.createTreeWalker(document.activeElement, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (!node.textContent.includes(words)) node = walker.nextNode();
         getSelection().collapse(node, node.textContent.indexOf(words) + words.length);
       }, letters);
       for (let step = 0; step < back; step++) await it.page.keyboard.press('Backspace');
@@ -890,7 +923,7 @@ const CHECKS = [
   }, { width: 360, height: 740, touch: true }],
   ['fractions stay as they print while a question is typed in, their numbers changed in their place', 'id=fractions', async (it) => {
     const field = it.text('Je range', 'prompt');
-    const drawn = () => field.evaluate((element) => [...element.querySelectorAll('.frac')].map((item) => [...item.children].filter((child) => child.className !== 'ed-stroke').map((child) => child.textContent).join('|')));
+    const drawn = () => field.evaluate((element) => [...element.querySelectorAll('.ne-frac')].map((item) => [...item.children].filter((child) => !child.matches('.ne-hide')).map((child) => child.textContent).join('|')));
     const high = () => field.evaluate((element) => Math.round(element.getBoundingClientRect().height));
     const before = [await drawn(), await high()];
     assert.deepEqual(before[0], ['1|2', '1|3', '7|2']);
@@ -902,15 +935,16 @@ const CHECKS = [
     await ribbon(it, RED).click();
     await it.until(() => { const [run] = lookOf(it, 'range', 'prompt'); return run && it.questions()[0].prompt.slice(run.start, run.end) === 'fin'; }, 'the words dragged over');
     // The number under the first fraction, changed as any letter.
-    await field.locator('.frac').first().locator('span').last().click();
+    await field.locator('.ne-frac').first().locator('span').last().click();
+    assert.equal((await at(it)).on, 'q:range:prompt');
+    await it.words('fin').click();
     await it.page.keyboard.press('End');
     await it.page.keyboard.type(' ; 5/4 et 3 x 4');
     assert.deepEqual(await drawn(), ['1|2', '1|3', '7|2', '5|4']);
-    assert.match(await field.innerText(), /3 × 4/u);
     await it.page.keyboard.press('Control+z');
-    assert.doesNotMatch(await field.innerText(), /3 × 4/u);
+    assert.deepEqual(await drawn(), before[0]);
     await it.page.keyboard.press('Control+y');
-    assert.match(await field.innerText(), /3 × 4/u);
+    assert.deepEqual(await drawn(), ['1|2', '1|3', '7|2', '5|4']);
     await it.choose('Un jardin');
     await it.until(() => range(it) === '1/2 ;  1/3  ;  7/2 fin ; 5/4 et 3 x 4', 'as typed');
   }],
@@ -1013,11 +1047,12 @@ const CHECKS = [
   }],
   ['on a phone, words of a question are coloured from the tools at the foot', 'id=rows', async (it) => {
     await it.text('Que vois-tu', 'prompt').tap();
-    await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:note:prompt');
+    await it.page.waitForFunction(() => document.activeElement.dataset.block === 'ask:note');
     await it.page.keyboard.press('Control+a');
     await it.shot('look-phone');
     await it.page.locator('.ne-dock').getByRole('button', { name: 'Gras', exact: true }).first().tap();
     await it.until(() => it.questions().find((question) => question.id === 'note').bold?.length);
+    assert.equal(it.questions().filter((question) => question.bold?.length).length, 1, 'Ctrl+A took the words of the question alone');
     await fits(it, 'phone looks');
   }, { width: 390, height: 844, touch: true }],
   ['words of a question are formatted in Arabic', 'id=bilingual&lang=ar', async (it) => {
@@ -1124,7 +1159,7 @@ const CHECKS = [
     await it.dialog.getByText(it.t.tabs.infos, { exact: true }).waitFor();
   }, { width: 768, height: 900, touch: true }],
   ['a click types in the question where it stands, nothing over it and no panel', 'id=kinds', async (it) => {
-    await it.block('Première').getByText('Première question').click();
+    await it.text('Première question', 'prompt').click();
     await it.chosen();
     await it.page.keyboard.press('End');
     await it.page.keyboard.type(' bis');
@@ -1173,7 +1208,7 @@ const CHECKS = [
     await it.until(() => right() === 'Rabat');
     await it.shot('choices');
     // Let go, the pupils' paper: no answer on it.
-    await it.block('Que vois-tu').locator('.num').click();
+    await it.choose('Que vois-tu');
     assert.equal(await it.block('Capitale').locator('.w-add, .w-x').count(), 0);
     await it.key();
     await it.page.waitForFunction(() => !document.querySelector('[data-question=choice] .box.ok'));
@@ -1327,62 +1362,57 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await number(it.t.question.points).waitFor();
   }],
   ['the points stay after the instruction while it is typed, on its first line', 'id=rows', async (it) => {
-    const field = it.sheet.locator('[data-field="q:note:prompt"]');
-    const pts = it.sheet.locator('[data-question=note] .pts');
-    const printed = await pts.evaluate((points) => points.textContent);
+    const field = it.sheet.locator('[data-block="ask:note"] [data-paragraph]').first();
+    const printed = '(1p)';
     await it.text('Que vois-tu', 'prompt').click();
     await field.waitFor();
     const after = () => field.evaluate((element) => {
       const style = getComputedStyle(element, '::after');
-      return { said: style.content, place: style.position, top: element.style.getPropertyValue('--after-top') };
+      return { said: style.content, place: style.position, line: element.innerText.trim() };
     });
     assert.equal((await after()).said, JSON.stringify(printed));
+    assert.equal(await it.sheet.locator('[data-block="ask:note"] [data-note]').count(), 1);
     assert.equal((await after()).place, 'static');
     await it.shot('points-typed');
     await it.page.keyboard.press('End');
     await it.page.keyboard.press('Enter');
     await it.page.keyboard.type('Une autre ligne');
-    assert.equal((await after()).place, 'absolute');
-    assert.ok(Math.abs(parseFloat((await after()).top)) < 4, 'on the first line');
+    assert.deepEqual(await after(), { said: JSON.stringify(printed), place: 'static', line: 'Que vois-tu' }, 'on the first line');
+    assert.equal(await it.sheet.locator('[data-block="ask:note"] [data-note]').count(), 1);
     await it.shot('points-typed-lines');
     await it.choose('Un achat');
     await it.until(() => it.questions()[6].prompt === 'Que vois-tu\nUne autre ligne');
   }],
   ['the points on a full first line stay inside the page without covering the words', 'id=rows', async (it) => {
     await it.text('Que vois-tu', 'prompt').click();
-    const field = it.sheet.locator('[data-field="q:note:prompt"].is-editing');
+    const field = it.sheet.locator('[data-block="ask:note"] [data-paragraph]').first();
     const prompt = await field.evaluate((element) => {
       const canvas = document.createElement('canvas').getContext('2d');
       const style = getComputedStyle(element);
       canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       const word = 'ici ';
+      canvas.font = canvas.font.replace(/^\d+/u, '700');
       return word.repeat(Math.floor((element.clientWidth - 2) / canvas.measureText(word).width)).trim();
     });
     await it.page.keyboard.press('Control+a');
     await it.page.keyboard.insertText(prompt);
     await it.page.keyboard.press('Enter');
     await it.page.keyboard.type('Suite');
-    const geometry = await field.evaluate((element) => {
-      const label = getComputedStyle(element, '::after');
-      const range = document.createRange();
-      range.selectNodeContents(element.firstChild);
-      range.setEnd(element.firstChild, element.firstChild.textContent.split('\n')[0].length);
-      const last = Array.from(range.getClientRects()).at(-1);
-      const start = parseFloat(label.insetInlineStart);
-      return { start, end: start + parseFloat(label.marginInlineStart) + parseFloat(label.width),
-        width: element.clientWidth, words: last.right - element.getBoundingClientRect().left };
-    });
-    assert.ok(geometry.end <= geometry.width + 0.5 && geometry.start >= geometry.words - 1, JSON.stringify(geometry));
+    // Written after the words in the same flow, they go under a full line, as in print, and never past the page.
+    const geometry = await field.evaluate((element) => ({
+      place: getComputedStyle(element, '::after').position, line: parseFloat(getComputedStyle(element).lineHeight), height: element.offsetHeight, over: element.scrollWidth - element.clientWidth,
+    }));
+    assert.ok(geometry.place === 'static' && geometry.over <= 0 && geometry.height > geometry.line * 1.6 && geometry.height < geometry.line * 2.4, JSON.stringify(geometry));
     await it.shot('points-typed-edge');
     await it.choose('Un achat');
     await it.until(() => it.questions()[6].prompt === prompt + '\nSuite');
   }],
   ['a title over sub-questions, erased, leaves nothing: no dots, no line, on screen and in print; it is written again beside the name', 'id=titled', async (it) => {
     const { page } = it;
-    const heads = () => it.sheet.locator('.q-head').evaluateAll((all) => all.map((head) => head.querySelector('.num').textContent));
+    const heads = () => it.sheet.locator(ASKED).evaluateAll((all) => all.map((words) => JSON.parse(getComputedStyle(words, '::before').content)));
     const names = ['Exercice 1 :', 'a)', 'b)', 'التمرين 2 :', 'أ)', 'ب)'];
     assert.deepEqual(await heads(), names);
-    const top = (words) => it.sheet.locator('.q', { hasText: words }).first().evaluate((element) => element.getBoundingClientRect().top);
+    const top = (words) => it.sheet.locator(ASKED, { hasText: words }).first().evaluate((element) => element.getBoundingClientRect().top);
     const before = await top('Cite les aliments');
     await it.shot('title-there');
     await it.text('L’alimentation', 'prompt').click();
@@ -1390,29 +1420,30 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await page.keyboard.press('Delete');
     await it.text('Cite les aliments', 'prompt').click();
     await it.until(() => it.questions()[0].prompt === '');
-    const head = it.sheet.locator('.q-head.untitled').first();
-    await head.waitFor();
-    assert.doesNotMatch(await head.textContent(), /…|\.\.\./u);
+    const head = it.sheet.locator('[data-block="ask:food"]');
+    const line = (part) => head.locator('[data-paragraph]').evaluate((element, name) => getComputedStyle(element, name).content, `::${part}`);
+    assert.equal(await line('before'), 'none', 'no dots');
     const after = await top('Cite les aliments');
     assert.ok(after < before - 10, `its line is gone: ${before} then ${after}`);
     assert.deepEqual(await heads(), names);
-    const [name, points] = await head.evaluate((element) => ['.num.name', '.pts'].map((each) => element.querySelector(each).getBoundingClientRect().toJSON()));
-    assert.ok(Math.abs((name.top + name.bottom) / 2 - (points.top + points.bottom) / 2) < 2 && points.left - name.right < 12, `the points stand beside the name: ${JSON.stringify([name, points])}`);
+    const [row, letters] = await head.evaluate((element) => [element.querySelector('[data-paragraph]').getBoundingClientRect(), parseFloat(getComputedStyle(element).fontSize)].map((each) => each.toJSON?.() ?? each));
+    const box = await head.boundingBox();
+    assert.ok(row.top - box.y < 8 && row.height < letters * 2 && row.left - box.x > 50, `the points stand beside the name: ${JSON.stringify([row, box])}`);
     await it.shot('title-erased');
     // Chosen, it says where a title goes, and nothing moves.
-    await head.locator('.num.name').click();
-    const hint = head.getByText(it.t.onPaper.titleHere);
-    await hint.waitFor();
+    await it.chooseId('food');
+    await it.chosen();
+    assert.equal(await line('before'), JSON.stringify(it.t.onPaper.titleHere));
     assert.ok(Math.abs(await top('Cite les aliments') - after) < 0.6, 'nothing moves');
     await it.shot('title-hint');
-    const copy = await printed(it, () => page.keyboard.press('Control+p'));
-    assert.ok(!copy.includes(it.t.onPaper.titleHere), 'the hint is not printed');
+    const copy = (await printed(it, () => page.keyboard.press('Control+p'))).replace(/<style[^]*?<\/style>/gu, '');
+    assert.ok(copy.includes('Cite les aliments') && !copy.includes(it.t.onPaper.titleHere), 'the hint is not printed');
     assert.ok(!copy.includes('……………………'), 'nor are dots');
-    await hint.click();
+    await page.mouse.click(row.left + 10, (await head.boundingBox()).y + 14);
     await page.keyboard.type('La santé');
     await it.text('Explique la malnutrition', 'prompt').click();
     await it.until(() => it.questions()[0].prompt === 'La santé');
-    assert.equal(await it.sheet.locator('.q-head.untitled').count(), 0);
+    assert.equal(await line('before'), 'none');
   }],
   ['the sub-questions of an exercise are labelled as the teacher chooses, from any of them, kept and printed', 'id=titled', async (it) => {
     const { page } = it;
@@ -1448,7 +1479,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     assert.deepEqual([...copy.matchAll(/class="num letter"[^>]*>([^<]*)</gu)].map(([, each]) => each), ['1)', '2)', 'a)', 'b)']);
   }],
   ['a sub-question is not underlined by itself: the words chosen are, from the ribbon, and no more once chosen again', 'id=subs', async (it) => {
-    const line = (words) => it.sheet.locator('.q .prompt', { hasText: words }).first().evaluate((element) => getComputedStyle(element, '::first-line').textDecorationLine);
+    const line = (words) => it.sheet.locator(`${ASKED} [data-paragraph]`, { hasText: words }).first().evaluate((element) => getComputedStyle(element, '::first-line').textDecorationLine);
     assert.equal(await line('Le sol'), 'underline');
     assert.equal(await line('Cite deux'), 'none');
     await it.shot('sub-plain');
@@ -1544,13 +1575,13 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     assert.equal(await it.panel.count(), 0);
   }],
   ['on a phone, a bar is pulled and an operation typed with a finger', 'id=maths', async (it) => {
-    await it.block('Pose et calcule').locator('.num').first().tap();
+    await it.choose('Pose et calcule', true);
     await it.chosen();
     await it.text('Pose et calcule', 'pair:o2:left').tap();
     await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:sum:pair:o2:left"]'));
     await it.page.keyboard.press('End');
     await it.page.keyboard.type('0');
-    await it.block('Lis le diagramme').locator('.num').first().tap();
+    await it.choose('Lis le diagramme', true);
     await it.until(() => it.questions()[0].pairs[1].left === '3 + 40');
     const grip = it.sheet.locator('[data-bar="b1"]');
     await grip.waitFor();
@@ -1656,7 +1687,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     assert.equal(await it.panel.count(), 0);
   }],
   ['on a phone, a point is put and pulled with a finger', 'id=pictures', async (it) => {
-    await it.block('Légende').locator('.num').first().tap();
+    await it.choose('Légende', true);
     await it.chosen();
     await it.page.waitForTimeout(300);
     const place = it.block('Légende').locator('.w-place');
@@ -1688,7 +1719,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
       secret: /SECRET|\b282\b/u.test(question.innerText), marks: question.querySelectorAll('.ok, .key, .key-inline, .key-cell, .w-answer, .filled, .marked, .match-link').length,
     }));
     const pick = async (id) => {
-      await it.sheet.locator(`[data-question=${id}] .num`).first().click();
+      await it.chooseId(id);
       await it.page.waitForFunction((question) => document.querySelector(`[data-question=${question}].is-active`), id);
       await it.page.waitForTimeout(150);
     };
@@ -1696,8 +1727,8 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
       await pick(id);
       assert.deepEqual(await shown(id), { secret: false, marks: 0 }, id);
       // Nor while its instruction is typed.
-      await it.sheet.locator(`[data-question=${id}] [data-find=prompt]`).click();
-      await it.page.locator(`[data-field="q:${id}:prompt"]`).waitFor();
+      await it.sheet.locator(`[data-block="ask:${id}"], [data-question=${id}] [data-find=prompt]`).first().click();
+      await it.page.waitForFunction((question) => [document.activeElement.dataset.field, document.activeElement.dataset.block].some((name) => name === `q:${question}:prompt` || name === `ask:${question}`), id);
       assert.deepEqual(await shown(id), { secret: false, marks: 0 }, `${id} typed`);
     }
     await it.shot('answers-off');
@@ -1723,12 +1754,12 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => it.questions().find((each) => each.id === 'sort').table.rows[1][1] === 'chou');
   }],
   ['words matched side by side go together while they are typed, the key hidden', 'id=answers', async (it) => {
-    await it.sheet.locator('[data-question=pairs] .num').first().click();
+    await it.chooseId('pairs');
     await own(it, it.t.question.addRow);
     await it.page.keyboard.type('âne');
     await it.page.keyboard.press('Enter');
     await it.page.keyboard.type('brait');
-    await it.sheet.locator('[data-question=note] .num').first().click();
+    await it.chooseId('note');
     await it.until(() => it.questions().find((each) => each.id === 'pairs').pairs.map((pair) => `${pair.left}=${pair.right}`).at(-1) === 'âne=brait');
   }],
   ['nothing is at the foot of the sheet, and Affichage zooms it', 'id=rows', async (it) => {
@@ -1786,7 +1817,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   ['mathematics set on the paper take the same room where the pages are measured', 'id=maths', (it) => sameRoom(it, ['sum', 'read', 'plot'])],
   ['what a chosen question shows takes the same room where the pages are measured', 'id=rows', (it) => sameRoom(it, ['choice', 'truth', 'order', 'join', 'turn', 'gap', 'note', 'sum', 'prob'])],
   ['on a phone, a question is set on the paper, nothing over it', 'id=rows', async (it) => {
-    await it.block('Capitale').locator('.num').first().tap();
+    await it.choose('Capitale', true);
     await it.chosen();
     await fits(it, 'phone question');
     await it.shot('phone-bar');
@@ -1798,11 +1829,12 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.page.keyboard.press('End');
     await it.page.keyboard.type(' ville');
     await it.shot('phone-typing');
-    await it.block('Vrai ou faux').locator('.num').first().tap();
+    await it.choose('Vrai ou faux', true);
     await it.until(() => it.questions()[0].choices[0].text === 'Fès ville');
     await fits(it, 'phone bar');
   }, { width: 390, height: 844, touch: true }],
   ['a new question goes where the teacher writes, its instruction ready to replace', 'id=kinds', async (it) => {
+    const ready = () => it.page.waitForFunction(() => document.activeElement.matches('[data-block^="ask:"], [data-find=prompt]') && getSelection().toString().length > 3);
     await it.words('Un mot').click();
     await it.page.keyboard.press('Home');
     for (let at = 0; at < 6; at++) await it.page.keyboard.press('ArrowRight');
@@ -1810,7 +1842,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.tool(it.t.toolbar.question);
     await it.shot('types');
     await it.dialog.getByRole('button', { name: it.t.types.short_answer }).first().click();
-    await it.page.waitForFunction(() => document.activeElement.matches('[data-find=prompt]') && getSelection().toString().length > 3);
+    await ready();
     assert.equal(await it.panel.count(), 0);
     await it.page.keyboard.type('Nouvelle');
     // Typed on the paper, it is kept once it is left, or as the page is.
@@ -2777,7 +2809,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.words('Bonjour').click();
     await it.until(() => prompts(it)[0] === '');
     await it.page.locator('.ne-strip').getByRole('button', { name: /vérifier/u }).click();
-    await it.page.waitForFunction(() => document.activeElement.matches('[data-field="q:one:prompt"]'));
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-block="ask:one"]'));
     await it.page.keyboard.type('Réécrite');
     await it.words('Bonjour').click();
     await it.until(() => prompts(it)[0] === 'Réécrite');
@@ -2827,7 +2859,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     for (const secret of BASELINE.old.secrets) { assert.ok(!pupil.includes(secret), secret); assert.ok(key.includes(secret), secret); }
   }],
   ['on a phone, a tap chooses; the form opens from the tools, over the paper', 'id=kinds', async (it) => {
-    await it.block('Première').locator('.num').first().tap();
+    await it.choose('Première', true);
     await it.page.waitForTimeout(300);
     assert.equal(await it.dialog.count(), 0);
     await it.shot('phone-chosen');
@@ -3277,8 +3309,9 @@ async function sameWord(it, language, id) {
 const wanted = process.argv.slice(2).join(' ').toLowerCase();
 const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);
 // The checks that use the clipboard stay together, in the first part.
-const queue = CHECKS.filter(([name, , , options], index) => name.toLowerCase().includes(wanted) && (options?.clipboard ? part === 1 : index % parts === part - 1));
-if (!CHECKS.some(([name]) => name.toLowerCase().includes(wanted))) { console.log(`FAIL  no check is named « ${wanted} »`); await browser.close(); process.exit(1); }
+const asked = (name) => wanted.split('|').some((words) => name.toLowerCase().includes(words));
+const queue = CHECKS.filter(([name, , , options], index) => asked(name) && (options?.clipboard ? part === 1 : index % parts === part - 1));
+if (!CHECKS.some(([name]) => asked(name))) { console.log(`FAIL  no check is named « ${wanted} »`); await browser.close(); process.exit(1); }
 let failed = 0;
 const init = () => { if (window !== window.top) window.print = () => { (window.top.printed ??= []).push('<!doctype html>' + document.documentElement.outerHTML); window.dispatchEvent(new Event('afterprint')); }; };
 // One browser has one clipboard: the checks that use it go one after the other.

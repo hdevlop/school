@@ -475,21 +475,24 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     const shown = question.type === 'classify' && !showKey ? at.replace(/^cell:/u, 'bank:') : at;
     openQuestion(question.id, { panel: false, field: { at: shown, place } });
   }, [editor, openQuestion, showKey]);
+  /** The cursor to the words that are no longer those of `before`; false when no text says something else. */
+  const follow = useCallback((before: ExamPaper, field?: string) => {
+    const changed = changedText(before, editor.latest(), field);
+    if (!changed) return false;
+    if ('writing' in changed) { openQuestion(null); setWritingFocus(changed.writing); }
+    else if (changed.field !== field) enterField(changed.field, changed.at);
+    return true;
+  }, [editor, enterField, openQuestion]);
   /** Ctrl+Z and Ctrl+Y from a question's text: the cursor goes to the words that changed, else stays where it is. */
   const historyFrom = useCallback((forward: boolean, field?: string) => {
     const before = editor.latest();
     if (!(forward ? redo() : undo())) return;
     notify(t(forward ? 'examPaper.toast.redone' : 'examPaper.toast.undone'));
     const after = editor.latest();
-    const changed = changedText(before, after, field);
-    if (changed) {
-      if ('writing' in changed) { openQuestion(null); setWritingFocus(changed.writing); }
-      else if (changed.field !== field) enterField(changed.field, changed.at);
-      return;
-    }
+    if (follow(before, field)) return;
     // Its question taken away with the change, the keyboard goes on beside it.
     if (field && !after.parts.some((part) => part.questions.some(({ id }) => field.startsWith(fieldKey(id, ''))))) queueMicrotask(() => onSheet.current?.focus());
-  }, [editor, enterField, notify, openQuestion, redo, t, undo]);
+  }, [editor, follow, notify, redo, t, undo]);
 
   // A new question starts with its type's usual instruction, in its part's language: words on the paper, never a line
   // of dots. Its form opens on them selected, so what the teacher types takes their place.
@@ -1252,6 +1255,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     open: inDocument ? (key, at) => { showAnswer(key); setAsked({ key, at }); } : undefined,
     enter: inDocument ? enterField : undefined,
     history: inDocument ? historyFrom : undefined,
+    follow: inDocument ? follow : undefined,
     pickPicture: inDocument ? (questionId) => media.current?.pickPicture(questionId) : undefined,
     setPicture: inDocument ? (questionId, picture) => { void media.current?.setPicture(questionId, picture); } : undefined,
     shape: inDocument ? (questionId) => media.current?.showMedia(questionId, 'shape') : undefined,
@@ -1277,7 +1281,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, rearrange, redo, t, undo, writingFocus, showAnswer, enterField, historyFrom]);
+  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, rearrange, redo, t, undo, writingFocus, showAnswer, enterField, follow, historyFrom]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {

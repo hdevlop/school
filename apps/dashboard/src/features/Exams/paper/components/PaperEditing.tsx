@@ -10,7 +10,7 @@ import { cn, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import {
   EXAM_PAPER_TEXT_STYLES, lookPieces, styledPieces, WRITING_FONT_VALUES,
-  type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle, type WritingRun, type WritingStyle,
+  type ExamPaper, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
 import { blankRoom, cellAnswer, isBoxAnswer, toAnswerCell, toggleMarkAt, toTextCell } from '../config/examPaperModel';
 import { fieldRuns, toggleBlankAt, typedText, withFieldRuns, type QuestionEdit } from '../config/paperEdits';
@@ -69,6 +69,8 @@ export type PaperEdit = {
   shape?: (questionId: string) => void;
   /** Takes back the paper's last change, or brings it back: Ctrl+Z where nothing is typed yet. `field`: the text being typed in, which stays so. */
   history?: (redo: boolean, field?: string) => void;
+  /** The caret to the words that differ from this paper's, after an undo or a redo made on najm-editor's sheet. */
+  follow?: (before: ExamPaper) => void;
   /** The text `focus` names is open to type in. */
   onFocused?: () => void;
   /** The open question let go, from those tools. */

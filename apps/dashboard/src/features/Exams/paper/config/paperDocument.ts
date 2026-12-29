@@ -3,6 +3,7 @@ import { escapePrintHtml } from '@/shared/schoolPrintDocument';
 import { LETTERHEAD_CSS, paperFontFaces } from './paperLetterhead';
 import { RUNNING_MM } from './paperPage';
 import { writingFontFaces } from './writingFonts';
+import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent } from './questionHead';
 
 export { MINISTRY_EMBLEM } from './paperLetterhead';
 
@@ -137,26 +138,26 @@ ${LETTERHEAD_CSS}
 .exam-paper .part h4.topic{background:none;border:0;padding:0;text-align:center;text-decoration:underline;font-size:calc(13pt * var(--k));margin:2mm 0}
 
 /* --q-after: the room a question leaves after it, set on it. */
-.exam-paper .q{padding:1.2mm 1.5mm;margin:0 -1.5mm calc(var(--q-gap) + var(--q-after,0mm));border-radius:1.5mm;break-inside:avoid;cursor:pointer;transition:background-color .15s}
+.exam-paper .q{padding:${QUESTION_TOP} 1.5mm;margin:0 -1.5mm calc(var(--q-gap) + var(--q-after,0mm));border-radius:1.5mm;break-inside:avoid;cursor:pointer;transition:background-color .15s}
 .exam-paper .q:hover{background:#f8f1f1}
 .exam-paper .q.is-active{background:#fde3e3}
-.exam-paper .q-head{display:flex;gap:2mm;align-items:flex-start}
-.exam-paper .num{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:calc(5.6mm * var(--k));height:calc(5.6mm * var(--k));padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:calc(9pt * var(--k));font-weight:700;line-height:1}
+.exam-paper .q-head{display:flex;gap:${NUMBER_GAP};align-items:flex-start}
+.exam-paper .num{flex-shrink:0;display:inline-flex;${numberDisc('var(--k)')}}
 .exam-paper .prompt{white-space:pre-wrap;flex:1;min-width:0;overflow-wrap:anywhere}
-.exam-paper .q-head .prompt::first-line{font-weight:700}
+.exam-paper .q-head .prompt::first-line{${INSTRUCTION}}
 /* « Exercice 2 : » in place of the number: a line of its own, underlined, the question's words under it. */
 .exam-paper .q-head.named{flex-wrap:wrap;row-gap:0}
-.exam-paper .num.name{flex:0 0 100%;justify-content:flex-start;min-width:0;height:auto;padding:0;margin:0;background:none;color:inherit;font-size:inherit;font-weight:700;text-decoration:underline}
+.exam-paper .num.name{flex:0 0 100%;justify-content:flex-start;min-width:0;height:auto;padding:0;margin:0;background:none;color:inherit;font-size:inherit;${EXERCISE_NAME}}
 /* Its title erased: the points, and on screen the place to write one again, stand beside the name; nothing under it. */
 .exam-paper .q-head.named.untitled{align-items:baseline;column-gap:0}
 .exam-paper .q-head.untitled .num.name{flex:0 0 auto}
 /* A sub-question: under its head, set in by the number's width, its letter in place of the number. */
-.exam-paper .q.sub{margin-inline-start:calc(7.6mm * var(--k) - 1.5mm)}
-.exam-paper .num.letter{min-width:0;padding:0;background:none;color:inherit;font-size:inherit;margin-top:0}
+.exam-paper .q.sub{margin-inline-start:calc(${subIndent('var(--k)')} - 1.5mm)}
+.exam-paper .num.letter{min-width:0;padding:0;background:none;color:inherit;font-size:inherit;margin-top:0;${SUB_LETTER}}
 /* A sub-question's is plain, and so is one under its exercise's name, underlined in its place: the teacher underlines the words they choose. */
-.exam-paper.class-test .q:not(.sub) .q-head:not(.named) .prompt::first-line{text-decoration:underline}
+.exam-paper.class-test .q:not(.sub) .q-head:not(.named) .prompt::first-line{${PLAIN_INSTRUCTION}}
 /* Inline-block: a class test's underlined first line leaves its points plain. */
-.exam-paper .pts{display:inline-block;margin-inline-start:1.5mm;font-weight:700;white-space:nowrap}
+.exam-paper .pts{display:inline-block;margin-inline-start:${POINTS_GAP};font-weight:700;white-space:nowrap}
 
 .exam-paper .choices{display:flex;flex-wrap:wrap;gap:1.5mm 7mm;margin:1.2mm 0 0;padding-inline-start:7.6mm}
 .exam-paper .box{display:inline-flex;align-items:center;justify-content:center;width:calc(3.8mm * var(--k));height:calc(3.8mm * var(--k));border:0.9pt solid #111;border-radius:0.6mm;margin-inline-end:1.5mm;vertical-align:-0.6mm;font-size:calc(8.5pt * var(--k));line-height:1}

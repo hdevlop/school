@@ -10,6 +10,8 @@ import { documentBlockId, SCHOOL_TYPES } from './schoolHost';
  */
 export const ASK = 'school.ask';
 export const askId = (questionId: string) => documentBlockId(`ask:${questionId}`);
+/** The words of any question on the sheet, whatever its ID (`documentBlockId`). */
+export const ASKED_TEXT = `[data-block^="ask:"],[data-block^="${documentBlockId('ask:é').slice(0, -4)}"]`;
 
 export const isRest = (block: Block | undefined): block is ExtensionBlock => block?.kind === 'extension' && block.type === SCHOOL_TYPES.question && (block.data as { rest?: true }).rest === true;
 export const idOf = (block: ExtensionBlock) => (block.data as { questionId: string }).questionId;
