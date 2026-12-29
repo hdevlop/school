@@ -7,7 +7,7 @@ plan active. Archiving a plan does not establish deployment or close its checks.
 
 | Plan | Work still tracked |
 | --- | --- |
-| [Continuous document editing for exams and assessments](CONTINUOUS-DOCUMENT-EDITING-PLAN.md) | Start with [F1, keyboard navigation between questions](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f1-move-through-existing-questions-with-the-keyboard). Then F2, protection against overwritten saves (F10a), a trial (F4a) that decides how questions join the text, selection across questions (F3) and version history (F12a). The other steps cover optional school tools, local Word import, AI review and comparing versions. |
+| [Continuous document editing for exams and assessments](CONTINUOUS-DOCUMENT-EDITING-PLAN.md) | F1, keyboard navigation between questions, is built. Next is [F2, editing all visible words](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f2-edit-the-words-the-teacher-sees), then protection against overwritten saves (F10a), a trial (F4a) that decides how questions join the text, selection across questions (F3) and version history (F12a). The other steps cover optional school tools, local Word import, AI review and comparing versions. |
 | [Production embeddings](PRODUCTION-EMBEDDINGS-PLAN.md) | Proposed production infrastructure; not applied according to the plan. |
 
 For follow-up verification, use the [academic-year ledger](../tests/academic-year-history.md),

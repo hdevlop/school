@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · Start with [F1](#f1-move-through-existing-questions-with-the-keyboard).** This is the active work order for making the current School editor feel like writing in Word. All twelve steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1 built the same day, next is [F2](#f2-edit-the-words-the-teacher-sees).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -27,7 +27,7 @@ The rows are in the order to build. Step names stay fixed because other document
 
 | Step | Teacher benefit | Dependency and owner |
 | --- | --- | --- |
-| [F1](#f1-move-through-existing-questions-with-the-keyboard) | Move between questions without another click, with typing saved as it goes | School first, current paper format |
+| [F1](#f1-move-through-existing-questions-with-the-keyboard) | **Built 2026-12-29.** Move between questions without another click, with typing saved as it goes | School first, current paper format |
 | [F2](#f2-edit-the-words-the-teacher-sees) | Correct all visible question wording on the page | School, build on F1 |
 | [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
 | [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | None yet: a trial that decides how F3 and F4 are built | After F1, no change to stored data |
@@ -55,25 +55,35 @@ School and the read-only Najm reference both report `najm-editor@0.5.7`. Verify 
 | Existing code | What it means for this work |
 | --- | --- |
 | [toDocument.ts](../../apps/dashboard/src/features/Exams/paper/adapter/toDocument.ts) and [schoolExtensions.tsx](../../apps/dashboard/src/features/Exams/paper/adapter/schoolExtensions.tsx) | Free writing becomes native document blocks. A `school.question` extension references a question by ID. School still holds its words, choices and answers. |
-| [PaperEditing.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperEditing.tsx) and [ExamPaperBuilder.tsx](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Inline editing, pointer placement, Tab within a question and some row commands already exist. `chooseOnSheet` can select a question with its panel closed. Reuse these paths. A field gives its words to the paper only when it closes. |
+| [PaperEditing.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperEditing.tsx) and [ExamPaperBuilder.tsx](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Inline editing, pointer placement, Tab within a question and some row commands already exist. `chooseOnSheet` can select a question with its panel closed. Reuse these paths. |
 | [PaperDocument.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperDocument.tsx) and [places.ts](../../apps/dashboard/src/features/Exams/paper/adapter/places.ts) | `HostWords` shares character formatting with an active field. `focus(at)` can target a native document selection. A position inside a School prompt needs a field address as well. |
 | [paperSpan.ts](../../apps/dashboard/src/features/Exams/paper/config/paperSpan.ts) and [Step 16](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-16-one-selection-across-the-paper) | Cross-block selection already handles whole questions. The missing case is a range beginning inside one field and ending inside another. |
 | [usePaperDocument.ts](../../apps/dashboard/src/features/Exams/paper/adapter/usePaperDocument.ts), [applyDocumentChange.ts](../../apps/dashboard/src/features/Exams/paper/adapter/applyDocumentChange.ts) and [useExamPaperEditor.ts](../../apps/dashboard/src/features/Exams/paper/hooks/useExamPaperEditor.ts) | Keep one conversion path, School history and autosave. A focus change alone must never dirty a paper. The editor already keeps the `updatedAt` of its last save, but does not send it back. |
 
-**Observed in the isolated builder on 29 December 2026,** a desktop paper in French with three short answers and a free paragraph:
+**Observed in the isolated builder on 29 December 2026, before F1,** a desktop paper in French with three short answers and a free paragraph:
 
 | Action | Result today |
 | --- | --- |
 | Click in a prompt, or in the gap between two questions, and type | Works. The caret lands where the click fell and **Accueil** stays selected. |
 | Down on the last line of a prompt | The caret goes to the end of the same prompt and stays there. |
 | Right at the end of a prompt | The caret stays there. |
-| Down from free text above a question | The caret stops in the gap before the question. |
+| Down from free text above a question | The caret passes over the question and stops in the gap under it. |
 | Type in a prompt and wait 6 seconds | Nothing is saved until the field is left. The same typing in free text is saved. |
 | Type in one prompt, click another, press Ctrl+Z, type | The change is undone, but the field closes and the next letters are lost. |
 
 Under `apps/dashboard/src/features/Exams/paper/`, paths below are relative to that directory unless linked elsewhere.
 
 ## F1. Move through existing questions with the keyboard
+
+**Built 2026-12-29, not pushed.** `components/paperArrows.ts` reads the sheet as it is drawn and tells where an arrow leaves a text and which text comes next. `PaperDocument` acts on it before the native editor does, so Najm needed no change. `EditableText` keeps a question's words, and the reading passage's, after a pause. `config/changedText.ts` tells where the caret goes after an undo. The checks are the `F1` ones of `test-exam-document.mjs` and `changedText.test.ts`.
+
+What to know for the next steps:
+
+- An arrow out of a question passes over the empty places, pictures and answer lines up to the next words. A click still puts the caret between two questions. After the last text, Down goes to the place to write under everything.
+- Choices, table cells of a question, part titles and the reading passage are not reached by the arrows yet. They come with F2.
+- Up and Down keep their column until another key or a click. Inside words that mix Arabic and Latin, the browser decides where the edge is.
+- A field that is emptied is saved when it is left, because some rows disappear once empty.
+- Checked in Chrome only. A real phone or tablet with a keyboard, and the owner's own trial, remain.
 
 **First change for the coder.** Use the isolated builder in [test-exam-document.mjs](../../apps/dashboard/scripts/test-exam-document.mjs). Add a small structured paper with two adjacent short-answer prompts and a free paragraph. Add a test named `F1 crosses two prompts without opening settings`. Click midway into the first prompt, insert a character, move to its last visual line, press Down, type in the second, then press Up to return. Check the exact text, caret offsets, active field and closed panel. Run this case before changing the code: the Down transition is expected to fail as observed above. In the same change, make the script exit with an error when no check matches the name it is given. Today it prints `passed`.
 

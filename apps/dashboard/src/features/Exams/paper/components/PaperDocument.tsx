@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { FREE_CELL_PICTURE, type ExamPaper } from '@sms/contracts';
 import { selectAll, type EditorDocument, type RefusalReason } from 'najm-editor';
@@ -24,6 +24,7 @@ import { WRITING_FONTS } from '../config/writingFonts';
 import { WRITING_PRESETS } from '../config/writingFormat';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { LIVE_BLOCK_CSS, PAPER_BLOCK_CSS, type LiveBlock } from './PaperPreview';
+import { caretAcross, leaving, nextText, textTyped } from './paperArrows';
 import { useStyleTarget } from './styleTarget';
 
 const FONTS = Object.fromEntries(Object.entries(WRITING_FONTS).map(([name, font]) => [name, font.stack]));
@@ -59,8 +60,8 @@ export type PaperDocumentHandle = {
   range: () => PaperSpan | null;
   /** The keyboard to a place of the paper, as after something was put there. */
   goTo: (at: FreeSelection) => void;
-  /** A block (`q:<id>`, `part:<id>`) chosen from outside the sheet, and shown: the keyboard stays in the field it is in. `then`: once it is. */
-  select: (block: string, then?: () => void) => void;
+  /** A block (`q:<id>`, `part:<id>`) chosen from outside the sheet, and shown: the keyboard stays in the field it is in. `then`: once it is; `near`: the sheets move no more than it takes. */
+  select: (block: string, then?: () => void, near?: boolean) => void;
   /** A block brought into sight, nothing chosen. */
   show: (block: string) => void;
 };
@@ -174,12 +175,12 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     const current = sheet();
     if (current.blocks.every(isFixed)) inner.current?.focus(firstPlace(current));
   }, [owner, readOnly, sheet]);
-  const show = useCallback((block: string) => {
+  const show = useCallback((block: string, near = false) => {
     const element = root.current?.querySelector(`.ne-sheet [data-block="${CSS.escape(documentBlockId(block))}"]`);
     const desk = element?.closest('.ne-desk');
     if (!element || !desk) return;
     const [box, view] = [element.getBoundingClientRect(), desk.getBoundingClientRect()];
-    if (box.top < view.top || box.bottom > view.bottom) element.scrollIntoView({ block: box.height < view.height ? 'center' : 'start' });
+    if (box.top < view.top || box.bottom > view.bottom) element.scrollIntoView({ block: near ? 'nearest' : box.height < view.height ? 'center' : 'start' });
   }, []);
   /** The caret brought into sight, once it is drawn: what was put on the paper may be pages away. */
   const showCaret = useCallback(() => requestAnimationFrame(() => {
@@ -199,7 +200,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     range: () => { const at = inner.current?.getState().selection ?? null; return at && 'anchor' in at ? spanOf(sheet(), latest(), at) : null; },
     goTo: (at) => { inner.current?.focus(selectionOf(sheet(), latest(), at) ?? firstPlace(sheet())); showCaret(); },
     show,
-    select: (block, then) => {
+    select: (block, then, near) => {
       // Asked as what it is about is being drawn: once it is, all at once, so that no key typed meanwhile is lost.
       queueMicrotask(() => {
         const at = inner.current;
@@ -210,7 +211,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
           flushSync(() => at.focus(wholeBlock(id)));
           if (held instanceof HTMLElement && held !== document.body && !root.current?.querySelector('.ne-desk')?.contains(held)) held.focus({ preventScroll: true });
         }
-        show(block);
+        show(block, near);
         then?.();
       });
     },
@@ -224,8 +225,37 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     }),
   }), [canSeeKey, describe, labels, latest, logo, ministry, sheet, show, showCaret]);
 
+  // How far across the page the arrows go up and down, from the first of them: a short line on the way does not change it.
+  const across = useRef<number | null>(null);
+  /** An arrow out of a question's words, or into them, from the text beside: najm-editor's own go from its words to its words. True when it did. */
+  const arrow = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const upright = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+    if (!upright) across.current = null;
+    const enter = live?.edit.enter;
+    if (!enter || (!upright && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || event.defaultPrevented || event.nativeEvent.isComposing
+      || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
+    const text = textTyped(event.target);
+    if (!text) return false;
+    if (upright) across.current ??= caretAcross(text);
+    const way = leaving(text, event.key);
+    const x = upright ? across.current ?? undefined : undefined;
+    const next = way && nextText(text.closest<HTMLElement>('.ne-sheet')!, text, way, x);
+    if (!next) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    // What was typed is the paper's first.
+    if (text.matches('.ed')) text.blur();
+    if (next.kind === 'prompt') { enter(next.field, { edge: way === 'after' ? 'start' : 'end', across: x }); return true; }
+    queueMicrotask(() => {
+      const at = next.place();
+      if (at) { inner.current?.focus(at); showCaret(); }
+    });
+    return true;
+  };
+
   return (
-    <div ref={root} className="h-full min-h-0" onKeyDownCapture={readOnly ? undefined : (event) => {
+    <div ref={root} className="h-full min-h-0" onPointerDownCapture={() => { across.current = null; }} onKeyDownCapture={readOnly ? undefined : (event) => {
+      if (arrow(event)) return;
       // Only the document body. A question's own inputs and a table cell keep their local Select All.
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.shiftKey || event.altKey ||
           !(event.ctrlKey || event.metaKey) || shortcutKey(event) !== 'a' ||

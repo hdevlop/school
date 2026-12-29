@@ -82,6 +82,7 @@ import type { PaperDocumentHandle } from './PaperDocument';
 import { PreviewPanel, type PreviewPanelProps, type PrintKind } from './PreviewPanel';
 import { QuestionRibbonTools } from './ribbonTabs';
 import { PartLanguage } from './partLanguage';
+import { changedText } from '../config/changedText';
 import { fieldKey, QuestionTools, type FieldPlace, type PaperEdit } from './PaperEditing';
 import type { OnQuestionChange } from './QuestionRow';
 import { TextBar } from './QuestionSettings';
@@ -401,7 +402,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     const question = editor.latest().parts.flatMap((part) => part.questions).find(({ id }) => key.startsWith(fieldKey(id, '')));
     if (question && isAnswerField(question, key.slice(fieldKey(question.id, '').length))) setShowKey(true);
   }, [editor]);
-  const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean; issue?: QuestionIssue | 'key'; form?: boolean; field?: { at: string; words?: boolean } } = {}) => {
+  const openQuestion = useCallback((questionId: string | null, options: { focus?: boolean; panel?: boolean; issue?: QuestionIssue | 'key'; form?: boolean; field?: { at: string; words?: boolean; place?: FieldPlace } } = {}) => {
     selection.current = null;
     setActiveCell(null);
     setActiveImage(null);
@@ -413,7 +414,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (inDocument) {
       setPanel((current) => (options.form ? 'question' : current === 'plan' ? current : null));
       if (options.field) showAnswer(fieldKey(questionId, options.field.at));
-      if (options.field) setAsked({ key: fieldKey(questionId, options.field.at), at: options.field.words ? 'all' : undefined });
+      if (options.field) setAsked({ key: fieldKey(questionId, options.field.at), at: options.field.words ? 'all' : options.field.place });
     } else if (options.panel ?? true) setPanel('question');
     const place = findQuestion(editor.latest(), questionId);
     if (place) setFolded((current) => (current.has(place.part.id) ? new Set([...current].filter((id) => id !== place.part.id)) : current));
@@ -426,8 +427,12 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (!inDocument || !openQuestionId) { selected.current = null; return; }
     if (!asked && selected.current === openQuestionId) return;
     selected.current = openQuestionId;
-    onSheet.current?.select(BLOCK.question(openQuestionId), asked ? () => { setAsked(null); setPaperFocus(asked); } : undefined);
-  }, [asked, inDocument, openQuestionId]);
+    onSheet.current?.select(BLOCK.question(openQuestionId), asked ? () => {
+      setAsked(null);
+      // Taken away meanwhile, it opens nothing later.
+      if (findQuestion(editor.latest(), openQuestionId)) setPaperFocus(asked);
+    } : undefined, typeof asked?.at === 'object' && 'edge' in asked.at);
+  }, [asked, editor, inDocument, openQuestionId]);
   useEffect(() => {
     if (!inDocument || !writingFocus) return;
     onSheet.current?.goTo(writingFocus);
@@ -439,6 +444,27 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const chooseOnSheet = useCallback((questionId: string | null) => {
     if (questionId !== chosenOnSheet.current) openQuestion(questionId, { panel: false });
   }, [openQuestion]);
+
+  /** A text of any question typed in, the question chosen first and no form opened: an arrow comes to it, or an undo changed it. */
+  const enterField = useCallback((key: string, place: FieldPlace) => {
+    const question = editor.latest().parts.flatMap((part) => part.questions).find(({ id }) => key.startsWith(fieldKey(id, '')));
+    if (question) openQuestion(question.id, { panel: false, field: { at: key.slice(fieldKey(question.id, '').length), place } });
+  }, [editor, openQuestion]);
+  /** Ctrl+Z and Ctrl+Y from a question's text: the cursor goes to the words that changed, else stays where it is. */
+  const historyFrom = useCallback((forward: boolean, field?: string) => {
+    const before = editor.latest();
+    if (!(forward ? redo() : undo())) return;
+    notify(t(forward ? 'examPaper.toast.redone' : 'examPaper.toast.undone'));
+    const after = editor.latest();
+    const changed = changedText(before, after, field);
+    if (changed) {
+      if ('writing' in changed) { openQuestion(null); setWritingFocus(changed.writing); }
+      else if (changed.field !== field) enterField(changed.field, changed.at);
+      return;
+    }
+    // Its question taken away with the change, the keyboard goes on beside it.
+    if (field && !after.parts.some((part) => part.questions.some(({ id }) => field.startsWith(fieldKey(id, ''))))) queueMicrotask(() => onSheet.current?.focus());
+  }, [editor, enterField, notify, openQuestion, redo, t, undo]);
 
   // A new question starts with its type's usual instruction, in its part's language: words on the paper, never a line
   // of dots. Its form opens on them selected, so what the teacher types takes their place.
@@ -1153,7 +1179,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     focusAt: paperFocus?.at,
     onFocused: () => setPaperFocus(null),
     open: inDocument ? (key, at) => { showAnswer(key); setAsked({ key, at }); } : undefined,
-    history: inDocument ? (forward) => { if (forward ? redo() : undo()) notify(t(forward ? 'examPaper.toast.redone' : 'examPaper.toast.undone')); } : undefined,
+    enter: inDocument ? enterField : undefined,
+    history: inDocument ? historyFrom : undefined,
     pickPicture: inDocument ? (questionId) => media.current?.pickPicture(questionId) : undefined,
     setPicture: inDocument ? (questionId, picture) => { void media.current?.setPicture(questionId, picture); } : undefined,
     shape: inDocument ? (questionId) => media.current?.showMedia(questionId, 'shape') : undefined,
@@ -1175,11 +1202,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     },
     pictureRefused: () => { toast.error(t('examPaper.writing.pastePictureHere')); },
     part: (partId, patch) => { change((current) => updatePart(current, partId, patch), { undoable: true }); },
-    text: (body) => { change((current) => ({ ...current, text: patchText(current.text, { body }) }), { undoable: true }); },
+    text: (body, drag) => { change((current) => ({ ...current, text: patchText(current.text, { body }) }), drag ? { typingId: drag } : { undoable: true }); },
     textStyle: (body, style, start, end) => {
       change((current) => ({ ...current, text: withTextStyleToggled(current.text, body, style, start, end) }), { undoable: true });
     },
-  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, rearrange, redo, t, undo, writingFocus, showAnswer]);
+  }), [activeCell, activeLines, change, chooseCell, chooseImage, chooseLines, deleteQuestion, editor, inDocument, notify, openQuestion, paperFocus, placing, rearrange, redo, t, undo, writingFocus, showAnswer, enterField, historyFrom]);
 
   // Insérer → Image: an ordinary picture at the caret (or after the chosen picture), else at the end of the chosen question's part.
   const insertFreePicture = () => {

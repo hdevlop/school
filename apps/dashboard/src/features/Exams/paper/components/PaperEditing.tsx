@@ -24,6 +24,8 @@ import { printedSigns } from '../config/paperCalc';
 import { shortcutKey } from '../config/shortcutKey';
 import { copiedPictures } from '../config/writingPaste';
 import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
+import { AUTOSAVE_DELAY_MS, AUTOSAVE_MAX_WAIT_MS } from '../hooks/useExamPaperEditor';
+import { placeAtEdge } from './paperArrows';
 import { useFieldStyleTarget, useStyleTarget, type TargetState } from './styleTarget';
 import { lookCss, useQuestionWords } from './Words';
 
@@ -32,13 +34,15 @@ import { lookCss, useQuestionWords } from './Words';
  * reading text. A text typed on the paper is one change, made when its field
  * is left, so Ctrl+Z takes it back whole.
  */
-export type FieldPlace = number | 'all' | { start: number; end: number };
+export type FieldPlace = number | 'all' | { start: number; end: number }
+  /** Its start or its end, as an arrow comes into it; `across`: in that line, the place nearest to this one across the screen. */
+  | { edge: 'start' | 'end'; across?: number };
 export type PaperEdit = {
   writing?: import('./FreeWriting').FreeWritingEdit;
-  /** `drag` names a drag whose changes are one. */
+  /** `drag` names a drag whose changes are one, or the time a text is typed in. */
   question: (questionId: string, update: QuestionEdit, drag?: string) => void;
   part: (partId: string, patch: Pick<ExamPaperPart, 'title'>) => void;
-  text: (body: string) => void;
+  text: (body: string, drag?: string) => void;
   /** A picture pasted in a question's words, made the question's. */
   picture?: (questionId: string, picture: Blob) => void;
   /** A picture pasted where the text takes words alone. */
@@ -51,14 +55,16 @@ export type PaperEdit = {
   focusAt?: FieldPlace;
   /** A question's text to type in at once (fieldKey), its question chosen: what is shown while it is comes first. */
   open?: (field: string, at?: FieldPlace) => void;
+  /** The same from outside its question, which is chosen first: an arrow comes to it, or an undo changed it. */
+  enter?: (field: string, at: FieldPlace) => void;
   /** A question's picture chosen from the device's files, in place of the one it has. */
   pickPicture?: (questionId: string) => void;
   /** A picture given to a question, dropped in its place. */
   setPicture?: (questionId: string, picture: Blob) => void;
   /** The settings of a question's shape, asked for by name. */
   shape?: (questionId: string) => void;
-  /** Takes back the paper's last change, or brings it back: Ctrl+Z where nothing is typed yet. */
-  history?: (redo: boolean) => void;
+  /** Takes back the paper's last change, or brings it back: Ctrl+Z where nothing is typed yet. `field`: the text being typed in, which stays so. */
+  history?: (redo: boolean, field?: string) => void;
   /** The text `focus` names is open to type in. */
   onFocused?: () => void;
   /** The open question let go, from those tools. */
@@ -518,6 +524,10 @@ function holdLook(element: HTMLElement, style: WritingStyle) {
 type TypedStep = { text: string; runs: readonly WritingRun[]; at: number };
 type TypedSteps = { back: TypedStep[]; ahead: TypedStep[]; now: TypedStep; since: number };
 
+/** Told apart, each time a text is typed in: what is kept of it on the way is one step to undo. */
+let visits = 0;
+const newVisit = () => `drag:typed:${++visits}`;
+
 /** najm-editor's tools: the keyboard goes to one of them (a font's list, a phone's sizes) and comes back to the words. */
 const RIBBON = '.ne-ribbon, .ne-dock, .ne-toolbar';
 const inRibbon = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest(RIBBON));
@@ -541,8 +551,9 @@ function insertPlain(element: HTMLElement, text: string) {
  * A text the paper prints, changed where it stands: a click turns it into a
  * field holding the text as the editor's field does (a fill-in question's
  * answers in braces), the cursor where the click fell. Leaving the field,
- * Enter in a field of one line, saving or printing keep what was typed;
- * Escape puts the text back. Without PaperEditing around it, the text alone.
+ * Enter in a field of one line, saving or printing keep what was typed, and
+ * so does a pause in a question's or the reading text's; Escape puts the text
+ * back as the field opened on it. Without PaperEditing around it, the text alone.
  *
  * `block` for a text of several printed lines (a question's words, the
  * reading text), which then frames as a whole. `fill` for a text that is
@@ -605,6 +616,18 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const reveal = useRef(false);
   // Opened on its words selected, all or some: what is typed takes their place.
   const all = useRef<boolean | { start: number; end: number }>(false);
+  // Opened by an arrow from the text beside it.
+  const edge = useRef<{ edge: 'start' | 'end'; across?: number } | null>(null);
+  /** What the field opened on, for Escape; whether some of what was typed since is the paper's already, and under which name. */
+  const opened = useRef<{ text: string; runs: readonly WritingRun[] }>({ text: '', runs: [] });
+  const visit = useRef('');
+  const kept = useRef(false);
+  /** The change of the text about to show is what is typed here. */
+  const mine = useRef(false);
+  const waiting = useRef<{ timer: number; since: number } | null>(null);
+  const composing = useRef(false);
+  const keepNow = useRef<() => void>(() => undefined);
+  const begin = (text: string, runs: readonly WritingRun[]) => { opened.current = { text, runs }; visit.current = newVisit(); kept.current = false; };
 
   // Just added (a part, a reading text): open to type in, the cursor at its end, as a new paragraph in a word processor.
   const asked = Boolean(name) && edit?.focus === name;
@@ -615,7 +638,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     started.current = value;
     piecesKind.current = pieces;
     caret.current = typeof edit.focusAt === 'number' ? edit.focusAt : value.length;
-    all.current = edit.focusAt === 'all' || (typeof edit.focusAt === 'object' && edit.focusAt);
+    all.current = edit.focusAt === 'all' || (typeof edit.focusAt === 'object' && 'start' in edit.focusAt && edit.focusAt);
+    edge.current = typeof edit.focusAt === 'object' && 'edge' in edit.focusAt ? edit.focusAt : null;
     reveal.current = edit.focusAt === undefined || edit.focusAt === 'all';
     setEditing(true);
     // Only when asked: the text and the field then are this render's.
@@ -654,12 +678,15 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     lent.current = false;
     last.current = null;
     startedRuns.current = runsKey;
+    begin(started.current, looks);
     fillField(element, started.current, piecesKind.current, looks, drawing);
     steps.current = { back: [], ahead: [], now: { text: started.current, runs: looks, at: started.current.length }, since: 0 };
     element.focus({ preventScroll: true });
-    if (typeof all.current === 'object') selectShown(element, all.current.start, all.current.end);
+    if (edge.current) placeAtEdge(element, edge.current.edge, edge.current.across);
+    else if (typeof all.current === 'object') selectShown(element, all.current.start, all.current.end);
     else if (all.current) selectKept(element, 0, started.current.length); else selectShown(element, caret.current);
     all.current = false;
+    edge.current = null;
     if (reveal.current) {
       reveal.current = false;
       element.scrollIntoView(focusId ? { block: 'center', behavior: 'smooth' } : { block: 'nearest' });
@@ -673,10 +700,13 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     const element = field.current;
     const words = restyled.current;
     if (!editing || !element || (!worded && !styled)) return;
+    // Kept while it is typed: the field says it already, the cursor and the steps to take back with it.
+    if (mine.current) { started.current = value; startedRuns.current = runsKey; return; }
     if (!words) {
       // Taken back, or changed elsewhere, while nothing was typed here since: shown as it is now.
-      if (!worded || done.current || (value === started.current && runsKey === startedRuns.current) || readField(element) !== started.current) return;
+      if (!worded || done.current || (value === started.current && runsKey === startedRuns.current) || read(element) !== typedText(started.current, multiline)) return;
       const at = keptSelection(element);
+      begin(value, looks);
       started.current = value;
       startedRuns.current = runsKey;
       fillField(element, value, piecesKind.current, looks, drawing);
@@ -685,6 +715,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       return;
     }
     restyled.current = null;
+    begin(value, looks);
     started.current = value;
     startedRuns.current = runsKey;
     fillField(element, value, piecesKind.current, looks, drawing);
@@ -693,6 +724,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     // The runs are compared by what they hold (runsKey), not by the object a render made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, value, runsKey]);
+  useLayoutEffect(() => { mine.current = false; });
 
   const read = (element: HTMLElement) => typedText(pieces || styled || worded ? readField(element) : element.innerText, multiline);
   /** The field's text and looks, both as kept. */
@@ -704,6 +736,10 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   /** What a change of the question makes, and these looks on the text as typed with it: one step. */
   const wearing = (target: PaperEdit, text: string, runs: readonly WritingRun[]): PaperEdit => (!worded || (!runs.length && !startedRuns.current) ? target : {
     ...target, question: (id, update, drag) => target.question(id, id === worded.id ? (current) => withFieldRuns(update(current), at!, text, runs) : update, drag),
+  });
+  /** The same change under this field's name: all that is typed in it until it is left is one step to undo. */
+  const lasting = (target: PaperEdit): PaperEdit => ({
+    ...target, question: (id, update, drag) => target.question(id, update, drag ?? visit.current), text: (body) => target.text(body, visit.current),
   });
   /** Where a tool acts: the words selected, or those that were when the keyboard went to it. */
   const chosen = (element: HTMLElement, length: number) => {
@@ -811,7 +847,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       document.removeEventListener('visibilitychange', hidden, true);
     };
   }, [editing]);
-  useLayoutEffect(() => { leave.current = () => finish(true); });
+  useLayoutEffect(() => { leave.current = () => finish(true); keepNow.current = keepTyped; });
+  useEffect(() => () => { if (waiting.current) window.clearTimeout(waiting.current.timer); }, []);
 
   // The keyboard in one of the ribbon's tools: the field waits, until it comes back or goes anywhere else.
   useEffect(() => {
@@ -836,14 +873,43 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     const element = field.current;
     if (done.current || !element || !edit) return;
     done.current = true;
+    forget();
     const typed = read(element);
     const { runs } = worded ? readLooks(element) : { runs: [] };
     setEditing(false);
-    if (keep && typed !== typedText(started.current, multiline)) onCommit(wearing(edit, typed, runs), typed);
+    if (keep) { if (typed !== typedText(started.current, multiline)) onCommit(wearing(lasting(edit), typed, runs), typed); return; }
+    if (kept.current) onCommit(wearing(lasting(edit), opened.current.text, opened.current.runs), opened.current.text);
+  }
+
+  function forget() {
+    if (waiting.current) window.clearTimeout(waiting.current.timer);
+    waiting.current = null;
+  }
+  /** What is typed goes to the paper after a pause, and before long while typing goes on, as the writing around does: the field stays as it is. */
+  function keepSoon() {
+    if (!worded && at !== 'body') return;
+    const since = waiting.current?.since ?? Date.now();
+    forget();
+    waiting.current = { since, timer: window.setTimeout(() => keepNow.current(), Math.max(0, Math.min(AUTOSAVE_DELAY_MS, since + AUTOSAVE_MAX_WAIT_MS - Date.now()))) };
+  }
+  function keepTyped() {
+    const element = field.current;
+    forget();
+    if (done.current || composing.current || !element || !edit) return;
+    const typed = read(element);
+    // Emptied, a row of the paper may go: it waits until the field is left.
+    if (!typed || typed === typedText(started.current, multiline)) return;
+    const { runs } = worded ? readLooks(element) : { runs: [] };
+    mine.current = true;
+    kept.current = true;
+    const target = wearing(lasting(edit), typed, runs);
+    started.current = typed;
+    onCommit(target, typed);
   }
 
   /** After a change of the field: its mathematics drawn as it now reads, the cursor where it was, and the change one to take back. */
   function onTyped(element: HTMLElement, apart = false) {
+    keepSoon();
     if (!worded) return;
     const { text, runs } = readWords(element);
     const words = keptSelection(element);
@@ -871,6 +937,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     steps.current = { back, ahead, now: next, since: 0 };
     fillField(element, next.text, piecesKind.current, next.runs, drawing);
     selectKept(element, next.at, next.at);
+    keepSoon();
     return true;
   };
 
@@ -910,11 +977,13 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       event.preventDefault();
       return;
     }
-    // Nothing typed in it yet: what was done before it opened is taken back, as anywhere on the paper.
-    if (own && edit.history && mod && !event.altKey && (key === 'z' || key === 'y') && read(element) === typedText(started.current, multiline)) {
+    // Nothing typed in it to take back: what was done before is, as anywhere on the paper, and the cursor stays.
+    if (own && edit.history && mod && !event.altKey && (key === 'z' || key === 'y')) {
       event.preventDefault();
-      finish(false);
-      edit.history(key === 'y' || event.shiftKey);
+      keepTyped();
+      // What comes back shows, whatever was just kept.
+      mine.current = false;
+      edit.history(key === 'y' || event.shiftKey, name);
       return;
     }
     if (event.key === 'Enter' && !multiline && !mod && !event.altKey) {
@@ -923,7 +992,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         done.current = true;
         setEditing(false);
         const { text, runs } = worded ? readLooks(element) : { text: read(element), runs: [] };
-        row.add(wearing(edit, text, runs), text);
+        row.add(wearing(lasting(edit), text, runs), text);
         return;
       }
       finish(true);
@@ -933,7 +1002,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       event.preventDefault();
       done.current = true;
       setEditing(false);
-      row.remove(edit);
+      row.remove(lasting(edit));
       return;
     }
     // From one text of the question to the next, as between a table's cells.
@@ -998,7 +1067,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         onInput={(event) => { if (!(event.nativeEvent as InputEvent).isComposing) onTyped(event.currentTarget); }}
-        onCompositionEnd={(event) => onTyped(event.currentTarget)}
+        onCompositionStart={() => { composing.current = true; }}
+        onCompositionEnd={(event) => { composing.current = false; onTyped(event.currentTarget); }}
         onCopy={drawing ? (event) => onCopy(event, false) : undefined}
         onCut={drawing ? (event) => onCopy(event, true) : undefined}
         onDrop={(event) => event.preventDefault()}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExamPaper, ExamPaperState } from '@sms/contracts';
+import { alike } from '../adapter/alike';
 import { browserUndoStorage, readUndoSteps, writeUndoSteps } from '../config/paperUndoStore';
 
 /** How long typing must pause before the paper is saved. */
@@ -137,7 +138,9 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
 
   const undo = useCallback(() => {
     typedAt.current = null;
-    const previous = history.current.pop();
+    let previous = history.current.pop();
+    // Typed, then taken back as it was typed: that step leads to the paper as it is, and the one before is meant.
+    while (previous && history.current.length > 0 && alike(previous, current.current)) previous = history.current.pop();
     setCanUndo(history.current.length > 0);
     if (!previous) return false;
     future.current = [...future.current, current.current].slice(-UNDO_LIMIT);

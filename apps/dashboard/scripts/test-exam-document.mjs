@@ -91,6 +91,19 @@ const papers = () => ({
       q('seen', 'short_answer', 'Que montre la photo', { image: { src: PIXEL, width: 30 }, lines: 1 }),
     ] }],
   }),
+  arrows: paperOf({
+    freeBlocks: [
+      text('free', { partId: 'p', beforeQuestionId: 'three' }, 'Un texte libre entre deux questions.'),
+      { id: 'grid', kind: 'table', partId: 'p', beforeQuestionId: 'four', rows: [['gauche', 'droite'], ['bas', 'coin']], align: ['left', 'left'], header: false },
+    ],
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
+      q('one', 'short_answer', "Le mouvement volontaire naît dans le cerveau, puis la commande passe par la moelle épinière et par le nerf avant d’arriver au muscle qui se contracte et tire sur les os."), q('two', 'short_answer', 'La commande nerveuse'), q('three', 'short_answer', 'Calcule 1/2 puis conclus'), q('four', 'short_answer', 'Le dernier exercice'),
+    ] }],
+  }),
+  pages: paperOf({
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: Array.from({ length: 12 }, (_, at) => q(`q${at}`, 'short_answer', `Question numéro ${at + 1}`, { lines: 6 })) }],
+  }),
+  rtl: { ...paperOf({}, 20, 'ar'), parts: [{ id: 'p', title: 'الجزء', planned: 0, questions: [q('one', 'short_answer', 'أين تنشأ الرسالة؟'), q('two', 'short_answer', 'كيف تنتقل الرسالة ADN'), q('three', 'short_answer', 'ما دور العضلة؟')] }] },
   words: paperOf({
     freeBlocks: [{ ...text('all', { partId: 'p', beforeQuestionId: 'one' }, 'Avant', 'Cite deux fruits.', 'Après'), runs: [{ start: 0, end: 5, bold: true }, { start: 24, end: 29, italic: true }] }],
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [q('one', 'short_answer', 'Première question')] }],
@@ -287,7 +300,207 @@ const looksOf = (it, id) => it.questions().find((question) => question.id === id
 const lookOf = (it, id, at) => looksOf(it, id).find((look) => look.at === at)?.runs ?? [];
 
 const range = (it) => it.questions()[0].prompt.split('\n')[1];
+/** Where the keyboard is: the text, the characters before the caret in it, and how far across the page the caret is. */
+const at = (it) => it.page.evaluate(() => {
+  const element = document.activeElement, selection = getSelection();
+  if (!selection.focusNode || !element.contains(selection.focusNode)) return { on: null };
+  const before = document.createRange();
+  before.selectNodeContents(element);
+  before.setEnd(selection.focusNode, selection.focusOffset);
+  const caret = selection.getRangeAt(0).getClientRects()[0] ?? element.getBoundingClientRect();
+  return { on: element.dataset.field ?? (element.classList.contains('ne-gap') ? 'gap' : element.closest('[data-cell]') ? `cell:${element.closest('[data-cell]').dataset.cell}` : element.dataset.block ?? element.className),
+    offset: before.toString().length, x: Math.round(caret.left), y: Math.round(caret.top), panel: document.querySelectorAll('[data-builder-panel]').length, seen: caret.top > 0 && caret.bottom < innerHeight };
+});
+const press = async (it, ...keys) => { for (const key of keys) await it.page.keyboard.press(key); await it.page.waitForTimeout(150); return at(it); };
+/** The caret put after some words of a question's instruction, with the mouse. */
+const clickAfter = async (it, id, words) => {
+  const prompt = it.sheet.locator(`[data-question=${id}] [data-find=prompt]`);
+  await prompt.scrollIntoViewIfNeeded();
+  const place = await prompt.evaluate((element, wanted) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const from = node.textContent.indexOf(wanted);
+      if (from < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, from + wanted.length - 1);
+      range.setEnd(node, from + wanted.length);
+      const box = range.getBoundingClientRect();
+      return { x: getComputedStyle(element).direction === 'rtl' ? box.left + 0.5 : box.right - 0.5, y: box.top + box.height / 2 };
+    }
+    throw new Error('no words: ' + wanted);
+  }, words);
+  await it.page.mouse.click(place.x, place.y);
+  await it.page.waitForFunction((field) => document.activeElement.dataset.field === field, `q:${id}:prompt`);
+};
+const promptOf = (it, id) => it.questions().find((question) => question.id === id).prompt;
 const CHECKS = [
+  ['F1 crosses two prompts without opening settings', 'id=arrows', async (it) => {
+    await clickAfter(it, 'one', 'Le mouvement');
+    await it.page.keyboard.type(' bien');
+    const first = await at(it);
+    assert.deepEqual([first.on, first.offset], ['q:one:prompt', 17]);
+    // Down to the last line it is drawn on, then out of it.
+    let now = first, steps = 0;
+    while (now.on === 'q:one:prompt' && steps++ < 6) now = await press(it, 'ArrowDown');
+    assert.ok(steps >= 2, 'the first question is written on several lines');
+    assert.equal(now.on, 'q:two:prompt');
+    assert.ok(Math.abs(now.x - first.x) < 8, `the caret goes straight down: ${first.x} then ${now.x}`);
+    assert.equal(now.panel, 0);
+    await it.page.keyboard.type('X');
+    const second = now.offset;
+    now = await press(it, 'ArrowUp');
+    assert.equal(now.on, 'q:one:prompt');
+    assert.equal(now.panel, 0);
+    assert.ok(now.offset > 80, 'its last line, coming up');
+    const words = 'La commande nerveuse';
+    await it.until(() => promptOf(it, 'one').startsWith('Le mouvement bien volontaire') && promptOf(it, 'two') === `${words.slice(0, second)}X${words.slice(second)}`);
+    assert.equal(await it.page.locator('.ne-ribbon [role=tab][aria-selected=true]').textContent(), it.t.ribbon.home);
+  }],
+  ['F1 keys typed at once after the arrow are kept', 'id=arrows', async (it) => {
+    await clickAfter(it, 'two', 'La commande');
+    await it.page.evaluate(() => { document.activeElement.dataset.was = ''; });
+    await it.page.keyboard.press('ArrowRight');
+    await it.page.keyboard.press('End');
+    await it.page.keyboard.press('ArrowRight');
+    await it.page.keyboard.type('Bref. ');
+    await it.until(() => free(it, 'free').paragraphs[0] === 'Bref. Un texte libre entre deux questions.');
+    await it.page.keyboard.press('Home');
+    await it.page.keyboard.press('ArrowLeft');
+    await it.page.keyboard.type(' finie');
+    await it.until(() => promptOf(it, 'two') === 'La commande nerveuse finie');
+  }],
+  ['F1 goes between questions, writing, a table and the end of the paper, and back', 'id=arrows', async (it) => {
+    await clickAfter(it, 'two', 'La');
+    const x = (await at(it)).x;
+    const down = [];
+    for (let step = 0; step < 9; step++) down.push((await press(it, 'ArrowDown')).on);
+    assert.deepEqual(down.filter((on, index) => on !== down[index - 1]).slice(0, 3), ['free:free', 'q:three:prompt', 'cell:0:0'], down.join(' '));
+    assert.ok(down.includes('q:four:prompt') && down.at(-1) === 'gap', down.join(' '));
+    const up = [];
+    let last;
+    for (let step = 0; step < 9; step++) { last = await press(it, 'ArrowUp'); up.push(last.on); if (last.on === 'q:two:prompt') break; }
+    for (const text of ['q:four:prompt', 'q:three:prompt', 'free:free', 'q:two:prompt']) assert.ok(up.includes(text), `${text} in ${up.join(' ')}`);
+    assert.ok(Math.abs(last.x - x) < 8, `${x} then ${last.x}`);
+  }],
+  ['F1 left and right leave a text by its edges alone', 'id=arrows', async (it) => {
+    await clickAfter(it, 'two', 'La commande');
+    assert.equal((await press(it, 'ArrowRight')).offset, 12);
+    assert.deepEqual([(await press(it, 'End', 'ArrowRight')).on, (await at(it)).offset], ['free:free', 0]);
+    assert.deepEqual([(await press(it, 'ArrowLeft')).on, (await at(it)).offset], ['q:two:prompt', 20]);
+    const before = await press(it, 'Home', 'ArrowLeft');
+    assert.deepEqual([before.on, before.offset], ['q:one:prompt', 169]);
+    // Words selected, an arrow lets go of them and stays; with Shift it goes on selecting.
+    await it.page.keyboard.press('Shift+ArrowLeft');
+    assert.equal((await press(it, 'ArrowRight')).on, 'q:one:prompt');
+  }],
+  ['F1 moving alone changes and saves nothing, and leaves nothing to undo', 'id=arrows', async (it) => {
+    const writes = [];
+    it.page.on('request', (request) => { if (request.method() === 'PUT') writes.push(request.url()); });
+    const before = JSON.stringify(it.paper());
+    await clickAfter(it, 'one', 'Le');
+    for (let step = 0; step < 8; step++) await press(it, 'ArrowDown');
+    for (let step = 0; step < 8; step++) await press(it, 'ArrowUp');
+    await it.page.waitForTimeout(1200);
+    assert.deepEqual(writes, []);
+    assert.equal(JSON.stringify(it.paper()), before);
+    assert.ok(await it.page.locator('.ne-toolbar, .ne-ribbon').getByRole('button', { name: /^Annuler/u }).first().isDisabled());
+  }],
+  ['F1 crosses a page break, the caret in sight', 'id=pages', async (it) => {
+    await clickAfter(it, 'q0', 'Question');
+    let now;
+    for (let step = 1; step < 12; step++) {
+      now = await press(it, 'ArrowDown');
+      assert.equal(now.on, `q:q${step}:prompt`);
+      assert.ok(now.seen, `question ${step + 1} is in sight: ${now.y}`);
+    }
+    await it.page.keyboard.type('Z');
+    const { x } = await at(it);
+    for (let step = 10; step >= 0; step--) { now = await press(it, 'ArrowUp'); assert.equal(now.on, `q:q${step}:prompt`); assert.ok(now.seen); }
+    assert.ok(Math.abs(now.x - x) < 8, `straight up: ${x} then ${now.x}`);
+    await it.until(() => promptOf(it, 'q11') === 'QuestionZ numéro 12');
+  }],
+  ['F1 follows the reading direction in Arabic, a Latin word at the end of the line too', 'id=rtl&lang=ar', async (it) => {
+    await clickAfter(it, 'one', 'أين');
+    assert.deepEqual([(await press(it, 'End', 'ArrowLeft')).on, (await at(it)).offset], ['q:two:prompt', 0]);
+    assert.equal((await press(it, 'ArrowRight')).on, 'q:one:prompt');
+    // Left goes on through the second question, its Latin word included, into the third.
+    let now = await press(it, 'ArrowLeft');
+    let steps = 0;
+    while (now.on === 'q:two:prompt' && steps++ < 40) now = await press(it, 'ArrowLeft');
+    assert.equal(now.on, 'q:three:prompt');
+    assert.ok(steps >= 17, `every letter is passed: ${steps}`);
+    assert.equal((await press(it, 'ArrowUp')).on, 'q:two:prompt');
+  }],
+  ['F1 words typed in a question are saved while the caret is in it, one step to undo', 'id=arrows', async (it) => {
+    await clickAfter(it, 'two', 'La commande');
+    await it.page.keyboard.type(' très');
+    await it.until(() => promptOf(it, 'two') === 'La commande très nerveuse');
+    assert.deepEqual([(await at(it)).on, (await at(it)).offset], ['q:two:prompt', 16]);
+    await it.page.waitForTimeout(1100);
+    await it.page.keyboard.type(' vite');
+    await it.until(() => promptOf(it, 'two') === 'La commande très vite nerveuse');
+    // Left, the whole visit is one step.
+    await press(it, 'ArrowUp');
+    await press(it, 'Control+z');
+    await it.until(() => promptOf(it, 'two') === 'La commande nerveuse');
+    const now = await at(it);
+    assert.deepEqual([now.on, now.offset], ['q:two:prompt', 12], 'the caret is where the words were');
+    await it.page.keyboard.type('!');
+    await it.until(() => promptOf(it, 'two') === 'La commande !nerveuse');
+  }],
+  ['F1 Escape puts back the words the field opened on, saved or not', 'id=arrows', async (it) => {
+    await clickAfter(it, 'two', 'La commande');
+    await it.page.keyboard.type(' neuve');
+    await it.until(() => promptOf(it, 'two') === 'La commande neuve nerveuse');
+    await it.page.keyboard.type(' et');
+    await it.page.keyboard.press('Escape');
+    await it.until(() => promptOf(it, 'two') === 'La commande nerveuse');
+  }],
+  ['F1 the caret stays through an undo made elsewhere, and typing goes on', 'id=arrows', async (it) => {
+    await clickAfter(it, 'one', 'Le mouvement');
+    await it.page.keyboard.type(' A');
+    await clickAfter(it, 'two', 'La commande');
+    await press(it, 'Control+z');
+    assert.equal((await at(it)).on, 'q:one:prompt');
+    await it.page.keyboard.type(' B');
+    await it.until(() => promptOf(it, 'one').startsWith('Le mouvement  Bvolontaire') && promptOf(it, 'two') === 'La commande nerveuse');
+    // Typed, then taken back letter by letter in the field itself: the next one takes back what was before it.
+    await clickAfter(it, 'two', 'La');
+    await it.page.keyboard.type('X');
+    await it.until(() => promptOf(it, 'two') === 'LaX commande nerveuse');
+    await press(it, 'Control+z');
+    await it.until(() => promptOf(it, 'two') === 'La commande nerveuse');
+    await press(it, 'Control+z');
+    await it.until(() => promptOf(it, 'one') === "Le mouvement volontaire naît dans le cerveau, puis la commande passe par la moelle épinière et par le nerf avant d’arriver au muscle qui se contracte et tire sur les os.");
+  }],
+  ['F1 a word being composed is neither saved nor left by an arrow until it is done', 'id=arrows', async (it) => {
+    await clickAfter(it, 'two', 'La commande');
+    const cdp = await it.context.newCDPSession(it.page);
+    await cdp.send('Input.imeSetComposition', { text: ' ete', selectionStart: 4, selectionEnd: 4 });
+    await it.page.waitForTimeout(1300);
+    assert.equal(promptOf(it, 'two'), 'La commande nerveuse');
+    assert.equal((await at(it)).on, 'q:two:prompt');
+    await cdp.send('Input.insertText', { text: ' été' });
+    await it.until(() => promptOf(it, 'two') === 'La commande été nerveuse');
+    assert.equal((await press(it, 'ArrowUp')).on, 'q:one:prompt');
+  }],
+  ['F1 an assessment’s questions are crossed and saved as an exam’s', 'id=arrows&assessment', async (it) => {
+    await clickAfter(it, 'one', 'Le mouvement');
+    let now = await at(it);
+    for (let step = 0; step < 6 && now.on === 'q:one:prompt'; step++) now = await press(it, 'ArrowDown');
+    assert.equal(now.on, 'q:two:prompt');
+    await it.page.keyboard.type('X');
+    await it.until(() => promptOf(it, 'two').includes('X'));
+    assert.equal((await at(it)).on, 'q:two:prompt');
+  }],
+  ['F1 a reading passage is saved while it is typed', 'id=old', async (it) => {
+    const body = it.paper().text.body;
+    await it.sheet.locator('[data-reading-text] .ed').first().click();
+    await it.page.keyboard.type('Zut');
+    await it.until(() => it.paper().text.body.length === body.length + 3);
+    assert.ok(await it.page.evaluate(() => document.activeElement.classList.contains('is-editing')));
+  }],
+
   ['full-screen writing keeps the caret, reveals tools on demand and leaves with Escape', 'id=words', async (it) => {
     const { page, t } = it;
     const ribbon = page.locator('.ne-strip');
@@ -2420,6 +2633,7 @@ const wanted = process.argv.slice(2).join(' ').toLowerCase();
 const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number);
 // The checks that use the clipboard stay together, in the first part.
 const queue = CHECKS.filter(([name, , , options], index) => name.toLowerCase().includes(wanted) && (options?.clipboard ? part === 1 : index % parts === part - 1));
+if (!CHECKS.some(([name]) => name.toLowerCase().includes(wanted))) { console.log(`FAIL  no check is named « ${wanted} »`); await browser.close(); process.exit(1); }
 let failed = 0;
 const init = () => { if (window !== window.top) window.print = () => { (window.top.printed ??= []).push('<!doctype html>' + document.documentElement.outerHTML); window.dispatchEvent(new Event('afterprint')); }; };
 // One browser has one clipboard: the checks that use it go one after the other.
