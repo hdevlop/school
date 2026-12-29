@@ -7,7 +7,8 @@ import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
-import { isAuthorizationError } from '@/services/apiError';
+import { isAuthorizationError, isConflictError } from '@/services/apiError';
+import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
@@ -50,6 +51,9 @@ import AssessmentForm from '@/features/Assessments/components/AssessmentForm';
 import { useAssessments } from '@/features/Assessments/hooks/useAssessments';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 import { useExamPaperEditor } from '../hooks/useExamPaperEditor';
+import { browserUndoStorage, dropAside, readAside } from '../config/paperUndoStore';
+import { alike } from '../adapter/alike';
+import { PaperConflictDialog } from './PaperConflictDialog';
 import { TemplatesDialog } from './TemplatesDialog';
 import { usePaperHeaderFields } from './PaperHeaderForm';
 import { PaperSummary, type PaperFile } from './BuilderHeader';
@@ -241,7 +245,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // Publishing is an edit: whoever writes the paper publishes it.
   const canPublish = canEdit;
   const notify = useUndoToast();
-  const { savePaper, publishPaper, isPublishing, spellcheckPaper, readPaper } = useExamPaperMutations(examId, owner);
+  const { savePaper, newerPaper, publishPaper, isPublishing, spellcheckPaper, readPaper } = useExamPaperMutations(examId, owner);
   const canSpellcheck = canEdit && state.spellcheck;
   const canReadPaper = canEdit && state.paperImport;
   const [status, setStatus] = useState<ExamPaperStatus>(state.status);
@@ -258,18 +262,25 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     const schoolName = startLanguage === 'ar' && cleared.header.school === school.name && school.nameAr ? school.nameAr : cleared.header.school;
     return { ...cleared, language: startLanguage, header: { ...cleared.header, school: schoolName } };
   });
-  const editor = useExamPaperEditor({
-    initial,
-    save: canEdit ? savePaper : null,
-    onSaved: (saved) => setStatus(saved.status),
-    // An assessment's undo steps are kept apart from an exam's, whatever their ids.
-    keep: { examId: owner === 'exams' ? examId : `${owner}:${examId}`, version: state.updatedAt },
-  });
-  const { paper: written, change, undo, redo } = editor;
-  const targetIds = useMemo(() => [...new Set([examId, ...state.targets.map((target) => target.id)])], [examId, state.targets]);
   // What the exam says (name, subject, level, session, duration, total) is set on the exam only:
   // the paper shows and prints it as the exam has it now, whatever a template or an old draft holds.
   const facts = useMemo(() => examPaperFacts(state.exam), [state.exam]);
+  // An assessment's undo steps are kept apart from an exam's, whatever their ids.
+  const recordKey = owner === 'exams' ? examId : `${owner}:${examId}`;
+  const asideKey = `${useAcademicYearScope().accountScope}:${recordKey}`;
+  // The newer copy saved elsewhere, asked about once found; closed, it is opened again from the save status.
+  const [choosing, setChoosing] = useState(false);
+  const editor = useExamPaperEditor({
+    initial,
+    save: canEdit ? savePaper : null,
+    newer: newerPaper,
+    asSaved: (paper) => normalizePaper(withExamFacts({ ...paper, freeBlocks: paper.freeBlocks ?? [] }, facts)),
+    onSaved: (saved) => setStatus(saved.status),
+    onConflict: () => setChoosing(true),
+    keep: { examId: recordKey, version: state.updatedAt, asideKey },
+  });
+  const { paper: written, change, undo, redo } = editor;
+  const targetIds = useMemo(() => [...new Set([examId, ...state.targets.map((target) => target.id)])], [examId, state.targets]);
   // The school's name is the settings', in the paper's language.
   const branding = useSchoolPrintBranding(written.language).school;
   // The paper as it shows and prints, from what is written: the screen and the Word export read it the same way.
@@ -816,8 +827,16 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     notify(message, undo);
   };
 
+  /** The paper saved as it is now; if it is not, why is told: the two copies on a conflict. */
+  const saveNow = useCallback(async () => {
+    if (await editor.flush()) return true;
+    if (editor.isConflicting()) setChoosing(true);
+    else toast.error(t('examPaper.save.failed'));
+    return false;
+  }, [editor, t]);
+
   const printNow = useCallback(async (kind: PrintKind) => {
-    if (!(await editor.flush())) { toast.error(t('examPaper.save.failed')); return; }
+    if (!(await saveNow())) return;
     if (inDocument) {
       if (!(await onSheet.current?.print(kind, paper.title.trim() || suggestedTitle))) toast.error(t('examPaper.toast.printFailed'));
       return;
@@ -831,7 +850,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     } catch {
       toast.error(t('examPaper.toast.printFailed'));
     }
-  }, [editor, inDocument, paper.language, paper.title, suggestedTitle, t]);
+  }, [inDocument, paper.language, paper.title, saveNow, suggestedTitle, t]);
 
   // A writer is told first what is left to check: an empty question is printed for the whole class; the key's gaps, with the key.
   const requestPrint = useCallback((kind: PrintKind) => {
@@ -854,14 +873,20 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   }, [change, editor, notify, paper.header.totalPoints, t, undo, warnPointsKept]);
 
   const save = useCallback(async () => {
-    if (await editor.flush()) notify(t('examPaper.toast.saved'));
-    else toast.error(t('examPaper.save.failed'));
-  }, [editor, notify, t]);
+    if (await saveNow()) notify(t('examPaper.toast.saved'));
+  }, [notify, saveNow, t]);
 
   const publish = async () => {
-    if (!(await editor.flush())) { toast.error(t('examPaper.save.failed')); return; }
+    if (!(await saveNow())) { if (editor.isConflicting()) setDialog(null); return; }
     try {
-      const published = await publishPaper();
+      const published = await publishPaper(editor.revision()).catch(async (error: unknown) => {
+        // Saved elsewhere since: published only when that is this page's own save.
+        const found = isConflictError(error) ? await editor.settle() : 'failed';
+        if (found === 'own') return publishPaper(editor.revision());
+        if (found === 'conflict') return null;
+        throw error;
+      });
+      if (!published) { setDialog(null); return; }
       setStatus(published.status);
       editor.adopt(published.updatedAt);
       setDialog(null);
@@ -870,6 +895,24 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       toast.error(error instanceof Error && error.message ? error.message : t('examPaper.toast.publishFailed'));
     }
   };
+
+  // A draft left on a conflict the last time is offered back, once: taken or not, it is no longer kept.
+  const offerAside = useEffectEvent(() => {
+    const storage = canEdit ? browserUndoStorage() : null;
+    const aside = storage && readAside(storage, asideKey);
+    if (!storage || !aside) return null;
+    const drop = () => dropAside(storage, asideKey);
+    if (alike(aside, editor.latest())) { drop(); return null; }
+    return toast(t('examPaper.conflict.aside'), {
+      duration: Infinity,
+      action: { label: t('examPaper.conflict.asideTake'), onClick: () => { drop(); if (change(() => aside, { undoable: true })) openQuestion(null); } },
+      cancel: { label: t('examPaper.conflict.asideLeave'), onClick: drop },
+    });
+  });
+  useEffect(() => {
+    const offer = offerAside();
+    return () => { if (offer !== null) toast.dismiss(offer); };
+  }, []);
 
   // Adding or removing the reading text is a step of its own to undo; typing in it, one while it goes on.
   const changeText = (patch: Partial<ExamPaper['text']>) => {
@@ -1536,7 +1579,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const file: PaperFile = {
     owner, examLabel, status,
     onDetails: canEdit ? () => { openQuestion(null); setPanel('details'); } : undefined,
-    save: { status: editor.status, at: editor.savedAt, retry: () => void editor.flush() },
+    save: { status: editor.status, at: editor.savedAt, retry: () => { if (editor.isConflicting()) setChoosing(true); else void editor.flush(); } },
     onTemplates: canEdit ? () => setDialog('templates') : undefined,
     onImport: canEdit ? chooseImport : undefined,
     importLabel: t(canReadPaper ? 'examPaper.paste.menu' : 'examPaper.word.menu'),
@@ -1747,6 +1790,19 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
             notify(t('examPaper.exercises.done', { exercises: result.exercises, questions: result.questions.size }), undo);
           }} />
       )}
+      {canEdit && (
+        <PaperConflictDialog open={choosing} conflict={editor.conflict} paper={written} suggestedTitle={suggestedTitle}
+          context={{ ...bankFiling, language: paper.language }} describe={describe} logo={logo} ministry={ministry} onClose={() => setChoosing(false)}
+          onReplace={() => { setChoosing(false); void editor.replaceNewer().then((saved) => { if (saved) notify(t('examPaper.toast.saved')); }); }}
+          onTake={(copy) => {
+            setChoosing(false);
+            selection.current = null;
+            setWritingFocus(null);
+            openQuestion(null);
+            void editor.takeNewer(copy);
+            notify(t('examPaper.conflict.taken'), undo);
+          }} />
+      )}
       <WordExportDialog exported={exported} onClose={() => setExported(null)} />
       <ShortcutsDialog readOnly={!canEdit} spelling={canSpellcheck} open={dialog === 'shortcuts'} onClose={() => setDialog(null)} />
       <TemplatesDialog open={dialog === 'templates'} onClose={() => setDialog(null)} onTemplate={loadTemplate}
@@ -1762,10 +1818,15 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 /** Évaluations › Examens (or Évaluations) › its paper. */
 /** `start`: what the exam's creation chose for its first paper, read once when it has none yet. */
 export default function ExamPaperBuilder({ examId, start = null, owner = 'exams', view = 'document' }: { examId: string; start?: PaperStart | null; owner?: PaperOwner; view?: PaperView }) {
-  const { data, isLoading, error, refetch } = useExamPaper(examId, owner);
+  const { data, isLoading, isFresh, error, refetch } = useExamPaper(examId, owner);
+  // Written from the server's paper as it is now, never the tab's older reading of it. Once open, the
+  // builder stays through a refresh that fails: what is typed is on the page.
+  const [opened, setOpened] = useState<string | null>(null);
+  const key = `${owner}:${examId}`;
+  if (data && isFresh && !error && opened !== key) setOpened(key);
   // A first paper takes the school's name from the settings: they are read first.
   const { isSettingsLoading } = useSchoolPrintBranding('fr');
-  if (isLoading || (data && !data.draft && isSettingsLoading)) return <NLoadingState surface="panel" />;
-  if (error || !data) return isAuthorizationError(error) ? <NForbiddenState surface="panel" /> : <NErrorState surface="panel" />;
-  return <Builder key={`${owner}:${examId}`} owner={owner} state={data} examId={examId} start={start} view={view} onExamChanged={refetch} />;
+  if (isLoading || (opened !== key && !isFresh) || (data && !data.draft && isSettingsLoading)) return <NLoadingState surface="panel" />;
+  if (!data || (error && (opened !== key || isAuthorizationError(error)))) return isAuthorizationError(error) ? <NForbiddenState surface="panel" /> : <NErrorState surface="panel" />;
+  return <Builder key={key} owner={owner} state={data} examId={examId} start={start} view={view} onExamChanged={refetch} />;
 }

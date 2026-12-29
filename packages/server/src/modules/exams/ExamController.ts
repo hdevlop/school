@@ -122,7 +122,7 @@ export class ExamController {
   @ResMsg('exams.success.paperSaved')
   async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto) {
     // The DTO requires every field; the server's non-strict nulls only widen them to optional.
-    return this.examPaperService.save(id, body.paper as ExamPaper);
+    return this.examPaperService.save(id, body.paper as ExamPaper, { updatedAt: body.updatedAt, over: body.over });
   }
 
   // The builder's spelling and grammar check: whoever writes a paper checks it.
@@ -155,7 +155,7 @@ export class ExamController {
   @Validate({ params: examIdParam, body: publishExamPaperDto })
   @ResMsg('exams.success.paperPublished')
   async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto) {
-    return this.examPaperService.publish(id, body?.supportsFreeText);
+    return this.examPaperService.publish(id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over });
   }
 
   @Post()

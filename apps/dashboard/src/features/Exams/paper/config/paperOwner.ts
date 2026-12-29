@@ -1,3 +1,4 @@
+import type { ExamPaperRevision } from '@sms/contracts';
 import * as assessmentApi from '@/services/assessmentApi';
 import * as examApi from '@/services/examApi';
 
@@ -37,6 +38,6 @@ export const PAPER_OWNERS = {
   },
 } as const satisfies Record<PaperOwner, {
   list: string; navigation: string; icon: 'exams' | 'assessments'; update: string; paperPath: (id: string) => string;
-  getPaper: (id: string) => Promise<unknown>; savePaper: (input: { id: string; paper: unknown }) => Promise<unknown>;
-  publishPaper: (id: string) => Promise<unknown>; updateRecord: (data: any) => Promise<unknown>; saveFailed: string;
+  getPaper: (id: string) => Promise<unknown>; savePaper: (input: { id: string; paper: unknown; revision: ExamPaperRevision }) => Promise<unknown>;
+  publishPaper: (id: string, revision: ExamPaperRevision) => Promise<unknown>; updateRecord: (data: any) => Promise<unknown>; saveFailed: string;
 }>;

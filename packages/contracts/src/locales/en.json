@@ -4870,6 +4870,7 @@
       "outsideSelectedYear": "The exam's sections must belong to the selected school year",
       "yearCannotChange": "An exam cannot move to another school year",
       "paperReload": "Reload the paper to access free text.",
+      "paperConflict": "This paper was saved elsewhere in the meantime: nothing was replaced.",
       "paperEmpty": "This exam has no paper to publish yet",
       "spellcheckOff": "The spelling check is not set up on this server",
       "spellcheckFailed": "The spelling check server did not answer. Try again in a moment.",
@@ -5033,6 +5034,7 @@
       "outsideSelectedYear": "The assessment's sections must belong to the selected school year",
       "yearCannotChange": "An assessment cannot move to another school year",
       "paperReload": "Reload the paper to access free text.",
+      "paperConflict": "This paper was saved elsewhere in the meantime: nothing was replaced.",
       "paperEmpty": "This assessment has no paper to publish yet"
     },
     "mobile": {
@@ -9991,7 +9993,30 @@
       "saving": "Saving…",
       "savedNow": "Saved just now",
       "savedAt": "Saved at {{time}}",
-      "failed": "Not saved · Retry"
+      "failed": "Not saved · Retry",
+      "conflict": "Not saved · Choose a copy"
+    },
+    "conflict": {
+      "title": "There is a newer copy",
+      "goneTitle": "The paper was deleted elsewhere",
+      "description": "This paper was saved from another page ({{time}}). Nothing was replaced: your text is still here, but it is not saved yet.",
+      "gone": "It was deleted from another page. Your text is still here, but it is not saved yet.",
+      "copies": "Newer copies",
+      "sections": "Sections: {{sections}}",
+      "see": "See the newer copy",
+      "hide": "Hide the newer copy",
+      "hint": "“Take” puts the newer copy here; Ctrl+Z gives your text back. “Replace” erases the newer copy.",
+      "keep": "Keep my copy in My templates",
+      "kept": "Kept in My templates",
+      "keptTitle": "{{title}} (my copy)",
+      "keptToast": "Your copy is kept in My templates",
+      "replace": "Replace it with mine",
+      "restore": "Save mine",
+      "take": "Take the newer copy",
+      "taken": "Newer copy taken",
+      "aside": "Your unsaved text from last time is kept on this device.",
+      "asideTake": "Take it back",
+      "asideLeave": "Do not keep it"
     },
     "menu": {
       "quickStart": "Quick start",

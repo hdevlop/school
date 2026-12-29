@@ -1,10 +1,11 @@
-import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type TestPart, type ExamStatus } from '@sms/contracts';
+import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type TestPart, type ExamStatus } from '@sms/contracts';
 import { getBusinessDateOnly } from '../../shared/businessDate';
-import { Err, I18n, Service } from '../../najm';
+import { Err, I18n, Service, Transaction } from '../../najm';
 import { env } from '../../env';
 import { ExamRepository } from './ExamRepository';
 import { ExamValidator } from './ExamValidator';
 import { ExamPaperImportService } from './ExamPaperImportService';
+import { nextPaperSave, paperRevisionFits } from './paperRevision';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
 
@@ -109,17 +110,27 @@ export class ExamPaperService {
         publishedAt: source?.paperPublishedAt ?? null,
       }), exam.status as ExamStatus, exam.date, today),
       updatedAt: source?.paperUpdatedAt ?? null,
+      saves: targets.map((row) => ({ id: row.id, updatedAt: row.paperUpdatedAt ?? null })),
       publishedAt: source?.paperPublishedAt ?? null,
       spellcheck: Boolean(env.spellcheck.url),
       paperImport: await this.examPaperImportService.available(),
     };
   }
 
+  /** The time of the save about to be made, once every section still holds what the writer's page came from; else nothing is written. */
+  private async nextSave(ids: string[], revision: ExamPaperRevision) {
+    const saves = await this.examRepository.lockPaperSaves(ids);
+    if (!paperRevisionFits(saves, revision)) Err(409, this.et('paperConflict'));
+    return nextPaperSave(saves);
+  }
+
   /** Saves the draft; what was published stays what the staff print until published again. */
-  async save(id: string, paper: ExamPaper) {
+  @Transaction()
+  async save(id: string, paper: ExamPaper, revision: ExamPaperRevision = {}) {
     const { targets, facts } = await this.context(id);
     if (!paper.freeBlocks && targets.some((row) => (row.paper ?? row.publishedPaper)?.freeBlocks?.length)) Err(409, this.et('paperReload'));
-    await this.examRepository.savePaper(targets.map((row) => row.id), withExamFacts(paper, facts), new Date().toISOString());
+    const ids = targets.map((row) => row.id);
+    await this.examRepository.savePaper(ids, withExamFacts(paper, facts), await this.nextSave(ids, revision));
     return this.get(id);
   }
 
@@ -137,13 +148,15 @@ export class ExamPaperService {
   }
 
   /** Publishes the saved draft for every section's exam it is written for. */
-  async publish(id: string, supportsFreeText = false) {
+  @Transaction()
+  async publish(id: string, supportsFreeText = false, revision: ExamPaperRevision = {}) {
     const { targets, source, facts } = await this.context(id);
     const saved = source?.paper ?? null;
     if (!saved) Err(409, this.et('paperEmpty'));
     if (saved.freeBlocks?.length && !supportsFreeText) Err(409, this.et('paperReload'));
     const draft = withExamFacts(saved, facts);
-    await this.examRepository.publishPaper(targets.map((row) => row.id), draft, paperTestParts(draft), new Date().toISOString());
+    const ids = targets.map((row) => row.id);
+    await this.examRepository.publishPaper(ids, draft, paperTestParts(draft), await this.nextSave(ids, revision));
     return this.get(id);
   }
 }

@@ -147,7 +147,8 @@ export function PaperPages({ paper, logo, ministry, zoom, onPages }: { paper: Ex
     const output = toOutput(paper, 'pupil', { canSeeKey: false });
     return output.status === 'done' ? schoolPages(output, labels, { logo, ministry }) : null;
   }, [labels, logo, ministry, paper]);
-  return pages && <><style>{PAPER_BLOCK_CSS}</style><NDocumentPages {...pages} fonts={FONTS} locale={locale} zoom={zoom} onPages={onPages} /></>;
+  // najm-editor scales its read pages from the left even in Arabic, which moves them out of their box: they are placed from the left, each page keeping its own direction.
+  return pages && <div className="paper-pages"><style>{`${PAPER_BLOCK_CSS}.paper-pages .ne-seen{direction:ltr}`}</style><NDocumentPages {...pages} fonts={FONTS} locale={locale} zoom={zoom} onPages={onPages} /></div>;
 }
 
 /**

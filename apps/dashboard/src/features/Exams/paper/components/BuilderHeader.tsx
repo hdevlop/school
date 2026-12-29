@@ -20,6 +20,7 @@ export type PaperFile = {
   /** Opens the exam's details; absent for a reader, to whom the name is only said. */
   onDetails?: () => void;
   status: ExamPaperStatus;
+  /** `retry`: saves again, or on a conflict shows the two copies. */
   save: { status: SaveStatus; at: Date | null; retry: () => void };
   /** Opens the templates a paper starts from; a writer's. */
   onTemplates?: () => void;
@@ -76,7 +77,7 @@ export function SaveState({ keepRoom, ...save }: PaperFile['save'] & { short?: b
   const { t, language } = useTranslation();
   if (!keepRoom) return <SaveWords {...save} />;
   const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(save.at ?? new Date());
-  const longest = save.short ? [] : [t('examPaper.save.saving'), t('examPaper.save.savedNow'), t('examPaper.save.savedAt', { time }), t('examPaper.save.failed')];
+  const longest = save.short ? [] : [t('examPaper.save.saving'), t('examPaper.save.savedNow'), t('examPaper.save.savedAt', { time }), t('examPaper.save.failed'), t('examPaper.save.conflict')];
   return (
     <span className="inline-grid min-w-3 shrink-0 items-center justify-items-start">
       {/* Never read nor found: the words are drawn from an attribute, only to measure. */}
@@ -96,10 +97,12 @@ function SaveWords({ status, at, retry, short }: PaperFile['save'] & { short?: b
     const timer = setInterval(() => setNow(Date.now()), 20_000);
     return () => clearInterval(timer);
   }, [status]);
-  if (status === 'failed') {
+  if (status === 'failed' || status === 'conflict') {
+    const words = t(`examPaper.save.${status}`);
     return (
-      <button type="button" onClick={retry} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded text-xs font-medium text-destructive hover:underline focus-visible:outline-2 focus-visible:outline-primary">
-        <AlertTriangle className="size-3" aria-hidden />{t('examPaper.save.failed')}
+      // Where there is little room, that it is not saved; what a press does, on hover and to a reader.
+      <button type="button" onClick={retry} aria-label={words} title={short ? words : undefined} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded text-xs font-medium text-destructive hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+        <AlertTriangle className="size-3" aria-hidden />{short ? words.split(' · ')[0] : words}
       </button>
     );
   }

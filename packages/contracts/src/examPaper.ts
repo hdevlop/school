@@ -1327,7 +1327,16 @@ export interface ExamPaperTarget {
   section: { id: string; name: string } | null;
 }
 
-/** What the exam builder opens with. */
+/**
+ * The save a paper being written came from: its `updatedAt` as it was opened
+ * or last saved, null when there was no paper. `over`: other saves the writer
+ * saw and chose to replace. The server writes only over these.
+ */
+export interface ExamPaperRevision {
+  updatedAt?: string | null;
+  over?: string[];
+}
+
 /** The facts a paper prints, from the exam it is read with. */
 export const examPaperFacts = (exam: ExamPaperState['exam']): ExamPaperFacts => ({
   title: exam.title,
@@ -1340,6 +1349,7 @@ export const examPaperFacts = (exam: ExamPaperState['exam']): ExamPaperFacts => 
   planned: exam.planned,
 });
 
+/** What the exam builder opens with. */
 export interface ExamPaperState {
   exam: {
     id: string;
@@ -1364,6 +1374,8 @@ export interface ExamPaperState {
   published: ExamPaper | null;
   status: ExamPaperStatus;
   updatedAt: string | null;
+  /** Every record one save writes, with its own last save: sections written apart hold different ones. */
+  saves: { id: string; updatedAt: string | null }[];
   publishedAt: string | null;
   /** Whether this server checks spelling and grammar (LANGUAGETOOL_URL is set). */
   spellcheck: boolean;

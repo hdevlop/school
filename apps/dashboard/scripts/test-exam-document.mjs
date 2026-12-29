@@ -188,7 +188,9 @@ async function start(query, options) {
   const params = new URLSearchParams(query);
   const id = params.get('id');
   const published = params.has('published') ? { [id]: papers()[id] } : {};
-  const school = server({ papers: papers(), published, marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai === true ? READ : options.ai ?? null, spelling: options.spelling ?? null });
+  const school = server({ papers: papers(), published, marks: query.startsWith('id=kinds') ? 5 : 20, ai: options.ai === true ? READ : options.ai ?? null, spelling: options.spelling ?? null, linked: options.linked ?? [] });
+  // A section that keeps a paper of its own, saved apart from the others.
+  if (options.apart) school.saveElsewhere([options.apart], (paper) => paper);
   const it = await open(app, school, `document&${query}`, { ready: '.ne-sheet .ne-extension', ...options });
   const { page, t } = it;
   const sheet = page.locator('.ne-sheet');
@@ -2916,7 +2918,196 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
       for (const answer of BASELINE.old.secrets) assert.equal(words.includes(answer), key);
     }
   }, { width: 412, height: 915, touch: true }],
+  ...['id=words', 'id=words&assessment'].map((query) => [`F10a one page's saves follow one another, a lost answer and publishing included (${query})`, query, async (it) => {
+    const { page, school, t } = it;
+    await typeOn(it, ' un');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. un');
+    // Saved, its answer lost: what is typed next goes over the page's own save.
+    school.loseAnswer();
+    await page.keyboard.type(' deux');
+    await it.until(() => school.lost() === 1);
+    await page.waitForTimeout(300);
+    await page.keyboard.type(' trois');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. un deux trois');
+    const publish = async () => {
+      await page.locator('.ne-strip').getByRole('button', { name: t.actions.publish, exact: true }).click();
+      await it.dialog.getByRole('button', { name: new RegExp(`^(${t.publish.anyway}|${t.publish.confirm.split(' {{')[0]}.*)$`) }).click();
+    };
+    school.loseAnswer();
+    await publish();
+    await it.until(() => school.lost() === 2);
+    await page.getByText(/Failed to fetch|publication a échoué/).waitFor();
+    assert.equal(secondLine(school.published.words), 'Cite deux fruits. un deux trois');
+    await page.keyboard.press('Escape');
+    await publish();
+    await it.dialog.waitFor({ state: 'detached' });
+    await typeOn(it, ' quatre');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. un deux trois quatre');
+    // Published in another tab, its words unchanged: nothing to ask.
+    school.saveElsewhere(['words'], (paper) => paper);
+    await page.keyboard.type(' cinq');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. un deux trois quatre cinq');
+    assert.equal(await choice(it).count() + await notSaved(it).count(), 0);
+  }]),
+  ['F10a two tabs: the second is told, sees the newer copy, keeps its own and takes the newer one', 'id=words', async (it) => {
+    const { school, t } = it;
+    const two = await openAgain(it, 'id=words', { tab: true });
+    await typeOn(it, ' UN');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. UN');
+    await typeOn(two, ' DEUX');
+    await choice(two).waitFor();
+    // Keys still going come to no button.
+    await two.page.keyboard.press('Space');
+    await two.page.keyboard.press('Enter');
+    assert.equal(secondLine(it.paper()), 'Cite deux fruits. UN');
+    await two.page.keyboard.press('Escape');
+    await choice(two).waitFor({ state: 'detached' });
+    await typeOn(two, ' encore');
+    await pastAutosave(two);
+    assert.equal(secondLine(it.paper()), 'Cite deux fruits. UN');
+    await two.page.keyboard.press('Control+s');
+    await choice(two).waitFor();
+    await pick(two, t.conflict.see);
+    await choice(two).locator('[data-newer-copy] .ne-page').getByText('Cite deux fruits. UN').waitFor();
+    await two.shot('f10a-two-tabs');
+    await pick(two, t.conflict.keep);
+    await two.saved(() => school.bank.length === 1);
+    assert.equal(secondLine({ freeBlocks: school.bank[0].template.freeBlocks.map((block) => ({ ...block, id: block.paragraphs?.[1] ? 'all' : block.id })) }), 'Cite deux fruits. DEUX encore');
+    assert.equal(school.bank[0].shared, false);
+    await pick(two, t.conflict.take);
+    await two.sheet.getByText('Cite deux fruits. UN').waitFor();
+    await two.saved(() => secondLine(it.paper()) === 'Cite deux fruits. UN');
+    // The draft is one step back, and saved again when asked for.
+    await two.page.getByRole('button', { name: t.undo, exact: true }).last().click();
+    await two.saved(() => secondLine(it.paper()) === 'Cite deux fruits. DEUX encore');
+    assert.deepEqual(two.errors, []);
+  }],
+  ['F10a two accounts: replaced knowingly, the first is told in its turn and its text stays', 'id=words&assessment', async (it) => {
+    const { t } = it;
+    const two = await openAgain(it, 'id=words&assessment&account=y');
+    await typeOn(it, ' UN');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. UN');
+    await typeOn(two, ' DEUX');
+    await choice(two).waitFor();
+    await pick(two, t.conflict.replace);
+    await two.saved(() => secondLine(it.paper()) === 'Cite deux fruits. DEUX');
+    await typeOn(two, ' suite');
+    await two.saved(() => secondLine(it.paper()) === 'Cite deux fruits. DEUX suite');
+    await typeOn(it, ' fin');
+    await choice(it).waitFor();
+    await it.sheet.getByText('Cite deux fruits. UN fin').waitFor();
+    assert.equal(secondLine(it.paper()), 'Cite deux fruits. DEUX suite');
+    await two.close();
+  }],
+  ['F10a two sections of one Planning exam: another section’s paper is shown by its name, and none is written before the choice', 'id=words', async (it) => {
+    const { school, t } = it;
+    const theirs = school.papers.twin.parts[0].questions[0].prompt;
+    await typeOn(it, ' UN');
+    await choice(it).waitFor();
+    await choice(it).getByText(t.conflict.sections.replace('{{sections}}', 'B'), { exact: true }).waitFor();
+    await pick(it, t.conflict.see);
+    await choice(it).locator('[data-newer-copy] .ne-page').getByText(theirs).first().waitFor();
+    assert.equal(secondLine(school.papers.words), 'Cite deux fruits.');
+    assert.equal(school.papers.twin.parts[0].questions[0].prompt, theirs);
+    await pick(it, t.conflict.replace);
+    await it.until(() => secondLine(school.papers.words) === 'Cite deux fruits. UN' && school.papers.twin.freeBlocks.some((block) => block.id === 'all'));
+    await it.page.keyboard.press('Escape');
+    await typeOn(it, ' puis');
+    await it.until(() => secondLine(school.papers.twin) === 'Cite deux fruits. UN puis');
+  }, { linked: [['words', 'twin']], apart: 'twin' }],
+  ['F10a publishing a paper saved elsewhere publishes nothing and shows the newer copy', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    school.saveElsewhere(['words'], vegetables);
+    await page.locator('.ne-strip').getByRole('button', { name: t.actions.publish, exact: true }).click();
+    await it.dialog.getByRole('button', { name: new RegExp(`^(${t.publish.anyway}|${t.publish.confirm.split(' {{')[0]}.*)$`) }).click();
+    await choice(it).waitFor();
+    assert.equal(school.published.words, undefined);
+    await pick(it, t.conflict.take);
+    await it.sheet.getByText('Cite deux légumes.').waitFor();
+  }],
+  ['F10a a draft left on a conflict is offered at the next opening, and the builder opens on the paper as it is now', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    await typeOn(it, ' un');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. un');
+    const reopen = async () => {
+      await page.evaluate(() => window.showBuilder(false));
+      await it.sheet.waitFor({ state: 'detached' });
+      await page.evaluate(() => window.showBuilder(true));
+    };
+    // Reopened in the same tab: its own last save, never the reading kept from before it.
+    await reopen();
+    await it.sheet.getByText('Cite deux fruits. un').waitFor();
+    school.saveElsewhere(['words'], vegetables);
+    await typeOn(it, ' MIEN');
+    await choice(it).waitFor();
+    await page.keyboard.press('Escape');
+    await reopen();
+    await it.sheet.getByText('Cite deux légumes.').waitFor();
+    await page.getByText(t.conflict.aside, { exact: true }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: t.conflict.asideTake, exact: true }).click();
+    await it.sheet.getByText('Cite deux fruits. un MIEN').waitFor();
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. un MIEN');
+    await page.reload();
+    await it.sheet.getByText('Cite deux fruits. un MIEN').waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await page.getByText(t.conflict.aside, { exact: true }).count(), 0);
+  }],
+  ['F10a a paper deleted elsewhere does not come back by itself, and a refresh that fails leaves the page', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    const gone = page.getByRole('dialog', { name: t.conflict.goneTitle, exact: true });
+    school.refuseReads(true);
+    await page.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
+    await page.waitForTimeout(500);
+    await typeOn(it, ' un');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. un');
+    school.refuseReads(false);
+    school.takeAway('words');
+    await page.keyboard.insertText(' deux');
+    await gone.waitFor();
+    assert.equal(school.papers.words, null);
+    await gone.getByRole('button', { name: t.conflict.restore, exact: true }).click();
+    await it.saved(() => school.papers.words && secondLine(school.papers.words) === 'Cite deux fruits. un deux');
+  }],
+  ['F10a the choice fits a phone, in Arabic', 'id=words&lang=ar', async (it) => {
+    const { school, t } = it;
+    school.saveElsewhere(['words'], vegetables);
+    await it.words('Avant').getByText('Cite deux').tap();
+    await it.page.keyboard.type('x');
+    await choice(it).waitFor();
+    await pick(it, t.conflict.see);
+    await choice(it).locator('[data-newer-copy] .ne-page').getByText('Cite deux légumes.').waitFor();
+    await fits(it, 'conflict');
+    // The page itself, not only its box: right to left, it once stood outside it.
+    const inside = await it.page.evaluate(() => { const [box, sheet] = ['[data-newer-copy]', '[data-newer-copy] .ne-page'].map((each) => document.querySelector(each).getBoundingClientRect()); return sheet.left >= box.left && sheet.right <= box.right + 1; });
+    assert.ok(inside, 'the newer copy is in its box');
+    await it.shot('f10a-phone');
+    await it.page.keyboard.press('Escape');
+    await notSaved(it).waitFor();
+    await it.shot('f10a-phone-status');
+  }, { width: 390, height: 844, touch: true }],
 ];
+
+/** The same papers opened a second time: another tab of the same browser (`tab`), or another account's computer. */
+async function openAgain(it, query, { tab = false } = {}) {
+  const other = await open(app, it.school, `document&${query}`, { ready: '.ne-sheet .ne-extension', ...(tab && { device: it.context }) });
+  return Object.assign(other, { sheet: other.page.locator('.ne-sheet') });
+}
+/** Words written at the end of the free writing's second paragraph, whatever it says: all at once, as the choice may open between two slow keys and take the rest. */
+async function typeOn(it, words) {
+  await it.page.bringToFront();
+  await it.page.locator('.ne-sheet').getByText('Cite deux').first().click();
+  await it.page.keyboard.press('End');
+  await it.page.keyboard.insertText(words);
+}
+/** Another page's change to the words both have. */
+const vegetables = (paper) => { Object.assign(paper.freeBlocks[0], { paragraphs: ['Avant', 'Cite deux légumes.', 'Après'], runs: [] }); return paper; };
+const secondLine = (paper) => paper.freeBlocks.find((block) => block.id === 'all').paragraphs[1];
+const choice = (it) => it.page.getByRole('dialog', { name: it.t.conflict.title, exact: true });
+const pick = (it, name) => choice(it).getByRole('button', { name, exact: true }).click();
+const notSaved = (it) => it.page.getByRole('button', { name: it.t.save.conflict, exact: true });
+/** Longer than any wait of the autosave's. */
+const pastAutosave = (it) => it.page.waitForTimeout(3600);
 
 /** A file imported at the end of a paper on both sheets: the same paper, and all its words on najm-editor's. */
 async function sameWord(it, language, id) {

@@ -164,6 +164,7 @@ describe('paper writing', () => {
       const targets = [stored, { ...stored, id: 'b' }];
       const expected = owner === 'exam' ? ['a', 'b'] : 'a';
       const repo = {
+        lockPaperSaves: async (ids: unknown) => { expect(ids).toEqual(expected); return []; },
         savePaper: async (ids: unknown, paper: ExamPaper) => {
           expect(ids).toEqual(expected);
           stored.paper = paper;

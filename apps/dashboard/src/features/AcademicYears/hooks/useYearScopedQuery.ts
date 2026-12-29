@@ -84,6 +84,8 @@ export function useYearScopedDetail(options: YearScopedQueryOptions) {
   return {
     data: query.data?.data ?? null,
     isLoading: waiting || query.isPending,
+    /** Answered since the page opened, not from what the tab had kept. */
+    isFresh: query.isFetchedAfterMount,
     isError: query.isError,
     error: query.error,
     refetch: query.refetch,

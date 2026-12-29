@@ -179,7 +179,7 @@ function ExamsTable() {
       if (viewer.can('read:exam-papers') && viewer.can('update:exam-papers')) {
         await withAcademicYear(yearScope.academicYear, async () => {
           const paper = (await examApi.getExamPaperApi(source.id))?.data?.draft;
-          if (paper) await examApi.saveExamPaperApi({ id, paper });
+          if (paper) await examApi.saveExamPaperApi({ id, paper, revision: { updatedAt: null } });
         });
       }
       toast.success(t('exams.duplicated'));

@@ -216,7 +216,7 @@ export function PaperRibbon({ paper, file, actions, questionId, questionName, sh
   };
 
   // ---- the room -----------------------------------------------------------
-  const strip = useFit([language, contextTabs.join(), file.examLabel, file.status, file.save.status === 'failed', focusView, editing].join('|'), 5);
+  const strip = useFit([language, contextTabs.join(), file.examLabel, file.status, file.save.status === 'failed' || file.save.status === 'conflict', focusView, editing].join('|'), 5);
   const tools = useFit([language, tab, shown].join('|'), 4);
   const wide = strip.level < 4;
 

@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1 and F2 built the same day, next is [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work).** This is the active work order for making the current School editor feel like writing in Word. Except for F1 and F2, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2 and F10a built the same day, next is [F4a](#f4a-trial-two-short-answers-as-ordinary-text).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2 and F10a, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -29,7 +29,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | --- | --- | --- |
 | [F1](#f1-move-through-existing-questions-with-the-keyboard) | **Built 2026-12-29.** Move between questions without another click, with typing saved as it goes | School first, current paper format |
 | [F2](#f2-edit-the-words-the-teacher-sees) | **Built 2026-12-29.** Correct all visible question wording on the page, from the first click or with the arrows | School, build on F1 |
-| [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
+| [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | **Built 2026-12-29.** Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
 | [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | None yet: a trial that decides how F3 and F4 are built | After F1, no change to stored data |
 | [F3](#f3-make-editing-across-boundaries-predictable) | Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
 | [F12a](#f12a-keep-and-restore-versions) | Go back to an earlier copy of a paper | School migration, before F4b |
@@ -299,7 +299,7 @@ Keep the current local Word reader and preview. Extend [WordImportDialog.tsx](..
 
 ### F10a. Refuse a save that would overwrite newer work
 
-Ship this before F3, for every paper. Today both paper services save by ID alone, so two tabs or two teachers can silently erase each other's work.
+Ship this before F3, for every paper. Until this step both paper services saved by ID alone, so two tabs or two teachers could silently erase each other's work.
 
 - Send the `updatedAt` the draft was opened or last saved with. Compare it inside the database update itself, for exams and assessments. A Planning paper saved to several sections must match in all of them, or none is written.
 - On a mismatch, answer 409 with a catalog message in four languages. Stop autosave, keep the teacher's draft and undo steps, and offer to see the newer copy, keep a copy of their own, or replace it knowingly. Never merge or reload by itself.
@@ -307,6 +307,16 @@ Ship this before F3, for every paper. Today both paper services save by ID alone
 - A page opened before the release sends no revision. Accept its saves for one release, then refuse them with the existing reload message.
 
 **Done when** two tabs, two accounts and two sections of one Planning exam each show the conflict, and neither text is lost.
+
+**Built 2026-12-29, not pushed.**
+
+- **Server.** `packages/server/src/modules/exams/paperRevision.ts` holds the rule for both owners. A save or a publishing locks every target's row, compares and writes in one transaction, so of two sent together one is refused. A section without a paper is written along; a paper deleted meanwhile is not brought back. Each save's time is later than the one it replaces.
+- **Editor.** `useExamPaperEditor` sends the save it came from. On a refusal it reads what is newer (`config/paperConflict.ts`): its own save whose answer was lost, or the same words published or saved again, is taken quietly. Anything else stops the autosave and opens `PaperConflictDialog`, where the teacher sees the newer copy (by section, when sections were saved apart), keeps theirs as a private template, takes the newer one (Ctrl+Z gives theirs back) or replaces it.
+- **Leaving without choosing.** The draft is kept in the browser for that account and offered at the next opening, for 14 days. A draft too large for the browser's storage is not kept; closing the tab still asks first.
+- **Opening.** The builder now waits for the server's paper instead of starting from the copy the tab kept for a few minutes, and a refresh that fails no longer closes it.
+- **Pages opened before the release** are still saved. **To do in the release after:** make `updatedAt` required in `ExamPaperDto.ts` and refuse a missing one with `paperReload`.
+
+Checks: the nine `F10a` checks of `test-exam-document.mjs`, `PaperRevision.test.ts`, `paperConflict.test.ts` and, on the local PostgreSQL fixture, `bun run test:history:exam-papers:transport`.
 
 ### Compatibility and rollout
 

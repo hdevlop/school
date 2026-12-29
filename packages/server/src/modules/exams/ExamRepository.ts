@@ -331,6 +331,13 @@ export class ExamRepository {
     return row?.nameAr ?? null;
   }
 
+  /** When each target's paper was last saved, held until the save that follows is done: two saves at once go one after the other. */
+  async lockPaperSaves(ids: string[]) {
+    if (!ids.length) return [];
+    return await this.db.select({ updatedAt: exams.paperUpdatedAt }).from(exams)
+      .where(and(inArray(exams.id, ids), this.inSelectedYear())).orderBy(asc(exams.id)).for('update');
+  }
+
   /** Saves the draft on every target; the version last published stays. */
   async savePaper(ids: string[], paper: ExamPaper, at: string) {
     if (!ids.length) return;

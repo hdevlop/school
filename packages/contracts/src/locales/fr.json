@@ -4319,6 +4319,7 @@
       "outsideSelectedYear": "Les sections de l'évaluation doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Une évaluation ne peut pas changer d'année scolaire",
       "paperReload": "Rechargez la copie pour accéder au texte libre.",
+      "paperConflict": "Cette copie a été enregistrée ailleurs entre-temps : rien n’a été remplacé.",
       "paperEmpty": "Cette évaluation n’a pas encore de copie à publier"
     },
     "mobile": {
@@ -4777,6 +4778,7 @@
       "outsideSelectedYear": "Les sections de l'examen doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Un examen ne peut pas changer d'année scolaire",
       "paperReload": "Rechargez la copie pour accéder au texte libre.",
+      "paperConflict": "Cette copie a été enregistrée ailleurs entre-temps : rien n’a été remplacé.",
       "paperEmpty": "Cet examen n’a pas encore de copie à publier",
       "spellcheckOff": "La vérification de l’orthographe n’est pas configurée sur ce serveur",
       "spellcheckFailed": "Le serveur de vérification de l’orthographe n’a pas répondu. Réessayez dans un instant.",
@@ -9385,7 +9387,30 @@
       "saving": "Enregistrement…",
       "savedNow": "Enregistré à l’instant",
       "savedAt": "Enregistré à {{time}}",
-      "failed": "Non enregistré · Réessayer"
+      "failed": "Non enregistré · Réessayer",
+      "conflict": "Non enregistré · Choisir une copie"
+    },
+    "conflict": {
+      "title": "Une copie plus récente existe",
+      "goneTitle": "La copie a été supprimée ailleurs",
+      "description": "Cette copie a été enregistrée depuis une autre page ({{time}}). Rien n’a été remplacé : votre texte est toujours ici, mais il n’est pas encore enregistré.",
+      "gone": "Elle a été supprimée depuis une autre page. Votre texte est toujours ici, mais il n’est pas encore enregistré.",
+      "copies": "Copies plus récentes",
+      "sections": "Sections : {{sections}}",
+      "see": "Voir la copie plus récente",
+      "hide": "Masquer la copie plus récente",
+      "hint": "« Prendre » met la copie plus récente ici ; Ctrl+Z vous rend votre texte. « Remplacer » efface la copie plus récente.",
+      "keep": "Garder ma copie dans Mes modèles",
+      "kept": "Gardée dans Mes modèles",
+      "keptTitle": "{{title}} (ma copie)",
+      "keptToast": "Votre copie est gardée dans Mes modèles",
+      "replace": "Remplacer par la mienne",
+      "restore": "Enregistrer la mienne",
+      "take": "Prendre la copie plus récente",
+      "taken": "Copie plus récente prise",
+      "aside": "Votre texte non enregistré de la dernière fois est gardé sur cet appareil.",
+      "asideTake": "Le reprendre",
+      "asideLeave": "Ne pas le garder"
     },
     "menu": {
       "quickStart": "Démarrer vite",

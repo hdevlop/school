@@ -1,10 +1,11 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ExamPaper, ExamPaperImportRequest, ExamPaperState, SpellcheckText } from '@sms/contracts';
+import type { ExamPaper, ExamPaperImportRequest, ExamPaperRevision, ExamPaperState, SpellcheckText } from '@sms/contracts';
 import { useAcademicYearScope, useYearScopedDetail } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear, yearScopedKey } from '@/features/AcademicYears/utils/yearScope';
 import * as examApi from '@/services/examApi';
+import { newerCopies } from '../config/paperConflict';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 
 /** The paper the builder opens: the exam (or assessment), the sections it is written for, its draft and published version. */
@@ -59,16 +60,16 @@ export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams
   const queryClient = useQueryClient();
   const scope = useAcademicYearScope();
   const refreshList = () => queryClient.invalidateQueries({ queryKey: yearScopedKey(owner, scope), exact: true });
-  const { savePaper, publishPaper } = PAPER_OWNERS[owner];
+  const { getPaper, savePaper, publishPaper } = PAPER_OWNERS[owner];
 
   const save = useMutation({
     scope: { id: `${owner}-paper:${examId}` },
-    mutationFn: (paper: ExamPaper) => withAcademicYear(scope.academicYear, () => savePaper({ id: examId, paper: { ...paper, freeBlocks: paper.freeBlocks ?? [] } })),
+    mutationFn: ({ paper, revision }: { paper: ExamPaper; revision: ExamPaperRevision }) => withAcademicYear(scope.academicYear, () => savePaper({ id: examId, paper: { ...paper, freeBlocks: paper.freeBlocks ?? [] }, revision })),
     onSuccess: () => { void refreshList(); },
   });
   const publish = useMutation({
     scope: { id: `${owner}-paper:${examId}` },
-    mutationFn: () => withAcademicYear(scope.academicYear, () => publishPaper(examId)),
+    mutationFn: (revision: ExamPaperRevision) => withAcademicYear(scope.academicYear, () => publishPaper(examId, revision)),
     onSuccess: () => { void refreshList(); },
   });
 
@@ -81,13 +82,16 @@ export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams
   });
 
   return {
-    savePaper: async (paper: ExamPaper) => ((await save.mutateAsync(paper)) as { data: ExamPaperState }).data,
+    savePaper: async (paper: ExamPaper, revision: ExamPaperRevision) => ((await save.mutateAsync({ paper, revision })) as { data: ExamPaperState }).data,
+    /** What was saved elsewhere since `revision`, read from the server now; the builder's own reading stays as it is. */
+    newerPaper: (revision: ExamPaperRevision) => newerCopies(examId, revision, async (id) =>
+      ((await withAcademicYear(scope.academicYear, () => getPaper(id))) as { data: ExamPaperState }).data),
     /** The paper's texts checked for spelling and grammar; nothing is saved. */
     spellcheckPaper: async (texts: SpellcheckText[]) => (await spellcheck.mutateAsync(texts)).data,
     isSpellchecking: spellcheck.isPending,
     /** A paper read by the AI import from a PDF, photos or text; nothing is saved. */
     readPaper: async (body: ExamPaperImportRequest) => (await importPaper.mutateAsync(body)).data,
-    publishPaper: async () => ((await publish.mutateAsync()) as { data: ExamPaperState }).data,
+    publishPaper: async (revision: ExamPaperRevision) => ((await publish.mutateAsync(revision)) as { data: ExamPaperState }).data,
     isPublishing: publish.isPending,
   };
 }

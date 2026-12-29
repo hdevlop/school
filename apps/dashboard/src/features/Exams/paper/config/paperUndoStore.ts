@@ -163,6 +163,37 @@ export function writeUndoSteps(storage: UndoStorage, examId: string, version: st
   }
 }
 
+const ASIDE = 'sms.examPaper.aside.';
+
+/**
+ * A draft its writer left without choosing between it and a newer copy (see
+ * paperConflict): kept in this browser, and offered when the paper is opened
+ * again. `key` names the writer and the exam: another account never sees it.
+ */
+export function keepAside(storage: UndoStorage, key: string, paper: ExamPaper, now = Date.now()) {
+  try {
+    storage.setItem(ASIDE + key, JSON.stringify({ at: now, paper }));
+  } catch {
+    // No room or no storage: the page asked before it closed.
+  }
+}
+
+/** The draft put aside, while it is not older than the undo steps may be. */
+export function readAside(storage: UndoStorage, key: string, now = Date.now()): ExamPaper | null {
+  try {
+    const stored = JSON.parse(storage.getItem(ASIDE + key) ?? 'null') as { at?: unknown; paper?: ExamPaper } | null;
+    if (typeof stored?.at === 'number' && now - stored.at <= UNDO_KEEP_DAYS * DAY_MS && Array.isArray(stored.paper?.parts)) return normalizePaper(stored.paper);
+    dropAside(storage, key);
+  } catch {
+    dropAside(storage, key);
+  }
+  return null;
+}
+
+export function dropAside(storage: UndoStorage, key: string) {
+  try { storage.removeItem(ASIDE + key); } catch { /* No storage, nothing kept. */ }
+}
+
 /** The browser's storage, or null where the page may not use it. */
 export function browserUndoStorage(): UndoStorage | null {
   try {

@@ -1,4 +1,4 @@
-import type { ExamPaperImport, ExamPaperImportRequest, SpellcheckMatch, SpellcheckText } from '@sms/contracts';
+import type { ExamPaperImport, ExamPaperImportRequest, ExamPaperRevision, SpellcheckMatch, SpellcheckText } from '@sms/contracts';
 import { api } from './http';
 
 export const getExamsApi = async () => {
@@ -72,8 +72,9 @@ export const getExamPaperApi = async (id: string) => {
   return res.data;
 };
 
-export const saveExamPaperApi = async ({ id, paper }: { id: string; paper: unknown }) => {
-  const res = await api.put(`/exams/${id}/paper`, { paper });
+/** Saved only over the save `revision` names: the server answers 409 when there is a newer one. */
+export const saveExamPaperApi = async ({ id, paper, revision }: { id: string; paper: unknown; revision: ExamPaperRevision }) => {
+  const res = await api.put(`/exams/${id}/paper`, { paper, ...revision });
   return res.data;
 };
 
@@ -101,7 +102,7 @@ export const importExamPaperApi = async (body: ExamPaperImportRequest) => {
   return res.data as { data: ExamPaperImport };
 };
 
-export const publishExamPaperApi = async (id: string) => {
-  const res = await api.post(`/exams/${id}/paper/publish`, { supportsFreeText: true });
+export const publishExamPaperApi = async (id: string, revision: ExamPaperRevision) => {
+  const res = await api.post(`/exams/${id}/paper/publish`, { supportsFreeText: true, ...revision });
   return res.data;
 };

@@ -1,3 +1,4 @@
+import type { ExamPaperRevision } from '@sms/contracts';
 import { api } from './http';
 
 export const getAssessmentsApi = async () => {
@@ -86,12 +87,12 @@ export const getAssessmentPaperApi = async (id: string) => {
   return res.data;
 };
 
-export const saveAssessmentPaperApi = async ({ id, paper }: { id: string; paper: unknown }) => {
-  const res = await api.put(`/assessments/${id}/paper`, { paper });
+export const saveAssessmentPaperApi = async ({ id, paper, revision }: { id: string; paper: unknown; revision: ExamPaperRevision }) => {
+  const res = await api.put(`/assessments/${id}/paper`, { paper, ...revision });
   return res.data;
 };
 
-export const publishAssessmentPaperApi = async (id: string) => {
-  const res = await api.post(`/assessments/${id}/paper/publish`, { supportsFreeText: true });
+export const publishAssessmentPaperApi = async (id: string, revision: ExamPaperRevision) => {
+  const res = await api.post(`/assessments/${id}/paper/publish`, { supportsFreeText: true, ...revision });
   return res.data;
 };

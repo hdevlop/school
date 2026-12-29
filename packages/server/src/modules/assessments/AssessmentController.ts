@@ -135,7 +135,7 @@ export class AssessmentController {
   @ResMsg('assessments.success.paperSaved')
   async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto) {
     // The DTO requires every field; the server's non-strict nulls only widen them to optional.
-    return this.assessmentPaperService.save(id, body.paper as ExamPaper);
+    return this.assessmentPaperService.save(id, body.paper as ExamPaper, { updatedAt: body.updatedAt, over: body.over });
   }
 
   // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.
@@ -144,7 +144,7 @@ export class AssessmentController {
   @Validate({ params: assessmentIdParam, body: publishExamPaperDto })
   @ResMsg('assessments.success.paperPublished')
   async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto) {
-    return this.assessmentPaperService.publish(id, body?.supportsFreeText);
+    return this.assessmentPaperService.publish(id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over });
   }
 
   @Post()

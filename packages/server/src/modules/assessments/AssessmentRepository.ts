@@ -362,6 +362,12 @@ export class AssessmentRepository {
     return row?.nameAr ?? null;
   }
 
+  /** When the paper was last saved, held until the save that follows is done: two saves at once go one after the other. */
+  async lockPaperSaves(id: string) {
+    return await this.db.select({ updatedAt: assessments.paperUpdatedAt }).from(assessments)
+      .where(and(eq(assessments.id, id), inReportingYear(assessments.academicYearId, assessments.date, this.year))).for('update');
+  }
+
   /** Saves the draft; the version last published stays. Called once the assessment was read through its ownership. */
   async savePaper(id: string, paper: ExamPaper, at: string) {
     await this.db

@@ -18,13 +18,13 @@ const STANDINS = [
   [/(^|\/)hooks\/useYearScopedQuery$/, `import { useQuery } from '@tanstack/react-query';
     const scope = { accountScope: new URLSearchParams(location.search).get('account') ?? 'x', academicYear: '2026', ready: true };
     export const useAcademicYearScope = () => scope;
-    export const useYearScopedDetail = ({ resource, parts, fetch }) => { const query = useQuery({ queryKey: [resource, ...parts], queryFn: fetch }); return { ...query, data: query.data?.data ?? null }; };`],
+    export const useYearScopedDetail = ({ resource, parts, fetch }) => { const query = useQuery({ queryKey: [resource, ...parts], queryFn: fetch }); return { ...query, isFresh: query.isFetchedAfterMount, data: query.data?.data ?? null }; };`],
   [/(^|\/)utils\/yearScope$/, 'export const withAcademicYear = (_year, run) => run(); export const yearScopedKey = (resource) => [resource];'],
   [/(^|\/)http$/, `const send = async (method, url, data, params) => {
       const query = params ? '?' + new URLSearchParams(params) : '';
       const answer = await fetch('/api' + url + query, { method, body: data === undefined ? undefined : JSON.stringify(data) });
       const body = await answer.json();
-      if (!answer.ok) throw Object.assign(new Error(body.message), { status: answer.status });
+      if (!answer.ok) throw Object.assign(new Error(body.message), { name: 'AuthError', status: answer.status });
       return { data: body };
     };
     export const api = { get: (url, options) => send('GET', url, undefined, options?.params), post: (url, data) => send('POST', url, data ?? {}), put: (url, data) => send('PUT', url, data), delete: (url) => send('DELETE', url) };`],
@@ -74,17 +74,32 @@ const start = () => ({
 export const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true });
 
 /** The papers and the bank, as the server keeps them: plain copies, never the page's own objects. `published`: the copies published, by paper. `ai`: what the AI import reads, whatever it is given; without it, the account has none. */
-export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null, spelling = null } = {}) {
+export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null, spelling = null, linked = [] } = {}) {
   const papers = { ...start(), ...more };
   const uses = [];
   let fail = null;
   let refuse = false;
+  let loseNext = false;
+  let unreadable = false;
+  let lost = 0;
+  // When each paper was last saved, as the server keeps it: a save over another one than its page's is refused (paperRevision.ts).
+  const saves = Object.fromEntries(Object.keys(papers).filter((id) => papers[id]).map((id) => [id, '2026-12-19T00:00:00Z']));
+  let clock = Date.parse('2026-12-20T00:00:00Z');
+  const together = (id) => linked.find((ids) => ids.includes(id)) ?? [id];
+  const write = (id, body, change) => {
+    const seen = [body?.updatedAt, ...(body?.over ?? [])];
+    const rows = together(id).map((each) => saves[each] ?? null);
+    if (body?.updatedAt !== undefined && !(rows.every((row) => !row || seen.includes(row)) && (body.updatedAt === null || rows.includes(body.updatedAt)))) return false;
+    clock += 1000;
+    for (const each of together(id)) { change(each); saves[each] = new Date(clock).toISOString(); }
+    return true;
+  };
   const state = (id) => ({
     exam: {
       id, title: `Examen ${id}`, date: '2026-12-20', duration: 60, totalMarks, type: 'exam', planned: false, control: null, controls: [],
       subject: { id: 'S1', name: 'Mathématiques', nameAr: 'الرياضيات' }, class: { id: 'C1', name: 'CE1' }, teacher: null,
     },
-    targets: [{ id, section: { id: 'A', name: 'A' } }], draft: papers[id], published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: '2026-12-19T00:00:00Z', publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, spellcheck: Boolean(spelling), paperImport: Boolean(ai),
+    targets: together(id).map((each, at) => ({ id: each, section: { id: 'ABC'[at], name: 'ABC'[at] } })), saves: together(id).map((each) => ({ id: each, updatedAt: saves[each] ?? null })), draft: papers[id] ?? null, published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: saves[id] ?? null, publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, spellcheck: Boolean(spelling), paperImport: Boolean(ai),
   });
   const blocksOf = (row) => row.exercise?.blocks ?? row.selection?.blocks ?? row.template?.freeBlocks ?? [];
   const summary = (row) => {
@@ -102,7 +117,9 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     if (ai && id === 'paper' && action === 'import') return { data: ai };
     if (spelling && id === 'paper' && action === 'spellcheck') return { data: spelling(body.texts) };
     if (action === 'paper') {
-      if (method === 'PUT') papers[id] = body.paper;
+      const copy = structuredClone(body?.paper ?? papers[id]);
+      if (method === 'PUT' && !write(id, body, (each) => { papers[each] = copy; })) return 409;
+      if (method === 'POST' && !write(id, body, (each) => { published[each] = copy; })) return 409;
       return { data: state(id) };
     }
     if (resource !== 'question-bank') return null;
@@ -116,13 +133,22 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     return { data: bank.map(summary).filter((item) => (kind ? item.kind === kind : item.kind !== 'template')) };
   };
   return {
-    papers, bank, uses, failNext: (message) => { fail = message; }, refuseSaves: (on) => { refuse = on; },
+    papers, published, saves, bank, uses,
+    /** Saved from another page, on these papers alone. */
+    saveElsewhere: (ids, change) => { clock += 1000; for (const id of ids) { papers[id] = change(structuredClone(papers[id])); saves[id] = new Date(clock).toISOString(); } },
+    takeAway: (id) => { papers[id] = null; delete saves[id]; },
+    /** The next save or publishing is done, and its answer lost on the way. */
+    loseAnswer: () => { loseNext = true; },
+    lost: () => lost,
+    refuseReads: (on) => { unreadable = on; }, failNext: (message) => { fail = message; }, refuseSaves: (on) => { refuse = on; },
     handle: async (route) => {
       const request = route.request();
-      if (request.method() === 'PUT' && refuse) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'down' }) });
+      if ((request.method() === 'PUT' && refuse) || (request.method() === 'GET' && unreadable)) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'down' }) });
       const body = request.postData() ? JSON.parse(request.postData()) : undefined;
       if (fail && request.method() === 'POST') { const message = fail; fail = null; return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message }) }); }
       const data = answer(request.method(), new URL(request.url()), body);
+      if (data === 409) return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: 'newer' }) });
+      if (loseNext && /\/paper(\/publish)?$/.test(new URL(request.url()).pathname) && request.method() !== 'GET') { loseNext = false; lost++; return route.abort(); }
       return route.fulfill({ status: data ? 200 : 404, contentType: 'application/json', body: JSON.stringify(data ?? { message: 'missing' }) });
     },
   };

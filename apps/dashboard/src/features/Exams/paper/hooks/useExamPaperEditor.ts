@@ -1,9 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ExamPaper, ExamPaperState } from '@sms/contracts';
+import type { ExamPaper, ExamPaperRevision, ExamPaperState } from '@sms/contracts';
+import { isConflictError } from '@/services/apiError';
 import { alike } from '../adapter/alike';
-import { browserUndoStorage, readUndoSteps, writeUndoSteps } from '../config/paperUndoStore';
+import { normalizePaper } from '../config/examPaperModel';
+import { revisionOver, type NewerCopy, type PaperConflict } from '../config/paperConflict';
+import { browserUndoStorage, keepAside, readUndoSteps, writeUndoSteps } from '../config/paperUndoStore';
 
 /** How long typing must pause before the paper is saved. */
 export const AUTOSAVE_DELAY_MS = 500;
@@ -14,15 +17,28 @@ export const UNDO_LIMIT = 40;
 /** Typing is one undo step while each change follows the one before within this long. */
 export const TYPING_STEP_MS = 1000;
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
+/** The saves whose answer was lost that are remembered, to know them again. */
+const UNSURE_LIMIT = 20;
+/** How often a refused save is sent again when what is newer is the page's own. */
+const OWN_RETRIES = 3;
+
+/** `conflict`: a newer copy was saved elsewhere, and nothing more is saved until the writer chooses. */
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed' | 'conflict';
+type Outcome = 'saved' | 'failed' | 'conflict' | 'own';
 
 type Options = {
   initial: ExamPaper;
-  /** Saves a paper and answers with its new state; null when the reader may not write. */
-  save: ((paper: ExamPaper) => Promise<ExamPaperState>) | null;
+  /** Saves a paper over the save `revision` names and answers with its new state; null when the reader may not write. */
+  save: ((paper: ExamPaper, revision: ExamPaperRevision) => Promise<ExamPaperState>) | null;
+  /** What was saved elsewhere since a revision, once a save over it is refused. */
+  newer?: (revision: ExamPaperRevision) => Promise<PaperConflict | null>;
+  /** The paper as the server keeps it, with its exam's own name, level and total: a page knows its own saves by it. */
+  asSaved?: (paper: ExamPaper) => ExamPaper;
+  /** A newer copy was found: the writer is asked. */
+  onConflict?: () => void;
   onSaved?: (state: ExamPaperState) => void;
   /** Keeps the undo steps in this browser across reloads: the exam, and the save `initial` is (its `updatedAt`). */
-  keep?: { examId: string; version: string | null };
+  keep?: { examId: string; version: string | null; /** Names the draft put aside when the page closes on a conflict (see paperUndoStore). */ asideKey?: string };
 };
 
 /**
@@ -33,8 +49,10 @@ type Options = {
  * while typing goes on, so there is never an unsaved state
  * to ask about; a failed save is kept and retried by the next change or the
  * Save button. With `keep`, the undo steps outlive a reload (see paperUndoStore).
+ * A paper saved elsewhere meanwhile is never written over: saving stops, the
+ * draft and its steps stay, and the writer chooses (`takeNewer`, `replaceNewer`).
  */
-export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
+export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePaper, onSaved, onConflict, keep }: Options) {
   const [paper, setPaper] = useState(initial);
   const current = useRef(initial);
   const history = useRef<ExamPaper[]>([]);
@@ -50,26 +68,68 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waitingSince = useRef<number | null>(null);
-  const request = useRef<Promise<boolean> | null>(null);
+  const request = useRef<Promise<Outcome> | null>(null);
+  // The save the paper came from, what it held, and what was sent since without an answer.
+  const revision = useRef<ExamPaperRevision>({ updatedAt: keep?.version ?? null });
+  const base = useRef(initial);
+  const unsure = useRef<ExamPaper[]>([]);
+  const held = useRef<PaperConflict | null>(null);
+  const [conflict, setConflict] = useState<PaperConflict | null>(null);
   const saveRef = useRef(save);
-  const onSavedRef = useRef(onSaved);
-  useEffect(() => { saveRef.current = save; onSavedRef.current = onSaved; });
+  const calls = useRef({ newer, asSaved, onSaved, onConflict });
+  useEffect(() => { saveRef.current = save; calls.current = { newer, asSaved, onSaved, onConflict }; });
 
   // The steps kept from before a reload; written again after every save, with the save they lead to.
   const examId = keep?.examId ?? null;
-  const version = useRef(keep?.version ?? null);
+  const asideKey = keep?.asideKey ?? null;
   const remember = useCallback(() => {
     const storage = browserUndoStorage();
-    if (storage && examId) writeUndoSteps(storage, examId, version.current, history.current);
+    if (storage && examId) writeUndoSteps(storage, examId, revision.current.updatedAt ?? null, history.current);
   }, [examId]);
+  /** The page closes with the writer's choice still to make: their draft is put aside for the next opening. */
+  const putAside = useCallback(() => {
+    const storage = browserUndoStorage();
+    if (storage && asideKey && held.current && dirty.current) keepAside(storage, asideKey, current.current);
+  }, [asideKey]);
   useEffect(() => {
     const storage = browserUndoStorage();
     if (!storage || !examId) return;
-    const steps = readUndoSteps(storage, examId, version.current);
+    const steps = readUndoSteps(storage, examId, revision.current.updatedAt ?? null);
     if (steps.length === 0 || history.current.length > 0) return;
     history.current = steps;
     setCanUndo(true);
   }, [examId]);
+
+  /** The server's answer is the paper's new state: what follows is saved over it. */
+  const settled = useCallback((next: ExamPaperRevision, saved: ExamPaper) => {
+    revision.current = next;
+    base.current = saved;
+    unsure.current = [];
+    remember();
+  }, [remember]);
+
+  /**
+   * A save or a publishing refused for a newer copy. The page's own (its answer
+   * was lost, or it was published or saved again unchanged) is taken as the
+   * one it came from: 'own', to send again. Another one is the writer's to see.
+   */
+  const settle = useCallback(async (sent?: ExamPaper): Promise<Exclude<Outcome, 'saved'>> => {
+    const { newer: read, asSaved: saved } = calls.current;
+    const found = await read?.(revision.current).catch(() => null);
+    if (!found) return 'failed';
+    const own = [base.current, ...unsure.current, ...(sent ? [sent] : [])].map(saved);
+    const last = found.copies[0];
+    if (last && found.copies.every((copy) => { const theirs = saved(copy.paper); return own.some((paper) => alike(paper, theirs)); })) {
+      settled(revisionOver(found), last.paper);
+      calls.current.onSaved?.(found.state);
+      return 'own';
+    }
+    held.current = found;
+    setConflict(found);
+    setStatus('conflict');
+    calls.current.onConflict?.();
+    return 'conflict';
+  }, [settled]);
 
   const flush = useCallback(async (): Promise<boolean> => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
@@ -78,26 +138,38 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
     if (!write) return true;
     // One request at a time: a change made meanwhile is saved right after it.
     while (request.current) await request.current;
+    if (held.current) return false;
     let wrote = false;
+    let retries = 0;
     while (dirty.current) {
       dirty.current = false;
       setStatus('saving');
-      request.current = write(current.current)
-        .then((state) => { version.current = state.updatedAt; remember(); onSavedRef.current?.(state); return true; })
-        .catch(() => { dirty.current = true; return false; })
+      const sent = current.current;
+      request.current = write(sent, revision.current)
+        .then((state): Outcome => { settled({ updatedAt: state.updatedAt }, state.draft ?? sent); calls.current.onSaved?.(state); return 'saved'; })
+        .catch((error: unknown): Outcome | Promise<Outcome> => {
+          dirty.current = true;
+          if (isConflictError(error)) return settle(sent);
+          unsure.current = [...unsure.current, sent].slice(-UNSURE_LIMIT);
+          return 'failed';
+        })
         .finally(() => { request.current = null; });
-      if (!(await request.current)) { setStatus('failed'); return false; }
+      const outcome = await request.current;
+      if (outcome === 'own' && ++retries <= OWN_RETRIES) continue;
+      if (outcome !== 'saved') { setStatus(outcome === 'conflict' ? 'conflict' : 'failed'); return false; }
       wrote = true;
     }
     if (wrote) { setStatus('saved'); setSavedAt(new Date()); }
     // Another call saved this change already: the status still must not stay on "saving".
     else if (!dirty.current && !timer.current) setStatus((status) => (status === 'saving' ? 'saved' : status));
     return true;
-  }, [remember]);
+  }, [settle, settled]);
 
   const schedule = useCallback(() => {
     if (!saveRef.current) return;
     dirty.current = true;
+    // Kept on the page until the writer chooses between the two copies.
+    if (held.current) return;
     setStatus('saving');
     if (timer.current) clearTimeout(timer.current);
     const now = Date.now();
@@ -169,19 +241,44 @@ export function useExamPaperEditor({ initial, save, onSaved, keep }: Options) {
       event.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [flush]);
+    window.addEventListener('pagehide', putAside);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('pagehide', putAside);
+    };
+  }, [flush, putAside]);
 
   // A change still waiting when the builder closes is sent on the way out.
   useEffect(() => () => {
+    putAside();
     if (dirty.current) void flush();
-  }, [flush]);
+  }, [flush, putAside]);
 
-  /** The paper was saved elsewhere unchanged (a publish): the kept steps now lead to that save. */
-  const adopt = useCallback((nextVersion: string | null) => {
-    version.current = nextVersion;
-    remember();
-  }, [remember]);
+  /** The paper was published, its words unchanged: the kept steps now lead to that save. */
+  const adopt = useCallback((updatedAt: string | null) => settled({ updatedAt }, base.current), [settled]);
 
-  return { paper, change, undo, redo, canUndo, canRedo, status, savedAt, flush, adopt, latest: () => current.current };
+  /** The conflict is over: what the writer saw, and nothing saved after it, may be replaced. */
+  const choose = useCallback(() => {
+    const found = held.current;
+    if (!found) return;
+    held.current = null;
+    setConflict(null);
+    settled(revisionOver(found), found.copies[0]?.paper ?? base.current);
+    dirty.current = true;
+  }, [settled]);
+
+  /** The newer copy in place of the draft, which Ctrl+Z gives back. */
+  const takeNewer = useCallback((copy: NewerCopy) => {
+    choose();
+    change(() => normalizePaper(copy.paper), { undoable: true });
+    return flush();
+  }, [change, choose, flush]);
+
+  /** The draft in place of the newer copy. */
+  const replaceNewer = useCallback(() => { choose(); return flush(); }, [choose, flush]);
+
+  return {
+    paper, change, undo, redo, canUndo, canRedo, status, savedAt, flush, adopt, latest: () => current.current,
+    conflict, takeNewer, replaceNewer, settle, revision: () => revision.current, isConflicting: () => held.current !== null,
+  };
 }

@@ -1,9 +1,10 @@
-import { examPaperStatus, examPaperStatusOn, examStatusOn, withExamFacts, type ExamPaper, type ExamPaperFacts, type ExamPaperState, type ExamStatus } from '@sms/contracts';
+import { examPaperStatus, examPaperStatusOn, examStatusOn, withExamFacts, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamStatus } from '@sms/contracts';
 import { getBusinessDateOnly } from '../../shared/businessDate';
-import { Err, I18n, Service } from '../../najm';
+import { Err, I18n, Service, Transaction } from '../../najm';
 import { env } from '../../env';
 import { paperTestParts } from '../exams/ExamPaperService';
 import { ExamPaperImportService } from '../exams/ExamPaperImportService';
+import { nextPaperSave, paperRevisionFits } from '../exams/paperRevision';
 import { AssessmentRepository } from './AssessmentRepository';
 import { AssessmentValidator } from './AssessmentValidator';
 
@@ -82,28 +83,38 @@ export class AssessmentPaperService {
         publishedAt: stored.paperPublishedAt ?? null,
       }), status, date, today),
       updatedAt: stored.paperUpdatedAt ?? null,
+      saves: [{ id: assessment.id, updatedAt: stored.paperUpdatedAt ?? null }],
       publishedAt: stored.paperPublishedAt ?? null,
       spellcheck: Boolean(env.spellcheck.url),
       paperImport: await this.examPaperImportService.available(),
     };
   }
 
+  /** The time of the save about to be made, once the record still holds what the writer's page came from; else nothing is written. */
+  private async nextSave(id: string, revision: ExamPaperRevision) {
+    const saves = await this.assessmentRepository.lockPaperSaves(id);
+    if (!paperRevisionFits(saves, revision)) Err(409, this.at('paperConflict'));
+    return nextPaperSave(saves);
+  }
+
   /** Saves the draft; what was published stays what the staff print until published again. */
-  async save(id: string, paper: ExamPaper) {
+  @Transaction()
+  async save(id: string, paper: ExamPaper, revision: ExamPaperRevision = {}) {
     const { stored, facts } = await this.context(id);
     if (!paper.freeBlocks && (stored.paper ?? stored.publishedPaper)?.freeBlocks?.length) Err(409, this.at('paperReload'));
-    await this.assessmentRepository.savePaper(id, withExamFacts(paper, facts), new Date().toISOString());
+    await this.assessmentRepository.savePaper(id, withExamFacts(paper, facts), await this.nextSave(id, revision));
     return this.get(id);
   }
 
   /** Publishes the saved draft; its parts become the assessment's questions for the class report. */
-  async publish(id: string, supportsFreeText = false) {
+  @Transaction()
+  async publish(id: string, supportsFreeText = false, revision: ExamPaperRevision = {}) {
     const { stored, facts } = await this.context(id);
     const saved = stored.paper ?? null;
     if (!saved) Err(409, this.at('paperEmpty'));
     if (saved.freeBlocks?.length && !supportsFreeText) Err(409, this.at('paperReload'));
     const draft = withExamFacts(saved, facts);
-    await this.assessmentRepository.publishPaper(id, draft, paperTestParts(draft), new Date().toISOString());
+    await this.assessmentRepository.publishPaper(id, draft, paperTestParts(draft), await this.nextSave(id, revision));
     return this.get(id);
   }
 }

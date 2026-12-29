@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createPart, createQuestion, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
-import { readUndoSteps, UNDO_KEEP_DAYS, writeUndoSteps } from '@/features/Exams/paper/config/paperUndoStore';
+import { dropAside, keepAside, readAside, readUndoSteps, UNDO_KEEP_DAYS, writeUndoSteps } from '@/features/Exams/paper/config/paperUndoStore';
 
 /** A browser storage in memory; `room` limits what one item may hold. */
 function memoryStorage(room = Infinity) {
@@ -72,5 +72,34 @@ describe('undo steps kept across a reload', () => {
     const storage = memoryStorage();
     storage.items.set('sms.examPaper.undo.exam1', '{not json');
     expect(readUndoSteps(storage, 'exam1', 'v1')).toEqual([]);
+  });
+});
+
+describe('a draft put aside when its page closes on a conflict', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  test('comes back to the account and the exam it is kept for, until dropped', () => {
+    const storage = memoryStorage();
+    keepAside(storage, 'one:exam1', step('Mien'));
+    expect(readAside(storage, 'one:exam1')?.parts[0].title).toBe('Mien');
+    expect(readAside(storage, 'two:exam1')).toBeNull();
+    expect(readAside(storage, 'one:exam2')).toBeNull();
+    // The undo steps of the paper saved since leave it alone.
+    writeUndoSteps(storage, 'exam1', 'later', [step('A')]);
+    expect(readUndoSteps(storage, 'exam1', 'other')).toEqual([]);
+    expect(readAside(storage, 'one:exam1')).not.toBeNull();
+    dropAside(storage, 'one:exam1');
+    expect(readAside(storage, 'one:exam1')).toBeNull();
+  });
+
+  test('is dropped once old or unreadable, and a full storage breaks nothing', () => {
+    const storage = memoryStorage();
+    keepAside(storage, 'k', step('Mien'), 0);
+    expect(readAside(storage, 'k', UNDO_KEEP_DAYS * DAY + 1)).toBeNull();
+    expect(storage.items.size).toBe(0);
+    storage.setItem('sms.examPaper.aside.k', '{');
+    expect(readAside(storage, 'k')).toBeNull();
+    expect(storage.items.size).toBe(0);
+    keepAside(memoryStorage(10), 'k', step('Mien'));
   });
 });

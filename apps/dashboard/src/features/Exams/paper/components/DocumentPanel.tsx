@@ -445,7 +445,7 @@ export function DocumentPanel({
           <ChevronDown className={cn('size-4', !sheetOnly && 'rotate-180')} aria-hidden />
         </button>
       )}
-      {sheetOnly && file.save.status === 'failed' && (
+      {sheetOnly && (file.save.status === 'failed' || file.save.status === 'conflict') && (
         <div role="alert" className="absolute start-2 top-12 z-10 rounded-md border bg-card p-2 shadow-sm"><SaveState {...file.save} /></div>
       )}
       {!edit && (

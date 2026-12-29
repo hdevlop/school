@@ -3458,6 +3458,7 @@
       "outsideSelectedYear": "Las secciones de la evaluación deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Una evaluación no puede pasar a otro año escolar",
       "paperReload": "Vuelva a cargar la hoja para acceder al texto libre.",
+      "paperConflict": "Esta hoja se guardó en otro lugar mientras tanto: no se ha reemplazado nada.",
       "paperEmpty": "Esta evaluación aún no tiene un examen escrito que publicar"
     },
     "mobile": {
@@ -3868,6 +3869,7 @@
       "outsideSelectedYear": "Las secciones del examen deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Un examen no puede pasar a otro año escolar",
       "paperReload": "Vuelva a cargar la hoja para acceder al texto libre.",
+      "paperConflict": "Esta hoja se guardó en otro lugar mientras tanto: no se ha reemplazado nada.",
       "paperEmpty": "Este examen aún no tiene un examen escrito que publicar",
       "spellcheckOff": "La revisión ortográfica no está configurada en este servidor",
       "spellcheckFailed": "El servidor de revisión ortográfica no respondió. Inténtalo de nuevo en un momento.",
@@ -9284,7 +9286,30 @@
       "saving": "Guardando…",
       "savedNow": "Guardado ahora mismo",
       "savedAt": "Guardado a las {{time}}",
-      "failed": "No guardado · Reintentar"
+      "failed": "No guardado · Reintentar",
+      "conflict": "No guardado · Elegir una copia"
+    },
+    "conflict": {
+      "title": "Hay una copia más reciente",
+      "goneTitle": "La hoja se eliminó en otro lugar",
+      "description": "Esta hoja se guardó desde otra página ({{time}}). No se ha reemplazado nada: su texto sigue aquí, pero aún no está guardado.",
+      "gone": "Se eliminó desde otra página. Su texto sigue aquí, pero aún no está guardado.",
+      "copies": "Copias más recientes",
+      "sections": "Secciones: {{sections}}",
+      "see": "Ver la copia más reciente",
+      "hide": "Ocultar la copia más reciente",
+      "hint": "«Tomar» pone aquí la copia más reciente; Ctrl+Z le devuelve su texto. «Reemplazar» borra la copia más reciente.",
+      "keep": "Guardar mi copia en Mis plantillas",
+      "kept": "Guardada en Mis plantillas",
+      "keptTitle": "{{title}} (mi copia)",
+      "keptToast": "Su copia está guardada en Mis plantillas",
+      "replace": "Reemplazarla por la mía",
+      "restore": "Guardar la mía",
+      "take": "Tomar la copia más reciente",
+      "taken": "Copia más reciente tomada",
+      "aside": "Su texto no guardado de la última vez se conserva en este dispositivo.",
+      "asideTake": "Recuperarlo",
+      "asideLeave": "No conservarlo"
     },
     "menu": {
       "quickStart": "Inicio rápido",

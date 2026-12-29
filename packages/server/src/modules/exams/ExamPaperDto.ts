@@ -411,9 +411,19 @@ export const examPaperDto = z.object({
   // The small ones together: answer choices', matching rows' and tables'.
   .refine(({ parts, freeBlocks }) => paperItemPictureCount({ parts, freeBlocks }) <= limits.itemPictures, { message: 'validationMessages.examPaperTooManyImages' });
 
-export const publishExamPaperDto = z.object({ supportsFreeText: z.boolean().optional() }).strict().nullish();
+/**
+ * The save the page was opened or last saved with. Optional for one release
+ * only: a page opened before F10a (2026-12-29) sends none and is still saved.
+ * After that release, refuse a missing one with `paperReload`.
+ */
+const paperRevision = {
+  updatedAt: z.string().max(40).nullable().optional(),
+  over: z.array(z.string().max(40)).max(50).optional(),
+};
+
+export const publishExamPaperDto = z.object({ supportsFreeText: z.boolean().optional(), ...paperRevision }).strict().nullish();
 export type PublishExamPaperDto = z.infer<typeof publishExamPaperDto>;
 
-export const saveExamPaperDto = z.object({ paper: examPaperDto }).strict();
+export const saveExamPaperDto = z.object({ paper: examPaperDto, ...paperRevision }).strict();
 
 export type SaveExamPaperDto = z.infer<typeof saveExamPaperDto>;
