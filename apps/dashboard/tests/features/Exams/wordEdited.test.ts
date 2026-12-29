@@ -214,7 +214,7 @@ describe('changes in Word the paper does not keep are told where they stand', ()
 
   it('tracked changes, read as accepted', () => {
     const body = `<w:p>${run('Lis ')}<w:del><w:r><w:delText>vite </w:delText></w:r></w:del><w:ins>${run('bien ')}</w:ins>${run('le texte.')}</w:p>`;
-    expect(read(body).items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Lis bien le texte.'] } }]);
+    expect(read(body).items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Lis bien le texte.'], layout: [{ index: 0, spacing: 'compact' }] } }]);
     expect([...new Set(near(body, 'tracked'))]).toEqual(['Lis bien le texte.']);
     const row = (text: string, deleted = false) => `<w:tr>${deleted ? '<w:trPr><w:del/></w:trPr>' : ''}<w:tc><w:p>${run(text)}</w:p></w:tc><w:tc><w:p>${run('x')}</w:p></w:tc></w:tr>`;
     const [table] = read(`<w:tbl>${row('a')}${row('b', true)}${row('c')}</w:tbl>`).items;
@@ -225,6 +225,6 @@ describe('changes in Word the paper does not keep are told where they stand', ()
     expect(near(`<w:p>${run('Calcule.')}<w:r><w:commentReference w:id="0"/></w:r></w:p>`, 'comment')).toEqual(['Calcule.']);
     const struck = `<w:p>${run('Choisis ')}${run('faux', '<w:strike/>')}</w:p>`;
     expect(near(struck, 'strike')).toEqual([]);
-    expect(read(struck).items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Choisis faux'], runs: [{ start: 8, end: 12, strike: true }] } }]);
+    expect(read(struck).items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Choisis faux'], runs: [{ start: 8, end: 12, strike: true }], layout: [{ index: 0, spacing: 'compact' }] } }]);
   });
 });

@@ -558,7 +558,9 @@ type Connector = { drawing: XmlNode; note: DocxNote; nth: number };
 /** The same as a picture of itself, one of the file's; `over`: it takes no room there. In millimetres. */
 type DrawnShape = { picture: number; width: number; ratio: number; align: DocxAlign; inset?: { left: number; top: number }; over?: DocxOver };
 /** The shapes a first reading finds for the paper to hold, and, for the next, what became of them. */
-type Shapes = { found: Connector[]; drawn?: ReadonlyMap<number, DrawnShape>; section?: XmlNode; theme?: string };
+type Shapes = { found: Connector[]; drawn?: ReadonlyMap<number, DrawnShape>; section?: XmlNode; theme?: string; boxes?: CellBoxes };
+/** The empty boxes drawn in the line of a table's cells, to write in: each look once (`found`), how many there are, and, for the next reading, its picture. */
+type CellBoxes = { found: Map<string, XmlNode>; count: number; drawn?: ReadonlyMap<string, Pick<DrawnShape, 'picture' | 'width' | 'ratio'>> };
 type Piece = { text: string; props: RunProps; math?: true; clear?: true; mark?: DrawnMark; connector?: Connector; parts?: { text: string; props: RunProps }[] };
 /** An equation's piece as the pieces its formatting cuts it into; a space put before it goes with the first. */
 const formatted = ({ parts, ...piece }: Piece): Piece[] => {
@@ -586,7 +588,9 @@ type PendingPicture = Pick<PictureItem, 'picture' | 'width' | 'ratio' | 'crop' |
 type Cell = { lines: Paragraph[]; pictures: Omit<DocxCellPicture, 'row' | 'column'>[]; align?: DocxAlign; aside?: { side: 'left' | 'right'; middle?: number } };
 const NO_CELL: Cell = { lines: [], pictures: [] };
 /** A box Word draws: what it holds, whether it draws its edge, where it stands. `gap`: the mark left for an empty one. */
-type DrawnBox = { node: XmlNode; framed: boolean; filled: boolean; place: PlacedBox | null; gap?: Piece; note?: DocxNote; bubble?: boolean; color?: string };
+type DrawnBox = { node: XmlNode; framed: boolean; filled: boolean; place: (PlacedBox & { /** In its paragraph's line. */ inline?: true }) | null; gap?: Piece; note?: DocxNote; bubble?: boolean; color?: string; look?: BoxLook };
+/** How Word draws a box: its line, its colour, the room over and under its words in millimetres, and where they stand in it. */
+type BoxLook = { line?: FreeTableLine; fill?: string; room: number; middle: boolean };
 /** A text in a frame longer than this is a page of the exam framed, not a framed text: its words are read as any others. */
 const FRAME_LINES = 24;
 /** A box this narrow marks a place on the page (a number in a star): it is no cell of its own. In millimetres. */
@@ -880,7 +884,7 @@ class DocumentReader {
   private numbers = new Map<Paragraph, { from: Paragraph; marks: Piece[]; notes: DocxNote[] }>();
 
   /** `inCell`: reading a table's cell, which holds words only. */
-  constructor(private styles: Styles, private lists: Lists, private pictures: PictureLookup, private inCell = false) {}
+  constructor(private styles: Styles, private lists: Lists, private pictures: PictureLookup, private inCell = false, private cellBoxes?: CellBoxes) {}
 
   /** The usual sizes of a file the paper itself was copied to; none for any other. */
   paperCopy() {
@@ -1048,7 +1052,7 @@ class DocumentReader {
 
   /** What a cell holds, from top to bottom: its words with their pictures, and the tables inside it. Kept apart from the file's until `take`. */
   private readCell(cell: XmlNode, para: ParaProps = this.tablePara) {
-    const inner = new DocumentReader(this.styles, this.lists, this.pictures, true);
+    const inner = new DocumentReader(this.styles, this.lists, this.pictures, true, this.cellBoxes);
     inner.tablePara = para;
     // A list goes on counting from one cell to the next, and after the table.
     inner.counters = new Map([...this.counters].map(([id, counts]) => [id, [...counts]]));
@@ -1084,33 +1088,41 @@ class DocumentReader {
   /** A table narrower than the writing keeps its width, its place and its rows' height; one as wide is the paper's own. */
   private placeTable(table: TableEntry, node: XmlNode) {
     const tblPr = child(node, 'w:tblPr');
-    const said = child(tblPr, 'w:tblW');
-    const grid = elements(child(node, 'w:tblGrid')).filter((item) => item.name === 'w:gridCol').map((item) => Number(item.attrs['w:w']));
-    if (!grid.length || !grid.every((width) => width > 0)) return;
-    const across = this.writingWidth();
-    const mm = (twip: unknown) => ((Number(twip) || 0) / 20) * POINT_MM;
-    const width = said?.attrs['w:type'] === 'pct' ? Number(said.attrs['w:w']) / 50 : (mm(grid.reduce((sum, value) => sum + value, 0)) / across) * 100;
     const boxes = Number(child(tblPr, 'w:tblCellSpacing')?.attrs['w:w']) > 0 && Boolean(this.paperCopy());
-    if (!(width >= 1) || (width > 92 && !boxes)) return;
-    const float = child(tblPr, 'w:tblpPr');
-    const jc = float?.attrs['w:tblpXSpec'] ?? val(child(tblPr, 'w:jc'));
-    const margin = mm(child(this.sections[this.sectionWords.length], 'w:pgMar')?.attrs['w:left']);
-    const from = ((float ? mm(float.attrs['w:tblpX']) - (float.attrs['w:horzAnchor'] === 'page' ? margin : 0) : mm(child(tblPr, 'w:tblInd')?.attrs['w:w'])) / across) * 100;
-    // An indent and a side are counted from where the columns begin; a floating table's place, from the left.
-    const turned = table.rightToLeft && !float;
-    const start = jc === 'center' ? (100 - width) / 2 : jc === 'right' || jc === 'end' ? 100 - width : from;
-    // One a little past the writing's far edge, as Word lets it, keeps its place and ends there.
-    const over = !turned && start > 0 && start + width > 100 && start + width < 108;
-    const wide = tenth(Math.min(100, over ? 100 - start : width));
-    const left = tenth(Math.min(100 - wide, Math.max(0, turned && jc !== 'center' ? 100 - start - width : start)));
-    const padding = Math.min(FREE_TABLE_PADDING_MAX, tenth(mm(child(child(tblPr, 'w:tblCellMar'), 'w:top')?.attrs['w:w'])));
-    table.placement = { left, width: wide, padding, ...(boxes ? { boxes: all(node, 'a:prstGeom').some((shape) => shape.attrs.prst === 'wedgeEllipseCallout') ? 'bubble' as const : 'round' as const } : {}) };
+    const place = this.tablePlace(node, table.rightToLeft, boxes);
+    if (!place) return;
+    const padding = Math.min(FREE_TABLE_PADDING_MAX, tenth(((Number(child(child(tblPr, 'w:tblCellMar'), 'w:top')?.attrs['w:w']) || 0) / 20) * POINT_MM));
+    table.placement = { ...place, padding, ...(boxes ? { boxes: all(node, 'a:prstGeom').some((shape) => shape.attrs.prst === 'wedgeEllipseCallout') ? 'bubble' as const : 'round' as const } : {}) };
     // Boxes are drawn as such; and the room its copy gave a placed table is the one said of its place.
     if (boxes) { delete table.look; delete table.cellLooks; }
     if (table.look?.padding && this.paperCopy() && usualRoom(table.look.padding, padding)) {
       const { padding: _padding, ...look } = table.look;
       if (Object.keys(look).length) table.look = look; else delete table.look;
     }
+  }
+
+  /** Where a table narrower than the writing stands across it, and how wide it is, in percent; null for one as wide. `always`: whatever its width. */
+  private tablePlace(node: XmlNode, rightToLeft: boolean, always = false): { left: number; width: number } | null {
+    const tblPr = child(node, 'w:tblPr');
+    const said = child(tblPr, 'w:tblW');
+    const grid = elements(child(node, 'w:tblGrid')).filter((item) => item.name === 'w:gridCol').map((item) => Number(item.attrs['w:w']));
+    if (!grid.length || !grid.every((width) => width > 0)) return null;
+    const across = this.writingWidth();
+    const mm = (twip: unknown) => ((Number(twip) || 0) / 20) * POINT_MM;
+    const width = said?.attrs['w:type'] === 'pct' ? Number(said.attrs['w:w']) / 50 : (mm(grid.reduce((sum, value) => sum + value, 0)) / across) * 100;
+    if (!(width >= 1) || (width > 92 && !always)) return null;
+    const float = child(tblPr, 'w:tblpPr');
+    const jc = float?.attrs['w:tblpXSpec'] ?? val(child(tblPr, 'w:jc'));
+    const margin = mm(child(this.sections[this.sectionWords.length], 'w:pgMar')?.attrs['w:left']);
+    const from = ((float ? mm(float.attrs['w:tblpX']) - (float.attrs['w:horzAnchor'] === 'page' ? margin : 0) : mm(child(tblPr, 'w:tblInd')?.attrs['w:w'])) / across) * 100;
+    // An indent and a side are counted from where the columns begin; a floating table's place, from the left.
+    const turned = rightToLeft && !float;
+    const start = jc === 'center' ? (100 - width) / 2 : jc === 'right' || jc === 'end' ? 100 - width : from;
+    // One a little past the writing's far edge, as Word lets it, keeps its place and ends there.
+    const over = !turned && start > 0 && start + width > 100 && start + width < 108;
+    const wide = tenth(Math.min(100, over ? 100 - start : width));
+    const left = tenth(Math.min(100 - wide, Math.max(0, turned && jc !== 'center' ? 100 - start - width : start)));
+    return { left, width: wide };
   }
 
   private tableOf(node: XmlNode) {
@@ -1123,7 +1135,7 @@ class DocumentReader {
     const tblPr = child(node, 'w:tblPr');
     const rightToLeft = onOff(child(tblPr, 'w:bidiVisual')) === true;
     const tablePara: ParaProps = Object.assign({}, ...styleChain(this.styles, val(child(tblPr, 'w:tblStyle'))).map((style) => style.para));
-    if (rows.length === 1 && firstCells.length === 1) { this.frame(firstCells[0], rows[0], tblPr, tablePara); return; }
+    if (rows.length === 1 && firstCells.length === 1) { this.frame(firstCells[0], rows[0], node, tablePara); return; }
 
     type Outer = OuterCell<Cell>;
     const cells: Outer[] = [];
@@ -1207,7 +1219,8 @@ class DocumentReader {
   }
 
   /** A table of one cell: a frame around a text, kept with its words when a table holds them; else its words alone. */
-  private frame(cell: XmlNode, row: XmlNode, tblPr: XmlNode | undefined, para: ParaProps) {
+  private frame(cell: XmlNode, row: XmlNode, node: XmlNode, para: ParaProps) {
+    const tblPr = child(node, 'w:tblPr');
     // Inside a cell it is only more of its words.
     if (this.inCell) { this.body(cell); return; }
     // The paper's own empty box to answer in, as many lines high as its row.
@@ -1226,8 +1239,33 @@ class DocumentReader {
       lines: this.sidesOf({ row: 0, column: 0, rows: 1, columns: 1 }, { tall: 1, wide: 1, said: this.saidOf(tblPr, 'borders'), first: tcPr, last: tcPr }) })) return;
     const start = this.entries.length;
     this.body(cell);
+    if (this.setIn(this.entries.slice(start), node)) return;
     const first = this.entries.slice(start).find((entry): entry is Paragraph => isParagraph(entry) && Boolean(wordsOf(entry).trim()));
     this.note('tableFrame', excerpt(first ? wordsOf(first) : ''));
+  }
+
+  /**
+   * Words a table without lines only held together, narrower than the page:
+   * they stand where it did, by their indents. False, nothing changed, when
+   * it was as wide as the writing or they are not words alone.
+   */
+  private setIn(entries: readonly Entry[], node: XmlNode): boolean {
+    const place = this.tablePlace(node, onOff(child(child(node, 'w:tblPr'), 'w:bidiVisual')) === true);
+    if (!place || !entries.some((entry) => isParagraph(entry) && worded(entry))) return false;
+    const points = (percent: number) => Math.round((((percent / 100) * this.writingWidth()) / POINT_MM) * 20) / 20;
+    const sides = { left: points(place.left), right: points(100 - place.left - place.width) };
+    if (!entries.every((entry): entry is Paragraph => isParagraph(entry) && !entry.marker && !entry.layout.list)) return false;
+    const layouts = entries.map((entry): WritingLayout | null => {
+      const rtl = entry.layout.direction ? entry.layout.direction === 'rtl' : startsRtl(wordsOf(entry));
+      const { indent: _indent, indentStart: _start, indentEnd: _end, ...layout } = entry.layout;
+      const own = indentsOf(entry.layout);
+      const start = own.start + (rtl ? sides.right : sides.left);
+      const end = own.end + (rtl ? sides.left : sides.right);
+      return start + end + Math.max(0, own.firstLine) > INDENTS_PT ? null : { ...layout, ...(start < 1 ? {} : { indentStart: start }), ...(end < 1 ? {} : { indentEnd: end }) };
+    });
+    if (layouts.some((layout) => !layout)) return false;
+    entries.forEach((entry, index) => { entry.layout = layouts[index]!; });
+    return true;
   }
 
   /** A text in a frame as a table of one column; false, nothing read, when it is a whole page's or a cell cannot hold it. */
@@ -1464,6 +1502,13 @@ class DocumentReader {
     else if (jc === 'right' || jc === 'end') layout.align = para.bidi ? 'left' : 'right';
     else if ((jc === 'left' || jc === 'start') && (own || para.bidi === false)) layout.align = para.bidi ? 'right' : 'left';
     const inherited: ParaProps = Object.assign({}, this.styles.defaults.para, this.tablePara, ...chain.map((style) => style.para));
+    // Word's lines are single where nothing says how tall they are: said of words, as the paper's own are taller. A cell's and
+    // Arabic's keep the paper's, and so does a blank line, the room to write in.
+    const unsaid = para.line === undefined && !own && !this.inCell && !para.height;
+    if (unsaid && !para.bidi) {
+      const words = spoken(node).trim();
+      if (words && !startsRtl(words)) layout.spacing = 'compact';
+    }
     if (para.line !== undefined) {
       const lines = Math.min(WRITING_LIMITS.lines.max, Math.max(WRITING_LIMITS.lines.min, Math.round(para.line * 100) / 100));
       const words = spoken(node).trim();
@@ -1712,7 +1757,12 @@ class DocumentReader {
       if (row.length === 1 && !box.filled) { this.answer({ kind: 'lines', ruling: 'box', count: boxLines(box.place!.height) }); continue; }
       if (row.length === 1 && box.framed && box.place && box.place.width >= WIDE_BOX_MM) {
         this.breakHere();
-        if (this.framed(box.node, {})) { this.note('boxTable'); continue; }
+        const { line, fill, middle } = box.look ?? {};
+        if (this.framed(box.node, { ...(line ? { lines: { top: line, end: line, bottom: line, start: line } } : {}), ...(fill ? { fill } : {}), ...(middle ? { vertical: 'middle' as const } : {}) })) {
+          this.boxPlace(box, from.layout);
+          this.note('boxTable');
+          continue;
+        }
       }
       const start = this.entries.length;
       const noted = this.notes.length;
@@ -1737,6 +1787,24 @@ class DocumentReader {
         });
       }
     }
+  }
+
+  /** The box just added as a table keeps the width and the place Word gave it, one as wide as the writing the paper's own. `from`: its paragraph's layout. */
+  private boxPlace({ node, place, look }: DrawnBox, from: WritingLayout) {
+    const table = this.entries.at(-1);
+    const above = this.entries.at(-2);
+    // A table has no room of its own over it: its paragraph's goes under the words above.
+    if (place?.inline && from.before && isParagraph(above)) above.layout = { ...above.layout, after: Math.max(above.layout.after ?? 0, from.before) };
+    if (this.inCell || !place || table?.type !== 'table' || table.cells.length !== 1) return;
+    const across = this.writingWidth();
+    const width = tenth((place.width / across) * 100);
+    if (width > 92) return;
+    // In its paragraph's line, it stands as the paragraph does.
+    const side = sideOf(from);
+    const start = place.inline ? (side === 'center' ? (100 - width) / 2 : side === 'right' ? 100 - width : 0) : (place.x / across) * 100;
+    table.placement = { left: tenth(Math.min(100 - width, Math.max(0, start))), width, padding: tenth(Math.min(FREE_TABLE_PADDING_MAX, look?.room ?? 0)) };
+    // As high as it was drawn, its words not cut where they take more.
+    if (count(node, 'w:p') === 1 && place.height >= FREE_TABLE_SIZE.rowMin) table.heights = [Math.min(FREE_TABLE_SIZE.rowMax, Math.round(place.height * 2) / 2)];
   }
 
   /** The row of boxes just added stands as Word drew it: each a box of its own, over the place it had, not cells of one table. */
@@ -2281,6 +2349,15 @@ class DocumentReader {
   private drawing(node: XmlNode, props: RunProps = {}) {
     // The frames of the paper's own boxes: said of their table (placeTable).
     if (this.paperCopy() && ownBox(node)) return;
+    // An empty box in the line of a cell, to write in: a picture of it, there.
+    const empty = this.inCell && this.cellBoxes && this.current && !this.paperCopy() ? emptyBox(node) : null;
+    if (empty) {
+      const { key, shape } = empty;
+      const drawn = this.cellBoxes!.drawn?.get(key);
+      if (drawn) { this.pending.push({ ...drawn, at: this.current!.pieces.length }); return; }
+      this.cellBoxes!.count += 1;
+      this.cellBoxes!.found.set(key, shape);
+    }
     const boxes = drawnBoxes(node, this.boxes.length);
     if (boxes.length) {
       // An empty box (a square to write or tick in) has no words to keep: it is told where it stood, not left as blank lines,
@@ -2488,6 +2565,31 @@ function drawnMark(node: XmlNode): DrawnMark | null {
   return kind && fits ? { kind, place, ...size } : null;
 }
 
+/** The outlines a box to write in is drawn with. */
+const BOX_OUTLINES = new Set(['rect', 'roundRect', 'ellipse', 'flowChartProcess', 'flowChartConnector', 'flowChartAlternateProcess']);
+
+/**
+ * One empty shape in the line of words, its edge drawn, of a size a cell
+ * holds: the shape alone (without the text box that would hold words, for it
+ * to be drawn as a picture), and what tells its look from another's.
+ */
+function emptyBox(node: XmlNode): { key: string; shape: XmlNode } | null {
+  const inline = find(node, 'wp:inline');
+  const shapes = all(node, 'wps:wsp');
+  if (!inline || shapes.length !== 1 || find(node, 'wpg:wgp') || find(node, 'wpc:wpc') || find(node, 'a:blip') || find(node, 'm:oMath') || spoken(node).trim()) return null;
+  const properties = child(shapes[0], 'wps:spPr');
+  const line = child(properties, 'a:ln');
+  if (!BOX_OUTLINES.has(child(properties, 'a:prstGeom')?.attrs.prst ?? '')) return null;
+  if (line ? child(line, 'a:noFill') : !(Number(child(child(shapes[0], 'wps:style'), 'a:lnRef')?.attrs.idx) > 0)) return null;
+  const extent = child(inline, 'wp:extent');
+  const width = (Number(extent?.attrs.cx) || 0) * EMU_MM;
+  const height = (Number(extent?.attrs.cy) || 0) * EMU_MM;
+  if (!(width >= FREE_CELL_PICTURE.min && width <= FREE_CELL_PICTURE.max && height >= FREE_CELL_PICTURE.min && height <= FREE_CELL_PICTURE.height)) return null;
+  const bare = (item: XmlNode): XmlNode => ({ ...item, children: item.children.filter((part) => typeof part === 'string' || part.name !== 'wps:txbx').map((part) => (typeof part === 'string' ? part : bare(part))) });
+  const shape = bare(node);
+  return { key: `${extent!.attrs.cx} ${extent!.attrs.cy} ${drawingXml(bare(shapes[0]))}`, shape };
+}
+
 /** How many columns a section is written in. */
 function columnsOf(section: XmlNode | undefined) {
   const cols = child(section, 'w:cols');
@@ -2508,12 +2610,23 @@ const ownBox = (node: XmlNode) => Boolean(find(node, 'wp:docPr')?.attrs.name?.st
 /** The older drawings' speech bubbles, by their kind. */
 const VML_BUBBLES = new Set(['#_x0000_t61', '#_x0000_t62', '#_x0000_t63', '#_x0000_t106']);
 const VML_SHAPES = new Set(['v:shape', 'v:rect', 'v:roundrect', 'v:oval']);
+/** How a shape is drawn around its words, as far as it says it by plain colours. */
+function boxLook(properties: XmlNode | undefined, body: XmlNode | undefined): BoxLook {
+  const line = child(properties, 'a:ln');
+  const color = child(child(line, 'a:solidFill'), 'a:srgbClr')?.attrs.val?.toLowerCase() ?? '';
+  const fill = cellShade({ name: '', attrs: { 'w:fill': child(child(properties, 'a:solidFill'), 'a:srgbClr')?.attrs.val ?? '' }, children: [] });
+  return {
+    ...(/^[0-9a-f]{6}$/u.test(color) ? { line: { width: Math.min(FREE_TABLE_LINE.max, Math.max(FREE_TABLE_LINE.min, (Number(line?.attrs.w) || 9525) / 12_700)), color } } : {}),
+    ...(fill ? { fill } : {}), room: (Number(body?.attrs.tIns ?? 45_720) || 0) * EMU_MM, middle: body?.attrs.anchor === 'ctr',
+  };
+}
+
 /** The boxes with words or room for them a drawing holds, each where the page shows it. `order`: how many the paragraph has before it, for those in its line. */
 function drawnBoxes(node: XmlNode, order: number): DrawnBox[] {
   const boxes: DrawnBox[] = [];
   const filled = (box: XmlNode) => all(box, 'w:t').some((text) => text.children.some((part) => typeof part === 'string' && part.trim()))
     || Boolean(find(box, 'w:drawing') || find(box, 'w:pict') || find(box, 'w:object') || find(box, 'm:oMath'));
-  type Frame = { place: PlacedBox | null; bubble?: boolean; color?: string; /** A group's own units, from where, how large. */ units?: { x: number; y: number; across: number; down: number } };
+  type Frame = { place: DrawnBox['place']; bubble?: boolean; color?: string; look?: BoxLook; /** A group's own units, from where, how large. */ units?: { x: number; y: number; across: number; down: number } };
   const within = (frame: Frame, x: number, y: number, width: number, height: number): PlacedBox | null => (frame.place && frame.units ? {
     x: frame.place.x + (x - frame.units.x) * frame.units.across, y: frame.place.y + (y - frame.units.y) * frame.units.down,
     width: width * frame.units.across, height: height * frame.units.down,
@@ -2522,14 +2635,14 @@ function drawnBoxes(node: XmlNode, order: number): DrawnBox[] {
   const walk = (item: XmlNode, frame: Frame, framed: boolean) => {
     for (const inner of elements(item)) {
       if (inner.name === 'mc:Fallback') continue;
-      if (inner.name === 'w:txbxContent') { boxes.push({ node: inner, framed, filled: filled(inner), place: frame.place, ...(frame.bubble ? { bubble: true } : {}), ...(frame.color ? { color: frame.color } : {}) }); continue; }
+      if (inner.name === 'w:txbxContent') { boxes.push({ node: inner, framed, filled: filled(inner), place: frame.place, ...(frame.bubble ? { bubble: true } : {}), ...(frame.color ? { color: frame.color } : {}), ...(frame.look ? { look: frame.look } : {}) }); continue; }
       let next = frame;
       let edge = framed;
       if (inner.name === 'wp:anchor' || inner.name === 'wp:inline') {
         const [cx, cy] = numbers(child(inner, 'wp:extent'), 'cx', 'cy').map((value) => value * EMU_MM);
         next = { place: !cx || !cy ? null : inner.name === 'wp:anchor' ? placeOf(inner, cx, cx / cy)
           // In the line of words: one after the other, as they are read.
-          : { x: (order + boxes.length) * WRITING_MM, y: 0, width: cx, height: cy } };
+          : { x: (order + boxes.length) * WRITING_MM, y: 0, width: cx, height: cy, inline: true } };
       } else if (inner.name === 'wpg:wgp' || inner.name === 'wpg:grpSp') {
         const xfrm = child(child(inner, 'wpg:grpSpPr'), 'a:xfrm');
         const [x, y] = numbers(child(xfrm, 'a:off'), 'x', 'y');
@@ -2545,7 +2658,7 @@ function drawnBoxes(node: XmlNode, order: number): DrawnBox[] {
         const [cx, cy] = numbers(child(child(properties, 'a:xfrm'), 'a:ext'), 'cx', 'cy');
         next = {
           ...(frame.units ? { place: within(frame, x, y, cx, cy) } : frame),
-          bubble: /^wedge|^cloudCallout$/u.test(child(properties, 'a:prstGeom')?.attrs.prst ?? ''), color: writingColorOf(find(line ?? { name: '', attrs: {}, children: [] }, 'a:srgbClr')?.attrs.val),
+          bubble: /^wedge|^cloudCallout$/u.test(child(properties, 'a:prstGeom')?.attrs.prst ?? ''), color: writingColorOf(find(line ?? { name: '', attrs: {}, children: [] }, 'a:srgbClr')?.attrs.val), look: boxLook(properties, child(inner, 'wps:bodyPr')),
         };
         edge = line ? !child(line, 'a:noFill') : (Number(child(child(inner, 'wps:style'), 'a:lnRef')?.attrs.idx) || 0) > 0;
       } else if (inner.name === 'v:group' || VML_SHAPES.has(inner.name)) {
@@ -2940,9 +3053,12 @@ export function readDocxWriting(bytes: Uint8Array, extras?: WordExtras): DocxWri
   const running = (kind: 'header' | 'footer', part: RegExp) => [...new Set(Object.keys(files).filter((name) => part.test(name)).map((name) => runningLine(text(name)).text).filter(Boolean))]
     .map((near) => ({ kind, near }));
   result.notes.unshift(...running('header', HEADER), ...running('footer', FOOTER));
-  const page = wordPage(document, text('word/_rels/document.xml.rels'), text, extras && ((path) => {
+  const page = wordPage(document, text('word/_rels/document.xml.rels'), text, extras && ((path, section) => {
     if (!HEADER.test(path)) return;
     const header = text(path);
+    // Its pages' border drawn by hand, as a shape behind them, where the file sets none of Word's.
+    const drawn = header && result.frame === 'none' ? drawnFrame(parseXml(header), section) : null;
+    if (drawn) result.frame = drawn;
     if (!header || !/<w:(?:tbl|t|drawing)\b/u.test(header)) return;
     try {
       const images = pictureLookup(text(path.replace('word/', 'word/_rels/') + '.rels'), files);
@@ -2965,7 +3081,7 @@ export function readDocxWriting(bytes: Uint8Array, extras?: WordExtras): DocxWri
  * cells than a paper holds. Pictures are counted where they are placed.
  */
 export function docxWritingFrom(document: string, styles?: string, numbering?: string, pictures: PictureLookup = () => 'picture', theme?: string, shapes?: Shapes, root = 'w:body'): DocxWriting {
-  const reader = new DocumentReader(readStyles(styles, readTheme(theme)), readLists(numbering), pictures);
+  const reader = new DocumentReader(readStyles(styles, readTheme(theme)), readLists(numbering), pictures, false, shapes?.boxes);
   const body = find(parseXml(document), root);
   if (!body) throw new DocxRefused('notDocx');
   reader.sections = pageSections(body);
@@ -3001,10 +3117,14 @@ function drawingXml(node: XmlNode): string {
 }
 
 export async function readExamDocx(bytes: Uint8Array) {
-  const extras: WordExtras = { shapes: { found: [] } };
+  const extras: WordExtras = { shapes: { found: [], boxes: { found: new Map(), count: 0 } } };
   const { shapes } = extras;
   let body = readDocxWriting(bytes, extras);
-  if (!shapes.found.length) return { body, letterhead: extras.letterhead };
+  const boxes = shapes.boxes!;
+  // More boxes than a paper's tables hold pictures: told where they stood, for the file's own pictures to come.
+  const inCells = body.items.reduce((sum, item) => sum + (item.kind === 'table' ? item.pictures?.length ?? 0 : 0), 0);
+  if (inCells + boxes.count > EXAM_PAPER_LIMITS.itemPictures) boxes.found.clear();
+  if (!shapes.found.length && !boxes.found.size) return { body, letterhead: extras.letterhead };
   const { importDocx, DocxError } = await import('najm-editor/docx');
   // The page the shapes are placed on, for its writing to be as wide.
   const [size, margins] = ['w:pgSz', 'w:pgMar'].map((name) => child(shapes.section, name)?.attrs ?? {});
@@ -3017,27 +3137,39 @@ export async function readExamDocx(bytes: Uint8Array) {
   } : {};
   const drawn = new Map<number, DrawnShape>();
   const pictures: DocxPicture[] = [];
-  for (const { drawing, nth } of shapes.found) {
+  /** A drawing as a picture of itself; null, told where it stood, when it is more than one or cannot be drawn. */
+  const pictured = async (drawing: XmlNode) => {
     const xml = `<w:document><w:body><w:p><w:r>${drawingXml(drawing)}</w:r></w:p>${page}</w:body></w:document>`;
     try {
       const { document, assets } = await importDocx(zipSync({ 'word/document.xml': strToU8(xml), ...theme }, { level: 0 }));
       const images = document.blocks.filter((block) => block.kind === 'image');
       const [image] = images;
-      if (images.length !== 1 || assets.length !== 1 || document.blocks.some((block) => block.kind !== 'image' && (block.kind !== 'text' || block.paragraphs.some((words) => words.trim())))) continue;
-      const { inset } = image;
-      const picture = body.pictures.length + pictures.push({ bytes: assets[0].bytes, mediaType: assets[0].mediaType }) - 1;
-      drawn.set(nth, {
-        picture, width: (image.width / 100) * writing, ratio: image.ratio, align: image.align,
-        ...(!inset ? {} : image.over ? { over: { layer: image.over, x: (inset.left / 100) * writing, y: inset.top } } : { inset }),
-      });
+      if (images.length !== 1 || assets.length !== 1 || document.blocks.some((block) => block.kind !== 'image' && (block.kind !== 'text' || block.paragraphs.some((words) => words.trim())))) return null;
+      return { image, picture: body.pictures.length + pictures.push({ bytes: assets[0].bytes, mediaType: assets[0].mediaType }) - 1 };
     } catch (error) {
-      // Such a drawing is told where it stood.
       if (!(error instanceof DocxError)) throw error;
+      return null;
     }
+  };
+  for (const { drawing, nth } of shapes.found) {
+    const made = await pictured(drawing);
+    if (!made) continue;
+    const { image, picture } = made;
+    const { inset } = image;
+    drawn.set(nth, {
+      picture, width: (image.width / 100) * writing, ratio: image.ratio, align: image.align,
+      ...(!inset ? {} : image.over ? { over: { layer: image.over, x: (inset.left / 100) * writing, y: inset.top } } : { inset }),
+    });
   }
-  if (drawn.size) {
+  const drawnBox = new Map<string, Pick<DrawnShape, 'picture' | 'width' | 'ratio'>>();
+  for (const [key, box] of boxes.found) {
+    const made = await pictured(box);
+    if (made) drawnBox.set(key, { picture: made.picture, width: (made.image.width / 100) * writing, ratio: made.image.ratio });
+  }
+  if (drawn.size || drawnBox.size) {
     // Read again, each at its place: the same shapes are found in the same order.
     shapes.drawn = drawn;
+    boxes.drawn = drawnBox;
     body = readDocxWriting(bytes, extras);
     body.pictures.push(...pictures);
   }
@@ -3052,8 +3184,10 @@ const SYMBOL_FONT = /^(symbol|wingdings.*|webdings|marlett|mt extra)$/iu;
 /**
  * The words that open a school's paper (the kingdom, the ministry, the
  * academy, the pupil's name and class), which the paper's own header prints.
+ * « Nom et prénom » without its colon is the pupil's where it opens its line
+ * and only the room to write in, the class or the mark follows.
  */
-export const HEADER_WORDS = /(المملكة المغربية|وزارة التربية|الأكاديمية الجهوية|المديرية الإقليمية|السنة الدراسية|ال[اإ]سم\s*(الكامل|و\s*النسب)?\s*:|اسم التلميذ(?: ونسبه)?\s*:|رقم الامتحان\s*:|النسب\s*:|القسم\s*:|المستوى\s*:|royaume du maroc|minist[eè]re de l|acad[ée]mie r[ée]gionale|direction provinciale|ann[ée]e scolaire|\bnom\s*(et pr[ée]nom)?\s*:|\bpr[ée]nom\s*:|\bclasse\s*:|\bniveau\s*:)/iu;
+export const HEADER_WORDS = /(المملكة المغربية|وزارة التربية|الأكاديمية الجهوية|المديرية الإقليمية|السنة الدراسية|ال[اإ]سم\s*(الكامل|و\s*النسب)?\s*:|اسم التلميذ(?: ونسبه)?\s*:|رقم الامتحان\s*:|النسب\s*:|القسم\s*:|المستوى\s*:|royaume du maroc|minist[eè]re de l|acad[ée]mie r[ée]gionale|direction provinciale|ann[ée]e scolaire|\bnom\s*(et pr[ée]nom)?\s*:|\bpr[ée]nom\s*:|\bclasse\s*:|\bniveau\s*:|^\s*nom\s+et\s+pr[ée]noms?\s*(?=$|[|.…_]|(?:classe|note)(?!\p{L}))|^\s*(?:ال[اإ]سم\s+(?:الكامل|و\s*النسب))\s*(?=$|[|.…_]|(?:القسم|النقطة)(?!\p{L})))/iu;
 /** How far into the file such words are looked for: the top of its first page. */
 const HEADER_ENTRIES = 12;
 
@@ -3143,7 +3277,7 @@ function runningLine(xml: string | undefined): { text: string; numbers?: 'total'
  * has one for all its pages. A running line longer than a paper's, or the
  * school's own header, is not offered. Null when Word says no page size.
  */
-function wordPage(document: string, rels: string | undefined, part: (name: string) => string | undefined, onHeader?: (path: string) => void): DocxPage | null {
+function wordPage(document: string, rels: string | undefined, part: (name: string) => string | undefined, onHeader?: (path: string, section: XmlNode) => void): DocxPage | null {
   const body = find(parseXml(document), 'w:body');
   const section = body && pageSections(body)[0];
   if (!section) return null;
@@ -3155,7 +3289,7 @@ function wordPage(document: string, rels: string | undefined, part: (name: strin
     return target && (target.startsWith('/') ? target.slice(1) : `word/${target}`);
   };
   const first = onOff(child(section, 'w:titlePg')) ? reference('header', 'first') : reference('header');
-  if (first) onHeader?.(first);
+  if (first) onHeader?.(first, section);
   const set = child(section, 'w:pgMar');
   if (!set || !child(section, 'w:pgSz')) return null;
   const mm = (side: string) => (Math.abs(Number(set.attrs[`w:${side}`] ?? 0)) * 25.4) / 1440;
@@ -3191,6 +3325,25 @@ function wordFrame(body: XmlNode): PageFrame | null {
   if (drawn.length < 3) return 'none';
   const thick = drawn.filter(({ attrs }) => /thick/iu.test(attrs['w:val']) || (/^(?:single|double|triple)$/u.test(attrs['w:val']) && Number(attrs['w:sz'] ?? 0) >= 16));
   return thick.length > drawn.length / 2 ? 'thick' : 'usual';
+}
+
+/** The least of the page, each way, a shape drawn around it takes. */
+const PAGE_FRAME_SHARE = 0.85;
+/** A border drawn as a shape around the page, in the header its pages repeat: null when there is none. Its weight counts as `wordFrame`'s does. */
+function drawnFrame(header: XmlNode, section: XmlNode): PageFrame | null {
+  const size = child(section, 'w:pgSz')?.attrs ?? {};
+  const [across, down] = [Number(size['w:w']) || 11_906, Number(size['w:h']) || 16_838].map((twip) => (twip / 20) * POINT_MM);
+  for (const anchor of all(header, 'wp:anchor')) {
+    const shapes = all(anchor, 'wps:wsp');
+    const properties = child(shapes[0], 'wps:spPr');
+    const line = child(properties, 'a:ln');
+    const extent = child(anchor, 'wp:extent')?.attrs ?? {};
+    if (shapes.length !== 1 || !/^(?:rect|roundRect)$/u.test(child(properties, 'a:prstGeom')?.attrs.prst ?? '') || !line || child(line, 'a:noFill') || spoken(anchor).trim()) continue;
+    if (Number(extent.cx) * EMU_MM < across * PAGE_FRAME_SHARE || Number(extent.cy) * EMU_MM < down * PAGE_FRAME_SHARE) continue;
+    const { w, cmpd = 'sng' } = line.attrs;
+    return /^thick/u.test(cmpd) || (cmpd === 'sng' && Number(w) >= 25_400) ? 'thick' : 'usual';
+  }
+  return null;
 }
 
 /**

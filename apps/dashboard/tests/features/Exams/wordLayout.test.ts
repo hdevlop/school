@@ -307,8 +307,8 @@ describe('sections and columns', () => {
 
   it('begins a page with a section that begins one', () => {
     const layout = (last: string) => { const { items } = read(p(r('Un'), section('')) + p(r('Deux')), last); return items[0].kind === 'text' ? items[0].fragment.layout : null; };
-    expect(layout(section(''))).toEqual([{ index: 1, pageBreak: true }]);
-    expect(layout(section('<w:type w:val="continuous"/>'))).toBeUndefined();
+    expect(layout(section(''))).toEqual([{ index: 0, spacing: 'compact' }, { index: 1, spacing: 'compact', pageBreak: true }]);
+    expect(layout(section('<w:type w:val="continuous"/>'))).toEqual([{ index: 0, spacing: 'compact' }, { index: 1, spacing: 'compact' }]);
   });
 });
 

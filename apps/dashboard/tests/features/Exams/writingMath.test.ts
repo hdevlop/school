@@ -145,7 +145,7 @@ describe('a Word file’s equations, symbols and drawings', () => {
       + p(`<m:oMathPara>${omml(`<m:sSup><m:e>${mr('x')}</m:e><m:sup>${mr('2')}</m:sup></m:sSup>${mr('=9')}`)}</m:oMathPara>`),
     ));
     expect(textOf(items)).toEqual(['Calcule 3/4+1/6 et simplifie.', 'x^2=9']);
-    expect(items[0].kind === 'text' && items[0].fragment.layout).toEqual([{ index: 1, align: 'center' }]);
+    expect(items[0].kind === 'text' && items[0].fragment.layout).toEqual([{ index: 0, spacing: 'compact' }, { index: 1, align: 'center', spacing: 'compact' }]);
     expect(groupDocxNotes(notes)).toEqual([{ kind: 'mathConverted', count: 2, near: ['Calcule 3/4+1/6 et simplifie.', 'x^2=9'] }]);
   });
 

@@ -73,11 +73,13 @@ describe('a Word file read as free writing, without AI', () => {
   it('keeps headings, automatic numbering, alignment, underline, italic and Arabic bold', () => {
     const { fragment } = readText(EXERCISE, STYLES, NUMBERING);
     const layout = new Map(fragment.layout?.map(({ index, ...rest }) => [index, rest]));
-    expect(layout.get(1)).toEqual({ title: true, keepNext: true });
-    expect(layout.get(4)).toEqual({ list: 'number' });
-    expect(layout.get(5)).toEqual({ list: 'number' });
-    expect(layout.get(6)).toBeUndefined();
-    expect(layout.get(9)).toEqual({ align: 'center' });
+    // Its file says nothing of its lines: Word's single, but for Arabic.
+    expect(layout.get(1)).toEqual({ title: true, spacing: 'compact', keepNext: true });
+    expect(layout.get(2)).toBeUndefined();
+    expect(layout.get(4)).toEqual({ list: 'number', spacing: 'compact' });
+    expect(layout.get(5)).toEqual({ list: 'number', spacing: 'compact' });
+    expect(layout.get(6)).toEqual({ spacing: 'compact' });
+    expect(layout.get(9)).toEqual({ align: 'center', spacing: 'compact' });
     const value = text(fragment);
     const styled = (words: string) => fragment.runs?.find((run) => value.slice(run.start, run.end) === words);
     expect(styled('ordre décroissant')).toMatchObject({ underline: true });
@@ -98,7 +100,7 @@ describe('a Word file read as free writing, without AI', () => {
     expect(fragment.layout).toEqual([
       { index: 0, direction: 'rtl' },
       { index: 1, direction: 'rtl', align: 'left' },
-      { index: 2, align: 'right' },
+      { index: 2, align: 'right', spacing: 'compact' },
     ]);
   });
 
@@ -112,7 +114,7 @@ describe('a Word file read as free writing, without AI', () => {
       + p(r('reprise'), list('4')),
     ), STYLES, NUMBERING);
     expect(fragment.paragraphs).toEqual(['Question', 'a) les parents', 'b) l’école', '2. Suite', 'أ- أكمل', 'ب- أتمم', 'point', '3. reprise']);
-    expect(fragment.layout).toEqual([{ index: 0, list: 'number' }, { index: 6, list: 'bullet' }]);
+    expect(fragment.layout).toEqual([{ index: 0, list: 'number', spacing: 'compact' }, ...[1, 2, 3].map((index) => ({ index, spacing: 'compact' as const })), { index: 6, list: 'bullet', spacing: 'compact' }, { index: 7, spacing: 'compact' }]);
   });
 
   it('keeps soft breaks and tabs, leaves deleted and hidden words and field codes out', () => {
@@ -190,10 +192,10 @@ describe('a Word file read as free writing, without AI', () => {
     expect(fragment.layout).toEqual([
       { index: 0, indent: 2, after: 10 }, { index: 1, indentStart: 14.2, after: 10 }, { index: 2, indent: 1, firstLine: -36, after: 10 }, { index: 3, before: 12, after: 6 },
       { index: 4, after: 10 }, { index: 5, after: 10 }, { index: 6, indent: 6, after: 10 },
-    ]);
+    ].map((item) => ({ ...item, spacing: 'compact' as const })));
     // Word's « no space between paragraphs of the same style » closes them up.
     const { fragment: close } = readText(doc(p(r('Serré'), '<w:contextualSpacing/>')), `<w:styles ${W}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="200"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`);
-    expect(close.layout).toBeUndefined();
+    expect(close.layout).toEqual([{ index: 0, spacing: 'compact' }]);
   });
 
   it('keeps the line spacing Word’s usual says, for Latin words alone', () => {
@@ -232,16 +234,16 @@ describe('a Word file read as free writing, without AI', () => {
       const { index: _index, ...said } = readText(doc(p(words, `<w:ind ${ind}/>${more}`))).fragment.layout?.[0] ?? { index: 0 };
       return said;
     };
-    expect(layout('w:left="502" w:right="568" w:firstLine="284"')).toEqual({ indentStart: 25.1, indentEnd: 28.4, firstLine: 14.2 });
-    expect(layout('w:left="425" w:hanging="65"')).toEqual({ indentStart: 21.25, firstLine: -3.25 });
+    expect(layout('w:left="502" w:right="568" w:firstLine="284"')).toEqual({ spacing: 'compact', indentStart: 25.1, indentEnd: 28.4, firstLine: 14.2 });
+    expect(layout('w:left="425" w:hanging="65"')).toEqual({ spacing: 'compact', indentStart: 21.25, firstLine: -3.25 });
     // The start of an Arabic line is on its right, as Word's.
     expect(layout('w:left="360" w:right="568"', r('احسب', '<w:rtl/>'), '<w:bidi/>')).toEqual({ direction: 'rtl', indentStart: 18, indentEnd: 28.4 });
     // In Word's margin there is the paper's frame; a hair says nothing; and words keep room to be written in.
-    expect(layout('w:left="-1134" w:right="-851" w:firstLine="2"')).toEqual({});
-    expect(layout('w:left="284" w:hanging="720"')).toEqual({ indentStart: 14.2, firstLine: -14.2 });
-    expect(layout('w:left="5000" w:right="5000"')).toEqual({ indent: 6 });
+    expect(layout('w:left="-1134" w:right="-851" w:firstLine="2"')).toEqual({ spacing: 'compact' });
+    expect(layout('w:left="284" w:hanging="720"')).toEqual({ spacing: 'compact', indentStart: 14.2, firstLine: -14.2 });
+    expect(layout('w:left="5000" w:right="5000"')).toEqual({ spacing: 'compact', indent: 6 });
     // « 1)⇥Calcule »: the editor lines the words after the tab up with those under them, no stop said.
-    expect(layout('w:left="425" w:hanging="425"', '<w:r><w:t>1)</w:t><w:tab/><w:t>Calcule</w:t></w:r>')).toEqual({ indentStart: 21.25, firstLine: -21.25 });
+    expect(layout('w:left="425" w:hanging="425"', '<w:r><w:t>1)</w:t><w:tab/><w:t>Calcule</w:t></w:r>')).toEqual({ spacing: 'compact', indentStart: 21.25, firstLine: -21.25 });
   });
 
   it('keeps an instruction with what it is about', () => {
@@ -272,7 +274,7 @@ describe('a Word file read as free writing, without AI', () => {
       p(r('Exercice 1'), '<w:pStyle w:val="Titre1"/>')
       + p(r('Exercice 2', '<w:rFonts w:ascii="Calibri"/><w:color w:val="C00000"/><w:sz w:val="40"/><w:highlight w:val="yellow"/>'), '<w:pStyle w:val="Titre1"/>'),
     ), styles);
-    expect(fragment.layout).toEqual([{ index: 0, title: true, keepNext: true }, { index: 1, title: true }]);
+    expect(fragment.layout).toEqual([{ index: 0, title: true, spacing: 'compact', keepNext: true }, { index: 1, title: true, spacing: 'compact' }]);
     expect(fragment.runs).toEqual([{ start: 0, end: 10, font: 'arial', pt: 16 }, { start: 11, end: 21, font: 'calibri', color: 'c00000', highlight: 'yellow', pt: 20 }]);
   });
 
@@ -284,7 +286,7 @@ describe('a Word file read as free writing, without AI', () => {
     ));
     // The page break is kept (Step 3): « Exercice 2 » begins a page.
     // The equation is written as the paper's maths (Step 4).
-    expect(items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Observe la figure', 'Calcule 1/2', 'Exercice 2'], layout: [{ index: 2, pageBreak: true }] } }]);
+    expect(items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Observe la figure', 'Calcule 1/2', 'Exercice 2'], layout: [{ index: 0, spacing: 'compact' }, { index: 1, spacing: 'compact' }, { index: 2, spacing: 'compact', pageBreak: true }] } }]);
     expect(groupDocxNotes(notes)).toEqual([
       { kind: 'picture', count: 1, near: ['Observe la figure'] },
       { kind: 'mathConverted', count: 1, near: ['Calcule 1/2'] },
@@ -387,12 +389,12 @@ describe('tables and pictures in reading order', () => {
       + p(r('Bon courage !')),
     ));
     expect(items).toEqual([
-      { kind: 'text', fragment: { paragraphs: ['Complète le tableau :'], layout: [{ index: 0, keepNext: true }] } },
+      { kind: 'text', fragment: { paragraphs: ['Complète le tableau :'], layout: [{ index: 0, spacing: 'compact', keepNext: true }] } },
       { kind: 'table', rows: [['Nombre', 'Divisible par 2'], ['14', ''], ['25', 'non']], align: ['center', 'left'], header: true, rightToLeft: false,
         // Its file says no line: Word draws none.
         borders: 'none', look: { padding: { top: 0, end: 1.9, bottom: 0, start: 1.9 } },
         formats: [{ row: 0, column: 0, layout: [{ index: 0, align: 'left' }] }] },
-      { kind: 'text', fragment: { paragraphs: ['Bon courage !'] } },
+      { kind: 'text', fragment: { paragraphs: ['Bon courage !'], layout: [{ index: 0, spacing: 'compact' }] } },
     ]);
     expect(notes).toEqual([]);
   });
@@ -568,7 +570,7 @@ describe('a Word file’s pages', () => {
     ));
     expect(layoutOf(items)).toEqual([[
       ['Exercice 1', 'Exercice 2', 'Fin de la page 2', 'Exercice 3', 'Exercice 4'],
-      [{ index: 1, pageBreak: true, keepNext: true }, { index: 3, pageBreak: true }, { index: 4, pageBreak: true }],
+      [{ index: 0, spacing: 'compact' }, { index: 1, spacing: 'compact', pageBreak: true, keepNext: true }, { index: 2, spacing: 'compact' }, { index: 3, spacing: 'compact', pageBreak: true }, { index: 4, spacing: 'compact', pageBreak: true }],
     ]]);
   });
 
@@ -577,7 +579,7 @@ describe('a Word file’s pages', () => {
       p(r('Avant') + pageBreak)
       + tbl(tr(tc(p(r('A'))) + tc(p(r('B') + pageBreak)))),
     ));
-    expect(layoutOf(items)).toEqual([[['Avant', ''], [{ index: 1, pageBreak: true }]], 'table']);
+    expect(layoutOf(items)).toEqual([[['Avant', ''], [{ index: 0, spacing: 'compact' }, { index: 1, pageBreak: true }]], 'table']);
     expect(notes.map((note) => note.kind)).toEqual(['pageBreak']);
   });
 

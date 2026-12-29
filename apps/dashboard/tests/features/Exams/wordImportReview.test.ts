@@ -157,6 +157,13 @@ describe('the school header a Word exam opens with', () => {
     // A long table is the exam's, even with a name to write in it.
     expect(withoutWordHeader([table([['Nom :'], ['1'], ['2'], ['3'], ['4']])])).toBeNull();
   });
+
+  it('knows the pupil’s line without its colon, and no sentence that speaks of a name', () => {
+    for (const line of ['Nom et prénom', 'Nom et prénom    |  Classe NOTE    / 10', 'Nom et prénom ……………… Classe ………', 'Nom et prénom Classe', 'الاسم والنسب', 'الاسم الكامل ……… القسم ………']) {
+      expect(withoutWordHeader([text(line), text('Exercice 1')])?.header).toEqual([line]);
+    }
+    for (const line of ['Nom et prénom de l’auteur du texte', 'Écris ton nom et prénom', 'Complète : nom et prénom', 'الاسم الكامل للكاتب', 'أكتب الاسم والنسب', 'Nom et prénom classés par ordre']) expect(withoutWordHeader([text(line), text('Exercice 1')])).toBeNull();
+  });
 });
 
 describe('mathematics side by side keeps its meaning', () => {
@@ -175,7 +182,7 @@ describe('mathematics side by side keeps its meaning', () => {
   it('an equation beside the words of its paragraph', () => {
     const omml = '<m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>3</m:t></m:r></m:den></m:f></m:oMath>';
     const { items } = docxWritingFrom(doc(`<w:p>${r('Calcule 2')}${omml}${r('4 fois')}</w:p>`));
-    expect(items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Calcule 2 1/3 4 fois'] } }]);
+    expect(items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Calcule 2 1/3 4 fois'], layout: [{ index: 0, spacing: 'compact' }] } }]);
   });
 });
 
