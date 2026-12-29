@@ -30,7 +30,7 @@ const ARABIC_SUBJECTS: ReadonlyArray<[arabic: string, ...names: string[]]> = [
   ['الرياضيات', 'mathématiques', 'maths', 'math'],
   ['العلوم الفيزيائية', 'physique-chimie', 'physique chimie', 'sciences physiques', 'pc'],
   ['علوم الحياة والأرض', 'sciences de la vie et de la terre', 'svt'],
-  ['النشاط العلمي', 'activité scientifique', 'activités scientifiques'],
+  ['النشاط العلمي', 'éveil scientifique', 'activité scientifique', 'activités scientifiques'],
   ['الاجتماعيات', 'histoire-géographie', 'histoire géographie', 'histoire-géo'],
   ['التربية الإسلامية', 'éducation islamique'],
   ['المعلوميات', 'informatique'],

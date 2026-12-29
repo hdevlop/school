@@ -1240,6 +1240,13 @@
       "when": 1798125849732,
       "tag": "0176_local_exam",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798502996189,
+      "tag": "0177_eveil_scientifique",
+      "breakpoints": true
     }
   ]
 }

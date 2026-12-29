@@ -28,6 +28,8 @@ describe('the local exam timetable', () => {
   it('names subjects in Arabic: School’s name, else the ministry’s, else as typed', () => {
     expect(['Histoire-géographie', 'العربية', 'Anglais', 'Physique-chimie', 'الإملاء', 'Lexique'].map(name => convocationSubject(name, subjects)))
       .toEqual(['الاجتماعيات', 'اللغة العربية', 'اللغة الإنجليزية', 'العلوم الفيزيائية', 'الإملاء', 'Lexique']);
+    // One subject under its two French names, « Éveil scientifique » today.
+    expect(['Éveil scientifique', 'eveil scientifique', 'Activité scientifique'].map(name => convocationSubject(name))).toEqual(Array(3).fill('النشاط العلمي'));
   });
 });
 

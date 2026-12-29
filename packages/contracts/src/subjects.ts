@@ -42,6 +42,11 @@ export function schoolSubjectsForClass(schoolClass: { name: string; level: strin
 
 /** Exact former defaults; a school-customized record must never match by code alone. */
 export const legacySchoolSubjectDefaults: Record<string, { name: string; description: string }> = {
+  // The name the national evaluation (PNEA) and the 2021 curriculum's guides give النشاط العلمي.
+  SCI: {
+    name: 'Activité scientifique',
+    description: 'Éveil scientifique au primaire : observation, expérimentation, vivant, matière et environnement',
+  },
   PHY: {
     name: 'Physique',
     description: 'Physique et chimie, mécanique, électricité et thermodynamique',

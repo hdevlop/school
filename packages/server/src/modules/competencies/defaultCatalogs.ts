@@ -195,7 +195,7 @@ export const DEFAULT_COMPETENCY_LISTS: readonly DefaultCompetencyList[] = [
     ],
   },
 
-  // ── Activité scientifique ─────────────────────────────────────
+  // ── Éveil scientifique ─────────────────────────────────────
   {
     subject: 'SCI', classes: PRIMARY,
     domains: [

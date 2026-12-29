@@ -40,7 +40,7 @@ The seed matches existing subjects by normalized code and preserves their IDs.
 Missing subjects are created; unexpected lookup, validation or write failures
 stop the seed instead of being silently reported as existing subjects.
 
-Only exact, untouched former defaults for PHY, SVT, ENG and PE are renamed to
+Only exact, untouched former defaults for SCI, PHY, SVT, ENG and PE are renamed to
 the corrected catalogue labels. Both their former name and description must
 match. Customized names/descriptions are preserved, as are settings and the
 active academic year. Subject seeding never deletes or merges records.

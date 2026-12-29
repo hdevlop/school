@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { schoolSubjectsData, schoolSubjectsForLevels } from '@sms/contracts/subjects';
 import { SubjectRepository } from '../../src/modules/subjects/SubjectRepository';
 import { SubjectService } from '../../src/modules/subjects/SubjectService';
@@ -47,6 +48,7 @@ describe('subject seeding without changing historical references', () => {
   });
 
   it.each([
+    { code: 'SCI', name: 'Activité scientifique', nameAr: 'النشاط العلمي', description: 'Éveil scientifique au primaire : observation, expérimentation, vivant, matière et environnement' },
     { code: 'PHY', name: 'Physique', description: 'Physique et chimie, mécanique, électricité et thermodynamique' },
     { code: 'SVT', name: 'Sciences de la Vie et de la Terre', description: 'Biologie, géologie, écologie et sciences naturelles' },
     { code: 'ENG', name: 'English', description: 'English language and literature' },
@@ -122,5 +124,21 @@ describe('subject seeding without changing historical references', () => {
     const count = parts.length;
     await service.seedDemoSubjects([french, arabic]);
     expect(parts).toHaveLength(count);
+  });
+});
+
+describe('« Éveil scientifique » in a school already set up (migration 0177)', () => {
+  const migration = readFileSync(new URL('../../src/database/migrations/0177_eveil_scientifique.sql', import.meta.url), 'utf8');
+
+  it('takes the catalogue’s name in every place that keeps it, a published paper’s copy too', () => {
+    expect(migration).toContain(`SET "name" = '${schoolSubjectsData.find(subject => subject.code === 'SCI')!.name}'`);
+    for (const table of ['subjects', 'exam_planning', 'exams', 'assessments', 'exam_question_bank', 'homework']) expect(migration).toContain(`UPDATE "${table}" SET`);
+    expect(migration.match(/"published_paper" = pg_temp\.science_paper/gu)).toHaveLength(2);
+  });
+
+  it('touches nothing in a school that keeps both names', () => {
+    const updates = migration.split('--> statement-breakpoint').filter(statement => /^\s*(?:--.*\n)*\s*UPDATE/mu.test(statement));
+    expect(updates).toHaveLength(6);
+    for (const update of updates) expect(update).toContain('NOT EXISTS (SELECT 1 FROM "subjects"');
   });
 });

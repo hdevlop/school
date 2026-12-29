@@ -5,7 +5,7 @@ import { paperTopText, pdfLines } from '@/features/Exams/import/paperHeadingText
 
 const subjects = [
   { id: 'maths', name: 'Mathématiques', subSubjects: [{ name: 'Nombres et calcul' }, { name: 'Mesure' }] },
-  { id: 'science', name: 'Activité scientifique', nameAr: 'النشاط العلمي', subSubjects: [{ name: 'Sciences' }] },
+  { id: 'science', name: 'Éveil scientifique', nameAr: 'النشاط العلمي', subSubjects: [{ name: 'Sciences' }] },
   { id: 'svt', name: 'Sciences de la vie et de la Terre' },
   { id: 'arabic', name: 'العربية', nameAr: 'اللغة العربية', subSubjects: [{ name: 'التعبير الكتابي' }, { name: 'الإملاء' }] },
   { id: 'french', name: 'Français', subSubjects: [{ name: 'Lecture' }] },

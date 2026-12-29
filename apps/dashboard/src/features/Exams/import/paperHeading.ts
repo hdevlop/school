@@ -127,7 +127,7 @@ function levelsOf(text: string, classNames: readonly string[]): string[] {
 /** What teachers write for a subject, whatever name the school gave it. */
 const SUBJECT_WORDS = {
   maths: ['mathématiques', 'mathématique', 'maths', 'math', 'الرياضيات', 'رياضيات'],
-  science: ['activité scientifique', 'activités scientifiques', 'éveil scientifique', 'النشاط العلمي', 'نشاط علمي'],
+  science: ['éveil scientifique', 'activité scientifique', 'activités scientifiques', 'النشاط العلمي', 'نشاط علمي'],
   svt: ['sciences de la vie et de la terre', 'svt', 's.v.t', 'علوم الحياة والأرض'],
   physics: ['physique-chimie', 'sciences physiques', 'الفيزياء والكيمياء', 'العلوم الفيزيائية'],
   arabic: ['العربية', 'اللغة العربية', 'arabe', 'langue arabe'],
@@ -139,7 +139,7 @@ const SUBJECT_WORDS = {
   sport: ['éducation physique et sportive', 'éducation physique', 'eps', 'التربية البدنية'],
   computing: ['informatique', 'المعلوميات', 'الإعلاميات'],
 } as const;
-/** The same lessons under the name of another cycle: a CM2 paper of « SVT » is Activité scientifique. */
+/** The same lessons under the name of another cycle: a CM2 paper of « SVT » is Éveil scientifique. */
 const RELATED: Partial<Record<keyof typeof SUBJECT_WORDS, keyof typeof SUBJECT_WORDS>> = { science: 'svt', svt: 'science' };
 
 function subjectsOf(text: string, subjects: readonly HeadingSubject[]): SubjectMention[] {

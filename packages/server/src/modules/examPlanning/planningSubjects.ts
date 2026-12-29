@@ -25,7 +25,7 @@ export function suggestSubject(name: string, subjects: ReadonlyArray<{ id: strin
   if (exact) return exact.id;
   for (const [pattern, words] of SUGGESTIONS) {
     if (!pattern.test(folded)) continue;
-    // Words in order of preference: "Sciences" in primary is Activité scientifique before SVT.
+    // Words in order of preference: "Sciences" in primary is Éveil scientifique before SVT.
     for (const word of words) { const found = named.find(subject => subject.folded.includes(fold(word))); if (found) return found.id; }
   }
   // Any other Arabic row is the Arabic language (الإملاء, التعبير الكتابي, التطبيقات الكتابية…).
