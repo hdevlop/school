@@ -43,7 +43,7 @@ describe('a question made ordinary writing again', () => {
 
   it('sets the answers from the side the question is read from, whatever letters they are in', () => {
     const arabic = detached({ ...paperOf([choice('a', 'ما هي العاصمة؟')]), language: 'ar' }, 'a').paper.freeBlocks![0];
-    expect(arabic.kind === 'text' && arabic.layout).toEqual([{ index: 0, points: 1.5 }, ...[1, 2, 3].map((index) => ({ index, direction: 'rtl' }))]);
+    expect(arabic.kind === 'text' && arabic.layout).toEqual([{ index: 0, points: 1.5 }, ...[1, 2, 3].map((index) => ({ index, direction: 'rtl' as const }))]);
     // One a line, in their order: on one line the page would show them in reverse, however many the question prints on one.
     expect(arabic.kind === 'text' && arabic.paragraphs.slice(1)).toEqual(['☐ Rabat', '☐ Fès', '☐ Oujda']);
     const same = [{ id: 'x', text: 'الرباط' }, { id: 'y', text: 'فاس' }];
