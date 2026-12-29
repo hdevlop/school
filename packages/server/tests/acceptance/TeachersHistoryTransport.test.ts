@@ -86,17 +86,20 @@ describe('authenticated teacher year selection over REST and MCP', () => {
     expect((await request('/teachers/history-teacher/classes', '2025-2026')).body.data).toHaveLength(1);
   });
 
-  it('protects recorded academic history when deleting a teacher', async () => {
-    // Verify the fixture's recorded dependency before attempting global identity deletion.
+  // An administrator's deletion erases the teacher's records (TeacherDeletionTransport, on teachers of its own).
+  // This one is the fixture's, which every history suite reads: it is counted here, never deleted.
+  it('counts recorded history in every year, and refuses to delete every teacher at once', async () => {
     const recorded = await db.select({ id: assessments.id }).from(assessments)
       .innerJoin(teacherAssignments, eq(assessments.teacherAssignmentId, teacherAssignments.id))
       .where(eq(teacherAssignments.teacherId, 'history-teacher'));
     expect(recorded.length).toBeGreaterThan(0);
-    const one = await request('/teachers/history-teacher', '2026-2027', 'DELETE');
-    expect(one.status).toBe(409);
-    expect(one.body.message).toContain('Deactivate');
-    expect((await request('/teachers/history-teacher/classes', '2024-2025')).body.data).toHaveLength(1);
+    for (const year of ['2024-2025', '2026-2027']) {
+      const impact = await request('/teachers/history-teacher/deletion-impact', year);
+      expect(impact.status).toBe(200);
+      expect(impact.body.data.assessments).toBe(recorded.length);
+    }
     expect((await request('/teachers', '2026-2027', 'DELETE')).status).toBe(409);
+    expect((await request('/teachers/history-teacher/classes', '2024-2025')).body.data).toHaveLength(1);
   });
 
   it('exposes the selected year to the teacher MCP tool', async () => {

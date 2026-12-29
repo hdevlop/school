@@ -150,13 +150,16 @@ describe('a parent paying for two children with one receipt', () => {
 
   it('refuses a child of another family and writes nothing', async () => {
     const before = await db.select().from(familyReceipts).where(eq(familyReceipts.parentId, parentId));
+    // Pending or overdue by the day this runs: what matters is that the refusal changes neither child's.
+    const unpaid = [await installmentState(AMINE, 3), await installmentState(SALMA, 3)];
+    expect(unpaid.map((row) => row.status)).not.toContain('paid');
     const body = familyBody(3);
     body.children.push({ studentId: OUTSIDER, allocations: [{ feeId: feeIds[AMINE], number: 3, amount: 1 }] });
     const response = await request('/payments/family', 'POST', body);
     expect(response.status).toBe(400);
     expect(response.body.message).toContain('linked to this parent');
     expect(await db.select().from(familyReceipts).where(eq(familyReceipts.parentId, parentId))).toHaveLength(before.length);
-    expect((await installmentState(AMINE, 3)).status).toBe('pending');
+    expect([await installmentState(AMINE, 3), await installmentState(SALMA, 3)]).toEqual(unpaid);
   });
 
   it('voids the whole receipt from either child\'s payment', async () => {
