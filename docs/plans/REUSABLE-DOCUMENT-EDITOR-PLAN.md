@@ -1,8 +1,8 @@
 # Reusable document editor · `najm-editor`
 
-**26 December 2026 · Word-style editing for teachers**
+**Next delivery, 29 December 2026.** Follow the [continuous editing plan](CONTINUOUS-DOCUMENT-EDITING-PLAN.md), starting with [F1, moving between questions](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f1-move-through-existing-questions-with-the-keyboard). School now pins `najm-editor@0.5.7`. The milestones below record the earlier integration and shared package work.
 
-**Current status, 26 December 2026.** School pins the published `najm-editor@0.5.1` in all three manifests. Both exams and assessments open in the shared editor. `?editor=old` selects the previous view. W5 ruler tabs, numeric indents and W6 drawing controls are available. The [W7 import checks](#w7--word-papers-in-school) cover the changes to the School importer. Earlier dated entries record what was available at the time.
+**Integration status, 26 December 2026.** School used `najm-editor@0.5.1` in all three manifests. Both exams and assessments open in the shared editor. `?editor=old` selects the previous view. W5 ruler tabs, numeric indents and W6 drawing controls are available. The [W7 import checks](#w7--word-papers-in-school) cover the changes to the School importer.
 
 **First UI delivery · W0.** Keep the ribbon in reach while the paper scrolls. Then put font family, exact size and paragraph formatting where a Word user already looks for them. Preserve School’s two-row layout, commands and shortcuts when switching to the shared editor.
 

@@ -1,6 +1,8 @@
 # Word import and editing for exams and assessments
 
-Revised 2026-12-28 · Steps 0, 10–19 and 21 are implemented. The shared editor and the [Word import checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) extend Step 17. Step 20 remains separate work.
+**Next delivery, 29 December 2026.** Follow the [continuous editing plan](CONTINUOUS-DOCUMENT-EDITING-PLAN.md), starting with [F1, moving between questions](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f1-move-through-existing-questions-with-the-keyboard).
+
+Steps 0, 10–19 and 21 are implemented. The shared editor and the [Word import checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) extend Step 17. Step 20 continues in [F12](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f12-restore-earlier-versions).
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
@@ -357,7 +359,7 @@ Known limits:
 
 ### Step 20. Versions
 
-Proposed. Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
+Proposed in [F12, restore earlier versions](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f12-restore-earlier-versions). Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
 
 ### Step 21. Full-screen writing
 
