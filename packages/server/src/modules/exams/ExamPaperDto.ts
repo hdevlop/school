@@ -191,7 +191,7 @@ export const examPaperQuestionDto = z.object({
   textSize: z.enum(EXAM_PAPER_TEXT_SIZE_VALUES).optional(),
   spaceAfter: z.number().int().min(0).max(limits.spaceAfter).optional(),
   perLine: z.number().int().min(1).max(limits.perLine).optional(),
-  linePictures: z.array(linePicture).max(limits.linePictures).optional(),
+  linePictures: z.array(linePicture).max(limits.linePictures, { message: 'validationMessages.examPaperTooManyImages' }).optional(),
   ruling: z.enum(EXAM_PAPER_RULING_VALUES).optional(),
   mediaPlace: z.enum(EXAM_PAPER_MEDIA_PLACE_VALUES).optional(),
   pageBreak: z.boolean().optional(),
