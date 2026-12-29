@@ -105,7 +105,10 @@ export function DeskCardsButton({ teachers, classes, subjects, disabled }: {
     // Select the file just stored, by its own path: never "the newest in the list", which the storage cannot always order.
     onSuccess: async (filePath) => {
       toast.success(t('teachers.deskCards.imported'));
-      await queryClient.fetchQuery({ queryKey: BACKGROUNDS_KEY, queryFn: getDeskCardBackgroundsApi });
+      // Read the list again, never one from before the import: `fetchQuery` reuses a list under a minute old,
+      // and a refresh joins a first load still on its way, so that load is dropped first.
+      await queryClient.cancelQueries({ queryKey: BACKGROUNDS_KEY });
+      await queryClient.invalidateQueries({ queryKey: BACKGROUNDS_KEY });
       setChoice(filePath);
     },
     onError: () => toast.error(t('teachers.deskCards.importFailed')),
