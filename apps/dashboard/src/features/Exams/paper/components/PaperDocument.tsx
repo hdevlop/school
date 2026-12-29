@@ -14,6 +14,7 @@ import { shortcutKey } from '../config/shortcutKey';
 import { placeOf, selectionOf, spanOf, wholeBlock, writingPlaceOf } from '../adapter/places';
 import { documentBlockId, schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
+import { nativeCss, nativeHost } from '../adapter/nativePrompts';
 import { toDocument } from '../adapter/toDocument';
 import { toOutput, type OutputAudience } from '../adapter/toOutput';
 import { firstPlace, usePaperDocument } from '../adapter/usePaperDocument';
@@ -296,7 +297,7 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   editor: Props['editor']; showKey: boolean; inner: Ref<NDocumentEditorHandle> & { current: NDocumentEditorHandle | null }; written: Ref<() => EditorDocument>; onRefused: (reason: DocumentRefusal | RefusalReason) => void;
 }) {
   const { undo, redo, canUndo, canRedo, change, latest } = editor;
-  const { value, onChange, onSheet } = usePaperDocument({ owner, paper: editor.paper, latest, change, onRefused });
+  const { value, onChange, onSheet, native } = usePaperDocument({ owner, paper: editor.paper, latest, change, onRefused });
   useImperativeHandle(written, () => onSheet, [onSheet]);
   const { t } = useTranslation();
   const styles = useMemo(() => styleSet(t), [t]);
@@ -332,7 +333,8 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   const storePicture = useCallback((picture: Blob) => (inner.current?.getState().table ? cellPictureData(picture, FREE_CELL_PICTURE.max) : paperImageData(picture)), [inner]);
   return (
     <SchoolBlocks value={source}>
-      <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={schoolHost} extensions={extensions} words={words}
+      {native && <style>{nativeCss(paper, native)}</style>}
+      <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={native ? nativeHost : schoolHost} extensions={extensions} words={words}
         history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} onFocusMode={onFocusMode} layout="fill" />
     </SchoolBlocks>
   );

@@ -7,9 +7,12 @@ import type { DocumentChange as EditorChange } from 'najm-editor/react';
 import { alike } from './alike';
 import { lastCopied } from './copied';
 import { applyDocumentChange, isEmptyText, isFixed, type DocumentRefusal } from './applyDocumentChange';
+import { applyNativeChange, toNativeDocument, trialQuestions } from './nativePrompts';
 import { SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
 
+/** How a paper is drawn as a document. */
+type Draw = (paper: ExamPaper) => EditorDocument;
 /** A paper, and the document najm-editor shows of it. */
 export type Shown = { paper: ExamPaper; document: EditorDocument };
 
@@ -19,8 +22,8 @@ export type Shown = { paper: ExamPaper; document: EditorDocument };
  * paragraph just begun (which a paper never keeps) stay; else the paper's own,
  * as when a head question moved alone and its letters followed it.
  */
-export function documentKept(document: EditorDocument, paper: ExamPaper): EditorDocument {
-  const own = toDocument(paper);
+export function documentKept(document: EditorDocument, paper: ExamPaper, draw: Draw = toDocument): EditorDocument {
+  const own = draw(paper);
   // A copied part or question is known by the id it holds: the paper names its block by it, and forgets what it was copied from.
   const said = (block: Block, index: number) => {
     if (block.kind !== 'extension') return block;
@@ -32,10 +35,10 @@ export function documentKept(document: EditorDocument, paper: ExamPaper): Editor
 }
 
 /** The document of the paper as it is now: the one already shown, unless what a document says of the paper changed (an undo, a question added). */
-export function documentShown(shown: Shown, paper: ExamPaper): EditorDocument {
+export function documentShown(shown: Shown, paper: ExamPaper, draw: Draw = toDocument): EditorDocument {
   if (paper === shown.paper) return shown.document;
-  const own = toDocument(paper);
-  return alike(own, toDocument(shown.paper)) ? shown.document : own;
+  const own = draw(paper);
+  return alike(own, draw(shown.paper)) ? shown.document : own;
 }
 
 /** Where writing begins: the first words after the header and the reading text, or the place before what stands there. */
@@ -69,22 +72,26 @@ type Options = {
  * there, typing that goes on one step, as the editor names it.
  */
 export function usePaperDocument({ owner, paper, latest, change, onRefused }: Options) {
-  const [shown, setShown] = useState<Shown>(() => ({ paper, document: toDocument(paper) }));
-  const value = useMemo(() => documentShown(shown, paper), [shown, paper]);
+  // F4a's trial: the questions whose words are the editor's own text, settled when the paper is opened. None but for a developer.
+  const [native] = useState(() => trialQuestions(paper));
+  const draw = useMemo((): Draw => (native ? (from) => toNativeDocument(from, native) : toDocument), [native]);
+  const [shown, setShown] = useState<Shown>(() => ({ paper, document: draw(paper) }));
+  const value = useMemo(() => documentShown(shown, paper, draw), [draw, shown, paper]);
   // What the editor has: the paper it was drawn from, its document, and the one it gave last, which it goes on from until the next render.
   const has = useRef<{ paper: ExamPaper; document: EditorDocument; given: EditorDocument }>({ paper, document: value, given: value });
   useLayoutEffect(() => { has.current = { paper, document: value, given: value }; }, [paper, value]);
   const onChange = useCallback((document: EditorDocument, made: EditorChange): false | void => {
     const { paper: from, document: known, given } = has.current;
     if (made.base !== known && made.base !== given) { onRefused('stale'); return false; }
-    const result = applyDocumentChange({ owner, paper: latest() }, { document, from: { owner, paper: from }, moved: questionMoved(document, made) }, lastCopied);
+    const asked = { document, from: { owner, paper: from }, moved: questionMoved(document, made) };
+    const result = native ? applyNativeChange({ owner, paper: latest() }, asked, native, lastCopied) : applyDocumentChange({ owner, paper: latest() }, asked, lastCopied);
     if (result.status === 'refused') { onRefused(result.reason); return false; }
-    const next = { paper: result.paper, document: documentKept(document, result.paper) };
+    const next = { paper: result.paper, document: documentKept(document, result.paper, draw) };
     has.current = { ...next, given: document };
     setShown(next);
     if (result.changed) change(() => result.paper, made.typing ? { typingId: made.typing } : { undoable: true });
-  }, [change, latest, onRefused, owner]);
+  }, [change, draw, latest, native, onRefused, owner]);
   /** The document on the sheet at this moment, the paper as it is now: with it, an empty paragraph the paper never keeps still has its place. */
-  const onSheet = useCallback(() => documentShown(has.current, latest()), [latest]);
-  return { value, onChange, onSheet };
+  const onSheet = useCallback(() => documentShown(has.current, latest(), draw), [draw, latest]);
+  return { value, onChange, onSheet, native };
 }

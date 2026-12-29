@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2 and F10a built the same day, next is [F4a](#f4a-trial-two-short-answers-as-ordinary-text).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2 and F10a, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2 and F10a built and F4a decided the same day, next is [F3](#f3-make-editing-across-boundaries-predictable).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a and F4a, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -30,7 +30,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F1](#f1-move-through-existing-questions-with-the-keyboard) | **Built 2026-12-29.** Move between questions without another click, with typing saved as it goes | School first, current paper format |
 | [F2](#f2-edit-the-words-the-teacher-sees) | **Built 2026-12-29.** Correct all visible question wording on the page, from the first click or with the arrows | School, build on F1 |
 | [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | **Built 2026-12-29.** Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
-| [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | None yet: a trial that decides how F3 and F4 are built | After F1, no change to stored data |
+| [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | **Decided 2026-12-29: prompts become ordinary text.** A trial that settles how F3 and F4 are built, nothing for a teacher to see yet | After F1, no change to stored data |
 | [F3](#f3-make-editing-across-boundaries-predictable) | Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
 | [F12a](#f12a-keep-and-restore-versions) | Go back to an earlier copy of a paper | School migration, before F4b |
 | [F4b–F4c](#f4b-short-answers-and-multiple-choice) | Attach questions to ordinary document content | School contracts and persistence, Najm document operations, after F3 and F12a |
@@ -186,6 +186,48 @@ Extend the shared selection and command path. Build on the representation chosen
 This is the largest step, so it ships in four parts. Each one can stop the next.
 
 ### F4a. Trial: two short answers as ordinary text
+
+**Decided 2026-12-29: the words of a question become ordinary document text.** The stored format stays version 1. The trial code stays, for F3 to build on.
+
+**How it is drawn.** A question is two blocks in place of one: its words as a native text, then the rest of it (picture, answer lines, key) as the School block it already was. A mark on the first paragraph of the words says a question begins there. The rest says which question. `adapter/nativePrompts.ts` draws the paper so (`toNativeDocument`) and takes each change back (`applyNativeChange`, over the existing `applyDocumentChange`). No answer enters the document. Najm needed no change.
+
+**How to try it.** Add `?words=native` to the address of an exam or an assessment paper in development, and `&most=99` for all its short answers instead of two. In production nothing reads it.
+
+| Asked | Result |
+| --- | --- |
+| Open and save unchanged | The very same paper, for the 6 baseline papers, then for the same papers with every question's words treated as a short answer |
+| An edited prompt keeps its looks, fractions, points, number, letter, picture | Yes. The same words typed today's way and this way give the same saved paper |
+| Pupil copy, key, page breaks | Each question stands at the same place, within 0.35 mm, on 8 papers with and without the key: sub-questions, exercise names, no points, Arabic, a picture, a larger question, 14 questions over 3 pages |
+| Print, DOCX export, question bank | Unchanged. They are made from the stored paper, not from the sheet. Not compared file by file |
+| Arrows, selection, formatting, undo across two prompts | Yes, through Najm's own selection, with the mouse and the keys, each one undo step |
+
+The checks are `scripts/test-exam-native-prompts.mjs` (22) and `tests/features/Exams/adapter/nativePrompts.test.ts`, on an exam, with typing repeated on an assessment. Chrome only, on a sheet the size of a computer's and of a phone's.
+
+**What version 1 cannot hold in a prompt**
+
+| Edit | Today, in the trial |
+| --- | --- |
+| Alignment, list, indent, paragraph spacing | Refused, with a message. Nothing is lost. The likeliest first optional field for F4d |
+| A table put inside the words | The words leave the question and become ordinary text around it. The question stays, empty |
+| A picture beside one line of a prompt (`linePictures`) | Not drawn this way. The question stays a School field |
+| Shift+Enter | Kept as a new line. A line and a paragraph are the same thing in a prompt |
+| One text shared by several sub-questions | Not possible. Each question has words of its own |
+
+A paragraph added inside a question is held: it is a new line of the prompt.
+
+**What F3 must settle.** Each is today's behaviour, pinned by a test:
+
+- Deleting or typing from one prompt into the next joins them. The second question stays, with its marks and its answer. The first one's marks and answer go without a word. F3 must name the question that will be lost and let the teacher cancel.
+- Backspace at the start of a prompt under free text sends its words into that text and leaves the question empty. It should select the question's number first, as Word does with a list.
+- Deleting the answer lines alone removes the question and leaves its words as ordinary text.
+- The caret in a prompt does not choose its question, so tools such as **Points** and **Convertir** stay off.
+- `adapter/places.ts` does not know a prompt's words. From the code, a question or an equation inserted from there goes to the wrong place.
+
+**For the drawing.** The number and the letter are drawn by School's style rules (`nativeCss`), which repeat those of `.q-head`. Najm's mark for points stands at the margin, so the same rules move it after the words. Before this reaches teachers, a mark before a paragraph and one after its words belong in Najm, or `nativeCss` and `PAPER_CSS` must share one source.
+
+**Which types follow.** The same mapping suits any type whose prompt is plain words. The blanks of `fill_blank` and the marked words of `mark` stay School fields until F4c.
+
+**The work order**
 
 Before F3, draw the prompts of two `short_answer` questions as native editable text followed by their answer area, behind a development switch. Version 1 stays the only stored paper and every edit maps back to it. Compare with the same paper today:
 
