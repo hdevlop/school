@@ -13,6 +13,7 @@ Start with the document that matches the work:
 | Local embeddings | [Setup and verification](tests/local-embeddings.md) |
 | Deployment and other work orders | [Active plans](plans/README.md) |
 | Completed and superseded plans | [Plan archive](archive/plans/README.md) |
+| Old verification and fix reports | [Report archive](archive/reports/README.md) |
 | Production browser acceptance | [Browser checks](tests/production-browser/) |
 | Design guidance | [Design documents](design/) |
 

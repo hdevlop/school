@@ -101,7 +101,7 @@ longer blocked.
 
 ## Browser check of the defect fixes, 2026-10-02
 
-Another implementer fixed the defects below (`docs/tests/ui-defect-fixes.md`)
+Another implementer fixed the defects below (`docs/archive/reports/ui-defect-fixes.md`)
 without a browser check. Replayed every page at 1366 px and 390 px for
 2026-2027 on a restarted :3102 after the disk was cleared (an earlier replay
 was invalidated by `ENOSPC`): 76 captures, no failed request apart from the

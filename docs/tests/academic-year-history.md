@@ -105,11 +105,11 @@ Added custom migration `0062_ai_settings_provider_text` with Drizzle-generated j
 
 ## Year fixes from the visual pass, 2026-10-01
 
-Calendar opens inside the viewed year; trend charts leave future months blank; Payroll reads a new admin `GET /payroll/roster` (teachers included, shared with the payroll run). Behavior Rewards' hang is a stuck dev compile, not code. Details and verification are in [the visual review](academic-year-visual-review.md#year-fixes-2026-10-01). Lint and focused/fixture tests pass. After the owner authorized restarting :3102, the browser check passed for both years: Calendar opens on 30 June 2025 for 2024-2025, October 2026 payroll lists 100, active-year trends stop at October, and Behavior Rewards loads.
+Calendar opens inside the viewed year; trend charts leave future months blank; Payroll reads a new admin `GET /payroll/roster` (teachers included, shared with the payroll run). Behavior Rewards' hang is a stuck dev compile, not code. Details and verification are in [the visual review](../archive/reports/academic-year-visual-review.md#year-fixes-2026-10-01). Lint and focused/fixture tests pass. After the owner authorized restarting :3102, the browser check passed for both years: Calendar opens on 30 June 2025 for 2024-2025, October 2026 payroll lists 100, active-year trends stop at October, and Behavior Rewards loads.
 
 ## Reviewer visual pass of rows 01-43, 2026-10-01
 
-Claude ran a read-only Playwright pass on :3102 against `school`: every row's page at 1366 px for 2024-2025 and 2026-2027 and at 390 px for 2026-2027, with automated year/overflow/API/console/raw-key checks and every screenshot inspected. Results, per-row verdicts and the defect list are in [the visual review](academic-year-visual-review.md). Year behaviour held on every page except Calendar (opens on today's month for a past year), the dashboard's month-versus-year basis, and Payroll's roster omitting teachers for an unrun month; Behavior Rewards is BLOCKED because the current dev server never answers a signed-in request for it. Not owner acceptance; nothing written; no source change.
+Claude ran a read-only Playwright pass on :3102 against `school`: every row's page at 1366 px for 2024-2025 and 2026-2027 and at 390 px for 2026-2027, with automated year/overflow/API/console/raw-key checks and every screenshot inspected. Results, per-row verdicts and the defect list are in [the visual review](../archive/reports/academic-year-visual-review.md). Year behaviour held on every page except Calendar (opens on today's month for a past year), the dashboard's month-versus-year basis, and Payroll's roster omitting teachers for an unrun month; Behavior Rewards is BLOCKED because the current dev server never answers a signed-in request for it. Not owner acceptance; nothing written; no source change.
 
 ## Read-only data audit of `school` (plan section 10), 2026-10-01
 
@@ -1439,7 +1439,7 @@ The owner authorized lint, build and test execution for the prepared shared cont
 
 Against the rewritten plan. Source and unit evidence only; no database, browser or deployment check was run for this section, and the history switch is unchanged.
 
-- **Phase 0 inventory.** [academic-year-scope-inventory.md](../archive/plans/academic-year-scope-inventory.md) classifies the 555 routes of 60 controllers, the MCP tools, internal callers and the client surfaces, and lists the callers that rely on an omitted year meaning "all years".
+- **Phase 0 inventory.** The inventory (in Git history, removed 2026-12-29) classifies the 555 routes of 60 controllers, the MCP tools, internal callers and the client surfaces, and lists the callers that rely on an omitted year meaning "all years".
 - **Phase 1 gate: failed on the installed Najm.** A real-container scratch spike against `najm-core 2.0.6`, `najm-guard 2.0.2` and `najm-mcp 2.1.2` showed: a `'custom'` parameter resolves to `undefined` on REST and MCP; guard results never reach a REST handler (nested ALS copy); route middleware does not run for tools; a guard's `@Query()` reads the MCP transport request (the call failed); two tool calls of one message each received the other's year. The owner chose to extend Najm first.
 - **Najm prerequisite, prepared and not published.** In the Najm checkout (uncommitted): `najm-core` `createParamDecorator(resolve)` and `resolveCustomParam`; `najm-mcp` asynchronous tool arguments with custom parameters resolved inside each call. New tests: 9 (core) and 6 (MCP, including a real Streamable HTTP call and two batched calls without cross-talk). Suites: core 75, guard 16, validation 29, MCP 47, auth 521 pass / 13 skipped / 0 fail; `api:check` current; `najm-mcp` builds with declarations.
 - **School server.** `AcademicYearValidator` now owns resolution (`resolve`, `resolveRecord`, `resolveSelection`); `AcademicYearService` keeps lifecycle operations. Contracts gained `ACADEMIC_YEAR_HEADER` (`X-Academic-Year`), `ACADEMIC_YEAR_QUERY` and `readAcademicYearSelection` (blank means active; `all` and malformed values refused; header/query conflict refused). `resolveRequestYear` reads header, query value and actor for one request, ready to become `@Year()` once the Najm release is consumed. Explicit all-year read: `GET /fees/outstanding` (with MCP tool) replaces the fee table's omitted-year all-year request.
@@ -1713,6 +1713,6 @@ Drizzle generation proposed `roles_name_unique` from unrelated auth schema drift
 ## First-use enrollment follow-up, 2026-10-22
 
 Same-day placement correction, early admission validation and section counts
-are covered by [the first-use verification note](first-use-2026-10-22.md).
+are covered by [the first-use verification note](../archive/reports/first-use-2026-10-22.md).
 Authenticated fixture acceptance passes; browser acceptance and deployment are
 separate. The note records the existing ownership SQL-baseline mismatch.

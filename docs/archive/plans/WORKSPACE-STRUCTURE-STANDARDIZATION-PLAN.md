@@ -21,7 +21,7 @@ This supersedes v1's decisions to retain School's compiled server exports, defer
 
 The current request authorizes rewriting this plan. It does not execute the v2 code migration. A later implementation request covers the repository changes described here. Commits, pushes, package publication, deployments, production configuration changes, and operations on existing databases remain separate actions.
 
-Preserve v1's useful environment, test, CI, and Docker improvements. The [archived v1 plan](workspace-standardization-v1.md) retains the original text, implementation evidence, rollback history, and open verification obligations.
+Preserve v1's useful environment, test, CI, and Docker improvements. The v1 plan, with its original text, implementation evidence and rollback history, is in Git history (removed 2026-12-29); its open verification gates are repeated in section 13.
 
 ## 2. Canonical structure
 

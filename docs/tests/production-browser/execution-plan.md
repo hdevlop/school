@@ -256,7 +256,7 @@ Guides: [fee types](fee-types.md), [fees](fees.md), [student fees](student-fees.
 
 ### Mandatory regression targets
 
-The [2026-10-03 finance review](../finance-review-2026-10-03.md) recorded five
+The [2026-10-03 finance review](../../archive/reports/finance-review-2026-10-03.md) recorded five
 defects. That historical result neither proves the serving release still has
 them nor proves they are fixed. Revalidate all five against the accepted release:
 
