@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026 · Start with [F1](#f1-move-through-existing-questions-with-the-keyboard).** This is the active work order for making the current School editor feel like writing in Word. All twelve steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · Start with [F1](#f1-move-through-existing-questions-with-the-keyboard).** This is the active work order for making the current School editor feel like writing in Word. All twelve steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -23,24 +23,30 @@ Freedom applies to authored content in the document flow. A teacher can also pos
 
 ## Delivery order
 
+The rows are in the order to build. Step names stay fixed because other documents link to them, so some parts of F4, F10 and F12 come earlier than their number.
+
 | Step | Teacher benefit | Dependency and owner |
 | --- | --- | --- |
-| [F1](#f1-move-through-existing-questions-with-the-keyboard) | Move between questions without another click | School first, current paper format |
+| [F1](#f1-move-through-existing-questions-with-the-keyboard) | Move between questions without another click, with typing saved as it goes | School first, current paper format |
 | [F2](#f2-edit-the-words-the-teacher-sees) | Correct all visible question wording on the page | School, build on F1 |
-| [F3](#f3-make-editing-across-boundaries-predictable) | Select, format, paste and delete across boundaries | School and generic Najm selection support after F1–F2 |
-| [F4](#f4-keep-document-content-and-attach-school-meaning) | Attach questions to ordinary document content | School contracts and persistence, Najm document operations |
-| [F5](#f5-add-an-optional-évaluation-tab) | Reach school tools from one optional tab | Can start after F2, connect F4 actions as they land |
-| [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | Recognize exercises locally without rewriting them | F4 and F5 |
-| [F7](#f7-edit-marks-where-they-appear) | Edit points in place and see reliable totals | F4 and F5, can proceed alongside F6 |
-| [F8](#f8-insert-editable-question-templates-at-the-caret) | Insert editable question examples | F4, F5 and scoring rules from F7 |
-| [F9](#f9-open-word-files-as-editable-documents) | Import a Word paper and optionally add school features | F4, F6 and F7 |
-| [F10](#f10-protect-existing-papers-and-roll-out-gradually) | Reopen older papers and recover safely | Run compatibility checks from F1. Gate each new write format from F4. Complete rollout here. |
+| [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
+| [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | None yet: a trial that decides how F3 and F4 are built | After F1, no change to stored data |
+| [F3](#f3-make-editing-across-boundaries-predictable) | Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
+| [F12a](#f12a-keep-and-restore-versions) | Go back to an earlier copy of a paper | School migration, before F4b |
+| [F4b–F4c](#f4b-short-answers-and-multiple-choice) | Attach questions to ordinary document content | School contracts and persistence, Najm document operations, after F3 and F12a |
+| [F4d](#f4d-version-2-only-if-needed) | Edits the current format cannot hold | Only if F4a–F4c prove the need. Gated by F10 |
+| [F5](#f5-add-an-optional-évaluation-tab) | Reach school tools from one optional tab | Can start after F2, connect F4b actions as they land |
+| [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | Recognize exercises locally without rewriting them | F4b and F5 |
+| [F7](#f7-edit-marks-where-they-appear) | Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
+| [F8](#f8-insert-editable-question-templates-at-the-caret) | Insert editable question examples | F4b, F5 and scoring rules from F7 |
+| [F9](#f9-open-word-files-as-editable-documents) | Import a Word paper and optionally add school features | F4b, F6 and F7 |
+| [F10](#f10-protect-existing-papers-and-roll-out-gradually) | Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
 | [F11](#f11-compare-and-repair-ai-suggestions-selectively) | Compare AI suggestions and correct one exercise at a time | Optional after F9 and F10 |
-| [F12](#f12-restore-earlier-versions) | Review and restore saved versions | After F10, independent of AI |
+| [F12b](#f12b-compare-versions) | See what changed between versions | After F10, independent of AI |
 
-**Ship the keyboard improvement first.** F1 and each family in F2 can reach existing papers independently. Run the applicable F10 checks at every delivery. Hold wider rollout of the new paper format until the full F10 recovery exercise passes.
+**Ship the keyboard improvement first.** F1 and each family in F2 can reach existing papers independently. Run the applicable F10 checks at every delivery. If F4d is built, hold its wider rollout until the full F10 recovery exercise passes.
 
-**Build F3 and F4 together in small steps.** Start with a reversible representation of two short-answer prompts, then implement selection and formatting across them. Add replacement, split and merge with position tracking. Repeat with choices, then the remaining question families. Use the new format only for edits that would lose content or grading information in version 1.
+**Decide with a trial, then build.** F4a shows whether a question's words can be ordinary document text in the current format. F3 builds selection on that answer and owns the position mapping. F4b and F4c extend the same mapping to attached questions, one family at a time. A new stored format is a last resort: about 60 School source files read the current structure of questions and writing.
 
 ## Current implementation
 
@@ -49,28 +55,43 @@ School and the read-only Najm reference both report `najm-editor@0.5.7`. Verify 
 | Existing code | What it means for this work |
 | --- | --- |
 | [toDocument.ts](../../apps/dashboard/src/features/Exams/paper/adapter/toDocument.ts) and [schoolExtensions.tsx](../../apps/dashboard/src/features/Exams/paper/adapter/schoolExtensions.tsx) | Free writing becomes native document blocks. A `school.question` extension references a question by ID. School still holds its words, choices and answers. |
-| [PaperEditing.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperEditing.tsx) and [ExamPaperBuilder.tsx](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Inline editing, pointer placement, Tab within a question and some row commands already exist. `chooseOnSheet` can select a question with its panel closed. Reuse these paths. |
+| [PaperEditing.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperEditing.tsx) and [ExamPaperBuilder.tsx](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Inline editing, pointer placement, Tab within a question and some row commands already exist. `chooseOnSheet` can select a question with its panel closed. Reuse these paths. A field gives its words to the paper only when it closes. |
 | [PaperDocument.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperDocument.tsx) and [places.ts](../../apps/dashboard/src/features/Exams/paper/adapter/places.ts) | `HostWords` shares character formatting with an active field. `focus(at)` can target a native document selection. A position inside a School prompt needs a field address as well. |
 | [paperSpan.ts](../../apps/dashboard/src/features/Exams/paper/config/paperSpan.ts) and [Step 16](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-16-one-selection-across-the-paper) | Cross-block selection already handles whole questions. The missing case is a range beginning inside one field and ending inside another. |
-| [usePaperDocument.ts](../../apps/dashboard/src/features/Exams/paper/adapter/usePaperDocument.ts), [applyDocumentChange.ts](../../apps/dashboard/src/features/Exams/paper/adapter/applyDocumentChange.ts) and [useExamPaperEditor.ts](../../apps/dashboard/src/features/Exams/paper/hooks/useExamPaperEditor.ts) | Keep one conversion path, School history and autosave. A focus change alone must never dirty a paper. |
+| [usePaperDocument.ts](../../apps/dashboard/src/features/Exams/paper/adapter/usePaperDocument.ts), [applyDocumentChange.ts](../../apps/dashboard/src/features/Exams/paper/adapter/applyDocumentChange.ts) and [useExamPaperEditor.ts](../../apps/dashboard/src/features/Exams/paper/hooks/useExamPaperEditor.ts) | Keep one conversion path, School history and autosave. A focus change alone must never dirty a paper. The editor already keeps the `updatedAt` of its last save, but does not send it back. |
+
+**Observed in the isolated builder on 29 December 2026,** a desktop paper in French with three short answers and a free paragraph:
+
+| Action | Result today |
+| --- | --- |
+| Click in a prompt, or in the gap between two questions, and type | Works. The caret lands where the click fell and **Accueil** stays selected. |
+| Down on the last line of a prompt | The caret goes to the end of the same prompt and stays there. |
+| Right at the end of a prompt | The caret stays there. |
+| Down from free text above a question | The caret stops in the gap before the question. |
+| Type in a prompt and wait 6 seconds | Nothing is saved until the field is left. The same typing in free text is saved. |
+| Type in one prompt, click another, press Ctrl+Z, type | The change is undone, but the field closes and the next letters are lost. |
 
 Under `apps/dashboard/src/features/Exams/paper/`, paths below are relative to that directory unless linked elsewhere.
 
 ## F1. Move through existing questions with the keyboard
 
-**First change for the coder.** Use the isolated builder in [test-exam-document.mjs](../../apps/dashboard/scripts/test-exam-document.mjs). Add a small structured paper with two adjacent short-answer prompts and a free paragraph. Add a test named `F1 crosses two prompts without opening settings`. Click midway into the first prompt, insert a character, move to its last visual line, press Down, type in the second, then press Up to return. Check the exact text, caret offsets, active field and closed panel. Run this case before changing the code and record which transition fails.
+**First change for the coder.** Use the isolated builder in [test-exam-document.mjs](../../apps/dashboard/scripts/test-exam-document.mjs). Add a small structured paper with two adjacent short-answer prompts and a free paragraph. Add a test named `F1 crosses two prompts without opening settings`. Click midway into the first prompt, insert a character, move to its last visual line, press Down, type in the second, then press Up to return. Check the exact text, caret offsets, active field and closed panel. Run this case before changing the code: the Down transition is expected to fail as observed above. In the same change, make the script exit with an error when no check matches the name it is given. Today it prints `passed`.
 
-1. Derive the ordered list of visible editable fields from the same paper order and rendering rules used for the sheet. Start with prompts. Extend to part titles, options, rows, sub-questions and adjacent native text. Exclude hidden answers, placeholders, measurement copies and repeated page fragments. Deduplicate by logical field, keeping the visible fragment for placement.
-2. Identify a target by owner, block ID, field name, row or choice identity where available, and character offset. Use transient positions for rows lacking IDs until F4. Never save a page coordinate or use the displayed exercise number as an ID.
+1. Derive the ordered list of visible editable fields from the same paper order and rendering rules used for the sheet. F1 covers prompts, those of sub-questions included, and adjacent native text. Part titles, choices, rows and cells join the list in F2. Exclude hidden answers, placeholders, measurement copies and repeated page fragments. Deduplicate by logical field, keeping the visible fragment for placement.
+2. Identify a target by owner, block ID, field name and character offset. Never save a page coordinate or use the displayed exercise number as an ID.
 3. In `components/PaperEditing.tsx`, let the browser handle movement inside a field. At a collapsed caret on the first or last visual line, Up or Down should enter the previous or next field at the nearest horizontal position. At a visual text edge, Left or Right should continue in the correct direction for that line. Respect mixed-direction runs, wrapping, zoom, accents, Arabic combining marks and empty fields. Leave modified arrows, text selection and active IME composition alone.
 4. Commit pending input once before moving. Reuse the existing field-opening path with a collapsed range and `panel: false`. For native text, reuse `PaperDocument` and its handle. Restore the caret after the target mounts, scroll only enough to reveal it, and keep typing focus on touch devices. Cancel pending moves on owner change or if the target disappears.
-5. Test both directions between native text and a School field. If the native editor consumes a necessary boundary event, add a small generic callback in Najm and release it through the package process below. Ship the working School-to-School path separately. Keep F1 open until both directions pass.
+5. Test both directions between native text and a School field. Try School's own key handler around the editor first, as `PaperDocument` already does for Ctrl+A. If the native editor consumes a necessary boundary event, add a small generic callback in Najm and release it through the package process below. Ship the working School-to-School path separately. Keep F1 open until both directions pass.
+6. Save while the teacher types in a question. Give the open field's words to the paper after a pause, without closing the field or moving the caret, on the same delays as free text (`AUTOSAVE_DELAY_MS`, `AUTOSAVE_MAX_WAIT_MS`). Hold it during IME composition. One stretch of typing stays one undo step. Escape still puts back the words the field opened with, saved or not.
+7. Keep the caret through undo and redo. Ctrl+Z in a field with nothing typed since it opened takes back the last change of the paper and leaves a caret: in the field whose words changed, or where it was if the change is elsewhere. The next letters typed are kept.
 
-**Done when** a teacher can correct consecutive prompts without a second click, including across a page break, and retrace the path in RTL. Movement creates no undo entry or save request. Undo after typing restores the last edit. Tab, Shift+Tab, Ctrl+Enter, keyboard access to the ribbon and explicit settings still work. F1 requires no change to stored data.
+**Done when** a teacher can correct consecutive prompts without a second click, including across a page break, and retrace the path in RTL. Words typed in a question reach the server while the caret is still in it. Movement alone creates no undo entry or save request. Undo after typing restores the last edit, and typing goes on without a click. Tab, Shift+Tab, Ctrl+Enter, keyboard access to the ribbon and explicit settings still work. F1 requires no change to stored data.
 
 ## F2. Edit the words the teacher sees
 
-Extend `EditableText` and the existing question renderers. Make a single click or tap position the caret. Preserve double-click word selection, drag selection, long-press, the current formatting tools and the active text selection when using the ribbon. A click on a number or object selects its controls. Opening a form is an explicit action.
+**Start with an inventory.** Much of this exists: prompts, choices, statements, list items, matching and transform pairs, table headings and cells, problem and operation rows, expected answers, chart bars and picture labels already change on the sheet, many of them with browser checks. For each type, list every printed text, whether it can be typed in place, whether arrows reach it and which check proves it. Then build only what is missing, and record the list in this section.
+
+Extend `EditableText` and the existing question renderers. Add part titles, choices, rows and cells to the F1 order. Identify a row or choice by its own ID where it has one, and by a transient position otherwise. Keep the single click that places the caret. Preserve double-click word selection, drag selection, long-press, the current formatting tools and the active text selection when using the ribbon. A click on a number or object selects its controls. Opening a form is an explicit action.
 
 | Question family in [the contract](../../packages/contracts/src/examPaper.ts) | Direct edit coverage |
 | --- | --- |
@@ -85,7 +106,7 @@ Use `config/exerciseNames.ts` and `config/exerciseNumbering.ts` for authored tit
 
 ## F3. Make editing across boundaries predictable
 
-Extend the shared selection and command path. Start with two prompts, then a prompt and free writing, then rows and mixed objects. Keep one anchor and one moving end. For F3, only write operations that round-trip through the current paper format. Carry any missing cases into the matching F4 implementation and keep their acceptance tests open.
+Extend the shared selection and command path. Build on the representation chosen in [F4a](#f4a-trial-two-short-answers-as-ordinary-text), once [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) protects saves. Start with two prompts, then a prompt and free writing, then rows and mixed objects. Keep one anchor and one moving end. For F3, only write operations that round-trip through the current paper format. Carry any missing cases into the matching F4b or F4c implementation and keep their acceptance tests open.
 
 | Gesture | Behaviour |
 | --- | --- |
@@ -97,15 +118,39 @@ Extend the shared selection and command path. Start with two prompts, then a pro
 | Cut, copy, paste or move | Validate the complete edit before changing anything. Copying to Word or another app exposes pupil-visible material only. Preserve authorized structured reuse inside School. A move retains IDs. A duplicate gets fresh IDs and remapped references. |
 | Undo or redo | Restore text, attachments, metadata, selection and focus in one School history step for each compound action. Keep the existing grouping for ordinary typing. |
 
-**Engineering sequence.** Add pure range tests before connecting pointer and keyboard input. Najm currently represents an extension as a whole object in a document range. Use native text blocks to display and edit prompts wherever School can map them back losslessly. For the remaining widgets define a generic way to enter or leave the object. Keep one selection store and let Najm handle document ranges. Reuse the F4 position mapping for both reads and edits.
+**Engineering sequence.** Add pure range tests before connecting pointer and keyboard input. Najm currently represents an extension as a whole object in a document range. Where F4a passed, prompts are native text blocks and Najm's own selection covers them. For the remaining widgets, or for prompts if it failed, define a generic way to enter or leave the object. Keep one selection store and let Najm handle document ranges. Build the position mapping here, for both reads and edits. F4b and F4c extend it.
 
 **Done when** selecting from the middle of prompt A to the middle of prompt B can apply bold, copy, replace and undo precisely. Test reversed selections, word paste with formatting, rejected oversized paste, protected header and reading passage, an image between prompts, and deletion of an entire graded item. If replacing a range would remove grading data, identify the affected questions and provide a safe cancel path before irreversible loss.
 
 ## F4. Keep document content and attach school meaning
 
-**Recommended design.** Start with the F3 short-answer prompts. Render each as native editable text plus its answer area. Add an MCQ with stable choice IDs next. Use version 1 as the authoritative paper wherever the mapping is lossless. Prove that opening, editing and saving these cases preserves the original question, scoring and printed layouts.
+This is the largest step, so it ships in four parts. Each one can stop the next.
 
-A paragraph may be added inside a question, split around a table, or shared with several sub-questions. Test these examples against version 1. Where it cannot represent a valid edit, introduce a version 2 School paper for those drafts. The proposed ownership below applies to that format.
+### F4a. Trial: two short answers as ordinary text
+
+Before F3, draw the prompts of two `short_answer` questions as native editable text followed by their answer area, behind a development switch. Version 1 stays the only stored paper and every edit maps back to it. Compare with the same paper today:
+
+- opening and saving unchanged gives an identical paper. An edited prompt keeps its looks, fractions, points mark, number, sub-question letter and picture;
+- pupil copy, key, page breaks, DOCX export and the question bank give the same result;
+- arrows, selection, formatting and undo cross the two prompts through Najm's own selection.
+
+**Done when** the result is written here with one decision: prompts become native text, or they stay School fields and F3 bridges them. List each edit version 1 could not hold, such as a paragraph added inside a question, a prompt split around a table, or a text shared by several sub-questions. Remove the trial code if the answer is no.
+
+### F4b. Short answers and multiple choice
+
+After F3 and [F12a](#f12a-keep-and-restore-versions). Link selected text to a question and detach it, for short answers, then for an MCQ with stable choice IDs. Keep version 1 as the authoritative paper. Prove that opening, editing and saving preserves the original question, scoring and printed layouts.
+
+### F4c. The other question families
+
+One family of the [F2 table](#f2-edit-the-words-the-teacher-sees) at a time, each shipped and checked by itself. A family that gains nothing from native text keeps its School widget.
+
+### F4d. Version 2, only if needed
+
+Start only when F4a–F4c have recorded a real teacher edit that version 1 loses. First try an optional field added to version 1, as earlier features did. If that cannot hold it, introduce a version 2 School paper for those drafts only, behind every [F10 safeguard](#f10-protect-existing-papers-and-roll-out-gradually). The owner approves this step before it begins.
+
+### Ownership and position rules
+
+The saved ownership below describes version 2. F4b and F4c follow it wherever version 1 can express it.
 
 | Saved information | Single owner |
 | --- | --- |
@@ -127,11 +172,13 @@ For example, the SVT diagram prompt can point to paragraph `p17`, image `img4` a
 
 **Implementation boundary.** Keep the portable model and position mapping generic in `najm-editor`. Use plain, versioned School types through `@sms/contracts`. Keep [ExamPaperDto.ts](../../packages/server/src/modules/exams/ExamPaperDto.ts), [ExamPaperService.ts](../../packages/server/src/modules/exams/ExamPaperService.ts) and [AssessmentPaperService.ts](../../packages/server/src/modules/assessments/AssessmentPaperService.ts) aligned. Include downstream readers such as the question bank, reuse, publication, scoring, print and DOCX export. Never persist two editable copies of a prompt.
 
-**Done when** a teacher can turn selected material into a question, insert an explanation and a picture between its paragraphs, move it, duplicate it, detach one copy and undo each action. Reload and compare the pupil and correction copies. Complete this sequence for short answers and MCQs first, then each F2 family. Apply the [F10 safeguards](#f10-protect-existing-papers-and-roll-out-gradually) before enabling any new-format save.
+**Done when** a teacher can turn selected material into a question, insert an explanation and a picture between its paragraphs, move it, duplicate it, detach one copy and undo each action. Reload and compare the pupil and correction copies. Complete this sequence for short answers and MCQs in F4b, then for each family in F4c. F4d is complete when it is built and passes F10, or when it is recorded as not needed.
 
 ## F5. Add an optional Évaluation tab
 
 Keep **Accueil** for writing and **Insertion** for general document objects. Add a stable **Évaluation** tab using the current two-row ribbon. Keep the active tab when the caret crosses question boundaries. A teacher who never chooses this tab can still prepare and print a complete paper.
+
+**One tab for school tools.** A **Question** tab already shows while a question is selected. **Évaluation** replaces it, so that teachers never see two similar tabs. With no question selected it shows the groups below. With one selected it shows the present Question groups, in the order set by `GROUPS` in `components/DocumentPanel.tsx`, then the commands below that they do not already hold. Each command appears once. Remove the Question tab in the same delivery and update its browser checks.
 
 | Group | Commands |
 | --- | --- |
@@ -141,7 +188,7 @@ Keep **Accueil** for writing and **Insertion** for general document objects. Add
 | Correction | Corrigé, Réponse attendue, À vérifier |
 | Réutiliser | Modèles, Banque, Enregistrer la sélection |
 
-Use `components/DocumentPanel.tsx` to bind the existing actions. The current `ExtensionTool.tab` accepts a fixed list. If a true host tab needs a new API, add generic host tab registration in the shared package. Keep School labels and icons in School. Preserve the existing insertion shortcuts while teachers learn the new location.
+Use `components/DocumentPanel.tsx` to bind the existing actions. The current `ExtensionTool.tab` accepts a fixed list (`home`, `insert`, `layout`, `review`, `selected`), so a permanent host tab needs a new API: add generic host tab registration in the shared package. Keep School labels and icons in School. Preserve the existing insertion shortcuts while teachers learn the new location.
 
 Offer **Question** on a selected paragraph and **Propriétés** on a linked question. Place optional actions outside the printed text. Use visible focus and accessible names. On phones use a labelled **Évaluation** entry and a compact sheet. Closing it restores the selection. Keep actions reachable in Focus mode through **Outils** and Alt+F10.
 
@@ -164,7 +211,7 @@ Use the existing points fields, `config/scoreBox.ts` and scoring helpers. Clicki
 - Give each value one source. If a teacher links a literal score, update the displayed token in place. Keep the surrounding font, spacing and language. Hiding marks for pupils leaves scoring intact.
 - Sum graded children once. Show a parent target separately from its computed subtotal. A missing value and an explicit zero are distinct. Warn about mismatches and offer a link to the affected exercise.
 - Preserve separate section scales. Show French **20/20** and Arabic **10/10** separately for the SVT sample. Combining or rescaling requires an explicit preview, including rounding and the target total. Keep Planning constraints and server validation.
-- The current MCQ has one `correctChoiceId`. Preserve several visible checkboxes in the paper. Never infer a single correct answer for « Je coche les bonnes réponses ». Where multiple correct answers are needed, add a validated multi-answer key through F4 with scoring and export tests, or leave the correction unassigned and flagged.
+- The current MCQ has one `correctChoiceId`. Preserve several visible checkboxes in the paper. Never infer a single correct answer for « Je coche les bonnes réponses ». Where multiple correct answers are needed, add a validated multi-answer key, as an optional field of version 1, with scoring and export tests, or leave the correction unassigned and flagged.
 
 **Done when** entering « 1,5 », moving a sub-question, deleting a scored question and undoing give the same totals in the ribbon, Plan, print, key and reopened paper. Verify a free-writing paper without linked marks still saves.
 
@@ -191,16 +238,30 @@ Keep the current local Word reader and preview. Extend [WordImportDialog.tsx](..
 
 ## F10. Protect existing papers and roll out gradually
 
+### F10a. Refuse a save that would overwrite newer work
+
+Ship this before F3, for every paper. Today both paper services save by ID alone, so two tabs or two teachers can silently erase each other's work.
+
+- Send the `updatedAt` the draft was opened or last saved with. Compare it inside the database update itself, for exams and assessments. A Planning paper saved to several sections must match in all of them, or none is written.
+- On a mismatch, answer 409 with a catalog message in four languages. Stop autosave, keep the teacher's draft and undo steps, and offer to see the newer copy, keep a copy of their own, or replace it knowingly. Never merge or reload by itself.
+- The editor's own saves follow one another without a false conflict, publishing and a retry after a lost response included.
+- A page opened before the release sends no revision. Accept its saves for one release, then refuse them with the existing reload message.
+
+**Done when** two tabs, two accounts and two sections of one Planning exam each show the conflict, and neither text is lost.
+
+### Compatibility and rollout
+
 Compatibility starts with F1. Use [PAPER_OWNERS](../../apps/dashboard/src/features/Exams/paper/config/paperOwner.ts) for exams and assessments. Exercise both paths for every change involving persistence, permissions or output.
 
 | When | Required evidence |
 | --- | --- |
 | F1–F3 | Record a version 1 paper before editing. Opening, navigating and closing it changes nothing. A single edit changes only its intended content. Check existing drafts, published papers, read-only views and both pupil and key output. |
-| Before the first F4 format change | Add narrow, validated readers before enabling writes. Round-trip representative papers from every question family. Test old-client save attempts, stale drafts, pending local changes and a failed conversion. Back up the original when conversion is needed. |
-| F4–F9 | Start with test drafts. Convert only on an intentional edit requiring the new format. Keep unsupported content unchanged. Verify every owner, publication path, bank selection and export. Keep published snapshots intact. |
+| F4a–F4c | The stored format stays version 1. A version is kept through F12a before the first edit of a question drawn the new way. Compare pupil and key output with the prior build. |
+| Before F4d, if it is built | Add narrow, validated readers before enabling writes. Round-trip representative papers from every question family. Test old-client save attempts, stale drafts, pending local changes and a failed conversion. Back up the original when conversion is needed. |
+| F4d, and F5–F9 on its papers | Start with test drafts. Convert only on an intentional edit requiring the new format. Keep unsupported content unchanged. Verify every owner, publication path, bank selection and export. Keep published snapshots intact. |
 | Wider release | Rehearse recovery using the prior compatible build and original snapshot. Enable new writes progressively. Keep a switch to pause them if checks fail. |
 
-- Keep one draft saver, one history and the current owner-scoped document identity. Preserve `config/paperUndoStore.ts` recovery. Add an atomic expected-revision check for new-format writes. Preserve unsaved edits on conflicts and provide a way to review or recover them. Prevent older clients from overwriting content they cannot read.
+- Keep one draft saver, one history and the current owner-scoped document identity. Preserve `config/paperUndoStore.ts` recovery. Extend the F10a check to new-format writes. Prevent older clients from overwriting content they cannot read.
 - Keep year, ownership, planning targets, held-paper rules, `withExamFacts` and publication behaviour. Revalidate permissions on each server operation. Save linked section targets consistently. Reading an old paper alone never migrates it.
 - Route audience rendering through [toOutput.ts](../../apps/dashboard/src/features/Exams/paper/adapter/toOutput.ts). Verify pupil HTML, clipboard, search, accessibility text, PDF and DOCX contain no private corrections or hidden answer markers. Verify the authorized key separately.
 - Restrict `?editor=old` to compatible papers. A rollback must leave newer drafts recoverable with a capable reader. Never downgrade by discarding unsupported content. Pause rollout for lost text, broken IDs, wrong totals, crossed owners, leaked answers, overwritten publications or missing printed material.
@@ -209,7 +270,7 @@ Compatibility starts with F1. Use [PAPER_OWNERS](../../apps/dashboard/src/featur
 
 ## F11. Compare and repair AI suggestions selectively
 
-This combines the previously discussed Steps 22 and 23. The existing [AI dialog](../../apps/dashboard/src/features/Exams/paper/components/AiConvertDialog.tsx) already supports preview, choosing items and score options. Extend that workflow with precise comparison and targeted correction.
+Two improvements to AI conversion: compare each proposal with the teacher's original, and correct or read again one exercise without touching the others. The existing [AI dialog](../../apps/dashboard/src/features/Exams/paper/components/AiConvertDialog.tsx) already supports preview, choosing items and score options. Extend that workflow with precise comparison and targeted correction.
 
 1. Show **Original** and **Proposition** at the same exercise, with a toggle on small screens. Surface changed text, moved or missing images, direction, choices, points and ambiguous associations. If a reliable comparison is unavailable, show both versions and mark the item for review.
 2. Keep source images and diagrams linked to their original IDs. Use `config/paperConvert.ts` and `config/convertDrawings.ts` to reconcile proposals. Reject unknown media references and preserve unmatched material in its original location.
@@ -220,13 +281,22 @@ This combines the previously discussed Steps 22 and 23. The existing [AI dialog]
 
 ## F12. Restore earlier versions
 
-This is [Step 20](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versions). It adds durable server history alongside current local undo. Keep [Step 21, Focus mode](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-21-full-screen-writing) as a regression check.
+This is [Step 20](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versions). It adds durable server history alongside current local undo, in two parts: F12a before F4b, as the way back if a change goes wrong, and F12b at the end. Keep [Step 21, Focus mode](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-21-full-screen-writing) as a regression check.
 
-- Add a migration for protected, owner-scoped revisions. Store revision ID, author, time, action, format version, document and required assets. Capture meaningful checkpoints such as manual saves, imports, bulk changes, publication and restoration. Coalesce autosaves and define retention and storage limits before rollout.
-- Expose **Fichier → Historique des versions** with a read-only preview and summary of changes to text, images, questions and marks. Filter each revision through current permissions and audience rules. Keep old-format readers available.
+### F12a. Keep and restore versions
+
+- Add a migration for protected, owner-scoped revisions. Store revision ID, author, time, action, format version, document and required assets. Capture meaningful checkpoints such as the start of an editing session, manual saves, imports, bulk changes, publication and restoration. Coalesce autosaves. One Planning paper shared by several sections has one history.
+- **Keep the last 20 versions of each paper, plus every published one.** Remove the oldest unpublished ones when a new one is kept.
+- A paper with pictures can reach 16 MB, so do not store its pictures again in every version. Keep each picture once and refer to it, delete it with the last version that uses it, and measure the space real papers take before rollout.
+- Include the new data in the full backup and restore, and in the removal of a paper or an exam.
+- Expose **Fichier → Historique des versions** with a read-only preview. Filter each revision through current permissions and audience rules. Keep old-format readers available.
 - Restore into a new draft revision after preserving the current draft and checking for concurrent changes. Show all affected Planning sections before confirmation. Leave the published copy unchanged until the normal publication action. Respect deletion and retention rules for shared assets.
 
-**Done when** a teacher can restore a pre-import version, recover the draft they just replaced and print both correctly. Test expired permission, stale revision, failed restore, shared media and an older format.
+**Done when** a teacher can restore a pre-import version, recover the draft they just replaced and print both correctly. Test expired permission, stale revision, failed restore, shared media, the 21st version, a published version older than the last 20, and backup and restore.
+
+### F12b. Compare versions
+
+After F10, add a summary of changes to text, images, questions and marks between two versions, shown beside the preview. Test it with an older format if F4d was built.
 
 ## SVT. Owner walkthrough with the original Word paper
 
@@ -235,17 +305,17 @@ Use a private copy of **Evaluation SVT Unite 2 - 6eme (v2).docx**. The checks be
 | Stage | Exercise |
 | --- | --- |
 | F1–F2 | Start with a structured draft containing the same prompts. Click inside « Le mouvement volontaire naît… », edit a word and use arrows to reach the first choice of exercise 2 through the intervening text. Continue through all seven exercises, including the Arabic questions. No settings panel or repeated click is required. |
-| F3–F4 | Select from the middle of one sentence into the next question, format, replace and undo. Add a paragraph between exercises. Move the diagram question with its answer space. Save, reopen and compare the text and caret behaviour. |
+| F3–F4c | Select from the middle of one sentence into the next question, format, replace and undo. Add a paragraph between exercises. Move the diagram question with its answer space. Save, reopen and compare the text and caret behaviour. |
 | F5–F8 | Confirm five French exercises worth 3, 3, 3, 3 and 8, and two Arabic exercises worth 4 and 6. The Arabic sub-questions of the first exercise carry 1, 1 and 2. Check totals without double counting. |
 | F9 | Import the untouched file locally and repeat the edits before and after recognition. Keep all four checkbox choices in exercise 2, both true/false statements in exercise 3, and both the checkbox row and completion sentence in exercise 4. |
 | F9–F11 | Keep the nervous-system diagram with five numbered answers in exercise 5, the Arabic illustration with its passage, the RTL identification row and the two-column classification table. Preserve header images according to the chosen header. Inspect each PDF page for omissions, duplicates, clipping and unexpected splits. |
-| F12 | Restore the pre-edit version and verify the previously edited version remains available. |
+| F12a | Restore the pre-edit version and verify the previously edited version remains available. |
 
 An imported paper containing only ordinary text cannot prove navigation through structured questions. Always keep the structured test in the suite.
 
 ## Verification and handoff
 
-**For F1**, run the first command after adding the named case. Check that the filter ran a test. Then run the relevant existing browser suites against the isolated builder.
+**For F1**, run the first command after adding the named case. It must fail when no check matches the name. Then run the relevant existing browser suites against the isolated builder.
 
 ```sh
 bun apps/dashboard/scripts/test-exam-document.mjs "F1 crosses two prompts"
@@ -269,6 +339,8 @@ bun test ./packages/contracts/tests
 bun run test:exams
 bun run test:ownership
 bun run test:security
+bun run test:server-i18n
+bun run test:backup
 bun run test:boundaries
 bun run i18n:check
 bun run typecheck
@@ -276,7 +348,7 @@ bun run lint
 bun run build
 ```
 
-The Word files script expects `ce2.docx`, `6eme.docx`, `cm2.docx` and `ar.docx`. Keep that set intact. Add a separate optional SVT case for the v2 file. Check desktop and phone, keyboard and touch, French and Arabic, development and production. Include a long paper, zoom changes, page reflow, browser composition, lost network and retry. Verify typing stays responsive without reparsing the full paper on each keystroke. Run the relevant contract, assessment, ownership and migration tests when changing storage.
+The Word files script expects `ce2.docx`, `6eme.docx`, `cm2.docx` and `ar.docx`. Keep that set intact. Add a separate optional SVT case for the v2 file. Check desktop and phone, keyboard and touch, French and Arabic, development and production. Include a long paper, zoom changes, page reflow, browser composition, lost network and retry. Verify typing stays responsive without reparsing the full paper on each keystroke. Run the relevant contract, assessment, ownership and migration tests when changing storage, and `bun run test:backup:db` for F12a.
 
 **Package work.** School owns school behaviour, persistence and translations in `packages/contracts/src/locales/`. Keep generic caret, selection, ribbon and document capabilities in the single `najm-editor` package. Use a separate Najm development workspace for upstream changes. The Desktop checkout is read-only reference. Run the [Najm checks](../archive/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md#najm-checks) and obtain approval for a feature release before publishing. Consume only a published exact version in School, update the root, dashboard and server pins together, retain `"$najm-editor"` in overrides, update `bun.lock` with Bun and verify the matching reference. No local package links or copied sources.
 
