@@ -74,8 +74,9 @@ import { WordImportDialog, type WordRead } from './WordImportDialog';
 import type { PageFrame } from '../config/paperPage';
 import { ConvertQuestionDialog } from './ConvertQuestionDialog';
 import { WrittenExercisesDialog } from './WrittenExercisesDialog';
-import { spanKept, spanRange } from '../config/paperSpan';
-import { convertSource, type ConvertSource } from '../config/writingQuestion';
+import { spanKept, spanPieces, spanRange, spansUnits } from '../config/paperSpan';
+import { convertSource, gatheredSource, type ConvertSource } from '../config/writingQuestion';
+import { detachQuestion } from '../config/detachQuestion';
 import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
 import { equationAt, placeEquation, type EquationStart, type PaperEquation } from '../config/equation';
 import { EquationDialog } from './EquationDialog';
@@ -566,6 +567,21 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       notify(t('examPaper.toast.questionDeleted', { number }), undo);
     }
   }, [names, notify, openQuestion, openQuestionId, rearrange, t, undo]);
+
+  /** A question made ordinary writing again, in its place: one step, which the toast takes back too. */
+  const detach = useCallback(async (questionId: string) => {
+    const asked = findQuestion(editor.latest(), questionId)?.question;
+    if (!asked) return;
+    const ratio = asked.image && await pictureRatio(asked.image.src).catch(() => undefined);
+    const done = detachQuestion(editor.latest(), questionId, ratio);
+    if ('refused' in done) { toast.error(t(`examPaper.detach.refused.${done.refused}`)); return; }
+    const number = names.get(questionId);
+    if (!rearrange(() => done.paper)) return;
+    openQuestion(null);
+    // Its words have the caret, once the sheet shows them as writing.
+    setWritingFocus({ ...done.at, end: done.at.start });
+    notify(t(asked.expected.trim() || (asked.type === 'mcq' && asked.correctChoiceId) ? 'examPaper.detach.doneKey' : 'examPaper.detach.done', { number }), undo);
+  }, [editor, names, notify, openQuestion, rearrange, t, undo]);
 
   // Points a question or a part may not carry are never sent: they stay as they were, and the teacher is told why.
   const warnPointsKept = useCallback((total: number, limit: PointsLimit) => {
@@ -1364,6 +1380,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       if (moved !== before) actions.move(moved, 'question');
     },
     onDuplicate: () => actions.duplicateQuestion(open.question.id),
+    onDetach: () => { void detach(open.question.id); },
     onSaveToBank: () => setBankSaving(open.question.id),
     onDelete: () => actions.deleteQuestion(open.question.id),
     onEdit: () => setPanel('question'),
@@ -1646,7 +1663,18 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const nowhere: FreeSelection = { partId: null, beforeQuestionId: null, start: 0, end: 0 };
   // On najm-editor's sheet: what is selected there turned into a question, or kept for another paper.
   const writingActions = {
-    onConvert: () => onPaper.writing?.toQuestion?.(caret() ?? nowhere),
+    onConvert: () => {
+      const span = onSheet.current?.span();
+      const range = span && spanRange(editor.latest(), span);
+      if (onSheet.current?.splits() || (range && spansUnits(range))) {
+        const pieces = range && !onSheet.current?.splits() ? spanPieces(range) : [];
+        const source = pieces.length && pieces.every(({ unit }) => 'block' in unit)
+          ? gatheredSource(editor.latest(), pieces.map(({ unit }) => ('block' in unit ? unit.block.id : '')), pieces[0].start, pieces.at(-1)!.end) : null;
+        if (source) setConverting(source); else toast.error(t('examPaper.convert.mixed'));
+        return;
+      }
+      onPaper.writing?.toQuestion?.(caret() ?? nowhere);
+    },
     onKeep: () => {
       const latest = editor.latest();
       const span = onSheet.current?.span();

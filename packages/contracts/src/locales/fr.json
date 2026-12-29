@@ -9740,6 +9740,8 @@
       "choicePlaceholder": "Réponse {{number}}",
       "markCorrect": "Marquer la réponse {{number}} comme bonne",
       "removeChoice": "Retirer la réponse",
+      "choiceUp": "Monter la réponse",
+      "choiceDown": "Descendre la réponse",
       "addChoice": "réponse",
       "correctAnswer": "Bonne réponse",
       "true": "Vrai",
@@ -10520,6 +10522,17 @@
         "wrapped": "Textes à côté d’une image : Word peut couper les lignes à d’autres endroits"
       }
     },
+    "detach": {
+      "action": "Remettre en texte ordinaire",
+      "short": "Détacher",
+      "done": "Question {{number}} remise en texte ordinaire.",
+      "doneKey": "Question {{number}} remise en texte ordinaire. Son corrigé est retiré.",
+      "refused": {
+        "type": "Ce type de question ne peut pas encore devenir du texte ordinaire.",
+        "pictures": "Une forme ou des images à côté des lignes ne tiennent pas dans du texte ordinaire. Retirez-les d’abord.",
+        "room": "Le sujet n’a plus assez de place pour ce texte."
+      }
+    },
     "convert": {
       "action": "Transformer en question (sélection ou paragraphe)",
       "short": "Question",
@@ -10536,6 +10549,7 @@
       "cancel": "Annuler",
       "confirm": "Remplacer par la question",
       "done": "Texte transformé en question {{number}}",
+      "mixed": "Sélectionnez du texte, avec une image et ses lignes de réponse au plus. Une question, un tableau ou une deuxième image ne peuvent pas entrer dans une question.",
       "noSelection": "Cliquez dans un paragraphe, ou sélectionnez le texte à transformer en question.",
       "noRoom": "La copie n’a plus de place pour une autre question.",
       "refused": {
@@ -10546,6 +10560,8 @@
         "answerMarks": "Prévoyez au moins deux choix et marquez au plus une bonne réponse avec *."
       },
       "note": {
+        "picture": "L’image sélectionnée devient celle de la question.",
+        "pictureMoved": "L’image devient celle de la question : elle s’imprime sous toute la consigne, pas entre deux lignes.",
         "pointsMoved": "Les {{points}} points du paragraphe passent à la question.",
         "typedPoints": "« {{text}} » devient les points de la question.",
         "number": "Le numéro « {{text}} » est retiré : la question a le sien.",

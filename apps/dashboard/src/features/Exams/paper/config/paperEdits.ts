@@ -174,6 +174,16 @@ export const removeChoice = (id: string): QuestionEdit => (question) => ({
   correctChoiceId: question.correctChoiceId === id ? null : question.correctChoiceId,
 });
 
+/** An answer one place earlier or later. It keeps its ID, so the correction and its look go with it. */
+export const moveChoice = (id: string, delta: -1 | 1): QuestionEdit => (question) => {
+  const from = question.choices.findIndex((choice) => choice.id === id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= question.choices.length) return question;
+  const choices = [...question.choices];
+  [choices[from], choices[to]] = [choices[to], choices[from]];
+  return { ...question, choices };
+};
+
 /** A statement, a matching or a transform row more. */
 export const addPair = (id: string, after?: string): QuestionEdit => (question) => ({
   ...question, pairs: putAfter(question.pairs, { id, left: '', right: '' }, (pair) => pair.id === after, EXAM_PAPER_LIMITS.pairs),

@@ -26,6 +26,7 @@ import { copiedPictures } from '../config/writingPaste';
 import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
 import { AUTOSAVE_DELAY_MS, AUTOSAVE_MAX_WAIT_MS } from '../hooks/useExamPaperEditor';
 import { placeAtEdge } from './paperArrows';
+import { useTellSheetTools } from './sheetTools';
 import { useFieldStyleTarget, useStyleTarget, type TargetState } from './styleTarget';
 import { lookCss, useQuestionWords } from './Words';
 
@@ -108,8 +109,21 @@ export const fieldKey = (questionId: string, at: string) => `${BLOCK.question(qu
 const QuestionFieldsContext = createContext<{ questionId: string; chosen: boolean } | null>(null);
 export const QuestionFields = QuestionFieldsContext.Provider;
 
-/** A text that is a row of a list: Enter adds one after it, Backspace in an empty one takes it away. */
-export type FieldRow = { add?: (edit: PaperEdit, typed: string) => void; remove?: (edit: PaperEdit) => void };
+/** A text that is a row of a list: Enter adds one after it, Backspace in an empty one takes it away, Alt+↑ and Alt+↓ move it. */
+export type FieldRow = {
+  add?: (edit: PaperEdit, typed: string) => void; remove?: (edit: PaperEdit) => void;
+  /** One place earlier (-1) or later: null where there is none. */
+  move?: (delta: -1 | 1) => ((edit: PaperEdit, typed: string) => void) | null;
+};
+
+/** While a row is typed in, the ribbon moves it: a phone has no Alt key. */
+function RowTools({ onMove }: { onMove: (delta: -1 | 1) => void }) {
+  useTellSheetTools([
+    { name: 'examPaper.question.choiceUp', plain: true, run: () => onMove(-1) },
+    { name: 'examPaper.question.choiceDown', plain: true, run: () => onMove(1) },
+  ], usePaperEdit());
+  return null;
+}
 
 type CaretDocument = Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
 
@@ -965,6 +979,19 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     onTyped(event.currentTarget, true);
   };
 
+  /** The row moved with what was typed in it, one change; the caret stays where it is in its words. */
+  const moveRow = (element: HTMLElement, delta: -1 | 1) => {
+    const move = row?.move?.(delta);
+    if (!move || !name || done.current) return;
+    const selection = element.ownerDocument.getSelection();
+    const at = selection?.focusNode && element.contains(selection.focusNode) ? printedOffset(element, selection.focusNode, selection.focusOffset) : null;
+    done.current = true;
+    setEditing(false);
+    const { text, runs } = worded ? readLooks(element) : { text: read(element), runs: [] };
+    move(wearing(lasting(edit), text, runs), text);
+    edit.open?.(name, at ?? 'all');
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
     const mod = event.ctrlKey || event.metaKey;
     const key = shortcutKey(event);
@@ -1039,6 +1066,13 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       format(event.key === ' ' ? { clear: true } : { size: event.key === ']' ? 1 : -1 });
       return;
     }
+    if (row?.move && event.altKey && !mod && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      // Not the question's: at the list's edge the row stays.
+      event.stopPropagation();
+      if (!event.nativeEvent.isComposing) moveRow(element, event.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
     // Saving, printing, adding a question after it or moving it take what was typed first, then go on to the builder.
     if ((mod && ['s', 'p', 'enter'].includes(key)) || (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown'))) finish(true);
   };
@@ -1056,7 +1090,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
 
   // Keyed apart: the field's text is the browser's, so it is never reused for the printed text, or that would follow it.
   if (editing) {
-    return (
+    return (<>
+      {row?.move && <RowTools onMove={(delta) => { if (field.current) moveRow(field.current, delta); }} />}
       <span
         key="field"
         ref={field}
@@ -1087,7 +1122,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         // A click inside the field moves the cursor; the question is already the one open.
         onClick={(event) => event.stopPropagation()}
       />
-    );
+    </>);
   }
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement | SVGElement>) => {

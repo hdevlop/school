@@ -9639,6 +9639,8 @@
       "choicePlaceholder": "Respuesta {{number}}",
       "markCorrect": "Marcar la respuesta {{number}} como correcta",
       "removeChoice": "Quitar la respuesta",
+      "choiceUp": "Subir la respuesta",
+      "choiceDown": "Bajar la respuesta",
       "addChoice": "respuesta",
       "correctAnswer": "Respuesta correcta",
       "true": "Verdadero",
@@ -10419,6 +10421,17 @@
         "wrapped": "Textos junto a una imagen: Word puede cortar las líneas en otros puntos"
       }
     },
+    "detach": {
+      "action": "Volver a texto normal",
+      "short": "Separar",
+      "done": "La pregunta {{number}} vuelve a ser texto normal.",
+      "doneKey": "La pregunta {{number}} vuelve a ser texto normal. Se quita su solución.",
+      "refused": {
+        "type": "Este tipo de pregunta todavía no puede volver a ser texto normal.",
+        "pictures": "Una forma o imágenes junto a las líneas no caben en texto normal. Quítelas primero.",
+        "room": "El examen ya no tiene espacio para este texto."
+      }
+    },
     "convert": {
       "action": "Convertir en pregunta (selección o párrafo)",
       "short": "Pregunta",
@@ -10435,6 +10448,7 @@
       "cancel": "Cancelar",
       "confirm": "Sustituir por la pregunta",
       "done": "Texto convertido en la pregunta {{number}}",
+      "mixed": "Seleccione texto, con una imagen y sus líneas de respuesta como máximo. Una pregunta, una tabla o una segunda imagen no caben dentro de una pregunta.",
       "noSelection": "Haz clic en un párrafo o selecciona el texto que quieres convertir en pregunta.",
       "noRoom": "El examen no tiene sitio para otra pregunta.",
       "refused": {
@@ -10445,6 +10459,8 @@
         "answerMarks": "Incluye al menos dos opciones y marca como máximo una respuesta correcta con *."
       },
       "note": {
+        "picture": "La imagen seleccionada pasa a ser la de la pregunta.",
+        "pictureMoved": "La imagen pasa a ser la de la pregunta: se imprime debajo de todo el enunciado, no entre dos líneas.",
         "pointsMoved": "Los {{points}} puntos del párrafo pasan a la pregunta.",
         "typedPoints": "« {{text}} » se convierte en los puntos de la pregunta.",
         "number": "Se quita el número « {{text}} »: la pregunta tiene el suyo.",

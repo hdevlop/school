@@ -1,9 +1,10 @@
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, questionRuns, withQuestionRuns, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument, EditorHost } from 'najm-editor';
-import { groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, questionNumbers, partLanguage, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
+import { findQuestion, groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, questionNumbers, partLanguage, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
 import { exerciseHeading, namedNumber } from '@/features/Exams/paper/config/exerciseNames';
 import { isMathLine, LONG_DOTS } from '@/features/Exams/paper/config/paperMath';
 import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent } from '@/features/Exams/paper/config/questionHead';
+import { writingAt } from '@/features/Exams/paper/config/paperFreeText';
 import { alike } from './alike';
 import { applyDocumentChange, type AppliedChange, type DocumentChange, type OwnedPaper } from './applyDocumentChange';
 import type { CopiedBlocks } from './copied';
@@ -19,9 +20,12 @@ import { toDocument } from './toDocument';
  * was, and each change maps back to it.
  */
 
-/** The questions drawn so: short answers, with nothing in their words that the editor's text cannot hold. */
+/** The kinds whose words are plain ones. The answers of a multiple choice stay School's, under them, each known by its ID (F4c: the other kinds). */
+const NATIVE_TYPES: ReadonlySet<ExamPaperQuestion['type']> = new Set(['short_answer', 'mcq']);
+
+/** The questions drawn so, with nothing in their words that the editor's text cannot hold. */
 export const nativeQuestions = (paper: ExamPaper): ReadonlySet<string> => new Set(paper.parts.flatMap((part) => part.questions)
-  .filter((question) => question.type === 'short_answer' && !question.linePictures?.some(Boolean)).map(({ id }) => id));
+  .filter((question) => NATIVE_TYPES.has(question.type) && !question.linePictures?.some(Boolean)).map(({ id }) => id));
 
 export const nativeHost: EditorHost = {
   ...schoolHost,
@@ -149,6 +153,23 @@ const withWords = (paper: ExamPaper, words: ReadonlyMap<string, Words>): ExamPap
   return changed ? { ...paper, parts } : paper;
 };
 
+/** The picture just put under these questions is theirs, where they have none: it goes with them, over their lines. One drawn as a question's cannot be stays beside it. */
+function withOwnPictures(paper: ExamPaper, questionIds: readonly string[], before: ExamPaper): ExamPaper {
+  const known = new Set(before.freeBlocks?.map(({ id }) => id));
+  return questionIds.reduce((current, questionId) => {
+    const place = findQuestion(current, questionId);
+    const next = place?.part.questions[place.index + 1]?.id ?? null;
+    const under = place && writingAt(current, place.part.id, next)[0];
+    if (!place || place.question.image || under?.kind !== 'image' || known.has(under.id) || under.crop || under.over || under.wrap || under.foot || under.border) return current;
+    const { imageWidthMin, imageWidthMax } = EXAM_PAPER_LIMITS;
+    const image = { src: under.src, width: Math.max(imageWidthMin, Math.min(imageWidthMax, Math.round(under.width))) };
+    return {
+      ...current, freeBlocks: current.freeBlocks!.filter((block) => block !== under),
+      parts: current.parts.map((part) => (part.id === place.part.id ? { ...part, questions: part.questions.map((question) => (question.id === questionId ? { ...question, image } : question)) } : part)),
+    };
+  }, paper);
+}
+
 /** `at`: the question to choose before anything of it goes; the change is not made. `selection`: where the caret goes, when it is not where the editor put it. */
 export type NativeChange = (AppliedChange & { selection?: DocumentSelection; /** What the editor's document is, once settled. */ document?: EditorDocument }) | { status: 'boundary'; questionId: string };
 
@@ -170,6 +191,6 @@ export function applyNativeChange({ owner, paper }: OwnedPaper, { document, from
   const result = applyDocumentChange({ owner, paper: written }, { document: folded.document, from: { owner, paper: written }, moved: settled.moved ?? moved }, copied);
   if (result.status === 'refused') return result;
   // A question just pasted has its words here for the first time.
-  const next = withWords(result.paper, folded.words);
+  const next = withOwnPictures(withWords(result.paper, folded.words), settled.pictured ?? [], paper);
   return { status: 'done', paper: next, changed: next !== paper, document: settled.document, ...(settled.selection ? { selection: settled.selection } : {}) };
 }

@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, EXAM_PAPER_LOOK_LIMITS, freeTextFits, tidyLook, type ExamPaper, type ExamPaperBold, type ExamPaperQuestion, type ExamPaperTextStyle,
+  EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, EXAM_PAPER_LOOK_LIMITS, freeTextFits, tidyLook, type ExamPaper, type ExamPaperBold, type ExamPaperImage, type ExamPaperQuestion, type ExamPaperTextStyle,
   type FreeBlock, type FreeLinesBlock, type FreeTextBlock, type WritingRun,
 } from '@sms/contracts';
 import { createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
@@ -7,7 +7,7 @@ import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
 import { withWritingLook } from './questionLooks';
 import { DIGITS, digitsOf, writtenPoints } from './writtenPoints';
-import { freeValue, paragraphStyle, sliceWriting } from './writingFormat';
+import { freeValue, joinWriting, paragraphStyle, sliceWriting } from './writingFormat';
 import { mathTokens, scriptCharacters } from './writingMath';
 
 /**
@@ -48,6 +48,8 @@ export type ConvertSource = {
   area?: FreeLinesBlock;
   /** Its first letter is known to number it, even in capitals: alone, « A. Dumas » is a name. */
   lettered?: boolean;
+  /** Read over several blocks as one text (`gather`): these, the picture among them, and whether words come after that picture. */
+  gathered?: { ids: readonly string[]; image?: ExamPaperImage; between: boolean };
 };
 
 export type ConvertNote =
@@ -62,6 +64,7 @@ export type ConvertNote =
   | { kind: 'noChoices' }
   | { kind: 'noOperations' }
   | { kind: 'noBlanks' }
+  | { kind: 'picture'; /** Written before some of the words: a question prints it under them all. */ moved: boolean }
   | { kind: 'pageBreak' }
   | { kind: 'laterBreak' };
 
@@ -336,6 +339,54 @@ function withoutAnswerMarks(lines: Traced[]): Traced[] {
 export const choicesOnLine = (text: string) => splitChoices(traced(text, 0)).map((piece) => piece.text);
 
 /**
+ * Several blocks side by side as a question holds them: their words one text,
+ * with the first one's name, then the answer lines after it. The one picture
+ * among them is given apart. Null when they are something else: a table, two
+ * pictures, one drawn over the words, lines with words after them.
+ */
+function gather(paper: ExamPaper, ids: readonly string[]) {
+  const first = paper.freeBlocks?.find((block) => block.id === ids[0]);
+  if (!first) return null;
+  const siblings = writingAt(paper, first.partId, first.beforeQuestionId);
+  const from = siblings.indexOf(first);
+  const chosen = siblings.slice(from, from + ids.length);
+  if (chosen.length !== ids.length || chosen.some((block, index) => block.id !== ids[index])) return null;
+  const texts = chosen.filter((block): block is FreeTextBlock => block.kind === 'text');
+  const pictures = chosen.filter((block) => block.kind === 'image');
+  const lines = chosen.filter((block) => block.kind === 'lines');
+  if (!texts.length || pictures.length > 1 || lines.length > 1 || texts.length + pictures.length + lines.length < chosen.length) return null;
+  if (lines.length && chosen.indexOf(texts.at(-1)!) > chosen.indexOf(lines[0])) return null;
+  const [picture] = pictures;
+  if (picture && (picture.crop || picture.over || picture.foot || picture.wrap || picture.border)) return null;
+  const text = { ...texts.reduce(joinWriting), id: texts[0].id };
+  const { imageWidthMin, imageWidthMax } = EXAM_PAPER_LIMITS;
+  const image = picture && { src: picture.src, width: Math.max(imageWidthMin, Math.min(imageWidthMax, Math.round(picture.width))) };
+  const blocks = [...siblings.slice(0, from), text, ...lines, ...siblings.slice(from + ids.length)];
+  return {
+    paper: { ...paper, freeBlocks: [...blocks, ...(paper.freeBlocks ?? []).filter((block) => !siblings.includes(block))] },
+    text, last: texts.at(-1)!, image, between: Boolean(picture) && chosen.indexOf(picture) < chosen.indexOf(texts.at(-1)!),
+  };
+}
+
+/**
+ * A selection over several blocks, read as `convertSource` reads one: `start`
+ * in the first of them, `end` in the last, whole where they are not text.
+ * Null when they are not what one question holds.
+ */
+export function gatheredSource(paper: ExamPaper, ids: readonly string[], start: number, end: number): ConvertSource | null {
+  const all = gather(paper, ids);
+  if (!all) return null;
+  const block = (id: string) => paper.freeBlocks?.find((item) => item.id === id);
+  const length = freeValue(all.text).length;
+  const from = block(ids[0])?.kind === 'text' ? start : 0;
+  const lastBlock = block(ids.at(-1)!);
+  const to = lastBlock?.kind === 'text' ? length - freeValue(lastBlock).length + end : length;
+  const { partId, beforeQuestionId, id } = all.text;
+  const source = to > from ? convertSource(all.paper, { partId, beforeQuestionId, id, start: from, end: to }) : null;
+  return source && { ...source, gathered: { ids, ...(all.image ? { image: all.image } : {}), between: all.between } };
+}
+
+/**
  * The selection's lines. A list's bullets and numbers are drawn by the
  * paper's writing, which a question has not: they are written in its words.
  * The first paragraph's number is the question's own.
@@ -526,6 +577,10 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   }
   question = withWritingLook(question, [source]);
   for (const text of new Set(linear)) notes.push({ kind: 'linearMath', text });
+  if (source.gathered?.image) {
+    question = { ...question, image: source.gathered.image };
+    notes.push({ kind: 'picture', moved: source.gathered.between });
+  }
   if (source.pageBreak) notes.push({ kind: 'pageBreak' });
   if (source.laterBreak) notes.push({ kind: 'laterBreak' });
 
@@ -564,8 +619,10 @@ export function guessConvertType(source: ConvertSource): ConvertType {
  * one between a question and its sub-questions makes another of them.
  * Null when the writing changed since it was read, or the paper has no room.
  */
-export function convertWriting(paper: ExamPaper, source: ConvertSource, proposal: ConvertProposal): ExamPaper | null {
+export function convertWriting(written: ExamPaper, source: ConvertSource, proposal: ConvertProposal): ExamPaper | null {
   if (proposal.refused) return null;
+  const paper = source.gathered ? gather(written, source.gathered.ids)?.paper : written;
+  if (!paper) return null;
   const { at } = source;
   const siblings = writingAt(paper, at.partId, at.beforeQuestionId);
   const index = siblings.findIndex((block) => block.id === at.id);

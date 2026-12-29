@@ -23,7 +23,7 @@ import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine, LONG_DOTS } from '../config/paperMath';
 import {
-  addChoice, addPair, addProblemRow, addSentence, printedSentences, promptSource, promptStyles, removeChoice, removePair, removeSentence, stylesAt, together,
+  addChoice, addPair, addProblemRow, addSentence, printedSentences, promptSource, promptStyles, moveChoice, removeChoice, removePair, removeSentence, stylesAt, together,
   withCell, withChoice, withCorrectChoice, withPair, withPrompt, withSentence, withStyleToggled, withTruth,
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
@@ -836,6 +836,8 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           openRow(edit, question.id, `choice:${id}`, together(withChoice(choiceId, typed), addChoice(id, choiceId)));
         },
         remove: (edit) => edit.question(question.id, removeChoice(choiceId)),
+        move: (delta) => (question.choices[question.choices.findIndex((choice) => choice.id === choiceId) + delta]
+          ? (edit, typed) => edit.question(question.id, together(withChoice(choiceId, typed), moveChoice(choiceId, delta))) : null),
       } : undefined);
       const answer = (choice: (typeof choices)[number]) => {
         const ticked = showKey && choice.id === question.correctChoiceId;

@@ -87,6 +87,7 @@ function ConvertContent({ source, paper, logo, ministry, onClose, onRestoreSelec
       case 'area': return t('examPaper.convert.note.area', { count: item.count });
       case 'answerLines': return t('examPaper.convert.note.answerLines', { count: item.count });
       case 'linearMath': return t('examPaper.convert.note.linearMath', { text: item.text });
+      case 'picture': return t(`examPaper.convert.note.${item.moved ? 'pictureMoved' : 'picture'}`);
       default: return t(`examPaper.convert.note.${item.kind}`);
     }
   };
@@ -98,7 +99,7 @@ function ConvertContent({ source, paper, logo, ministry, onClose, onRestoreSelec
     <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-4 overflow-hidden rounded-xl p-4 sm:p-6"
       onCloseAutoFocus={(event) => {
         if (converted.current || onRestoreSelection) event.preventDefault();
-        if (!converted.current) onRestoreSelection?.(source.at);
+        if (!converted.current) onRestoreSelection?.(source.gathered ? { ...source.at, end: source.at.start } : source.at);
       }}>
       <DialogHeader className="flex-row items-start gap-3 text-start">
         <ListChecks className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />

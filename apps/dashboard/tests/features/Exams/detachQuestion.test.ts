@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'bun:test';
+import type { ExamPaper, ExamPaperQuestion, ExamPaperTextSize, FreeBlock } from '@sms/contracts';
+import { detachQuestion } from '@/features/Exams/paper/config/detachQuestion';
+import { createPart, createQuestion, duplicateQuestion, emptyPaper, scoredPoints, moveQuestionBy } from '@/features/Exams/paper/config/examPaperModel';
+import { moveChoice, removeChoice } from '@/features/Exams/paper/config/paperEdits';
+import { convertSource, convertWriting, gatheredSource, proposeQuestion, type ConvertType } from '@/features/Exams/paper/config/writingQuestion';
+
+/** F4b of the continuous editing plan: ordinary writing linked to a question, and detached from it. */
+const PICTURE = `data:image/png;base64,${'A'.repeat(40)}`;
+const short = (id: string, prompt: string, more: Partial<ExamPaperQuestion> = {}) => createQuestion('short_answer', { id, prompt, points: 2, lines: 3, expected: `clé ${id}`, ...more });
+const choice = (id: string, prompt = 'Choisis la capitale.', more: Partial<ExamPaperQuestion> = {}) => createQuestion('mcq', {
+  id, prompt, points: 1.5, choices: [{ id: 'x', text: 'Rabat' }, { id: 'y', text: 'Fès' }, { id: 'z', text: 'Oujda' }], correctChoiceId: 'x', ...more,
+});
+const paperOf = (questions: ExamPaperQuestion[], freeBlocks: FreeBlock[] = []): ExamPaper => ({ ...emptyPaper({ language: 'fr' }), parts: [{ ...createPart('Partie', 10, questions), id: 'p' }], freeBlocks });
+const text = (id: string, words: string, beforeQuestionId: string | null, more = {}): FreeBlock => ({ id, kind: 'text', partId: 'p', beforeQuestionId, paragraphs: words.split('\n'), ...more });
+const image = (id: string, beforeQuestionId: string | null, more = {}): FreeBlock => ({ id, kind: 'image', partId: 'p', beforeQuestionId, src: PICTURE, width: 40, ratio: 2, align: 'center', ...more });
+const lines = (id: string, beforeQuestionId: string | null, count = 4): FreeBlock => ({ id, kind: 'lines', partId: 'p', beforeQuestionId, count, ruling: 'dotted' });
+const detached = (paper: ExamPaper, id: string, ratio?: number) => { const done = detachQuestion(paper, id, ratio); if ('refused' in done) throw new Error(done.refused); return done; };
+const said = ({ freeBlocks = [] }: ExamPaper) => freeBlocks.map((block) => (block.kind === 'text' ? block.paragraphs.join('|') : block.kind === 'lines' ? `lines ${block.count}` : block.kind));
+const ids = ({ parts }: ExamPaper) => parts.flatMap(({ questions }) => questions.map(({ id }) => id));
+
+describe('a question made ordinary writing again', () => {
+  it('keeps what the pupils read, in its place, and the paper’s total', () => {
+    const paper = paperOf([short('a', 'Observe.\nExplique bien.', { bold: [{ start: 9, end: 17 }], image: { src: PICTURE, width: 30 } }), short('b', 'La suite.')], [text('g', 'Avant.', 'a'), text('h', 'Entre.', 'b')]);
+    const { paper: next, at } = detached(paper, 'a', 2);
+    expect(said(next)).toEqual(['Avant.|Observe.|Explique bien.', 'image', 'lines 3', 'Entre.']);
+    expect(ids(next)).toEqual(['b']);
+    expect(scoredPoints(next)).toBe(scoredPoints(paper));
+    const [words] = next.freeBlocks!;
+    expect(words.kind === 'text' && words.runs).toEqual([{ start: 16, end: 24, bold: true }]);
+    expect(words.kind === 'text' && words.layout).toEqual([{ index: 1, points: 2 }]);
+    expect(at).toEqual({ partId: 'p', beforeQuestionId: 'b', id: 'g', start: 7, end: 30 });
+    expect(JSON.stringify(next)).not.toContain('clé a');
+  });
+
+  it('puts the answers of a multiple choice after boxes, and never says which is right', () => {
+    const { paper } = detached(paperOf([choice('a')]), 'a');
+    expect(said(paper)).toEqual(['Choisis la capitale.|☐ Rabat\t☐ Fès\t☐ Oujda']);
+    expect(said(detached(paperOf([choice('a', 'Choisis.', { perLine: 2 })]), 'a').paper)).toEqual(['Choisis.|☐ Rabat\t☐ Fès|☐ Oujda']);
+    const long = [{ id: 'x', text: 'Une réponse assez longue pour sa ligne' }, { id: 'y', text: 'Une autre réponse assez longue aussi' }];
+    expect(said(detached(paperOf([choice('a', 'Choisis.', { choices: long })]), 'a').paper)).toEqual([`Choisis.|☐ ${long[0].text}|☐ ${long[1].text}`]);
+  });
+
+  it('sets the answers from the side the question is read from, whatever letters they are in', () => {
+    const arabic = detached({ ...paperOf([choice('a', 'ما هي العاصمة؟')]), language: 'ar' }, 'a').paper.freeBlocks![0];
+    expect(arabic.kind === 'text' && arabic.layout).toEqual([{ index: 0, points: 1.5 }, ...[1, 2, 3].map((index) => ({ index, direction: 'rtl' }))]);
+    // One a line, in their order: on one line the page would show them in reverse, however many the question prints on one.
+    expect(arabic.kind === 'text' && arabic.paragraphs.slice(1)).toEqual(['☐ Rabat', '☐ Fès', '☐ Oujda']);
+    const same = [{ id: 'x', text: 'الرباط' }, { id: 'y', text: 'فاس' }];
+    const row = detached({ ...paperOf([choice('a', 'ما هي العاصمة؟', { choices: same })]), language: 'ar' }, 'a').paper.freeBlocks![0];
+    expect(row.kind === 'text' && row.paragraphs.slice(1)).toEqual(['☐ الرباط\t☐ فاس']);
+    const french = detached(paperOf([choice('a')]), 'a').paper.freeBlocks![0];
+    expect(french.kind === 'text' && french.layout).toEqual([{ index: 0, points: 1.5 }]);
+  });
+
+  it('is linked again as it was, but for its correction', () => {
+    const relinked = (paper: ExamPaper, at: Parameters<typeof convertSource>[1], type: ConvertType) => {
+      const source = convertSource(paper, at)!;
+      return convertWriting(paper, source, proposeQuestion(source, type, { recognise: type === 'mcq' }))!.parts[0].questions[0];
+    };
+    const one = short('a', 'Observe.\nExplique bien.', { italic: [{ start: 0, end: 7 }], looks: [{ at: 'prompt', runs: [{ start: 9, end: 17, color: 'ff0000' }] }] });
+    const back = detached(paperOf([one]), 'a');
+    expect(relinked(back.paper, back.at, 'short_answer')).toEqual({ ...one, id: expect.any(String), expected: '' });
+    const many = detached(paperOf([choice('a')]), 'a');
+    const again = relinked(many.paper, { ...many.at, end: many.paper.freeBlocks![0].kind === 'text' ? many.paper.freeBlocks![0].paragraphs.join('\n').length : 0 }, 'mcq');
+    expect([again.prompt, again.points, again.choices.map((item) => item.text), again.correctChoiceId]).toEqual(['Choisis la capitale.', 1.5, ['Rabat', 'Fès', 'Oujda'], null]);
+  });
+
+  it('gives its sub-questions numbers of their own; one of them alone leaves the others theirs', () => {
+    const paper = paperOf([short('z', 'Avant.'), short('a', 'Observe.', { points: 0, lines: 0 }), short('b', 'Un.', { sub: true }), short('c', 'Deux.', { sub: true }), short('d', 'Après.')]);
+    expect(detached(paper, 'a').paper.parts[0].questions.map(({ id, sub }) => [id, sub])).toEqual([['z', undefined], ['b', undefined], ['c', undefined], ['d', undefined]]);
+    expect(detached(paper, 'b').paper.parts[0].questions.map(({ id, sub }) => [id, sub])).toEqual([['z', undefined], ['a', undefined], ['c', true], ['d', undefined]]);
+  });
+
+  it('keeps its size, its page break and the room after it', () => {
+    const [block] = detached(paperOf([short('a', 'Un\ndeux', { lines: 0, textSize: 'large' as ExamPaperTextSize, pageBreak: true, spaceAfter: 2, points: 0 })]), 'a').paper.freeBlocks!;
+    expect(block.kind === 'text' && [block.runs, block.layout]).toEqual([[{ start: 0, end: 7, size: 'large' }], [{ index: 0, pageBreak: true }, { index: 1, after: 42 }]]);
+  });
+
+  it('is refused where writing cannot hold what it prints', () => {
+    const refused = (question: ExamPaperQuestion) => detachQuestion(paperOf([question]), 'a');
+    expect(refused(createQuestion('writing', { id: 'a', prompt: 'Raconte.' }))).toEqual({ refused: 'type' });
+    expect(refused(choice('a', 'Colorie.', { choices: [{ id: 'x', text: 'Un', picture: PICTURE }, { id: 'y', text: 'Deux' }] }))).toEqual({ refused: 'pictures' });
+    expect(refused(short('a', 'Un', { linePictures: [PICTURE] }))).toEqual({ refused: 'pictures' });
+    expect(refused(short('a', 'Un', { image: { src: PICTURE, width: 30 } }))).toEqual({ refused: 'pictures' });
+  });
+
+  it('leaves its copy alone', () => {
+    const { paper, id } = duplicateQuestion(paperOf([choice('a')]), 'a');
+    const copy = paper.parts[0].questions[1];
+    expect(copy.choices.map((item) => item.id).some((own) => ['x', 'y', 'z'].includes(own))).toBe(false);
+    expect(copy.choices.find((item) => item.id === copy.correctChoiceId)?.text).toBe('Rabat');
+    const next = detached(paper, 'a').paper;
+    expect(next.parts[0].questions).toEqual([copy]);
+    expect(copy.id).toBe(id!);
+    expect(moveQuestionBy(paper, 'a', 1).parts[0].questions[1]).toBe(paper.parts[0].questions[0]);
+  });
+});
+
+describe('a selection over several blocks linked to one question', () => {
+  const linked = (paper: ExamPaper, blocks: string[], start: number, end: number) => {
+    const source = gatheredSource(paper, blocks, start, end);
+    if (!source) return null;
+    const proposal = proposeQuestion(source, 'short_answer', { recognise: false });
+    return { next: convertWriting(paper, source, proposal), proposal, source };
+  };
+  const blocks = [text('t', 'Avant.\nObserve la photo.', 'n', { layout: [{ index: 1, points: 4 }] }), image('i', 'n'), text('u', 'Que montre-t-elle ?', 'n'), lines('l', 'n', 5), text('v', 'Après.', 'n')];
+
+  it('takes its words, its picture, its points and its lines, and leaves the rest where it was', () => {
+    const paper = paperOf([short('n', 'Ensuite.')], blocks);
+    const { next, proposal } = linked(paper, ['t', 'i', 'u'], 7, 19)!;
+    const [question] = next!.parts[0].questions;
+    expect([question.prompt, question.image, question.points, question.lines]).toEqual(['Observe la photo.\nQue montre-t-elle ?', { src: PICTURE, width: 40 }, 4, 5]);
+    expect(next!.freeBlocks!.map((block) => [block.beforeQuestionId, block.kind === 'text' && block.paragraphs.join('|')])).toEqual([[question.id, 'Avant.'], ['n', 'Après.']]);
+    expect(proposal.notes).toContainEqual({ kind: 'picture', moved: true });
+    expect(scoredPoints(next!)).toBe(scoredPoints(paper));
+  });
+
+  it('takes only the words chosen, from the middle of one text to the middle of another', () => {
+    const { next } = linked(paperOf([short('n', 'Ensuite.')], blocks), ['t', 'i', 'u'], 7, 11)!;
+    expect(next!.parts[0].questions[0].prompt).toBe('Observe la photo.\nQue montre-');
+    expect(next!.freeBlocks!.map((block) => (block.kind === 'text' ? block.paragraphs.join('|') : block.kind))).toEqual(['Avant.', 't-elle ?', 'lines', 'Après.']);
+  });
+
+  it('is refused with a table, a second picture, or words after the lines, and when the writing changed since', () => {
+    const table: FreeBlock = { id: 'w', kind: 'table', partId: 'p', beforeQuestionId: 'n', rows: [['Un', 'Deux']], align: ['left', 'left'], header: false };
+    const paper = paperOf([short('n', 'Ensuite.')], [...blocks, table, image('j', 'n')]);
+    expect(gatheredSource(paper, ['v', 'w'], 0, 1)).toBeNull();
+    expect(gatheredSource(paper, ['t', 'i', 'u', 'l', 'v'], 0, 6)).toBeNull();
+    expect(gatheredSource(paperOf([short('n', 'Ensuite.')], [blocks[0], blocks[1], image('j', 'n')]), ['t', 'i', 'j'], 0, 1)).toBeNull();
+    const { source, proposal } = linked(paper, ['t', 'i', 'u'], 7, 19)!;
+    expect(convertWriting({ ...paper, freeBlocks: paper.freeBlocks!.map((block) => (block.id === 'u' ? text('u', 'Autre.', 'n') : block)) }, source, proposal)).toBeNull();
+    expect(convertWriting({ ...paper, freeBlocks: paper.freeBlocks!.filter((block) => block.id !== 'i') }, source, proposal)).toBeNull();
+  });
+});
+
+describe('the answers of a multiple choice', () => {
+  it('move with their correction and their look; the right one taken away leaves none', () => {
+    const question = choice('a', 'Choisis.', { looks: [{ at: 'choice:x', runs: [{ start: 0, end: 5, color: 'ff0000' }] }] });
+    const moved = moveChoice('x', 1)(question);
+    expect([moved.choices.map((item) => item.text), moved.correctChoiceId, moved.looks]).toEqual([['Fès', 'Rabat', 'Oujda'], 'x', question.looks]);
+    expect(moveChoice('x', -1)(question)).toBe(question);
+    expect(moveChoice('z', 1)(question)).toBe(question);
+    expect(removeChoice('x')(moved).correctChoiceId).toBeNull();
+    expect(removeChoice('y')(moved).correctChoiceId).toBe('x');
+  });
+});

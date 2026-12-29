@@ -7,7 +7,7 @@ import { BLOCK_ID } from './schoolHost';
 export type NativeEdit = { base: EditorDocument; before: DocumentSelection | null; after: DocumentSelection | null; operation: DocumentOperation | 'undo' | 'redo' };
 
 export type Settled =
-  | { status: 'done'; document: EditorDocument; /** The question dragged. */ moved?: string; /** Where the caret goes, when what it was in has another name. */ selection?: DocumentSelection }
+  | { status: 'done'; document: EditorDocument; /** The question dragged. */ moved?: string; /** Where the caret goes, when what it was in has another name. */ selection?: DocumentSelection; /** The questions a picture was put among the words of. */ pictured?: readonly string[] }
   | { status: 'boundary'; questionId: string }
   | { status: 'refused'; reason: 'structure'; detail: string };
 
@@ -35,7 +35,8 @@ function endsOf({ blocks }: EditorDocument, at: DocumentSelection | null): [Plac
  * - a question some of whose words were selected keeps the others, and all
  *   its marks, answers and lines: two questions are never made one;
  * - the rest of a question, chosen and deleted or moved, takes its words;
- * - a table or a picture put among its words stands after it;
+ * - a table put among its words stands after it, and so does a picture, which
+ *   is then its own if it has none (`pictured`);
  * - a caret at its edge joins it to nothing: it is chosen first (`boundary`);
  * - only a part of its words copied is words, never a second question.
  *
@@ -176,6 +177,7 @@ export function settleNative(document: EditorDocument, { base, before, after, op
 
   // Each question's words and the rest of it, one after the other.
   let moved: string | undefined;
+  const pictured: string[] = [];
   /** The one thing that stands elsewhere among the others, dragged there. */
   const order = (list: readonly Block[], but?: string) => list.filter((block) => block.kind !== 'text' && block.id !== but).map(({ id }) => id).join();
   const dragged = (id: string) => operation === 'move' && order(own) !== order(document.blocks) && order(own, id) === order(document.blocks, id);
@@ -202,6 +204,7 @@ export function settleNative(document: EditorDocument, { base, before, after, op
     }
     const was = own.find((block) => block.id === askId(questionId));
     const between = words < at ? blocks.slice(words + 1, at) : [];
+    if (between.some((block) => block.kind === 'image' && !own.some((item) => item.id === block.id))) pictured.push(questionId);
     blocks = blocks.filter((block) => block !== rest);
     // Split by what was put in the middle, they are one again.
     const pieces = between.filter((block): block is TextBlock => block.kind === 'text');
@@ -240,5 +243,5 @@ export function settleNative(document: EditorDocument, { base, before, after, op
     return { ...block, id };
   });
   const same = blocks.length === document.blocks.length && blocks.every((block, index) => block === document.blocks[index]);
-  return { status: 'done', document: same ? document : { ...document, blocks }, ...(moved ? { moved } : {}), ...(caret && caret !== after ? { selection: caret } : {}) };
+  return { status: 'done', document: same ? document : { ...document, blocks }, ...(moved ? { moved } : {}), ...(pictured.length ? { pictured } : {}), ...(caret && caret !== after ? { selection: caret } : {}) };
 }

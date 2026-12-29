@@ -978,9 +978,11 @@ const CHECKS = [
     await it.until(() => it.questions()[2].pairs[0].left === '6 x 70');
   }],
   ['words of a question take the ribbon’s colour, highlight, font and size, each one step', 'id=rows', async (it) => {
+    // In a field of School's, what it cannot hold is off.
+    await drag(it, 'Vrai ou faux', 'prompt', 'faux');
+    for (const name of ['Liste à puces', 'Centrer']) assert.ok(!(await ribbon(it, name).isEnabled()), name);
     await drag(it, 'Capitale du Maroc', 'prompt', 'Maroc');
     for (const name of [YELLOW, RED, 'Barré', 'Gras', 'Effacer la mise en forme']) assert.ok(await ribbon(it, name).isEnabled(), String(name));
-    for (const name of ['Liste à puces', 'Centrer']) assert.ok(!(await ribbon(it, name).isEnabled()), name);
     await ribbon(it, YELLOW).click();
     await it.until(() => lookOf(it, 'choice', 'prompt')[0]?.highlight === 'yellow');
     await ribbon(it, RED).click();
@@ -993,7 +995,7 @@ const CHECKS = [
     await it.page.keyboard.type('18');
     await it.page.keyboard.press('Enter');
     await it.until(() => lookOf(it, 'choice', 'prompt')[0]?.pt === 18);
-    await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:choice:prompt');
+    await it.page.waitForFunction(() => document.activeElement.dataset.block === 'ask:choice');
     await it.shot('look-prompt');
     // An answer’s words, the same way.
     await drag(it, 'Capitale du Maroc', 'choice:c2', 'Rabat');
@@ -1056,8 +1058,8 @@ const CHECKS = [
     await fits(it, 'phone looks');
   }, { width: 390, height: 844, touch: true }],
   ['words of a question are formatted in Arabic', 'id=bilingual&lang=ar', async (it) => {
-    const text = it.sheet.locator('[data-find="prompt"]').first();
-    await text.click();
+    const text = it.sheet.locator(ASKED).first();
+    await text.locator('[data-paragraph]').first().click();
     await it.page.keyboard.press('Control+a');
     await it.page.locator('.ne-ribbon .ne-panel .ne-split, .ne-ribbon .ne-panel').first().waitFor();
     await it.page.keyboard.press('Control+]');
@@ -1139,7 +1141,7 @@ const CHECKS = [
     await search(it, 'Samia');
     assert.equal(await it.page.locator('.ne-drawer').count(), 0);
     await it.page.keyboard.press('F3');
-    await it.page.waitForFunction(() => [...CSS.highlights.get('paper-find-now')].some((range) => range.startContainer.parentElement.closest('[data-question]')));
+    await it.page.waitForFunction(() => [...CSS.highlights.get('paper-find-now')].some((range) => range.startContainer.parentElement.closest('[data-question], [data-block^="ask:"]')));
     await fits(it, 'phone find');
     await it.shot('phone-find');
   }, { width: 390, height: 844, touch: true }],
@@ -1226,7 +1228,7 @@ const CHECKS = [
     await it.tab(it.t.ribbon.insert);
     await it.tool(it.t.toolbar.question);
     await it.dialog.getByRole('button', { name: it.t.types.mcq }).first().click();
-    await it.page.waitForFunction(() => document.activeElement.matches('[data-find=prompt]') && getSelection().toString().length > 3);
+    await it.page.waitForFunction(() => document.activeElement.matches('[data-block^="ask:"]') && getSelection().toString().length > 3);
     await it.page.keyboard.type('Capitale ?');
     await it.page.keyboard.press('Tab');
     await it.page.keyboard.type('Fès');
@@ -2874,7 +2876,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await fits(it, 'phone');
   }, { width: 412, height: 915, touch: true }],
   ['in Arabic', 'id=bilingual&lang=ar', async (it) => {
-    await it.sheet.locator('.ne-extension[data-type="school.question"] .num').first().click();
+    await numberOf(it, it.sheet.locator(ASKED).first());
     await it.chosen();
     await it.shot('arabic-bar');
     await it.form();

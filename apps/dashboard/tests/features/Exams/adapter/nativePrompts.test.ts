@@ -197,13 +197,26 @@ describe('a question taken as one thing', () => {
     }
   });
 
-  it('a table or a picture put among its words stands after it', () => {
+  it('a table put among its words stands after it; a picture is its own, where it has none', () => {
     for (const offset of [0, 5, 17]) {
       const after = paperAfter(paperOf(), [at(b, offset), { type: 'insertTable', rows: 2, columns: 2 }]);
       expect([left(after)[1], freeWords(after)]).toEqual([graded(B, B.prompt), [[offset ? null : 'b', 'table']]]);
     }
     const after = paperAfter(paperOf(), [at(a, 10), { type: 'insertImage', src: PICTURE, ratio: 1 }]);
-    expect([left(after)[0], freeWords(after)]).toEqual([graded(A, A.prompt), [['b', 'image']]]);
+    expect([left(after)[0], freeWords(after)]).toEqual([graded(A, A.prompt), []]);
+    expect(questionsOf(after)[0].image?.src).toBe(PICTURE);
+    const second = paperAfter(after, [at(a, 10), { type: 'insertImage', src: PICTURE, ratio: 1 }]);
+    expect([questionsOf(second)[0].image, freeWords(second)]).toEqual([questionsOf(after)[0].image, [['b', 'image']]]);
+  });
+
+  it('a multiple choice keeps its answers, their IDs and its correction, whatever is done to its words', () => {
+    const M = createQuestion('mcq', { id: 'm', prompt: 'Choisis la bonne réponse.', points: 1, choices: [{ id: 'x', text: 'Un' }, { id: 'y', text: 'Deux' }], correctChoiceId: 'y' });
+    const paper: ExamPaper = { ...paperOf(), parts: [{ ...createPart('Partie', 10, [A, M, B]), id: 'p' }] };
+    const m = askId('m');
+    const over = paperAfter(paper, [{ anchor: { blockId: a, offset: 8 }, focus: { blockId: m, offset: 8 } }, { type: 'delete' }]);
+    expect(questionsOf(over).map(({ prompt }) => prompt)).toEqual(['Calcule ', 'la bonne réponse.', B.prompt]);
+    expect(questionsOf(over)[1]).toEqual({ ...M, prompt: 'la bonne réponse.' });
+    expect(questionsOf(paperAfter(paper, [at(m, 7), { type: 'insertText', text: ' vite' }]))[1]).toEqual({ ...M, prompt: 'Choisis vite la bonne réponse.' });
   });
 });
 

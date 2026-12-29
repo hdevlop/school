@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, History, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Highlighter, Settings2, Sparkles,
+  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, History, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Unlink, Highlighter, Settings2, Sparkles,
 } from 'lucide-react';
 import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -31,6 +31,7 @@ import type { OnQuestionChange } from './QuestionRow';
 import { QuestionSettings, type SubLabelsChoice } from './QuestionSettings';
 import { runSheetTool, useSheetToolNames } from './sheetTools';
 import { questionTarget } from './styleTarget';
+import { canDetach } from '../config/detachQuestion';
 import { ASIDE_PX, type PreviewPanelProps } from './PreviewPanel';
 
 /** What is done with the chosen question, as its tools on the builder's own paper do. */
@@ -41,7 +42,7 @@ export type QuestionActions = {
   subLabels: SubLabelsChoice | null;
   /** Its words opened to type in. */
   onWords: () => void;
-  onEdit: () => void; onMove: (delta: -1 | 1) => void; onDuplicate: () => void; onSaveToBank: () => void; onDelete: () => void;
+  onEdit: () => void; onMove: (delta: -1 | 1) => void; onDuplicate: () => void; onDetach: () => void; onSaveToBank: () => void; onDelete: () => void;
 };
 
 /**
@@ -98,6 +99,7 @@ const OWN_ICONS: Record<string, typeof Plus> = {
   'examPaper.math.calculate': Calculator, 'examPaper.onPaper.expected': FileCheck2, 'examPaper.onPaper.criteria': FileCheck2, 'examPaper.onPaper.setShape': Shapes,
   'examPaper.question.pictureReplace': ImagePlus, 'examPaper.question.pictureRemove': Trash2, 'examPaper.onPaper.pictureAfter': ArrowDown, 'examPaper.onPaper.pictureBefore': ArrowUp,
   'examPaper.question.cutAgain': Scissors, 'examPaper.question.cutFromPaper': Scissors,
+  'examPaper.question.choiceUp': ArrowUp, 'examPaper.question.choiceDown': ArrowDown,
 };
 
 /** The types answered on lines whose number is set here; a problem's are its boxes' height, an operation's the room to set it out. */
@@ -116,6 +118,8 @@ const QUESTION = 'q:';
 const isAsked = (block: string | undefined) => block !== undefined && paperBlockId(block).startsWith('ask:');
 /** A caret or a selection in ordinary words. */
 const inWriting = (selection: Parameters<ExtensionTool['run']>[1]['selection']) => Boolean(selection && 'start' in selection && !selection.cell && !isAsked(selection.blockId));
+/** Or one that begins in some words and ends in others: over a picture, a question holds them together. */
+const overWords = (selection: Parameters<typeof inWriting>[0]) => Boolean(selection && 'anchor' in selection && !selection.anchor.whole && !selection.focus.whole);
 const LINES = BLOCK.lines('');
 /** The keys of answer lines chosen, as on the builder's own paper; Delete and Escape are the editor's. */
 const LINES_KEYS: Record<string, LinesCommand> = { '+': 'more', '=': 'more', '-': 'fewer', Enter: 'exit' };
@@ -244,6 +248,8 @@ export function DocumentPanel({
         onQuestion('up', t('examPaper.onPaper.moveUp'), ArrowUp, (now) => now.question?.onMove(-1), canMove(-1)),
         onQuestion('down', t('examPaper.onPaper.moveDown'), ArrowDown, (now) => now.question?.onMove(1), canMove(1)),
         onQuestion('copy', t('examPaper.actions.duplicate'), Copy, (now) => now.question?.onDuplicate()),
+        // The kinds that can be ordinary writing again (detachQuestion).
+        ...(kind && canDetach({ type: kind }) ? [{ ...onQuestion('detach', t('examPaper.detach.action'), Unlink, (now) => now.question?.onDetach()), caption: t('examPaper.detach.short') }] : []),
         { ...onQuestion('bank', t('examPaper.bank.save'), BookmarkPlus, (now) => now.question?.onSaveToBank()), caption: t('examPaper.questionTab.bank') },
       ],
       question: [{ ...onQuestion('delete', t('examPaper.actions.deleteQuestion'), Trash2, (now) => now.question?.onDelete()), icon: danger, caption: t('examPaper.ribbon.remove') }],
@@ -271,7 +277,7 @@ export function DocumentPanel({
           enabled: ({ selection }) => inWriting(selection),
           pressed: ({ text }) => Boolean(text?.paragraph.annotations?.[SCHOOL_TYPES.points]),
         },
-        { id: 'convert', label: t('examPaper.ribbon.convert'), icon: icon(ListChecks), tab: writingTab, run: () => act.current.writing?.onConvert(), enabled: ({ selection }) => inWriting(selection) },
+        { id: 'convert', label: t('examPaper.ribbon.convert'), icon: icon(ListChecks), tab: writingTab, run: () => act.current.writing?.onConvert(), enabled: ({ selection }) => inWriting(selection) || overWords(selection) },
         { id: 'keep', label: t('examPaper.reuse.short'), icon: icon(BookmarkPlus), tab: writingTab, run: () => act.current.writing?.onKeep(), enabled: ({ selection }) => Boolean(selection) },
         ...home(
           { ...insert('key', t('examPaper.preview.answerKey'), FileCheck2, () => act.current.onShowKeyChange(!act.current.showKey)), pressed: () => showKey },

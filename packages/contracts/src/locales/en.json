@@ -10346,6 +10346,8 @@
       "choicePlaceholder": "Answer {{number}}",
       "markCorrect": "Mark answer {{number}} as right",
       "removeChoice": "Remove the answer",
+      "choiceUp": "Move the answer up",
+      "choiceDown": "Move the answer down",
       "addChoice": "answer",
       "correctAnswer": "Right answer",
       "true": "True",
@@ -11126,6 +11128,17 @@
         "wrapped": "Text beside a picture: Word may break the lines in other places"
       }
     },
+    "detach": {
+      "action": "Turn back into ordinary text",
+      "short": "Detach",
+      "done": "Question {{number}} is ordinary text again.",
+      "doneKey": "Question {{number}} is ordinary text again. Its answer key is removed.",
+      "refused": {
+        "type": "This kind of question cannot become ordinary text yet.",
+        "pictures": "A shape or pictures beside the lines do not fit in ordinary text. Remove them first.",
+        "room": "The paper has no room left for this text."
+      }
+    },
     "convert": {
       "action": "Turn into a question (selection or paragraph)",
       "short": "Question",
@@ -11142,6 +11155,7 @@
       "cancel": "Cancel",
       "confirm": "Replace with the question",
       "done": "Words turned into question {{number}}",
+      "mixed": "Select text, with at most one picture and its answer lines. A question, a table or a second picture cannot go inside a question.",
       "noSelection": "Click in a paragraph, or select the words to turn into a question.",
       "noRoom": "The paper has no room for another question.",
       "refused": {
@@ -11152,6 +11166,8 @@
         "answerMarks": "Include at least two choices and mark at most one correct answer with *."
       },
       "note": {
+        "picture": "The picture selected becomes the question’s.",
+        "pictureMoved": "The picture becomes the question’s: it prints under all of the instruction, not between two lines.",
         "pointsMoved": "The paragraph’s {{points}} points go to the question.",
         "typedPoints": "« {{text}} » becomes the question’s points.",
         "number": "The number « {{text}} » is left out: the question has its own.",
