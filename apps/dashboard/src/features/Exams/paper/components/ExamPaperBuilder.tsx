@@ -430,7 +430,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     onSheet.current?.select(BLOCK.question(openQuestionId), asked ? () => {
       setAsked(null);
       // Taken away meanwhile, it opens nothing later.
-      if (findQuestion(editor.latest(), openQuestionId)) setPaperFocus(asked);
+      if (!findQuestion(editor.latest(), openQuestionId)) return;
+      const place = typeof asked.at === 'object' && 'edge' in asked.at && asked.at.outside ? asked.at : null;
+      setPaperFocus({ ...asked, key: (place && onSheet.current?.edgeField(openQuestionId, place.edge, place.across)) || asked.key });
     } : undefined, typeof asked?.at === 'object' && 'edge' in asked.at);
   }, [asked, editor, inDocument, openQuestionId]);
   useEffect(() => {
@@ -445,11 +447,20 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (questionId !== chosenOnSheet.current) openQuestion(questionId, { panel: false });
   }, [openQuestion]);
 
-  /** A text of any question typed in, the question chosen first and no form opened: an arrow comes to it, or an undo changed it. */
+  /** A text of the paper typed in, its question chosen first and no form opened: an arrow comes to it, or an undo changed it. */
   const enterField = useCallback((key: string, place: FieldPlace) => {
+    if (key === BLOCK.text || editor.latest().parts.some((part) => key === BLOCK.part(part.id))) {
+      openQuestion(null);
+      onSheet.current?.select(key, () => { if (onSheet.current?.isDrawn(key)) setPaperFocus({ key, at: place }); }, true);
+      return;
+    }
     const question = editor.latest().parts.flatMap((part) => part.questions).find(({ id }) => key.startsWith(fieldKey(id, '')));
-    if (question) openQuestion(question.id, { panel: false, field: { at: key.slice(fieldKey(question.id, '').length), place } });
-  }, [editor, openQuestion]);
+    if (!question) return;
+    const at = key.slice(fieldKey(question.id, '').length);
+    // A word to sort changed with the answer key hidden: seen in the bank, not in its column.
+    const shown = question.type === 'classify' && !showKey ? at.replace(/^cell:/u, 'bank:') : at;
+    openQuestion(question.id, { panel: false, field: { at: shown, place } });
+  }, [editor, openQuestion, showKey]);
   /** Ctrl+Z and Ctrl+Y from a question's text: the cursor goes to the words that changed, else stays where it is. */
   const historyFrom = useCallback((forward: boolean, field?: string) => {
     const before = editor.latest();

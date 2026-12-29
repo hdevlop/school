@@ -3,7 +3,7 @@
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, lookPieces, questionRuns, styledPieces, type WritingRun, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
-  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, countBlanks, emptyPaper, headingLanguage, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partScore,
+  blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBankCells, classifyColumns, countBlanks, emptyPaper, headingLanguage, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partScore,
   problemBox, problemFlows, problemLettered, problemRows, questionCount, showsPoints, printOrder, splitBlanks,
   groupPoints, isSubQuestion, isUntitledHead, labelDirection, languageInPart, questionLetters, questionNumbers, subQuestionsOf,
 } from '../config/examPaperModel';
@@ -28,7 +28,7 @@ import {
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
-import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, PaperEditing, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
+import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, OpenedText, PaperEditing, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
 import { ChartOnPaper, MATH_ON_PAPER_CSS, OperationsOnPaper } from './MathOnPaper';
 import { EmptyPicture, MediaPicture, PICTURE_ON_PAPER_CSS, PointsOnPaper } from './PictureOnPaper';
 import { SizedPicture } from './SizedPicture';
@@ -162,7 +162,7 @@ const pairRow = (question: ExamPaperQuestion, pairId: string, side: 'left' | 'ri
 const addRow = (question: ExamPaperQuestion) => (edit: PaperEdit) => { const id = newPaperId(); openRow(edit, question.id, `pair:${id}:left`, addPair(id)); };
 
 /** What the key prints of a question's answer, nothing where there is none. */
-const expectedWords = (question: ExamPaperQuestion) => (question.expected.trim() ? <Words at="expected" text={question.expected} /> : undefined);
+const expectedWords = (question: ExamPaperQuestion) => (question.expected.trim() ? <OpenedText at="expected" value={question.expected}><Words at="expected" text={question.expected} /></OpenedText> : undefined);
 
 /** What the first of a question's lines holds with the answer key: its answer, to type while it is chosen. */
 const onLines = (question: ExamPaperQuestion, showKey: boolean, tools: unknown) => (!showKey ? undefined : tools ? <ExpectedOnLines questionId={question.id} value={question.expected} /> : expectedWords(question));
@@ -393,7 +393,7 @@ function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = 
   const columns = classifyColumns(question.table);
   const picked = useTableCell(question.id);
   if (!columns.length) return null;
-  const bank = classifyBank(question);
+  const bank = classifyBankCells(question);
   const { table } = question;
   const height = Math.max(1, ...columns.map((column) => column.words.length), chosen ? table.rows.length : 0);
   // Open, each cell tells its tools where it is (a column's title is its row -1), the one clicked outlined.
@@ -406,7 +406,7 @@ function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = 
         <th key={index} dir="auto" {...cellProps(-1, index)}>
           {open
             ? <EditableText at={`column:${index}`} value={table.columns[index] ?? ''} fill onCommit={(edit, text) => edit.question(question.id, withCell(null, index, text))}>{column.title ? <Words at={`column:${index}`} text={column.title} /> : DOTS}</EditableText>
-            : <Words at={`column:${index}`} text={column.title} />}
+            : <OpenedText at={`column:${index}`} value={column.title}><Words at={`column:${index}`} text={column.title} /></OpenedText>}
         </th>
       ))}</tr></thead>
       <tbody>
@@ -429,7 +429,12 @@ function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = 
   );
   return (
     <>
-      {range.from === 0 && bank.length > 0 && <div className="bank">{bank.map((word, index) => <span key={index} dir="auto">{word}</span>)}</div>}
+      {range.from === 0 && bank.length > 0 && <div className="bank">{bank.map(({ word, row, column }, index) => (
+        <span key={index} dir="auto">
+          {/* A word is said here to the pupils: corrected here, the column it goes in stays the key's. */}
+          {edit?.open ? <EditableText at={`bank:${row}:${column}`} value={word} plain onCommit={(edit, text) => edit.question(question.id, withCell(row, column, text))}>{word}</EditableText> : word}
+        </span>
+      ))}</div>}
       {open ? <TableOnPaper question={question} bar={range.from === 0} sorting>{grid}</TableOnPaper> : grid}
     </>
   );
@@ -661,7 +666,7 @@ function Picture({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
           {points.map((point, index) => inRange(index + first, range) && (
             <li key={point.id} data-row>
               <span className="pic-no">{index + 1}</span>
-              <span className="write" dir="auto">{showKey ? <Words at={`label:${point.id}`} text={point.text} /> : null}</span>
+              <span className="write" dir="auto">{showKey && point.text.trim() ? <OpenedText at={`label:${point.id}`} value={point.text}><Words at={`label:${point.id}`} text={point.text} /></OpenedText> : null}</span>
             </li>
           ))}
         </ol>
@@ -1329,7 +1334,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
               <p className="instruction">{labels.instruction}</p>
               <div className={text.lineNumbers ? 'text numbered' : 'text'}>
                 <p dir="auto">
-                  <EditableText at="body" value={text.body} multiline block styled={textStyling(text)} onCommit={(edit, body) => edit.text(body)}><ReadingText text={text} /></EditableText>
+                  <EditableText at="body" value={text.body} focusId={BLOCK.text} multiline block styled={textStyling(text)} onCommit={(edit, body) => edit.text(body)}><ReadingText text={text} /></EditableText>
                 </p>
                 {text.lineNumbers && <span className="line-nos" dir="ltr" aria-hidden>{LINE_NUMBERS.map((number) => <span key={number}>{number}</span>)}</span>}
               </div>

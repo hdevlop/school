@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { runPieces, styledPieces, type ExamPaper } from '@sms/contracts';
 import {
-  blankOffsets, changeQuestionType, classifyBank, classifyColumns, classifyTable, createPart, createQuestion, duplicatePart, emptyPaper,
+  blankOffsets, changeQuestionType, classifyBank, classifyBankCells, classifyColumns, classifyTable, createPart, createQuestion, duplicatePart, emptyPaper,
   markBlanks, markedWords, markPieces, questionIssues, questionNumbers, toggleMarkAt, unmarkBlanks, updateQuestion,
 } from '@/features/Exams/paper/config/examPaperModel';
 import { patchText } from '@/features/Exams/paper/config/paperBold';
@@ -175,6 +175,8 @@ describe('a « classify » question', () => {
     expect([...bank].sort()).toEqual(['chat', 'maison', 'manger', 'école'].sort());
     expect(classifyBank(question)).toEqual(bank);
     expect(bank).not.toEqual(['chat', 'maison', 'école', 'manger']);
+    // Each word is known by its cell: corrected in the bank, it changes there.
+    expect(classifyBankCells(question).map(({ word, row, column }) => [word, question.table.rows[row][column]])).toEqual(bank.map((word) => [word, word]));
   });
 
   it('gets a table of its own when it comes from a type without one', () => {

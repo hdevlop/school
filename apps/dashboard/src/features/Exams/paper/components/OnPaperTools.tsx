@@ -123,8 +123,8 @@ export const ON_PAPER_CSS = `
 /* A finger's reach around a box of 4 mm. */
 .exam-paper .w-tick::after{content:'';position:absolute;inset:-1.6mm}
 .exam-paper .w-tick:hover{border-color:#15803d;background:#dcfce7}
-/* No room of its own: over the space after the row. */
-.exam-paper .w-x{all:unset;box-sizing:border-box;display:inline-block;width:5mm;margin-inline-end:-5mm;position:relative;z-index:2;text-align:center;color:#9ca3af;font:400 11pt/1 system-ui,sans-serif;cursor:pointer;flex:none}
+/* No room of its own: over the space after the row, off its last letter, where a click puts the caret. */
+.exam-paper .w-x{all:unset;box-sizing:border-box;display:inline-block;width:5mm;margin-inline:1mm -6mm;position:relative;z-index:2;text-align:center;color:#9ca3af;font:400 11pt/1 system-ui,sans-serif;cursor:pointer;flex:none}
 .exam-paper .w-x:hover,.exam-paper .w-x:focus-visible{color:#dc2626}
 /* On the lines to answer on, one line of it on each. */
 .exam-paper .w-first{align-self:flex-start;position:relative;z-index:1;flex:1;min-width:0;line-height:7.5mm}

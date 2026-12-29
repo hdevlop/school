@@ -1,9 +1,11 @@
 import type { DocumentSelection } from 'najm-editor';
+import { BLOCK } from '../config/paperPages';
 
 /**
  * The arrows from one text of najm-editor's sheet to the next, as in one
- * document: out of a question's words by their first or last line, or their
- * edge, into what is written before or after. Each text is a field of its own,
+ * document: out of a question's words, a choice, a row, a cell or a part's
+ * title by their first or last line, or their edge, into what is written
+ * before or after. Each text is a field of its own,
  * which the browser's own arrows never leave, and najm-editor knows its own
  * fields alone. Everything here is read from the sheet as it is drawn, so
  * wrapped lines, the zoom and the page breaks need nothing of their own.
@@ -11,8 +13,8 @@ import type { DocumentSelection } from 'najm-editor';
 
 /** The words written in the document, a table's cell and the empty places between blocks (`ne-gap`) among them. */
 const WRITING = '[data-ne-field]';
-/** A question's instruction, printed or being typed. */
-const PROMPT = '[data-question] [data-field$=":prompt"]';
+/** A text of School's own, printed or being typed: a question's, a part's title, the reading text. */
+const FIELD = '[data-field]';
 const TYPED = '.ed.is-editing';
 /** What stands in a field without being typed in it: a blank, a fraction's stroke. */
 const PIECE = '[data-raw], .ed-stroke';
@@ -149,32 +151,72 @@ function placeIn(element: HTMLElement, [node, offset]: Point): DocumentSelection
 }
 
 export type NextText =
-  | { kind: 'prompt'; field: string }
+  /** `outside`: of another question than the one left, or of none. */
+  | { kind: 'field'; field: string; outside: boolean }
   /** Where the caret goes in the document, told once it is drawn as it will be. */
   | { kind: 'writing'; place: () => DocumentSelection | null };
+
+const questionOf = (element: Element) => element.closest<HTMLElement>('[data-question]')?.dataset.question;
+/** A field that shows: a bar's value is there only while it is typed, an answer not written yet over what follows. */
+const shows = (element: Element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+/** Side by side on the page: two choices on one line, the cells of a row. */
+function abreast(one: Element, other: Element) {
+  const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()];
+  return Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) / 2;
+}
+/** The one of several texts nearest to a point across the page. */
+function nearestAcross<T extends Element>(texts: readonly T[], across: number): T {
+  const off = (text: T) => { const { left, right } = text.getBoundingClientRect(); return Math.max(left - across, across - right, 0); };
+  return texts.reduce((best, text) => (off(text) < off(best) ? text : best), texts[0]);
+}
+
+/** The sheet's texts in reading order: a question is drawn there once, whole, whatever pages it is on. */
+const textsOf = (sheet: HTMLElement, from?: HTMLElement) => Array.from(sheet.querySelectorAll<HTMLElement>(`${WRITING}, ${FIELD}`))
+  .filter((text) => text === from || isWriting(text) || shows(text));
+
+/** A question's first text, or its last one, as it is drawn now; going up or down, the nearest across on that line. */
+export function edgeField(sheet: HTMLElement, questionId: string, side: 'start' | 'end', across?: number): string | null {
+  const texts = textsOf(sheet).filter((text) => !isWriting(text) && questionOf(text) === questionId);
+  const edge = side === 'start' ? texts[0] : texts.at(-1);
+  if (!edge) return null;
+  return (across === undefined ? edge : nearestAcross(texts.filter((text) => abreast(edge, text)), across)).dataset.field!;
+}
+
+/** Whether a text of School's own is on the sheet. */
+export const isDrawn = (sheet: HTMLElement, field: string) => Boolean(sheet.querySelector(`[data-field="${CSS.escape(field)}"]`));
 
 /**
  * The text an arrow goes to from the one it leaves: the nearest with words,
  * over the pictures, the answer lines and the empty places between; past the
- * last one, the place to write there. Null when the arrow is najm-editor's
+ * last one, the place to write there. Up and down go from line to line as
+ * they are drawn, past what stands beside the text left. Null when the arrow is najm-editor's
  * (from its own words to its own words), or there is nothing that way.
  */
 export function nextText(sheet: HTMLElement, from: HTMLElement, way: 'before' | 'after', across?: number): NextText | null {
-  const texts = Array.from(sheet.querySelectorAll<HTMLElement>(`${WRITING}, ${PROMPT}`));
+  const texts = textsOf(sheet, from);
   const at = texts.indexOf(from);
   if (at < 0) return null;
   const rest = way === 'after' ? texts.slice(at + 1) : texts.slice(0, at).reverse();
-  const next = rest.find((text) => !isGap(text));
+  const question = questionOf(from);
+  const middle = (text: HTMLElement) => { const { top, bottom } = text.getBoundingClientRect(); return top + bottom; };
+  // Beside it in its question, or behind: the name of a bar stands under every value.
+  const aside = (text: HTMLElement) => across !== undefined && question !== undefined && questionOf(text) === question && !isWriting(text)
+    && (abreast(from, text) || (middle(text) < middle(from)) === (way === 'after'));
+  const next = rest.find((text) => !isGap(text) && !aside(text));
   const own = isWriting(from);
-  if (next && !isWriting(next)) return { kind: 'prompt', field: next.dataset.field! };
+  if (next && !isWriting(next)) {
+    const into = questionOf(next);
+    const line = across === undefined || !into ? [next] : rest.filter((text) => !isWriting(text) && questionOf(text) === into && (text === next || abreast(next, text)));
+    return { kind: 'field', field: nearestAcross(line, across ?? 0).dataset.field!, outside: into !== question };
+  }
   if (own) return null;
-  const text = next ?? rest.at(-1);
+  // Nothing is written above the reading text; above the first part, the place nearest to it, under the header.
+  const text = next ?? (way === 'after' ? rest.at(-1) : from.dataset.field === BLOCK.text ? undefined : rest[0]);
   if (!text) return null;
   // A table's row is entered by the cell nearest to the caret.
   const row = across === undefined ? null : text.closest('[data-cell]')?.parentElement;
   const cells = row ? Array.from(row.querySelectorAll<HTMLElement>(WRITING)) : [];
-  const off = (cell: HTMLElement) => { const { left, right } = cell.getBoundingClientRect(); return Math.max(left - across!, across! - right, 0); };
-  const target = cells.reduce((best, cell) => (off(cell) < off(best) ? cell : best), cells[0] ?? text);
+  const target = cells.length ? nearestAcross(cells, across!) : text;
   return {
     kind: 'writing',
     place: () => {
@@ -186,8 +228,8 @@ export function nextText(sheet: HTMLElement, from: HTMLElement, way: 'before' | 
   };
 }
 
-/** The text of the sheet the keyboard is in, when its arrows may lead out of it: words of the document outside a table, or a question's instruction. */
+/** The text of the sheet the keyboard is in, when its arrows may lead out of it: words of the document outside a table, or a text of School's own. */
 export function textTyped(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof HTMLElement) || !target.closest('.ne-sheet')) return null;
-  return (isWriting(target) && !target.closest('[data-cell]')) || (target.matches(PROMPT) && target.matches(TYPED)) ? target : null;
+  return (isWriting(target) && !target.closest('[data-cell]')) || (target.matches(FIELD) && target.matches(TYPED)) ? target : null;
 }

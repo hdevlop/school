@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1 built the same day, next is [F2](#f2-edit-the-words-the-teacher-sees).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1 and F2 built the same day, next is [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work).** This is the active work order for making the current School editor feel like writing in Word. Except for F1 and F2, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -28,7 +28,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | Step | Teacher benefit | Dependency and owner |
 | --- | --- | --- |
 | [F1](#f1-move-through-existing-questions-with-the-keyboard) | **Built 2026-12-29.** Move between questions without another click, with typing saved as it goes | School first, current paper format |
-| [F2](#f2-edit-the-words-the-teacher-sees) | Correct all visible question wording on the page | School, build on F1 |
+| [F2](#f2-edit-the-words-the-teacher-sees) | **Built 2026-12-29.** Correct all visible question wording on the page, from the first click or with the arrows | School, build on F1 |
 | [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
 | [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | None yet: a trial that decides how F3 and F4 are built | After F1, no change to stored data |
 | [F3](#f3-make-editing-across-boundaries-predictable) | Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
@@ -80,7 +80,7 @@ Under `apps/dashboard/src/features/Exams/paper/`, paths below are relative to th
 What to know for the next steps:
 
 - An arrow out of a question passes over the empty places, pictures and answer lines up to the next words. A click still puts the caret between two questions. After the last text, Down goes to the place to write under everything.
-- Choices, table cells of a question, part titles and the reading passage are not reached by the arrows yet. They come with F2.
+- Choices, table cells of a question, part titles and the reading passage joined the arrows with F2.
 - Up and Down keep their column until another key or a click. Inside words that mix Arabic and Latin, the browser decides where the edge is.
 - A field that is emptied is saved when it is left, because some rows disappear once empty.
 - Checked in Chrome only. A real phone or tablet with a keyboard, and the owner's own trial, remain.
@@ -98,6 +98,55 @@ What to know for the next steps:
 **Done when** a teacher can correct consecutive prompts without a second click, including across a page break, and retrace the path in RTL. Words typed in a question reach the server while the caret is still in it. Movement alone creates no undo entry or save request. Undo after typing restores the last edit, and typing goes on without a click. Tab, Shift+Tab, Ctrl+Enter, keyboard access to the ribbon and explicit settings still work. F1 requires no change to stored data.
 
 ## F2. Edit the words the teacher sees
+
+**Built 2026-12-29, not pushed.** Every authored word a pupil reads is typed where it prints, from the first click, except the drawn names listed under *What is not typed in place*. The arrows go through all of them, in reading order. With **Corrigé** on, the answers join both. The checks are the `F2` ones of `test-exam-document.mjs`, `changedText.test.ts` and `paperExercises.test.ts`.
+
+### Inventory
+
+Read from the sheet of one paper holding all 16 types, answer key hidden, then shown. "Before" is the state found when F2 began.
+
+| Type | Printed words typed in place | Before F2 | Answers, typed with **Corrigé** on |
+| --- | --- | --- | --- |
+| `short_answer` | Prompt | Same | Expected answer (was a second click) |
+| `writing` | Prompt | Same | Marking criteria (was a second click) |
+| `fill_blank` | Prompt, the sentences around the blanks | Same | See below |
+| `mark` | Prompt, sentences, words to mark | Same | The marked words, in the prompt |
+| `mcq` | Prompt, choices | Same | The box is ticked |
+| `true_false` | Prompt, statements | Same | The box is ticked |
+| `reorder` | Prompt, sentences, in the mixed order they print | Same | The order itself |
+| `matching` | Prompt, both columns | Same | The pairs, side by side |
+| `transform` | Prompt, given words, the example's answer | Same | Each answer |
+| `table` | Prompt, column titles, cells | Same | See below |
+| `classify` | Prompt, column titles, the words of the bank | Titles needed a second click. The bank could not be typed in | The words in their columns (was a second click) |
+| `operations` | Prompt, operations | Operations needed a second click | Results (was a second click) |
+| `figure` | Prompt | Same | Marking criteria (was a second click) |
+| `chart` | Prompt, bar names, and the values of a chart to draw | Names and values needed a second click | Expected answer (was a second click). The value of a bar to read shows once the question is chosen |
+| `problem` | Prompt, its questions | Same | Each answer, the solution |
+| `label` | Prompt | Same | Point names, expected answer (were a second click) |
+| Part title, reading passage | All of it | Typed, but Ctrl+Z and the arrows did not reach them | None |
+
+Before F2 the arrows reached the prompts alone. The four checks named « corrected from the first click » type in, undo, redo, save, reopen and compare the pupil copy with the key for each type.
+
+### What is not typed in place
+
+- **An answer inside a blank or a cell** (`{…}` in `fill_blank` and `table`) is one piece. It is deleted whole and typed again between braces, or set from the ribbon. F4c is where it becomes text.
+- **Moving a choice, a row or a sentence** has no control on the page. F4b covers it, with its correction following it.
+- **Point names on a figure** are changed with the drawing tools. A chart's scale is worked out from its values.
+- **Words set by the paper's language** (Vrai, Faux, Exemple, Opérations, Réponse, the line above the reading passage, part numerals) are not authored. The header opens the exam's details.
+- **A class test's part title that was cleared** prints no heading, so it is typed again from the plan panel.
+
+### What to know for the next steps
+
+- `OpenedText` (`components/PaperEditing.tsx`) marks a text typed only while its question is chosen, so a click or an arrow finds it before that. A new renderer uses it for such a text.
+- Up and Down go by the lines as drawn: what stands beside the text left is passed over. Left and Right go in reading order.
+- Coming into another question, the first or last text is looked for once the question is chosen, because its rows can then stand in another order and its empty rows show.
+- A bank word is typed as `bank:<row>:<column>` and kept in the cell it comes from. Correcting it does not show the answers. It takes no formatting, since the bank prints none.
+- A part title is saved when it is left, not while it is typed.
+- The floating tools of a figure or a table go away once what is left of their question on screen is shorter than they are. They used to cover the next question's words. The × that takes a row away now stands clear of the row's last letter.
+- A click's place is taken as the mouse goes down. Choosing a question partly out of sight scrolls it, and the caret used to land at the end of its words.
+- Checked in Chrome only, as F1.
+
+### The work order
 
 **Start with an inventory.** Much of this exists: prompts, choices, statements, list items, matching and transform pairs, table headings and cells, problem and operation rows, expected answers, chart bars and picture labels already change on the sheet, many of them with browser checks. For each type, list every printed text, whether it can be typed in place, whether arrows reach it and which check proves it. Then build only what is missing, and record the list in this section.
 

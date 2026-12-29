@@ -24,7 +24,7 @@ import { WRITING_FONTS } from '../config/writingFonts';
 import { WRITING_PRESETS } from '../config/writingFormat';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { LIVE_BLOCK_CSS, PAPER_BLOCK_CSS, type LiveBlock } from './PaperPreview';
-import { caretAcross, leaving, nextText, textTyped } from './paperArrows';
+import { caretAcross, edgeField, isDrawn, leaving, nextText, textTyped } from './paperArrows';
 import { useStyleTarget } from './styleTarget';
 
 const FONTS = Object.fromEntries(Object.entries(WRITING_FONTS).map(([name, font]) => [name, font.stack]));
@@ -64,6 +64,10 @@ export type PaperDocumentHandle = {
   select: (block: string, then?: () => void, near?: boolean) => void;
   /** A block brought into sight, nothing chosen. */
   show: (block: string) => void;
+  /** A question's first or last text as it is drawn now, by its field (paperArrows). */
+  edgeField: (questionId: string, side: 'start' | 'end', across?: number) => string | null;
+  /** Whether a text of School's own is on the sheet, by its field. */
+  isDrawn: (field: string) => boolean;
 };
 
 type Props = {
@@ -200,6 +204,8 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     range: () => { const at = inner.current?.getState().selection ?? null; return at && 'anchor' in at ? spanOf(sheet(), latest(), at) : null; },
     goTo: (at) => { inner.current?.focus(selectionOf(sheet(), latest(), at) ?? firstPlace(sheet())); showCaret(); },
     show,
+    edgeField: (questionId, side, across) => { const on = root.current?.querySelector<HTMLElement>('.ne-sheet'); return on ? edgeField(on, questionId, side, across) : null; },
+    isDrawn: (field) => { const on = root.current?.querySelector<HTMLElement>('.ne-sheet'); return Boolean(on && isDrawn(on, field)); },
     select: (block, then, near) => {
       // Asked as what it is about is being drawn: once it is, all at once, so that no key typed meanwhile is lost.
       queueMicrotask(() => {
@@ -227,7 +233,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
 
   // How far across the page the arrows go up and down, from the first of them: a short line on the way does not change it.
   const across = useRef<number | null>(null);
-  /** An arrow out of a question's words, or into them, from the text beside: najm-editor's own go from its words to its words. True when it did. */
+  /** An arrow out of a text of School's own, or into it, from the text beside: najm-editor's own go from its words to its words. True when it did. */
   const arrow = (event: ReactKeyboardEvent<HTMLElement>) => {
     const upright = event.key === 'ArrowUp' || event.key === 'ArrowDown';
     if (!upright) across.current = null;
@@ -245,7 +251,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     event.stopPropagation();
     // What was typed is the paper's first.
     if (text.matches('.ed')) text.blur();
-    if (next.kind === 'prompt') { enter(next.field, { edge: way === 'after' ? 'start' : 'end', across: x }); return true; }
+    if (next.kind === 'field') { enter(next.field, { edge: way === 'after' ? 'start' : 'end', across: x, outside: next.outside }); return true; }
     queueMicrotask(() => {
       const at = next.place();
       if (at) { inner.current?.focus(at); showCaret(); }

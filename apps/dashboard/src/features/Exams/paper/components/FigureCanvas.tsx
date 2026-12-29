@@ -90,7 +90,8 @@ export function FloatingBar({ frame, target, children }: { frame?: RefObject<HTM
         // Kept on najm-editor's desk: never over its ribbon.
         const desk = question.closest('.ne-desk')?.getBoundingClientRect();
         const [head, foot] = desk ? [desk.top, desk.bottom] : [0, window.innerHeight];
-        const seen = box.bottom > head && box.top < foot;
+        // Never over the question after it: gone once what is left of its own is not as tall.
+        const seen = box.bottom > head + 8 + own.offsetHeight && box.top < foot;
         const top = Math.max(head + 8, box.top - own.offsetHeight - 6);
         // Its end side: the right of a French question, the left of an Arabic one, where its words do not start.
         const end = question.getAttribute('dir') === 'rtl' ? box.left : box.right - own.offsetWidth;

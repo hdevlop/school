@@ -22,6 +22,14 @@ describe('changedText', () => {
     expect(changedText(change('un'), change('deux'), 'q:gone:prompt')).toMatchObject({ field: 'q:a:prompt' });
   });
 
+  test('names a part’s title and the reading text by their block, but not one left empty', () => {
+    const base = paper([question('a')]);
+    const said = (title: string, body: string): ExamPaper => ({ ...base, text: { ...base.text, none: false, body }, parts: base.parts.map((part) => ({ ...part, title })) });
+    expect(changedText(said('Partie A', 'Un'), said('Partie', 'Un'))).toEqual({ field: 'part:p', at: 'Partie'.length });
+    expect(changedText(said('Partie', 'Un chat'), said('Partie', 'Un'))).toEqual({ field: 'text', at: 'Un'.length });
+    expect(changedText(said('Partie', 'Un'), said('', ''))).toBeNull();
+  });
+
   test('names the writing’s words, in their place', () => {
     const [before, after] = [paper([question('a')], [words(['Un', 'deux trois'])]), paper([question('a')], [words(['Un', 'deux'])])];
     expect(changedText(before, after)).toEqual({ writing: { partId: 'p', beforeQuestionId: 'a', id: 'w', start: 7, end: 7 } });

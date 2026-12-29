@@ -674,9 +674,15 @@ export function classifyTable(columns: readonly ClassifyColumn[]): ExamPaperQues
 }
 
 /** Every word to sort, in one bank above the columns, mixed the same way at every print. */
-export function classifyBank(question: Pick<ExamPaperQuestion, 'id' | 'table' | 'order'>): string[] {
-  const words = classifyColumns(question.table).flatMap((column) => column.words);
-  return printOrder(question, `${question.id}:bank`, words.length).map((index) => words[index]);
+export const classifyBank = (question: Pick<ExamPaperQuestion, 'id' | 'table' | 'order'>): string[] => classifyBankCells(question).map(({ word }) => word);
+
+/** The same, each word with the cell it is kept in: typed in the bank, it changes there. */
+export function classifyBankCells({ id, table, order }: Pick<ExamPaperQuestion, 'id' | 'table' | 'order'>): { word: string; row: number; column: number }[] {
+  const words = table.columns.flatMap((_, column) => table.rows.flatMap((cells, row) => {
+    const word = (cells[column] ?? '').trim();
+    return word ? [{ word, row, column }] : [];
+  }));
+  return printOrder({ order }, `${id}:bank`, words.length).map((index) => words[index]);
 }
 
 /** A blank in a table cell, its answer between braces: « {المدير} », or a part of a word, « ال{مدير} ». */

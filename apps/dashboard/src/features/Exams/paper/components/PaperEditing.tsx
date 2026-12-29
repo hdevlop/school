@@ -36,7 +36,11 @@ import { lookCss, useQuestionWords } from './Words';
  */
 export type FieldPlace = number | 'all' | { start: number; end: number }
   /** Its start or its end, as an arrow comes into it; `across`: in that line, the place nearest to this one across the screen. */
-  | { edge: 'start' | 'end'; across?: number };
+  | {
+    edge: 'start' | 'end'; across?: number;
+    /** From outside its question: its first or its last text as it is drawn once chosen, whose rows may stand in another order. */
+    outside?: boolean;
+  };
 export type PaperEdit = {
   writing?: import('./FreeWriting').FreeWritingEdit;
   /** `drag` names a drag whose changes are one, or the time a text is typed in. */
@@ -55,7 +59,7 @@ export type PaperEdit = {
   focusAt?: FieldPlace;
   /** A question's text to type in at once (fieldKey), its question chosen: what is shown while it is comes first. */
   open?: (field: string, at?: FieldPlace) => void;
-  /** The same from outside its question, which is chosen first: an arrow comes to it, or an undo changed it. */
+  /** The same from anywhere, a part's title or the reading text too (their block): an arrow comes to it, or an undo changed it. Its question is chosen first. */
   enter?: (field: string, at: FieldPlace) => void;
   /** A question's picture chosen from the device's files, in place of the one it has. */
   pickPicture?: (questionId: string) => void;
@@ -108,13 +112,13 @@ export type FieldRow = { add?: (edit: PaperEdit, typed: string) => void; remove?
 type CaretDocument = Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
 
 /** How many characters of `element`'s text stand before the point clicked; null when the browser cannot tell. */
-function offsetAt(element: HTMLElement, x: number, y: number): number | null {
+function offsetAt(element: Element, x: number, y: number): number | null {
   const point = pointAt(element, x, y);
   return point && printedOffset(element, ...point);
 }
 
 /** The place in an element's words at a point of the screen; null outside them. */
-function pointAt(element: HTMLElement, x: number, y: number): [Node, number] | null {
+function pointAt(element: Element, x: number, y: number): [Node, number] | null {
   const doc = element.ownerDocument as CaretDocument;
   let node: Node | null = null;
   let offset = 0;
@@ -135,7 +139,7 @@ function pointAt(element: HTMLElement, x: number, y: number): [Node, number] | n
  * they are let go of, over the text (`inside`, a click then comes to it) or
  * past it.
  */
-function dragWords(event: ReactPointerEvent<HTMLElement>, done: (words: { start: number; end: number }, inside: boolean) => void) {
+function dragWords(event: ReactPointerEvent<HTMLElement | SVGElement>, done: (words: { start: number; end: number }, inside: boolean) => void) {
   if (event.button !== 0 || event.pointerType !== 'mouse' || event.shiftKey) return;
   const element = event.currentTarget;
   const doc = element.ownerDocument;
@@ -209,7 +213,7 @@ function placeAfter(element: HTMLElement) {
 }
 
 /** How many characters of the text as typed stand before a point of it as printed: its points are no part of it, and each line after the first follows a break. */
-function printedOffset(element: HTMLElement, node: Node, offset: number) {
+function printedOffset(element: Element, node: Node, offset: number) {
   const range = element.ownerDocument.createRange();
   range.setStart(element, 0);
   range.setEnd(node, offset);
@@ -221,7 +225,7 @@ function printedOffset(element: HTMLElement, node: Node, offset: number) {
 }
 
 /** The words selected in a text as printed, as offsets into it; null when the selection is not all in it. */
-function printedSelection(element: HTMLElement): { start: number; end: number } | null {
+function printedSelection(element: Element): { start: number; end: number } | null {
   const selection = element.ownerDocument.getSelection();
   if (!selection?.rangeCount) return null;
   const range = selection.getRangeAt(0);
@@ -565,8 +569,12 @@ function insertPlain(element: HTMLElement, text: string) {
  * ribbon's formats for words instead (questionLooks), by their name (`at`):
  * the field is written in its looks, and what it shows is what is kept.
  */
-export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, pieces, styled, row, math, focusId, at, after, children }: {
+export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, plain = false, drawn = false, pieces, styled, row, math, focusId, at, after, children }: {
   value: string;
+  /** Printed with no look of its own (a bank's word): typed as plain text. */
+  plain?: boolean;
+  /** Printed in a drawing (SVG). */
+  drawn?: boolean;
   /** Printed at the end of its first line and no part of it (a question's points): it stays there while the text is typed. */
   after?: string;
   /** Its name in its block, as paperTexts keys it: where Find and replace shows what it found. */
@@ -591,7 +599,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const own = useContext(QuestionFieldsContext);
   const question = useQuestionWords();
   // The question whose words these are, to format as the ribbon does.
-  const worded = own && at && question?.id === own.questionId ? question : null;
+  const worded = own && at && !plain && question?.id === own.questionId ? question : null;
   const looks = worded ? fieldRuns(worded, at!) : styled ? runsOf(value, styled.runs) : [];
   const name = focusId ?? (own && at ? fieldKey(own.questionId, at) : undefined);
   const [editing, setEditing] = useState(false);
@@ -612,6 +620,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const lent = useRef(false);
   /** The words just dragged over, for the click that ends the drag. */
   const dragged = useRef<{ start: number; end: number } | null>(null);
+  /** Where the press fell in the words: by the click, choosing the question may have scrolled them from under the pointer. */
+  const pressed = useRef<number | null>(null);
   // Opened by the builder, not a click: brought into view.
   const reveal = useRef(false);
   // Opened on its words selected, all or some: what is typed takes their place.
@@ -699,12 +709,12 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   useLayoutEffect(() => {
     const element = field.current;
     const words = restyled.current;
-    if (!editing || !element || (!worded && !styled)) return;
+    if (!editing || !element || (!name && !styled)) return;
     // Kept while it is typed: the field says it already, the cursor and the steps to take back with it.
     if (mine.current) { started.current = value; startedRuns.current = runsKey; return; }
     if (!words) {
       // Taken back, or changed elsewhere, while nothing was typed here since: shown as it is now.
-      if (!worded || done.current || (value === started.current && runsKey === startedRuns.current) || read(element) !== typedText(started.current, multiline)) return;
+      if (!name || done.current || (value === started.current && runsKey === startedRuns.current) || read(element) !== typedText(started.current, multiline)) return;
       const at = keptSelection(element);
       begin(value, looks);
       started.current = value;
@@ -887,7 +897,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   }
   /** What is typed goes to the paper after a pause, and before long while typing goes on, as the writing around does: the field stays as it is. */
   function keepSoon() {
-    if (!worded && at !== 'body') return;
+    if (!worded && !plain && at !== 'body') return;
     const since = waiting.current?.since ?? Date.now();
     forget();
     waiting.current = { since, timer: window.setTimeout(() => keepNow.current(), Math.max(0, Math.min(AUTOSAVE_DELAY_MS, since + AUTOSAVE_MAX_WAIT_MS - Date.now()))) };
@@ -910,7 +920,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   /** After a change of the field: its mathematics drawn as it now reads, the cursor where it was, and the change one to take back. */
   function onTyped(element: HTMLElement, apart = false) {
     keepSoon();
-    if (!worded) return;
+    if (!name) return;
     const { text, runs } = readWords(element);
     const words = keptSelection(element);
     if (drawing) {
@@ -973,12 +983,12 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         if (event.shiftKey) selection.extend(...point); else selection.collapse(...point);
       }
     }
-    if (worded && mod && !event.altKey && (key === 'z' || key === 'y') && takeStep(element, key === 'y' || event.shiftKey)) {
+    if (name && mod && !event.altKey && (key === 'z' || key === 'y') && takeStep(element, key === 'y' || event.shiftKey)) {
       event.preventDefault();
       return;
     }
     // Nothing typed in it to take back: what was done before is, as anywhere on the paper, and the cursor stays.
-    if (own && edit.history && mod && !event.altKey && (key === 'z' || key === 'y')) {
+    if (name && edit.history && mod && !event.altKey && (key === 'z' || key === 'y')) {
       event.preventDefault();
       keepTyped();
       // What comes back shows, whatever was just kept.
@@ -1049,7 +1059,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
         key="field"
         ref={field}
         data-find={at}
-        data-field={own ? name : undefined}
+        data-field={name}
         data-after={after}
         className={cn('ed is-editing', block && 'ed-block', fill && 'ed-fill')}
         // With pieces in it, a field of text and pieces: its own keys and paste keep it plain.
@@ -1078,15 +1088,17 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     );
   }
 
-  const onPointerDown = own && name && edit.open ? (event: ReactPointerEvent<HTMLElement>) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement | SVGElement>) => {
     dragged.current = null;
+    pressed.current = offsetAt(event.currentTarget, event.clientX, event.clientY);
+    if (!own || !name || !edit.open) return;
     dragWords(event, (words, inside) => {
       if (inside) dragged.current = words;
       // After the click the release makes elsewhere.
       else setTimeout(() => edit.open!(name, words));
     });
-  } : undefined;
-  const start = (event: MouseEvent<HTMLSpanElement>) => {
+  };
+  const start = (event: MouseEvent<HTMLElement | SVGElement>) => {
     if (dragged.current && name && edit.open) {
       // Selected in the field, for the ribbon to format them, and Ctrl+C to copy them, as anywhere in the writing.
       edit.open(name, dragged.current);
@@ -1095,7 +1107,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     }
     // Words selected to copy are left selected; the space najm-editor holds the keyboard with is no word.
     if (event.currentTarget.ownerDocument.getSelection()?.toString().trim()) return;
-    const place = offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
+    const place = pressed.current ?? offsetAt(event.currentTarget, event.clientX, event.clientY) ?? value.length;
+    pressed.current = null;
     // Its question is chosen first: what shows only then would move the text from under the field.
     if (own && !own.chosen && name && edit.open) { edit.open(name, place); return; }
     started.current = value;
@@ -1103,8 +1116,20 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     caret.current = place;
     setEditing(true);
   };
-  return <span key="text" data-find={at} data-field={own ? name : undefined} className={cn('ed', block && 'ed-block', fill && 'ed-fill')}
-    onPointerDown={onPointerDown} onClick={start}>{children}</span>;
+  const Printed = drawn ? 'tspan' : 'span';
+  return <Printed key="text" data-find={at} data-field={name} className={cn('ed', block && 'ed-block', fill && 'ed-fill')}
+    onPointerDown={onPointerDown} onClick={start}>{children}</Printed>;
+}
+
+/**
+ * A question's text typed while it is chosen alone (an operation, an answer),
+ * as it prints until then: a click on it chooses the question and opens the
+ * text where it fell, all in one, and the arrows come to it.
+ */
+export function OpenedText({ at, value, drawn, children }: { at: string; value: string; drawn?: boolean; children: ReactNode }) {
+  const own = useContext(QuestionFieldsContext);
+  if (!own || own.chosen) return <>{children}</>;
+  return <EditableText at={at} value={value} drawn={drawn} onCommit={() => undefined}>{children}</EditableText>;
 }
 
 /** The screen's look of a text that changes where it stands: framed on hover, and while it is typed in. */

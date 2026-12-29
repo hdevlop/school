@@ -100,6 +100,38 @@ const papers = () => ({
       q('one', 'short_answer', "Le mouvement volontaire naît dans le cerveau, puis la commande passe par la moelle épinière et par le nerf avant d’arriver au muscle qui se contracte et tire sur les os."), q('two', 'short_answer', 'La commande nerveuse'), q('three', 'short_answer', 'Calcule 1/2 puis conclus'), q('four', 'short_answer', 'Le dernier exercice'),
     ] }],
   }),
+  /** Every type of question, its answers named SECRET: what a pupil's copy never holds. */
+  every: paperOf({
+    text: { none: false, title: '', body: 'Le texte à lire.' },
+    parts: [{ id: 'p', title: 'Partie une', planned: 0, questions: [
+      q('short', 'short_answer', 'Consigne courte', { expected: 'SECRETshort', lines: 2 }),
+      q('write', 'writing', 'Raconte ta matinée', { expected: 'SECRETwrite', lines: 2 }),
+      q('gap', 'fill_blank', 'Le chat ____ sur le mur', { expected: 'SECRETgap' }),
+      q('verbs', 'mark', 'Souligne les verbes\nIl {mange} une pomme'),
+      q('choice', 'mcq', 'Choisis bien', { choices: [{ id: 'c1', text: 'Fès' }, { id: 'c2', text: 'Rabat' }], correctChoiceId: 'c2' }),
+      q('truth', 'true_false', 'Vrai ou faux', { pairs: [{ id: 'r0', left: 'Le soleil brille', right: 'true' }, { id: 'r1', left: 'La lune chauffe', right: 'false' }] }),
+      q('order', 'reorder', 'Range les phrases', { sentences: ['Il se lève.', 'Il mange.', 'Il part.'], order: [2, 0, 1] }),
+      q('join', 'matching', 'Relie les mots', { pairs: [{ id: 'r0', left: 'chat', right: 'miaule' }, { id: 'r1', left: 'chien', right: 'aboie' }, { id: 'r2', left: 'coq', right: 'chante' }], order: [1, 2, 0] }),
+      q('turn', 'transform', 'Mets au pluriel', { example: true, pairs: [{ id: 'r0', left: 'un mot', right: 'des mots' }, { id: 'r1', left: 'un chat', right: 'SECRETturn' }] }),
+      q('grid', 'table', 'Complète le tableau', { table: { columns: ['Singulier', 'Pluriel'], rows: [['cheval', '{SECRETgrid}'], ['nez', 'nez']] } }),
+      q('sort', 'classify', 'Classe les mots', { table: { columns: ['Fruits', 'Légumes'], rows: [['pomme', 'navet'], ['', 'chou']] }, order: [2, 0, 1] }),
+      q('sum', 'operations', 'Pose et calcule', { pairs: [{ id: 'r0', left: '45 + 23', right: '68' }, { id: 'r1', left: '31 + 8', right: '39' }], lines: 2 }),
+      q('draw', 'figure', 'Trace le symétrique', { expected: 'SECRETdraw' }),
+      q('bars', 'chart', 'Lis le diagramme', { pairs: [{ id: 'r0', left: 'Lundi', right: '4' }, { id: 'r1', left: 'Mardi', right: '8' }], lines: 1, expected: 'SECRETbars' }),
+      q('buy', 'problem', 'Un achat', { pairs: [{ id: 'r0', left: 'Combien paie-t-il ?', right: 'SECRETpaid' }, { id: 'r1', left: 'Que reste-t-il ?', right: 'SECRETleft' }], lines: 2, expected: 'SECRETbuy' }),
+      q('plant', 'label', 'Légende le schéma', { image: { src: PIXEL, width: 40 }, labels: [{ id: 'l1', x: 20, y: 30, text: 'SECRETflower' }], lines: 1, expected: 'SECRETplant' }),
+    ] }],
+  }),
+  /** A table taller than a page. */
+  long: paperOf({
+    parts: [{ id: 'p', title: 'Partie', planned: 0, questions: [
+      q('lines', 'short_answer', 'Réponds ici', { lines: 14 }),
+      q('grid', 'table', 'Complète', { table: { columns: ['Mot', 'Sens'], rows: Array.from({ length: 18 }, (_, at) => [`mot ${at}`, 'Un sens assez long pour tenir sur plusieurs lignes de sa cellule. '.repeat(3)]) } }),
+    ] }],
+  }),
+  beside: { ...paperOf({}, 20, 'ar'), parts: [{ id: 'p', title: 'الجزء', planned: 0, questions: [
+    q('one', 'short_answer', 'اشرح كلمة école في جملة'), q('two', 'mcq', 'اختر', { choices: [{ id: 'c1', text: 'كلمة maison هنا' }, { id: 'c2', text: 'قلم' }], correctChoiceId: 'c1' }),
+  ] }] },
   pages: paperOf({
     parts: [{ id: 'p', title: 'Partie', planned: 0, questions: Array.from({ length: 12 }, (_, at) => q(`q${at}`, 'short_answer', `Question numéro ${at + 1}`, { lines: 6 })) }],
   }),
@@ -332,6 +364,90 @@ const clickAfter = async (it, id, words) => {
   await it.page.mouse.click(place.x, place.y);
   await it.page.waitForFunction((field) => document.activeElement.dataset.field === field, `q:${id}:prompt`);
 };
+/** A click after some words of any text on the sheet, wherever they print, and its field open there: no panel, no second click. */
+const clickWord = async (it, field, words) => {
+  const [, id] = field.split(':');
+  const place = await it.page.evaluate(async ([scope, wanted]) => {
+    for (const root of document.querySelectorAll(scope)) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const from = node.textContent.indexOf(wanted);
+        if (from < 0 || !node.parentElement.closest('[data-field]') || getComputedStyle(node.parentElement).visibility === 'hidden') continue;
+        node.parentElement.scrollIntoView({ block: 'center' });
+        // What floats over the paper follows it a frame later.
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        const range = document.createRange();
+        range.setStart(node, from + wanted.length - 1);
+        range.setEnd(node, from + wanted.length);
+        const box = range.getBoundingClientRect();
+        // Well inside the last letter: at its very edge, a whole pixel is already past it.
+        if (box.width) return { x: box.right - Math.min(2, box.width / 3), y: box.top + box.height / 2 };
+      }
+    }
+    return null;
+  }, [field.startsWith('q:') ? `.ne-sheet [data-question="${id}"]` : `.ne-sheet [data-field="${field}"]`, words]);
+  assert.ok(place, `« ${words} » is printed in ${field}`);
+  await it.page.mouse.click(place.x, place.y);
+  await it.page.waitForFunction((name) => document.activeElement.dataset.field === name && document.activeElement.classList.contains('is-editing'), field).catch(async () => { throw new Error(`${field}: the first click left the keyboard on ${JSON.stringify(await at(it))}`); });
+  // A narrow letter's click may fall on its other side.
+  if (!await it.page.evaluate((said) => {
+    const before = document.createRange();
+    before.selectNodeContents(document.activeElement);
+    before.setEnd(getSelection().focusNode, getSelection().focusOffset);
+    return before.toString().endsWith(said);
+  }, words)) await it.page.keyboard.press('ArrowRight');
+  assert.equal((await at(it)).panel, 0, field);
+};
+/** The texts Up or Down goes through until `last`, each once. */
+const walk = async (it, key, last) => {
+  const path = [];
+  for (let step = 0, stuck = 0; step < 120 && stuck < 6; step++) {
+    const { on } = await at(it);
+    if (on === path.at(-1)) stuck++; else { path.push(on); stuck = 0; }
+    if (on === last) return path;
+    await it.page.keyboard.press(key);
+    await it.page.waitForTimeout(70);
+  }
+  throw new Error(`${last} not reached: ${path.join(' ')}`);
+};
+/** One question's texts, each typed in from its first click, taken back and done again; then as saved, opened again and printed. */
+const typeEvery = (texts) => async (it) => {
+  const { page } = it;
+  const saved = (id) => JSON.stringify(it.questions().find((each) => each.id === id));
+  const undo = it.page.locator('.ne-toolbar, .ne-ribbon').getByRole('button', { name: /^Annuler/u }).first();
+  const redo = it.page.locator('.ne-toolbar, .ne-ribbon').getByRole('button', { name: /^Rétablir/u }).first();
+  let key = false;
+  for (const [field, words, answer] of texts) {
+    if (Boolean(answer) !== key) { await it.key(); key = !key; }
+    const id = field.split(':')[1];
+    const before = saved(id);
+    await clickWord(it, field, words);
+    await page.keyboard.type('zz');
+    await it.until(() => saved(id).includes(`${words}zz`), field);
+    const after = saved(id);
+    assert.equal(after.replace(`${words}zz`, words), before, `${field} alone changes`);
+    await undo.click();
+    await it.until(() => saved(id) === before, `${field} taken back`);
+    await redo.click();
+    await it.until(() => saved(id) === after, `${field} done again`);
+  }
+  if (key) await it.key();
+  // Opened again, it says what was typed.
+  const kept = JSON.stringify(it.paper());
+  await page.reload();
+  await it.sheet.locator('.ne-extension').first().waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(JSON.stringify(it.paper()), kept, 'opening it changes nothing');
+  const said = async () => (await it.sheet.innerText()).replace(/\s+/gu, ' ');
+  const pupil = await said();
+  await it.key();
+  const corrected = await said();
+  for (const [field, words, answer] of texts) {
+    assert.ok(corrected.includes(`${words}zz`), `${field} on the key`);
+    assert.equal(pupil.includes(`${words}zz`), !answer, `${field} on the pupils’ copy`);
+  }
+  assert.ok(!pupil.includes('SECRET'), 'no answer on the pupils’ copy');
+};
 const promptOf = (it, id) => it.questions().find((question) => question.id === id).prompt;
 const CHECKS = [
   ['F1 crosses two prompts without opening settings', 'id=arrows', async (it) => {
@@ -499,6 +615,200 @@ const CHECKS = [
     await it.page.keyboard.type('Zut');
     await it.until(() => it.paper().text.body.length === body.length + 3);
     assert.ok(await it.page.evaluate(() => document.activeElement.classList.contains('is-editing')));
+  }],
+
+  ['F2 short answers, writing, blanks and marked words are corrected from the first click, taken back, kept and printed', 'id=every', typeEvery([
+    ['q:short:prompt', 'courte'], ['q:write:prompt', 'Raconte'], ['q:gap:prompt', 'chat'], ['q:verbs:prompt', 'verbes'], ['q:short:expected', 'SECRETshort', true], ['q:write:expected', 'SECRETwrite', true],
+  ])],
+  ['F2 choices, statements and sentences are corrected from the first click, taken back, kept and printed', 'id=every', typeEvery([
+    ['q:choice:prompt', 'bien'], ['q:choice:choice:c2', 'Rabat'], ['q:truth:prompt', 'faux'], ['q:truth:pair:r1:left', 'lune'], ['q:order:prompt', 'phrases'], ['q:order:sentence:1', 'mange'],
+  ])],
+  ['F2 pairs, transformations, tables and words to sort are corrected from the first click, taken back, kept and printed', 'id=every', typeEvery([
+    ['q:join:prompt', 'mots'], ['q:join:pair:r1:left', 'chien'], ['q:join:pair:r1:right', 'aboie'], ['q:turn:prompt', 'pluriel'], ['q:turn:pair:r1:left', 'un chat'], ['q:turn:pair:r0:right', 'des mots'],
+    ['q:grid:prompt', 'tableau'], ['q:grid:column:1', 'Pluriel'], ['q:grid:cell:0:0', 'cheval'], ['q:sort:prompt', 'Classe'], ['q:sort:column:0', 'Fruits'], ['q:sort:bank:0:1', 'navet'], ['q:turn:pair:r1:right', 'SECRETturn', true],
+  ])],
+  ['F2 operations, figures, charts, problems and labels are corrected from the first click, taken back, kept and printed', 'id=every', typeEvery([
+    ['q:draw:prompt', 'Trace'], ['q:bars:prompt', 'diagramme'], ['q:bars:pair:r1:left', 'Mardi'], ['q:buy:prompt', 'achat'], ['q:buy:pair:r1:left', 'reste'], ['q:plant:prompt', 'schéma'], ['q:sum:prompt', 'calcule'],
+    ['q:draw:expected', 'SECRETdraw', true], ['q:bars:expected', 'SECRETbars', true], ['q:buy:pair:r0:right', 'SECRETpaid', true], ['q:buy:expected', 'SECRETbuy', true],
+    ['q:plant:label:l1', 'SECRETflower', true], ['q:plant:expected', 'SECRETplant', true],
+  ])],
+  ['F2 an operation opens on its first click, and its result follows it', 'id=every', async (it) => {
+    await clickWord(it, 'q:sum:pair:r0:left', '45 + 23');
+    await it.page.keyboard.type('0');
+    const sum = () => it.questions().find((each) => each.id === 'sum').pairs[0];
+    await it.until(() => sum().left === '45 + 230' && sum().right === '275');
+    await press(it, 'ArrowUp');
+    await press(it, 'Control+z');
+    await it.until(() => sum().left === '45 + 23' && sum().right === '68');
+    assert.equal((await at(it)).on, 'q:sum:pair:r0:left');
+  }],
+  ['F2 the arrows go through every text a pupil reads, down and back up', 'id=every', async (it) => {
+    await clickWord(it, 'text', 'Le');
+    const down = await walk(it, 'ArrowDown', 'gap');
+    assert.deepEqual(down, ['text', 'part:p', 'q:short:prompt', 'q:write:prompt', 'q:gap:prompt', 'q:verbs:prompt', 'q:choice:prompt', 'q:choice:choice:c1',
+      'q:truth:prompt', 'q:truth:pair:r0:left', 'q:truth:pair:r1:left', 'q:order:prompt', 'q:order:sentence:2', 'q:order:sentence:0', 'q:order:sentence:1',
+      'q:join:prompt', 'q:join:pair:r0:left', 'q:join:pair:r1:left', 'q:join:pair:r2:left', 'q:turn:prompt', 'q:turn:pair:r0:left', 'q:turn:pair:r1:left',
+      'q:grid:prompt', 'q:grid:column:0', 'q:grid:cell:0:0', 'q:grid:cell:1:0', 'q:sort:prompt', 'q:sort:bank:1:1', 'q:sort:column:0', 'q:sum:prompt', 'q:sum:pair:r0:left',
+      'q:draw:prompt', 'q:bars:prompt', 'q:bars:pair:r0:left', 'q:buy:prompt', 'q:buy:pair:r0:left', 'q:buy:pair:r1:left', 'q:plant:prompt', 'gap']);
+    assert.equal((await at(it)).panel, 0);
+    await clickWord(it, 'q:plant:prompt', 'Lé');
+    assert.deepEqual(await walk(it, 'ArrowUp', 'text'), down.slice(0, -1).reverse());
+    // Nothing is written above the reading text: the caret stays in it.
+    assert.equal((await press(it, 'ArrowUp', 'ArrowUp')).on, 'text');
+  }],
+  ['F2 with the answer key, the arrows go through the answers too, in the order they stand once chosen', 'id=every', async (it) => {
+    await it.key();
+    await clickWord(it, 'q:short:prompt', 'Consigne');
+    const down = await walk(it, 'ArrowDown', 'gap');
+    for (const run of [['q:short:prompt', 'q:short:expected', 'q:write:prompt', 'q:write:expected'], ['q:order:prompt', 'q:order:sentence:0', 'q:order:sentence:1', 'q:order:sentence:2'],
+      ['q:sort:column:0', 'q:sort:cell:0:0'], ['q:bars:pair:r0:right', 'q:bars:pair:r0:left', 'q:bars:expected'], ['q:buy:pair:r0:left', 'q:buy:pair:r0:right', 'q:buy:pair:r1:left', 'q:buy:pair:r1:right', 'q:buy:expected'],
+      ['q:plant:prompt', 'q:plant:label:l1', 'q:plant:expected', 'gap']]) assert.ok(down.join(' ').includes(run.join(' ')), `${run.join(' ')}\n in ${down.join(' ')}`);
+    // From under a question whose rows change place as it is chosen: its last one as it then stands.
+    await clickWord(it, 'q:join:prompt', 'Relie');
+    assert.equal((await press(it, 'ArrowUp')).on, 'q:order:sentence:2');
+  }],
+  ['F2 up and down keep to the column, left and right go through a line', 'id=every', async (it) => {
+    await clickWord(it, 'q:grid:column:1', 'Pluriel');
+    assert.equal((await press(it, 'ArrowDown')).on, 'q:grid:cell:0:1');
+    assert.equal((await press(it, 'ArrowDown')).on, 'q:grid:cell:1:1');
+    assert.equal((await press(it, 'ArrowUp', 'ArrowUp')).on, 'q:grid:column:1');
+    assert.equal((await press(it, 'End', 'ArrowRight')).on, 'q:grid:cell:0:0');
+    await clickWord(it, 'q:choice:choice:c1', 'Fès');
+    const next = await press(it, 'ArrowRight');
+    assert.deepEqual([next.on, next.offset], ['q:choice:choice:c2', 0]);
+    await it.page.keyboard.type('A');
+    await it.until(() => it.questions().find((each) => each.id === 'choice').choices[1].text === 'ARabat');
+    assert.equal((await press(it, 'ArrowDown')).on, 'q:truth:prompt');
+  }],
+  ['F2 a chart to draw has its names and values corrected in its table', 'id=maths', async (it) => {
+    const plot = () => it.questions().find((each) => each.id === 'plot').pairs;
+    await clickWord(it, 'q:plot:pair:d1:left', 'Rabat');
+    await it.page.keyboard.type('s');
+    await clickWord(it, 'q:read:prompt', 'Lis');
+    await clickWord(it, 'q:plot:pair:d2:right', '3');
+    await it.page.keyboard.type('0');
+    await it.until(() => plot()[0].left === 'Rabats' && plot()[1].right === '30');
+  }],
+  ['F2 a table that goes on to the next page is crossed row by row', 'id=long', async (it) => {
+    assert.ok((await it.sheet.locator('[data-question=grid]').boundingBox()).height > 1200, 'it is taller than a page');
+    await clickWord(it, 'q:grid:column:0', 'Mot');
+    const down = await walk(it, 'ArrowDown', 'gap');
+    assert.deepEqual(down, ['q:grid:column:0', ...Array.from({ length: 18 }, (_, row) => `q:grid:cell:${row}:0`), 'gap']);
+    await clickWord(it, 'q:grid:cell:17:0', 'mot 17');
+    assert.deepEqual(await walk(it, 'ArrowUp', 'q:grid:column:0'), down.slice(0, -1).reverse());
+  }],
+  ['F2 a click puts the caret where it fell, though the question scrolls into sight as it is chosen', 'id=every', async (it) => {
+    for (const under of [30, 60, 120]) {
+      await clickWord(it, 'q:short:prompt', 'Consigne');
+      // Its first line alone stands at the foot of the window: chosen, the question comes up.
+      const place = await it.page.evaluate(async (room) => {
+        const desk = document.querySelector('.ne-desk');
+        const prompt = document.querySelector('.ne-sheet [data-question=bars] [data-find=prompt]');
+        desk.scrollTop += prompt.getBoundingClientRect().top - desk.getBoundingClientRect().bottom + room;
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        const words = document.createTreeWalker(prompt, NodeFilter.SHOW_TEXT).nextNode();
+        const range = document.createRange();
+        range.setStart(words, 2);
+        range.setEnd(words, 3);
+        const { right, top, height } = range.getBoundingClientRect();
+        return { x: right - 1.5, y: top + height / 2 };
+      }, under);
+      await it.page.mouse.click(place.x, place.y);
+      await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:bars:prompt');
+      assert.equal((await at(it)).offset, 3, `${under} px above the foot`);
+    }
+  }],
+  ['F2 a choice left empty is reached and written with the arrows, and never printed empty', 'id=every', async (it) => {
+    const choices = () => it.questions().find((each) => each.id === 'choice');
+    await clickWord(it, 'q:choice:choice:c1', 'Fès');
+    await it.page.keyboard.press('Enter');
+    await it.page.waitForFunction(() => /:choice:(?!c1|c2)/u.test(document.activeElement.dataset.field ?? ''));
+    const { on } = await at(it);
+    assert.equal((await press(it, 'ArrowRight')).on, 'q:choice:choice:c2');
+    await it.until(() => choices().choices.length === 3 && choices().choices[1].text === '');
+    assert.equal((await press(it, 'ArrowLeft')).on, on);
+    await it.page.keyboard.type('Oujda');
+    await it.until(() => choices().choices.map(({ text }) => text).join() === 'Fès,Oujda,Rabat' && choices().correctChoiceId === 'c2');
+    // Emptied, then taken away, by the keyboard: the right one is still the one it was.
+    for (let step = 0; step < 6; step++) await it.page.keyboard.press('Backspace');
+    await it.until(() => choices().choices.map(({ text }) => text).join() === 'Fès,Rabat' && choices().correctChoiceId === 'c2');
+  }],
+  ['F2 a sentence is corrected where it is printed, and keeps its place in the right order', 'id=every', async (it) => {
+    const order = () => it.questions().find((each) => each.id === 'order');
+    const shown = () => it.sheet.locator('[data-question=order] li').allInnerTexts();
+    assert.ok((await shown())[0].includes('Il part.'));
+    await clickWord(it, 'q:order:sentence:2', 'Il part');
+    await it.page.keyboard.type(' vite');
+    await it.until(() => order().sentences.join() === 'Il se lève.,Il mange.,Il part vite.' && order().order.join() === '2,0,1');
+    assert.ok((await shown())[0].includes('Il part vite.'));
+  }],
+  ['F2 a word to sort is corrected in its bank, the answers still hidden', 'id=every', async (it) => {
+    const sort = () => it.questions().find((each) => each.id === 'sort').table.rows;
+    const answers = () => it.sheet.locator('[data-question=sort] .key-cell').count();
+    await clickWord(it, 'q:sort:bank:0:1', 'navet');
+    await it.page.keyboard.type('s');
+    await it.until(() => sort()[0][1] === 'navets');
+    await press(it, 'ArrowUp');
+    await press(it, 'Control+z');
+    await it.until(() => sort()[0][1] === 'navet');
+    assert.equal((await at(it)).on, 'q:sort:bank:0:1');
+    assert.equal(await answers(), 0);
+    assert.deepEqual(sort(), [['pomme', 'navet'], ['', 'chou']]);
+  }],
+  ['F2 the name under a picture’s point is replaced, the picture and its place as they were', 'id=every', async (it) => {
+    const plant = () => it.questions().find((each) => each.id === 'plant');
+    const { image, labels: [{ x, y }] } = plant();
+    await it.key();
+    await clickWord(it, 'q:plant:label:l1', 'SECRET');
+    await it.page.keyboard.press('Control+a');
+    await it.page.keyboard.type('La tige');
+    await it.until(() => plant().labels[0].text === 'La tige');
+    assert.deepEqual([plant().image, plant().labels[0].x, plant().labels[0].y], [image, x, y]);
+    await it.key();
+    assert.ok(!(await it.sheet.innerText()).includes('La tige'));
+  }],
+  ['F2 a French word beside Arabic is changed alone, in a question and in a choice', 'id=beside&lang=ar', async (it) => {
+    const type = async (field, letters, back) => {
+      await clickWord(it, field, letters);
+      // A click falls beside a letter on one side or the other: the caret is put by the keys, as many letters in as wanted.
+      await it.page.evaluate((words) => {
+        const node = [...document.activeElement.childNodes].flatMap((child) => (child.nodeType === 3 ? [child] : [...child.childNodes])).find((child) => child.textContent.includes(words));
+        getSelection().collapse(node, node.textContent.indexOf(words) + words.length);
+      }, letters);
+      for (let step = 0; step < back; step++) await it.page.keyboard.press('Backspace');
+    };
+    await type('q:one:prompt', 'école', 5);
+    await it.page.keyboard.type('collège');
+    await it.until(() => promptOf(it, 'one') === 'اشرح كلمة collège في جملة');
+    await type('q:two:choice:c1', 'maison', 3);
+    await it.page.keyboard.type('re');
+    await it.until(() => it.questions()[1].choices[0].text === 'كلمة maire هنا' && it.questions()[1].correctChoiceId === 'c1');
+  }],
+  ['F2 a part’s title and the reading text are taken back with the caret in them', 'id=every', async (it) => {
+    const title = () => it.paper().parts[0].title;
+    await clickWord(it, 'part:p', 'Partie');
+    await it.page.keyboard.type(' A');
+    await press(it, 'ArrowDown');
+    await it.until(() => title() === 'Partie A une');
+    await press(it, 'Control+z');
+    await it.until(() => title() === 'Partie une');
+    assert.deepEqual([(await at(it)).on, (await at(it)).offset], ['part:p', 7]);
+    // In the title itself too, typed there and not left yet.
+    const typed = () => it.sheet.locator('[data-field="part:p"]').innerText();
+    await it.page.keyboard.type('Z');
+    await press(it, 'Control+z');
+    assert.equal(await typed(), 'Partie une');
+    await press(it, 'Control+y');
+    assert.equal(await typed(), 'Partie Zune');
+    await press(it, 'Control+z');
+    await press(it, 'ArrowUp', 'End');
+    await it.page.keyboard.type('!');
+    await it.until(() => it.paper().text.body === 'Le texte à lire.!');
+    await press(it, 'ArrowDown');
+    await press(it, 'Control+z');
+    await it.until(() => it.paper().text.body === 'Le texte à lire.');
+    assert.equal((await at(it)).on, 'text');
+    assert.equal(title(), 'Partie une');
   }],
 
   ['full-screen writing keeps the caret, reveals tools on demand and leaves with Escape', 'id=words', async (it) => {
