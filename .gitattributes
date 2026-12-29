@@ -1,3 +1,5 @@
 # Frozen chatbot corpora/evidence use byte hashes; preserve their authored bytes.
 datasets/chatbot-latency/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 docs/evidence/chatbot-latency/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Bun matches a patch by its bytes: the same on every system.
+patches/*.patch text eol=lf

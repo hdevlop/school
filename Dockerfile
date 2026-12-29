@@ -6,6 +6,8 @@ WORKDIR /app
 # layout as local and CI installs. Every workspace manifest is needed for a
 # frozen install of the workspace graph.
 COPY package.json bun.lock bunfig.toml ./
+# The packages Bun patches on install (patchedDependencies).
+COPY patches ./patches
 COPY apps/dashboard/package.json apps/dashboard/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/server/package.json packages/server/package.json

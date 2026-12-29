@@ -172,28 +172,28 @@
     "najm-theme": "0.3.1",
     "najm-validation": "2.0.3",
     "sqlite-vec": "^0.1.9",
-    "zod": "4.4.3",
+    "zod": "4.6.7",
     "fast-idb": "0.3.1"
   },
   "overrides": {
-    "@hono/node-server": "1.19.15",
+    "@hono/node-server": "2.1.13",
     "@babel/core": "7.29.7",
     "@radix-ui/react-direction": "1.1.2",
-    "axios": "1.20.0",
-    "body-parser": "2.3.0",
-    "brace-expansion": "5.0.9",
+    "axios": "1.22.0",
+    "body-parser": "2.4.0",
+    "brace-expansion": "5.1.5",
     "browserslist": "4.28.9",
     "esbuild": "0.25.12",
-    "fast-uri": "3.1.7",
+    "fast-uri": "3.1.9",
     "form-data": "4.0.6",
-    "hono": "4.13.12",
-    "ip-address": "10.7.0",
+    "hono": "4.13.27",
+    "ip-address": "10.7.7",
     "ioredis": "5.11.1",
     "joi": "18.2.1",
     "nanoid": "5.1.16",
-    "nodemailer": "10.0.14",
+    "nodemailer": "10.6.6",
     "postcss": "8.5.28",
-    "qs": "6.16.0",
+    "qs": "6.17.2",
     "sharp": "0.35.5",
     "najm-auth": "$najm-auth",
     "najm-core": "$najm-core",
@@ -218,10 +218,26 @@
     "najm-storage": "$najm-storage",
     "najm-theme": "$najm-theme",
     "najm-validation": "$najm-validation",
-    "fast-idb": "$fast-idb"
+    "fast-idb": "$fast-idb",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "colord": "2.14.1",
+    "cross-spawn": "7.1.2",
+    "es-toolkit": "1.53.2",
+    "fast-copy": "4.3.5",
+    "fast-xml-parser": "5.12.1",
+    "follow-redirects": "1.16.3",
+    "proxy-addr": "2.0.8",
+    "seroval": "1.8.6",
+    "source-map-js": "1.2.4",
+    "unzipper": "0.12.5",
+    "uuid": "11.1.1",
+    "zod": "$zod"
   },
   "trustedDependencies": [
     "protobufjs",
     "unrs-resolver"
-  ]
+  ],
+  "patchedDependencies": {
+    "unzipper@0.12.5": "patches/unzipper@0.12.5.patch"
+  }
 }
