@@ -27,7 +27,7 @@ import { STYLE_ICONS, STYLE_KEYS } from './BoldTextArea';
 import { AUTOSAVE_DELAY_MS, AUTOSAVE_MAX_WAIT_MS } from '../hooks/useExamPaperEditor';
 import { placeAtEdge } from './paperArrows';
 import { useTellSheetTools } from './sheetTools';
-import { useFieldStyleTarget, useStyleTarget, type TargetState } from './styleTarget';
+import { holdStyleTarget, useFieldStyleTarget, useStyleTarget, type TargetState } from './styleTarget';
 import { lookCss, useQuestionWords } from './Words';
 
 /**
@@ -112,15 +112,17 @@ export const QuestionFields = QuestionFieldsContext.Provider;
 /** A text that is a row of a list: Enter adds one after it, Backspace in an empty one takes it away, Alt+↑ and Alt+↓ move it. */
 export type FieldRow = {
   add?: (edit: PaperEdit, typed: string) => void; remove?: (edit: PaperEdit) => void;
-  /** One place earlier (-1) or later: null where there is none. */
-  move?: (delta: -1 | 1) => ((edit: PaperEdit, typed: string) => void) | null;
+  /** One place earlier (-1) or later: null where there is none. `at`: the text's own name once moved, where it is named by its place. */
+  move?: (delta: -1 | 1) => { run: (edit: PaperEdit, typed: string) => void; at?: string } | null;
+  /** An answer to choose from, called so by the ribbon; any other is a line. */
+  choice?: true;
 };
 
 /** While a row is typed in, the ribbon moves it: a phone has no Alt key. */
-function RowTools({ onMove }: { onMove: (delta: -1 | 1) => void }) {
+function RowTools({ choice, onMove }: { choice?: true; onMove: (delta: -1 | 1) => void }) {
   useTellSheetTools([
-    { name: 'examPaper.question.choiceUp', plain: true, run: () => onMove(-1) },
-    { name: 'examPaper.question.choiceDown', plain: true, run: () => onMove(1) },
+    { name: choice ? 'examPaper.question.choiceUp' : 'examPaper.question.rowUp', plain: true, run: () => onMove(-1) },
+    { name: choice ? 'examPaper.question.choiceDown' : 'examPaper.question.rowDown', plain: true, run: () => onMove(1) },
   ], usePaperEdit());
   return null;
 }
@@ -760,8 +762,8 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     return { text: typedText(text, multiline), runs: lead ? runs.map((run) => ({ ...run, start: Math.max(0, run.start - lead), end: Math.max(0, run.end - lead) })) : runs };
   };
   /** What a change of the question makes, and these looks on the text as typed with it: one step. */
-  const wearing = (target: PaperEdit, text: string, runs: readonly WritingRun[]): PaperEdit => (!worded || (!runs.length && !startedRuns.current) ? target : {
-    ...target, question: (id, update, drag) => target.question(id, id === worded.id ? (current) => withFieldRuns(update(current), at!, text, runs) : update, drag),
+  const wearing = (target: PaperEdit, text: string, runs: readonly WritingRun[], as = at): PaperEdit => (!worded || (!runs.length && !startedRuns.current) ? target : {
+    ...target, question: (id, update, drag) => target.question(id, id === worded.id ? (current) => withFieldRuns(update(current), as!, text, runs) : update, drag),
   });
   /** The same change under this field's name: all that is typed in it until it is left is one step to undo. */
   const lasting = (target: PaperEdit): PaperEdit => ({
@@ -984,12 +986,13 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     const move = row?.move?.(delta);
     if (!move || !name || done.current) return;
     const selection = element.ownerDocument.getSelection();
-    const at = selection?.focusNode && element.contains(selection.focusNode) ? printedOffset(element, selection.focusNode, selection.focusOffset) : null;
+    const caret = selection?.focusNode && element.contains(selection.focusNode) ? printedOffset(element, selection.focusNode, selection.focusOffset) : null;
     done.current = true;
+    holdStyleTarget();
     setEditing(false);
     const { text, runs } = worded ? readLooks(element) : { text: read(element), runs: [] };
-    move(wearing(lasting(edit), text, runs), text);
-    edit.open?.(name, at ?? 'all');
+    move.run(wearing(lasting(edit), text, runs, move.at), text);
+    edit.open?.(move.at && worded ? fieldKey(worded.id, move.at) : name, caret ?? 'all');
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
@@ -1091,7 +1094,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   // Keyed apart: the field's text is the browser's, so it is never reused for the printed text, or that would follow it.
   if (editing) {
     return (<>
-      {row?.move && <RowTools onMove={(delta) => { if (field.current) moveRow(field.current, delta); }} />}
+      {row?.move && <RowTools choice={row.choice} onMove={(delta) => { if (field.current) moveRow(field.current, delta); }} />}
       <span
         key="field"
         ref={field}
@@ -1357,7 +1360,7 @@ const tableCells = new Map<string, TableCellPlace>();
 const tableCellListeners = new Set<() => void>();
 export type TableCellPlace = { row: number; cell: number };
 const subscribeTableCells = (listener: () => void) => { tableCellListeners.add(listener); return () => { tableCellListeners.delete(listener); }; };
-function pickTableCell(questionId: string, place: TableCellPlace | null) {
+export function pickTableCell(questionId: string, place: TableCellPlace | null) {
   if (place) tableCells.set(questionId, place); else tableCells.delete(questionId);
   tableCellListeners.forEach((listener) => listener());
 }

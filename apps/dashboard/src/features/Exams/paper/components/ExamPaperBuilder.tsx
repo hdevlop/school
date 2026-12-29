@@ -580,7 +580,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     openQuestion(null);
     // Its words have the caret, once the sheet shows them as writing.
     setWritingFocus({ ...done.at, end: done.at.start });
-    notify(t(asked.expected.trim() || (asked.type === 'mcq' && asked.correctChoiceId) ? 'examPaper.detach.doneKey' : 'examPaper.detach.done', { number }), undo);
+    notify(t(done.lost ? 'examPaper.detach.doneKey' : 'examPaper.detach.done', { number }), undo);
   }, [editor, names, notify, openQuestion, rearrange, t, undo]);
 
   // Points a question or a part may not carry are never sent: they stay as they were, and the teacher is told why.

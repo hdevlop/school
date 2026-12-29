@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { CaseUpper, Eraser, MousePointer2, Move, Pencil, Plus, Settings2, Spline, SquareDashed, Trash2, Type, Undo2 } from 'lucide-react';
 import { cn, Popover, PopoverContent, PopoverTrigger, SimpleTooltip } from 'najm-kit';
 import { EXAM_PAPER_LIMITS, type ExamPaperFigure } from '@sms/contracts';
+import { ASKED_TEXT } from '../adapter/nativeWords';
 import {
   axisSegment, FIGURE_TEXT_MAX, figureAxis, figureShapes, isNote, keptOnFrame, mirrorShapes, nextLabel, noteBox, POINT_LABEL, shapeAt, shifted,
   simplifyStroke, writeShapes, type FigurePoint, type FigureShape,
@@ -62,6 +63,12 @@ function keepNaming(on: boolean) {
   try { window.localStorage.setItem(NAMING_KEY, on ? '1' : '0'); } catch { /* Storage refused: the next figure names its points again. */ }
 }
 
+/** Where a question begins on the sheet: at its words, when they are the document's own text over the rest of it. */
+function topOf(question: HTMLElement) {
+  const words = question.closest('.ne-extension')?.previousElementSibling;
+  return (words?.matches(ASKED_TEXT) ? words : question).getBoundingClientRect().top;
+}
+
 /** One square on screen, in pixels, at least: the drawing takes the whole width, and scrolls past this. */
 const MIN_SQUARE_PX = 12;
 const TOOL = 'flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
@@ -92,7 +99,7 @@ export function FloatingBar({ frame, target, children }: { frame?: RefObject<HTM
         const [head, foot] = desk ? [desk.top, desk.bottom] : [0, window.innerHeight];
         // Never over the question after it: gone once what is left of its own is not as tall.
         const seen = box.bottom > head + 8 + own.offsetHeight && box.top < foot;
-        const top = Math.max(head + 8, box.top - own.offsetHeight - 6);
+        const top = Math.max(head + 8, topOf(question) - own.offsetHeight - 6);
         // Its end side: the right of a French question, the left of an Arabic one, where its words do not start.
         const end = question.getAttribute('dir') === 'rtl' ? box.left : box.right - own.offsetWidth;
         const left = Math.min(window.innerWidth - own.offsetWidth - 8, Math.max(8, end));

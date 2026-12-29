@@ -594,14 +594,14 @@ const CHECKS = [
     await it.page.keyboard.type('!');
     await it.until(() => promptOf(it, 'two') === 'La commande! nerveuse');
   }],
-  // A field of School's. A short answer's words are the document's own text, where Escape takes nothing back: Ctrl+Z does.
+  // A field of School's: the words of a question to complete. Those of most questions are the document's own text, where Escape takes nothing back: Ctrl+Z does.
   ['F1 Escape puts back the words the field opened on, saved or not', 'id=every', async (it) => {
-    await clickAfter(it, 'write', 'Raconte');
+    await clickAfter(it, 'gap', 'Le chat');
     await it.page.keyboard.type(' vite');
-    await it.until(() => promptOf(it, 'write') === 'Raconte vite ta matinée');
+    await it.until(() => promptOf(it, 'gap').startsWith('Le chat vite '));
     await it.page.keyboard.type(' et');
     await it.page.keyboard.press('Escape');
-    await it.until(() => promptOf(it, 'write') === 'Raconte ta matinée');
+    await it.until(() => promptOf(it, 'gap') === 'Le chat ____ sur le mur');
   }],
   ['F1 the caret stays through an undo made elsewhere, and typing goes on', 'id=arrows', async (it) => {
     await clickAfter(it, 'one', 'Le mouvement');
@@ -734,7 +734,7 @@ const CHECKS = [
       // Its first line alone stands at the foot of the window: chosen, the question comes up.
       const place = await it.page.evaluate(async (room) => {
         const desk = document.querySelector('.ne-desk');
-        const found = () => document.querySelector('.ne-sheet [data-question=bars] [data-find=prompt]');
+        const found = () => document.querySelector('.ne-sheet [data-block="ask:bars"] [data-paragraph]');
         for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
         desk.scrollTop += found().getBoundingClientRect().top - desk.getBoundingClientRect().bottom + room;
         for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
@@ -747,8 +747,10 @@ const CHECKS = [
         return { x: right - 1.5, y: top + height / 2 };
       }, under);
       await it.page.mouse.click(place.x, place.y);
-      await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:bars:prompt');
+      await it.page.waitForFunction(() => document.activeElement.dataset.block === 'ask:bars');
       assert.equal((await at(it)).offset, 3, `${under} px above the foot`);
+      // The question chosen has come into sight before the sheet is scrolled again.
+      await it.page.waitForTimeout(150);
     }
   }],
   ['F2 a choice left empty is reached and written with the arrows, and never printed empty', 'id=every', async (it) => {
@@ -955,7 +957,7 @@ const CHECKS = [
     await it.page.waitForFunction(() => document.activeElement.dataset.field === 'q:area:pair:r1:left');
     assert.deepEqual([await field.locator('sup').count(), await field.locator('.frac').count()], [1, 1]);
     // No box around the words typed, nor colour behind them: the question's dashed line alone.
-    const look = await field.evaluate((element) => { const own = getComputedStyle(element), block = getComputedStyle(element.closest('[data-selected]') ?? element); return [own.backgroundColor, own.boxShadow, block.backgroundColor, block.outlineStyle, getComputedStyle(element.closest('.q')).boxShadow]; });
+    const look = await field.evaluate((element) => { const own = getComputedStyle(element), block = getComputedStyle(element.closest('[data-selected]') ?? element); return [own.backgroundColor, own.boxShadow, block.backgroundColor, getComputedStyle(element.closest('[data-selected]') ?? element, '::after').borderBottomStyle, getComputedStyle(element.closest('.q')).boxShadow]; });
     assert.deepEqual(look, ['rgba(0, 0, 0, 0)', 'none', 'rgba(0, 0, 0, 0)', 'dashed', 'none']);
     await it.shot('typed-plain');
     await it.page.keyboard.press('End');
@@ -979,7 +981,7 @@ const CHECKS = [
   }],
   ['words of a question take the ribbon’s colour, highlight, font and size, each one step', 'id=rows', async (it) => {
     // In a field of School's, what it cannot hold is off.
-    await drag(it, 'Vrai ou faux', 'prompt', 'faux');
+    await drag(it, 'Relie les mots', 'pair:j1:left', 'chat');
     for (const name of ['Liste à puces', 'Centrer']) assert.ok(!(await ribbon(it, name).isEnabled()), name);
     await drag(it, 'Capitale du Maroc', 'prompt', 'Maroc');
     for (const name of [YELLOW, RED, 'Barré', 'Gras', 'Effacer la mise en forme']) assert.ok(await ribbon(it, name).isEnabled(), String(name));
@@ -1036,6 +1038,7 @@ const CHECKS = [
       ['Mets au pluriel', 'turn', 'pair:t1:left', 'mot'], ['Pose et calcule', 'sum', 'pair:o1:left', '12'], ['Un achat', 'prob', 'pair:r1:left', 'Combien'],
     ]) {
       await it.choose(block);
+      await it.page.waitForFunction((question) => document.querySelector(`.ne-sheet [data-question=${question}].is-active`), id);
       await drag(it, block, at, words);
       await ribbon(it, YELLOW).click();
       await it.until(() => lookOf(it, id, at)[0]?.highlight === 'yellow', `${id} ${at}`);

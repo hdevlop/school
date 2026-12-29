@@ -20,8 +20,14 @@ import { toDocument } from './toDocument';
  * was, and each change maps back to it.
  */
 
-/** The kinds whose words are plain ones. The answers of a multiple choice stay School's, under them, each known by its ID (F4c: the other kinds). */
-const NATIVE_TYPES: ReadonlySet<ExamPaperQuestion['type']> = new Set(['short_answer', 'mcq']);
+/**
+ * The kinds whose words are plain ones: all but the two that draw something in them, the blanks of `fill_blank`
+ * and the marked words of `mark`, which the editor's text has no way to hold. The answers, rows and drawings
+ * under the words stay School's, each known by its ID.
+ */
+const NATIVE_TYPES: ReadonlySet<ExamPaperQuestion['type']> = new Set([
+  'short_answer', 'writing', 'mcq', 'true_false', 'reorder', 'matching', 'transform', 'table', 'classify', 'operations', 'figure', 'chart', 'problem', 'label',
+]);
 
 /** The questions drawn so, with nothing in their words that the editor's text cannot hold. */
 export const nativeQuestions = (paper: ExamPaper): ReadonlySet<string> => new Set(paper.parts.flatMap((part) => part.questions)

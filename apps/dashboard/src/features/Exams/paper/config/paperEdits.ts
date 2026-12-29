@@ -1,5 +1,5 @@
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperLabel, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle, type WritingRun } from '@sms/contracts';
-import { blankOffsets, labelPlace, markBlanks, newPaperId, problemBox, problemFlows, problemRows, unmarkBlanks, type QuestionIssue } from './examPaperModel';
+import { blankOffsets, labelPlace, markBlanks, matchRowShown, newPaperId, printOrder, problemBox, problemFlows, problemRows, unmarkBlanks, type QuestionIssue } from './examPaperModel';
 import { isBoldAt, rebaseBold, toggleBold } from './paperBold';
 import { questionRuns, withQuestionRuns } from './questionLooks';
 import { operationChecks, readCalculation, resultText } from './paperCalc';
@@ -177,12 +177,58 @@ export const removeChoice = (id: string): QuestionEdit => (question) => ({
 /** An answer one place earlier or later. It keeps its ID, so the correction and its look go with it. */
 export const moveChoice = (id: string, delta: -1 | 1): QuestionEdit => (question) => {
   const from = question.choices.findIndex((choice) => choice.id === id);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= question.choices.length) return question;
-  const choices = [...question.choices];
-  [choices[from], choices[to]] = [choices[to], choices[from]];
-  return { ...question, choices };
+  return from >= 0 && question.choices[from + delta] ? { ...question, choices: swapped(question.choices, from, from + delta) } : question;
 };
+
+// Rows moved. What the pupils' copy prints mixed stays as it was mixed, whatever moves on the key: `order` follows its items.
+// An order that would print every answer beside its question is none: the paper mixes them itself again.
+function swapped<T>(list: readonly T[], one: number, other: number): T[] {
+  const next = [...list];
+  [next[one], next[other]] = [list[other], list[one]];
+  return next;
+}
+const inOrder = (order: readonly number[]) => order.every((item, at) => item === at);
+const withOrder = ({ order: _was, ...question }: ExamPaperQuestion, order: number[]): ExamPaperQuestion => (inOrder(order) ? question : { ...question, order });
+const orderKept = (order: readonly number[], one: number, other: number) => order.map((item) => (item === one ? other : item === other ? one : item));
+
+/** Where a row goes: a problem's question past its answer boxes, which stay; none for a transform's worked example, whose answer is printed. */
+export function pairBeside({ type, pairs, example }: Pick<ExamPaperQuestion, 'type' | 'pairs' | 'example'>, pairId: string, delta: -1 | 1): number | null {
+  const from = pairs.findIndex((pair) => pair.id === pairId);
+  if (from < 0 || pairs[from].box) return null;
+  let to = from + delta;
+  while (pairs[to]?.box) to += delta;
+  return !pairs[to] || (type === 'transform' && example && Math.min(from, to) === 0) ? null : to;
+}
+/** A statement, a pair, an operation, a bar or a problem's question one place earlier or later, its answer with it. */
+export const movePair = (pairId: string, delta: -1 | 1): QuestionEdit => (question) => {
+  const to = pairBeside(question, pairId, delta);
+  if (to === null) return question;
+  const from = question.pairs.findIndex((pair) => pair.id === pairId);
+  const moved = { ...question, pairs: swapped(question.pairs, from, to) };
+  return question.type === 'matching' && question.pairs.every(matchRowShown)
+    ? withOrder(moved, orderKept(printOrder(question, matchSeed(question), question.pairs.length), from, to)) : moved;
+};
+/** A sentence one place earlier or later in the right order. */
+export const moveSentence = (index: number, delta: -1 | 1): QuestionEdit => (question) => {
+  const { sentences } = question;
+  if (sentences[index] === undefined || sentences[index + delta] === undefined) return question;
+  const moved = { ...question, sentences: swapped(sentences, index, index + delta) };
+  return sentences.every((sentence) => sentence.trim()) ? withOrder(moved, orderKept(printOrder(question, question.id, sentences.length), index, index + delta)) : moved;
+};
+/** What a second column is mixed under (`printOrder`). */
+export const matchSeed = ({ id }: Pick<ExamPaperQuestion, 'id'>) => `${id}:match`;
+export const bankSeed = ({ id }: Pick<ExamPaperQuestion, 'id'>) => `${id}:bank`;
+/** The order of the pupils' copy with the item printed at `at` one place earlier or later; null at the end, or where every item would stand in its right place. */
+export function printedMoved(question: Pick<ExamPaperQuestion, 'order'>, seed: string, count: number, at: number, delta: -1 | 1): number[] | null {
+  const order = printOrder(question, seed, count);
+  if (order[at] === undefined || order[at + delta] === undefined) return null;
+  const next = swapped(order, at, at + delta);
+  return inOrder(next) ? null : next;
+}
+export const withPrintedOrder = (order: number[]): QuestionEdit => (question) => ({ ...question, order });
+/** A table's row one place earlier or later, its answers with it. */
+export const moveTableRow = (row: number, delta: -1 | 1): QuestionEdit => (question) => (question.table.rows[row] && question.table.rows[row + delta]
+  ? { ...question, table: { ...question.table, rows: swapped(question.table.rows, row, row + delta) } } : question);
 
 /** A statement, a matching or a transform row more. */
 export const addPair = (id: string, after?: string): QuestionEdit => (question) => ({

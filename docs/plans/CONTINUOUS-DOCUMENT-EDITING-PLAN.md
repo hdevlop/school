@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a and F4b built, F4a decided and F3 opened to teachers the same day, next is [F4c](#f4c-the-other-question-families).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a and F4b, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b and F4c built, F4a decided and F3 opened to teachers the same day, next is [F5](#f5-add-an-optional-évaluation-tab).** The owner has one decision to take, on [F4d](#f4d-version-2-only-if-needed). This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b and F4c, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -34,7 +34,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F3](#f3-make-editing-across-boundaries-predictable) | **Built 2026-12-29, [opened to teachers](#how-it-was-opened-to-teachers) the same day.** Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
 | [F12a](#f12a-keep-and-restore-versions) | **Built 2026-12-29.** Go back to an earlier copy of a paper | School migration, before F4b |
 | [F4b](#f4b-short-answers-and-multiple-choice) | **Built 2026-12-29.** Make a question of ordinary text, and ordinary text of a question | School only, no change to stored data |
-| [F4c](#f4c-the-other-question-families) | The same for the other question types | School contracts and persistence, Najm document operations, after F3 and F12a |
+| [F4c](#f4c-the-other-question-families) | **Built 2026-12-29.** The same for the other question types | School only, no change to stored data |
 | [F4d](#f4d-version-2-only-if-needed) | Edits the current format cannot hold | Only if F4a–F4c prove the need. Gated by F10 |
 | [F5](#f5-add-an-optional-évaluation-tab) | Reach school tools from one optional tab | Can start after F2, connect F4b actions as they land |
 | [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | Recognize exercises locally without rewriting them | F4b and F5 |
@@ -130,8 +130,8 @@ Before F2 the arrows reached the prompts alone. The four checks named « correct
 
 ### What is not typed in place
 
-- **An answer inside a blank or a cell** (`{…}` in `fill_blank` and `table`) is one piece. It is deleted whole and typed again between braces, or set from the ribbon. F4c is where it becomes text.
-- **Moving a row or a sentence** has no control on the page. F4b did it for the answers of a multiple choice, F4c does the others.
+- **An answer inside a blank or a cell** (`{…}` in `fill_blank` and `table`) is one piece. It is deleted whole and typed again between braces, or set from the ribbon. It stays so: see [what F4c left](#f4c-the-other-question-families).
+- **Moving a row, an answer or a sentence** had no control on the page. F4b and F4c added it.
 - **Point names on a figure** are changed with the drawing tools. A chart's scale is worked out from its values.
 - **Words set by the paper's language** (Vrai, Faux, Exemple, Opérations, Réponse, the line above the reading passage, part numerals) are not authored. The header opens the exam's details.
 - **A class test's part title that was cleared** prints no heading, so it is typed again from the plan panel.
@@ -191,7 +191,7 @@ These settle the five points F4a left to F3. The caret in a question's words now
 
 ### How it was opened to teachers
 
-Opened 29 December 2026, on `main`, not pushed. Every short answer without a picture beside a line is now drawn this way, on exams and assessments, and since F4b every multiple choice. **The way back:** `?words=school` in a paper's address draws School's fields as before, in production too. The paper stored is the same either way.
+Opened 29 December 2026, on `main`, not pushed. Every short answer without a picture beside a line is now drawn this way, on exams and assessments, and since F4b and F4c every other type but `fill_blank` and `mark`. **The way back:** `?words=school` in a paper's address draws School's fields as before, in production too. The paper stored is the same either way.
 
 - One source for the look of a number, a letter, an exercise's name and the points: `config/questionHead.ts`, read by the sheet (`nativeCss`) and by the printed copy (`PAPER_CSS`).
 - What worked in School's fields works in these words: a click on the number chooses the question, Escape goes back to its words, the arrows, Ctrl+Enter, Alt+arrows, the « à vérifier » bar, the hint of an empty name.
@@ -209,7 +209,7 @@ Opened 29 December 2026, on `main`, not pushed. Every short answer without a pic
 
 ### Carried to later steps
 
-- **F4c:** the other types are still taken whole in a selection (F4b did the words of a multiple choice). That includes the choices, rows and cells of the table below, and a question with a picture beside a line.
+- **Done in F4b and F4c:** the words of 14 of the 16 types. Rows, cells and answers are still taken whole in a selection, as are the two types F4c left and a question with a picture beside a line.
 - **F4d:** alignment, lists and indents in a question's words, only if teachers ask for them.
 - **Not tried:** a real phone, Safari, Firefox, and the full Najm browser suite, which its release needs.
 
@@ -219,7 +219,7 @@ Opened 29 December 2026, on `main`, not pushed. Every short answer without a pic
 - `adapter/nativeEdits.ts`: the rules above (`settleNative`).
 - `adapter/nativePrompts.ts`: draws the paper and takes each change back.
 - `adapter/places.ts`: where a caret or a selection is in the paper.
-- Checks: `scripts/test-exam-native-prompts.mjs` (54, on an exam and an assessment), `nativePrompts.test.ts` and `places.test.ts`.
+- Checks: `scripts/test-exam-native-prompts.mjs` (84 checks, on an exam and an assessment), `nativePrompts.test.ts` and `places.test.ts`.
 
 ### The work order
 
@@ -283,7 +283,7 @@ A paragraph added inside a question is held: it is a new line of the prompt.
 
 **For the drawing.** The number and the letter are drawn by School's style rules (`nativeCss`), which repeat those of `.q-head`. Najm's mark for points stands at the margin, so the same rules move it after the words. Settled when F3 was opened: both read `config/questionHead.ts`.
 
-**Which types follow.** The same mapping suits any type whose prompt is plain words. The blanks of `fill_blank` and the marked words of `mark` stay School fields until F4c.
+**Which types follow.** The same mapping suits any type whose prompt is plain words. The blanks of `fill_blank` and the marked words of `mark` stay School fields: see [F4c](#f4c-the-other-question-families).
 
 **The work order**
 
@@ -320,7 +320,7 @@ Before F3, draw the prompts of two `short_answer` questions as native editable t
 
 **Carried to later steps**
 
-- The answers of a multiple choice stay School's fields: a selection takes them whole. F4c decides whether they gain anything as document text.
+- The answers of a multiple choice stay School's fields: a selection takes them whole. F4c kept them so.
 - **Inclure dans la question**, for text beside a question: with the other commands of F5.
 - Marking the correction as to review when the wording changes: with **À vérifier** in F5, so that a spelling fix does not flag every question.
 
@@ -331,6 +331,35 @@ Before F3, draw the prompts of two `short_answer` questions as native editable t
 After F3 and [F12a](#f12a-keep-and-restore-versions). Link selected text to a question and detach it, for short answers, then for an MCQ with stable choice IDs. Keep version 1 as the authoritative paper. Prove that opening, editing and saving preserves the original question, scoring and printed layouts.
 
 ### F4c. The other question families
+
+**Built 2026-12-29, not pushed.** On exams and assessments. The stored paper stays version 1, with no new field.
+
+| Family | Its words | Rows moved | Détacher |
+| --- | --- | --- | --- |
+| `short_answer`, `writing` | Document text | None | Yes |
+| `fill_blank`, `mark` | School's field, see below | None | Yes, the blanks stay as lines |
+| `mcq`, `true_false`, `reorder` | Document text | Answers, statements, sentences | Yes |
+| `matching`, `transform`, `table`, `classify` | Document text | Pairs, rows, the words of the bank | Yes, as tables and lines of text |
+| `operations`, `problem` | Document text | Operations, questions | Yes, with the room to answer |
+| `figure`, `chart`, `label` | Document text | The bars of a chart | No: the page draws them, ordinary text cannot hold them |
+
+**Moving a row.** Alt+↑ and Alt+↓ in it, or **Monter la ligne** and **Descendre la ligne** on the Question tab, which stays open for the next press. The correction and the looks go with it.
+
+- What the pupils' copy prints mixed stays mixed the same way when rows move on the correction. On the copy itself, the arrows change the printed order alone.
+- No row takes the place of a worked example, whose answer is printed. The answer boxes of a problem stay where they are.
+- An order that would print every answer in its right place is refused, or mixed again by the page.
+
+**Détacher.** What the pupils read stays in its place, mixed as the copy mixes it, and no answer is written anywhere. A line over a table or a picture stays on its page.
+
+**What stays School's, and why**
+
+- **The words of `fill_blank` and `mark`.** A blank has a printed width and an answer, a marked word is hidden from the pupils. The editor's text has no way to hold an object in a line. That would be a new feature of `najm-editor`. A selection takes these questions whole, as before F3.
+- **Answers, rows and cells.** Each is a short text tied to its own correction. As document text they would gain a selection running through them, and could lose that tie.
+- **Convertir** makes four types: short answer, multiple choice, operations and blanks. **Type et présentation** then changes the type. Recognising the others in ordinary text is [F6](#f6-suggest-exercises-locally-while-preserving-the-writing).
+
+**Where it is.** `NATIVE_TYPES` in `adapter/nativePrompts.ts`, `components/rowMoves.ts` over the edits of `config/paperEdits.ts`, `config/detachedRows.ts`. Checks: `rowMoves.test.ts`, `detachQuestion.test.ts` and `scripts/test-exam-native-prompts.mjs`: places on the page and printed copy against School's fields for each family, then an explanation, a picture, a copy, a move and Détacher for each type, all taken back and done again. Chrome only.
+
+**The work order**
 
 One family of the [F2 table](#f2-edit-the-words-the-teacher-sees) at a time, each shipped and checked by itself. A family that gains nothing from native text keeps its School widget.
 

@@ -28,7 +28,7 @@ describe('a question made ordinary writing again', () => {
     expect(scoredPoints(next)).toBe(scoredPoints(paper));
     const [words] = next.freeBlocks!;
     expect(words.kind === 'text' && words.runs).toEqual([{ start: 16, end: 24, bold: true }]);
-    expect(words.kind === 'text' && words.layout).toEqual([{ index: 1, points: 2 }]);
+    expect(words.kind === 'text' && words.layout).toEqual([{ index: 1, points: 2 }, { index: 2, keepNext: true }]);
     expect(at).toEqual({ partId: 'p', beforeQuestionId: 'b', id: 'g', start: 7, end: 30 });
     expect(JSON.stringify(next)).not.toContain('clé a');
   });
@@ -79,10 +79,57 @@ describe('a question made ordinary writing again', () => {
 
   it('is refused where writing cannot hold what it prints', () => {
     const refused = (question: ExamPaperQuestion) => detachQuestion(paperOf([question]), 'a');
-    expect(refused(createQuestion('writing', { id: 'a', prompt: 'Raconte.' }))).toEqual({ refused: 'type' });
+    for (const type of ['figure', 'chart', 'label'] as const) expect(refused(createQuestion(type, { id: 'a', prompt: 'Observe.' }))).toEqual({ refused: 'type' });
+    expect(refused(createQuestion('matching', { id: 'a', prompt: 'Relie.', pairs: [{ id: 'x', left: '', leftPicture: PICTURE, right: 'chat' }] }))).toEqual({ refused: 'pictures' });
     expect(refused(choice('a', 'Colorie.', { choices: [{ id: 'x', text: 'Un', picture: PICTURE }, { id: 'y', text: 'Deux' }] }))).toEqual({ refused: 'pictures' });
     expect(refused(short('a', 'Un', { linePictures: [PICTURE] }))).toEqual({ refused: 'pictures' });
     expect(refused(short('a', 'Un', { image: { src: PICTURE, width: 30 } }))).toEqual({ refused: 'pictures' });
+  });
+
+  const all = (paper: ExamPaper) => (paper.freeBlocks ?? []).map((block) => (block.kind === 'text' ? block.paragraphs.join('|') : block.kind === 'table' ? block.rows.map((row) => row.join(' ; ')).join('|') : block.kind === 'lines' ? `lines ${block.count}` : block.kind));
+  const pairs = (...list: [string, string][]) => list.map(([left, right], at) => ({ id: `r${at}`, left, right }));
+  const kinds: [ExamPaperQuestion['type'], Partial<ExamPaperQuestion>, string[], string[]][] = [
+    ['writing', { prompt: 'Raconte.', lines: 6, expected: 'SECRET' }, ['Raconte.', 'lines 6'], []],
+    ['fill_blank', { prompt: 'Le chat ____ sur le mur.', expected: 'SECRET' }, ['Le chat ____ sur le mur.'], []],
+    ['mark', { prompt: 'Souligne le verbe.\nIl {mange} une {pomme}.' }, ['Souligne le verbe.|Il mange une pomme.'], ['{']],
+    ['true_false', { prompt: 'Coche.', pairs: pairs(['Le soleil brille', 'true'], ['La lune chauffe', 'false']) }, ['Coche.|– Le soleil brille\t☐ Vrai\t☐ Faux|– La lune chauffe\t☐ Vrai\t☐ Faux'], ['true']],
+    ['true_false', { prompt: 'Il pleut.', answer: true }, ['Il pleut.|☐ Vrai\t☐ Faux'], []],
+    ['reorder', { prompt: 'Range.', sentences: ['Il se lève.', '', 'Il mange.', 'Il part.'], order: [2, 0, 1] }, ['Range.|(....) Il part.|(....) Il se lève.|(....) Il mange.'], []],
+    ['transform', { prompt: 'Mets au pluriel.', example: true, pairs: pairs(['un mot', 'des mots'], ['un chat', 'SECRET']) }, ['Mets au pluriel.|Exemple : un mot → des mots|un chat → …………………………'], []],
+    ['matching', { prompt: 'Relie.', pairs: pairs(['chat', 'miaule'], ['chien', 'aboie']), order: [1, 0] }, ['Relie.', 'chat ; • ;  ; • ; aboie|chien ; • ;  ; • ; miaule'], []],
+    ['matching', { prompt: 'Colorie.', match: 'color', pairs: pairs(['chat', 'miaule'], ['chien', 'aboie']), order: [1, 0] }, ['Colorie.', 'chat ; aboie|chien ; miaule'], []],
+    ['table', { prompt: 'Complète.', table: { columns: ['Singulier', 'Pluriel'], rows: [['cheval', '{SECRET}'], ['nez', 'le{SECRET} nez']] } }, ['Complète.', 'Singulier ; Pluriel|cheval ; ……|nez ; le____ nez'], ['{']],
+    ['classify', { prompt: 'Classe.', table: { columns: ['Fruits', 'Légumes'], rows: [['pomme', 'navet'], ['', 'chou']] }, order: [2, 0, 1] }, ['Classe.|chou  –  pomme  –  navet', 'Fruits ; Légumes| ; | ; '], []],
+    ['operations', { prompt: 'Pose.', lines: 4, pairs: pairs(['45 + 23', '68'], ['31 + 8 =', '39'], ['2 x 3', '6'], ['9 - 1', '8']) }, ['Pose.', '45 + 23 = ; 31 + 8 = ; 2 x 3 =|9 - 1 = ;  ; '], ['68', '39']],
+    ['problem', { prompt: 'Un achat.', lines: 3, expected: 'SECRET', pairs: pairs(['Combien ?', 'SECRET'], ['Que reste-t-il ?', 'SECRET']) }, ['Un achat.|a) Combien ?', 'Opérations ; Réponse| ; ', 'b) Que reste-t-il ?', 'Opérations ; Réponse| ; '], []],
+  ];
+  for (const [type, more, expected, never] of kinds) {
+    it(`gives what the pupils read of « ${type} », ${more.prompt}`, () => {
+      const paper = paperOf([createQuestion(type, { id: 'a', points: 2, ...more })]);
+      const { paper: next, lost } = detached(paper, 'a');
+      expect(all(next).map((words) => words.replace(/…{3,}/gu, '…………………………'))).toEqual(expected);
+      for (const secret of ['SECRET', ...never]) expect(JSON.stringify(next.freeBlocks!.map((block) => ('rows' in block ? block.rows : 'paragraphs' in block ? block.paragraphs : ''))).includes(secret)).toBe(false);
+      expect(scoredPoints(next)).toBe(scoredPoints(paper));
+      expect(lost).toBe(true);
+    });
+  }
+
+  it('keeps the looks on the words they were on, braces and answers gone', () => {
+    const red = (start: number, end: number) => [{ start, end, color: 'cc0000' }];
+    const marked = detached(paperOf([createQuestion('mark', { id: 'a', prompt: 'Il {mange} une pomme.', points: 1, looks: [{ at: 'prompt', runs: red(3, 10) }, ] })]), 'a').paper.freeBlocks![0];
+    expect(marked.kind === 'text' && marked.runs).toEqual(red(3, 8));
+    const [, grid] = detached(paperOf([createQuestion('table', {
+      id: 'a', prompt: 'Complète.', points: 1, table: { columns: ['A', 'B'], rows: [['x', 'le {chat} noir']] }, looks: [{ at: 'cell:0:1', runs: red(10, 14) }, { at: 'column:0', runs: red(0, 1) }],
+    })]), 'a').paper.freeBlocks!;
+    expect(grid.kind === 'table' && grid.formats).toEqual([{ row: 0, column: 0, runs: red(0, 1) }, { row: 1, column: 1, runs: red(8, 12) }]);
+  });
+
+  it('keeps the line over a table or a picture on its page, and the example readable under Arabic words', () => {
+    const [words] = detached(paperOf([createQuestion('table', { id: 'a', prompt: 'Lis.\nComplète.', points: 1, table: { columns: ['A'], rows: [['x']] } })]), 'a').paper.freeBlocks!;
+    expect(words.kind === 'text' && words.layout).toEqual([{ index: 0, points: 1 }, { index: 1, keepNext: true }]);
+    const turned = createQuestion('transform', { id: 'a', prompt: 'حول', points: 1, example: true, pairs: pairs(['un mot', 'des mots'], ['un chat', 'x']) });
+    const [arabic] = detached({ ...paperOf([turned]), language: 'ar' }, 'a').paper.freeBlocks!;
+    expect(arabic.kind === 'text' && arabic.paragraphs[1]).toBe('مثال : un mot \u200f←\u200f des mots');
   });
 
   it('leaves its copy alone', () => {

@@ -23,15 +23,16 @@ import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine, LONG_DOTS } from '../config/paperMath';
 import {
-  addChoice, addPair, addProblemRow, addSentence, printedSentences, promptSource, promptStyles, moveChoice, removeChoice, removePair, removeSentence, stylesAt, together,
+  addChoice, addPair, addProblemRow, addSentence, printedSentences, promptSource, promptStyles, bankSeed, matchSeed, moveChoice, moveSentence, moveTableRow, removeChoice, removePair, removeSentence, stylesAt, together,
   withCell, withChoice, withCorrectChoice, withPair, withPrompt, withSentence, withStyleToggled, withTruth,
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
-import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, OpenedText, PaperEditing, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
+import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, OpenedText, PaperEditing, pickTableCell, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
 import { ChartOnPaper, MATH_ON_PAPER_CSS, OperationsOnPaper } from './MathOnPaper';
 import { EmptyPicture, MediaPicture, PICTURE_ON_PAPER_CSS, PointsOnPaper } from './PictureOnPaper';
 import { SizedPicture } from './SizedPicture';
+import { moveMatched, movePairRow, movePrinted } from './rowMoves';
 import { AskedBox, ChoiceBox, ExpectedLine, ExpectedTool, ExpectedOnLines, MixedNote, Hint, ON_PAPER_CSS, PaperTools, RemoveRow, TickBox } from './OnPaperTools';
 import { PartLanguage } from './partLanguage';
 import { inLook, QuestionWords, useLook, Words } from './Words';
@@ -158,6 +159,7 @@ const pairRow = (question: ExamPaperQuestion, pairId: string, side: 'left' | 'ri
     openRow(edit, question.id, `pair:${id}:left`, together(typedIn, addPair(id, pairId)));
   },
   remove: side === 'left' ? (edit) => edit.question(question.id, removePair(pairId)) : undefined,
+  move: movePairRow(question, pairId, (typed) => withPair(pairId, side, typed)),
 });
 const addRow = (question: ExamPaperQuestion) => (edit: PaperEdit) => { const id = newPaperId(); openRow(edit, question.id, `pair:${id}:left`, addPair(id)); };
 
@@ -431,7 +433,7 @@ function Classify({ question, showKey, range = ALL_ROWS, open = false, chosen = 
       {range.from === 0 && bank.length > 0 && <div className="bank">{bank.map(({ word, row, column }, index) => (
         <span key={index} dir="auto">
           {/* A word is said here to the pupils: corrected here, the column it goes in stays the key's. */}
-          {edit?.open ? <EditableText at={`bank:${row}:${column}`} value={word} plain onCommit={(edit, text) => edit.question(question.id, withCell(row, column, text))}>{word}</EditableText> : word}
+          {edit?.open ? <EditableText at={`bank:${row}:${column}`} value={word} plain row={open ? { move: movePrinted(question, bankSeed(question), bank.length, index, (typed) => withCell(row, column, typed)) } : undefined} onCommit={(edit, text) => edit.question(question.id, withCell(row, column, text))}>{word}</EditableText> : word}
         </span>
       ))}</div>}
       {open ? <TableOnPaper question={question} bar={range.from === 0} sorting>{grid}</TableOnPaper> : grid}
@@ -452,10 +454,15 @@ const roomStyle = (room = 0) => ({ '--room': room }) as CSSProperties;
  * One side of a matching row: its words, typed on the paper, under its
  * picture when it has one. A side that is only a picture shows no words.
  */
-function MatchItem({ question, pair, side, tools = false }: { question: ExamPaperQuestion; pair: ExamPaperPair; side: 'left' | 'right'; tools?: boolean }) {
+function MatchItem({ question, pair, side, tools = false, mixed }: {
+  question: ExamPaperQuestion; pair: ExamPaperPair; side: 'left' | 'right'; tools?: boolean;
+  /** Where it is printed in the second column, mixed as on the copy; absent, beside the word it goes with. */
+  mixed?: number;
+}) {
   const picture = side === 'left' ? pair.leftPicture : pair.rightPicture;
+  const row = tools ? { ...pairRow(question, pair.id, side, 'right'), ...(mixed === undefined ? {} : { move: moveMatched(question, pair.id, side, mixed) }) } : undefined;
   const words = (
-    <bdi><EditableText at={`pair:${pair.id}:${side}`} value={pair[side]} row={tools ? pairRow(question, pair.id, side, 'right') : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, side, text))}>
+    <bdi><EditableText at={`pair:${pair.id}:${side}`} value={pair[side]} row={row} onCommit={(edit, text) => edit.question(question.id, withPair(pair.id, side, text))}>
       {pair[side].trim() || !tools ? <Words at={`pair:${pair.id}:${side}`} text={pair[side]} /> : <Hint name={side === 'left' ? 'examPaper.question.matchLeft' : 'examPaper.question.matchRight'} />}
     </EditableText></bdi>
   );
@@ -484,7 +491,7 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
   const pairs = tools ? question.pairs : question.pairs.filter(matchRowShown);
   // Being set, each word stands before what goes with it, as with the key: words typed side by side go together.
   const straight = tools && (context.showKey || !pairs.every((pair) => (pair.left.trim() || pair.leftPicture) && (pair.right.trim() || pair.rightPicture)));
-  const order = straight ? pairs.map((_, index) => index) : printOrder(question, `${question.id}:match`, pairs.length);
+  const order = straight ? pairs.map((_, index) => index) : printOrder(question, matchSeed(question), pairs.length);
   // Mixed, a row is two words that do not go together: none to take away as one.
   const remove = (pair: ExamPaperPair) => straight && <RemoveRow onRemove={(edit) => edit.question(question.id, removePair(pair.id))} />;
   const adding = tools && <PaperTools tools={pairs.length < EXAM_PAPER_LIMITS.pairs ? [{ name: 'examPaper.question.addRow', run: addRow(question) }] : []} />;
@@ -500,7 +507,7 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
               <tr key={pair.id} data-row>
                 <td dir="auto"><MatchItem question={question} pair={pair} side="left" tools={tools} /></td>
                 <td dir="auto">
-                  <MatchItem question={question} pair={right} side="right" tools={tools} />
+                  <MatchItem question={question} pair={right} side="right" tools={tools} mixed={straight ? undefined : row} />
                   {context.showKey && !tools && <MatchKey pair={right} />}
                   {remove(pair)}
                 </td>
@@ -526,7 +533,7 @@ function Matching({ question, context }: { question: ExamPaperQuestion; context:
             {straight && <MixedNote className="match-link" name="examPaper.onPaper.mixedPairs" />}
             <span className="match-dot" />
             <span className="match-right">
-              <MatchItem question={question} pair={right} side="right" tools={tools} />
+              <MatchItem question={question} pair={right} side="right" tools={tools} mixed={straight ? undefined : row} />
               {context.showKey && !tools && <MatchKey pair={right} />}
             </span>
             {remove(pair)}
@@ -552,6 +559,8 @@ function Table({ question, showKey, range = ALL_ROWS, open = false, asked = fals
   const cellProps = (row: number, cell: number) => (open
     ? { 'data-table-cell': `${row}:${cell}`, className: picked?.row === row && picked.cell === cell ? 'is-picked' : undefined }
     : {});
+  const tableRow = (row: number, cell: number): FieldRow['move'] => (delta) => (rows[row + delta]
+    ? { at: `cell:${row + delta}:${cell}`, run: (edit, typed) => { edit.question(question.id, together(withCell(row, cell, typed), moveTableRow(row, delta))); pickTableCell(question.id, { row: row + delta, cell }); } } : null);
   // A table continued on the next page repeats its header row there.
   const table = (
     <table className="fill-table">
@@ -566,7 +575,7 @@ function Table({ question, showKey, range = ALL_ROWS, open = false, asked = fals
         {rows.map((row, index) => inRange(index, range) && (
           <tr key={index} data-row>{columns.map((_, cell) => (
             <td key={cell} dir="auto" {...cellProps(index, cell)}>
-              <EditableText at={`cell:${index}:${cell}`} value={row[cell] ?? ''} pieces={asked ? 'blanks-asked' : 'blanks'} fill math="text" onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
+              <EditableText at={`cell:${index}:${cell}`} value={row[cell] ?? ''} row={open ? { move: tableRow(index, cell) } : undefined} pieces={asked ? 'blanks-asked' : 'blanks'} fill math="text" onCommit={(edit, text) => edit.question(question.id, withCell(index, cell, text))}>
                 <TableCell at={`cell:${index}:${cell}`} text={row[cell] ?? ''} showKey={showKey} />
               </EditableText>
             </td>
@@ -694,7 +703,7 @@ function Problem({ question, context, range = ALL_ROWS }: { question: ExamPaperQ
   const asked = (row: ExamPaperPair, index: number) => (
     <p key={row.id} className="pb-q" dir="auto">
       {lettered && <b>{letter(index)}) </b>}
-      <EditableText at={`pair:${row.id}:left`} value={row.left} math="text" onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
+      <EditableText at={`pair:${row.id}:left`} value={row.left} math="text" row={tools && question.pairs.length > 1 ? { move: movePairRow(question, row.id, (typed) => withPair(row.id, 'left', typed)) } : undefined} onCommit={(edit, text) => edit.question(question.id, withPair(row.id, 'left', text))}>
         {row.left.trim() ? <Words at={`pair:${row.id}:left`} text={row.left} math="text" /> : DOTS}
       </EditableText>
     </p>
@@ -836,8 +845,9 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           openRow(edit, question.id, `choice:${id}`, together(withChoice(choiceId, typed), addChoice(id, choiceId)));
         },
         remove: (edit) => edit.question(question.id, removeChoice(choiceId)),
+        choice: true,
         move: (delta) => (question.choices[question.choices.findIndex((choice) => choice.id === choiceId) + delta]
-          ? (edit, typed) => edit.question(question.id, together(withChoice(choiceId, typed), moveChoice(choiceId, delta))) : null),
+          ? { run: (edit, typed) => edit.question(question.id, together(withChoice(choiceId, typed), moveChoice(choiceId, delta))) } : null),
       } : undefined);
       const answer = (choice: (typeof choices)[number]) => {
         const ticked = showKey && choice.id === question.correctChoiceId;
@@ -987,7 +997,10 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
       const sentences = stored.map((index) => question.sentences[index]);
       const order = straight ? stored : printOrder(question, question.id, sentences.length);
       // The pupil numbers the sentences in a dotted box, as the school's and the CE6 papers ask.
-      const row = (index: number): FieldRow | undefined => (tools ? {
+      const row = (index: number, position: number): FieldRow | undefined => (tools ? {
+        move: straight ? (delta) => (question.sentences[index + delta] === undefined ? null
+          : { at: `sentence:${index + delta}`, run: (edit, typed) => edit.question(question.id, together(withSentence(index, typed), moveSentence(index, delta))) })
+          : movePrinted(question, question.id, sentences.length, position, (typed) => withSentence(index, typed)),
         add: (edit, typed) => {
           const typedIn = withSentence(index, typed);
           if (sentences.length >= EXAM_PAPER_LIMITS.sentences) { edit.question(question.id, typedIn); return; }
@@ -1001,7 +1014,7 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           {order.map((sentence, position) => (
             <li key={position} dir="auto">
               <span className={tools && showKey ? 'num-box w-answer' : 'num-box'}>{showKey ? sentence + 1 : '....'}</span>{' '}
-              <EditableText at={`sentence:${stored[sentence]}`} value={sentences[sentence]} row={row(stored[sentence])} math="text" onCommit={(edit, text) => edit.question(question.id, withSentence(stored[sentence], text))}>
+              <EditableText at={`sentence:${stored[sentence]}`} value={sentences[sentence]} row={row(stored[sentence], position)} math="text" onCommit={(edit, text) => edit.question(question.id, withSentence(stored[sentence], text))}>
                 {sentences[sentence].trim() || !tools ? <Words at={`sentence:${stored[sentence]}`} text={sentences[sentence]} math="text" /> : <Hint name="examPaper.onPaper.sentence" number={sentence + 1} />}
               </EditableText>
               {tools && <RemoveRow name="examPaper.question.removeSentence" onRemove={(edit) => edit.question(question.id, removeSentence(stored[sentence]))} />}

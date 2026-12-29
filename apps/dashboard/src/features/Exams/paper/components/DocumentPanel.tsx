@@ -99,7 +99,7 @@ const OWN_ICONS: Record<string, typeof Plus> = {
   'examPaper.math.calculate': Calculator, 'examPaper.onPaper.expected': FileCheck2, 'examPaper.onPaper.criteria': FileCheck2, 'examPaper.onPaper.setShape': Shapes,
   'examPaper.question.pictureReplace': ImagePlus, 'examPaper.question.pictureRemove': Trash2, 'examPaper.onPaper.pictureAfter': ArrowDown, 'examPaper.onPaper.pictureBefore': ArrowUp,
   'examPaper.question.cutAgain': Scissors, 'examPaper.question.cutFromPaper': Scissors,
-  'examPaper.question.choiceUp': ArrowUp, 'examPaper.question.choiceDown': ArrowDown,
+  'examPaper.question.choiceUp': ArrowUp, 'examPaper.question.choiceDown': ArrowDown, 'examPaper.question.rowUp': ArrowUp, 'examPaper.question.rowDown': ArrowDown,
 };
 
 /** The types answered on lines whose number is set here; a problem's are its boxes' height, an operation's the room to set it out. */

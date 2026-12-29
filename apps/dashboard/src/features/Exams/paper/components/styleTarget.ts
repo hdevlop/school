@@ -63,8 +63,17 @@ const NONE: Record<ExamPaperTextStyle, boolean> = { bold: false, italic: false, 
 let state: StyleState = { target: null, active: NONE };
 const listeners = new Set<() => void>();
 
+/** A field closed to open again at once, its row moved: it stays the target meanwhile, or the ribbon would leave the question's tab as if typing began. */
+let held: { timer: ReturnType<typeof setTimeout>; left: StyleTarget | null } | null = null;
+const HELD_MS = 600;
+export function holdStyleTarget() {
+  if (held) clearTimeout(held.timer);
+  held = { left: null, timer: setTimeout(() => { const left = held?.left; held = null; if (left) releaseStyleTarget(left); }, HELD_MS) };
+}
+
 /** Reads the target's styles again; listeners hear of it only when something they show changed. */
 function refresh() {
+  if (held) return;
   const { target } = state;
   const active = target ? target.active() : NONE;
   const writing = target?.writing?.();
@@ -78,6 +87,7 @@ export const questionTarget = () => (state.target?.writing?.()?.question ? state
 
 /** The field with the focus becomes the target. */
 export function setStyleTarget(target: StyleTarget) {
+  if (held) { clearTimeout(held.timer); held = null; }
   state = { target, active: target.active(), writing: target.writing?.() };
   listeners.forEach((listener) => listener());
 }
@@ -123,6 +133,7 @@ export function useWritingMenu(): WritingMenu {
 /** A field losing the focus stops being the target; a field that already took its place stays. */
 export function releaseStyleTarget(target: StyleTarget) {
   if (state.target !== target) return;
+  if (held) { held.left = target; return; }
   state = { target: null, active: NONE };
   listeners.forEach((listener) => listener());
 }

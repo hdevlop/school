@@ -9641,6 +9641,8 @@
       "removeChoice": "Quitar la respuesta",
       "choiceUp": "Subir la respuesta",
       "choiceDown": "Bajar la respuesta",
+      "rowUp": "Subir la línea",
+      "rowDown": "Bajar la línea",
       "addChoice": "respuesta",
       "correctAnswer": "Respuesta correcta",
       "true": "Verdadero",
@@ -10427,7 +10429,7 @@
       "done": "La pregunta {{number}} vuelve a ser texto normal.",
       "doneKey": "La pregunta {{number}} vuelve a ser texto normal. Se quita su solución.",
       "refused": {
-        "type": "Este tipo de pregunta todavía no puede volver a ser texto normal.",
+        "type": "Este tipo de pregunta lo dibuja la página: no puede volver a ser texto normal.",
         "pictures": "Una forma o imágenes junto a las líneas no caben en texto normal. Quítelas primero.",
         "room": "El examen ya no tiene espacio para este texto."
       }

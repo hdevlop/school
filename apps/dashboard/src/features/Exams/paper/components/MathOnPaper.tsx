@@ -10,6 +10,7 @@ import { followPointer } from './blockDrag';
 import { Hint, leaveField, PaperTools, RemoveRow } from './OnPaperTools';
 import { EditableText, fieldKey, usePaperEdit, type FieldRow, type PaperEdit } from './PaperEditing';
 import { CHART, chartFrame } from './PaperMath';
+import { movePairRow } from './rowMoves';
 import { Words } from './Words';
 import { usePartTranslation } from './partLanguage';
 
@@ -41,6 +42,7 @@ export function OperationsOnPaper({ question, remainder, showKey }: { question: 
       openRow(edit, question.id, `pair:${id}:left`, together(typedIn, addPair(id, pair.id)));
     },
     remove: side === 'left' ? (edit) => edit.question(question.id, removePair(pair.id)) : undefined,
+    move: movePairRow(question, pair.id, (typed) => (side === 'left' ? withOperation(pair.id, typed, remainder) : withPair(pair.id, 'right', typed))),
   });
   return (
     <>
@@ -120,6 +122,7 @@ export function ChartOnPaper({ question, showKey }: { question: ExamPaperQuestio
       openRow(at, question.id, `pair:${id}:left`, together(typedIn, addPair(id, pair.id)));
     },
     remove: side === 'left' ? (at) => at.question(question.id, removePair(pair.id)) : undefined,
+    move: movePairRow(question, pair.id, (typed) => withPair(pair.id, side, typed)),
   });
   const text = (pair: ExamPaperPair, side: 'left' | 'right'): ReactNode => (
     <EditableText at={`pair:${pair.id}:${side}`} value={pair[side]} row={row(pair, side)} onCommit={(at, typed) => at.question(question.id, withPair(pair.id, side, typed))}>

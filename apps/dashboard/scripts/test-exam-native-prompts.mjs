@@ -11,7 +11,30 @@ const q = (id, prompt, more = {}) => ({ ...question, id, type: 'short_answer', p
 const part = (title, ...questions) => [{ id: 'p', title, planned: 0, questions }];
 const long = 'Le mouvement volontaire naît dans le cerveau, puis la commande passe par la moelle épinière et par le nerf avant d’arriver au muscle qui se contracte et tire sur les os.';
 const mcq = (id, prompt, more = {}) => ({ ...question, id, type: 'mcq', prompt, points: 1, choices: ['Rabat', 'Fès', 'Oujda'].map((text, at) => ({ id: `${id}${at}`, text })), correctChoiceId: `${id}0`, ...more });
+const rows = (...list) => list.map(([left, right], at) => ({ id: `r${at}`, left, right }));
+/** The kinds of F4c, family by family: a question of each, then one with what else a question of its kind can have. */
+const kinds = {
+  writing: ['writing', { lines: 3 }],
+  true_false: ['true_false', { pairs: rows(['Le soleil brille', 'true'], ['La lune chauffe', 'false']) }],
+  reorder: ['reorder', { sentences: ['Il se lève.', 'Il mange.', 'Il part.'], order: [2, 0, 1] }],
+  matching: ['matching', { pairs: rows(['chat', 'miaule'], ['chien', 'aboie'], ['coq', 'chante']), order: [1, 2, 0] }],
+  transform: ['transform', { example: true, pairs: rows(['un mot', 'des mots'], ['un chat', 'des chats']) }],
+  table: ['table', { table: { columns: ['Singulier', 'Pluriel'], rows: [['cheval', '{chevaux}'], ['nez', 'nez']] } }],
+  classify: ['classify', { table: { columns: ['Fruits', 'Légumes'], rows: [['pomme', 'navet'], ['', 'chou']] }, order: [2, 0, 1] }],
+  operations: ['operations', { pairs: rows(['45 + 23', '68'], ['31 + 8', '39']) }],
+  figure: ['figure', {}],
+  chart: ['chart', { pairs: rows(['Lundi', '4'], ['Mardi', '8']), lines: 1 }],
+  problem: ['problem', { pairs: rows(['Combien paie-t-il ?', '3'], ['Que reste-t-il ?', '2']) }],
+  label: ['label', { image: { src: PIXEL, width: 40 }, labels: [{ id: 'l1', x: 20, y: 30, text: 'fleur' }], lines: 1 }],
+};
+const kind = (id, prompt, more = {}) => q(id, prompt, { type: kinds[id.replace(/\d$/u, '')][0], ...kinds[id.replace(/\d$/u, '')][1], ...more });
+const family = (...ids) => paperOf({ parts: part('Partie', ...ids.flatMap((id) => [kind(id, 'Fais ce qui suit'), kind(`${id}1`, `${long}\nPuis 3/4 de la page.`, { bold: [{ start: 3, end: 12 }], textSize: 'large', points: 1.5, ...(id === 'label' ? {} : { image: { src: PIXEL, width: 20 }, mediaPlace: 'after' }) }), kind(`${id}2`, 'Et ceci', { sub: true })])) });
 const papers = () => ({
+  lines: family('writing', 'true_false', 'reorder'),
+  rows: family('matching', 'transform', 'table', 'classify'),
+  drawn: family('operations', 'figure', 'chart', 'problem', 'label'),
+  // One statement, its two boxes under it, and the same kinds from right to left.
+  autres: { ...paperOf({}, 20, 'ar'), parts: part('الجزء', kind('true_false', 'الشمس كبيرة', { pairs: [], answer: true }), kind('writing', 'اكتب جملة'), kind('matching', 'صل'), kind('transform', 'حول'), kind('operations', 'احسب'), kind('problem', '')) },
   two: paperOf({ parts: part('Partie',
     q('a', `${long}\nExplique 3/4 de la réponse.`, { bold: [{ start: 3, end: 12 }], looks: [{ at: 'prompt', runs: [{ start: long.length + 1, end: long.length + 9, color: 'cc0000' }] }] }),
     q('b', 'Écris une phrase sur le nerf.', { points: 3 }), q('c', 'La dernière.')) }),
@@ -42,7 +65,7 @@ const papers = () => ({
     ...paperOf({
       text: { none: false, title: 'Le texte', body: 'Un texte à lire.' },
       parts: part('Partie', q('a', 'Explique la première phrase.', { bold: [{ start: 0, end: 8 }] }), q('b', 'Décris la deuxième image.', { points: 3 }),
-        { ...question, id: 'm', type: 'true_false', prompt: 'Choisis.', points: 1, answer: true }, q('c', 'La dernière question.')),
+        { ...question, id: 'm', type: 'mark', prompt: 'Choisis.', points: 1 }, q('c', 'La dernière question.')),
     }),
     freeBlocks: [
       { id: 'f', kind: 'text', partId: 'p', beforeQuestionId: 'a', paragraphs: ['Lis bien avant.'] },
@@ -101,7 +124,9 @@ const point = (it, id, words) => it.page.locator(`.ne-sheet [data-block="ask:${i
 }, words.length);
 /** The caret put after some words of a question, with the mouse. */
 async function put(it, id, words) {
-  await it.page.locator(`.ne-sheet [data-block="ask:${id}"]`).scrollIntoViewIfNeeded();
+  // In the middle of the window: at its top, the ruler may stand over the first line.
+  await it.page.locator(`.ne-sheet [data-block="ask:${id}"]`).evaluate((block) => block.scrollIntoView({ block: 'center' }));
+  await it.page.waitForTimeout(60);
   const { x, y } = await point(it, id, words);
   await it.page.mouse.click(x + (words ? 0 : 1), y);
   assert.equal((await caret(it)).block, `ask:${id}`);
@@ -152,10 +177,26 @@ async function selectWriting(it, from, to) {
   await it.page.mouse.up();
   await it.page.waitForTimeout(150);
 }
+/** A picture pasted where the caret is. */
+const pastePicture = ({ page }) => page.evaluate(async (src) => {
+  const data = new DataTransfer();
+  data.items.add(new File([await (await fetch(src)).blob()], 'photo.png', { type: 'image/png' }));
+  document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+}, PIXEL);
+/** Taken back or done again, until the paper is this one, in `most` presses at the most. */
+async function travel(it, keys, paper, most) {
+  const there = () => JSON.stringify(it.paper()) === paper;
+  for (let press = 0; press < most && !there(); press++) {
+    const was = JSON.stringify(it.paper());
+    await it.page.keyboard.press(keys);
+    await it.saved(() => JSON.stringify(it.paper()) !== was);
+  }
+  assert.ok(there(), `${keys}: ${paper.slice(0, 1200)}\n${JSON.stringify(it.paper()).slice(0, 1200)}`);
+}
 const promptOf = (it, id) => it.paper().parts[0].questions.find((item) => item.id === id)?.prompt;
 
 const CHECKS = [
-  ...['two', 'subs', 'plain', 'rtl', 'picture', 'sized', 'pages', 'sums', 'mixed', 'choices'].flatMap((id) => [false, true].map((key) => [`${id}${key ? ', with its key' : ''}: the same places on the same pages`, async (app) => {
+  ...['two', 'subs', 'plain', 'rtl', 'picture', 'sized', 'pages', 'sums', 'mixed', 'choices', 'lines', 'rows', 'drawn', 'autres'].flatMap((id) => [false, true].map((key) => [`${id}${key ? ', with its key' : ''}: the same places on the same pages`, async (app) => {
     const [today, native] = await both(async (words, name) => {
       const it = await start(app, id, words);
       const before = JSON.stringify(it.paper());
@@ -166,7 +207,7 @@ const CHECKS = [
       await it.shot(`${id}${key ? '-key' : ''}-${name}`);
       // As it prints: the places to write between blocks are the screen's, and shift what follows a part with no title.
       // Over several pages they are part of where a page turns: those are compared as shown.
-      if (id !== 'pages') await it.page.addStyleTag({ content: '.ne-sheet .ne-gap{display:none!important}' });
+      if (!['pages', 'lines', 'rows', 'drawn', 'autres'].includes(id)) await it.page.addStyleTag({ content: '.ne-sheet .ne-gap{display:none!important}' });
       const found = await layout(it);
       assert.equal(JSON.stringify(it.paper()), before, 'opening it saves nothing');
       await it.close();
@@ -174,11 +215,11 @@ const CHECKS = [
     });
     assert.equal(native.length, today.length);
     // With no words, nothing ends on the line but the dots.
-    for (const list of [today, native]) for (const one of list) if ((id === 'sums' && one.id === 'c') || (id === 'choices' && one.id === 'e')) { delete one.endX; delete one.endY; }
+    for (const list of [today, native]) for (const one of list) if ((id === 'sums' && one.id === 'c') || (id === 'choices' && one.id === 'e') || (id === 'autres' && one.id === 'problem')) { delete one.endX; delete one.endY; }
     const off = native.flatMap((one, at) => Object.entries(one).flatMap(([name, value]) => (typeof value === 'number' && Math.abs(value - today[at][name]) > 0.35 ? [`${one.id} ${name} ${today[at][name].toFixed(1)} → ${value.toFixed(1)}`] : [])));
     assert.deepEqual(off, []);
   }])),
-  ...['two', 'subs', 'rtl', 'picture', 'pages', 'mixed', 'choices'].map((id) => [`${id}: the pupils’ copy printed is the same, words and pages`, async (app) => {
+  ...['two', 'subs', 'rtl', 'picture', 'pages', 'mixed', 'choices', 'lines', 'rows', 'drawn', 'autres'].map((id) => [`${id}: the pupils’ copy printed is the same, words and pages`, async (app) => {
     const [today, native] = await both(async (words) => {
       const it = await start(app, id, words, { init: () => { if (window !== window.top) window.print = () => { window.top.printed = '<!doctype html>' + document.documentElement.outerHTML; window.dispatchEvent(new Event('afterprint')); }; } });
       await it.page.keyboard.press('Control+p');
@@ -534,11 +575,7 @@ const CHECKS = [
       () => own().prompt === [first, 'Une explication.', ...words.split('\n').slice(1)].join('\n'));
     await step('a picture', async () => {
       await page.waitForTimeout(1100);
-      await page.evaluate(async (src) => {
-        const data = new DataTransfer();
-        data.items.add(new File([await (await fetch(src)).blob()], 'photo.png', { type: 'image/png' }));
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-      }, PIXEL);
+      await pastePicture(it);
     }, () => Boolean(own().image) && it.paper().freeBlocks.filter(({ kind }) => kind === 'image').length === 1);
     assert.equal(own().prompt.split('\n')[1], 'Une explication.');
     if (type === 'mcq') {
@@ -573,18 +610,9 @@ const CHECKS = [
     await again.close();
     // Each step taken back, then done again.
     // Enter and what was typed after it are two steps; anything else is one.
-    const travel = async (keys, paper, most) => {
-      const there = () => JSON.stringify(it.paper()) === paper;
-      for (let press = 0; press < most && !there(); press++) {
-        const was = JSON.stringify(it.paper());
-        await page.keyboard.press(keys);
-        await it.saved(() => JSON.stringify(it.paper()) !== was);
-      }
-      assert.ok(there(), `${keys}: ${paper.slice(0, 1200)}\n${JSON.stringify(it.paper()).slice(0, 1200)}`);
-    };
     // One at a time: the next change is of the paper as it is then.
-    for (let at = steps.length - 2; at >= 0; at--) await travel('Control+z', steps[at], at === 1 ? 3 : 1);
-    for (let at = 1; at < steps.length; at++) await travel('Control+y', steps[at], at === 2 ? 3 : 1);
+    for (let at = steps.length - 2; at >= 0; at--) await travel(it, 'Control+z', steps[at], at === 1 ? 3 : 1);
+    for (let at = 1; at < steps.length; at++) await travel(it, 'Control+y', steps[at], at === 2 ? 3 : 1);
     await it.close();
   }])),
   ['on a phone, in Arabic, an answer is moved and a question made ordinary text with a finger', async (app) => {
@@ -614,6 +642,108 @@ const CHECKS = [
     await it.shot('phone-detached');
     await it.close();
   }],
+  // F4c: the sequence above for a question of every other kind, one of each family in an assessment too.
+  ...[...Object.keys(kinds).map((type) => [type, '']), ...['writing', 'true_false', 'transform', 'operations'].map((type) => [type, '&assessment'])].map(([type, owner]) => [`${type}${owner && ', in an assessment'}: an explanation and a picture put in it, copied, moved, detached, and all taken back`, async (app) => {
+    const it = await start(app, 'kind', NATIVE + owner, { paper: paperOf({ parts: part('Partie', kind(type, 'Fais ce qui suit'), q('n', 'La suite.')) }) });
+    const { page, t } = it;
+    const steps = [JSON.stringify(it.paper())];
+    const tool = async (name) => { await questionTab(it); await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name, exact: true }).click(); };
+    const step = async (what, act, check) => {
+      await act();
+      await it.saved(check).catch((error) => { throw new Error(`${what}: ${error.message}\n${JSON.stringify(it.paper()).slice(0, 900)}`); });
+      steps.push(JSON.stringify(it.paper()));
+    };
+    const own = () => questionsOf(it).find(({ id }) => id === type);
+    const answers = ({ pairs, table, sentences, order, labels }) => JSON.stringify([pairs, table, sentences, order, labels]);
+    const before = answers(own());
+    await step('an explanation', async () => { await put(it, type, 'Fais'); await page.keyboard.press('Enter'); await page.keyboard.type('Une explication.'); }, () => own().prompt === 'Fais\nUne explication. ce qui suit');
+    const pictured = type !== 'label';
+    if (['table', 'classify', 'figure'].includes(type)) {
+      await page.waitForFunction(() => document.querySelector('[data-floating-bar]')?.getBoundingClientRect().height);
+      const [bar, words] = await page.evaluate((id) => ['[data-floating-bar]', `.ne-sheet [data-block="ask:${id}"]`].map((at) => { const { top, bottom } = document.querySelector(at).getBoundingClientRect(); return { top, bottom }; }), type);
+      assert.ok(bar.bottom <= words.top + 1, `its tools stand over its words, not on them: ${bar.bottom} ${words.top}`);
+    }
+    if (pictured) await step('a picture', async () => { await page.waitForTimeout(1100); await pastePicture(it); }, () => Boolean(own().image));
+    assert.equal(answers(own()), before, 'its rows and their answers are as they were');
+    await step('copied', () => tool(t.actions.duplicate), () => questionsOf(it).length === 3);
+    const copy = questionsOf(it)[1];
+    assert.deepEqual([copy.prompt, copy.image, copy.points, copy.pairs.map(({ left, right }) => [left, right])], [own().prompt, own().image, own().points, own().pairs.map(({ left, right }) => [left, right])]);
+    await step('moved', async () => { await put(it, copy.id, 'Fais'); await page.keyboard.press('Alt+ArrowDown'); }, () => questionsOf(it).at(-1).id === copy.id);
+    const drawn = ['figure', 'chart', 'label'].includes(type);
+    await put(it, copy.id, 'Fais');
+    await questionTab(it);
+    assert.equal(await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.detach.action, exact: true }).count(), drawn ? 0 : 1, 'a drawing stays a question');
+    if (!drawn) {
+      const total = scored(it.paper());
+      await step('detached', () => tool(t.detach.action), () => questionsOf(it).length === 2);
+      assert.equal(scored(it.paper()), total, 'the total is the same');
+      assert.deepEqual(questionsOf(it).map(({ id }) => id), [type, 'n']);
+      assert.equal(answers(own()), before, 'the other copy keeps its answers');
+      await it.shot(`detached-${type}`);
+    }
+    for (let at = steps.length - 2; at >= 0; at--) await travel(it, 'Control+z', steps[at], at === 0 ? 3 : 1);
+    for (let at = 1; at < steps.length; at++) await travel(it, 'Control+y', steps[at], at === 1 ? 3 : 1);
+    await it.close();
+  }]),
+  ...['', '&assessment'].map((owner) => [`rows and sentences are moved where they stand, their answers with them${owner && ', in an assessment'}`, async (app) => {
+    const of = (it, id) => it.paper().parts.flatMap(({ questions }) => questions).find((question) => question.id === id);
+    const left = (question) => question.pairs.map((pair) => pair.left).join();
+    const enter = async (it, field) => {
+      const at = it.page.locator(`.ne-sheet [data-field="${field}"]`).first();
+      await at.scrollIntoViewIfNeeded();
+      await at.click();
+      await it.page.waitForFunction((name) => document.activeElement.dataset.field === name, field);
+    };
+    const it = await start(app, 'lines', NATIVE + owner);
+    const { page, t } = it;
+    // A statement, what was typed in it kept, one step to undo.
+    await enter(it, 'q:true_false:pair:r1:left');
+    await page.keyboard.press('End');
+    await page.keyboard.type(' peu');
+    await page.keyboard.press('Alt+ArrowUp');
+    await it.saved(() => left(of(it, 'true_false')) === 'La lune chauffe peu,Le soleil brille');
+    assert.deepEqual(of(it, 'true_false').pairs.map(({ right }) => right), ['false', 'true']);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.field), 'q:true_false:pair:r1:left', 'the caret stays in it');
+    await page.keyboard.type('!');
+    await it.saved(() => left(of(it, 'true_false')).startsWith('La lune chauffe peu!,'));
+    // The ribbon does it too, and stops at the end of the list.
+    await questionTab(it);
+    for (let press = 0; press < 2; press++) { await page.locator('.ne-ribbon').getByRole('button', { name: t.question.rowDown, exact: true }).click(); await page.waitForTimeout(150); }
+    await it.saved(() => left(of(it, 'true_false')) === 'Le soleil brille,La lune chauffe peu!');
+    // On the copy, a sentence changes place, not its number in the right order; on the key, its number.
+    const { sentences } = of(it, 'reorder');
+    await enter(it, 'q:reorder:sentence:0');
+    await page.keyboard.press('Alt+ArrowDown');
+    await it.saved(() => of(it, 'reorder').order.join() === '2,1,0');
+    assert.deepEqual(of(it, 'reorder').sentences, sentences);
+    await page.locator('.ne-ribbon').getByRole('tab').first().click();
+    await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.preview.answerKey, exact: true }).click();
+    await enter(it, 'q:reorder:sentence:0');
+    await page.keyboard.press('Alt+ArrowDown');
+    await it.saved(() => of(it, 'reorder').sentences.join('|') === 'Il mange.|Il se lève.|Il part.');
+    assert.equal(of(it, 'reorder').order.join(), '2,0,1', 'the copy prints the same sentences in the same places');
+    await page.waitForFunction(() => document.activeElement.dataset.field === 'q:reorder:sentence:1');
+    await it.shot('moved-key');
+    await it.close();
+
+    const rows = await start(app, 'rows', NATIVE + owner);
+    // A table's row with its answer, the caret still in its cell.
+    await enter(rows, 'q:table:cell:0:0');
+    await rows.page.keyboard.press('Alt+ArrowDown');
+    await rows.saved(() => JSON.stringify(of(rows, 'table').table.rows) === JSON.stringify([['nez', 'nez'], ['cheval', '{chevaux}']]));
+    await rows.page.waitForFunction(() => document.activeElement.dataset.field === 'q:table:cell:1:0');
+    // The worked example, its answer printed, is no place for another row.
+    const example = JSON.stringify(of(rows, 'transform').pairs);
+    await enter(rows, 'q:transform:pair:r1:left');
+    await rows.page.keyboard.press('Alt+ArrowUp');
+    await rows.page.waitForTimeout(400);
+    assert.equal(JSON.stringify(of(rows, 'transform').pairs), example);
+    // A word of the second column on the copy: its place there alone.
+    await enter(rows, 'q:matching:pair:r1:right');
+    await rows.page.keyboard.press('Alt+ArrowDown');
+    await rows.saved(() => of(rows, 'matching').order.join() === '2,1,0');
+    await rows.close();
+  }]),
   ['a selection over a picture is one question with it, and one over a question is refused', async (app) => {
     const it = await start(app, 'written', NATIVE);
     const { page, t } = it;

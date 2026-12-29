@@ -10348,6 +10348,8 @@
       "removeChoice": "Remove the answer",
       "choiceUp": "Move the answer up",
       "choiceDown": "Move the answer down",
+      "rowUp": "Move the line up",
+      "rowDown": "Move the line down",
       "addChoice": "answer",
       "correctAnswer": "Right answer",
       "true": "True",
@@ -11134,7 +11136,7 @@
       "done": "Question {{number}} is ordinary text again.",
       "doneKey": "Question {{number}} is ordinary text again. Its answer key is removed.",
       "refused": {
-        "type": "This kind of question cannot become ordinary text yet.",
+        "type": "This kind of question is drawn by the page: it cannot become ordinary text.",
         "pictures": "A shape or pictures beside the lines do not fit in ordinary text. Remove them first.",
         "room": "The paper has no room left for this text."
       }

@@ -9742,6 +9742,8 @@
       "removeChoice": "Retirer la réponse",
       "choiceUp": "Monter la réponse",
       "choiceDown": "Descendre la réponse",
+      "rowUp": "Monter la ligne",
+      "rowDown": "Descendre la ligne",
       "addChoice": "réponse",
       "correctAnswer": "Bonne réponse",
       "true": "Vrai",
@@ -10528,7 +10530,7 @@
       "done": "Question {{number}} remise en texte ordinaire.",
       "doneKey": "Question {{number}} remise en texte ordinaire. Son corrigé est retiré.",
       "refused": {
-        "type": "Ce type de question ne peut pas encore devenir du texte ordinaire.",
+        "type": "Ce type de question est dessiné par la page : il ne peut pas devenir du texte ordinaire.",
         "pictures": "Une forme ou des images à côté des lignes ne tiennent pas dans du texte ordinaire. Retirez-les d’abord.",
         "room": "Le sujet n’a plus assez de place pour ce texte."
       }
