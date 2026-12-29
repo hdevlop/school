@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { ExamPaper, ExamPaperQuestion } from '@sms/contracts';
-import { placeOf, selectionOf, spanOf, wholeBlock, writingPlaceOf } from '@/features/Exams/paper/adapter/places';
+import { placeOf, selectionOf, spanOf, splitsQuestion, wholeBlock, wordsAt, writingPlaceOf } from '@/features/Exams/paper/adapter/places';
+import { toNativeDocument } from '@/features/Exams/paper/adapter/nativePrompts';
 import { toDocument } from '@/features/Exams/paper/adapter/toDocument';
 import type { FreeSelection } from '@/features/Exams/paper/config/paperFreeText';
 import { spanKept, spanRange } from '@/features/Exams/paper/config/paperSpan';
@@ -133,5 +134,40 @@ describe('where an equation is written', () => {
     for (const at of [{ blockId: 'free:mid', start: 3, end: 6 }, wholeBlock('q:one'), null, { blockId: 'free:grid', cell: { row: 4, column: 0 }, start: 0, end: 0 }]) {
       expect(writingPlaceOf(sheet, tabled, at)).toEqual(placeOf(sheet, tabled, at));
     }
+  });
+});
+
+describe('where a question’s words are the document’s own text', () => {
+  const short = (id: string, prompt: string): ExamPaperQuestion => ({ ...question(id), type: 'short_answer', prompt, linePictures: undefined });
+  const asked: ExamPaper = { ...paper, parts: [{ ...paper.parts[0], questions: [short('one', 'La première'), short('two', 'La seconde')] }, ...paper.parts.slice(1)] };
+  const own = toNativeDocument(asked);
+  const range = (from: [string, number], to: [string, number]) => ({ anchor: { blockId: from[0], offset: from[1] }, focus: { blockId: to[0], offset: to[1] } });
+  const span = (at: Parameters<typeof spanOf>[2]) => spanOf(own, asked, at);
+
+  it('a caret in them is at their question: what is put in stands after it', () => {
+    for (const at of [{ blockId: 'ask:one', start: 3, end: 3 }, wholeBlock('q:one')]) {
+      expect(placeOf(own, asked, at)).toEqual({ partId: 'p1', beforeQuestionId: 'two', beforeBlockId: 'mid', start: 0, end: 0 });
+    }
+    expect(placeOf(own, asked, { before: 'ask:one' })).toEqual({ partId: 'p1', beforeQuestionId: 'one', start: 0, end: 0 });
+    expect(selectionOf(own, asked, { partId: 'p1', beforeQuestionId: 'one', start: 0, end: 0 })).toEqual({ before: 'ask:one' });
+  });
+
+  it('a question some of whose words are selected is not taken with the rest', () => {
+    const at = range(['ask:one', 3], ['ask:two', 4]);
+    const back = { anchor: at.focus, focus: at.anchor };
+    expect([splitsQuestion(own, at), splitsQuestion(own, back), span(back)]).toEqual([true, true, span(at)]);
+    const taken = spanRange(asked, span(at)!)!;
+    expect(taken.units.slice(taken.from.index, taken.to.index + 1).map(({ kind }) => kind)).toEqual(['text', 'lines']);
+    // From its first word on, it is; to its first word, it is not.
+    const whole = range(['ask:one', 0], ['ask:two', 0]);
+    const units = spanRange(asked, span(whole)!)!;
+    expect([splitsQuestion(own, whole), units.units.slice(units.from.index, units.to.index + 1).map(({ kind }) => kind)]).toEqual([false, ['question', 'text', 'lines']]);
+  });
+
+  it('gives the place of its words, never more than there are', () => {
+    expect(wordsAt(own, 'one', 'all')).toEqual({ blockId: 'ask:one', start: 0, end: 11 });
+    expect(wordsAt(own, 'one', Infinity)).toEqual({ blockId: 'ask:one', start: 11, end: 11 });
+    expect(wordsAt(own, 'one', { start: 3, end: 90 })).toEqual({ blockId: 'ask:one', start: 3, end: 11 });
+    expect(wordsAt(document, 'one', 'all')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { findInText, type FindMatch, type FindOptions } from '../config/paperFind';
 import { BLOCK } from '../config/paperPages';
+import { askId } from '../adapter/nativeWords';
 import { documentBlockId } from '../adapter/schoolHost';
 
 /**
@@ -106,6 +107,9 @@ function locator(pages: HTMLElement, matches: readonly FindMatch[], { query, opt
     }
     const key = place.kind === 'text' ? BLOCK.text : place.kind === 'part' ? BLOCK.part(place.partId) : BLOCK.question(place.questionId);
     const name = match.key.slice(key.length + 1);
+    // A question's words that are the document's own text.
+    const asked = place.kind === 'question' && name === 'prompt' ? blocks(askId(place.questionId)) : [];
+    if (asked.length) return rangeOf(once(match.key, () => asked.flatMap((block) => piecesIn(block, '.ne-text'))), match.start, match.end) ?? { range: null, block: asked[0] };
     const own = blocks(key).flatMap((block) => Array.from(block.querySelectorAll<HTMLElement>(`[data-find="${CSS.escape(name)}"]`)));
     const roots = own.length ? own : blocks(key);
     const spans = once(`s|${own.length ? match.key : key}`, () => roots.flatMap((root) => {

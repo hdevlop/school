@@ -1,48 +1,48 @@
-import { EXAM_PAPER_TEXT_SCALE, questionRuns, withQuestionRuns, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
-import type { Block, EditorDocument, EditorHost, ExtensionBlock, TextBlock } from 'najm-editor';
-import { groupPoints, isSubQuestion, languageInPart, questionLetters, questionNumbers, partLanguage, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, questionRuns, withQuestionRuns, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
+import type { Block, DocumentSelection, EditorDocument, EditorHost } from 'najm-editor';
+import { groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, questionNumbers, partLanguage, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
 import { exerciseHeading, namedNumber } from '@/features/Exams/paper/config/exerciseNames';
+import { isMathLine, LONG_DOTS } from '@/features/Exams/paper/config/paperMath';
 import { alike } from './alike';
 import { applyDocumentChange, type AppliedChange, type DocumentChange, type OwnedPaper } from './applyDocumentChange';
 import type { CopiedBlocks } from './copied';
+import { ASK, askId, foldNative, idOf, isRest, type Words } from './nativeWords';
+import { settleNative, type NativeEdit } from './nativeEdits';
 import { documentBlockId, schoolHost, SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
 
 /**
- * F4a of the continuous editing plan, a trial no teacher sees: the words of a
- * few short answers as the editor's own text, followed by the rest of the
- * question (its picture, its lines), in place of one block of School's. The
- * paper is stored as it always was, and each change maps back to it.
- *
- * `ASK`, on the first paragraph of a question's words, says a question begins
- * there; the rest of the question, right after them, says which one.
+ * F4a and F3 of the continuous editing plan, shown to developers alone until
+ * versions of a paper are kept (F12a): the words of short answers as the
+ * editor's own text, followed by the rest of the question (its picture, its
+ * lines), in place of one block of School's. The paper is stored as it always
+ * was, and each change maps back to it.
  */
-const ASK = 'school.ask';
-export const askId = (questionId: string) => documentBlockId(`ask:${questionId}`);
 
 /** The questions drawn so: short answers, with nothing in their words that the editor's text cannot hold. */
-export const nativeQuestions = (paper: ExamPaper, most = 2): ReadonlySet<string> => new Set(paper.parts.flatMap((part) => part.questions)
-  .filter((question) => question.type === 'short_answer' && !question.linePictures?.some(Boolean)).slice(0, most).map(({ id }) => id));
+export const nativeQuestions = (paper: ExamPaper): ReadonlySet<string> => new Set(paper.parts.flatMap((part) => part.questions)
+  .filter((question) => question.type === 'short_answer' && !question.linePictures?.some(Boolean)).map(({ id }) => id));
 
-export const nativeHost: EditorHost = {
+/** `goesWith` is najm-editor's from 0.5.8; an earlier one takes no notice of it. */
+export const nativeHost: EditorHost & { goesWith: (blockId: string, document: Pick<EditorDocument, 'blocks'>) => string | null } = {
   ...schoolHost,
+  // The caret in a question's words chooses the question.
+  goesWith: (blockId, { blocks }) => blocks.find((block) => isRest(block) && askId(idOf(block)) === blockId)?.id ?? null,
   annotations: { ...schoolHost.annotations, [ASK]: (value) => (typeof value === 'string' && value ? [] : [{ path: '', message: 'must be an id' }]) },
   extensions: {
     ...schoolHost.extensions,
     [SCHOOL_TYPES.question]: {
       ...schoolHost.extensions![SCHOOL_TYPES.question],
       check: (data) => { const { rest: _rest, ...own } = data as Record<string, never>; return schoolHost.extensions![SCHOOL_TYPES.question].check(own); },
+      // Its words are a text of the document, copied as one.
+      text: (data) => ((data as { rest?: true }).rest ? '' : schoolHost.extensions![SCHOOL_TYPES.question].text!(data)),
       copy: (data, newId) => ({ ...(schoolHost.extensions![SCHOOL_TYPES.question].copy!(data, newId) as object), ...((data as { rest?: true }).rest ? { rest: true } : {}) }),
     },
   },
 };
 
-/** The questions drawn so on this page: none, unless a developer asks for it (`?words=native`, `&most=` how many). */
-export function trialQuestions(paper: ExamPaper): ReadonlySet<string> | null {
-  if (process.env.NODE_ENV === 'production' || typeof window === 'undefined') return null;
-  const asked = new URLSearchParams(window.location.search);
-  return asked.get('words') === 'native' ? nativeQuestions(paper, Number(asked.get('most') ?? 2)) : null;
-}
+/** Whether this page draws them so: never, unless a developer asks for it (`?words=native`). */
+export const nativeAsked = () => process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('words') === 'native';
 
 /**
  * The number, the bold instruction and the points after its words, as the
@@ -50,7 +50,8 @@ export function trialQuestions(paper: ExamPaper): ReadonlySet<string> | null {
  * a text, and sets a paragraph's at the margin. The number is no text: it is
  * not selected, copied or saved.
  */
-export function nativeCss(paper: ExamPaper, ids: ReadonlySet<string>): string {
+export function nativeCss(paper: ExamPaper): string {
+  const ids = nativeQuestions(paper);
   const [numbers, letters] = [questionNumbers(paper), questionLetters(paper)];
   return paper.parts.flatMap((part) => part.questions.map((question, at) => {
     if (!ids.has(question.id)) return '';
@@ -66,7 +67,13 @@ export function nativeCss(paper: ExamPaper, ids: ReadonlySet<string>): string {
       : sub ? 'font-weight:700;grid-column:1;grid-row:1/span 200;'
         : `grid-column:1;grid-row:1/span 200;display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:${5.6 * scale}mm;height:${5.6 * scale}mm;padding:0 1mm;margin-top:0.4mm;border-radius:999px;background:#1f2937;color:#fff;font-size:${9 * scale}pt;font-weight:700;line-height:1;`;
     const plainLine = paper.header.kind === 'continuous' && !sub && !named;
-    return `${words}{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;padding-top:1.2mm;margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${7.6 * scale}mm;` : ''}${number && !named ? 'column-gap:2mm;' : ''}}
+    const lines = question.prompt.split('\n');
+    // An expression on a line of its own is set in the middle, left to right; with no words yet, dots stand for them.
+    const drawn = lines.flatMap((line, index) => (isMathLine(line)
+      ? [`${words}>[data-paragraph="${lines.slice(0, index).reduce((sum, each) => sum + each.length + 1, 0)}"]{direction:ltr;unicode-bidi:isolate;font-weight:700;font-size:${11.5 * scale}pt;${index ? 'text-align:center;padding:1.2mm 0' : `text-align:${language === 'ar' ? 'right' : 'left'}`}}`] : []));
+    if (!question.prompt.trim() && !isUntitledHead(part, at)) drawn.push(`${first}{display:flex}`, `${first}::before{content:"${LONG_DOTS}";font-weight:700;order:1}`, `${first}::after{order:2}`);
+    return `${drawn.join('\n')}
+${words}{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;padding-top:1.2mm;margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${7.6 * scale}mm;` : ''}${number && !named ? 'column-gap:2mm;' : ''}}
 ${words}>[data-paragraph]{grid-column:${number && !named ? '2' : '1/-1'}}
 ${number ? `${words}::before{content:${JSON.stringify(number)};${mark}}` : ''}
 ${first}::first-line{font-weight:700;${plainLine ? 'text-decoration:underline;' : ''}}
@@ -78,10 +85,7 @@ ${rest} .q{padding-top:0}`;
   })).join('\n');
 }
 
-const isRest = (block: Block | undefined): block is ExtensionBlock => block?.kind === 'extension' && block.type === SCHOOL_TYPES.question && (block.data as { rest?: true }).rest === true;
-const idOf = (block: ExtensionBlock) => (block.data as { questionId: string }).questionId;
-
-function wordsBlock(paper: ExamPaper, question: ExamPaperQuestion): TextBlock {
+function wordsBlock(paper: ExamPaper, question: ExamPaperQuestion): Block {
   const part = paper.parts.find((item) => item.questions.includes(question))!;
   const at = part.questions.indexOf(question);
   const points = isSubQuestion(part, at) || !subQuestionsOf(part, at).length ? question.points : groupPoints(part, at);
@@ -92,72 +96,21 @@ function wordsBlock(paper: ExamPaper, question: ExamPaperQuestion): TextBlock {
     layout: question.prompt.split('\n').map((_, index) => ({
       index, keepNext: true, ...(index ? {} : { annotations: { [ASK]: question.id, ...(showsPoints(paper) && points > 0 ? { [SCHOOL_TYPES.points]: points } : {}) } }),
     })),
-  } as TextBlock;
+  } as Block;
 }
 
-/** The paper's document, the words of these questions as the editor's own text before the rest of each. */
-export function toNativeDocument(paper: ExamPaper, ids: ReadonlySet<string>): EditorDocument {
+/** The paper's document, the words of its short answers as the editor's own text before the rest of each. */
+export function toNativeDocument(paper: ExamPaper): EditorDocument {
+  const ids = nativeQuestions(paper);
   const questions = new Map(paper.parts.flatMap((part) => part.questions.map((question) => [question.id, question] as const)));
   const document = toDocument(paper);
   return {
     ...document,
     blocks: document.blocks.flatMap((block): Block[] => {
       const question = block.kind === 'extension' && block.type === SCHOOL_TYPES.question && ids.has(idOf(block)) ? questions.get(idOf(block)) : undefined;
-      return question ? [wordsBlock(paper, question), { ...block, data: { ...(block as ExtensionBlock).data as object, rest: true } } as Block] : [block];
+      return question && block.kind === 'extension' ? [wordsBlock(paper, question), { ...block, data: { ...block.data as object, rest: true } } as Block] : [block];
     }),
   };
-}
-
-type Words = { prompt: string; runs: NonNullable<TextBlock['runs']>; unkept: string[] };
-/** Some paragraphs of a text, and their runs from the first of them. */
-function slice(text: TextBlock, from: number, to: number): TextBlock {
-  const start = text.paragraphs.slice(0, from).reduce((sum, line) => sum + line.length + 1, 0);
-  const end = start + text.paragraphs.slice(from, to).join('\n').length;
-  const { runs, layout, ...rest } = text;
-  const kept = (runs ?? []).filter((run) => run.end > start && run.start < end).map((run) => ({ ...run, start: Math.max(run.start, start) - start, end: Math.min(run.end, end) - start }));
-  const said = (layout ?? []).filter((item) => item.index >= from && item.index < to).map((item) => ({ ...item, index: item.index - from }));
-  return { ...rest, paragraphs: text.paragraphs.slice(from, to), ...(kept.length ? { runs: kept } : {}), ...(said.length ? { layout: said } : {}) } as TextBlock;
-}
-/** Words that are no question's any more: ordinary writing, without what was said of the question. */
-function plain(text: TextBlock): TextBlock {
-  const begins = text.layout?.find((item) => item.annotations?.[ASK] !== undefined)?.index ?? Infinity;
-  const layout = (text.layout ?? []).flatMap(({ annotations, keepNext, ...said }) => {
-    const item = { ...said, ...(keepNext && said.index < begins ? { keepNext } : {}) };
-    const { [ASK]: asked, [SCHOOL_TYPES.points]: points, ...others } = annotations ?? {};
-    const kept = { ...others, ...(asked === undefined && points !== undefined ? { [SCHOOL_TYPES.points]: points } : {}) };
-    const next = { ...item, ...(Object.keys(kept).length ? { annotations: kept } : {}) };
-    return Object.keys(next).length > 1 ? [next] : [];
-  });
-  const { layout: _layout, ...rest } = text;
-  return { ...rest, ...(layout.length ? { layout } : {}) } as TextBlock;
-}
-
-/**
- * The document as School's own again, and the words each question has in it.
- * The rest of a question says which one it is; the words before it, from the
- * last paragraph said to begin a question, are its.
- */
-export function foldNative(document: EditorDocument): { document: EditorDocument; words: Map<string, Words> } {
-  const words = new Map<string, Words>();
-  const blocks: Block[] = [];
-  for (const block of document.blocks) {
-    if (!isRest(block)) { blocks.push(block); continue; }
-    const { rest: _rest, ...data } = block.data as { rest: true; questionId: string };
-    const before = blocks.at(-1);
-    const from = before?.kind === 'text' ? before.layout?.findLast((item) => item.annotations?.[ASK] !== undefined)?.index ?? -1 : -1;
-    if (before?.kind === 'text' && from >= 0) {
-      blocks.pop();
-      if (from > 0) blocks.push(slice(before, 0, from));
-      const own = slice(before, from, before.paragraphs.length);
-      const unkept = [...new Set([
-        ...(own.layout ?? []).flatMap(({ index: _index, annotations: _annotations, keepNext: _keepNext, ...item }) => Object.keys(item)),
-        ...(own.paragraphs.some((line) => line.includes('\n')) ? ['softBreak'] : []),
-      ])].sort();
-      words.set(idOf(block), { prompt: own.paragraphs.join('\n'), runs: own.runs ?? [], unkept });
-    } else words.set(idOf(block), { prompt: '', runs: [], unkept: [] });
-    blocks.push({ ...block, data } as Block);
-  }
-  return { document: { ...document, blocks: blocks.map((block) => (block.kind === 'text' ? plain(block) : block)) }, words };
 }
 
 const withWords = (paper: ExamPaper, words: ReadonlyMap<string, Words>): ExamPaper => {
@@ -174,16 +127,27 @@ const withWords = (paper: ExamPaper, words: ReadonlyMap<string, Words>): ExamPap
   return changed ? { ...paper, parts } : paper;
 };
 
-/** `applyDocumentChange`, for a document whose questions' words are the editor's own. `unkept`: what the paper's format has no place for. */
-export function applyNativeChange({ owner, paper }: OwnedPaper, { document, from, moved }: DocumentChange, ids: ReadonlySet<string>, copied?: CopiedBlocks): AppliedChange {
-  if (from.paper !== paper && !alike(toNativeDocument(from.paper, ids), toNativeDocument(paper, ids))) return { status: 'refused', reason: 'stale', detail: 'the change was made from another state of the paper' };
-  const folded = foldNative(document);
-  const unkept = [...new Set([...folded.words.values()].flatMap((item) => item.unkept))];
+/** `at`: the question to choose before anything of it goes; the change is not made. `selection`: where the caret goes, when it is not where the editor put it. */
+export type NativeChange = (AppliedChange & { selection?: DocumentSelection; /** What the editor's document is, once settled. */ document?: EditorDocument }) | { status: 'boundary'; questionId: string };
+
+/** What an edit did that a style of paragraph asks for by name: refused in a question's words, where the rest of an edit goes without it. */
+const LOOKS = new Set<NativeEdit['operation']>(['format', 'table', 'page']);
+
+/** `applyDocumentChange`, for a document whose questions' words are the editor's own (`toNativeDocument`). `edit`: what was done, to what was selected. */
+export function applyNativeChange({ owner, paper }: OwnedPaper, { document, from, moved }: DocumentChange, edit: NativeEdit, copied?: CopiedBlocks): NativeChange {
+  if (from.paper !== paper && !alike(toNativeDocument(from.paper), toNativeDocument(paper))) return { status: 'refused', reason: 'stale', detail: 'the change was made from another state of the paper' };
+  const questions = new Map(paper.parts.flatMap((part) => part.questions.map((question) => [question.id, question] as const)));
+  const settled = settleNative(document, edit, (id) => (copied?.question(id) ?? questions.get(id))?.prompt);
+  if (settled.status !== 'done') return settled;
+  const folded = foldNative(settled.document);
+  const said = [...folded.words.values()];
+  const unkept = LOOKS.has(edit.operation) ? [...new Set(said.flatMap((item) => item.unkept))] : [];
   if (unkept.length) return { status: 'refused', reason: 'format', detail: `a question's words keep no ${unkept.join(', ')}` };
+  if (said.some((item) => item.prompt.length > EXAM_PAPER_LIMITS.prompt)) return { status: 'refused', reason: 'paper', detail: 'more words than a question takes' };
   const written = withWords(paper, folded.words);
-  const result = applyDocumentChange({ owner, paper: written }, { document: folded.document, from: { owner, paper: written }, moved }, copied);
+  const result = applyDocumentChange({ owner, paper: written }, { document: folded.document, from: { owner, paper: written }, moved: settled.moved ?? moved }, copied);
   if (result.status === 'refused') return result;
   // A question just pasted has its words here for the first time.
   const next = withWords(result.paper, folded.words);
-  return { status: 'done', paper: next, changed: next !== paper };
+  return { status: 'done', paper: next, changed: next !== paper, document: settled.document, ...(settled.selection ? { selection: settled.selection } : {}) };
 }

@@ -480,3 +480,6 @@ export function chartSnap(step: number): number {
   if (lead === 1) return step >= 10 ? step / 2 : step;
   return step / lead;
 }
+
+/** What stands for words not written yet. */
+export const LONG_DOTS = '……………………';

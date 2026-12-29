@@ -9254,6 +9254,7 @@
       "question": "Pregunta",
       "answerArea": "Zona de respuesta"
     },
+    "editorLoss": "Este cambio también elimina preguntas, con sus puntos y su corrección: {{names}}. ¿Continuar?",
     "editorRefused": {
       "changed": "Esto ha cambiado mientras tanto. Revíselo y vuelva a hacer el cambio.",
       "place": "Esto no puede ir en este lugar del examen.",

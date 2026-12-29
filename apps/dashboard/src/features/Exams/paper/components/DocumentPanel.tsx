@@ -112,6 +112,10 @@ const RULING_ICONS: Record<FreeLinesRuling, typeof Plus> = { dotted: Ellipsis, s
 const RELEASE_MS = 80;
 
 const QUESTION = 'q:';
+/** A question's words that are a text of the document (nativeWords): what makes a question of ordinary words, or marks them, is not for them. */
+const isAsked = (block: string | undefined) => block !== undefined && paperBlockId(block).startsWith('ask:');
+/** A caret or a selection in ordinary words. */
+const inWriting = (selection: Parameters<ExtensionTool['run']>[1]['selection']) => Boolean(selection && 'start' in selection && !selection.cell && !isAsked(selection.blockId));
 const LINES = BLOCK.lines('');
 /** The keys of answer lines chosen, as on the builder's own paper; Delete and Escape are the editor's. */
 const LINES_KEYS: Record<string, LinesCommand> = { '+': 'more', '=': 'more', '-': 'fewer', Enter: 'exit' };
@@ -264,16 +268,16 @@ export function DocumentPanel({
         ...home(insert('homeAdd', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert())),
         {
           id: 'points', label: t('examPaper.marks.add'), icon: icon(SquareCheckBig), tab: writingTab, run: () => act.current.writing?.onPoints(),
-          enabled: ({ selection }) => Boolean(selection && 'start' in selection && !selection.cell),
+          enabled: ({ selection }) => inWriting(selection),
           pressed: ({ text }) => Boolean(text?.paragraph.annotations?.[SCHOOL_TYPES.points]),
         },
-        { id: 'convert', label: t('examPaper.ribbon.convert'), icon: icon(ListChecks), tab: writingTab, run: () => act.current.writing?.onConvert(), enabled: ({ selection }) => Boolean(selection && 'start' in selection && !selection.cell) },
+        { id: 'convert', label: t('examPaper.ribbon.convert'), icon: icon(ListChecks), tab: writingTab, run: () => act.current.writing?.onConvert(), enabled: ({ selection }) => inWriting(selection) },
         { id: 'keep', label: t('examPaper.reuse.short'), icon: icon(BookmarkPlus), tab: writingTab, run: () => act.current.writing?.onKeep(), enabled: ({ selection }) => Boolean(selection) },
         ...home(
           { ...insert('key', t('examPaper.preview.answerKey'), FileCheck2, () => act.current.onShowKeyChange(!act.current.showKey)), pressed: () => showKey },
           { ...insert('plan', t('examPaper.panel.plan'), ListTree, () => act.current.edit?.onPlan()), pressed: () => planOpen },
         ),
-        { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection))), shortcut: 'Alt+=' },
+        { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection) && !('blockId' in selection && isAsked(selection.blockId)))), shortcut: 'Alt+=' },
         ...(readsWriting ? [insert('aiConvert', t('examPaper.aiConvert.action'), Sparkles, () => act.current.edit?.onAiConvert?.())] : []),
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         ...(foot ? FOOT_GROUPS : GROUPS).flatMap((group) => groups[group].map((tool) => ({ ...tool, group: t(`examPaper.questionTab.${group}`) }))),
@@ -393,7 +397,7 @@ export function DocumentPanel({
       // A click on the sheets, beside a question or the reading text, closes the panel, as outside a sheet; the ribbon's leave it open.
       onPointerDownCapture={closes ? (event) => {
         if (event.shiftKey || !(event.target instanceof Element) || !event.target.closest('.ne-desk')) return;
-        if (event.target.closest('[data-question], [data-reading-text], [data-keep-panel]')) return;
+        if (event.target.closest('[data-question], [data-reading-text], [data-keep-panel]') || isAsked(event.target.closest<HTMLElement>('.ne-text')?.dataset.block)) return;
         closes();
       } : undefined}
       // 0.4.0 has no hook for a host's search. Route the existing Home, Review and phone
@@ -473,7 +477,7 @@ export function DocumentPanel({
       )}
       <div ref={paperRef} className="min-h-0 flex-1">
         <PaperDocument handle={handle} owner={documentId} editor={editor} describe={describe} readOnly={!edit} showKey={showKey} canSeeKey logo={logo} ministry={ministry}
-          live={live} onChosen={onChosen} tools={tools} onPages={pagesTold} status={status}
+          live={live} onRemoved={edit?.onPaper?.writing?.span?.removed} onChosen={onChosen} tools={tools} onPages={pagesTold} status={status}
           onFocusMode={(on) => setFocusView(on ? 'sheet' : null)}
           ribbon={{
             start: <BackLink owner={file.owner} />,

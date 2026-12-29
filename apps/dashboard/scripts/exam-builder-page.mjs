@@ -41,6 +41,18 @@ const standins = {
   },
 };
 
+// NAJM_EDITOR=<its built folder>: another najm-editor than the installed one, before it is published; React stays the app's.
+const candidate = process.env.NAJM_EDITOR;
+const najmEditor = {
+  name: 'najm-editor',
+  setup(build) {
+    build.onResolve({ filter: /^najm-editor(\/(react|docx))?$/ }, ({ path: name }) => ({ path: `${candidate}/dist/${name.split('/')[1] ?? 'index'}.js` }));
+    build.onResolve({ filter: /^(react|react-dom|scheduler)(\/.*)?$/ }, ({ path: name }) => ({ path: Bun.resolveSync(name, path('..')) }));
+  },
+};
+/** najm-editor's own style sheet, of the one the pages are built with. */
+export const editorStyles = () => readFileSync(candidate ? `${candidate}/dist/styles.css` : createRequire(import.meta.url).resolve('najm-editor/styles.css'), 'utf8');
+
 /** The app's own style sheet: what shows, wraps and scrolls is what a teacher gets. */
 export async function styles() {
   const here = createRequire(import.meta.url);
@@ -203,7 +215,7 @@ export const fits = (it, what) => it.page.evaluate(() => ({ page: document.docum
 
 /** The builder's code for the browser, as one file. */
 export async function build(mode, more = {}) {
-  const result = await Bun.build({ entrypoints: [path('../tests/features/Exams/paperReuse.fixture.tsx')], target: 'browser', plugins: [standins], define: { 'process.env.NODE_ENV': JSON.stringify(mode) }, ...more });
+  const result = await Bun.build({ entrypoints: [path('../tests/features/Exams/paperReuse.fixture.tsx')], target: 'browser', plugins: [standins, ...(candidate ? [najmEditor] : [])], define: { 'process.env.NODE_ENV': JSON.stringify(mode) }, ...more });
   if (!result.success) throw new AggregateError(result.logs, 'Could not build the fixture');
   return result.outputs[0].text();
 }
@@ -212,7 +224,7 @@ export async function build(mode, more = {}) {
 export async function run(groups) {
   try {
     // najm-editor's own too, which the app loads with its pages: without it they are laid another way.
-    const css = `${await styles()}\n${readFileSync(createRequire(import.meta.url).resolve('najm-editor/styles.css'), 'utf8')}`;
+    const css = `${await styles()}\n${editorStyles()}`;
     for (const mode of ['development', 'production']) {
       const app = { css, source: await build(mode) };
       const results = [];

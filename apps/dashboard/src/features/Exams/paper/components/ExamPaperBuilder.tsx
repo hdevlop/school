@@ -443,6 +443,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       // Taken away meanwhile, it opens nothing later.
       if (!findQuestion(editor.latest(), openQuestionId)) return;
       const place = typeof asked.at === 'object' && 'edge' in asked.at && asked.at.outside ? asked.at : null;
+      if (onSheet.current?.write(asked.key, asked.at)) return;
       setPaperFocus({ ...asked, key: (place && onSheet.current?.edgeField(openQuestionId, place.edge, place.across)) || asked.key });
     } : undefined, typeof asked?.at === 'object' && 'edge' in asked.at);
   }, [asked, editor, inDocument, openQuestionId]);

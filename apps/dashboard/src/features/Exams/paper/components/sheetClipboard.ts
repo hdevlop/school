@@ -25,9 +25,12 @@ export function sheetClipboard(sheet: () => PaperDocumentHandle | null, editor: 
     const span = latest && sheet()?.span();
     const range = span && spanRange(latest, span);
     if (!range || !spanPieces(range).some(({ unit }) => unit.kind === 'question' || unit.kind === 'title')) return null;
-    taken = copySpan(range);
-    if (taken) keepCopied(taken.units);
-    return taken && range;
+    const content = copySpan(range);
+    if (content) keepCopied(content.units);
+    // Begun or ended within a question's words: the editor's own copy has them, the questions held whole known by it.
+    if (!content || sheet()?.splits()) return null;
+    taken = content;
+    return range;
   };
   /** Once it did: the copy named in it. */
   const name = ({ clipboardData }: ClipboardEvent) => {
@@ -63,7 +66,9 @@ export function sheetClipboard(sheet: () => PaperDocumentHandle | null, editor: 
     const latest = on.latest();
     const span = now.range();
     const range = span && spanRange(latest, span);
-    if (!range) {
+    if (!range || now.splits()) {
+      // Over some of a question's words: those go first, the question stays.
+      if (now.splits() && !now.clear()) return;
       const at = now.place();
       if (at) placeSpan(on, at, content); else on.refuse('caret');
       return;

@@ -7,7 +7,7 @@ plan active. Archiving a plan does not establish deployment or close its checks.
 
 | Plan | Work still tracked |
 | --- | --- |
-| [Continuous document editing for exams and assessments](CONTINUOUS-DOCUMENT-EDITING-PLAN.md) | F1, keyboard navigation between questions, F2, editing all visible words, and F10a, protection against overwritten saves, are built. [A trial (F4a)](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f4a-trial-two-short-answers-as-ordinary-text) showed that a question's words can be ordinary document text. Next is [selection across questions (F3)](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f3-make-editing-across-boundaries-predictable), then version history (F12a). The other steps cover optional school tools, local Word import, AI review and comparing versions. |
+| [Continuous document editing for exams and assessments](CONTINUOUS-DOCUMENT-EDITING-PLAN.md) | F1, keyboard navigation between questions, F2, editing all visible words, F10a, protection against overwritten saves, and F3, selection across questions, are built. [A trial (F4a)](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f4a-trial-two-short-answers-as-ordinary-text) showed that a question's words can be ordinary document text. F3 is for developers only until version history and najm-editor 0.5.8. Next is [version history (F12a)](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f12a-keep-and-restore-versions). The other steps cover optional school tools, local Word import, AI review and comparing versions. |
 | [Production embeddings](PRODUCTION-EMBEDDINGS-PLAN.md) | Proposed production infrastructure; not applied according to the plan. |
 
 For follow-up verification, use the [academic-year ledger](../tests/academic-year-history.md),

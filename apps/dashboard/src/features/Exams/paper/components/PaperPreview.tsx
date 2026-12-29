@@ -21,7 +21,7 @@ import { listStarts, writingAt } from '../config/paperFreeText';
 import { numbersShown, pageNumberText, pageRoom, pageSetup, printedImage, PX_MM, sheetStyle } from '../config/paperPage';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange, type RowSpan } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
-import { isMathLine } from '../config/paperMath';
+import { isMathLine, LONG_DOTS } from '../config/paperMath';
 import {
   addChoice, addPair, addProblemRow, addSentence, printedSentences, promptSource, promptStyles, removeChoice, removePair, removeSentence, stylesAt, together,
   withCell, withChoice, withCorrectChoice, withPair, withPrompt, withSentence, withStyleToggled, withTruth,
@@ -168,7 +168,6 @@ const expectedWords = (question: ExamPaperQuestion) => (question.expected.trim()
 const onLines = (question: ExamPaperQuestion, showKey: boolean, tools: unknown) => (!showKey ? undefined : tools ? <ExpectedOnLines questionId={question.id} value={question.expected} /> : expectedWords(question));
 
 const DOTS = '……';
-const LONG_DOTS = '……………………';
 
 /** The rows of a question this page shows: all of them, unless it continues across pages (paperPages). */
 const ALL_ROWS: RowRange = { from: 0, to: null };

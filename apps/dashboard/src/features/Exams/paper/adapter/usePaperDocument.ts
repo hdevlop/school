@@ -7,7 +7,8 @@ import type { DocumentChange as EditorChange } from 'najm-editor/react';
 import { alike } from './alike';
 import { lastCopied } from './copied';
 import { applyDocumentChange, isEmptyText, isFixed, type DocumentRefusal } from './applyDocumentChange';
-import { applyNativeChange, toNativeDocument, trialQuestions } from './nativePrompts';
+import { applyNativeChange, nativeAsked, toNativeDocument, type NativeChange } from './nativePrompts';
+import { standsIn } from './places';
 import { SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
 
@@ -63,7 +64,21 @@ type Options = {
   /** School's own change (`useExamPaperEditor`): its undo step and its save. */
   change: (update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string }) => boolean;
   onRefused: (reason: DocumentRefusal) => void;
+  /** What is selected on the sheet, before the change being made. */
+  selected: () => DocumentSelection | null;
+  /** The caret, or what is selected, put there once the sheet shows the change. */
+  onSelect: (at: DocumentSelection) => void;
+  /** A key at the edge of a question's words: the question is to be chosen before anything of it goes. */
+  onBoundary: (questionId: string) => void;
+  /** These questions go with the change, their marks and their answers with them, though they were not what was asked to go: false to keep everything. */
+  confirmLoss: (questionIds: readonly string[]) => boolean;
+  /** So many questions were deleted, chosen to be. */
+  onRemoved?: (count: number) => void;
 };
+
+const questionIds = (paper: ExamPaper) => paper.parts.flatMap((part) => part.questions.map(({ id }) => id));
+/** Things alone are selected, each taken whole by name: a question chosen, not words dragged over it. */
+const takesThings = (at: DocumentSelection | null) => Boolean(at && 'anchor' in at && at.anchor.whole && at.focus.whole);
 
 /**
  * The paper as a document najm-editor writes in, and what it writes taken
@@ -71,27 +86,52 @@ type Options = {
  * `useExamPaperEditor`'s alone: each change of the editor's is one change
  * there, typing that goes on one step, as the editor names it.
  */
-export function usePaperDocument({ owner, paper, latest, change, onRefused }: Options) {
-  // F4a's trial: the questions whose words are the editor's own text, settled when the paper is opened. None but for a developer.
-  const [native] = useState(() => trialQuestions(paper));
-  const draw = useMemo((): Draw => (native ? (from) => toNativeDocument(from, native) : toDocument), [native]);
+export function usePaperDocument({ owner, paper, latest, change, onRefused, selected, onSelect, onBoundary, confirmLoss, onRemoved }: Options) {
+  // The words of short answers as the editor's own text: for a developer alone, until F12a keeps versions.
+  const [native] = useState(nativeAsked);
+  const draw: Draw = native ? toNativeDocument : toDocument;
   const [shown, setShown] = useState<Shown>(() => ({ paper, document: draw(paper) }));
   const value = useMemo(() => documentShown(shown, paper, draw), [draw, shown, paper]);
   // What the editor has: the paper it was drawn from, its document, and the one it gave last, which it goes on from until the next render.
   const has = useRef<{ paper: ExamPaper; document: EditorDocument; given: EditorDocument }>({ paper, document: value, given: value });
   useLayoutEffect(() => { has.current = { paper, document: value, given: value }; }, [paper, value]);
+  // What was selected before a change of a paper, and after it: an undo and a redo go back there.
+  const [places] = useState(() => ({ before: new WeakMap<ExamPaper, DocumentSelection>(), after: new WeakMap<ExamPaper, DocumentSelection>() }));
+  const going = useRef<DocumentSelection | null>(null);
+  const said = useRef({ selected, onSelect, onBoundary, confirmLoss, onRemoved });
+  useLayoutEffect(() => {
+    said.current = { selected, onSelect, onBoundary, confirmLoss, onRemoved };
+    const { current: at } = going;
+    going.current = null;
+    if (at && standsIn(value, at)) onSelect(at);
+  });
   const onChange = useCallback((document: EditorDocument, made: EditorChange): false | void => {
     const { paper: from, document: known, given } = has.current;
     if (made.base !== known && made.base !== given) { onRefused('stale'); return false; }
     const asked = { document, from: { owner, paper: from }, moved: questionMoved(document, made) };
-    const result = native ? applyNativeChange({ owner, paper: latest() }, asked, native, lastCopied) : applyDocumentChange({ owner, paper: latest() }, asked, lastCopied);
+    const own = latest();
+    const before = said.current.selected();
+    const result: NativeChange = native ? applyNativeChange({ owner, paper: own }, asked, { base: made.base, before, after: made.selection, operation: made.operation }, lastCopied)
+      : applyDocumentChange({ owner, paper: own }, asked, lastCopied);
     if (result.status === 'refused') { onRefused(result.reason); return false; }
-    const next = { paper: result.paper, document: documentKept(document, result.paper, draw) };
+    if (result.status === 'boundary') { said.current.onBoundary(result.questionId); return false; }
+    const left = new Set(questionIds(result.paper));
+    const gone = questionIds(own).filter((id) => !left.has(id));
+    const meant = made.operation === 'delete' && takesThings(before);
+    if (gone.length && !meant && !said.current.confirmLoss(gone)) return false;
+    if (gone.length && meant) said.current.onRemoved?.(gone.length);
+    if (result.selection) going.current = result.selection;
+    const after = result.selection ?? made.selection;
+    if (before) places.before.set(own, before);
+    if (after) places.after.set(result.paper, after);
+    const next = { paper: result.paper, document: documentKept(result.document ?? document, result.paper, draw) };
     has.current = { ...next, given: document };
     setShown(next);
     if (result.changed) change(() => result.paper, made.typing ? { typingId: made.typing } : { undoable: true });
-  }, [change, draw, latest, native, onRefused, owner]);
+  }, [change, draw, latest, native, onRefused, owner, places]);
   /** The document on the sheet at this moment, the paper as it is now: with it, an empty paragraph the paper never keeps still has its place. */
   const onSheet = useCallback(() => documentShown(has.current, latest(), draw), [draw, latest]);
-  return { value, onChange, onSheet, native };
+  /** An undo or a redo of the paper just made: what was selected then is again, once the sheet shows it. */
+  const onTravelled = useCallback((forward: boolean) => { going.current = (forward ? places.after : places.before).get(latest()) ?? null; }, [latest, places]);
+  return { value, onChange, onSheet, onTravelled, native };
 }

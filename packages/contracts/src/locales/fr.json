@@ -9355,6 +9355,7 @@
       "question": "Question",
       "answerArea": "Zone de réponse"
     },
+    "editorLoss": "Cette modification supprime aussi des questions, avec leurs points et leur corrigé : {{names}}. Continuer ?",
     "editorRefused": {
       "changed": "Ceci a changé entre-temps. Vérifiez, puis refaites votre modification.",
       "place": "Ceci ne peut pas aller à cet endroit de la copie.",

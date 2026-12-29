@@ -9961,6 +9961,7 @@
       "question": "Question",
       "answerArea": "Answer area"
     },
+    "editorLoss": "This change also deletes questions, with their points and answer key: {{names}}. Continue?",
     "editorRefused": {
       "changed": "This changed since. Look at it again, then make your change.",
       "place": "This can’t go here on the paper.",

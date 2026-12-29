@@ -9,12 +9,13 @@ import 'najm-editor/styles.css';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
 import { isFixed, type DocumentRefusal } from '../adapter/applyDocumentChange';
+import { questionNames } from '../config/examPaperModel';
 import { wordCommand } from '../config/questionLooks';
 import { shortcutKey } from '../config/shortcutKey';
-import { placeOf, selectionOf, spanOf, wholeBlock, writingPlaceOf } from '../adapter/places';
-import { documentBlockId, schoolHost } from '../adapter/schoolHost';
+import { askedIn, placeOf, selectionOf, spanOf, splitsQuestion, wholeBlock, wordsAt, writingPlaceOf } from '../adapter/places';
+import { BLOCK_ID, documentBlockId, schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
-import { nativeCss, nativeHost } from '../adapter/nativePrompts';
+import { nativeAsked, nativeCss, nativeHost } from '../adapter/nativePrompts';
 import { toDocument } from '../adapter/toDocument';
 import { toOutput, type OutputAudience } from '../adapter/toOutput';
 import { firstPlace, usePaperDocument } from '../adapter/usePaperDocument';
@@ -23,9 +24,11 @@ import type { PaperSpan } from '../config/paperSpan';
 import { cellPictureData, paperImageData } from '../config/paperImage';
 import { WRITING_FONTS } from '../config/writingFonts';
 import { WRITING_PRESETS } from '../config/writingFormat';
+import { copiedPictures } from '../config/writingPaste';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { LIVE_BLOCK_CSS, PAPER_BLOCK_CSS, type LiveBlock } from './PaperPreview';
 import { caretAcross, edgeField, isDrawn, leaving, nextText, textTyped } from './paperArrows';
+import { fieldKey, type FieldPlace } from './PaperEditing';
 import { useStyleTarget } from './styleTarget';
 
 const FONTS = Object.fromEntries(Object.entries(WRITING_FONTS).map(([name, font]) => [name, font.stack]));
@@ -59,6 +62,12 @@ export type PaperDocumentHandle = {
   span: () => PaperSpan | null;
   /** The same, only when things are selected as such, never the table of the cell being written in. */
   range: () => PaperSpan | null;
+  /** Whether that ends within the words of a question, which is not taken then: `span` and `range` leave it out. */
+  splits: () => boolean;
+  /** What is selected taken away. False when it stays. */
+  clear: () => boolean;
+  /** The keyboard to a question's words, by their field, where they are the document's own text; false where they are not. */
+  write: (field: string, at?: FieldPlace) => boolean;
   /** The keyboard to a place of the paper, as after something was put there. */
   goTo: (at: FreeSelection) => void;
   /** A block (`q:<id>`, `part:<id>`) chosen from outside the sheet, and shown: the keyboard stays in the field it is in. `then`: once it is; `near`: the sheets move no more than it takes. */
@@ -87,6 +96,8 @@ type Props = {
   handle?: Ref<PaperDocumentHandle>;
   /** What a click on School's blocks, and typing in them, do. Keep it from one render to the next. */
   live?: LiveBlock;
+  /** So many questions were deleted on the sheet, chosen to be. */
+  onRemoved?: (count: number) => void;
   /** Told of the School block selected alone, by its name on the paper (`q:<id>`), null once none is. */
   onChosen?: (block: string | null) => void;
   /** The ribbon's tools of School's blocks. Keep them from one render to the next. */
@@ -157,7 +168,7 @@ export function PaperPages({ paper, logo, ministry, zoom, onPages }: { paper: Ex
  * undo steps and its saving are the builder's (`useExamPaperEditor`): the
  * editor writes in them, and keeps neither steps nor drafts of its own.
  */
-export function PaperDocument({ owner, editor, describe, readOnly = false, showKey, canSeeKey, logo, ministry, handle, live, onChosen, tools, ribbon, status, onPages, onFocusMode }: Props) {
+export function PaperDocument({ owner, editor, describe, readOnly = false, showKey, canSeeKey, logo, ministry, handle, live, onRemoved, onChosen, tools, ribbon, status, onPages, onFocusMode }: Props) {
   const { t, language: locale } = useTranslation();
   const inner = useRef<NDocumentEditorHandle>(null);
   const labels = useBlockLabels();
@@ -204,6 +215,18 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     writing: () => writingPlaceOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     span: () => spanOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     range: () => { const at = inner.current?.getState().selection ?? null; return at && 'anchor' in at ? spanOf(sheet(), latest(), at) : null; },
+    splits: () => splitsQuestion(sheet(), inner.current?.getState().selection ?? null),
+    clear: () => Boolean(inner.current?.run({ type: 'delete' })),
+    write: (field, at) => {
+      const question = latest().parts.flatMap((part) => part.questions).find(({ id }) => field === fieldKey(id, 'prompt'));
+      if (!question) return false;
+      const edge = typeof at === 'object' && 'edge' in at ? at.edge : null;
+      const place = wordsAt(sheet(), question.id, edge ? (edge === 'start' ? 0 : Infinity) : (at as Exclude<typeof at, { edge: unknown }>) ?? Infinity);
+      if (!place) return false;
+      inner.current?.focus(place);
+      showCaret();
+      return true;
+    },
     goTo: (at) => { inner.current?.focus(selectionOf(sheet(), latest(), at) ?? firstPlace(sheet())); showCaret(); },
     show,
     edgeField: (questionId, side, across) => { const on = root.current?.querySelector<HTMLElement>('.ne-sheet'); return on ? edgeField(on, questionId, side, across) : null; },
@@ -261,22 +284,71 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     return true;
   };
 
+  /** The question whose words, the document's own text, have the keyboard. */
+  const askedNow = (target: EventTarget) => {
+    const block = target instanceof HTMLElement && target.matches('.ne-sheet .ne-text[data-ne-field]') ? target.dataset.block : undefined;
+    return block === undefined ? null : askedIn(sheet(), block);
+  };
+  /** A key of the question's while its words are typed, as in a field of School's. True when it was one. */
+  const questionKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
+    const mod = event.ctrlKey || event.metaKey;
+    const { key } = event;
+    const next = mod && key === 'Enter';
+    const move = event.altKey && !mod && !event.shiftKey && (key === 'ArrowUp' || key === 'ArrowDown');
+    if (next || move) {
+      if (!askedNow(event.target)) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      // The builder's own keys, which it hears from the page: najm-editor would break the page there, or move the paragraph.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, code: event.code, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, shiftKey: event.shiftKey, cancelable: true }));
+      return true;
+    }
+    if (key !== 'Tab' || mod || event.altKey) return false;
+    const text = event.target as HTMLElement;
+    const asked = askedNow(text);
+    const on = text.closest<HTMLElement>('.ne-sheet');
+    if (asked) {
+      const field = on && !event.shiftKey ? edgeField(on, asked, 'start') : null;
+      // Else the browser's: out of the words, to what comes next on the page. A question's words hold no tab.
+      event.stopPropagation();
+      if (field && live?.edit.open) { event.preventDefault(); live.edit.open(field, 'all'); }
+      return true;
+    }
+    const question = event.shiftKey && on ? text.closest<HTMLElement>('[data-question]')?.dataset.question : undefined;
+    const words = question && text.dataset.field && edgeField(on!, question, 'start') === text.dataset.field ? wordsAt(sheet(), question, 'all') : null;
+    if (!words) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    text.blur();
+    queueMicrotask(() => inner.current?.focus(words));
+    return true;
+  };
+
   return (
-    <div ref={root} className="h-full min-h-0" onPointerDownCapture={() => { across.current = null; }} onKeyDownCapture={readOnly ? undefined : (event) => {
-      if (arrow(event)) return;
+    <div ref={root} className="h-full min-h-0" onPointerDownCapture={() => { across.current = null; }} onPasteCapture={readOnly || !live?.edit.picture ? undefined : (event) => {
+      // A picture alone pasted in a question's words is the question's own, as in a field of School's.
+      const question = askedNow(event.target);
+      const pictures = question ? copiedPictures(event.clipboardData) : [];
+      if (!question || pictures.length !== 1 || event.clipboardData.getData('text/plain').trim()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      live.edit.picture?.(question, pictures[0]);
+    }} onKeyDownCapture={readOnly ? undefined : (event) => {
+      if (arrow(event) || questionKey(event)) return;
       // Only the document body. A question's own inputs and a table cell keep their local Select All.
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.shiftKey || event.altKey ||
           !(event.ctrlKey || event.metaKey) || shortcutKey(event) !== 'a' ||
           !(event.target instanceof HTMLElement) || !event.target.matches('.ne-holder, .ne-sheet .ne-text[data-ne-field]')) return;
       const document = sheet();
-      const all = selectAll({ ...document, blocks: document.blocks.filter((block) => !isFixed(block)) }, schoolHost);
+      const all = selectAll({ ...document, blocks: document.blocks.filter((block) => !isFixed(block)) }, nativeAsked() ? nativeHost : schoolHost);
       event.preventDefault();
       if (all) inner.current?.focus(all);
     }}>
       <style>{readOnly || !live ? PAPER_BLOCK_CSS : PAPER_BLOCK_CSS + LIVE_BLOCK_CSS}</style>
       {readOnly
         ? <PaperReader {...{ owner, paper, labels, locale, logo, ministry, status, onPages }} audience={showKey && canSeeKey ? 'key' : 'pupil'} canSeeKey={canSeeKey} />
-        : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, written, live, onChosen, tools, ribbon, status, onPages, onFocusMode }} showKey={showKey && canSeeKey} onRefused={refused} />}
+        : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, written, live, onRemoved, onChosen, tools, ribbon, status, onPages, onFocusMode }} showKey={showKey && canSeeKey} onRefused={refused} />}
       {print && <PrintedCopy print={print} locale={locale} onEnd={endPrint} />}
     </div>
   );
@@ -293,13 +365,22 @@ function PaperReader({ owner, paper, labels, locale, logo, ministry, status = tr
   return pages && <NDocumentEditor {...pages} documentId={`${owner}:${audience}`} readOnly find={false} permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} onPages={onPages} />;
 }
 
-function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, written, live, onChosen, tools, ribbon = true, status = true, onPages, onFocusMode, onRefused }: Around & Pick<Props, 'live' | 'onChosen' | 'tools' | 'ribbon' | 'onFocusMode'> & {
+function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, written, live, onRemoved, onChosen, tools, ribbon = true, status = true, onPages, onFocusMode, onRefused }: Around & Pick<Props, 'live' | 'onRemoved' | 'onChosen' | 'tools' | 'ribbon' | 'onFocusMode'> & {
   editor: Props['editor']; showKey: boolean; inner: Ref<NDocumentEditorHandle> & { current: NDocumentEditorHandle | null }; written: Ref<() => EditorDocument>; onRefused: (reason: DocumentRefusal | RefusalReason) => void;
 }) {
   const { undo, redo, canUndo, canRedo, change, latest } = editor;
-  const { value, onChange, onSheet, native } = usePaperDocument({ owner, paper: editor.paper, latest, change, onRefused });
-  useImperativeHandle(written, () => onSheet, [onSheet]);
   const { t } = useTranslation();
+  const { value, onChange, onSheet, onTravelled, native } = usePaperDocument({
+    owner, paper: editor.paper, latest, change, onRefused, onRemoved,
+    selected: () => inner.current?.getState().selection ?? null,
+    onSelect: (at) => inner.current?.focus(at),
+    onBoundary: (questionId) => queueMicrotask(() => inner.current?.focus(wholeBlock(documentBlockId(`${BLOCK_ID.question}${questionId}`)))),
+    confirmLoss: (ids) => {
+      const names = questionNames(latest());
+      return window.confirm(t('examPaper.editorLoss', { names: ids.map((id) => names.get(id)).join(', ') }));
+    },
+  });
+  useImperativeHandle(written, () => onSheet, [onSheet]);
   const styles = useMemo(() => styleSet(t), [t]);
   const extensions = useMemo(() => schoolExtensions(labels, tools), [labels, tools]);
   // From one block to another, the last one is let go and the next one chosen in one go: told once, of what is chosen in the end.
@@ -328,12 +409,12 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   const source = useMemo(() => ({ paper, showKey, logo, ministry, live, onSelected }), [live, logo, ministry, onSelected, paper, showKey]);
   const paragraphMark = useMemo(() => schoolParagraphMark(paper), [paper]);
   const style = useMemo(() => schoolPageStyle(paper), [paper]);
-  const history = useMemo(() => ({ undo: () => { undo(); }, redo: () => { redo(); }, canUndo, canRedo }), [canRedo, canUndo, redo, undo]);
+  const history = useMemo(() => ({ undo: () => { if (undo()) onTravelled(false); }, redo: () => { if (redo()) onTravelled(true); }, canUndo, canRedo }), [canRedo, canUndo, onTravelled, redo, undo]);
   // Made as small here as one inserted by hand: nothing leaves the device, and the paper has room for it.
   const storePicture = useCallback((picture: Blob) => (inner.current?.getState().table ? cellPictureData(picture, FREE_CELL_PICTURE.max) : paperImageData(picture)), [inner]);
   return (
     <SchoolBlocks value={source}>
-      {native && <style>{nativeCss(paper, native)}</style>}
+      {native && <style>{nativeCss(paper)}</style>}
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={native ? nativeHost : schoolHost} extensions={extensions} words={words}
         history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} onFocusMode={onFocusMode} layout="fill" />
     </SchoolBlocks>
