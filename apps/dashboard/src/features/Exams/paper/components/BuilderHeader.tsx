@@ -24,6 +24,8 @@ export type PaperFile = {
   save: { status: SaveStatus; at: Date | null; retry: () => void };
   /** Opens the templates a paper starts from; a writer's. */
   onTemplates?: () => void;
+  /** Opens the paper's earlier versions; a writer's. */
+  onVersions?: () => void;
   /** The one import: every kind of file, or a Word file alone when the AI cannot read (`importLabel` says which); a writer's. */
   onImport?: () => void;
   importLabel?: string;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ExamPaper, ExamPaperImportRequest, ExamPaperRevision, ExamPaperState, SpellcheckText } from '@sms/contracts';
+import type { ExamPaper, ExamPaperImportRequest, ExamPaperRevision, ExamPaperState, ExamPaperVersion, SpellcheckText } from '@sms/contracts';
 import { useAcademicYearScope, useYearScopedDetail } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { withAcademicYear, yearScopedKey } from '@/features/AcademicYears/utils/yearScope';
 import * as examApi from '@/services/examApi';
@@ -17,6 +17,23 @@ export function useExamPaper(examId: string, owner: PaperOwner = 'exams') {
     enabled: Boolean(examId),
   });
   return { ...read, data: read.data as ExamPaperState | null };
+}
+
+/** The paper's earlier versions, read again each time its history opens. */
+export function usePaperVersions(examId: string, owner: PaperOwner) {
+  const read = useYearScopedDetail({ resource: owner, parts: ['paper', examId, 'versions'], fetch: () => PAPER_OWNERS[owner].getVersions(examId) });
+  return { ...read, data: read.data as ExamPaperVersion[] | null };
+}
+
+/** What one of them holds; none until one is chosen. */
+export function usePaperVersion(examId: string, owner: PaperOwner, versionId: string | null) {
+  const read = useYearScopedDetail({
+    resource: owner,
+    parts: ['paper', examId, 'versions', versionId],
+    fetch: () => PAPER_OWNERS[owner].getVersion(examId, versionId ?? ''),
+    enabled: versionId !== null,
+  });
+  return { ...read, data: read.data as ExamPaper | null };
 }
 
 /**
@@ -60,7 +77,7 @@ export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams
   const queryClient = useQueryClient();
   const scope = useAcademicYearScope();
   const refreshList = () => queryClient.invalidateQueries({ queryKey: yearScopedKey(owner, scope), exact: true });
-  const { getPaper, savePaper, publishPaper } = PAPER_OWNERS[owner];
+  const { getPaper, savePaper, publishPaper, keepVersion } = PAPER_OWNERS[owner];
 
   const save = useMutation({
     scope: { id: `${owner}-paper:${examId}` },
@@ -83,6 +100,8 @@ export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams
 
   return {
     savePaper: async (paper: ExamPaper, revision: ExamPaperRevision) => ((await save.mutateAsync({ paper, revision })) as { data: ExamPaperState }).data,
+    /** The paper as it is saved now, kept among its versions; nothing is lost when it is not. */
+    keepVersion: () => withAcademicYear(scope.academicYear, () => keepVersion(examId)).then(() => true, () => false),
     /** What was saved elsewhere since `revision`, read from the server now; the builder's own reading stays as it is. */
     newerPaper: (revision: ExamPaperRevision) => newerCopies(examId, revision, async (id) =>
       ((await withAcademicYear(scope.academicYear, () => getPaper(id))) as { data: ExamPaperState }).data),

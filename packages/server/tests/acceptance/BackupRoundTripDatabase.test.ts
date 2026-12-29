@@ -70,7 +70,7 @@ const bytes = async (archive: Blob) => new Uint8Array(await archive.arrayBuffer(
 // The fixture holds tables no migration creates (its own marker, older code's
 // leftovers): a restore rebuilds the schema from the migrations and leaves them out.
 const migrationSql = readBackupMigrations(backupMigrationsPath()).flatMap(({ sql }) => sql).join('\n');
-const createdByMigrations = (name: string) => new RegExp(`CREATE TABLE (IF NOT EXISTS )?("public"\\.)?"?${name}"?[ (]`).test(migrationSql);
+const createdByMigrations = (name: string) => new RegExp(`(CREATE TABLE (IF NOT EXISTS )?("public"\\.)?"?${name}"?[ (])|( RENAME TO "${name}";)`).test(migrationSql);
 const schoolTables = (tables: Record<string, number>) => Object.fromEntries(Object.entries(tables).filter(([name]) => createdByMigrations(name)));
 const schoolEntry = (name: string) => !name.startsWith('database/') || createdByMigrations(name.slice('database/'.length, -'.jsonl'.length));
 
@@ -103,6 +103,14 @@ async function storage(files: Record<string, string>) {
 
 const count = async (tx: Tx, table: string) => Number((await tx.execute<{ count: string }>(sql`SELECT count(*) AS count FROM ${sql.identifier(table)}`))[0].count);
 
+/** An assessment's paper kept as an earlier version, with a picture (migration 0178). */
+async function keepPaperVersion(tx: Tx) {
+  await tx.execute(sql`INSERT INTO exam_paper_versions (id, document, format, digest, reason, published, saved_at) VALUES ('v1', '{"parts":[]}', 1, 'sum', 'publish', true, now())`);
+  await tx.execute(sql`INSERT INTO exam_paper_version_records (version_id, assessment_id) SELECT 'v1', id FROM assessments LIMIT 1`);
+  await tx.execute(sql`INSERT INTO exam_paper_pictures (id, data) VALUES ('p1', 'data:image/png;base64,AAAA')`);
+  await tx.execute(sql`INSERT INTO exam_paper_version_pictures (version_id, picture_id) VALUES ('v1', 'p1')`);
+}
+
 describe('a full backup', () => {
   it('restores every row and file exactly, empties the sessions and ends them', async () => {
     const root = await storage({ 'students/a.png': 'photo a', 'fee-types/f1/icon.png': 'icon', 'notes.txt': 'kept' });
@@ -110,6 +118,7 @@ describe('a full backup', () => {
       await inRollback(async (tx) => {
         const { service, ended, settle } = backupService(tx, root);
         const tokensBefore = await count(tx, 'tokens');
+        await keepPaperVersion(tx);
         const original = await service.createBackup();
         expect(Object.keys(original.manifest.tables)).not.toContain('tokens');
         expect(original.manifest.files).toEqual({ count: 3, bytes: 'photo a'.length + 'icon'.length + 'kept'.length });
@@ -117,6 +126,8 @@ describe('a full backup', () => {
         // Change the school after the backup: a row, a new file, a removed file.
         await tx.execute(sql`UPDATE settings SET school_name = 'Changed after the backup'`);
         await tx.execute(sql`DELETE FROM student_parents`);
+        await tx.execute(sql`DELETE FROM exam_paper_version_records`);
+        expect([await count(tx, 'exam_paper_versions'), await count(tx, 'exam_paper_pictures')]).toEqual([0, 0]);
         await writeFile(join(root, 'students', 'b.png'), 'photo b');
         await rm(join(root, 'notes.txt'));
 
@@ -128,6 +139,7 @@ describe('a full backup', () => {
         const restored = await service.createBackup();
         expect(restored.manifest.tables).toEqual(schoolTables(original.manifest.tables));
         expect(Object.keys(restored.manifest.tables).length).toBeGreaterThan(50);
+        expect(restored.manifest.tables).toMatchObject({ exam_paper_versions: 1, exam_paper_version_records: 1, exam_paper_pictures: 1, exam_paper_version_pictures: 1 });
         expect(await contents(restored.archive)).toEqual(await contents(original.archive));
         expect(await storedFiles(root)).toEqual({
           'students/a.png': Buffer.from('photo a').toString('base64'),
@@ -174,35 +186,27 @@ describe('a full backup', () => {
       await inRollback(async (tx) => {
         const { service, settle } = backupService(tx, root);
         const original = await service.createBackup();
-        // The same school as it was at 0090, before 0091_backup_permissions and
-        // 0092_ai_settings_memory_columns: no backup permissions, no memory settings.
+        // The same school as it was before 0178_exam_paper_versions: no earlier
+        // versions of a paper, and no record of who last wrote on one.
         const journal: { entries: { tag: string; when: number }[] } = JSON.parse(
           await readFile(new URL('../../src/database/migrations/meta/_journal.json', import.meta.url), 'utf8'));
-        const before0091 = journal.entries.find(({ tag }) => tag === '0090_monitor_assignments')!.when;
-        const added = ['backup:system', 'restore:system'];
+        const versions = journal.entries.findIndex(({ tag }) => tag === '0178_exam_paper_versions');
+        const added = ['exam_paper_versions', 'exam_paper_version_records', 'exam_paper_pictures', 'exam_paper_version_pictures'];
+        const columns = ['paper_saved_by', 'paper_sitting_at'];
         const reader = new BackupArchiveReader(await bytes(original.archive));
-        const entries = reader.read(reader.names);
-        const lines = (name: string) => new TextDecoder().decode(entries[name]).split('\n').filter(Boolean).map(line => JSON.parse(line));
-        const permissions = lines('database/permissions.jsonl');
-        const removed = new Set(permissions.filter(({ name }) => added.includes(name)).map(({ id }) => id));
-        expect(removed.size).toBe(2);
-        const memory = ['use_memory', 'max_stored_messages', 'max_prompt_messages'];
-        const older = {
-          'database/permissions.jsonl': permissions.filter(({ id }) => !removed.has(id)),
-          'database/role_permissions.jsonl': lines('database/role_permissions.jsonl').filter(({ permission_id }) => !removed.has(permission_id)),
-          'database/ai_settings.jsonl': lines('database/ai_settings.jsonl')
-            .map(row => Object.fromEntries(Object.entries(row).filter(([column]) => !memory.includes(column)))),
-        };
         const writer = new BackupArchiveWriter();
-        for (const [name, data] of Object.entries(entries)) {
+        for (const [name, data] of Object.entries(reader.read(reader.names))) {
           if (name === 'manifest.json') {
             writer.text(name, JSON.stringify({
               ...original.manifest,
-              migration: { hash: 'hash-from-another-checkout', createdAt: before0091 },
-              tables: { ...original.manifest.tables, permissions: older['database/permissions.jsonl'].length, role_permissions: older['database/role_permissions.jsonl'].length },
+              migration: { hash: 'hash-from-another-checkout', createdAt: journal.entries[versions - 1]!.when },
+              tables: Object.fromEntries(Object.entries(original.manifest.tables).filter(([table]) => !added.includes(table))),
             }));
-          } else if (name in older) {
-            writer.text(name, older[name as keyof typeof older].map(row => `${JSON.stringify(row)}\n`).join(''));
+          } else if (added.some((table) => name === `database/${table}.jsonl`)) continue;
+          else if (name === 'database/exams.jsonl' || name === 'database/assessments.jsonl') {
+            const rows = new TextDecoder().decode(data).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+            for (const row of rows) for (const column of columns) { expect(row).toHaveProperty(column, null); delete row[column]; }
+            writer.text(name, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
           } else writer.file(name, data);
         }
 
@@ -210,22 +214,14 @@ describe('a full backup', () => {
         await settle('commit');
         await tx.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`);
 
-        // 0091 ran again on the restored rows: both permissions are back, granted to no role.
-        const names = await tx.execute<{ name: string }>(sql`SELECT name FROM permissions ORDER BY name`);
-        expect(names.map(({ name }) => name)).toEqual(permissions.map(({ name }) => name).sort());
-        const granted = await tx.execute<{ count: string }>(sql`
-          SELECT count(*) AS count FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.name IN ('backup:system', 'restore:system')`);
-        expect(Number(granted[0].count)).toBe(0);
-        // 0092 ran too: the memory settings are its defaults.
-        const settings = await tx.execute<Record<string, unknown>>(sql`SELECT use_memory, max_stored_messages, max_prompt_messages FROM ai_settings`);
-        expect(settings.map(row => ({ ...row }))).toEqual(older['database/ai_settings.jsonl'].map(() => ({ use_memory: true, max_stored_messages: 100, max_prompt_messages: 10 })));
-        // Everything else is the backup's, row for row.
+        // 0178 ran again on the restored rows: the columns are back, empty, and a version can be kept.
+        await keepPaperVersion(tx);
+        expect(await count(tx, 'exam_paper_version_records')).toBe(1);
+        await tx.execute(sql`DELETE FROM exam_paper_version_records`);
+        expect([await count(tx, 'exam_paper_versions'), await count(tx, 'exam_paper_pictures')]).toEqual([0, 0]);
+        // Everything is the backup's, row for row.
         const restored = await contents((await service.createBackup()).archive);
         const expected = await contents(original.archive);
-        for (const name of ['database/permissions.jsonl', 'database/role_permissions.jsonl', 'database/ai_settings.jsonl']) {
-          delete restored[name];
-          delete expected[name];
-        }
         expect(restored).toEqual(expected);
       });
     } finally {

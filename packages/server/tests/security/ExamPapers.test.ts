@@ -35,6 +35,8 @@ describe('exam papers', () => {
     expect(permissionOf('getPaper')).toBe('read:exam-papers');
     expect(permissionOf('savePaper')).toBe('update:exam-papers');
     expect(permissionOf('publishPaper')).toBe('update:exam-papers');
+    // Its earlier versions are for whoever writes it: they hold what was taken out, and the answers.
+    for (const method of ['getPaperVersions', 'getPaperVersion', 'keepPaperVersion']) expect(permissionOf(method), method).toBe('update:exam-papers');
     // Taking a paper away is an edit too: it needs no right to delete the exam, which stays.
     expect(permissionOf('deletePaper')).toBe('update:exam-papers');
     // Whoever writes a paper may have one read by the AI import; it stores nothing.

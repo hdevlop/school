@@ -2,6 +2,7 @@ import { date, index, integer, jsonb, pgEnum, pgTable, text, time, timestamp } f
 
 import { createRef, idField, numericField, timestamps } from '../../database/shared';
 import { getEnumValues } from '../../shared/enums';
+import { usersTable as users } from '../../auth';
 import { teacherAssignmentRef } from '../teachers/teacherSchema';
 import { academicYears } from '../academicYears/AcademicYearSchema';
 import type { ExamPaper, TestPart } from '@sms/contracts';
@@ -9,6 +10,12 @@ import type { ExamPaper, TestPart } from '@sms/contracts';
 export const examTypeEnum = pgEnum('examType', getEnumValues('examType'));
 export const examStatusEnum = pgEnum('examStatus', getEnumValues('examStatus'));
 export const examSecurityEnum = pgEnum('examSecurity', getEnumValues('examSecurity'));
+
+/** Who saved a paper last, and since when they have been writing it: what says whether a save begins a new sitting (see paperVersions.ts). */
+export const paperWriting = {
+  paperSavedBy: text('paper_saved_by').references(() => users.id, { onDelete: 'set null' }),
+  paperSittingAt: timestamp('paper_sitting_at', { mode: 'string' }),
+};
 
 export const exams = pgTable('exams', {
   id: idField(),
@@ -37,6 +44,7 @@ export const exams = pgTable('exams', {
   publishedPaper: jsonb('published_paper').$type<ExamPaper>(),
   paperUpdatedAt: timestamp('paper_updated_at', { mode: 'string' }),
   paperPublishedAt: timestamp('paper_published_at', { mode: 'string' }),
+  ...paperWriting,
   ...timestamps,
 }, (table) => [index('exams_year_date_idx').on(table.academicYearId, table.date), index('exams_planning_entry_idx').on(table.planningEntryId)]);
 

@@ -17,6 +17,7 @@ import {
   EXAM_PAPER_MARK_VALUES,
   EXAM_PAPER_CHART_VALUES,
   EXAM_PAPER_MATCH_VALUES,
+  EXAM_PAPER_REPLACEMENT_VALUES,
   EXAM_PAPER_REVIEW_VALUES,
   EXAM_PAPER_SHAPE_ALIGN_VALUES,
   EXAM_PAPER_SHAPE_MEASURE_VALUES,
@@ -424,6 +425,9 @@ const paperRevision = {
 export const publishExamPaperDto = z.object({ supportsFreeText: z.boolean().optional(), ...paperRevision }).strict().nullish();
 export type PublishExamPaperDto = z.infer<typeof publishExamPaperDto>;
 
-export const saveExamPaperDto = z.object({ paper: examPaperDto, ...paperRevision }).strict();
+/** `before`: what the save does to the paper as a whole; the copy it replaces is then kept as a version. */
+export const saveExamPaperDto = z.object({ paper: examPaperDto, ...paperRevision, before: z.enum(EXAM_PAPER_REPLACEMENT_VALUES).optional() }).strict();
 
 export type SaveExamPaperDto = z.infer<typeof saveExamPaperDto>;
+
+export const paperVersionParam = z.object({ id: z.string().min(1), versionId: z.string().min(1).max(40) });

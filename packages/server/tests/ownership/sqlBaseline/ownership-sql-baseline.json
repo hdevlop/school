@@ -5219,10 +5219,10 @@
     }
    ]
   },
-  "01d2b3df96c6bbbf": {
+  "09313614fc06b7ed": {
    "statements": [
     {
-     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "ta-1",
@@ -5245,10 +5245,10 @@
     }
    ]
   },
-  "156292b317ff9f60": {
+  "93a78a2993f14fae": {
    "statements": [
     {
-     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "ta-1",
@@ -5273,10 +5273,10 @@
     }
    ]
   },
-  "5694a8d207fa0c2c": {
+  "289f2221ce2d9ec7": {
    "statements": [
     {
-     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "ta-1",
@@ -5299,10 +5299,10 @@
     }
    ]
   },
-  "eefff20e949c2175": {
+  "acd32d593869a314": {
    "statements": [
     {
-     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "ta-1",
@@ -5325,10 +5325,10 @@
     }
    ]
   },
-  "8c20692fb31ab27d": {
+  "562e7a4c296d4f11": {
    "statements": [
     {
-     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "ta-1",
@@ -5350,10 +5350,10 @@
     }
    ]
   },
-  "5f2bbebcede77408": {
+  "b87bca72a6d692d9": {
    "statements": [
     {
-     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "ta-1",
@@ -5375,10 +5375,10 @@
     }
    ]
   },
-  "d7c10f79517c08f5": {
+  "b71d79a8d4d85f6b": {
    "statements": [
     {
-     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"assessments\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, $2, $3, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "ta-1",
@@ -10912,10 +10912,10 @@
     }
    ]
   },
-  "5024da964ace7fd2": {
+  "d184f8ff50c2cfb2": {
    "statements": [
     {
-     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "year-old",
@@ -10938,10 +10938,10 @@
     }
    ]
   },
-  "126c817f59064a9b": {
+  "33dcaf613896ce9c": {
    "statements": [
     {
-     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "year-old",
@@ -10966,10 +10966,10 @@
     }
    ]
   },
-  "72d7ca0b6366c2df": {
+  "ec731b7dfae24c9a": {
    "statements": [
     {
-     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "year-old",
@@ -10992,10 +10992,10 @@
     }
    ]
   },
-  "d55ff3131939bd10": {
+  "cbdb1b31629225ab": {
    "statements": [
     {
-     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "year-old",
@@ -11018,10 +11018,10 @@
     }
    ]
   },
-  "02991bb811ba5526": {
+  "7dc597175c761281": {
    "statements": [
     {
-     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "year-old",
@@ -11043,10 +11043,10 @@
     }
    ]
   },
-  "6b9eb9b0f3f1e1c5": {
+  "4c46c0ae8765bb21": {
    "statements": [
     {
-     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "year-old",
@@ -11068,10 +11068,10 @@
     }
    ]
   },
-  "c30c1198a2abfd14": {
+  "b2e8503eda815efe": {
    "statements": [
     {
-     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\"",
+     "sql": "insert into \"exams\" (\"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\") values ($1, default, $2, $3, default, default, $4, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default) returning \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\"",
      "params": [
       "new-1",
       "year-old",
@@ -15583,10 +15583,10 @@
     }
    ]
   },
-  "e8cfd59dd6dff532": {
+  "294d0cda8bc3ac03": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"assessments\".\"id\" from \"assessments\" inner join \"teacher_assignments\" \"_sc_teacher_assignments_1\" on \"assessments\".\"teacher_assignment_id\" = \"_sc_teacher_assignments_1\".\"id\" inner join \"teachers\" \"_sc_teachers_2\" on \"_sc_teacher_assignments_1\".\"teacher_id\" = \"_sc_teachers_2\".\"id\" inner join \"staff\" \"_sc_staff_3\" on \"_sc_teachers_2\".\"staff_id\" = \"_sc_staff_3\".\"id\" where \"_sc_staff_3\".\"user_id\" = $1)",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"assessments\".\"id\" from \"assessments\" inner join \"teacher_assignments\" \"_sc_teacher_assignments_1\" on \"assessments\".\"teacher_assignment_id\" = \"_sc_teacher_assignments_1\".\"id\" inner join \"teachers\" \"_sc_teachers_2\" on \"_sc_teacher_assignments_1\".\"teacher_id\" = \"_sc_teachers_2\".\"id\" inner join \"staff\" \"_sc_staff_3\" on \"_sc_teachers_2\".\"staff_id\" = \"_sc_staff_3\".\"id\" where \"_sc_staff_3\".\"user_id\" = $1)",
      "params": [
       "user-1"
      ],
@@ -15594,10 +15594,10 @@
     }
    ]
   },
-  "d51238611e4b5ed8": {
+  "92f900fbab08fc01": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"id\" from \"assessments\" where exists (\n  select 1 from jsonb_array_elements_text(coalesce(\"assessments\".\"section_ids\", jsonb_build_array(\n    (select section_id from teacher_assignments where id = \"assessments\".\"teacher_assignment_id\")\n  ))) as target(section_id)\n  where exists (select 1 from sections managed_section\n    where managed_section.id = target.section_id and exists (select 1 from classes managed_class\n    where managed_class.id = managed_section.class_id and exists (select 1 from monitor_assignments managed_grade\n    join staff manager on manager.id = managed_grade.staff_id\n    where manager.user_id = $1\n      and managed_grade.class_name = managed_class.name\n      and managed_grade.status = 'active'\n      and (managed_grade.start_date is null or managed_grade.start_date <= $2)\n      and (managed_grade.end_date is null or managed_grade.end_date >= $3))))\n))",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"id\" from \"assessments\" where exists (\n  select 1 from jsonb_array_elements_text(coalesce(\"assessments\".\"section_ids\", jsonb_build_array(\n    (select section_id from teacher_assignments where id = \"assessments\".\"teacher_assignment_id\")\n  ))) as target(section_id)\n  where exists (select 1 from sections managed_section\n    where managed_section.id = target.section_id and exists (select 1 from classes managed_class\n    where managed_class.id = managed_section.class_id and exists (select 1 from monitor_assignments managed_grade\n    join staff manager on manager.id = managed_grade.staff_id\n    where manager.user_id = $1\n      and managed_grade.class_name = managed_class.name\n      and managed_grade.status = 'active'\n      and (managed_grade.start_date is null or managed_grade.start_date <= $2)\n      and (managed_grade.end_date is null or managed_grade.end_date >= $3))))\n))",
      "params": [
       "user-1",
       "2026-03-15",
@@ -15607,19 +15607,19 @@
     }
    ]
   },
-  "46c191e6967b706e": {
+  "d290b669f1355d44": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"assessments\" where 1 = 0",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"assessments\" where 1 = 0",
      "params": [],
      "method": "scoped"
     }
    ]
   },
-  "d657e56e8fbfe54e": {
+  "ae64dd6246fb8b4a": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"assessments\"",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"assessments\"",
      "params": [],
      "method": "unscoped"
     }
@@ -15676,10 +15676,10 @@
     }
    ]
   },
-  "ebe9de3ac3a6b2dd": {
+  "3e07e71d53c815f4": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"id\" from \"assessments\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  join student_parents link on link.student_id = student.id\n    join parents parent on parent.id = link.parent_id\n  where parent.user_id = $1\n    and placement.valid_from <= \"assessments\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"assessments\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"assessments\".\"date\")\n    and (enrollment.academic_year_id = \"assessments\".\"academic_year_id\"\n      or \"assessments\".\"academic_year_id\" is null)\n    and coalesce(\"assessments\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"assessments\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"id\" from \"assessments\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  join student_parents link on link.student_id = student.id\n    join parents parent on parent.id = link.parent_id\n  where parent.user_id = $1\n    and placement.valid_from <= \"assessments\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"assessments\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"assessments\".\"date\")\n    and (enrollment.academic_year_id = \"assessments\".\"academic_year_id\"\n      or \"assessments\".\"academic_year_id\" is null)\n    and coalesce(\"assessments\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"assessments\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
      "params": [
       "user-1"
      ],
@@ -15698,10 +15698,10 @@
     }
    ]
   },
-  "c7845e8336be6723": {
+  "ef99aa052197a231": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"id\" from \"assessments\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  \n  where student.user_id = $1\n    and placement.valid_from <= \"assessments\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"assessments\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"assessments\".\"date\")\n    and (enrollment.academic_year_id = \"assessments\".\"academic_year_id\"\n      or \"assessments\".\"academic_year_id\" is null)\n    and coalesce(\"assessments\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"assessments\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"duration\", \"total_marks\", \"passing_marks\", \"instructions\", \"status\", \"section_ids\", \"planning\", \"parts\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"assessments\" where \"assessments\".\"id\" in (select \"id\" from \"assessments\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  \n  where student.user_id = $1\n    and placement.valid_from <= \"assessments\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"assessments\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"assessments\".\"date\")\n    and (enrollment.academic_year_id = \"assessments\".\"academic_year_id\"\n      or \"assessments\".\"academic_year_id\" is null)\n    and coalesce(\"assessments\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"assessments\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
      "params": [
       "user-1"
      ],
@@ -16428,10 +16428,10 @@
     }
    ]
   },
-  "090f9263c87e20a4": {
+  "8707c68e5297d6dd": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"exams\".\"id\" from \"exams\" inner join \"teacher_assignments\" \"_sc_teacher_assignments_1\" on \"exams\".\"teacher_assignment_id\" = \"_sc_teacher_assignments_1\".\"id\" inner join \"teachers\" \"_sc_teachers_2\" on \"_sc_teacher_assignments_1\".\"teacher_id\" = \"_sc_teachers_2\".\"id\" inner join \"staff\" \"_sc_staff_3\" on \"_sc_teachers_2\".\"staff_id\" = \"_sc_staff_3\".\"id\" where \"_sc_staff_3\".\"user_id\" = $1)",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"exams\".\"id\" from \"exams\" inner join \"teacher_assignments\" \"_sc_teacher_assignments_1\" on \"exams\".\"teacher_assignment_id\" = \"_sc_teacher_assignments_1\".\"id\" inner join \"teachers\" \"_sc_teachers_2\" on \"_sc_teacher_assignments_1\".\"teacher_id\" = \"_sc_teachers_2\".\"id\" inner join \"staff\" \"_sc_staff_3\" on \"_sc_teachers_2\".\"staff_id\" = \"_sc_staff_3\".\"id\" where \"_sc_staff_3\".\"user_id\" = $1)",
      "params": [
       "user-1"
      ],
@@ -16439,10 +16439,10 @@
     }
    ]
   },
-  "66ab7f73c7d41b5d": {
+  "9a2ba5396af8e922": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"id\" from \"exams\" where exists (\n  select 1 from jsonb_array_elements_text(coalesce(\"exams\".\"section_ids\", jsonb_build_array(\n    (select section_id from teacher_assignments where id = \"exams\".\"teacher_assignment_id\")\n  ))) as target(section_id)\n  where exists (select 1 from sections managed_section\n    where managed_section.id = target.section_id and exists (select 1 from classes managed_class\n    where managed_class.id = managed_section.class_id and exists (select 1 from monitor_assignments managed_grade\n    join staff manager on manager.id = managed_grade.staff_id\n    where manager.user_id = $1\n      and managed_grade.class_name = managed_class.name\n      and managed_grade.status = 'active'\n      and (managed_grade.start_date is null or managed_grade.start_date <= $2)\n      and (managed_grade.end_date is null or managed_grade.end_date >= $3))))\n))",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"id\" from \"exams\" where exists (\n  select 1 from jsonb_array_elements_text(coalesce(\"exams\".\"section_ids\", jsonb_build_array(\n    (select section_id from teacher_assignments where id = \"exams\".\"teacher_assignment_id\")\n  ))) as target(section_id)\n  where exists (select 1 from sections managed_section\n    where managed_section.id = target.section_id and exists (select 1 from classes managed_class\n    where managed_class.id = managed_section.class_id and exists (select 1 from monitor_assignments managed_grade\n    join staff manager on manager.id = managed_grade.staff_id\n    where manager.user_id = $1\n      and managed_grade.class_name = managed_class.name\n      and managed_grade.status = 'active'\n      and (managed_grade.start_date is null or managed_grade.start_date <= $2)\n      and (managed_grade.end_date is null or managed_grade.end_date >= $3))))\n))",
      "params": [
       "user-1",
       "2026-03-15",
@@ -16452,19 +16452,19 @@
     }
    ]
   },
-  "2a626fd461a9c273": {
+  "2f352ef7afeca53e": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"exams\" where 1 = 0",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"exams\" where 1 = 0",
      "params": [],
      "method": "scoped"
     }
    ]
   },
-  "b4832017e93ed4dd": {
+  "8e0226491efeda64": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"exams\"",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"exams\"",
      "params": [],
      "method": "unscoped"
     }
@@ -16521,10 +16521,10 @@
     }
    ]
   },
-  "7e0ab7f5ad1c3da1": {
+  "f39865d543a12e71": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"id\" from \"exams\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  join student_parents link on link.student_id = student.id\n    join parents parent on parent.id = link.parent_id\n  where parent.user_id = $1\n    and placement.valid_from <= \"exams\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"exams\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"exams\".\"date\")\n    and (enrollment.academic_year_id = \"exams\".\"academic_year_id\"\n      or \"exams\".\"academic_year_id\" is null)\n    and coalesce(\"exams\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"exams\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"id\" from \"exams\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  join student_parents link on link.student_id = student.id\n    join parents parent on parent.id = link.parent_id\n  where parent.user_id = $1\n    and placement.valid_from <= \"exams\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"exams\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"exams\".\"date\")\n    and (enrollment.academic_year_id = \"exams\".\"academic_year_id\"\n      or \"exams\".\"academic_year_id\" is null)\n    and coalesce(\"exams\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"exams\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
      "params": [
       "user-1"
      ],
@@ -16543,10 +16543,10 @@
     }
    ]
   },
-  "3bce43e2ba514903": {
+  "8c469bdd47c1c542": {
    "statements": [
     {
-     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"id\" from \"exams\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  \n  where student.user_id = $1\n    and placement.valid_from <= \"exams\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"exams\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"exams\".\"date\")\n    and (enrollment.academic_year_id = \"exams\".\"academic_year_id\"\n      or \"exams\".\"academic_year_id\" is null)\n    and coalesce(\"exams\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"exams\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
+     "sql": "select \"id\", \"teacher_assignment_id\", \"academic_year_id\", \"title\", \"description\", \"type\", \"date\", \"start_time\", \"end_time\", \"duration\", \"total_marks\", \"passing_marks\", \"room_number\", \"instructions\", \"status\", \"section_ids\", \"parts\", \"planning_entry_id\", \"paper\", \"published_paper\", \"paper_updated_at\", \"paper_published_at\", \"paper_saved_by\", \"paper_sitting_at\", \"created_at\", \"updated_at\" from \"exams\" where \"exams\".\"id\" in (select \"id\" from \"exams\" where exists (\n  select 1 from student_enrollments enrollment\n  join student_enrollment_placements placement on placement.enrollment_id = enrollment.id\n  join students student on student.id = enrollment.student_id\n  \n  where student.user_id = $1\n    and placement.valid_from <= \"exams\".\"date\"\n    and (placement.valid_to is null or placement.valid_to > \"exams\".\"date\")\n    and (enrollment.left_on is null or enrollment.left_on > \"exams\".\"date\")\n    and (enrollment.academic_year_id = \"exams\".\"academic_year_id\"\n      or \"exams\".\"academic_year_id\" is null)\n    and coalesce(\"exams\".\"section_ids\", jsonb_build_array(\n      (select section_id from teacher_assignments where id = \"exams\".\"teacher_assignment_id\")\n    )) @> jsonb_build_array(placement.section_id)\n))",
      "params": [
       "user-1"
      ],
@@ -17815,20 +17815,20 @@
   "repository:assessments getCount|role:custom-role": "b9d03ccf7f52cedb",
   "repository:assessments getCount|anonymous": "b9d03ccf7f52cedb",
   "repository:assessments getCount|outside-request": "43a2e28d470ef4b7",
-  "repository:assessments create|role:teacher": "01d2b3df96c6bbbf",
-  "repository:assessments create|role:monitor": "156292b317ff9f60",
-  "repository:assessments create|role:parent": "5694a8d207fa0c2c",
-  "repository:assessments create|role:student": "eefff20e949c2175",
-  "repository:assessments create|role:admin": "8c20692fb31ab27d",
-  "repository:assessments create|role:principal": "8c20692fb31ab27d",
-  "repository:assessments create|role:accounting": "8c20692fb31ab27d",
-  "repository:assessments create|role:secretary": "8c20692fb31ab27d",
-  "repository:assessments create|role:driver": "8c20692fb31ab27d",
-  "repository:assessments create|role:assistant": "8c20692fb31ab27d",
-  "repository:assessments create|role:supervisor": "5f2bbebcede77408",
-  "repository:assessments create|role:custom-role": "d7c10f79517c08f5",
-  "repository:assessments create|anonymous": "d7c10f79517c08f5",
-  "repository:assessments create|outside-request": "8c20692fb31ab27d",
+  "repository:assessments create|role:teacher": "09313614fc06b7ed",
+  "repository:assessments create|role:monitor": "93a78a2993f14fae",
+  "repository:assessments create|role:parent": "289f2221ce2d9ec7",
+  "repository:assessments create|role:student": "acd32d593869a314",
+  "repository:assessments create|role:admin": "562e7a4c296d4f11",
+  "repository:assessments create|role:principal": "562e7a4c296d4f11",
+  "repository:assessments create|role:accounting": "562e7a4c296d4f11",
+  "repository:assessments create|role:secretary": "562e7a4c296d4f11",
+  "repository:assessments create|role:driver": "562e7a4c296d4f11",
+  "repository:assessments create|role:assistant": "562e7a4c296d4f11",
+  "repository:assessments create|role:supervisor": "b87bca72a6d692d9",
+  "repository:assessments create|role:custom-role": "b71d79a8d4d85f6b",
+  "repository:assessments create|anonymous": "b71d79a8d4d85f6b",
+  "repository:assessments create|outside-request": "562e7a4c296d4f11",
   "repository:attendance getAll in a year|role:teacher": "45a14c9872ec7682",
   "repository:attendance getAll in a year|role:monitor": "eb053c8acec5d185",
   "repository:attendance getAll in a year|role:parent": "d2811fcf0cfb7ec6",
@@ -18571,20 +18571,20 @@
   "repository:exams getCount|role:custom-role": "da29b64e28b8f1b5",
   "repository:exams getCount|anonymous": "da29b64e28b8f1b5",
   "repository:exams getCount|outside-request": "5588a8fb6ca66172",
-  "repository:exams create|role:teacher": "5024da964ace7fd2",
-  "repository:exams create|role:monitor": "126c817f59064a9b",
-  "repository:exams create|role:parent": "72d7ca0b6366c2df",
-  "repository:exams create|role:student": "d55ff3131939bd10",
-  "repository:exams create|role:admin": "02991bb811ba5526",
-  "repository:exams create|role:principal": "02991bb811ba5526",
-  "repository:exams create|role:accounting": "02991bb811ba5526",
-  "repository:exams create|role:secretary": "02991bb811ba5526",
-  "repository:exams create|role:driver": "02991bb811ba5526",
-  "repository:exams create|role:assistant": "02991bb811ba5526",
-  "repository:exams create|role:supervisor": "6b9eb9b0f3f1e1c5",
-  "repository:exams create|role:custom-role": "c30c1198a2abfd14",
-  "repository:exams create|anonymous": "c30c1198a2abfd14",
-  "repository:exams create|outside-request": "02991bb811ba5526",
+  "repository:exams create|role:teacher": "d184f8ff50c2cfb2",
+  "repository:exams create|role:monitor": "33dcaf613896ce9c",
+  "repository:exams create|role:parent": "ec731b7dfae24c9a",
+  "repository:exams create|role:student": "cbdb1b31629225ab",
+  "repository:exams create|role:admin": "7dc597175c761281",
+  "repository:exams create|role:principal": "7dc597175c761281",
+  "repository:exams create|role:accounting": "7dc597175c761281",
+  "repository:exams create|role:secretary": "7dc597175c761281",
+  "repository:exams create|role:driver": "7dc597175c761281",
+  "repository:exams create|role:assistant": "7dc597175c761281",
+  "repository:exams create|role:supervisor": "4c46c0ae8765bb21",
+  "repository:exams create|role:custom-role": "b2e8503eda815efe",
+  "repository:exams create|anonymous": "b2e8503eda815efe",
+  "repository:exams create|outside-request": "7dc597175c761281",
   "repository:grades getById|role:teacher": "d4ea570786b2af5f",
   "repository:grades getById|role:monitor": "dc578eae33d6bf8d",
   "repository:grades getById|role:parent": "88f3767fca595078",
@@ -19437,20 +19437,20 @@
   "ownedIds:AnnouncementGuards.AnnouncementForClass|role:assistant": "7b093357610eab65",
   "ownedIds:AnnouncementGuards.AnnouncementForClass|role:supervisor": "7b093357610eab65",
   "ownedIds:AnnouncementGuards.AnnouncementForClass|role:custom-role": "b04bff8a16ae9f92",
-  "token:AssessmentGuards.Assessment|role:teacher": "e8cfd59dd6dff532",
-  "token:AssessmentGuards.Assessment|role:monitor": "d51238611e4b5ed8",
-  "token:AssessmentGuards.Assessment|role:parent": "46c191e6967b706e",
-  "token:AssessmentGuards.Assessment|role:student": "46c191e6967b706e",
-  "token:AssessmentGuards.Assessment|role:admin": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.Assessment|role:principal": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.Assessment|role:accounting": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.Assessment|role:secretary": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.Assessment|role:driver": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.Assessment|role:assistant": "d657e56e8fbfe54e",
+  "token:AssessmentGuards.Assessment|role:teacher": "294d0cda8bc3ac03",
+  "token:AssessmentGuards.Assessment|role:monitor": "92f900fbab08fc01",
+  "token:AssessmentGuards.Assessment|role:parent": "d290b669f1355d44",
+  "token:AssessmentGuards.Assessment|role:student": "d290b669f1355d44",
+  "token:AssessmentGuards.Assessment|role:admin": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.Assessment|role:principal": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.Assessment|role:accounting": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.Assessment|role:secretary": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.Assessment|role:driver": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.Assessment|role:assistant": "ae64dd6246fb8b4a",
   "token:AssessmentGuards.Assessment|role:supervisor": "3726f3d5858c7019",
-  "token:AssessmentGuards.Assessment|role:custom-role": "46c191e6967b706e",
-  "token:AssessmentGuards.Assessment|anonymous": "46c191e6967b706e",
-  "token:AssessmentGuards.Assessment|outside-request": "d657e56e8fbfe54e",
+  "token:AssessmentGuards.Assessment|role:custom-role": "d290b669f1355d44",
+  "token:AssessmentGuards.Assessment|anonymous": "d290b669f1355d44",
+  "token:AssessmentGuards.Assessment|outside-request": "ae64dd6246fb8b4a",
   "ownedIds:AssessmentGuards.Assessment|role:teacher": "6c782e8d47bedbc9",
   "ownedIds:AssessmentGuards.Assessment|role:monitor": "8eb35821a5d892fd",
   "ownedIds:AssessmentGuards.Assessment|role:parent": "c5d3c65620c02589",
@@ -19463,20 +19463,20 @@
   "ownedIds:AssessmentGuards.Assessment|role:assistant": "316d3618459afaba",
   "ownedIds:AssessmentGuards.Assessment|role:supervisor": "316d3618459afaba",
   "ownedIds:AssessmentGuards.Assessment|role:custom-role": "c5d3c65620c02589",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:teacher": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:monitor": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:parent": "ebe9de3ac3a6b2dd",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:student": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:admin": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:principal": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:accounting": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:secretary": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:driver": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:assistant": "d657e56e8fbfe54e",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:teacher": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:monitor": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:parent": "3e07e71d53c815f4",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:student": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:admin": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:principal": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:accounting": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:secretary": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:driver": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:assistant": "ae64dd6246fb8b4a",
   "token:AssessmentGuards.AssessmentForPlacedParent|role:supervisor": "3726f3d5858c7019",
-  "token:AssessmentGuards.AssessmentForPlacedParent|role:custom-role": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|anonymous": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedParent|outside-request": "d657e56e8fbfe54e",
+  "token:AssessmentGuards.AssessmentForPlacedParent|role:custom-role": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedParent|anonymous": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedParent|outside-request": "ae64dd6246fb8b4a",
   "ownedIds:AssessmentGuards.AssessmentForPlacedParent|role:teacher": "c5d3c65620c02589",
   "ownedIds:AssessmentGuards.AssessmentForPlacedParent|role:monitor": "c5d3c65620c02589",
   "ownedIds:AssessmentGuards.AssessmentForPlacedParent|role:parent": "e7db2133e8e2f0c3",
@@ -19489,20 +19489,20 @@
   "ownedIds:AssessmentGuards.AssessmentForPlacedParent|role:assistant": "316d3618459afaba",
   "ownedIds:AssessmentGuards.AssessmentForPlacedParent|role:supervisor": "316d3618459afaba",
   "ownedIds:AssessmentGuards.AssessmentForPlacedParent|role:custom-role": "c5d3c65620c02589",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:teacher": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:monitor": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:parent": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:student": "c7845e8336be6723",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:admin": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:principal": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:accounting": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:secretary": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:driver": "d657e56e8fbfe54e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:assistant": "d657e56e8fbfe54e",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:teacher": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:monitor": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:parent": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:student": "ef99aa052197a231",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:admin": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:principal": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:accounting": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:secretary": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:driver": "ae64dd6246fb8b4a",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:assistant": "ae64dd6246fb8b4a",
   "token:AssessmentGuards.AssessmentForPlacedStudent|role:supervisor": "3726f3d5858c7019",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|role:custom-role": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|anonymous": "46c191e6967b706e",
-  "token:AssessmentGuards.AssessmentForPlacedStudent|outside-request": "d657e56e8fbfe54e",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|role:custom-role": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|anonymous": "d290b669f1355d44",
+  "token:AssessmentGuards.AssessmentForPlacedStudent|outside-request": "ae64dd6246fb8b4a",
   "ownedIds:AssessmentGuards.AssessmentForPlacedStudent|role:teacher": "c5d3c65620c02589",
   "ownedIds:AssessmentGuards.AssessmentForPlacedStudent|role:monitor": "c5d3c65620c02589",
   "ownedIds:AssessmentGuards.AssessmentForPlacedStudent|role:parent": "c5d3c65620c02589",
@@ -19697,20 +19697,20 @@
   "ownedIds:EventGuards.Event|role:assistant": "13d21cf5cdb3f08b",
   "ownedIds:EventGuards.Event|role:supervisor": "13d21cf5cdb3f08b",
   "ownedIds:EventGuards.Event|role:custom-role": "626d5b8e401142ed",
-  "token:ExamGuards.Exam|role:teacher": "090f9263c87e20a4",
-  "token:ExamGuards.Exam|role:monitor": "66ab7f73c7d41b5d",
-  "token:ExamGuards.Exam|role:parent": "2a626fd461a9c273",
-  "token:ExamGuards.Exam|role:student": "2a626fd461a9c273",
-  "token:ExamGuards.Exam|role:admin": "b4832017e93ed4dd",
-  "token:ExamGuards.Exam|role:principal": "b4832017e93ed4dd",
-  "token:ExamGuards.Exam|role:accounting": "b4832017e93ed4dd",
-  "token:ExamGuards.Exam|role:secretary": "b4832017e93ed4dd",
-  "token:ExamGuards.Exam|role:driver": "b4832017e93ed4dd",
-  "token:ExamGuards.Exam|role:assistant": "b4832017e93ed4dd",
+  "token:ExamGuards.Exam|role:teacher": "8707c68e5297d6dd",
+  "token:ExamGuards.Exam|role:monitor": "9a2ba5396af8e922",
+  "token:ExamGuards.Exam|role:parent": "2f352ef7afeca53e",
+  "token:ExamGuards.Exam|role:student": "2f352ef7afeca53e",
+  "token:ExamGuards.Exam|role:admin": "8e0226491efeda64",
+  "token:ExamGuards.Exam|role:principal": "8e0226491efeda64",
+  "token:ExamGuards.Exam|role:accounting": "8e0226491efeda64",
+  "token:ExamGuards.Exam|role:secretary": "8e0226491efeda64",
+  "token:ExamGuards.Exam|role:driver": "8e0226491efeda64",
+  "token:ExamGuards.Exam|role:assistant": "8e0226491efeda64",
   "token:ExamGuards.Exam|role:supervisor": "f258f29c9db01028",
-  "token:ExamGuards.Exam|role:custom-role": "2a626fd461a9c273",
-  "token:ExamGuards.Exam|anonymous": "2a626fd461a9c273",
-  "token:ExamGuards.Exam|outside-request": "b4832017e93ed4dd",
+  "token:ExamGuards.Exam|role:custom-role": "2f352ef7afeca53e",
+  "token:ExamGuards.Exam|anonymous": "2f352ef7afeca53e",
+  "token:ExamGuards.Exam|outside-request": "8e0226491efeda64",
   "ownedIds:ExamGuards.Exam|role:teacher": "68264151300fdf0b",
   "ownedIds:ExamGuards.Exam|role:monitor": "adaeec9dc12757cd",
   "ownedIds:ExamGuards.Exam|role:parent": "d7faada2d8cf4441",
@@ -19723,20 +19723,20 @@
   "ownedIds:ExamGuards.Exam|role:assistant": "cc8c211d8c231821",
   "ownedIds:ExamGuards.Exam|role:supervisor": "cc8c211d8c231821",
   "ownedIds:ExamGuards.Exam|role:custom-role": "d7faada2d8cf4441",
-  "token:ExamGuards.ExamForPlacedParent|role:teacher": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedParent|role:monitor": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedParent|role:parent": "7e0ab7f5ad1c3da1",
-  "token:ExamGuards.ExamForPlacedParent|role:student": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedParent|role:admin": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedParent|role:principal": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedParent|role:accounting": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedParent|role:secretary": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedParent|role:driver": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedParent|role:assistant": "b4832017e93ed4dd",
+  "token:ExamGuards.ExamForPlacedParent|role:teacher": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedParent|role:monitor": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedParent|role:parent": "f39865d543a12e71",
+  "token:ExamGuards.ExamForPlacedParent|role:student": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedParent|role:admin": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedParent|role:principal": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedParent|role:accounting": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedParent|role:secretary": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedParent|role:driver": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedParent|role:assistant": "8e0226491efeda64",
   "token:ExamGuards.ExamForPlacedParent|role:supervisor": "f258f29c9db01028",
-  "token:ExamGuards.ExamForPlacedParent|role:custom-role": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedParent|anonymous": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedParent|outside-request": "b4832017e93ed4dd",
+  "token:ExamGuards.ExamForPlacedParent|role:custom-role": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedParent|anonymous": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedParent|outside-request": "8e0226491efeda64",
   "ownedIds:ExamGuards.ExamForPlacedParent|role:teacher": "d7faada2d8cf4441",
   "ownedIds:ExamGuards.ExamForPlacedParent|role:monitor": "d7faada2d8cf4441",
   "ownedIds:ExamGuards.ExamForPlacedParent|role:parent": "09b09baa9c22fa8d",
@@ -19749,20 +19749,20 @@
   "ownedIds:ExamGuards.ExamForPlacedParent|role:assistant": "cc8c211d8c231821",
   "ownedIds:ExamGuards.ExamForPlacedParent|role:supervisor": "cc8c211d8c231821",
   "ownedIds:ExamGuards.ExamForPlacedParent|role:custom-role": "d7faada2d8cf4441",
-  "token:ExamGuards.ExamForPlacedStudent|role:teacher": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedStudent|role:monitor": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedStudent|role:parent": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedStudent|role:student": "3bce43e2ba514903",
-  "token:ExamGuards.ExamForPlacedStudent|role:admin": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedStudent|role:principal": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedStudent|role:accounting": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedStudent|role:secretary": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedStudent|role:driver": "b4832017e93ed4dd",
-  "token:ExamGuards.ExamForPlacedStudent|role:assistant": "b4832017e93ed4dd",
+  "token:ExamGuards.ExamForPlacedStudent|role:teacher": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedStudent|role:monitor": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedStudent|role:parent": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedStudent|role:student": "8c469bdd47c1c542",
+  "token:ExamGuards.ExamForPlacedStudent|role:admin": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedStudent|role:principal": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedStudent|role:accounting": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedStudent|role:secretary": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedStudent|role:driver": "8e0226491efeda64",
+  "token:ExamGuards.ExamForPlacedStudent|role:assistant": "8e0226491efeda64",
   "token:ExamGuards.ExamForPlacedStudent|role:supervisor": "f258f29c9db01028",
-  "token:ExamGuards.ExamForPlacedStudent|role:custom-role": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedStudent|anonymous": "2a626fd461a9c273",
-  "token:ExamGuards.ExamForPlacedStudent|outside-request": "b4832017e93ed4dd",
+  "token:ExamGuards.ExamForPlacedStudent|role:custom-role": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedStudent|anonymous": "2f352ef7afeca53e",
+  "token:ExamGuards.ExamForPlacedStudent|outside-request": "8e0226491efeda64",
   "ownedIds:ExamGuards.ExamForPlacedStudent|role:teacher": "d7faada2d8cf4441",
   "ownedIds:ExamGuards.ExamForPlacedStudent|role:monitor": "d7faada2d8cf4441",
   "ownedIds:ExamGuards.ExamForPlacedStudent|role:parent": "d7faada2d8cf4441",

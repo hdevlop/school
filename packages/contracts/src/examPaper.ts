@@ -1335,6 +1335,39 @@ export interface ExamPaperTarget {
 export interface ExamPaperRevision {
   updatedAt?: string | null;
   over?: string[];
+  /** What the save does to the paper as a whole: the copy it takes the place of is kept among the paper's versions. */
+  before?: ExamPaperReplacement;
+}
+
+/**
+ * What replaces a paper, or much of it, at once: a file imported, a template,
+ * its writing turned into questions, an earlier version, a newer copy written
+ * over knowingly.
+ */
+export const EXAM_PAPER_REPLACEMENT_VALUES = ['import', 'template', 'convert', 'restore', 'replace'] as const;
+export type ExamPaperReplacement = (typeof EXAM_PAPER_REPLACEMENT_VALUES)[number];
+
+/**
+ * Why a version of a paper was kept: it was about to be replaced
+ * (EXAM_PAPER_REPLACEMENT_VALUES), it was how a paper stood before it was
+ * written on again (`sitting`), its writer saved it (`save`), or it was
+ * published (`publish`).
+ */
+export const EXAM_PAPER_VERSION_REASON_VALUES = ['sitting', 'save', 'publish', ...EXAM_PAPER_REPLACEMENT_VALUES] as const;
+export type ExamPaperVersionReason = (typeof EXAM_PAPER_VERSION_REASON_VALUES)[number];
+
+/** How many versions of a paper are kept, the published ones besides, which all are. */
+export const EXAM_PAPER_VERSIONS_KEPT = 20;
+
+/** A version of a paper, as its history lists it. */
+export interface ExamPaperVersion {
+  id: string;
+  reason: ExamPaperVersionReason;
+  published: boolean;
+  /** When this copy was saved, in UTC. */
+  savedAt: string;
+  /** Who saved it; null for one saved before this was noted, or whose account is gone. */
+  author: string | null;
 }
 
 /** The facts a paper prints, from the exam it is read with. */

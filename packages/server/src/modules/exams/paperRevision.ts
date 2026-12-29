@@ -3,6 +3,9 @@ import type { ExamPaperRevision } from '@sms/contracts';
 /** When each record's paper was last saved, as the database writes it; null: never, or its paper was taken away. */
 export type PaperSaves = readonly { updatedAt: string | null }[];
 
+/** A save about to be written: its time, whose it is, and since when they have been writing the paper. */
+export type PaperSave = { at: string; by: string; since: string };
+
 /**
  * Whether a save may take the place of what the records hold: each holds the
  * save the writer's page came from, one the writer saw and chose to replace,

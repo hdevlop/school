@@ -12,8 +12,8 @@ import { documentBlockId, schoolHost, SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
 
 /**
- * F4a and F3 of the continuous editing plan, shown to developers alone until
- * versions of a paper are kept (F12a): the words of short answers as the
+ * F4a and F3 of the continuous editing plan, still shown to developers alone
+ * (`nativeAsked`): the words of short answers as the
  * editor's own text, followed by the rest of the question (its picture, its
  * lines), in place of one block of School's. The paper is stored as it always
  * was, and each change maps back to it.
@@ -23,8 +23,7 @@ import { toDocument } from './toDocument';
 export const nativeQuestions = (paper: ExamPaper): ReadonlySet<string> => new Set(paper.parts.flatMap((part) => part.questions)
   .filter((question) => question.type === 'short_answer' && !question.linePictures?.some(Boolean)).map(({ id }) => id));
 
-/** `goesWith` is najm-editor's from 0.5.8; an earlier one takes no notice of it. */
-export const nativeHost: EditorHost & { goesWith: (blockId: string, document: Pick<EditorDocument, 'blocks'>) => string | null } = {
+export const nativeHost: EditorHost = {
   ...schoolHost,
   // The caret in a question's words chooses the question.
   goesWith: (blockId, { blocks }) => blocks.find((block) => isRest(block) && askId(idOf(block)) === blockId)?.id ?? null,

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, FileCheck2, FileDown, FileText, FileUp, Keyboard, LayoutTemplate, Minimize2, Pin, Printer, Redo2, Search, Send, Undo2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileCheck2, FileDown, FileText, FileUp, History, Keyboard, LayoutTemplate, Minimize2, Pin, Printer, Redo2, Search, Send, Undo2 } from 'lucide-react';
 import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, NButton, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
@@ -81,6 +81,7 @@ export function FileMenu({ file, actions, onShortcuts, compact }: { file: PaperF
     )}>
       {file.onImport && <DropdownMenuItem onSelect={file.onImport}><FileUp className="size-4" aria-hidden />{file.importLabel ?? t('examPaper.paste.menu')}</DropdownMenuItem>}
       {file.onTemplates && <DropdownMenuItem onSelect={file.onTemplates}><LayoutTemplate className="size-4" aria-hidden />{t('examPaper.templates.open')}</DropdownMenuItem>}
+      {file.onVersions && <DropdownMenuItem onSelect={file.onVersions}><History className="size-4" aria-hidden />{t('examPaper.versions.title')}</DropdownMenuItem>}
       {(file.onImport || file.onTemplates) && <DropdownMenuSeparator />}
       <PrintItems {...actions} />
       {onShortcuts && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={onShortcuts}><Keyboard className="size-4" aria-hidden />{t('examPaper.menu.shortcuts')}</DropdownMenuItem></>}

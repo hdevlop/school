@@ -3086,7 +3086,151 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await notSaved(it).waitFor();
     await it.shot('f10a-phone-status');
   }, { width: 390, height: 844, touch: true }],
+  ...['id=words', 'id=words&assessment'].map((query) => [`F12a the copy from before an import is restored, and the one it replaced after it (${query})`, query, async (it) => {
+    const { page, school, t } = it;
+    const kept = () => (school.versions.words ?? []).map(({ reason, paper }) => [reason, secondLine(paper), paper.freeBlocks.length]);
+    await it.word('fr.docx', edited('fr'));
+    // Typed just before the file goes in, not saved yet: it is in the copy kept all the same.
+    await it.submit();
+    const alone = papers().words.freeBlocks.length;
+    await it.until(() => it.paper().freeBlocks.length > alone);
+    assert.deepEqual(kept(), [['import', 'Cite deux fruits.', alone]]);
+    await typeOn(it, ' après');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. après');
+    assert.equal(kept().length, 1, 'typing keeps nothing by itself');
+    const imported = it.paper().freeBlocks.length;
+    await history(it);
+    const dialog = versionsDialog(it);
+    await dialog.locator('.ne-page').getByText('Cite deux fruits.', { exact: true }).waitFor();
+    assert.equal(await dialog.locator('li').count(), 1);
+    await dialog.getByText(t.versions.reason.import, { exact: true }).waitFor();
+    await dialog.getByText('Enseignant Test', { exact: true }).waitFor();
+    assert.equal(it.paper().freeBlocks.length, imported, 'looking changes nothing');
+    await fits(it, 'versions');
+    await it.shot(`f12a-history${query.includes('assessment') ? '-assessment' : ''}`);
+    await dialog.getByRole('button', { name: t.versions.restore, exact: true }).click();
+    await it.until(() => it.paper().freeBlocks.length === alone && secondLine(it.paper()) === 'Cite deux fruits.');
+    await it.sheet.getByText('Cite deux fruits.', { exact: true }).waitFor();
+    assert.deepEqual(kept(), [['restore', 'Cite deux fruits. après', imported], ['import', 'Cite deux fruits.', alone]]);
+    // And back to the draft it replaced.
+    await history(it);
+    await dialog.locator('li').filter({ hasText: t.versions.reason.restore }).getByRole('button').click();
+    await dialog.locator('.ne-page').getByText('Cite deux fruits. après').first().waitFor();
+    await dialog.getByRole('button', { name: t.versions.restore, exact: true }).click();
+    await it.until(() => it.paper().freeBlocks.length === imported && secondLine(it.paper()) === 'Cite deux fruits. après');
+    // A restoring is one step to undo.
+    await page.getByRole('button', { name: t.undo, exact: true }).last().click();
+    await it.until(() => it.paper().freeBlocks.length === alone);
+    // What is restored prints as it is.
+    const copy = await printed(it, () => page.keyboard.press('Control+p'));
+    assert.ok(copy.includes('Cite deux fruits.') && !copy.includes('après</span>'), 'the restored copy prints');
+  }]),
+  ['F12a words typed just before a template are in the copy kept', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    await typeOn(it, ' avant');
+    await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
+    await page.getByRole('menuitem', { name: t.templates.open, exact: true }).click();
+    await it.dialog.waitFor();
+    // Typed again behind it, as fast as a hand is: the autosave has not left yet.
+    school.refuseSaves(true);
+    await page.keyboard.press('Escape');
+    await typeOn(it, ' et encore');
+    await page.waitForTimeout(700);
+    await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
+    await page.getByRole('menuitem', { name: t.templates.open, exact: true }).click();
+    await it.dialog.getByRole('button', { name: new RegExp(t.templates.blank) }).first().click();
+    school.refuseSaves(false);
+    await page.keyboard.press('Control+s');
+    await it.until(() => (school.versions.words ?? []).some(({ reason }) => reason === 'template'));
+    assert.equal(secondLine(school.versions.words.find(({ reason }) => reason === 'template').paper), 'Cite deux fruits. avant et encore');
+  }],
+  ['F12a Ctrl+S keeps a version; nothing kept says so; a history that cannot be read is not an empty one', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    const dialog = versionsDialog(it);
+    await history(it);
+    await dialog.getByText(t.versions.empty, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await typeOn(it, ' gardé');
+    await page.keyboard.press('Control+s');
+    await it.until(() => school.versions.words?.[0].reason === 'save');
+    assert.equal(secondLine(school.versions.words[0].paper), 'Cite deux fruits. gardé');
+    school.refuseReads(true);
+    await history(it);
+    await dialog.getByText(t.versions.failed, { exact: true }).waitFor();
+    assert.equal(await dialog.getByText(t.versions.empty, { exact: true }).count(), 0);
+    school.refuseReads(false);
+    await dialog.getByRole('button', { name: t.versions.retry, exact: true }).click();
+    await dialog.locator('.ne-page').getByText('Cite deux fruits. gardé').waitFor();
+  }],
+  ['F12a restoring over a newer copy asks first, and one the server refuses is not lost', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    const dialog = versionsDialog(it);
+    const restore = async () => {
+      await history(it);
+      await dialog.locator('.ne-page').getByText('Cite deux fruits. gardé').waitFor();
+      await dialog.getByRole('button', { name: t.versions.restore, exact: true }).click();
+    };
+    await typeOn(it, ' gardé');
+    await page.keyboard.press('Control+s');
+    await it.until(() => school.versions.words?.length === 1);
+    await typeOn(it, ' puis');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. gardé puis');
+    school.refuseSaves(true);
+    await restore();
+    await page.getByText(t.save.failed, { exact: true }).first().waitFor();
+    assert.equal(secondLine(it.paper()), 'Cite deux fruits. gardé puis');
+    school.refuseSaves(false);
+    await page.keyboard.press('Control+s');
+    await it.until(() => secondLine(it.paper()) === 'Cite deux fruits. gardé');
+    assert.equal(secondLine(school.versions.words.find(({ reason }) => reason === 'restore').paper), 'Cite deux fruits. gardé puis');
+    await it.until(() => school.versions.words.length === 3);
+    school.saveElsewhere(['words'], vegetables);
+    await restore();
+    await choice(it).waitFor();
+    assert.equal(secondLine(it.paper()), 'Cite deux légumes.');
+  }],
+  ['F12a the sections a version is restored for are named', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    await typeOn(it, ' gardé');
+    await page.keyboard.press('Control+s');
+    await it.until(() => school.versions.words?.length === 1);
+    await history(it);
+    await versionsDialog(it).getByText(t.versions.restoreSections.replace('{{sections}}', 'A, B'), { exact: true }).waitFor();
+  }, { linked: [['words', 'sums']] }],
+  ['F12a the history on a phone, in Arabic: the list, then the version, and back', 'id=words&lang=ar', async (it) => {
+    const { page, school, t } = it;
+    await it.words('Avant').getByText('Cite deux').tap();
+    await page.keyboard.type('x');
+    await it.until(() => secondLine(it.paper()).includes('x'));
+    school.keepNow('words');
+    await history(it);
+    const dialog = versionsDialog(it);
+    await dialog.locator('li').first().waitFor();
+    assert.equal(await dialog.locator('.ne-page').count(), 0);
+    await fits(it, 'versions list');
+    await it.shot('f12a-phone-list');
+    await dialog.locator('li').first().getByRole('button').tap();
+    await dialog.locator('.ne-page').first().waitFor();
+    await fits(it, 'version');
+    await it.shot('f12a-phone-version');
+    await dialog.getByRole('button', { name: t.versions.back, exact: true }).tap();
+    await dialog.locator('li').first().waitFor();
+  }, { width: 390, height: 844, touch: true }],
+  ['F12a who only reads a paper has no history of it', 'id=words&read', async (it) => {
+    await it.page.locator('.ne-sheet').waitFor();
+    const file = it.page.getByRole('button', { name: it.t.ribbon.file, exact: true });
+    if (await file.count()) await file.click();
+    assert.equal(await it.page.getByRole('menuitem', { name: it.t.versions.title, exact: true }).count(), 0);
+  }],
 ];
+
+/** Fichier › Historique des versions. */
+async function history(it) {
+  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
+  await it.page.getByRole('menuitem', { name: it.t.versions.title, exact: true }).click();
+  await versionsDialog(it).waitFor();
+}
+const versionsDialog = (it) => it.page.getByRole('dialog', { name: it.t.versions.title, exact: true });
 
 /** The same papers opened a second time: another tab of the same browser (`tab`), or another account's computer. */
 async function openAgain(it, query, { tab = false } = {}) {

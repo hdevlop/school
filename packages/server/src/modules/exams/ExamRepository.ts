@@ -11,6 +11,7 @@ import { Exam, ExamForPlacedStudent, ExamForPlacedParent } from './ExamGuards';
 import { sourceAssignmentColumns, sourceTeachingColumns } from '../academicSources/academicSourceContext';
 import { studentPlacedOnSourceDate } from '../academicSources/placedOnSourceDate';
 import { paperHasContent } from './paperContent';
+import type { PaperSave } from './paperRevision';
 import type { ExamControl, ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
 
 /** The paper's state, as `examPaperStatus` in @sms/contracts derives it. */
@@ -289,6 +290,8 @@ export class ExamRepository {
         publishedPaper: exams.publishedPaper,
         paperUpdatedAt: exams.paperUpdatedAt,
         paperPublishedAt: exams.paperPublishedAt,
+        paperSavedBy: exams.paperSavedBy,
+        paperSittingAt: exams.paperSittingAt,
       })
       .from(exams)
       .leftJoin(teacherAssignments, eq(exams.teacherAssignmentId, teacherAssignments.id))
@@ -334,16 +337,16 @@ export class ExamRepository {
   /** When each target's paper was last saved, held until the save that follows is done: two saves at once go one after the other. */
   async lockPaperSaves(ids: string[]) {
     if (!ids.length) return [];
-    return await this.db.select({ updatedAt: exams.paperUpdatedAt }).from(exams)
+    return await this.db.select({ id: exams.id, updatedAt: exams.paperUpdatedAt }).from(exams)
       .where(and(inArray(exams.id, ids), this.inSelectedYear())).orderBy(asc(exams.id)).for('update');
   }
 
   /** Saves the draft on every target; the version last published stays. */
-  async savePaper(ids: string[], paper: ExamPaper, at: string) {
+  async savePaper(ids: string[], paper: ExamPaper, { at, by, since }: PaperSave) {
     if (!ids.length) return;
     await this.db
       .update(exams)
-      .set({ paper, paperUpdatedAt: at })
+      .set({ paper, paperUpdatedAt: at, paperSavedBy: by, paperSittingAt: since })
       .where(and(inArray(exams.id, ids), this.inSelectedYear()));
   }
 
@@ -352,16 +355,16 @@ export class ExamRepository {
     if (!ids.length) return;
     await this.db
       .update(exams)
-      .set({ paper: null, publishedPaper: null, paperUpdatedAt: null, paperPublishedAt: null })
+      .set({ paper: null, publishedPaper: null, paperUpdatedAt: null, paperPublishedAt: null, paperSavedBy: null, paperSittingAt: null })
       .where(and(inArray(exams.id, ids), this.inSelectedYear()));
   }
 
   /** Makes the draft the version the staff print, and its parts the exam's. */
-  async publishPaper(ids: string[], paper: ExamPaper, parts: TestPart[] | undefined, at: string) {
+  async publishPaper(ids: string[], paper: ExamPaper, parts: TestPart[] | undefined, { at, by, since }: PaperSave) {
     if (!ids.length) return;
     await this.db
       .update(exams)
-      .set({ paper, publishedPaper: paper, paperUpdatedAt: at, paperPublishedAt: at, ...(parts ? { parts } : {}) })
+      .set({ paper, publishedPaper: paper, paperUpdatedAt: at, paperPublishedAt: at, paperSavedBy: by, paperSittingAt: since, ...(parts ? { parts } : {}) })
       .where(and(inArray(exams.id, ids), this.inSelectedYear()));
   }
 

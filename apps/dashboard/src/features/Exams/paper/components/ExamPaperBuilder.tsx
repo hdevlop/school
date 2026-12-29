@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamPaperVersion, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError, isConflictError } from '@/services/apiError';
 import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
@@ -49,11 +49,13 @@ import { examTypeForPaperKind } from '../../config/examOptions';
 import ExamForm from '../../components/ExamForm';
 import AssessmentForm from '@/features/Assessments/components/AssessmentForm';
 import { useAssessments } from '@/features/Assessments/hooks/useAssessments';
+import { versionTime } from '../config/paperConflict';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 import { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { browserUndoStorage, dropAside, readAside } from '../config/paperUndoStore';
 import { alike } from '../adapter/alike';
 import { PaperConflictDialog } from './PaperConflictDialog';
+import { PaperVersionsDialog } from './PaperVersionsDialog';
 import { TemplatesDialog } from './TemplatesDialog';
 import { usePaperHeaderFields } from './PaperHeaderForm';
 import { PaperSummary, type PaperFile } from './BuilderHeader';
@@ -245,7 +247,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // Publishing is an edit: whoever writes the paper publishes it.
   const canPublish = canEdit;
   const notify = useUndoToast();
-  const { savePaper, newerPaper, publishPaper, isPublishing, spellcheckPaper, readPaper } = useExamPaperMutations(examId, owner);
+  const { savePaper, newerPaper, publishPaper, keepVersion, isPublishing, spellcheckPaper, readPaper } = useExamPaperMutations(examId, owner);
   const canSpellcheck = canEdit && state.spellcheck;
   const canReadPaper = canEdit && state.paperImport;
   const [status, setStatus] = useState<ExamPaperStatus>(state.status);
@@ -317,7 +319,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // Files sent from a folder open the import on them.
   const [given] = useState(() => (canEdit ? filesForPaper(owner, examId) : null));
   const givenWord = given?.length === 1 && isDocx(given[0]) ? given[0] : null;
-  const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | 'aiConvert' | null>(given && canReadPaper && !givenWord ? 'import' : null);
+  const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | 'aiConvert' | 'versions' | null>(given && canReadPaper && !givenWord ? 'import' : null);
   // The types offered for a new question, and where it goes: after the open question, or at its part's end.
   // An empty paper's `partId` is null: its part is made with the question chosen, so closing the types adds nothing.
   const selection = useRef<FreeSelection | null>(null);
@@ -574,7 +576,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (replacing && !window.confirm(t('examPaper.writing.replace'))) return;
     selection.current = null;
     const next = applyTemplate(editor.latest(), template);
-    change(() => next, { undoable: true });
+    change(() => next, { undoable: true, before: 'template' });
     setOpenQuestionId(null);
     setFolded(new Set());
     // A template sets the paper's details: shown beside it where there is room.
@@ -592,7 +594,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     const total = withExamFacts(editor.latest(), facts).header.totalPoints;
     const { paper: next, pointsKept } = applySavedTemplate(editor.latest(), entry.template, total);
     if (!writingRequestFits(next)) { toast.error(t('examPaper.bank.noRoom')); return; }
-    if (!change(() => next, { undoable: true })) return;
+    if (!change(() => next, { undoable: true, before: 'template' })) return;
     countBankUse(entry.id);
     selection.current = null;
     openQuestion(null);
@@ -735,14 +737,14 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
   // A Word file read on this device, without AI: checked in its preview, then placed as one change to undo.
   const [word, setWord] = useState<WordRead | null>(null);
-  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null, on?: PasteTarget, showLetterhead?: boolean, frame?: PageFrame) => {
+  const placeWord = useCallback((items: WordItem[], placement: WordPlacement, caret: FreeSelection | null, page: DocxPage | null = null, on?: PasteTarget, showLetterhead?: boolean, frame?: PageFrame, imported = false) => {
     const placed = placeWordItems(on ? on.latest() : editor.latest(), items, placement, caret, newPaperId, page, showLetterhead, frame);
     if (placed.outcome !== 'placed') {
       toast.error(placed.outcome === 'pictures' ? t('examPaper.word.tooManyPictures', { count: placed.count, room: placed.room })
         : t(placed.outcome === 'caret' ? 'examPaper.word.caretGone' : 'examPaper.word.refused.tooLong'));
       return false;
     }
-    if (on ? !on.save(placed.paper) : !change(() => placed.paper, { undoable: true })) return false;
+    if (on ? !on.save(placed.paper) : !change(() => placed.paper, { undoable: true, before: imported ? 'import' : undefined })) return false;
     openQuestion(null);
     setWritingFocus(placed.focus);
     return true;
@@ -763,7 +765,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const ownPage = Boolean(read.own && read.page && changesPage(editor.latest(), read.page));
       if (isPaperBlank(editor.latest()) && !heading && !ownPage && (!headed || headed.printed) && isWholeWord(items, notes)) {
         const taken = headed?.items ?? items;
-        if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null, null, undefined, undefined, read.frame)) { wordImported(); return; }
+        if (placeWordItems(editor.latest(), taken, 'end', null, newPaperId).outcome === 'placed' && placeWord(taken, 'end', null, null, undefined, undefined, read.frame, true)) { wordImported(); return; }
       }
       setWord({ name: file.name, items, notes, caret, page: read.page, frame: read.frame, heading, headerSignature: read.headerSignature });
     } catch (error) {
@@ -806,7 +808,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (!word) return;
     // Nothing left to import (everything left out by the teacher's choices): the paper stays as it is.
     if (!hasWordContent(items)) { toast.error(t('examPaper.word.nothingLeft')); return; }
-    if (!placeWord(items, placement, word.caret, page, undefined, showLetterhead, word.frame)) return;
+    if (!placeWord(items, placement, word.caret, page, undefined, showLetterhead, word.frame, true)) return;
     setWord(null);
     if (review) setRecognising(true);
     else wordImported();
@@ -815,7 +817,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // A paper the AI import read: added as one change to undo, to check before saving.
   const importRead = (read: ExamPaperImport) => {
     const outcome = withImportedPaper(editor.latest(), read);
-    change(() => outcome.paper, { undoable: true });
+    change(() => outcome.paper, { undoable: true, before: 'import' });
     openQuestion(null);
     if (outcome.firstPartId) setFolded((current) => new Set([...current].filter((id) => id !== outcome.firstPartId)));
     const message = [
@@ -874,8 +876,22 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   }, [change, editor, notify, paper.header.totalPoints, t, undo, warnPointsKept]);
 
   const save = useCallback(async () => {
-    if (await saveNow()) notify(t('examPaper.toast.saved'));
-  }, [notify, saveNow, t]);
+    if (!(await saveNow())) return;
+    notify(t('examPaper.toast.saved'));
+    // Asked for by name, unlike the saves made while typing: a version to come back to.
+    void keepVersion();
+  }, [keepVersion, notify, saveNow, t]);
+
+  /** An earlier version in place of the paper: a change like another, saved at once, the paper it replaces kept in turn. */
+  const restoreVersion = async (version: ExamPaperVersion, held: ExamPaper) => {
+    setDialog(null);
+    if (!(await saveNow())) return;
+    selection.current = null;
+    setWritingFocus(null);
+    openQuestion(null);
+    change(() => normalizePaper(held), { undoable: true, before: 'restore' });
+    if (await saveNow()) notify(t('examPaper.versions.restored', { time: versionTime(version.savedAt, interfaceLanguage) }), undo);
+  };
 
   const publish = async () => {
     if (!(await saveNow())) { if (editor.isConflicting()) setDialog(null); return; }
@@ -906,7 +922,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (alike(aside, editor.latest())) { drop(); return null; }
     return toast(t('examPaper.conflict.aside'), {
       duration: Infinity,
-      action: { label: t('examPaper.conflict.asideTake'), onClick: () => { drop(); if (change(() => aside, { undoable: true })) openQuestion(null); } },
+      action: { label: t('examPaper.conflict.asideTake'), onClick: () => { drop(); if (change(() => aside, { undoable: true, before: 'replace' })) openQuestion(null); } },
       cancel: { label: t('examPaper.conflict.asideLeave'), onClick: drop },
     });
   });
@@ -1582,6 +1598,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     onDetails: canEdit ? () => { openQuestion(null); setPanel('details'); } : undefined,
     save: { status: editor.status, at: editor.savedAt, retry: () => { if (editor.isConflicting()) setChoosing(true); else void editor.flush(); } },
     onTemplates: canEdit ? () => setDialog('templates') : undefined,
+    onVersions: canEdit ? () => setDialog('versions') : undefined,
     onImport: canEdit ? chooseImport : undefined,
     importLabel: t(canReadPaper ? 'examPaper.paste.menu' : 'examPaper.word.menu'),
     onPublish: canPublish ? () => setDialog('publish') : undefined,
@@ -1755,7 +1772,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           onApply={(next, questions) => {
             setDialog(null);
             // One change: Ctrl+Z, or the toast's Undo, gives the writing back as it was.
-            if (!change(() => next, { undoable: true })) return;
+            if (!change(() => next, { undoable: true, before: 'convert' })) return;
             selection.current = null;
             setWritingFocus(null);
             openQuestion(null);
@@ -1784,7 +1801,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           onApply={(result) => {
             setRecognising(false);
             // One change: Ctrl+Z, or the toast's Undo, gives the writing back as it was.
-            if (!change(() => result.paper, { undoable: true })) return;
+            if (!change(() => result.paper, { undoable: true, before: 'convert' })) return;
             selection.current = null;
             setWritingFocus(null);
             openQuestion(null);
@@ -1803,6 +1820,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
             void editor.takeNewer(copy);
             notify(t('examPaper.conflict.taken'), undo);
           }} />
+      )}
+      {canEdit && (
+        <PaperVersionsDialog open={dialog === 'versions'} onClose={() => setDialog(null)} examId={examId} owner={owner} describe={describe} logo={logo} ministry={ministry}
+          sections={state.targets.length > 1 ? state.targets.flatMap((target) => target.section?.name ?? []) : []}
+          onRestore={(version, held) => void restoreVersion(version, held)} />
       )}
       <WordExportDialog exported={exported} onClose={() => setExported(null)} />
       <ShortcutsDialog readOnly={!canEdit} spelling={canSpellcheck} open={dialog === 'shortcuts'} onClose={() => setDialog(null)} />

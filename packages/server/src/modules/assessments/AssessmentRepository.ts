@@ -9,6 +9,7 @@ import { Assessment, AssessmentForPlacedStudent, AssessmentForPlacedParent } fro
 import { sourceAssignmentColumns, sourceTeachingColumns } from '../academicSources/academicSourceContext';
 import { studentPlacedOnSourceDate } from '../academicSources/placedOnSourceDate';
 import { paperHasContent } from '../exams/paperContent';
+import type { PaperSave } from '../exams/paperRevision';
 import { Year } from '../academicYears/requestYear';
 import type { ResolvedAcademicYear } from '../academicYears/AcademicYearValidator';
 import type { ExamPaper, ExamPaperStatus, TestPart } from '@sms/contracts';
@@ -346,6 +347,8 @@ export class AssessmentRepository {
         publishedPaper: assessments.publishedPaper,
         paperUpdatedAt: assessments.paperUpdatedAt,
         paperPublishedAt: assessments.paperPublishedAt,
+        paperSavedBy: assessments.paperSavedBy,
+        paperSittingAt: assessments.paperSittingAt,
       })
       .from(assessments)
       .leftJoin(teacherAssignments, eq(assessments.teacherAssignmentId, teacherAssignments.id))
@@ -364,23 +367,23 @@ export class AssessmentRepository {
 
   /** When the paper was last saved, held until the save that follows is done: two saves at once go one after the other. */
   async lockPaperSaves(id: string) {
-    return await this.db.select({ updatedAt: assessments.paperUpdatedAt }).from(assessments)
+    return await this.db.select({ id: assessments.id, updatedAt: assessments.paperUpdatedAt }).from(assessments)
       .where(and(eq(assessments.id, id), inReportingYear(assessments.academicYearId, assessments.date, this.year))).for('update');
   }
 
   /** Saves the draft; the version last published stays. Called once the assessment was read through its ownership. */
-  async savePaper(id: string, paper: ExamPaper, at: string) {
+  async savePaper(id: string, paper: ExamPaper, { at, by, since }: PaperSave) {
     await this.db
       .update(assessments)
-      .set({ paper, paperUpdatedAt: at })
+      .set({ paper, paperUpdatedAt: at, paperSavedBy: by, paperSittingAt: since })
       .where(and(eq(assessments.id, id), inReportingYear(assessments.academicYearId, assessments.date, this.year)));
   }
 
   /** Makes the draft the version the staff print, and its parts the assessment's. */
-  async publishPaper(id: string, paper: ExamPaper, parts: TestPart[] | undefined, at: string) {
+  async publishPaper(id: string, paper: ExamPaper, parts: TestPart[] | undefined, { at, by, since }: PaperSave) {
     await this.db
       .update(assessments)
-      .set({ paper, publishedPaper: paper, paperUpdatedAt: at, paperPublishedAt: at, ...(parts ? { parts } : {}) })
+      .set({ paper, publishedPaper: paper, paperUpdatedAt: at, paperPublishedAt: at, paperSavedBy: by, paperSittingAt: since, ...(parts ? { parts } : {}) })
       .where(and(eq(assessments.id, id), inReportingYear(assessments.academicYearId, assessments.date, this.year)));
   }
 

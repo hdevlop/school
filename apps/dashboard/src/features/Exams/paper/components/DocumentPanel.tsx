@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Highlighter, Settings2, Sparkles,
+  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, History, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Highlighter, Settings2, Sparkles,
 } from 'lucide-react';
 import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -487,6 +487,7 @@ export function DocumentPanel({
                 file.onImport ? { key: 'import', label: file.importLabel ?? t('examPaper.paste.menu'), icon: <FileUp className="size-4" aria-hidden />, run: file.onImport } : null,
                 edit?.onAiConvert ? { key: 'aiConvert', label: t('examPaper.aiConvert.action'), icon: <Sparkles className="size-4" aria-hidden />, run: edit.onAiConvert } : null,
                 file.onTemplates ? { key: 'templates', label: t('examPaper.templates.open'), icon: <LayoutTemplate className="size-4" aria-hidden />, run: file.onTemplates } : null,
+                file.onVersions ? { key: 'versions', label: t('examPaper.versions.title'), icon: <History className="size-4" aria-hidden />, run: file.onVersions } : null,
                 ...printing,
                 { key: 'shortcuts', label: t('examPaper.menu.shortcuts'), icon: <Keyboard className="size-4" aria-hidden />, run: onShortcuts },
               ],

@@ -2,6 +2,7 @@ import { date, index, integer, jsonb, pgEnum, pgTable, text, timestamp } from 'd
 
 import { createRef, idField, numericField, timestamps } from '../../database/shared';
 import { getEnumValues } from '../../shared/enums';
+import { paperWriting } from '../exams/examSchema';
 import { teacherAssignmentRef } from '../teachers/teacherSchema';
 import { academicYears } from '../academicYears/AcademicYearSchema';
 import type { AssessmentPlanning, ExamPaper, TestPart } from '@sms/contracts';
@@ -33,6 +34,7 @@ export const assessments = pgTable('assessments', {
   publishedPaper: jsonb('published_paper').$type<ExamPaper>(),
   paperUpdatedAt: timestamp('paper_updated_at', { mode: 'string' }),
   paperPublishedAt: timestamp('paper_published_at', { mode: 'string' }),
+  ...paperWriting,
   ...timestamps,
 }, (table) => [index('assessments_year_date_idx').on(table.academicYearId, table.date)]);
 

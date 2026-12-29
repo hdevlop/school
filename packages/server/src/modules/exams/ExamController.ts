@@ -1,10 +1,10 @@
-import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, Validate } from '../../najm';
+import { Body, Controller, Delete, Get, Params, Post, Put, ResMsg, User, Validate } from '../../najm';
 import { McpTool, ToolGroup } from 'najm-mcp';
 import { ExamService } from './ExamService';
 import { Exam, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './ExamGuards';
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { ExamPaperService } from './ExamPaperService';
-import { publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
+import { paperVersionParam, publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
 import { ExamSpellcheckService } from './ExamSpellcheckService';
 import { examSpellcheckDto, type ExamSpellcheckDto } from './ExamSpellcheckDto';
 import { ExamPaperImportService } from './ExamPaperImportService';
@@ -120,9 +120,35 @@ export class ExamController {
   @Can('update:exam-papers')
   @Validate({ params: examIdParam, body: saveExamPaperDto })
   @ResMsg('exams.success.paperSaved')
-  async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto) {
+  async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto, @User() user: { id: string }) {
     // The DTO requires every field; the server's non-strict nulls only widen them to optional.
-    return this.examPaperService.save(id, body.paper as ExamPaper, { updatedAt: body.updatedAt, over: body.over });
+    return this.examPaperService.save(id, body.paper as ExamPaper, user.id, { updatedAt: body.updatedAt, over: body.over, before: body.before });
+  }
+
+  // The paper's earlier versions (F12a), for whoever writes it: they hold the
+  // answers, and what was taken out. One is restored by saving it as the draft.
+  @Get('/:id/paper/versions')
+  @Can('update:exam-papers')
+  @Validate({ params: examIdParam })
+  @ResMsg('exams.success.paperVersionsRetrieved')
+  async getPaperVersions(@Params('id') id: string) {
+    return this.examPaperService.versions(id);
+  }
+
+  @Post('/:id/paper/versions')
+  @Can('update:exam-papers')
+  @Validate({ params: examIdParam })
+  @ResMsg('exams.success.paperVersionKept')
+  async keepPaperVersion(@Params('id') id: string) {
+    return this.examPaperService.keepVersion(id);
+  }
+
+  @Get('/:id/paper/versions/:versionId')
+  @Can('update:exam-papers')
+  @Validate({ params: paperVersionParam })
+  @ResMsg('exams.success.paperVersionRetrieved')
+  async getPaperVersion(@Params('id') id: string, @Params('versionId') versionId: string) {
+    return this.examPaperService.version(id, versionId);
   }
 
   // The builder's spelling and grammar check: whoever writes a paper checks it.
@@ -154,8 +180,8 @@ export class ExamController {
   @Can('update:exam-papers')
   @Validate({ params: examIdParam, body: publishExamPaperDto })
   @ResMsg('exams.success.paperPublished')
-  async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto) {
-    return this.examPaperService.publish(id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over });
+  async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto, @User() user: { id: string }) {
+    return this.examPaperService.publish(id, user.id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over });
   }
 
   @Post()

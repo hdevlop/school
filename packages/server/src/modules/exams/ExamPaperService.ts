@@ -1,4 +1,4 @@
-import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type TestPart, type ExamStatus } from '@sms/contracts';
+import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamPaperVersion, type TestPart, type ExamStatus } from '@sms/contracts';
 import { getBusinessDateOnly } from '../../shared/businessDate';
 import { Err, I18n, Service, Transaction } from '../../najm';
 import { env } from '../../env';
@@ -6,6 +6,7 @@ import { ExamRepository } from './ExamRepository';
 import { ExamValidator } from './ExamValidator';
 import { ExamPaperImportService } from './ExamPaperImportService';
 import { nextPaperSave, paperRevisionFits } from './paperRevision';
+import { PaperVersionService } from './PaperVersionService';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
 
@@ -39,6 +40,7 @@ export class ExamPaperService {
     private examRepository: ExamRepository,
     private examValidator: ExamValidator,
     private examPaperImportService: ExamPaperImportService,
+    private paperVersionService: PaperVersionService,
   ) {}
 
   private async context(id: string) {
@@ -117,46 +119,85 @@ export class ExamPaperService {
     };
   }
 
-  /** The time of the save about to be made, once every section still holds what the writer's page came from; else nothing is written. */
-  private async nextSave(ids: string[], revision: ExamPaperRevision) {
+  /**
+   * The time of the save about to be made, once every section still holds what
+   * the writer's page came from; else nothing is written. `held`: what each
+   * holds now, read again when it was saved between its reading and its lock.
+   */
+  private async nextSave({ exam, targets }: Awaited<ReturnType<ExamPaperService['context']>>, revision: ExamPaperRevision) {
+    const ids = targets.map((row) => row.id);
     const saves = await this.examRepository.lockPaperSaves(ids);
     if (!paperRevisionFits(saves, revision)) Err(409, this.et('paperConflict'));
-    return nextPaperSave(saves);
+    const as = new Map(saves.map((row) => [row.id, row.updatedAt]));
+    const held = targets.every((row) => as.get(row.id) === row.paperUpdatedAt) ? targets
+      : await this.examRepository.getPaperTargets(exam.id, exam.planningEntryId ?? null);
+    return { ids, held, at: nextPaperSave(saves) };
   }
 
   /** Saves the draft; what was published stays what the staff print until published again. */
   @Transaction()
-  async save(id: string, paper: ExamPaper, revision: ExamPaperRevision = {}) {
-    const { targets, facts } = await this.context(id);
+  async save(id: string, paper: ExamPaper, writer: string, revision: ExamPaperRevision = {}) {
+    const context = await this.context(id);
+    const { targets, facts } = context;
     if (!paper.freeBlocks && targets.some((row) => (row.paper ?? row.publishedPaper)?.freeBlocks?.length)) Err(409, this.et('paperReload'));
-    const ids = targets.map((row) => row.id);
-    await this.examRepository.savePaper(ids, withExamFacts(paper, facts), await this.nextSave(ids, revision));
+    const { ids, held, at } = await this.nextSave(context, revision);
+    const since = await this.paperVersionService.beforeSave('exam', held, writer, revision.before);
+    await this.examRepository.savePaper(ids, withExamFacts(paper, facts), { at, by: writer, since });
     return this.get(id);
   }
 
   /**
    * Takes the paper away, its draft and what was published, from every
    * section's exam it is written for. The exams stay as they are: their date,
-   * their marks, and the questions the class report counts.
+   * their marks, and the questions the class report counts. Its earlier
+   * versions go with it.
    */
+  @Transaction()
   async delete(id: string) {
     const exam = await this.examValidator.ensureExists(id);
     const targets = await this.examRepository.getPaperTargets(exam.id, exam.planningEntryId ?? null);
     const ids = targets.map((row) => row.id);
     await this.examRepository.deletePaper(ids);
+    await this.paperVersionService.forget({ owner: 'exam', ids });
     return { ids };
   }
 
   /** Publishes the saved draft for every section's exam it is written for. */
   @Transaction()
-  async publish(id: string, supportsFreeText = false, revision: ExamPaperRevision = {}) {
-    const { targets, source, facts } = await this.context(id);
+  async publish(id: string, writer: string, supportsFreeText = false, revision: ExamPaperRevision = {}) {
+    const context = await this.context(id);
+    const { source, facts } = context;
     const saved = source?.paper ?? null;
     if (!saved) Err(409, this.et('paperEmpty'));
     if (saved.freeBlocks?.length && !supportsFreeText) Err(409, this.et('paperReload'));
     const draft = withExamFacts(saved, facts);
-    const ids = targets.map((row) => row.id);
-    await this.examRepository.publishPaper(ids, draft, paperTestParts(draft), await this.nextSave(ids, revision));
+    const { ids, held, at } = await this.nextSave(context, revision);
+    // A section that holds another paper is about to hold this one.
+    await this.paperVersionService.beforeSave('exam', held.filter((row) => row.paperUpdatedAt !== source?.paperUpdatedAt), writer, 'replace');
+    await this.examRepository.publishPaper(ids, draft, paperTestParts(draft), { at, by: writer, since: at });
+    await this.paperVersionService.keep({ owner: 'exam', ids }, { paper: draft, savedAt: at, authorId: writer, reason: 'publish', published: true });
     return this.get(id);
+  }
+
+  /** The paper's earlier versions, in every section's exam the reader may open: the last first. */
+  async versions(id: string): Promise<ExamPaperVersion[]> {
+    const { targets } = await this.context(id);
+    return this.paperVersionService.list({ owner: 'exam', ids: targets.map((row) => row.id) });
+  }
+
+  /** One of them, as the exam prints it now. */
+  async version(id: string, versionId: string): Promise<ExamPaper> {
+    const { targets, facts } = await this.context(id);
+    const paper = await this.paperVersionService.read({ owner: 'exam', ids: targets.map((row) => row.id) }, versionId);
+    if (!paper) Err(404, this.et('paperVersionNotFound'));
+    return withExamFacts(paper, facts);
+  }
+
+  /** Keeps the draft as it is saved: its writer asked for it by saving it by hand. */
+  @Transaction()
+  async keepVersion(id: string): Promise<ExamPaperVersion[]> {
+    const { held } = await this.nextSave(await this.context(id), {});
+    await this.paperVersionService.keepSaved('exam', held);
+    return this.versions(id);
   }
 }

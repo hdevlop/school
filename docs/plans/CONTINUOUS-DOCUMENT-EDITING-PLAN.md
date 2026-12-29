@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a and F3 built and F4a decided the same day, next is [F12a](#f12a-keep-and-restore-versions).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a and F3, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3 and F12a built and F4a decided the same day, next is [F4b](#f4b-short-answers-and-multiple-choice).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3 and F12a, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -31,8 +31,8 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F2](#f2-edit-the-words-the-teacher-sees) | **Built 2026-12-29.** Correct all visible question wording on the page, from the first click or with the arrows | School, build on F1 |
 | [F10a](#f10a-refuse-a-save-that-would-overwrite-newer-work) | **Built 2026-12-29.** Never lose work to another tab or another teacher | School server and autosave, every paper, before F3 |
 | [F4a](#f4a-trial-two-short-answers-as-ordinary-text) | **Decided 2026-12-29: prompts become ordinary text.** A trial that settles how F3 and F4 are built, nothing for a teacher to see yet | After F1, no change to stored data |
-| [F3](#f3-make-editing-across-boundaries-predictable) | **Built 2026-12-29, for developers only until F12a and Najm 0.5.8.** Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
-| [F12a](#f12a-keep-and-restore-versions) | Go back to an earlier copy of a paper | School migration, before F4b |
+| [F3](#f3-make-editing-across-boundaries-predictable) | **Built 2026-12-29, for developers only until [it is opened](#what-opens-it-to-teachers).** Select, format, paste and delete across boundaries | School and generic Najm selection support, after F2, F10a and F4a |
+| [F12a](#f12a-keep-and-restore-versions) | **Built 2026-12-29.** Go back to an earlier copy of a paper | School migration, before F4b |
 | [F4b–F4c](#f4b-short-answers-and-multiple-choice) | Attach questions to ordinary document content | School contracts and persistence, Najm document operations, after F3 and F12a |
 | [F4d](#f4d-version-2-only-if-needed) | Edits the current format cannot hold | Only if F4a–F4c prove the need. Gated by F10 |
 | [F5](#f5-add-an-optional-évaluation-tab) | Reach school tools from one optional tab | Can start after F2, connect F4b actions as they land |
@@ -190,12 +190,9 @@ These settle the five points F4a left to F3. The caret in a question's words now
 
 ### What opens it to teachers
 
-The new text stays behind `?words=native`, in development only. Two things are needed first:
+The new text stays behind `?words=native`, in development only. The two things it waited for are done: version history ([F12a](#f12a-keep-and-restore-versions)) and najm-editor 0.5.8, published and pinned on 29 December 2026, whose tabs know that a text belongs to the object after it (`EditorHost.goesWith`).
 
-1. **F12a.** A teacher must be able to return to the copy from before the change.
-2. **Najm 0.5.8.** The editor's tabs must know that a text belongs to the object after it (`EditorHost.goesWith`). It is built on the Najm branch `feat/najm-editor-companion` and is not published. Until then, the Question tab stays shut for a caret in the words.
-
-Then pin 0.5.8 and change `nativeAsked` in `adapter/nativePrompts.ts`. Before that, settle the drawing rules named at the end of F4a: `nativeCss` still repeats those of `.q-head`.
+What is left is to settle the drawing rules named at the end of F4a, since `nativeCss` still repeats those of `.q-head`, then to change `nativeAsked` in `adapter/nativePrompts.ts`.
 
 ### Carried to later steps
 
@@ -209,7 +206,7 @@ Then pin 0.5.8 and change `nativeAsked` in `adapter/nativePrompts.ts`. Before th
 - `adapter/nativeEdits.ts`: the rules above (`settleNative`).
 - `adapter/nativePrompts.ts`: draws the paper and takes each change back.
 - `adapter/places.ts`: where a caret or a selection is in the paper.
-- Checks: `scripts/test-exam-native-prompts.mjs` (35, on an exam and an assessment), `nativePrompts.test.ts` and `places.test.ts`. Before 0.5.8, run the script with `NAJM_EDITOR=<built najm-editor folder>`.
+- Checks: `scripts/test-exam-native-prompts.mjs` (35, on an exam and an assessment), `nativePrompts.test.ts` and `places.test.ts`.
 
 ### The work order
 
@@ -443,6 +440,32 @@ Two improvements to AI conversion: compare each proposal with the teacher's orig
 This is [Step 20](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versions). It adds durable server history alongside current local undo, in two parts: F12a before F4b, as the way back if a change goes wrong, and F12b at the end. Keep [Step 21, Focus mode](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-21-full-screen-writing) as a regression check.
 
 ### F12a. Keep and restore versions
+
+**Built 29 December 2026, for exams and assessments.** **Fichier → Historique des versions** lists the earlier copies of a paper, shows the pages of each and restores one. It works on a phone and in Arabic.
+
+| A copy is kept | When |
+| --- | --- |
+| Before work resumes | Another person writes, or the paper was left for 30 minutes. Also once an hour during long work. |
+| Saved by hand | **Ctrl+S**. Saving again within 10 minutes replaces the same person's last copy. |
+| Published | At each publication. These are never removed. |
+| Before a replacement | Import, template, conversion, restoration, or « Remplacer par la mienne » over someone else's save |
+
+- Autosaves keep nothing, blank papers are never kept, and a copy equal to the last one is not kept twice.
+- Restoring is an ordinary change of the page. It can be undone, the copy it replaces is kept, and a newer save elsewhere raises the F10a question. The published copy does not change.
+- A Planning paper has one history for all its sections, and the window names them before restoring. When the sections held different papers, each one's paper is kept.
+- Only someone who may edit the paper sees its history (`update:exam-papers`). A copy may hold what was taken out, and the answers. The secretary, who prints, cannot see it.
+- Deleting the paper, or the exam or assessment, removes its versions. A picture goes with the last version that shows it.
+
+**Space.** Measured on the 32 papers written on in the development database: a version takes 3.6 KB on average and 6 KB at most, without its pictures. Kept whole, it would take 194 KB. Each picture is kept once, 43 KB on average.
+
+**Checked.** Expired permission, a save made elsewhere, a refused restore, shared pictures, the 21st version and an older published one: `PaperVersions.test.ts`, `ExamPaperVersionsTransport.test.ts` and the `F12a` checks of `scripts/test-exam-document.mjs`. Backup and restore, including a backup made before this step: `bun run test:backup:db`.
+
+**Where it is.** Migration `0178_exam_paper_versions.sql`, `PaperVersionService.ts` and `paperVersions.ts` in the server's `exams` module, `PaperVersionsDialog.tsx` in the editor.
+
+**Not tried:** a real phone, and a real teacher.
+
+#### The work order
+
 
 - Add a migration for protected, owner-scoped revisions. Store revision ID, author, time, action, format version, document and required assets. Capture meaningful checkpoints such as the start of an editing session, manual saves, imports, bulk changes, publication and restoration. Coalesce autosaves. One Planning paper shared by several sections has one history.
 - **Keep the last 20 versions of each paper, plus every published one.** Remove the oldest unpublished ones when a new one is kept.

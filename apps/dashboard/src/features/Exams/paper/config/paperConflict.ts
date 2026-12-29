@@ -34,3 +34,6 @@ export function revisionOver({ state }: PaperConflict): ExamPaperRevision {
 
 /** A save's time: the server writes it in UTC without saying so. */
 export const savedTime = (updatedAt: string) => new Date(/Z|[+-]\d\d:?\d\d$/.test(updatedAt) ? updatedAt : `${updatedAt.replace(' ', 'T')}Z`);
+
+/** That time as a reader of `language` says it. */
+export const versionTime = (savedAt: string, language: string) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(savedTime(savedAt));

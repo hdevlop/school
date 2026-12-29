@@ -149,6 +149,7 @@ export {
   examStatusEnum,
   examSecurityEnum,
 } from '../../modules/exams/examSchema';
+export { paperPictures, paperVersionPictures, paperVersionRecords, paperVersions } from '../../modules/exams/paperVersionSchema';
 export { examQuestionBank } from '../../modules/questionBank/questionBankSchema';
 export {
   alerts,

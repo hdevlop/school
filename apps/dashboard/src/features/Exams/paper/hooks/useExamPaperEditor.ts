@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ExamPaper, ExamPaperRevision, ExamPaperState } from '@sms/contracts';
+import type { ExamPaper, ExamPaperReplacement, ExamPaperRevision, ExamPaperState } from '@sms/contracts';
 import { isConflictError } from '@/services/apiError';
 import { alike } from '../adapter/alike';
 import { normalizePaper } from '../config/examPaperModel';
@@ -74,6 +74,10 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
   const base = useRef(initial);
   const unsure = useRef<ExamPaper[]>([]);
   const held = useRef<PaperConflict | null>(null);
+  // What a change not saved yet does to the paper as a whole, told with its save; and the paper as it stood
+  // before it, saved first when typing was still waiting: the version the server keeps is exactly that one.
+  const whole = useRef<{ before: ExamPaperReplacement } | null>(null);
+  const ahead = useRef<ExamPaper | null>(null);
   const [conflict, setConflict] = useState<PaperConflict | null>(null);
   const saveRef = useRef(save);
   const calls = useRef({ newer, asSaved, onSaved, onConflict });
@@ -144,9 +148,17 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
     while (dirty.current) {
       dirty.current = false;
       setStatus('saving');
-      const sent = current.current;
-      request.current = write(sent, revision.current)
-        .then((state): Outcome => { settled({ updatedAt: state.updatedAt }, state.draft ?? sent); calls.current.onSaved?.(state); return 'saved'; })
+      const first = ahead.current;
+      const sent = first ?? current.current;
+      const told = first ? null : whole.current;
+      request.current = write(sent, told ? { ...revision.current, before: told.before } : revision.current)
+        .then((state): Outcome => {
+          if (first) { ahead.current = null; dirty.current = true; }
+          else if (whole.current === told) whole.current = null;
+          settled({ updatedAt: state.updatedAt }, state.draft ?? sent);
+          calls.current.onSaved?.(state);
+          return 'saved';
+        })
         .catch((error: unknown): Outcome | Promise<Outcome> => {
           dirty.current = true;
           if (isConflictError(error)) return settle(sent);
@@ -187,11 +199,16 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
   /**
    * Applies a change, a step Ctrl+Z takes back. `undoable` makes it a step of its own (an insert, a delete, a
    * move, a template); without it, a change made while typing goes on joins the typing's step.
+   * `before`: it replaces the paper, or much of it, and the server keeps the one before as a version.
    */
-  const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string } = {}) => {
+  const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string; before?: ExamPaperReplacement } = {}) => {
     const before = current.current;
     const next = update(before);
     if (next === before) return false;
+    if (options.before && saveRef.current) {
+      if (dirty.current) ahead.current ??= before;
+      whole.current = { before: options.before };
+    }
     // Any change, typing included, starts a new branch: what was undone cannot come back over it.
     if (future.current.length > 0) { future.current = []; setCanRedo(false); }
     const now = Date.now();
@@ -264,6 +281,8 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
     held.current = null;
     setConflict(null);
     settled(revisionOver(found), found.copies[0]?.paper ?? base.current);
+    ahead.current = null;
+    whole.current = null;
     dirty.current = true;
   }, [settled]);
 
@@ -274,8 +293,8 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
     return flush();
   }, [change, choose, flush]);
 
-  /** The draft in place of the newer copy. */
-  const replaceNewer = useCallback(() => { choose(); return flush(); }, [choose, flush]);
+  /** The draft in place of the newer copy, which the paper's versions keep. */
+  const replaceNewer = useCallback(() => { choose(); whole.current = { before: 'replace' }; return flush(); }, [choose, flush]);
 
   return {
     paper, change, undo, redo, canUndo, canRedo, status, savedAt, flush, adopt, latest: () => current.current,

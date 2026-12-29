@@ -5,7 +5,7 @@ import type { AssessmentActor } from './AssessmentValidator';
 import { Assessment, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './AssessmentGuards';
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { AssessmentPaperService } from './AssessmentPaperService';
-import { publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from '../exams/ExamPaperDto';
+import { paperVersionParam, publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from '../exams/ExamPaperDto';
 import type { ExamPaper } from '@sms/contracts';
 import {
   assessmentIdParam,
@@ -133,9 +133,35 @@ export class AssessmentController {
   @Can('update:exam-papers')
   @Validate({ params: assessmentIdParam, body: saveExamPaperDto })
   @ResMsg('assessments.success.paperSaved')
-  async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto) {
+  async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto, @User() user: { id: string }) {
     // The DTO requires every field; the server's non-strict nulls only widen them to optional.
-    return this.assessmentPaperService.save(id, body.paper as ExamPaper, { updatedAt: body.updatedAt, over: body.over });
+    return this.assessmentPaperService.save(id, body.paper as ExamPaper, user.id, { updatedAt: body.updatedAt, over: body.over, before: body.before });
+  }
+
+  // The paper's earlier versions (F12a), for whoever writes it: they hold the
+  // answers, and what was taken out. One is restored by saving it as the draft.
+  @Get('/:id/paper/versions')
+  @Can('update:exam-papers')
+  @Validate({ params: assessmentIdParam })
+  @ResMsg('assessments.success.paperVersionsRetrieved')
+  async getPaperVersions(@Params('id') id: string) {
+    return this.assessmentPaperService.versions(id);
+  }
+
+  @Post('/:id/paper/versions')
+  @Can('update:exam-papers')
+  @Validate({ params: assessmentIdParam })
+  @ResMsg('assessments.success.paperVersionKept')
+  async keepPaperVersion(@Params('id') id: string) {
+    return this.assessmentPaperService.keepVersion(id);
+  }
+
+  @Get('/:id/paper/versions/:versionId')
+  @Can('update:exam-papers')
+  @Validate({ params: paperVersionParam })
+  @ResMsg('assessments.success.paperVersionRetrieved')
+  async getPaperVersion(@Params('id') id: string, @Params('versionId') versionId: string) {
+    return this.assessmentPaperService.version(id, versionId);
   }
 
   // Publishing is an edit (0075_publish_is_edit): whoever writes the paper publishes it.
@@ -143,8 +169,8 @@ export class AssessmentController {
   @Can('update:exam-papers')
   @Validate({ params: assessmentIdParam, body: publishExamPaperDto })
   @ResMsg('assessments.success.paperPublished')
-  async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto) {
-    return this.assessmentPaperService.publish(id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over });
+  async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto, @User() user: { id: string }) {
+    return this.assessmentPaperService.publish(id, user.id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over });
   }
 
   @Post()

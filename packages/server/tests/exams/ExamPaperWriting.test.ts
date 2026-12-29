@@ -165,8 +165,9 @@ describe('paper writing', () => {
       const expected = owner === 'exam' ? ['a', 'b'] : 'a';
       const repo = {
         lockPaperSaves: async (ids: unknown) => { expect(ids).toEqual(expected); return []; },
-        savePaper: async (ids: unknown, paper: ExamPaper) => {
+        savePaper: async (ids: unknown, paper: ExamPaper, by: unknown) => {
           expect(ids).toEqual(expected);
+          expect(by).toMatchObject({ by: 'moi', since: 'début' });
           stored.paper = paper;
         },
         publishPaper: async (ids: unknown, paper: ExamPaper, parts: unknown) => {
@@ -175,9 +176,15 @@ describe('paper writing', () => {
           stored.publishedPaper = paper;
         },
       };
+      // Its history (PaperVersionService): told of each save, and of what is published.
+      const kept: unknown[] = [];
+      const versions = {
+        beforeSave: async (of: string, _held: unknown, writer: string) => { expect([of, writer]).toEqual([owner, 'moi']); return 'début'; },
+        keep: async (holders: unknown, copy: { reason: string; published: boolean; authorId: string }) => { kept.push([holders, copy.reason, copy.published, copy.authorId]); },
+      };
       const service = owner === 'exam'
-        ? new ExamPaperService(repo as never, null!, null!)
-        : new AssessmentPaperService(repo as never, null!, null!);
+        ? new ExamPaperService(repo as never, null!, null!, versions as never)
+        : new AssessmentPaperService(repo as never, null!, null!, versions as never);
       const facts = { title: 'Test', subject: null, className: null, date: '2026-12-01', duration: 60, totalMarks: 40, control: null, planned: false };
       Object.assign(service, {
         context: async () => ({ targets, stored, source: stored, facts }),
@@ -186,15 +193,17 @@ describe('paper writing', () => {
       const formatted = { ...opening, runs: [{ start: 0, end: 4, bold: true }], layout: [{ index: 2, direction: 'rtl' }] };
       const draft = saveExamPaperDto.parse({ paper: { ...original, freeBlocks: [formatted, table] } }).paper as ExamPaper;
       expect(paperTestParts(draft)).toBeUndefined();
-      await service.save('a', draft);
+      await service.save('a', draft, 'moi');
       expect(stored.paper?.freeBlocks).toEqual([formatted, table]);
       expect(stored.publishedPaper).toBeNull();
-      await expect(service.save('a', { ...draft, freeBlocks: undefined })).rejects.toThrow();
-      await expect(service.publish('a')).rejects.toThrow();
-      await service.publish('a', true);
+      await expect(service.save('a', { ...draft, freeBlocks: undefined }, 'moi')).rejects.toThrow();
+      await expect(service.publish('a', 'moi')).rejects.toThrow();
+      expect(kept).toEqual([]);
+      await service.publish('a', 'moi', true);
+      expect(kept).toEqual([[{ owner, ids: owner === 'exam' ? ['a', 'b'] : ['a'] }, 'publish', true, 'moi']]);
       expect(stored.publishedPaper?.freeBlocks).toEqual([formatted, table]);
       expect(stored.publishedPaper?.header.totalPoints).toBe(40);
-      await service.save('a', { ...draft, freeBlocks: [] });
+      await service.save('a', { ...draft, freeBlocks: [] }, 'moi');
       expect(stored.paper?.freeBlocks).toEqual([]);
       expect(stored.publishedPaper?.freeBlocks).toEqual([formatted, table]);
     });

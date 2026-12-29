@@ -13,6 +13,8 @@ describe('assessment papers', () => {
     expect(permissionOf('getPaper')).toBe('read:assessment-papers');
     expect(permissionOf('savePaper')).toBe('update:exam-papers');
     expect(permissionOf('publishPaper')).toBe('update:exam-papers');
+    // Its earlier versions are for whoever writes it, never the secretary, who prints it.
+    for (const method of ['getPaperVersions', 'getPaperVersion', 'keepPaperVersion']) expect(permissionOf(method), method).toBe('update:exam-papers');
   });
 
   it('reach an existing school on deploy, with the columns they are stored in and no new grant', () => {

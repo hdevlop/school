@@ -1,4 +1,4 @@
-import type { ExamPaperImport, ExamPaperImportRequest, ExamPaperRevision, SpellcheckMatch, SpellcheckText } from '@sms/contracts';
+import type { ExamPaper, ExamPaperImport, ExamPaperImportRequest, ExamPaperRevision, ExamPaperVersion, SpellcheckMatch, SpellcheckText } from '@sms/contracts';
 import { api } from './http';
 
 export const getExamsApi = async () => {
@@ -104,5 +104,22 @@ export const importExamPaperApi = async (body: ExamPaperImportRequest) => {
 
 export const publishExamPaperApi = async (id: string, revision: ExamPaperRevision) => {
   const res = await api.post(`/exams/${id}/paper/publish`, { supportsFreeText: true, ...revision });
+  return res.data;
+};
+
+/** The paper's earlier versions, the last first, without what they hold. */
+export const getExamPaperVersionsApi = async (id: string) => {
+  const res = await api.get(`/exams/${id}/paper/versions`);
+  return res.data as { data: ExamPaperVersion[] };
+};
+
+export const getExamPaperVersionApi = async (id: string, versionId: string) => {
+  const res = await api.get(`/exams/${id}/paper/versions/${versionId}`);
+  return res.data as { data: ExamPaper };
+};
+
+/** Keeps the paper as it is saved now among its versions. */
+export const keepExamPaperVersionApi = async (id: string) => {
+  const res = await api.post(`/exams/${id}/paper/versions`);
   return res.data;
 };

@@ -1,4 +1,4 @@
-import type { ExamPaperRevision } from '@sms/contracts';
+import type { ExamPaper, ExamPaperRevision, ExamPaperVersion } from '@sms/contracts';
 import { api } from './http';
 
 export const getAssessmentsApi = async () => {
@@ -94,5 +94,22 @@ export const saveAssessmentPaperApi = async ({ id, paper, revision }: { id: stri
 
 export const publishAssessmentPaperApi = async (id: string, revision: ExamPaperRevision) => {
   const res = await api.post(`/assessments/${id}/paper/publish`, { supportsFreeText: true, ...revision });
+  return res.data;
+};
+
+/** The paper's earlier versions, the last first, without what they hold. */
+export const getAssessmentPaperVersionsApi = async (id: string) => {
+  const res = await api.get(`/assessments/${id}/paper/versions`);
+  return res.data as { data: ExamPaperVersion[] };
+};
+
+export const getAssessmentPaperVersionApi = async (id: string, versionId: string) => {
+  const res = await api.get(`/assessments/${id}/paper/versions/${versionId}`);
+  return res.data as { data: ExamPaper };
+};
+
+/** Keeps the paper as it is saved now among its versions. */
+export const keepAssessmentPaperVersionApi = async (id: string) => {
+  const res = await api.post(`/assessments/${id}/paper/versions`);
   return res.data;
 };

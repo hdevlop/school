@@ -1,4 +1,4 @@
-import type { ExamPaperRevision } from '@sms/contracts';
+import type { ExamPaper, ExamPaperRevision, ExamPaperVersion } from '@sms/contracts';
 import * as assessmentApi from '@/services/assessmentApi';
 import * as examApi from '@/services/examApi';
 
@@ -21,6 +21,9 @@ export const PAPER_OWNERS = {
     getPaper: examApi.getExamPaperApi,
     savePaper: examApi.saveExamPaperApi,
     publishPaper: examApi.publishExamPaperApi,
+    getVersions: examApi.getExamPaperVersionsApi,
+    getVersion: examApi.getExamPaperVersionApi,
+    keepVersion: examApi.keepExamPaperVersionApi,
     updateRecord: examApi.updateExamApi,
     saveFailed: 'examPaper.examSaveFailed',
   },
@@ -33,11 +36,16 @@ export const PAPER_OWNERS = {
     getPaper: assessmentApi.getAssessmentPaperApi,
     savePaper: assessmentApi.saveAssessmentPaperApi,
     publishPaper: assessmentApi.publishAssessmentPaperApi,
+    getVersions: assessmentApi.getAssessmentPaperVersionsApi,
+    getVersion: assessmentApi.getAssessmentPaperVersionApi,
+    keepVersion: assessmentApi.keepAssessmentPaperVersionApi,
     updateRecord: assessmentApi.updateAssessmentApi,
     saveFailed: 'examPaper.assessmentSaveFailed',
   },
 } as const satisfies Record<PaperOwner, {
   list: string; navigation: string; icon: 'exams' | 'assessments'; update: string; paperPath: (id: string) => string;
   getPaper: (id: string) => Promise<unknown>; savePaper: (input: { id: string; paper: unknown; revision: ExamPaperRevision }) => Promise<unknown>;
-  publishPaper: (id: string, revision: ExamPaperRevision) => Promise<unknown>; updateRecord: (data: any) => Promise<unknown>; saveFailed: string;
+  publishPaper: (id: string, revision: ExamPaperRevision) => Promise<unknown>;
+  getVersions: (id: string) => Promise<{ data: ExamPaperVersion[] }>; getVersion: (id: string, versionId: string) => Promise<{ data: ExamPaper }>;
+  keepVersion: (id: string) => Promise<unknown>; updateRecord: (data: any) => Promise<unknown>; saveFailed: string;
 }>;

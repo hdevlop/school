@@ -1,23 +1,15 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, BookmarkPlus, Check, Eye, EyeOff } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, SegmentedControl } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_BANK_LIMITS, examBankTitle, type ExamPaper } from '@sms/contracts';
 import { isPaperBlank } from '../config/examPaperModel';
 import { savedTime, type NewerCopy, type PaperConflict } from '../config/paperConflict';
-import { sheetWidthPx } from '../config/paperPage';
 import { paperTemplate } from '../config/paperReuse';
+import { PaperLook } from './PaperLook';
 import { useBankSave, type BankContext } from './QuestionBank';
-
-// Loaded once there is a page to show: najm-editor and the paper's pages.
-const PaperPages = dynamic(() => import('./PaperDocument').then((module) => module.PaperPages), { ssr: false });
-
-const PREVIEW_ZOOM = 0.7;
-/** The room najm-editor leaves around its pages, both sides together. */
-const PREVIEW_PADDING_PX = 34;
 
 type Props = {
   /** The writer's own paper, as it is on this page. */
@@ -55,21 +47,11 @@ function ConflictContent({ conflict, paper, suggestedTitle, context, describe, l
   const [kept, setKept] = useState(false);
   const { submit, saving } = useBankSave(context, { remember: false });
   const content = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(PREVIEW_ZOOM);
   const { copies } = conflict;
   const copy = copies[at];
   const time = (updatedAt: string) => new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' }).format(savedTime(updatedAt));
   const name = (each: NewerCopy) => each.sections.join(', ') || time(each.updatedAt);
   const shown = copy && describe(copy.paper);
-  const width = shown ? sheetWidthPx(shown.header) : 1;
-  const box = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return;
-    const fit = () => setZoom(Math.min(PREVIEW_ZOOM, Math.max(0.2, (element.clientWidth - PREVIEW_PADDING_PX) / width)));
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [width]);
   const keep = async () => {
     const title = examBankTitle(paper.title || suggestedTitle);
     const mine = t('examPaper.conflict.keptTitle', { title });
@@ -102,9 +84,7 @@ function ConflictContent({ conflict, paper, suggestedTitle, context, describe, l
             {t(seen ? 'examPaper.conflict.hide' : 'examPaper.conflict.see')}
           </NButton>
           {seen && shown && (
-            <div ref={box} data-newer-copy className="h-[45dvh] overflow-auto rounded-lg border bg-muted/40">
-              <div className="mx-auto w-fit"><PaperPages paper={shown} logo={logo ?? null} ministry={ministry ?? null} zoom={zoom} /></div>
-            </div>
+            <div data-newer-copy><PaperLook paper={shown} logo={logo} ministry={ministry} className="h-[45dvh]" /></div>
           )}
         </div>
       )}

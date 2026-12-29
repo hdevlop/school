@@ -18,7 +18,7 @@ const STANDINS = [
   [/(^|\/)hooks\/useYearScopedQuery$/, `import { useQuery } from '@tanstack/react-query';
     const scope = { accountScope: new URLSearchParams(location.search).get('account') ?? 'x', academicYear: '2026', ready: true };
     export const useAcademicYearScope = () => scope;
-    export const useYearScopedDetail = ({ resource, parts, fetch }) => { const query = useQuery({ queryKey: [resource, ...parts], queryFn: fetch }); return { ...query, isFresh: query.isFetchedAfterMount, data: query.data?.data ?? null }; };`],
+    export const useYearScopedDetail = ({ resource, parts, fetch, enabled }) => { const query = useQuery({ queryKey: [resource, ...parts], queryFn: fetch, enabled }); return { ...query, isFresh: query.isFetchedAfterMount, data: query.data?.data ?? null }; };`],
   [/(^|\/)utils\/yearScope$/, 'export const withAcademicYear = (_year, run) => run(); export const yearScopedKey = (resource) => [resource];'],
   [/(^|\/)http$/, `const send = async (method, url, data, params) => {
       const query = params ? '?' + new URLSearchParams(params) : '';
@@ -89,6 +89,9 @@ export const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_C
 export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null, spelling = null, linked = [] } = {}) {
   const papers = { ...start(), ...more };
   const uses = [];
+  // Each paper's earlier versions, the last first: what a save replaced when it said why, and what was kept by hand (PaperVersionService.ts).
+  const versions = {};
+  const keep = (id, reason) => { if (papers[id]) (versions[id] ??= []).unshift({ id: `v${Object.values(versions).flat().length + 1}`, reason, published: false, savedAt: saves[id], author: 'Enseignant Test', paper: structuredClone(papers[id]) }); };
   let fail = null;
   let refuse = false;
   let loseNext = false;
@@ -125,12 +128,18 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     };
   };
   const answer = (method, url, body) => {
-    const [, resource, id, action] = url.pathname.replace('/api', '').split('/');
+    const [, resource, id, action, sub, versionId] = url.pathname.replace('/api', '').split('/');
     if (ai && id === 'paper' && action === 'import') return { data: ai };
     if (spelling && id === 'paper' && action === 'spellcheck') return { data: spelling(body.texts) };
+    if (action === 'paper' && sub === 'versions') {
+      const held = versions[id] ?? [];
+      if (method === 'POST') keep(id, 'save');
+      else if (versionId) return held.some((each) => each.id === versionId) ? { data: structuredClone(held.find((each) => each.id === versionId).paper) } : null;
+      return { data: (versions[id] ?? []).map(({ paper: _paper, ...version }) => version) };
+    }
     if (action === 'paper') {
       const copy = structuredClone(body?.paper ?? papers[id]);
-      if (method === 'PUT' && !write(id, body, (each) => { papers[each] = copy; })) return 409;
+      if (method === 'PUT' && !write(id, body, (each) => { if (body.before) keep(each, body.before); papers[each] = copy; })) return 409;
       if (method === 'POST' && !write(id, body, (each) => { published[each] = copy; })) return 409;
       return { data: state(id) };
     }
@@ -145,9 +154,10 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     return { data: bank.map(summary).filter((item) => (kind ? item.kind === kind : item.kind !== 'template')) };
   };
   return {
-    papers, published, saves, bank, uses,
+    papers, published, saves, versions, bank, uses,
     /** Saved from another page, on these papers alone. */
     saveElsewhere: (ids, change) => { clock += 1000; for (const id of ids) { papers[id] = change(structuredClone(papers[id])); saves[id] = new Date(clock).toISOString(); } },
+    keepNow: (id) => keep(id, 'save'),
     takeAway: (id) => { papers[id] = null; delete saves[id]; },
     /** The next save or publishing is done, and its answer lost on the way. */
     loseAnswer: () => { loseNext = true; },

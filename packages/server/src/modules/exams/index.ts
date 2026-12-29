@@ -3,6 +3,8 @@ export { createExamDto, updateExamDto, examIdParam } from './ExamDto';
 export type { CreateExamDto, UpdateExamDto } from './ExamDto';
 export * from './ExamService';
 export * from './ExamPaperService';
+export * from './PaperVersionService';
+export { PaperVersionRepository } from './PaperVersionRepository';
 export * from './ExamSpellcheckService';
 export * from './ExamPaperImportService';
 export { examPaperDto, saveExamPaperDto } from './ExamPaperDto';
