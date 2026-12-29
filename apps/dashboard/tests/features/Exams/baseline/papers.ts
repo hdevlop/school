@@ -3,7 +3,7 @@ import type { ExportPicture } from '@/features/Exams/paper/config/paperDocx';
 
 /**
  * The papers the editor is compared on before and after its code moves to
- * `najm-editor` (docs/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md, E0). All
+ * `najm-editor` (docs/archive/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md, E0). All
  * invented: no pupil, teacher or real exam. Every id is written here, so that
  * an id lost, doubled or changed shows. What each paper gives today is in
  * `expected/`; see README.md beside this file.

@@ -1,6 +1,6 @@
 # Word import and editing for exams and assessments, Steps 1–9
 
-Archived 2026-12-18. This record preserves implementation notes and review fixes. Steps 1–5 were accepted or treated as accepted after fixes. Owner checks remain for Step 6, combined AI and Word import, and Steps 7–9. The [active plan](../../plans/EXAM-PAPER-FREE-WRITING-PLAN.md) supersedes the single-row toolbar design.
+Archived 2026-12-18. This record preserves implementation notes and review fixes. Steps 1–5 were accepted or treated as accepted after fixes. Owner checks remain for Step 6, combined AI and Word import, and Steps 7–9. The [active plan](EXAM-PAPER-FREE-WRITING-PLAN.md) supersedes the single-row toolbar design.
 
 ## Step 1. Import formatted text without AI
 

@@ -1,12 +1,12 @@
 # Word import and editing for exams and assessments
 
-**Next delivery, 29 December 2026.** Follow the [continuous editing plan](CONTINUOUS-DOCUMENT-EDITING-PLAN.md), starting with [F1, moving between questions](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f1-move-through-existing-questions-with-the-keyboard).
+**Next delivery, 29 December 2026.** Follow the [continuous editing plan](../../plans/CONTINUOUS-DOCUMENT-EDITING-PLAN.md), starting with [F1, moving between questions](../../plans/CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f1-move-through-existing-questions-with-the-keyboard).
 
-Steps 0, 10–19 and 21 are implemented. The shared editor and the [Word import checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) extend Step 17. Step 20 continues in [F12](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f12-restore-earlier-versions).
+Steps 0, 10–19 and 21 are implemented. The shared editor and the [Word import checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) extend Step 17. Step 20 continues in [F12](../../plans/CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f12-restore-earlier-versions).
 
 Make the shared editor familiar to teachers who use Word. Keep direct Word import local, preserve French and Arabic text, and let teachers finish a paper without AI or guided questions.
 
-Deliver one step at a time. Give the owner a sample, the controls to try, test results and known limitations for validation. [Earlier implementation notes and owner checks](../archive/plans/EXAM-PAPER-FREE-WRITING-STEPS-1-9.md) are archived separately.
+Deliver one step at a time. Give the owner a sample, the controls to try, test results and known limitations for validation. [Earlier implementation notes and owner checks](EXAM-PAPER-FREE-WRITING-STEPS-1-9.md) are archived separately.
 
 | Step | What the teacher can do | Priority |
 | --- | --- | --- |
@@ -52,13 +52,13 @@ The sketch spells out icons for clarity. Use the existing theme and icon set. Ai
 
 ### 0.1 Move the header actions and build the frame
 
-**Start here.** Work in [the shared paper components](../../apps/dashboard/src/features/Exams/paper/components/). Make this first change testable with the existing command buttons before reorganizing them.
+**Start here.** Work in [the shared paper components](../../../apps/dashboard/src/features/Exams/paper/components/). Make this first change testable with the existing command buttons before reorganizing them.
 
 | Current code | Change | Keep in place |
 | --- | --- | --- |
-| [ExamPaperBuilder.tsx](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Pass the existing header data and callbacks to `PreviewPanel` alongside `edit`. Remove the separate `<BuilderHeader>` and its gap once every action has a destination. | Paper state, ownership, dialogs, save retry, import, print, export and publish handlers |
-| [BuilderHeader.tsx](../../apps/dashboard/src/features/Exams/paper/components/BuilderHeader.tsx) | Reuse the back link, title, status badge and `SaveState` in the tab strip. Reuse `PaperSummary` in the footer. | The correct return route for exams versus assessments, translated statuses and score adjustment |
-| [PreviewPanel.tsx](../../apps/dashboard/src/features/Exams/paper/components/PreviewPanel.tsx) | Extract a `PaperRibbon` and a desktop status bar. Render them above and below the existing scroll area, inside the focused view. | The measured scroll area, A4 renderer, side panel, zoom calculation, page reports and mobile dock |
+| [ExamPaperBuilder.tsx](../../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Pass the existing header data and callbacks to `PreviewPanel` alongside `edit`. Remove the separate `<BuilderHeader>` and its gap once every action has a destination. | Paper state, ownership, dialogs, save retry, import, print, export and publish handlers |
+| [BuilderHeader.tsx](../../../apps/dashboard/src/features/Exams/paper/components/BuilderHeader.tsx) | Reuse the back link, title, status badge and `SaveState` in the tab strip. Reuse `PaperSummary` in the footer. | The correct return route for exams versus assessments, translated statuses and score adjustment |
+| [PreviewPanel.tsx](../../../apps/dashboard/src/features/Exams/paper/components/PreviewPanel.tsx) | Extract a `PaperRibbon` and a desktop status bar. Render them above and below the existing scroll area, inside the focused view. | The measured scroll area, A4 renderer, side panel, zoom calculation, page reports and mobile dock |
 
 - **Back and title** — Back returns to the correct list. Clicking the title opens details when allowed. Truncate a long title first and expose its full text on hover and keyboard focus. Keep the publication badge separate from save status.
 - **Fichier** — Open a menu without changing the selected tab. Include **Importer**, **Modèles**, print and Word export. Reuse `chooseImport` and the current Word-only fallback. Keep **Importer sans IA** available for a Word file. Reuse the same print and export callbacks in **Fichier** and **Imprimer**.
@@ -81,10 +81,10 @@ Use `WritingBar` as the starting point. Replace the single scrolling row with gr
 
 **Selection rules**
 
-1. Read the active field, selection and pressed states from [styleTarget.ts](../../apps/dashboard/src/features/Exams/paper/components/styleTarget.ts) via `useStyleTarget()`. Keep Accueil visible before the first click. Enable each action according to its target. A question field can support bold, italic and underline without supporting free-writing paragraph commands.
+1. Read the active field, selection and pressed states from [styleTarget.ts](../../../apps/dashboard/src/features/Exams/paper/components/styleTarget.ts) via `useStyleTarget()`. Keep Accueil visible before the first click. Enable each action according to its target. A question field can support bold, italic and underline without supporting free-writing paragraph commands.
 2. Preserve `data-writing-tools`, `keepWriting(target)` and the existing focus handling for tool buttons. Let the size input take keyboard focus. Enter applies a valid value once, Escape cancels, and closing the control restores the selection. A mixed-size selection shows an empty size field.
-3. With two words selected, inline formatting changes only those words. With a caret, bold affects the next typed text. Paragraph tools affect the paragraphs touched by the selection. Keep the current clipboard fallback in [FreeWriting.tsx](../../apps/dashboard/src/features/Exams/paper/components/FreeWriting.tsx), including the Ctrl+V hint for Word pictures.
-4. Implement presets through [writingFormat.ts](../../apps/dashboard/src/features/Exams/paper/config/writingFormat.ts) as one undoable paragraph change. Suggested defaults for owner review are **Normal** with heading and preset spacing cleared, **Titre** with the existing heading flag, **Sous-titre** with 12 pt before and 6 pt after, and **Consigne** with 6 pt after. Clear the heading flag for the latter two. Preserve inline emphasis, direction, list numbering, points and page breaks. Only **Titre** should create a heading in the outline.
+3. With two words selected, inline formatting changes only those words. With a caret, bold affects the next typed text. Paragraph tools affect the paragraphs touched by the selection. Keep the current clipboard fallback in [FreeWriting.tsx](../../../apps/dashboard/src/features/Exams/paper/components/FreeWriting.tsx), including the Ctrl+V hint for Word pictures.
+4. Implement presets through [writingFormat.ts](../../../apps/dashboard/src/features/Exams/paper/config/writingFormat.ts) as one undoable paragraph change. Suggested defaults for owner review are **Normal** with heading and preset spacing cleared, **Titre** with the existing heading flag, **Sous-titre** with 12 pt before and 6 pt after, and **Consigne** with 6 pt after. Clear the heading flag for the latter two. Preserve inline emphasis, direction, list numbering, points and page breaks. Only **Titre** should create a heading in the outline.
 
 **Check before continuing** — In development and production, open a blank paper and type without clicking elsewhere. Select two words, set 14 pt, apply colour and underline, then undo once. Only underline should disappear. Right-align an Arabic paragraph and verify that the French text stays unchanged. Switch tabs and confirm that the caret and undo history survive.
 
@@ -112,7 +112,7 @@ Reuse `InsertTools`, `LayoutTools` and `ReviewTools`. Group the commands in two 
 - **Collapse** — Double-click a regular tab, press Ctrl+F1 or use a labelled collapse button. Leave the strip visible. In collapsed mode, clicking a tab temporarily opens the commands over the paper. Close on Escape or outside click after any open menu has closed. Expanding pins the ribbon again. Persist only the collapsed preference locally, with expanded as the default if storage is unavailable.
 - **Desktop and tablet** — Use available container width. Remove the current `@min-[112rem]` restriction on showing the four tab labels. Shorten the title and collapse secondary commands into labelled group menus before using the compact tab menu. At 1280 px, show all regular tabs, font, size, bold, italic, underline, alignment, lists and direction without horizontal scrolling.
 - **Phone** — Preserve the existing `dock` branch below 640 px, `WritingTools`, **Plus**, bottom actions and touch-friendly object tools. Provide Back, save failure and retry, and access to file and publish actions after removing the old header. Keep desktop collapse preferences independent of the phone layout.
-- **Keyboard and language** — Use a tablist with a labelled panel, arrow keys, Home and End. Keep **Fichier** as a menu button outside the tablist. Give icons translated names, tooltips and visible keyboard focus. Add labels in [the shared locales](../../packages/contracts/src/locales/) for French, Arabic, English and Spanish. Mirror the interface in Arabic. Changing the interface language must leave paragraph direction unchanged.
+- **Keyboard and language** — Use a tablist with a labelled panel, arrow keys, Home and End. Keep **Fichier** as a menu button outside the tablist. Give icons translated names, tooltips and visible keyboard focus. Add labels in [the shared locales](../../../packages/contracts/src/locales/) for French, Arabic, English and Spanish. Mirror the interface in Arabic. Changing the interface language must leave paragraph direction unchanged.
 
 ### 0.5 Verification and owner handoff
 
@@ -359,7 +359,7 @@ Known limits:
 
 ### Step 20. Versions
 
-Proposed in [F12, restore earlier versions](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f12-restore-earlier-versions). Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
+Proposed in [F12, restore earlier versions](../../plans/CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f12-restore-earlier-versions). Keep earlier versions of a paper, show what changed and restore one without losing the current one. Needs a migration.
 
 ### Step 21. Full-screen writing
 

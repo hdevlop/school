@@ -23,7 +23,7 @@ against the local fixture before applying to local `school`.
 Status (2026-11-06): v1 is built and committed (`f91351f`): import, catalog,
 sheet generation, mark entry, progress, export, permissions, tests. How it
 works is in the code (`packages/server/src/modules/massar/`) and in the
-verification guide [Massar grades](../tests/massar-grades.md).
+verification guide [Massar grades](../../tests/massar-grades.md).
 
 The specification below covers:
 1. the new, simpler dashboard (§1–§5), agreed with the owner on 2026-11-06;

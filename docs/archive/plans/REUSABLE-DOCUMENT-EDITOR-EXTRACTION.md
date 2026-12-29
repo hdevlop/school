@@ -1,6 +1,6 @@
 # Reusable document editor · Extraction record
 
-Archived 21 December 2026. This preserves the engineering decisions, regression cases and release evidence at the time of the UI review. See the [active plan](../../plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md) for remaining work, current release checks and the teacher interface.
+Archived 21 December 2026. This preserves the engineering decisions, regression cases and release evidence at the time of the UI review. See the [active plan](REUSABLE-DOCUMENT-EDITOR-PLAN.md) for remaining work, current release checks and the teacher interface.
 
 **Proposed 2026-12-20 · One package in Najm, one version, four public imports.** Start with [E0 in School](#e0-protect-the-current-editor) and [E1 in Najm](#e1-extract-one-working-module). The APIs below are proposed. This plan makes no release or application changes. **E0 is recorded (2026-12-20), awaiting the owner's two printouts. E1 to E8 are built on a Najm branch, not merged or published. E9's candidate was checked, and `najm-editor@0.1.0` is published on npm. A review then found six problems in it. [E9.1](#e91-stabilize-before-release) fixed them, `najm-editor@0.2.0` is published, and 0.1.0 is deprecated. A second review found five more in 0.2.0. [E9.2](#e92-document-switching-printing-and-data-integrity) fixed them: `najm-editor@0.2.1` is published and 0.2.0 deprecated. A further review found four of those problems still reproducible in 0.2.1. [E9.3](#e93-document-identity-and-persistence-reliability) fixed them as a 0.2.2 candidate. A review of that candidate found five more; [E9.4](#e94-drafts-remounts-and-what-belongs-to-one-document) fixed them, [E9.5](#e95-editors-taken-away-undo-before-leaving-and-block-identity) three more, [E9.6](#e96-every-command-of-an-editor-gone-and-saving-turned-off) three more, and [E9.7](#e97-a-flush-when-saving-turns-off-and-the-print-check) the last two, all in the same unreleased 0.2.2. School's adoption, the rest of E10, waits for 0.2.2.**
 
@@ -10,7 +10,7 @@ The first independent document is a bilingual business letter with a logo, Frenc
 
 ## Delivery order
 
-The [exam editor plan](../../plans/EXAM-PAPER-FREE-WRITING-PLAN.md) tracks teacher features. Steps 0 and 10–19 are marked implemented and awaiting owner checks. Steps 1–9 are [archived](EXAM-PAPER-FREE-WRITING-STEPS-1-9.md). Preserve their behavior and tests. The E numbers below track extraction only.
+The [exam editor plan](EXAM-PAPER-FREE-WRITING-PLAN.md) tracks teacher features. Steps 0 and 10–19 are marked implemented and awaiting owner checks. Steps 1–9 are [archived](EXAM-PAPER-FREE-WRITING-STEPS-1-9.md). Preserve their behavior and tests. The E numbers below track extraction only.
 
 | Step | Repository and deliverable | Ready when |
 | --- | --- | --- |
@@ -582,7 +582,7 @@ Wire the read-only preview first and compare both audiences with E0. Then connec
 
 ### Remaining teacher features
 
-[Steps 20 and 21](../../plans/EXAM-PAPER-FREE-WRITING-PLAN.md#steps-2021-next-improvements) remain separate proposals. Neither blocks extraction.
+[Steps 20 and 21](EXAM-PAPER-FREE-WRITING-PLAN.md#steps-2021-next-improvements) remain separate proposals. Neither blocks extraction.
 
 - **Step 20 · Versions.** The host owns durable snapshots, authorization, retention and restore. This needs its own School migration. A generic interface can accept two documents for comparison and let the host restore a revision as a new save. Preserve the current revision before restoring. Keep ordinary undo independent.
 - **Step 21 · Full-screen writing.** Add optional chrome controls to the React editor. Let School hide its surrounding navigation. Keep tools available on demand, provide a visible exit and Escape, and restore focus, selection and scroll position.

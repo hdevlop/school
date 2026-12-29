@@ -1,6 +1,6 @@
 # Reusable document editor · `najm-editor`
 
-**Next delivery, 29 December 2026.** Follow the [continuous editing plan](CONTINUOUS-DOCUMENT-EDITING-PLAN.md), starting with [F1, moving between questions](CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f1-move-through-existing-questions-with-the-keyboard). School now pins `najm-editor@0.5.7`. The milestones below record the earlier integration and shared package work.
+**Next delivery, 29 December 2026.** Follow the [continuous editing plan](../../plans/CONTINUOUS-DOCUMENT-EDITING-PLAN.md), starting with [F1, moving between questions](../../plans/CONTINUOUS-DOCUMENT-EDITING-PLAN.md#f1-move-through-existing-questions-with-the-keyboard). School now pins `najm-editor@0.5.7`. The milestones below record the earlier integration and shared package work.
 
 **Integration status, 26 December 2026.** School used `najm-editor@0.5.1` in all three manifests. Both exams and assessments open in the shared editor. `?editor=old` selects the previous view. W5 ruler tabs, numeric indents and W6 drawing controls are available. The [W7 import checks](#w7--word-papers-in-school) cover the changes to the School importer.
 
@@ -47,7 +47,7 @@ School needs a verified publication before installing the package. The Najm team
 | Work | Working tree |
 | --- | --- |
 | W0–W5 and playground changes | Use a dedicated Najm worktree at `%USERPROFILE%\source\najm-editor-ui` on `feat/najm-editor-ui`. Create it in an authorized Najm development session from `50b05e6` on `feat/najm-editor`, or from the verified 0.2.2 release commit when available. If started early, bring in the release commit before packaging the UI. |
-| E10b and E11 | Use the School repository. School’s [read-only reference rule](../../AGENTS.md#local-najm-package-sources) still applies to `%USERPROFILE%\Desktop\najm`, including when a feature branch is checked out. Both local Najm trees stay outside School’s dependency graph. |
+| E10b and E11 | Use the School repository. School’s [read-only reference rule](../../../AGENTS.md#local-najm-package-sources) still applies to `%USERPROFILE%\Desktop\najm`, including when a feature branch is checked out. Both local Najm trees stay outside School’s dependency graph. |
 
 ## W0. Open straight into writing
 
@@ -352,17 +352,17 @@ The host owns the title, file actions, saving, authorization, branding, locale a
 
 ## E0. Protect the current editor
 
-The [School baseline](../../apps/dashboard/tests/features/Exams/baseline/README.md) is recorded for six synthetic papers, each as both an exam and an assessment. The owner still needs to compare a bilingual pupil copy and answer key printed with the school fonts. The [archived implementation record](../archive/plans/REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md) preserves the original E0–E9 extraction, tests, release history and compatibility decisions. Completed work stays there.
+The [School baseline](../../../apps/dashboard/tests/features/Exams/baseline/README.md) is recorded for six synthetic papers, each as both an exam and an assessment. The owner still needs to compare a bilingual pupil copy and answer key printed with the school fonts. The [archived implementation record](REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md) preserves the original E0–E9 extraction, tests, release history and compatibility decisions. Completed work stays there.
 
 ## E9.7. A flush when saving turns off, and the print check
 
-The 0.2.2 candidate at `50b05e6` passed both targeted Playwright checks. Typing after autosave is disabled stays local until another explicit save. The print check reads the printed body so a port number cannot look like an answer. The [candidate record](../archive/plans/REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md#e97-a-flush-when-saving-turns-off-and-the-print-check) includes the archive digest and installation results. Publication and School adoption remain separate decisions.
+The 0.2.2 candidate at `50b05e6` passed both targeted Playwright checks. Typing after autosave is disabled stays local until another explicit save. The print check reads the printed body so a port number cannot look like an answer. The [candidate record](REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md#e97-a-flush-when-saving-turns-off-and-the-print-check) includes the archive digest and installation results. Publication and School adoption remain separate decisions.
 
 ## E10. Release and pin one version
 
 ### Najm release
 
-**E10a · 0.2.2 fixes.** Use the tested release artifact from the [candidate record](../archive/plans/REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md#e97-a-flush-when-saving-turns-off-and-the-print-check). Keep package and document-format versions separate.
+**E10a · 0.2.2 fixes.** Use the tested release artifact from the [candidate record](REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md#e97-a-flush-when-saving-turns-off-and-the-print-check). Keep package and document-format versions separate.
 
 1. Confirm the candidate includes the E9.7 fixes and passes the tests below. Record the commit, archive digest, public API, supported formats, older-document checks and any remaining playground or CI failures. Rebuild and repeat the installation tests if the archive changes.
 2. Publication requires the owner's release decision. Use Najm's `scripts/publish-package.ts` with `--publish-tarball` on the tested artifact and `--verify-published` to check the published version. Preserve the previous compatible build and its recovery instructions.
@@ -383,9 +383,9 @@ The 0.2.2 candidate at `50b05e6` passed both targeted Playwright checks. Typing 
 
 ### School adapter
 
-**E10b · Run alongside W0.** Once 0.2.2 is published and verified, pin that exact version in the [root](../../package.json) and [dashboard](../../apps/dashboard/package.json) dependencies. Use `"$najm-editor"` for the root override. Run `bun install`, review `bun.lock` and [the pin checks](../../scripts/tests/najm-pins.test.mjs), then verify a frozen install in CI. No local links, copied package code or tarballs in School. Keep `@sms/contracts` independent.
+**E10b · Run alongside W0.** Once 0.2.2 is published and verified, pin that exact version in the [root](../../../package.json) and [dashboard](../../../apps/dashboard/package.json) dependencies. Use `"$najm-editor"` for the root override. Run `bun install`, review `bun.lock` and [the pin checks](../../../scripts/tests/najm-pins.test.mjs), then verify a frozen install in CI. No local links, copied package code or tarballs in School. Keep `@sms/contracts` independent.
 
-Start with the math fixtures and [writingMath.ts](../../apps/dashboard/src/features/Exams/paper/config/writingMath.ts). Compare tokens and offsets before redirecting callers. Build `apps/dashboard/src/features/Exams/paper/adapter/` against the installed types. Keep the [version 1 paper](../../packages/contracts/src/examPaper.ts) authoritative. Use [paperUnits](../../apps/dashboard/src/features/Exams/paper/config/paperSpan.ts) and the existing gap order.
+Start with the math fixtures and [writingMath.ts](../../../apps/dashboard/src/features/Exams/paper/config/writingMath.ts). Compare tokens and offsets before redirecting callers. Build `apps/dashboard/src/features/Exams/paper/adapter/` against the installed types. Keep the [version 1 paper](../../../packages/contracts/src/examPaper.ts) authoritative. Use [paperUnits](../../../apps/dashboard/src/features/Exams/paper/config/paperSpan.ts) and the existing gap order.
 
 | Proposed operation | Contract |
 | --- | --- |
@@ -393,7 +393,7 @@ Start with the math fixtures and [writingMath.ts](../../apps/dashboard/src/featu
 | `applyDocumentChange(paper, change)` | Verify base revision and owner. Rebuild affected gaps and validate before committing. Preserve IDs, unknown fields and missing optional fields. A move keeps IDs. A copy gets new IDs and remapped choices, children and assets. |
 | `toOutput(paper, audience)` | Project only the requested, authorized audience before rendering, copy, print or export. Exclude private answers from pupil text, clipboard formats, embedded media, Word metadata and hidden extension data. |
 
-Moving a paragraph from before Q1 in part A to the end of A changes `beforeQuestionId` to `null` and keeps `partId`. Removing Q1 attaches its preceding gap to the next question in A or the end of A. Move grouped sub-questions together. Cover these cases with [mapping fixtures](../../apps/dashboard/tests/features/Exams/baseline/README.md#the-mapping-to-najm-editor).
+Moving a paragraph from before Q1 in part A to the end of A changes `beforeQuestionId` to `null` and keeps `partId`. Removing Q1 attaches its preceding gap to the next question in A or the end of A. Move grouped sub-questions together. Cover these cases with [mapping fixtures](../../../apps/dashboard/tests/features/Exams/baseline/README.md#the-mapping-to-najm-editor).
 
 **Check E10.** Opening and closing every fixture triggers zero saves. The reconstructed paper keeps its IDs, metadata, marks and omissions. Edited papers pass the paper and question-bank validators. The previous editor reopens them.
 
@@ -401,7 +401,7 @@ Moving a paragraph from before Q1 in part A to the end of A changes `beforeQuest
 
 **Status — E10b, adapter built (committed as `4f7b7fe3`, the review's fixes of 2026-12-22 after it).**
 - **Pin:** `najm-editor` is `0.4.0` in the root and dashboard manifests (first `0.2.2`, then `0.3.0`), with `"$najm-editor"` as the root override. `bun.lock`'s integrity matches the registry, a frozen install changes nothing, and the pin checks and `test:boundaries` pass. A frozen install in CI is still to be seen.
-- **[adapter/](../../apps/dashboard/src/features/Exams/paper/adapter/):**
+- **[adapter/](../../../apps/dashboard/src/features/Exams/paper/adapter/):**
   - `schoolHost` registers `school.part`, `school.question` and `school.answerArea`, plus the `school.points` annotation. A part or question block holds its id alone; a copy gets a new id and names its original as `from`. A part's title keeps with what follows.
   - `toDocument` gives exactly the six recorded mapping documents, and the installed editor accepts each.
   - `applyDocumentChange({ owner, paper }, { document, from: { owner, paper } })` refuses a change made from another exam's or assessment's paper (`owner`), from another state of this one (`stale`), an invalid document, a broken structure, and a paper or page outside School's limits. A document that changed nothing gives the paper itself, so opening and closing saves nothing. Untouched parts, questions, writing blocks and unknown fields are the paper's own objects. A copied part or question is the paper's copy (`copyQuestion`), with new choice ids and its key remapped. A head question moved alone takes its sub-questions along; a head deleted leaves its first sub-question heading the others.
@@ -435,7 +435,7 @@ Moving a paragraph from before Q1 in part A to the end of A changes `beforeQuest
 
 Before the switch, repeat E10b with the published version containing W0–W4. Confirm both the adapter and the teacher UI pass against that same pin.
 
-1. **Preview first.** Compare both renderers offline on the six fixtures, for exams and assessments, pupil and key. Use [PAPER_OWNERS](../../apps/dashboard/src/features/Exams/paper/config/paperOwner.ts) for endpoints and permissions. Preserve the existing route and provider. Keep School text in `packages/contracts/src/locales/`.
+1. **Preview first.** Compare both renderers offline on the six fixtures, for exams and assessments, pupil and key. Use [PAPER_OWNERS](../../../apps/dashboard/src/features/Exams/paper/config/paperOwner.ts) for endpoints and permissions. Preserve the existing route and provider. Keep School text in `packages/contracts/src/locales/`.
 2. **One live editor.** Keep `useExamPaperEditor.ts` and `paperUndoStore.ts` in charge of School persistence and history. Bind the editor's `documentId` to a stable owner-scoped identity and connect the host history interface. Never mount a second saver or independent undo stack for the same change. In standalone examples using `useAutosave`, use a document-scoped `key`, display its `draft` on reopen, and surface failures and retry.
 3. **Teacher actions.** Reuse the [existing insertion choices](editor-ui/school-insert.png), Plan, Corrigé, `writtenExercises.ts`, `writingQuestion.ts`, `paperReuse.ts`, question bank and templates. Keep guided questions optional. Converting selected text, inserting a question into styled text or reusing an exercise is one undo step. Preserve formatting on both sides. Keep local Word import independent of AI.
 4. **Rollout.** Choose the implementation once when opening a paper. Start with test drafts. Verify published and read-only paths for both owners, then enable the new view for teachers. Stop on lost or duplicated content, wrong marks, wrong-owner writes, leaked answers or missing printed material. Preserve pending edits, recover safely and rehearse reopening with the prior build. Remove the fallback and duplicate components only after both workflows pass.
@@ -524,7 +524,7 @@ bun run --cwd packages/najm-editor test:consumers --tarball "path/to/tested-arch
 
 ### School checks
 
-Start with the relevant browser fixture. Before E11 repeat the [full regression commands](../archive/plans/REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md#school-checks), including the server, contracts, boundaries, translations, types, lint and production build. The UI captures use synthetic data and substitute fonts.
+Start with the relevant browser fixture. Before E11 repeat the [full regression commands](REUSABLE-DOCUMENT-EDITOR-EXTRACTION.md#school-checks), including the server, contracts, boundaries, translations, types, lint and production build. The UI captures use synthetic data and substitute fonts.
 
 ```sh
 bun test ./apps/dashboard/tests/features/Exams/baseline

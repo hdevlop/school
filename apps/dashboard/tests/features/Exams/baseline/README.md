@@ -2,7 +2,7 @@
 
 What the exam and assessment editor gives today, recorded before its code moves
 to `najm-editor`. It is step E0 of the
-[reusable editor plan](../../../../../../docs/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md#e0-protect-the-current-editor).
+[reusable editor plan](../../../../../../docs/archive/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md#e0-protect-the-current-editor).
 Every paper is invented.
 
 | Paper | Why it is here |

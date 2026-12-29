@@ -44,14 +44,14 @@ Freedom applies to authored content in the document flow. A teacher can also pos
 
 ## Current implementation
 
-School and the read-only Najm reference both report `najm-editor@0.5.7`. Verify the pin again before development. The shared document view is already the default for both owners. The [shared editor plan](REUSABLE-DOCUMENT-EDITOR-PLAN.md) records the integration and the [free-writing plan](EXAM-PAPER-FREE-WRITING-PLAN.md) records earlier features.
+School and the read-only Najm reference both report `najm-editor@0.5.7`. Verify the pin again before development. The shared document view is already the default for both owners. The [shared editor plan](../archive/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md) records the integration and the [free-writing plan](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md) records earlier features.
 
 | Existing code | What it means for this work |
 | --- | --- |
 | [toDocument.ts](../../apps/dashboard/src/features/Exams/paper/adapter/toDocument.ts) and [schoolExtensions.tsx](../../apps/dashboard/src/features/Exams/paper/adapter/schoolExtensions.tsx) | Free writing becomes native document blocks. A `school.question` extension references a question by ID. School still holds its words, choices and answers. |
 | [PaperEditing.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperEditing.tsx) and [ExamPaperBuilder.tsx](../../apps/dashboard/src/features/Exams/paper/components/ExamPaperBuilder.tsx) | Inline editing, pointer placement, Tab within a question and some row commands already exist. `chooseOnSheet` can select a question with its panel closed. Reuse these paths. |
 | [PaperDocument.tsx](../../apps/dashboard/src/features/Exams/paper/components/PaperDocument.tsx) and [places.ts](../../apps/dashboard/src/features/Exams/paper/adapter/places.ts) | `HostWords` shares character formatting with an active field. `focus(at)` can target a native document selection. A position inside a School prompt needs a field address as well. |
-| [paperSpan.ts](../../apps/dashboard/src/features/Exams/paper/config/paperSpan.ts) and [Step 16](EXAM-PAPER-FREE-WRITING-PLAN.md#step-16-one-selection-across-the-paper) | Cross-block selection already handles whole questions. The missing case is a range beginning inside one field and ending inside another. |
+| [paperSpan.ts](../../apps/dashboard/src/features/Exams/paper/config/paperSpan.ts) and [Step 16](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-16-one-selection-across-the-paper) | Cross-block selection already handles whole questions. The missing case is a range beginning inside one field and ending inside another. |
 | [usePaperDocument.ts](../../apps/dashboard/src/features/Exams/paper/adapter/usePaperDocument.ts), [applyDocumentChange.ts](../../apps/dashboard/src/features/Exams/paper/adapter/applyDocumentChange.ts) and [useExamPaperEditor.ts](../../apps/dashboard/src/features/Exams/paper/hooks/useExamPaperEditor.ts) | Keep one conversion path, School history and autosave. A focus change alone must never dirty a paper. |
 
 Under `apps/dashboard/src/features/Exams/paper/`, paths below are relative to that directory unless linked elsewhere.
@@ -187,7 +187,7 @@ Keep the current local Word reader and preview. Extend [WordImportDialog.tsx](..
 3. **Offer school features.** Allow **Garder le document** or **Repérer les exercices**. Run F6 on the imported document locally. Review the exact ranges and F7 score groups. Skipping recognition leaves every imported word editable. An import and a later recognition are separately undoable.
 4. **Compare.** Check the source Word PDF, editor preview, saved and reopened paper, pupil PDF and exported DOCX. Compare content and associations first, then pagination, spacing and object placement with the same fonts and paper size. Record each unsupported difference.
 
-**Done when** [the SVT walkthrough](#svt-owner-walkthrough-with-the-original-word-paper) passes both directly after import and after optional recognition. The direct path works with AI unavailable. Retain the existing [W7 samples](REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) and confirm that rejected files, failed image decoding and cancelled imports preserve the original paper.
+**Done when** [the SVT walkthrough](#svt-owner-walkthrough-with-the-original-word-paper) passes both directly after import and after optional recognition. The direct path works with AI unavailable. Retain the existing [W7 samples](../archive/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) and confirm that rejected files, failed image decoding and cancelled imports preserve the original paper.
 
 ## F10. Protect existing papers and roll out gradually
 
@@ -220,7 +220,7 @@ This combines the previously discussed Steps 22 and 23. The existing [AI dialog]
 
 ## F12. Restore earlier versions
 
-This is [Step 20](EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versions). It adds durable server history alongside current local undo. Keep [Step 21, Focus mode](EXAM-PAPER-FREE-WRITING-PLAN.md#step-21-full-screen-writing) as a regression check.
+This is [Step 20](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versions). It adds durable server history alongside current local undo. Keep [Step 21, Focus mode](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-21-full-screen-writing) as a regression check.
 
 - Add a migration for protected, owner-scoped revisions. Store revision ID, author, time, action, format version, document and required assets. Capture meaningful checkpoints such as manual saves, imports, bulk changes, publication and restoration. Coalesce autosaves and define retention and storage limits before rollout.
 - Expose **Fichier → Historique des versions** with a read-only preview and summary of changes to text, images, questions and marks. Filter each revision through current permissions and audience rules. Keep old-format readers available.
@@ -278,6 +278,6 @@ bun run build
 
 The Word files script expects `ce2.docx`, `6eme.docx`, `cm2.docx` and `ar.docx`. Keep that set intact. Add a separate optional SVT case for the v2 file. Check desktop and phone, keyboard and touch, French and Arabic, development and production. Include a long paper, zoom changes, page reflow, browser composition, lost network and retry. Verify typing stays responsive without reparsing the full paper on each keystroke. Run the relevant contract, assessment, ownership and migration tests when changing storage.
 
-**Package work.** School owns school behaviour, persistence and translations in `packages/contracts/src/locales/`. Keep generic caret, selection, ribbon and document capabilities in the single `najm-editor` package. Use a separate Najm development workspace for upstream changes. The Desktop checkout is read-only reference. Run the [Najm checks](REUSABLE-DOCUMENT-EDITOR-PLAN.md#najm-checks) and obtain approval for a feature release before publishing. Consume only a published exact version in School, update the root, dashboard and server pins together, retain `"$najm-editor"` in overrides, update `bun.lock` with Bun and verify the matching reference. No local package links or copied sources.
+**Package work.** School owns school behaviour, persistence and translations in `packages/contracts/src/locales/`. Keep generic caret, selection, ribbon and document capabilities in the single `najm-editor` package. Use a separate Najm development workspace for upstream changes. The Desktop checkout is read-only reference. Run the [Najm checks](../archive/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md#najm-checks) and obtain approval for a feature release before publishing. Consume only a published exact version in School, update the root, dashboard and server pins together, retain `"$najm-editor"` in overrides, update `bun.lock` with Bun and verify the matching reference. No local package links or copied sources.
 
 **At each handoff**, give the owner the sample, a short sequence to try, the observed result, automated checks, remaining limitations and the next step. Mark a step complete only when its acceptance cases pass. Keep comments and review workflows, and further advanced Word fidelity work, as separate follow-ups after the core editing work.
