@@ -11,7 +11,7 @@ import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper
 import type { ExtensionTool, NDocumentEditorProps } from 'najm-editor/react';
 import { ASSESSMENT_TAB, type SchoolBlockTools } from '../adapter/schoolExtensions';
 import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
-import { findQuestion, formatPoints, moveQuestionBy, paperKeyCount, scoredPoints, showsPoints } from '../config/examPaperModel';
+import { findQuestion, formatPoints, moveQuestionBy, paperKeyCount, scoredPoints, sectionScores, showsPoints } from '../config/examPaperModel';
 import { moveFreeLines } from '../config/freeLines';
 import { EDITOR_COLORS, EDITOR_FIT, EDITOR_FOCUS, EDITOR_NARROW, EDITOR_NARROW_PX, FOCUS_SHEET, FOCUS_TOOLS } from '../config/editorLook';
 import { pageSetup } from '../config/paperPage';
@@ -23,6 +23,7 @@ import { SuggestionCard, SuggestionChip } from './ExerciseSuggestions';
 import { useUndoToast } from './undoToast';
 import { WrittenExercisesDialog } from './WrittenExercisesDialog';
 import { FloatingBar } from './FigureCanvas';
+import { sectionMarks, useSectionLine } from './useSectionLine';
 import type { LinesCommand } from './FreeLines';
 import { BackLink, PaperStatusBadge, PaperTitle, SaveState } from './BuilderHeader';
 import { FRAME_CHOICES, FrameIcon, pagePatch } from './PageSetup';
@@ -33,7 +34,7 @@ import { ReviewChip } from './PaperStatusBar';
 import { PrintItems, StripMenu } from './PaperRibbon';
 import { Tool, TOOL } from './paperTools';
 import type { OnQuestionChange } from './QuestionRow';
-import { QuestionSettings, type SubLabelsChoice } from './QuestionSettings';
+import { QuestionSettings, type ExerciseTarget, type SubLabelsChoice } from './QuestionSettings';
 import { runSheetTool, useSheetToolNames } from './sheetTools';
 import { questionTarget } from './styleTarget';
 import { canDetach } from '../config/detachQuestion';
@@ -44,7 +45,7 @@ export type QuestionActions = {
   question: ExamPaperQuestion;
   onChange: OnQuestionChange;
   /** How the sub-questions of its exercise are labelled; null where it has none. */
-  subLabels: SubLabelsChoice | null;
+  subLabels: SubLabelsChoice | null; target?: ExerciseTarget | null;
   /** Its words opened to type in. */
   onWords: () => void;
   onEdit: () => void; onMove: (delta: -1 | 1) => void; onDuplicate: () => void; onDetach: () => void; onSaveToBank: () => void; onDelete: () => void;
@@ -175,6 +176,10 @@ export function DocumentPanel({
   const { header: { kind: paperKind }, language: paperLanguage } = paper;
   const pointsShown = showsPoints(paper);
   const [scored, total] = [scoredPoints(paper), paper.header.totalPoints];
+  // Parts with a score each are never one sum: « 20/20 · 10/10 ».
+  const sectionLine = useSectionLine();
+  const sections = sectionScores(paper);
+  const [sectionWords, sectionShort] = sections ? [sectionLine(sections, paper), sections.map((section) => sectionMarks(section, paper.language)).join(' · ')] : [null, null];
   const issuesLeft = Boolean(edit?.review);
   const hasTemplates = Boolean(file.onTemplates);
   const { foot } = room;
@@ -193,6 +198,7 @@ export function DocumentPanel({
   }, [settingsName]);
   const settingsButton = useCallback(() => Array.from(root.current?.querySelectorAll<HTMLElement>('.ne-toolbar button') ?? []).find((each) => isSettingsButton(each) && each.getClientRects().length), [isSettingsButton]);
   const tools = useMemo((): SchoolBlockTools => {
+    const sectionScored = sectionWords !== null && sectionShort !== null ? { line: sectionWords, short: sectionShort } : null;
     const icon = (Icon: typeof Plus) => <Icon className="size-4" aria-hidden />;
     const chosen = (state: Parameters<ExtensionTool['run']>[1]) => {
       const { extension } = state;
@@ -304,8 +310,8 @@ export function DocumentPanel({
       act.current.edit?.onAddSub();
     }, { enabled: (state) => Boolean(chosen(state)) });
     const recognise = onTab('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise(), { caption: t('examPaper.exercises.short') });
-    const totals = onTab('total', total > 0 ? t('examPaper.assessmentTab.total', { points: marks(scored), total: marks(total) }) : t('examPaper.assessmentTab.totalOnly', { points: marks(scored) }), Sigma,
-      () => act.current.edit?.onPlan(), { caption: total > 0 ? `${marks(scored)} / ${marks(total)}` : marks(scored), pressed: () => planOpen });
+    const totals = onTab('total', sectionScored ? t('examPaper.assessmentTab.sections', { scores: sectionScored.line }) : total > 0 ? t('examPaper.assessmentTab.total', { points: marks(scored), total: marks(total) }) : t('examPaper.assessmentTab.totalOnly', { points: marks(scored) }), Sigma,
+      () => act.current.edit?.onPlan(), { caption: sectionScored?.short ?? (total > 0 ? `${marks(scored)} / ${marks(total)}` : marks(scored)), pressed: () => planOpen });
     // Only a class test may leave its points out.
     const show = onTab('showPoints', words('showPoints'), Eye, () => act.current.edit?.onShowPoints?.(), { pressed: () => pointsShown, enabled: () => paperKind === 'continuous' });
     const expected = onTab('expected', words('expected'), PenLine, (_editor, state) => act.current.edit?.onExpected(chosen(state)));
@@ -403,7 +409,7 @@ export function DocumentPanel({
         { ...onLines(linesTab.area, 'remove', t('examPaper.answer.remove'), Trash2), icon: danger, caption: t('examPaper.ribbon.remove') },
       ],
     };
-  }, [detaching, foot, frame, hasTemplates, issuesLeft, kind, latest, paperKind, paperLanguage, planOpen, pointsShown, readsWriting, scored, settingsButton, settingsName, showKey, t, toReview, toolNames, total]);
+  }, [detaching, foot, frame, hasTemplates, issuesLeft, kind, latest, paperKind, paperLanguage, planOpen, pointsShown, readsWriting, scored, sectionShort, sectionWords, settingsButton, settingsName, showKey, t, toReview, toolNames, total]);
 
   const assessmentTabs = useMemo(() => [{ id: ASSESSMENT_TAB.id, label: t('examPaper.ribbon.assessment') }], [t]);
 
@@ -654,7 +660,7 @@ export function DocumentPanel({
             ),
           }} />
       </div>
-      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} subLabels={question.subLabels} at={settings.at} isOpener={isSettingsButton} onLeave={() => settingsButton()?.focus()} onAll={question.onEdit} onClose={() => setSettings(null)} />}
+      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} subLabels={question.subLabels} target={question.target} at={settings.at} isOpener={isSettingsButton} onLeave={() => settingsButton()?.focus()} onAll={question.onEdit} onClose={() => setSettings(null)} />}
       {textTools && !sheetOnly && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
       {aside && !sheetOnly && (
         <div data-builder-panel="" className={cn('absolute end-0 z-30 flex max-w-full')} style={{ width: asideWidth, top: room.top, bottom: room.bottom }}>{aside.node}</div>

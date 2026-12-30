@@ -288,3 +288,28 @@ describe('a statement’s « Vrai » « Faux » stand just after the longest sta
     expect(words + boxes).toBe(twips(192));
   });
 });
+
+describe('marks and several right answers in the file', () => {
+  const words = (paper: ExamPaper, key: boolean) => strFromU8(unzipSync(paperDocx(paper, { key, pictures: new Map(), title: '' }).bytes)['word/document.xml']).replace(/<\/w:p>/gu, '\n').replace(/<[^>]+>/gu, '');
+  const paperWith = (questions: ReturnType<typeof createQuestion>[], freeBlocks: FreeBlock[] = []): ExamPaper =>
+    ({ ...emptyPaper({ title: 'Contrôle', header: { kind: 'continuous', showPoints: true } }), parts: [createPart('', 0, questions)], freeBlocks });
+
+  it('ticks every right answer on the key, and none for the pupils', () => {
+    const several = createQuestion('mcq', { prompt: 'Coche', points: 1, choices: ['a', 'b', 'c'].map((id) => ({ id, text: `choix ${id}` })), correctChoiceIds: ['a', 'c'] });
+    const ticked = (key: boolean) => (words(paperWith([several]), key).match(/☑ choix \w/gu) ?? []);
+    expect(ticked(true)).toEqual(['☑ choix a', '☑ choix c']);
+    expect(ticked(false)).toEqual([]);
+  });
+
+  it('prints a zero meant, an exercise’s target, no missing mark, and once those its words give', () => {
+    const text = words(paperWith([
+      createQuestion('short_answer', { prompt: 'Zéro', points: 0, ungraded: true }), createQuestion('short_answer', { prompt: 'Oubli', points: 0 }),
+      createQuestion('short_answer', { prompt: 'Exercice', points: 0, planned: 5 }), createQuestion('short_answer', { prompt: 'Lettre', points: 2, sub: true }),
+    ], [{ id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Calcule. (3 pts)'], layout: [{ index: 0, points: 3, pointsWritten: true }] }]), false);
+    const line = (word: string) => text.split('\n').find((each) => each.includes(word))!;
+    expect(line('Zéro')).toMatch(/\(0\s?p\)/u);
+    expect(line('Oubli')).not.toMatch(/\(/u);
+    expect(line('Exercice')).toMatch(/\(5\s?p\)/u);
+    expect(line('Calcule').match(/3/gu)).toHaveLength(1);
+  });
+});

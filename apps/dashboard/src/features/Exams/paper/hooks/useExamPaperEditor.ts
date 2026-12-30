@@ -6,6 +6,7 @@ import { isConflictError } from '@/services/apiError';
 import { alike } from '../adapter/alike';
 import { normalizePaper } from '../config/examPaperModel';
 import { revisionOver, type NewerCopy, type PaperConflict } from '../config/paperConflict';
+import { withWrittenMarks } from '../config/paperFreeText';
 import { browserUndoStorage, keepAside, readUndoSteps, writeUndoSteps } from '../config/paperUndoStore';
 
 /** How long typing must pause before the paper is saved. */
@@ -203,7 +204,7 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
    */
   const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string; before?: ExamPaperReplacement } = {}) => {
     const before = current.current;
-    const next = update(before);
+    const next = withWrittenMarks(before, update(before));
     if (next === before) return false;
     if (options.before && saveRef.current) {
       if (dirty.current) ahead.current ??= before;

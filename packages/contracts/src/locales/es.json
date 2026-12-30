@@ -7736,7 +7736,8 @@
     "examImportNothing": "Elige primero un archivo o pega el texto del examen",
     "questionBankNothingToChange": "Indique un título nuevo o si la pregunta se comparte",
     "questionBankOneContent": "Envíe una pregunta, un ejercicio, un extracto o una plantilla, uno a la vez",
-    "questionBankExerciseSize": "Un ejercicio tiene al menos una pregunta o texto, y no más preguntas de las que admite un examen"
+    "questionBankExerciseSize": "Un ejercicio tiene al menos una pregunta o texto, y no más preguntas de las que admite un examen",
+    "examPaperCorrectChoices": "Las respuestas correctas deben ser respuestas de la pregunta"
   },
   "academic": {
     "accountantAssignmentOptional": "Elija uno o varios ciclos, o déjelo vacío para toda la escuela.",
@@ -9398,7 +9399,8 @@
         "points": "Este texto lleva puntos o un salto de página. Quítelos primero.",
         "type": "Las palabras de esta pregunta indican dónde responder: escriba el texto directamente en ella.",
         "room": "La pregunta no tiene más espacio para este texto."
-      }
+      },
+      "sections": "Notas de las partes: {{scores}}"
     },
     "questionTab": {
       "content": "Contenido",
@@ -9867,7 +9869,9 @@
       "figureAutoNames": "Nombrar los puntos nuevos A, B, C…",
       "figureNoName": "Sin nombre",
       "figureToolSelect": "Selección",
-      "figureToolSelectHint": "Tomar un punto justo donde está y moverlo, o elegir una línea o una forma, sin dibujar"
+      "figureToolSelectHint": "Tomar un punto justo donde está y moverlo, o elegir una línea o una forma, sin dibujar",
+      "severalCorrect": "Varias respuestas correctas",
+      "choicesSeveral": "Respuestas (marque las correctas)"
     },
     "shape": {
       "add": "Añadir una figura (dibujada por el examen)",
@@ -10030,7 +10034,9 @@
         "total": "Total: {{points}} / {{expected}} puntos",
         "part": "«{{name}}»: {{points}} / {{planned}} p",
         "question": "Pregunta {{number}}: {{missing}}",
-        "key": "Pregunta {{number}}: corrección incompleta ({{answered}}/{{rows}} respuestas)"
+        "key": "Pregunta {{number}}: corrección incompleta ({{answered}}/{{rows}} respuestas)",
+        "group": "Pregunta {{number}}: sus apartados suman {{points}} de {{planned}} p previstos",
+        "mark": "Puntos por completar: «{{text}}»"
       },
       "allGood": "Todo está listo: nada que revisar.",
       "summary": {
@@ -10425,8 +10431,19 @@
       "fewer": "Medio punto menos",
       "more": "Medio punto más",
       "remove": "Quitar los puntos de la consigna",
-      "convert": "Convertir {{text}}",
-      "convertHint": "Convertir «{{text}}» en los puntos de la consigna y quitar este texto"
+      "convert": "Contar {{text}}",
+      "convertHint": "Contar «{{text}}» como los puntos de la consigna, donde está escrito",
+      "exerciseTarget": "Puntos previstos para el ejercicio",
+      "partTarget": "Puntos previstos para la parte",
+      "sum": "Las preguntas suman {{points}}",
+      "targetHint": "Vacío: se imprime el total de las preguntas.",
+      "refused": {
+        "number": "Escriba un número, como 1,5.",
+        "half": "Los puntos van de medio en medio.",
+        "max": "{{max}} puntos como máximo.",
+        "zero": "Más de 0, o nada.",
+        "required": "Estos puntos están escritos en el texto: cambie el número."
+      }
     },
     "outline": {
       "label": "Índice de la hoja",
@@ -10786,6 +10803,22 @@
       "again": "Volver a leer",
       "confirm": "Convertir",
       "done": "Preguntas convertidas: {{count}}. Compruébelas antes de imprimir."
+    },
+    "rescale": {
+      "fit": "Llevar los puntos a {{total}}",
+      "fitHint": "Cada pregunta conserva su peso. Nada cambia sin su acuerdo.",
+      "combine": "Una sola nota sobre {{total}}",
+      "combineHint": "Cada parte tiene su nota. Reunidas, sus puntos se suman y se comparan con los {{total}} puntos del examen.",
+      "question": "Pregunta {{number}}",
+      "rounded": "redondeado",
+      "roundedHint": "Los puntos redondeados van al medio punto más cercano que mantiene el total.",
+      "total": "Total",
+      "misses": "El total queda en {{points}} de {{total}}: una pregunta no baja de medio punto y los puntos de las consignas no cambian.",
+      "keep": "Reunir sin cambiar los puntos"
+    },
+    "languages": {
+      "fr": "Francés",
+      "ar": "Árabe"
     }
   },
   "connection": {

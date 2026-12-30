@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, FREE_CELL_PICTURE, lookPieces, questionRuns, questionText, styledPiecesAt,
+  correctChoicesOf, EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, FREE_CELL_PICTURE, lookPieces, questionRuns, questionText, styledPiecesAt,
   type ExamPaper, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperStyles,
   type FreeBlock, type FreeImageBlock, type FreeTableBlock, type FreeTextBlock, type WritingRun, type WritingStyle,
 } from '@sms/contracts';
@@ -9,7 +9,7 @@ import {
   blankAnswers, blankMarks, BOX_BLANK, cellPieces, choiceShown, classifyBank, classifyColumns, formatPoints, isBlankCell,
   headingLanguage, isBoxAnswer, languageDirection, markPieces, matchRowShown, ORDER_LETTERS, partLanguage, partScore, printOrder, problemFlows,
   problemLettered, problemRows, questionNumbers, rowShown, showsPoints, splitBlanks,
-  groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, subQuestionsOf,
+  groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, shownPoints, subQuestionsOf,
 } from './examPaperModel';
 import { exerciseHeading, namedNumber } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
@@ -487,7 +487,7 @@ class PaperExport {
       const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
       const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title || cell?.bold), rtl);
       const indents = indentsOf(layout);
-      if (layout.points && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true, points: true }));
+      if (layout.points && !layout.pointsWritten && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true, points: true }));
       return this.paragraph(runs, { ...context, rtl }, {
         ...(layout.title ? { title: true } : {}),
         ...(layout.direction === 'ltr' ? { ltr: true } : {}),
@@ -727,17 +727,18 @@ class PaperExport {
     switch (question.type) {
       case 'mcq': {
         const choices = question.choices.filter(choiceShown);
+        const right = correctChoicesOf(question);
         const pictured = choices.some((choice) => choice.picture);
         const item = (choice: (typeof choices)[number]): DocxBlock[] => {
           const picture = choice.picture ? this.picture(choice.picture, 40, context.near, 24) : null;
           return [
             ...(picture ? [this.paragraph([picture], context, { align: 'center', after: 0 })] : []),
-            this.paragraph([box(this.key && choice.id === question.correctChoiceId), ...this.words(question, `choice:${choice.id}`, { size })], context, pictured ? { align: 'center' } : {}),
+            this.paragraph([box(this.key && right.includes(choice.id)), ...this.words(question, `choice:${choice.id}`, { size })], context, pictured ? { align: 'center' } : {}),
           ];
         };
         if (pictured || question.perLine) return this.grid(choices.map(item), question.perLine ?? Math.min(4, choices.length), context, 7.6);
         // Answers in a row, as the paper sets them.
-        return [this.paragraph(choices.flatMap((choice, index) => [...(index ? [run('\t')] : []), box(this.key && choice.id === question.correctChoiceId), ...this.words(question, `choice:${choice.id}`, { size })]), context, { indent: 7.6 })];
+        return [this.paragraph(choices.flatMap((choice, index) => [...(index ? [run('\t')] : []), box(this.key && right.includes(choice.id)), ...this.words(question, `choice:${choice.id}`, { size })]), context, { indent: 7.6 })];
       }
       case 'true_false': {
         const statements = question.pairs.filter(rowShown);
@@ -1044,7 +1045,7 @@ class PaperExport {
         if (!sub) countGroup = head && question.points > 0 && !separate;
         const mark: QuestionMark = {
           part, number: numbers.get(question.id), language: languageInPart(part, at, partLang), untitled: isUntitledHead(part, at), letter: sub ? letters.get(question.id) : undefined,
-          points: separate ? question.points : totalPoints, showPoints: !sub || question.points > 0,
+          points: separate ? question.points : shownPoints(part, at) ?? 0, showPoints: shownPoints(part, at) !== null,
           countPoints: head ? question.points > 0 : !countGroup,
         };
         blocks.push(...this.free(part.id, question.id, partContext), ...this.question(question, mark));

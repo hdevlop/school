@@ -7837,7 +7837,8 @@
     "examImportNothing": "Choisissez d’abord un fichier ou collez le texte de l’épreuve",
     "questionBankNothingToChange": "Donnez un nouveau titre ou indiquez si la question est partagée",
     "questionBankOneContent": "Envoyez une question, un exercice, un extrait ou un modèle, un seul à la fois",
-    "questionBankExerciseSize": "Un exercice a au moins une question ou du texte, et pas plus de questions qu’une copie n’en prend"
+    "questionBankExerciseSize": "Un exercice a au moins une question ou du texte, et pas plus de questions qu’une copie n’en prend",
+    "examPaperCorrectChoices": "Les bonnes réponses doivent être des réponses de la question"
   },
   "academic": {
     "accountantAssignmentOptional": "Choisissez un ou plusieurs cycles, ou laissez vide pour toute l’école.",
@@ -9499,7 +9500,8 @@
         "points": "Ce texte porte des points ou un saut de page. Retirez-les d’abord.",
         "type": "Les mots de cette question indiquent où répondre : tapez ce texte directement dedans.",
         "room": "La question n’a plus assez de place pour ce texte."
-      }
+      },
+      "sections": "Notes des parties : {{scores}}"
     },
     "questionTab": {
       "content": "Contenu",
@@ -9968,7 +9970,9 @@
       "figureAutoNames": "Nommer les nouveaux points A, B, C…",
       "figureNoName": "Sans nom",
       "figureToolSelect": "Sélection",
-      "figureToolSelectHint": "Prendre un point exactement où il est et le déplacer, ou choisir un trait ou une forme, sans dessiner"
+      "figureToolSelectHint": "Prendre un point exactement où il est et le déplacer, ou choisir un trait ou une forme, sans dessiner",
+      "severalCorrect": "Plusieurs bonnes réponses",
+      "choicesSeveral": "Réponses (cochez les bonnes)"
     },
     "shape": {
       "add": "Ajouter une forme (dessinée par la copie)",
@@ -10131,7 +10135,9 @@
         "total": "Total : {{points}} / {{expected}} points",
         "part": "« {{name}} » : {{points}} / {{planned}} p",
         "question": "Question {{number}} : {{missing}}",
-        "key": "Question {{number}} : corrigé incomplet ({{answered}}/{{rows}} réponses)"
+        "key": "Question {{number}} : corrigé incomplet ({{answered}}/{{rows}} réponses)",
+        "group": "Question {{number}} : ses sous-questions font {{points}} p sur {{planned}} prévus",
+        "mark": "Points à compléter : « {{text}} »"
       },
       "allGood": "Tout est prêt : rien à vérifier.",
       "summary": {
@@ -10526,8 +10532,19 @@
       "fewer": "Un demi-point de moins",
       "more": "Un demi-point de plus",
       "remove": "Retirer les points de la consigne",
-      "convert": "Convertir {{text}}",
-      "convertHint": "Faire de « {{text}} » les points de la consigne, et retirer ce texte"
+      "convert": "Compter {{text}}",
+      "convertHint": "Compter « {{text}} » comme les points de la consigne, là où c’est écrit",
+      "exerciseTarget": "Points prévus pour l’exercice",
+      "partTarget": "Points prévus pour la partie",
+      "sum": "Les questions font {{points}}",
+      "targetHint": "Vide : le total des questions s’imprime.",
+      "refused": {
+        "number": "Écrivez un nombre, comme 1,5.",
+        "half": "Les points vont par demi-point.",
+        "max": "{{max}} points au plus.",
+        "zero": "Plus que 0, ou rien.",
+        "required": "Ces points sont écrits dans le texte : changez le nombre."
+      }
     },
     "outline": {
       "label": "Sommaire de la fiche",
@@ -10887,6 +10904,22 @@
       "again": "Relire",
       "confirm": "Convertir",
       "done": "Questions converties : {{count}}. Vérifiez-les avant d’imprimer."
+    },
+    "rescale": {
+      "fit": "Ramener les points à {{total}}",
+      "fitHint": "Chaque question garde son poids. Rien ne change avant votre accord.",
+      "combine": "Une seule note sur {{total}}",
+      "combineHint": "Les parties ont chacune leur note. Réunies, leurs points s’ajoutent et se comparent aux {{total}} points de l’examen.",
+      "question": "Question {{number}}",
+      "rounded": "arrondi",
+      "roundedHint": "Les points arrondis vont au demi-point le plus proche qui garde le total.",
+      "total": "Total",
+      "misses": "Le total reste à {{points}} sur {{total}} : une question ne descend pas sous un demi-point, et les points des consignes ne changent pas.",
+      "keep": "Réunir sans changer les points"
+    },
+    "languages": {
+      "fr": "Français",
+      "ar": "Arabe"
     }
   },
   "connection": {

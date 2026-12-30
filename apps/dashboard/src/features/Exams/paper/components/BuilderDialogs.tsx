@@ -41,6 +41,8 @@ export function useIssueLine() {
       case 'empty': return t('examPaper.publish.issues.empty');
       case 'total': return t('examPaper.publish.issues.total', { points: issue.points, expected: issue.expected });
       case 'part': return t('examPaper.publish.issues.part', { name: issue.title.trim() || t('examPaper.part.untitled', { number: issue.index + 1 }), points: issue.points, planned: issue.planned });
+      case 'group': return t('examPaper.publish.issues.group', { number: issue.number, points: issue.points, planned: issue.planned });
+      case 'mark': return t('examPaper.publish.issues.mark', { text: issue.text.length > 40 ? `${issue.text.slice(0, 40)}…` : issue.text });
       case 'question': return t('examPaper.publish.issues.question', { number: issue.number, missing: (codes ?? issue.issues).map((code) => t(`examPaper.issues.${code}`)).join(', ') });
       case 'key': return t('examPaper.publish.issues.key', { number: issue.number, answered: issue.answered, rows: issue.rows });
     }

@@ -37,6 +37,7 @@ import {
   EXAM_PAPER_SPACING_VALUES,
   EXAM_PAPER_TEXT_SIZE_VALUES,
   EXAM_QUESTION_TYPE_VALUES,
+  correctChoicesFit,
   freeTextFits,
   paperRequestFits,
   paperRunningLineFits,
@@ -103,11 +104,14 @@ export const examPaperQuestionDto = z.object({
   type: z.enum(EXAM_QUESTION_TYPE_VALUES),
   prompt: text(limits.prompt),
   points: halfPoints(limits.points),
+  ungraded: z.boolean().optional(),
+  planned: halfPoints(limits.points).optional(),
   // A choice's picture, a matching row's on either side: added with picture answers, none on a paper saved before.
   choices: z.array(z.object({ id, text: text(limits.choiceText), picture: itemPicture }).strict())
     .max(limits.choices)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' }),
   correctChoiceId: id.nullable(),
+  correctChoiceIds: z.array(id).max(limits.choices).optional(),
   answer: z.boolean().nullable(),
   expected: text(limits.expected),
   lines: z.number().int().min(0).max(limits.lines),
@@ -201,6 +205,7 @@ export const examPaperQuestionDto = z.object({
   sub: z.boolean().optional(),
   subLabels: z.enum(EXAM_PAPER_SUB_LABEL_VALUES).optional(),
 }).strict()
+  .refine((question) => correctChoicesFit(question as ExamPaperQuestion), { message: 'validationMessages.examPaperCorrectChoices' })
   .transform(({ underline, bold, italic, looks, ...rest }) => {
     const styled = tidyRuns(tidyRuns(tidyRuns(rest, 'underline', rest.prompt, underline), 'bold', rest.prompt, bold), 'italic', rest.prompt, italic);
     // Only of a text the question has, on whole characters of it, whatever arrives.
@@ -271,6 +276,7 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   runs: z.array(writingRun).max(limits.freeRuns).optional(),
   layout: z.array(paragraphLayout.extend({
     points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
+    pointsWritten: z.literal(true).optional(),
     pageBreak: z.literal(true).optional(),
     keepNext: z.literal(true).optional(),
   }).strict()).max(limits.freeLines).optional(),

@@ -22,7 +22,7 @@ import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBER_STYLE_VALUES, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, formatPoints, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partScore, questionNames, roundHalf, showsPoints, TEXT_FOLD, type QuestionIssue,
+  findQuestion, formatPoints, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partScore, questionNames, roundHalf, sectionScores, showsPoints, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
 import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
@@ -30,6 +30,7 @@ import { QuestionRow, type QuestionChange, type QuestionChangeOptions } from './
 import { QuestionTypesDialog } from './QuestionTypesDialog';
 import { ReadingTextCard } from './ReadingTextCard';
 import { PartLanguage, usePartTranslation, type PartLanguageCode } from './partLanguage';
+import { sectionsMatch, useSectionLine } from './useSectionLine';
 
 const PART = 'part:';
 const partKey = (id: string) => `${PART}${id}`;
@@ -158,7 +159,7 @@ function PartCard({ paperLanguage, ...props }: PartCardProps & { paperLanguage: 
   return <PartLanguage language={usePartLanguage(props.part, paperLanguage)}><PartCardBody {...props} language={partLanguage(props.part, paperLanguage)} /></PartLanguage>;
 }
 
-function PartCardBody({ paper, part, index, numbers, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, canAddItemPicture, actions, onAddText, bankFor, language }: PartCardProps & { language: ExamPaper['language'] }) {
+function PartCardBody({ paper, part, index, issues, openQuestionId, focusQuestionId, folded, dropTarget, mathPaper, canAddImage, canAddItemPicture, actions, onAddText, bankFor, language }: PartCardProps & { language: ExamPaper['language'] }) {
   const { t, words } = usePartTranslation();
   const sortable = useSortable({ id: partKey(part.id), data: { type: 'part', partId: part.id } });
   const points = partScore(paper, part);
@@ -344,6 +345,9 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
   const setDrag = (next: Drag | null) => { dragRef.current = next; setDragState(next); };
   const shown = drag?.paper ?? paper;
   // A paper without a subject yet offers every type.
+  // Parts with a score each, never one sum.
+  const sections = useMemo(() => sectionScores(paper), [paper]);
+  const sectionLine = useSectionLine();
   const mathPaper = !paper.header.subject.trim() || isMathSubject(paper.header.subject);
   const canAddImage = paperImageCount(paper) < EXAM_PAPER_LIMITS.images;
   const canAddItemPicture = paperItemPictureCount(paper) < EXAM_PAPER_LIMITS.itemPictures;
@@ -468,6 +472,7 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
       {/* With one part both numberings print the same: the choice shows once there are two. */}
       {paper.parts.length > 1 && (
         <div {...words} className="grid gap-2 text-xs text-muted-foreground max-sm:px-2">
+          {sections && <p data-section-scores="" className={cn('font-semibold tabular-nums', sectionsMatch(sections) ? 'text-foreground' : 'text-amber-700 dark:text-amber-300')}>{sectionLine(sections, paper)}</p>}
           <PartChoice id="paper-numbering" label={t('examPaper.part.numbering')} values={EXAM_PAPER_NUMBERING_VALUES} chosen={paper.header.numbering ?? 'paper'} onChoose={actions.setNumbering}
             name={(numbering) => t(numbering === 'part' ? 'examPaper.part.numberingPart' : 'examPaper.part.numberingPaper')} />
           {showsPoints(paper) && (

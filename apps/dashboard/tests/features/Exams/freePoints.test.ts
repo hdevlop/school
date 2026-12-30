@@ -101,10 +101,11 @@ describe('points on an instruction', () => {
     const instruction = 'Cite deux fruits.';
     const typed = instruction + ' (4 pts)';
     const block = text([typed, 'Après'], { layout: [{ index: 1, points: 2 }] });
-    for (const score of [4, 3]) {
+    for (const score of [4, 3, 1.5]) {
       const result = applyInstructionPoints(block, at(typed.length), score);
-      expect(result.caret).toEqual(at(instruction.length));
-      expect(marked(result.block)).toEqual([[instruction, score], ['Après', 2]]);
+      const words = `${instruction} (${String(score).replace('.', ',')} pts)`;
+      expect(result.caret).toEqual(at(words.length));
+      expect(marked(result.block)).toEqual([[words, score], ['Après', 2]]);
       expect(writingPoints([result.block])).toBe(score + 2);
     }
   });
@@ -113,11 +114,12 @@ describe('points on an instruction', () => {
     const block = text(['Exercice 1', 'Calcule 3 + 4. (2 pts)', 'Bon courage']);
     // Nothing is inferred: the text alone gives no points.
     expect(writingPoints([block])).toBe(0);
-    expect(writingState(block, at(12)).typed).toEqual({ start: 25, end: 33, text: '(2 pts)', value: 2 });
+    expect(writingState(block, at(12)).typed).toEqual({ start: 26, end: 33, text: '(2 pts)', value: 2 });
     expect(writingState(block, at(2)).typed).toBeUndefined();
     const converted = formatWriting(block, at(12), { typedPoints: true });
-    expect(converted.paragraphs).toEqual(['Exercice 1', 'Calcule 3 + 4.', 'Bon courage']);
-    expect(marked(converted)).toEqual([['Calcule 3 + 4.', 2]]);
+    // They stay where they are written, and are counted.
+    expect(converted.paragraphs).toEqual(block.paragraphs);
+    expect(converted.layout).toEqual([{ index: 1, points: 2, pointsWritten: true }]);
     // Once it has points, nothing more is offered.
     expect(writingState(converted, at(12)).typed).toBeUndefined();
     // The other ways it is typed; the last mark when there are two.
@@ -129,7 +131,6 @@ describe('points on an instruction', () => {
     expect(value('a (1 pt) puis b (3 pts)')).toBe(3);
     // Not points: a quarter, nothing, a number in brackets, a page.
     for (const paragraph of ['Complète (0,25 pt)', 'Complète (0 pt)', 'Calcule (3 + 4)', 'Voir (p. 12)']) expect(value(paragraph)).toBeUndefined();
-    // At the start, the space after it goes with it.
-    expect(formatWriting(text(['(1 pt) Complète.']), at(3), { typedPoints: true }).paragraphs).toEqual(['Complète.']);
+    expect(formatWriting(text(['(1 pt) Complète.']), at(3), { typedPoints: true }).paragraphs).toEqual(['(1 pt) Complète.']);
   });
 });

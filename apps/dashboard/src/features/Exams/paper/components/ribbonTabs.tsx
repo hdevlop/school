@@ -278,7 +278,7 @@ export function QuestionRibbonTools({ question, name, onPaper, canMoveUp, canMov
   question: ExamPaperQuestion; name?: string;
   /** Set on the paper with tools of its own there (a figure, a table), its points among them: it has no form. */
   onPaper: boolean;
-  canMoveUp: boolean; canMoveDown: boolean; onPoints: (points: number) => void; onMove: (delta: -1 | 1) => void;
+  canMoveUp: boolean; canMoveDown: boolean; onPoints: (mark: Pick<ExamPaperQuestion, 'points' | 'ungraded'>) => void; onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void; onSaveToBank: () => void; onDelete: () => void; onEdit: () => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -288,7 +288,7 @@ export function QuestionRibbonTools({ question, name, onPaper, canMoveUp, canMov
       <RibbonGroup label={`${t('examPaper.toolbar.scopeQuestion', { number: name ?? '' })} · ${t(`examPaper.typeShort.${question.type}`)}`}
         upper={onPaper ? close : <>
           <RibbonTool icon={PenLine} label={t('examPaper.onPaper.edit')} onClick={onEdit} keepFocus={false} />
-          <PointsBadge points={question.points} onPoints={onPoints} className="px-2" />
+          <PointsBadge points={question.points} ungraded={question.ungraded} onPoints={onPoints} className="px-2" />
         </>}
         lower={!onPaper && close} />
       <RibbonGroup label={t('examPaper.writing.move')}

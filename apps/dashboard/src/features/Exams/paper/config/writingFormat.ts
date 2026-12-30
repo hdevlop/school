@@ -3,6 +3,7 @@ import {
   type ExamPaperTextStyle, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
   type WritingFont, type WritingHighlight, type WritingLayout, type WritingRun, type WritingScript, type WritingStyle,
 } from '@sms/contracts';
+import { writtenAmount, writtenPoints } from './writtenPoints';
 
 export type TextRange = { start: number; end: number };
 export type WritingCommand =
@@ -24,7 +25,7 @@ export type WritingCommand =
   | { paragraph: WritingLayout }
   /** The instruction's points, or none: on the last paragraph the selection reaches, never on several. */
   | { points: number | null }
-  /** The points typed in that instruction, « (2 pts) », made its points: the typed text goes. */
+  /** The points typed in that instruction, « (2 pts) », made its points, where they are written. */
   | { typedPoints: true };
 /** `points`: those of the instruction the selection ends in; `typed`, points typed in it while it has none. */
 export type WritingState = {
@@ -45,9 +46,9 @@ export const TYPED_POINTS = /[(（]\s*([0-9٠-٩]+(?:[.,٫][0-9٠-٩]+)?)\s*(?:p
 
 /**
  * Points typed in the instruction the selection ends in, which the author may
- * turn into its points: the last such mark, when it is a whole number of
- * halves above 0 and the paragraph has no points yet. With it goes the space
- * that separates it from the words.
+ * make its points: the last such mark, when it is a whole number of halves
+ * above 0 and the paragraph has no points yet. They stay where they are
+ * written (`pointsWritten`).
  */
 export function typedPoints(block: FreeTextBlock, range: TextRange): TypedPoints | undefined {
   const text = freeValue(block);
@@ -55,8 +56,8 @@ export function typedPoints(block: FreeTextBlock, range: TextRange): TypedPoints
   if (paragraphStyle(block, index).points) return undefined;
   const base = index ? nthBreak(text, index) + 1 : 0;
   const paragraph = text.slice(base, text.indexOf('\n', base) < 0 ? text.length : text.indexOf('\n', base));
-  const mark = pointsMark(paragraph);
-  return mark && { ...mark, start: base + mark.start, end: base + mark.end };
+  const mark = writtenPoints(paragraph);
+  return mark ? { ...mark, start: base + mark.start, end: base + mark.end } : undefined;
 }
 
 /** The last points typed in a paragraph's words from `from` on, with the space that separates them; none when they are not points a paragraph can have. */
@@ -257,12 +258,71 @@ export function wholeCharacters(value: string, range: TextRange) {
 /** Omit points to accept a typed score, give a number to set it, or null to clear it. */
 export function applyInstructionPoints(block: FreeTextBlock, at: TextRange, points?: number | null) {
   const mark = points === null ? undefined : typedPoints(block, at);
-  if (!mark) return { block: points === undefined ? block : formatWriting(block, at, { points }), caret: at };
-  const removed = replaceWriting(block, mark, '');
-  // Removing the suffix can put the old offset in the next paragraph. Anchor the score at the cut.
-  const move = (offset: number) => offset <= mark.start ? offset : Math.max(mark.start, offset - (mark.end - mark.start));
-  const caret = { start: move(at.start), end: move(at.end) };
-  return { block: formatWriting(removed, { start: mark.start, end: mark.start }, { points: points ?? mark.value }), caret };
+  if (!mark) return points === undefined ? { block, caret: at } : withInstructionPoints(block, at, points);
+  const index = paragraphAt(freeValue(block), mark.start);
+  const linked = withParagraphMark(block, index, { points: mark.value, pointsWritten: true });
+  return points === undefined || points === mark.value ? { block: linked, caret: at } : withInstructionPoints(linked, at, points);
+}
+
+const withParagraphMark = (block: FreeTextBlock, index: number, mark: Pick<WritingLayout, 'points' | 'pointsWritten'>): FreeTextBlock => {
+  const others = (block.layout ?? []).filter((item) => item.index !== index);
+  const attrs = clean({ ...paragraphStyle(block, index), points: undefined, pointsWritten: undefined, ...mark });
+  return withFormatting(block, block.runs ?? [], Object.keys(attrs).length ? [...others, { ...attrs, index }].sort((a, b) => a.index - b.index) : others);
+};
+
+/**
+ * The points of the instruction a selection ends in; null, none. Where its own
+ * words give them, the number changes in its place, in the look, the digits
+ * and the separator it had, and the caret stays by the same words; without
+ * points, those words are words again.
+ */
+function withInstructionPoints(block: FreeTextBlock, at: TextRange, points: number | null): { block: FreeTextBlock; caret: TextRange } {
+  const text = freeValue(block);
+  const index = paragraphAt(text, Math.max(at.start, at.end - 1));
+  const base = index ? nthBreak(text, index) + 1 : 0;
+  const amount = points !== null && paragraphStyle(block, index).pointsWritten ? writtenAmount(paragraphText(text, base), points) : null;
+  if (points === null || !amount) return { block: withParagraphMark(block, index, { points: points ?? undefined }), caret: at };
+  const [start, end] = [base + amount.start, base + amount.end];
+  const move = (offset: number) => (offset <= start ? offset : offset >= end ? offset + amount.text.length - (end - start) : start + amount.text.length);
+  return {
+    block: withParagraphMark(text.slice(start, end) === amount.text ? block : replaceWriting(block, { start, end }, amount.text), index, { points, pointsWritten: true }),
+    caret: { start: move(at.start), end: move(at.end) },
+  };
+}
+
+const paragraphText = (text: string, base: number) => text.slice(base, text.indexOf('\n', base) < 0 ? text.length : text.indexOf('\n', base));
+
+/**
+ * The points a paragraph's own words give, kept as those words say. A mark
+ * being typed again, « ( pts) », leaves its instruction without points until
+ * it is one. Cut from its instruction or joined to another (Enter, Backspace),
+ * the mark goes on being the points of the paragraph it is in: `before` tells
+ * it from « (2 pts) » nobody made points.
+ */
+export function withWrittenPoints(block: FreeTextBlock, before?: FreeTextBlock): FreeTextBlock {
+  if (!block.layout?.some((item) => item.pointsWritten) && !before?.layout?.some((item) => item.pointsWritten)) return block;
+  const lines = freeValue(block).split('\n');
+  let next = block;
+  for (const { index, points, pointsWritten } of block.layout ?? []) {
+    const value = pointsWritten ? writtenPoints(lines[index] ?? '')?.value : points;
+    if (value !== points) next = withParagraphMark(next, index, { points: value, pointsWritten: true });
+  }
+  const linked = (from: FreeTextBlock) => (from.layout ?? []).filter((item) => item.pointsWritten);
+  const lost = before && linked(before).filter((item) => item.points).length > linked(next).filter((item) => item.points).length;
+  if (!lost) return next;
+  const [old, was] = [freeValue(before).split('\n'), linked(before).map((item) => item.points)];
+  // Only a paragraph the change made or changed, and only the marks one of them had.
+  const from = lines.findIndex((line, index) => line !== old[index]);
+  const until = lines.length - Math.max(0, lines.toReversed().findIndex((line, index) => line !== old[old.length - 1 - index]));
+  for (let index = Math.max(0, from); index < until; index++) {
+    if (paragraphStyle(next, index).points) continue;
+    const value = writtenPoints(lines[index])?.value;
+    if (value === undefined || !was.includes(value) || old.some((line, at) => line === lines[index] && !paragraphStyle(before, at).pointsWritten)) continue;
+    const emptied = linked(next).find((item) => !item.points);
+    if (emptied) next = withParagraphMark(next, emptied.index, {});
+    return withParagraphMark(next, index, { points: value, pointsWritten: true });
+  }
+  return next;
 }
 
 export function formatWriting(block: FreeTextBlock, selection: TextRange, command: WritingCommand): FreeTextBlock {
@@ -270,11 +330,7 @@ export function formatWriting(block: FreeTextBlock, selection: TextRange, comman
   const { start, end } = wholeCharacters(text, selection);
   if ('typedPoints' in command) return applyInstructionPoints(block, { start, end }).block;
   if ('points' in command) {
-    const index = paragraphAt(text, Math.max(start, end - 1));
-    const others = (block.layout ?? []).filter((item) => item.index !== index);
-    const attrs = clean({ ...paragraphStyle(block, index), points: command.points ?? undefined });
-    const layout = Object.keys(attrs).length ? [...others, { ...attrs, index }].sort((a, b) => a.index - b.index) : others;
-    return withFormatting(block, block.runs ?? [], layout);
+    return withInstructionPoints(block, { start, end }, command.points).block;
   }
   if ('paragraph' in command || 'indent' in command || 'clear' in command) {
     const first = paragraphAt(text, start);
@@ -350,23 +406,23 @@ export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, 
     const keepsBefore = Boolean(start && old[start - 1] !== '\n');
     if (old[end] && old[end] !== '\n') {
       // An instruction cut in two by a paste keeps its points once, on the half before; a page break stays before the first.
-      const { points, pageBreak: _break, ...props } = paragraphStyle(block, last);
-      const kept = keepsBefore && first === last && added > 0 ? props : clean({ ...props, points });
+      const { points, pointsWritten, pageBreak: _break, ...props } = paragraphStyle(block, last);
+      const kept = keepsBefore && first === last && added > 0 ? props : clean({ ...props, points, pointsWritten });
       // A page break the pasted text starts its last paragraph with stays: the host's words after the caret go to that page.
       styles.set(added, added > 0 && styles.get(added)?.pageBreak ? { ...kept, pageBreak: true } : kept);
     }
     if (keepsBefore) styles.set(0, paragraphStyle(block, first));
     else if (paragraphStyle(block, first).pageBreak) styles.set(0, { ...styles.get(0), pageBreak: true });
     // Words put in an empty paragraph that carries points are that paragraph's, as if typed there.
-    const given = paragraphStyle(block, first).points;
-    if (given && !keepsBefore && start === end && (!old[end] || old[end] === '\n')) styles.set(0, { points: given, ...styles.get(0) });
+    const { points: given, pointsWritten: own } = paragraphStyle(block, first);
+    if (given && !own && !keepsBefore && start === end && (!old[end] || old[end] === '\n')) styles.set(0, { points: given, ...styles.get(0) });
     for (const [index, props] of styles) {
       if (Object.keys(props).length) layout.push({ ...props, index: first + index });
     }
     layout.sort((a, b) => a.index - b.index);
   } else if (added) {
     // A new paragraph takes its alignment and list, never its heading, its points or its page break.
-    const { title: _title, points, pageBreak: _break, keepNext: _keep, ...attrs } = paragraphStyle(block, first);
+    const { title: _title, points, pointsWritten, pageBreak: _break, keepNext: _keep, ...attrs } = paragraphStyle(block, first);
     if (Object.keys(attrs).length) {
       for (let i = 1; i <= added; i++) layout.push({ ...attrs, index: first + i });
     }
@@ -376,10 +432,10 @@ export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, 
       // Copies: the block's own layout is the undo history's too.
       const at = (index: number) => layout.findIndex((item) => item.index === index);
       const host = at(first);
-      if (host >= 0) { const { points: _gone, ...rest } = layout[host]; layout[host] = rest; }
+      if (host >= 0) { const { points: _gone, pointsWritten: _own, ...rest } = layout[host]; layout[host] = rest; }
       const below = at(first + added);
-      if (below >= 0) layout[below] = { ...layout[below], points };
-      else layout.push({ index: first + added, points });
+      if (below >= 0) layout[below] = { ...layout[below], ...clean({ points, pointsWritten }) };
+      else layout.push({ index: first + added, ...clean({ points, pointsWritten }) });
     }
     layout.sort((a, b) => a.index - b.index);
     for (let i = layout.length - 1; i >= 0; i--) if (Object.keys(layout[i]).length === 1) layout.splice(i, 1);

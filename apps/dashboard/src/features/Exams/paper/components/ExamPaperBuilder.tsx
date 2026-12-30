@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamPaperVersion, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamPaperQuestion, type ExamPaperVersion, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError, isConflictError } from '@/services/apiError';
 import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
@@ -14,8 +14,8 @@ import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
   addPart, addSavedExercise, exercisePictureExcess, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, groupEnd, groupStart, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES, newPaperId,
-  nextQuestionPoints, partLanguage, pointsLeft, scalePaperPoints, scalingLimit, spreadPartPoints,
-  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, questionKeyState, showsPoints, scoredPoints, withoutScoring, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
+  groupPoints, nextQuestionPoints, partLanguage, pointsLeft, scalingLimit, spreadPartPoints,
+  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, questionKeyState, showsPoints, scoredPoints, sectionScores, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
 import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
@@ -83,6 +83,8 @@ import { framedExercises, readWrittenExercises } from '../config/writtenExercise
 import { equationAt, placeEquation, type EquationStart, type PaperEquation } from '../config/equation';
 import { EquationDialog } from './EquationDialog';
 import { PointsDialog } from './PointsDialog';
+import { sectionsMatch, useSectionLine } from './useSectionLine';
+import { RescaleDialog, rescaledPaper, type Rescale } from './RescaleDialog';
 import { SpellingDialog } from './SpellingDialog';
 import { applyCorrection, type SpellFinding, type SpellPlace } from '../config/paperSpelling';
 import { patchText, withTextStyleToggled } from '../config/paperBold';
@@ -316,6 +318,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const [given] = useState(() => (canEdit ? filesForPaper(owner, examId) : null));
   const givenWord = given?.length === 1 && isDocx(given[0]) ? given[0] : null;
   const [dialog, setDialog] = useState<'table' | 'publish' | 'print' | 'import' | 'shortcuts' | 'templates' | 'spelling' | 'aiConvert' | 'versions' | null>(given && canReadPaper && !givenWord ? 'import' : null);
+  // Marks about to be brought to another total, or parts' scores made one: shown before it is done.
+  const [rescaling, setRescaling] = useState<Rescale | null>(null);
   // The types offered for a new question, and where it goes: after the open question, or at its part's end.
   // An empty paper's `partId` is null: its part is made with the question chosen, so closing the types adds nothing.
   const selection = useRef<FreeSelection | null>(null);
@@ -360,6 +364,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     issues.flatMap((issue) => (issue.kind === 'question' ? [[issue.questionId, issue.issues] as const] : [])),
   ), [issues]);
   const points = scoredPoints(paper);
+  const sections = useMemo(() => sectionScores(paper), [paper]);
+  const sectionLine = useSectionLine();
   const count = questionCount(paper);
   const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
   // A part from the bank with its own reading text asks which one stays, when the paper has one.
@@ -703,7 +709,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       if (copy) notify(t('examPaper.toast.partDuplicated'), undo);
       else toast.error(t('examPaper.toast.partNotDuplicated'));
     },
-    setScoring: (scoring: ExamPaperScoring) => change((current) => (scoring === 'part' ? { ...current, header: { ...current.header, scoring } } : withoutScoring(current)), { undoable: true }),
+    // Parts made one score again: what that makes of their marks is shown first.
+    setScoring: (scoring: ExamPaperScoring) => {
+      if (scoring === 'part') change((current) => ({ ...current, header: { ...current.header, scoring } }), { undoable: true });
+      else if (editor.latest().header.scoring) setRescaling('combine');
+    },
     setNumberStyle: (numberStyle: ExamPaperNumberStyle) => change((current) => ({ ...current, header: { ...current.header, numberStyle } }), { undoable: true }),
     setNumbering: (numbering: ExamPaperNumbering) => rearrange((current) => ({ ...current, header: { ...current.header, numbering } })),
     move: (next: ExamPaper, kind: 'question' | 'part') => {
@@ -884,10 +894,14 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     const total = paper.header.totalPoints;
     const limit = scalingLimit(editor.latest(), total);
     if (limit) { warnPointsKept(total, limit); return; }
-    if (change((current) => scalePaperPoints(current, total), { undoable: true })) {
-      notify(t('examPaper.toast.pointsFitted', { total }), undo);
-    }
-  }, [change, editor, notify, paper.header.totalPoints, t, undo, warnPointsKept]);
+    setRescaling('fit');
+  }, [editor, paper.header.totalPoints, warnPointsKept]);
+  const rescale = (mode: Rescale, keepMarks: boolean) => {
+    const total = paper.header.totalPoints;
+    setRescaling(null);
+    if (!change((current) => rescaledPaper(current, mode, total, keepMarks), { undoable: true })) return;
+    if (!keepMarks) notify(t('examPaper.toast.pointsFitted', { total }), undo);
+  };
 
   /** The page's own save kept as a version; one made elsewhere since is shown, never kept in its place. */
   const keepSaved = useCallback(async (): Promise<'kept' | 'conflict' | 'failed'> => {
@@ -1086,6 +1100,13 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       return;
     }
     if (issue.kind === 'total') { openQuestion(null); setPanel('details'); return; }
+    if (issue.kind === 'group') { openQuestion(issue.questionId, { focus: true }); return; }
+    if (issue.kind === 'mark') {
+      openQuestion(null);
+      const at = { partId: issue.partId, beforeQuestionId: issue.beforeQuestionId, id: issue.blockId, start: issue.start, end: issue.start };
+      if (inDocument) onSheet.current?.goTo(at); else setWritingFocus(at);
+      return;
+    }
     if (issue.kind === 'empty') { addWriting(); return; }
     showPlan(issue.kind === 'text' ? TEXT_FOLD : issue.partId);
   };
@@ -1406,10 +1427,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const group = open && groupEnd(open.part, open.index) > groupStart(open.part, open.index) ? open.part.questions[groupStart(open.part, open.index)] : null;
   const questionActions = open && {
     question: open.question,
+    target: group === open.question ? { value: group.planned ?? 0, sum: groupPoints(open.part, open.index), onChange: (planned: number) => actions.changeQuestion(group.id, ({ planned: _planned, ...question }) => (planned > 0 ? { ...question, planned } : question)) } : null,
     subLabels: group && { value: group.subLabels, onChange: (subLabels: ExamPaperSubLabels | undefined) => actions.changeQuestion(group.id, { subLabels }, { undoable: true }) },
     canMoveUp: moveQuestionBy(paper, open.question.id, -1) !== paper,
     canMoveDown: moveQuestionBy(paper, open.question.id, 1) !== paper,
-    onPoints: (value: number) => actions.changeQuestion(open.question.id, { points: value }),
+    onPoints: (mark: Pick<ExamPaperQuestion, 'points' | 'ungraded'>) => actions.changeQuestion(open.question.id, mark, { undoable: true }),
     onMove: (delta: -1 | 1) => {
       const before = editor.latest();
       const moved = moveQuestionBy(before, open.question.id, delta);
@@ -1561,7 +1583,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   };
   const summary = (
     <PaperSummary duration={paper.header.duration} count={count} points={points} total={paper.header.totalPoints} showPoints={showsPoints(paper)}
-      onFit={canEdit ? fitPoints : undefined} />
+      onFit={canEdit ? fitPoints : undefined} sections={sections && { line: sectionLine(sections, paper), match: sectionsMatch(sections) }} />
   );
   const canAddImage = paperImageCount(paper) < EXAM_PAPER_LIMITS.images;
   const canAddItemPicture = paperItemPictureCount(paper) < EXAM_PAPER_LIMITS.itemPictures;
@@ -1823,6 +1845,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           </PartLanguage>
         );
       })()}
+      {rescaling && canEdit && <RescaleDialog paper={paper} mode={rescaling} onApply={(keepMarks) => rescale(rescaling, keepMarks)} onClose={() => setRescaling(null)} />}
       {marking && (
         <PointsDialog state={marking.state} onClose={() => { setMarking(null); onSheet.current?.focus(); }}
           onApply={(points) => {

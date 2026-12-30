@@ -3,7 +3,7 @@ import {
   EXAM_PAPER_LIMITS,
   EXAM_PAPER_REVIEW_VALUES,
   EXAM_PAPER_TEXT_STYLES,
-  examPaperShowsPoints, writingPoints,
+  correctChoicesOf, examPaperShowsPoints, writingPoints,
   questionItemPictures,
   type ExamPaper,
   type ExamPaperChoice,
@@ -25,7 +25,7 @@ import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
 import { copiedLooks, withLooksMoved } from './questionLooks';
-import { withScoreBoxes } from './scoreBox';
+import { scoreBoxTotals, withScoreBoxes } from './scoreBox';
 import { paperImageCount, paperItemPictureCount, withoutItemPictures } from './paperImage';
 import { withPictureKept } from './pictureLine';
 import { belowQuestion, pastBelow, writingOf } from './questionBelow';
@@ -259,6 +259,27 @@ export function separateScores(paper: ExamPaper): number[] | null {
   const scores = paper.parts.map((part) => partScore(paper, part));
   return scores.every((score) => score > 0) && sum(scores) !== roundHalf(paper.header.totalPoints) ? scores : null;
 }
+/** A part's own score and what it is out of: `scale` null where nothing says it. */
+export type SectionScore = { part: ExamPaperPart; index: number; score: number; scale: number | null };
+/**
+ * Where each part has its own score, those of every part: « 20 / 20 » in
+ * French, « 10 / 10 » in Arabic. The first is out of the exam's total marks;
+ * another, out of the points planned for it, else of what the box for the
+ * pupil's mark written over it says. Null on a paper with one score.
+ */
+export function sectionScores(paper: ExamPaper): SectionScore[] | null {
+  if (!scoresParts(paper)) return null;
+  return paper.parts.map((part, index) => {
+    // One written after a part's last question is over the next.
+    const over = index && !(part.planned > 0) ? (paper.freeBlocks ?? []).filter((block) => (block.partId === part.id && block.beforeQuestionId !== null)
+      || (block.partId === paper.parts[index - 1].id && block.beforeQuestionId === null)) : [];
+    const written = scoreBoxTotals(over)[0];
+    return {
+      part, index, score: index ? partScore(paper, part) : scoredPoints(paper),
+      scale: index ? (part.planned > 0 ? roundHalf(part.planned) : written ?? null) : roundHalf(paper.header.totalPoints),
+    };
+  });
+}
 export const questionCount = (paper: ExamPaper) => paper.parts.reduce((total, part) => total + part.questions.length, 0);
 
 /**
@@ -288,7 +309,7 @@ export const scalingLimit = (paper: ExamPaper, total: number): PointsLimit | nul
 
 /** The server refuses a paper past either: a question's points, or the points planned for a part. */
 function limitPassed(paper: ExamPaper): PointsLimit | null {
-  if (paper.parts.some((part) => part.questions.some((question) => question.points > EXAM_PAPER_LIMITS.points))) return 'question';
+  if (paper.parts.some((part) => part.questions.some((question) => question.points > EXAM_PAPER_LIMITS.points || (question.planned ?? 0) > EXAM_PAPER_LIMITS.points))) return 'question';
   return paper.parts.some((part) => part.planned > EXAM_PAPER_LIMITS.totalPoints) ? 'part' : null;
 }
 
@@ -302,8 +323,12 @@ function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
     ...paper,
     parts: paper.parts.map((part) => {
       if (!scored.parts.includes(part)) return part;
-      const questions = part.questions.map((question) => ({ ...question, points: points.get(question.id) ?? question.points }));
-      const scaled = { ...part, questions };
+      const priced = { ...part, questions: part.questions.map((question) => ({ ...question, points: points.get(question.id) ?? question.points })) };
+      // An exercise's own target follows its questions, as the part's does.
+      const scaled = { ...priced, questions: priced.questions.map((question, at) => {
+        const target = groupTarget(part, at);
+        return target === null ? question : { ...question, planned: target === groupPoints(part, at) ? groupPoints(priced, at) : roundHalf(target * (total / before)) };
+      }) };
       const planned = part.planned > 0
         ? (part.planned === partScore(paper, part) ? roundHalf(partScore(paper, part) + partPoints(scaled) - partPoints(part)) : roundHalf(part.planned * (total / before)))
         : part.planned;
@@ -461,6 +486,25 @@ export function groupPoints(part: ExamPaperPart, index: number) {
   const question = part.questions[index];
   if (!question) return 0;
   return roundHalf(subQuestionsOf(part, index).reduce((total, sub) => total + sub.points, question.points));
+}
+
+/** Whether a question's marks are still to give: 0, unless it is worth nothing on purpose. */
+/** A question's mark as it is given: null leaves it still to give, 0 says it is worth nothing on purpose. */
+export const markOf = (value: number | null): Pick<ExamPaperQuestion, 'points' | 'ungraded'> => ({ points: value ?? 0, ungraded: value === 0 ? true : undefined });
+export const pointsMissing = (question: Pick<ExamPaperQuestion, 'points' | 'ungraded'>) => !(question.points > 0) && !question.ungraded;
+
+/** What an exercise's sub-questions should add up to, when its head says so (`planned`), as a part's does; null where nothing is said. */
+export function groupTarget(part: ExamPaperPart, index: number): number | null {
+  const planned = part.questions[index]?.planned ?? 0;
+  return planned > 0 && !isSubQuestion(part, index) && subQuestionsOf(part, index).length ? roundHalf(planned) : null;
+}
+
+/** The marks printed beside a question's number: a head's target, else what its questions add up to; its own otherwise. Null where none prints: still to give. */
+export function shownPoints(part: ExamPaperPart, index: number): number | null {
+  const question = part.questions[index];
+  if (!question) return null;
+  if (isSubQuestion(part, index) || !subQuestionsOf(part, index).length) return pointsMissing(question) ? null : question.points;
+  return groupTarget(part, index) ?? (groupPoints(part, index) || null);
 }
 
 /** "1,5" on a French paper, "1.5" on an Arabic one. */
@@ -906,15 +950,35 @@ export function addLabel(question: ExamPaperQuestion, x: number, y: number): { q
 
 export type QuestionIssue = 'prompt' | 'points' | 'choices' | 'correct' | 'blank' | 'sentences' | 'pairs' | 'table' | 'operations' | 'bars' | 'shapes' | 'marks' | 'classify' | 'image' | 'labels' | 'result' | 'review';
 
+/** « Je coche les bonnes réponses », « أختار الأجوبة الصحيحة »: a question that asks for several answers. */
+const ASKS_SEVERAL = /(?:les|toutes les|des)\s+(?:bonnes\s+(?:r[ée]ponses|propositions|cases)|(?:r[ée]ponses|propositions|affirmations|phrases)\s+(?:correctes|justes|exactes|vraies))|plusieurs\s+(?:bonnes\s+)?r[ée]ponses|(?:correct|right)\s+answers|all\s+that\s+apply|respuestas\s+correctas|(?:الأجوبة|الاجوبة|الإجابات|الاجابات|العبارات|الجمل)\s+(?:الصحيحة|المناسبة)/iu;
+export const asksSeveral = (prompt: string) => ASKS_SEVERAL.test(prompt);
+
+/** Whether the right answer is said, each one said being an answer printed. */
+function hasCorrectChoice(question: ExamPaperQuestion) {
+  const right = correctChoicesOf(question);
+  return right.length > 0 && right.every((id) => question.choices.some((choice) => choice.id === id && choiceShown(choice)));
+}
+
+/**
+ * The answers marked right as a question keeps them: one, or several. One alone
+ * where the words ask for several is not the whole answer: none is kept, and
+ * the question is flagged until its teacher ticks them.
+ */
+export function correctChoicesAmong(choices: readonly { id: string; correct?: boolean }[], prompt: string): Pick<ExamPaperQuestion, 'correctChoiceId' | 'correctChoiceIds'> {
+  const right = choices.filter((choice) => choice.correct).map(({ id }) => id);
+  if (right.length === 1 && asksSeveral(prompt)) return { correctChoiceId: null, correctChoiceIds: [] };
+  return right.length > 1 ? { correctChoiceId: null, correctChoiceIds: right } : { correctChoiceId: right[0] ?? null };
+}
+
 /** What a question still lacks; none when it is complete. Points count only on a paper that shows them, and a title over sub-questions may be left out (`prompt`). */
 export function questionIssues(question: ExamPaperQuestion, options: { points?: boolean; prompt?: boolean } = {}): QuestionIssue[] {
   const issues: QuestionIssue[] = [];
   if ((options.prompt ?? true) && !question.prompt.trim()) issues.push('prompt');
-  if ((options.points ?? true) && !(question.points > 0)) issues.push('points');
+  if ((options.points ?? true) && pointsMissing(question)) issues.push('points');
   if (question.type === 'mcq') {
     if (question.choices.filter(choiceShown).length < 2) issues.push('choices');
-    const correct = question.choices.find((choice) => choice.id === question.correctChoiceId);
-    if (!correct || !choiceShown(correct)) issues.push('correct');
+    if (!hasCorrectChoice(question)) issues.push('correct');
   }
   if (question.type === 'fill_blank' && question.prompt.trim() && !hasBlank(question.prompt)) issues.push('blank');
   if (question.type === 'reorder' && question.sentences.filter((sentence) => sentence.trim()).length < 2) issues.push('sentences');
@@ -978,7 +1042,7 @@ export function questionKey(question: ExamPaperQuestion): KeyCount {
     return byRows(shown.filter(answered).length, shown.length);
   };
   switch (question.type) {
-    case 'mcq': return whole(question.choices.some((choice) => choice.id === question.correctChoiceId));
+    case 'mcq': return whole(hasCorrectChoice(question));
     case 'true_false': return question.pairs.length === 0
       ? whole(question.answer !== null)
       : rowsOf(question.pairs, (pair) => pair.right === 'true' || pair.right === 'false');
@@ -1026,6 +1090,10 @@ export type PaperIssue =
   | { kind: 'empty' }
   | { kind: 'total'; points: number; expected: number }
   | { kind: 'part'; partId: string; title: string; index: number; points: number; planned: number }
+  /** An exercise whose sub-questions do not add up to what it should carry. */
+  | { kind: 'group'; partId: string; questionId: string; number: number; points: number; planned: number }
+  /** An instruction whose marks are those written in its words, which give none any more. */
+  | { kind: 'mark'; partId: string | null; beforeQuestionId: string | null; blockId: string; start: number; text: string }
   | { kind: 'question'; partId: string; questionId: string; number: number; issues: QuestionIssue[] }
   /** A question the answer key answers in part only: `answered` of its `rows`. */
   | { kind: 'key'; partId: string; questionId: string; number: number; answered: number; rows: number };
@@ -1035,6 +1103,8 @@ export function paperIssueKey(issue: PaperIssue): string {
   if (issue.kind === 'question') return `question:${issue.questionId}`;
   if (issue.kind === 'key') return `key:${issue.questionId}`;
   if (issue.kind === 'part') return `part:${issue.partId}`;
+  if (issue.kind === 'group') return `group:${issue.questionId}`;
+  if (issue.kind === 'mark') return `mark:${issue.blockId}:${issue.start}`;
   return issue.kind;
 }
 
@@ -1091,6 +1161,13 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
   // The questions' points add up to the exam's total marks, which the paper prints (« / 100 »): also on a
   // class test that prints no points per question, once its questions have some.
   if ((pointed || points > 0) && scored && points !== roundHalf(paper.header.totalPoints)) issues.push({ kind: 'total', points, expected: paper.header.totalPoints });
+  for (const block of paper.freeBlocks ?? []) {
+    if (block.kind !== 'text') continue;
+    for (const { index } of (block.layout ?? []).filter((item) => item.pointsWritten && !item.points)) {
+      const start = block.paragraphs.slice(0, index).reduce((at, paragraph) => at + paragraph.length + 1, 0);
+      issues.push({ kind: 'mark', partId: block.partId, beforeQuestionId: block.beforeQuestionId, blockId: block.id, start, text: block.paragraphs[index].trim() });
+    }
+  }
   const numbers = questionNumbers(paper);
   paper.parts.forEach((part, index) => {
     const planned = roundHalf(part.planned);
@@ -1099,6 +1176,10 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
     for (const [at, question] of part.questions.entries()) {
       // A head over sub-questions may carry none of its own: its points are theirs, and it needs no title.
       const head = subQuestionsOf(part, at).length > 0;
+      const target = head && pointed ? groupTarget(part, at) : null;
+      if (target !== null && target !== groupPoints(part, at)) {
+        issues.push({ kind: 'group', partId: part.id, questionId: question.id, number: numbers.get(question.id) ?? 0, points: groupPoints(part, at), planned: target });
+      }
       const missing = questionIssues(question, { points: pointed && !head, prompt: !head });
       if (missing.length) issues.push({ kind: 'question', partId: part.id, questionId: question.id, number: numbers.get(question.id) ?? 0, issues: missing });
     }
@@ -1317,13 +1398,20 @@ export function addQuestions(paper: ExamPaper, partId: string, added: ExamPaperQ
   return mapPart(paper, partId, (part) => ({ ...part, questions: [...part.questions, ...added] }));
 }
 
+/** A question given points is worth something again, whatever it was. */
+function markedAgain(question: ExamPaperQuestion): ExamPaperQuestion {
+  if (question.ungraded === undefined || !(question.points > 0)) return question;
+  const { ungraded: _ungraded, ...rest } = question;
+  return rest;
+}
+
 export function updateQuestion(paper: ExamPaper, questionId: string, change: Partial<ExamPaperQuestion> | ((question: ExamPaperQuestion) => ExamPaperQuestion)) {
   const place = findQuestion(paper, questionId);
   if (!place) return paper;
   return mapPart(paper, place.part.id, (part) => ({
     ...part,
     questions: part.questions.map((question) => (question.id === questionId
-      ? withPictureKept(question, withLinePicturesMoved(question, withLooksMoved(question, withStylesMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change }))))
+      ? markedAgain(withPictureKept(question, withLinePicturesMoved(question, withLooksMoved(question, withStylesMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change })))))
       : question)),
   }));
 }
@@ -1452,6 +1540,7 @@ export function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
     id: newPaperId(),
     choices: question.choices.map((choice) => ({ ...choice, id: choiceIds.get(choice.id)! })),
     correctChoiceId: question.correctChoiceId ? choiceIds.get(question.correctChoiceId) ?? null : null,
+    ...(question.correctChoiceIds ? { correctChoiceIds: question.correctChoiceIds.flatMap((id) => choiceIds.get(id) ?? []) } : {}),
     sentences: [...question.sentences],
     pairs: question.pairs.map((pair) => ({ ...pair, id: ids.get(pair.id)! })),
     ...(question.looks ? { looks: copiedLooks(question.looks, ids) } : {}),

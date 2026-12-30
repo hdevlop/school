@@ -1,9 +1,10 @@
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, questionRuns, withQuestionRuns, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument, EditorHost } from 'najm-editor';
-import { findQuestion, groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, questionNumbers, partLanguage, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
+import { findQuestion, isSubQuestion, isUntitledHead, languageInPart, questionLetters, questionNumbers, partLanguage, shownPoints, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
 import { exerciseHeading, namedNumber } from '@/features/Exams/paper/config/exerciseNames';
+import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
 import { isMathLine, LONG_DOTS } from '@/features/Exams/paper/config/paperMath';
-import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent } from '@/features/Exams/paper/config/questionHead';
+import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent, UNMARKED } from '@/features/Exams/paper/config/questionHead';
 import { writingAt } from '@/features/Exams/paper/config/paperFreeText';
 import { pageSetup } from '@/features/Exams/paper/config/paperPage';
 import { picturedParagraph, pictureUnder, withPictureKept, withPictureLine } from '@/features/Exams/paper/config/pictureLine';
@@ -93,6 +94,9 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
       drawn.push(`${first}{display:flex}`, `${first}::after{order:2}`, untitled ? `:is(${words}:focus,${words}:has(+${block}[data-selected]))>[data-paragraph="0"]::before{content:${JSON.stringify(titleHere)};color:#9ca3af;font-style:italic;font-weight:400;margin-inline-start:1mm;order:1}`
         : `${first}::before{content:"${LONG_DOTS}";font-weight:700;order:1}`);
     }
+    if (showsPoints(paper) && shownPoints(part, at) === null && !subQuestionsOf(part, at).length) {
+      drawn.push(`${first}::after{content:${JSON.stringify(`(${PAPER_LABELS[language].points('…')})`)};margin-inline-start:1.5mm;${UNMARKED}}`);
+    }
     // Its picture between two of its paragraphs, drawn in the room under the first, as wide and as far from the words as the paper prints it.
     const under = pictureUnder(question);
     if (under !== null) {
@@ -141,7 +145,7 @@ ${words}:has(+${block}[data-selected])::after{${line}top:-2px;bottom:0;border-bo
 function wordsBlock(paper: ExamPaper, question: ExamPaperQuestion): Block {
   const part = paper.parts.find((item) => item.questions.includes(question))!;
   const at = part.questions.indexOf(question);
-  const points = isSubQuestion(part, at) || !subQuestionsOf(part, at).length ? question.points : groupPoints(part, at);
+  const points = showsPoints(paper) ? shownPoints(part, at) : null;
   const runs = questionRuns(question, 'prompt');
   const under = pictureUnder(question);
   return {
@@ -149,7 +153,7 @@ function wordsBlock(paper: ExamPaper, question: ExamPaperQuestion): Block {
     // Never the last line of a page before its answer lines.
     layout: question.prompt.split('\n').map((_, index) => ({
       index, keepNext: true, ...(index && index !== under ? {} : { annotations: {
-        ...(index ? {} : { [ASK]: question.id, ...(showsPoints(paper) && points > 0 ? { [SCHOOL_TYPES.points]: points } : {}) }),
+        ...(index ? {} : { [ASK]: question.id, ...(points !== null ? { [SCHOOL_TYPES.points]: points } : {}) }),
         // The page is measured again when its picture is made wider or put elsewhere.
         ...(index === under ? { [PICTURED]: pictureRoom(question) } : {}),
       } }),

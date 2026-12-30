@@ -444,7 +444,7 @@ function keptOffset(element: HTMLElement, node: Node, offset: number) {
 }
 
 /** The selection in the field, in its text as kept; null when it is elsewhere. */
-function keptSelection(element: HTMLElement) {
+export function keptSelection(element: HTMLElement) {
   const selection = element.ownerDocument.getSelection();
   if (!selection?.rangeCount) return null;
   const range = selection.getRangeAt(0);
@@ -1303,7 +1303,7 @@ export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoin
   number: number | string | undefined;
   canMoveUp: boolean;
   canMoveDown: boolean;
-  onPoints: (points: number) => void;
+  onPoints: (mark: Pick<ExamPaperQuestion, 'points' | 'ungraded'>) => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
   /** Saves the question to the bank, to put on another paper: here only, on a computer as on a phone. */
@@ -1322,7 +1322,7 @@ export function QuestionTools({ question, number, canMoveUp, canMoveDown, onPoin
       <SimpleTooltip content={`${name} · ${t(`examPaper.typeShort.${question.type}`)}`} side="top">
         <span className="mx-0.5 flex size-6 shrink-0 max-sm:hidden items-center justify-center rounded-full bg-primary text-xs font-semibold tabular-nums text-primary-foreground">{number}</span>
       </SimpleTooltip>
-      <PointsBadge points={question.points} onPoints={onPoints} compact
+      <PointsBadge points={question.points} ungraded={question.ungraded} onPoints={onPoints} compact
         className="h-8 px-1.5 text-xs text-white/90 hover:border-transparent hover:bg-white/15 hover:text-white" />
       <Divider />
       {typing && EXAM_PAPER_TEXT_STYLES.map((style) => {
@@ -1384,7 +1384,7 @@ export function FigureOnPaper({ question, showKey }: { question: ExamPaperQuesti
   const extra = (
     <>
       <span className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />
-      <PointsBadge points={question.points} compact onPoints={(points) => onChange({ points })}
+      <PointsBadge points={question.points} ungraded={question.ungraded} compact onPoints={(mark) => onChange(mark)}
         className="h-7 px-1.5 text-xs" />
       <RemoveQuestion id={question.id} />
       {edit.letGo && (
@@ -1471,7 +1471,7 @@ export function TableOnPaper({ question, bar, sorting = false, children }: {
   const tools = (
     <div className="flex flex-wrap items-center gap-0.5">
       {/* Its points, as on a question's dark bar: the table is set on the paper, with no form to open. */}
-      <PointsBadge points={question.points} compact onPoints={(points) => edit.question(question.id, (current) => ({ ...current, points }))}
+      <PointsBadge points={question.points} ungraded={question.ungraded} compact onPoints={(mark) => edit.question(question.id, (current) => ({ ...current, ...mark }))}
         className="h-7 px-1.5 text-xs" />
       {divider}
       <TableSizePicker columns={columns.length} rows={rows.length} onSize={(width, height) => setTable((table) => ({

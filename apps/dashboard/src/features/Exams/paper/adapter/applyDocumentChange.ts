@@ -361,7 +361,7 @@ function freeOf(block: Block, partId: string | null, used: Set<string>, own: Rea
       ...rest, id, kind: 'text', ...gap,
       ...(layout?.length ? { layout: layout.map(({ annotations, ...item }) => {
         const points = annotations?.[SCHOOL_TYPES.points];
-        return { ...item, ...(typeof points === 'number' ? { points } : {}) };
+        return { ...item, ...(typeof points === 'number' ? { points } : {}), ...(annotations?.[SCHOOL_TYPES.written] === true ? { pointsWritten: true } : {}) };
       }) } : {}),
     } as FreeTextBlock;
     return text;

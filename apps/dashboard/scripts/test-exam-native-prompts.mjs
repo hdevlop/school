@@ -287,7 +287,8 @@ const CHECKS = [
     assert.equal((await caret(it)).block, 'ask:b');
     // Up into a line with a fraction: beside it, wherever the caret comes from, and out again by one arrow.
     const { x, width } = await it.words('b').first().boundingBox();
-    for (const across of [5, 14, 18, 22, 30]) {
+    // The last one past its points, which open when they are clicked.
+    for (const across of [5, 14, 18, 22, 45]) {
       await it.words('b').first().click({ position: { x: width * across / 100, y: 8 } });
       await it.page.keyboard.press('ArrowUp');
       assert.deepEqual([(await caret(it)).block, await it.page.evaluate(() => Boolean(getSelection().focusNode.parentElement.closest('.ne-frac')))], ['ask:a', false], `from ${x} + ${across}%`);

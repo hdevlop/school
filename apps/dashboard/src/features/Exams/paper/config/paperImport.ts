@@ -7,7 +7,7 @@ import {
   type ExamPaperImportMedia,
   type ExamPaperQuestion,
 } from '@sms/contracts';
-import { createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints, subQuestionsOf } from './examPaperModel';
+import { correctChoicesAmong, createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints, subQuestionsOf } from './examPaperModel';
 import { withExercisesNamed } from './exerciseNames';
 import { paperImageCount, paperImageData, paperItemPictureCount } from './paperImage';
 import { takesPerLine } from './paperLayout';
@@ -33,8 +33,8 @@ export function importedQuestion(question: CutQuestion, head = false): ExamPaper
     prompt: question.prompt,
     points: question.points,
     choices: choices.map(({ id, text, picture }) => ({ id, text, ...(picture ? { picture } : {}) })),
-    // One answer marked on the paper; several, or none, are the teacher's to choose.
-    correctChoiceId: choices.filter((choice) => choice.correct).length === 1 ? choices.find((choice) => choice.correct)!.id : null,
+    // As marked on the paper, one or several; none is the teacher's to choose.
+    ...correctChoicesAmong(choices, question.prompt),
     expected: question.expected,
     // A lined answer the paper printed no lines for gets the type's usual room; a head gets none.
     lines: question.lines || (!head && LINED_TYPES.includes(question.type) ? DEFAULT_LINES[question.type] : 0),

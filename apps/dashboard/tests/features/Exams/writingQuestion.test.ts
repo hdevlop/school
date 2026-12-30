@@ -220,11 +220,12 @@ describe('recognition preserves the selection', () => {
     expect(question.correctChoiceId).toBe(question.choices[1].id);
   });
 
-  it('requires the teacher to resolve conflicting answer markers', () => {
+  it('keeps every answer marked right, never one of them', () => {
     const { paper, source } = selection('Choisis : ☐ Paris * ☐ Rabat *');
     const proposal = proposeQuestion(source, 'mcq', { recognise: true });
-    expect(proposal.refused?.reason).toBe('answerMarks');
-    expect(convertWriting(paper, source, proposal)).toBeNull();
+    expect(proposal.refused).toBeUndefined();
+    expect(proposal.question).toMatchObject({ correctChoiceId: null, correctChoiceIds: proposal.question.choices.map(({ id }) => id) });
+    expect(convertWriting(paper, source, proposal)).not.toBeNull();
   });
 
   it.each(['a) Le chat', '☐ Le chat'])('keeps a single answer and its continuation in the prompt (%s)', (choice) => {

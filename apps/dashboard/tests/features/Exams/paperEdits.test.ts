@@ -113,7 +113,7 @@ describe('setting a question on the paper', () => {
 
   it('ticks the right answer, and forgets it with its choice', () => {
     const question = { ...createQuestion('mcq'), choices: [{ id: 'a', text: 'Un' }, { id: 'b', text: 'Deux' }] };
-    const ticked = edited(question, withCorrectChoice('b'));
+    const ticked = edited(question, withCorrectChoice('b', true));
     expect(ticked.correctChoiceId).toBe('b');
     expect(removeChoice('a')(ticked).correctChoiceId).toBe('b');
     expect(removeChoice('b')(ticked).correctChoiceId).toBeNull();

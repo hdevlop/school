@@ -1,7 +1,7 @@
 import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
 
 import { cellOfId, withCellWriting } from './tableWriting';
-import { fitWritingFragment, freeValue, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
+import { fitWritingFragment, freeValue, replaceWriting, sliceWriting, withWrittenPoints, type WritingFragment } from './writingFormat';
 
 export { freeValue };
 export type FreeGap = Pick<FreeTextBlock, 'partId' | 'beforeQuestionId'> & { beforeBlockId?: string };
@@ -29,7 +29,18 @@ export const freeGapKey = (gap: FreeGap) => JSON.stringify([gap.partId, gap.befo
 export const hasWriting = (paper: ExamPaper) => paper.freeBlocks?.some((b) => b.kind !== 'text' || b.paragraphs.some((p) => p.trim())) ?? false;
 /** Whether an empty paragraph says something of its own: points it carries, or the page it begins. Nothing to read, and the teacher's work all the same. */
 export const hasMarkedParagraph = (paper: ExamPaper) =>
-  paper.freeBlocks?.some((b) => b.kind === 'text' && b.layout?.some((item) => item.points || item.pageBreak)) ?? false;
+  paper.freeBlocks?.some((b) => b.kind === 'text' && b.layout?.some((item) => item.points || item.pointsWritten || item.pageBreak)) ?? false;
+
+/** The paper a change made, each instruction whose own words give its marks worth what they say now (`withWrittenPoints`). */
+export function withWrittenMarks(before: ExamPaper, after: ExamPaper): ExamPaper {
+  if (after.freeBlocks === before.freeBlocks || !after.freeBlocks) return after;
+  const old = new Map(before.freeBlocks?.map((block) => [block.id, block]));
+  const freeBlocks = after.freeBlocks.map((block) => {
+    const was = old.get(block.id);
+    return block.kind !== 'text' || block === was ? block : withWrittenPoints(block, was?.kind === 'text' ? was : undefined);
+  });
+  return freeBlocks.some((block, index) => block !== after.freeBlocks![index]) ? { ...after, freeBlocks } : after;
+}
 
 export function writingAt(paper: ExamPaper, partId: string | null, beforeQuestionId: string | null = null) {
   return paper.freeBlocks?.filter((b) => b.partId === partId && b.beforeQuestionId === beforeQuestionId) ?? [];
@@ -218,7 +229,7 @@ export function withoutOnce(block: FreeTextBlock, index: number): FreeTextBlock 
   const layout = (block.layout ?? [])
     .map((item) => {
       if (item.index !== index) return item;
-      const { points: _points, pageBreak: _break, list: _list, ...rest } = item;
+      const { points: _points, pointsWritten: _written, pageBreak: _break, list: _list, ...rest } = item;
       return rest;
     })
     .filter((item) => Object.keys(item).length > 1);

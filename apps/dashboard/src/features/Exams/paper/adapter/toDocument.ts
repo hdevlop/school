@@ -23,7 +23,7 @@ export function writingBlock(block: FreeBlock): Block {
   const { layout, ...rest } = without(block, 'partId', 'beforeQuestionId');
   return {
     ...rest, id,
-    ...(layout ? { layout: layout.map(({ points, ...item }) => ({ ...item, ...(points ? { annotations: { [SCHOOL_TYPES.points]: points } } : {}) })) } : {}),
+    ...(layout ? { layout: layout.map(({ points, pointsWritten, ...item }) => ({ ...item, ...(points || pointsWritten ? { annotations: { ...(points ? { [SCHOOL_TYPES.points]: points } : {}), ...(pointsWritten ? { [SCHOOL_TYPES.written]: true } : {}) } } : {}) })) } : {}),
   } as Block;
 }
 

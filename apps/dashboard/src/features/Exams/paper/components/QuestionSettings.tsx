@@ -4,18 +4,21 @@ import { useRef } from 'react';
 import { PenLine, Trash2, X } from 'lucide-react';
 import { Checkbox, cn, NButton, Popover, PopoverAnchor, PopoverContent, SegmentedControl, SimpleTooltip } from 'najm-kit';
 import {
-  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_PAPER_SUB_LABEL_VALUES, EXAM_QUESTION_TYPE_VALUES,
+  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_PAPER_SUB_LABEL_VALUES, EXAM_QUESTION_TYPE_VALUES,
   type ExamPaperChart, type ExamPaperMark, type ExamPaperMatch, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperSubLabels, type ExamQuestionType,
 } from '@sms/contracts';
-import { changeQuestionType } from '../config/examPaperModel';
-import { Field, SelectField } from './paperFields';
+import { changeQuestionType, roundHalf } from '../config/examPaperModel';
+import { withSeveralCorrect } from '../config/paperEdits';
+import { Field, NumberField, SelectField } from './paperFields';
 import { PerLineChoice } from './PaperFormat';
 import { usePartTranslation } from './partLanguage';
 import { CHART_LABELS, MARK_LABELS, MATCH_LABELS, ReviewNotice, type OnQuestionChange } from './QuestionRow';
 
 /** What the sub-questions of an exercise are labelled with; undefined, the letters of its language. */
 export type SubLabelsChoice = { value: ExamPaperSubLabels | undefined; onChange: (value: ExamPaperSubLabels | undefined) => void };
-type Props = { question: ExamPaperQuestion; onChange: OnQuestionChange; subLabels: SubLabelsChoice | null };
+/** What an exercise should carry, beside what its sub-questions add up to; 0, nothing said. */
+export type ExerciseTarget = { value: number; sum: number; onChange: (value: number) => void };
+type Props = { question: ExamPaperQuestion; onChange: OnQuestionChange; subLabels: SubLabelsChoice | null; target?: ExerciseTarget | null };
 /** Each shown as it prints, the same in every language. */
 const SUB_LABEL_SAMPLES: Record<ExamPaperSubLabels, string> = { latin: 'a, b, c', arabic: 'أ، ب، ج', digits: '1, 2, 3' };
 
@@ -57,7 +60,7 @@ function Choice<Value extends string>({ label, value, options, onValue }: { labe
 }
 
 /** Its type, its lines' look, how its answers are laid out or marked. */
-function Settings({ question, onChange, subLabels }: Props) {
+function Settings({ question, onChange, subLabels, target }: Props) {
   const { t } = usePartTranslation();
   const set = (patch: Partial<ExamPaperQuestion>) => onChange(patch, { undoable: true });
   return (
@@ -90,6 +93,17 @@ function Settings({ question, onChange, subLabels }: Props) {
         </label>
       )}
       <PerLineChoice question={question} onChange={set} />
+      {target && (
+        <Field label={t('examPaper.marks.exerciseTarget')} hint={<span className="text-xs text-muted-foreground">{t('examPaper.marks.sum', { points: target.sum })}</span>}>
+          {(id) => <NumberField id={id} value={target.value} step={0.5} max={EXAM_PAPER_LIMITS.points} blankZero placeholder={String(target.sum)} onValue={(value) => target.onChange(roundHalf(value))} />}
+        </Field>
+      )}
+      {question.type === 'mcq' && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={question.correctChoiceIds !== undefined} onCheckedChange={(checked) => onChange(withSeveralCorrect(checked === true), { undoable: true })} />
+          {t('examPaper.question.severalCorrect')}
+        </label>
+      )}
       {subLabels && (
         <Choice<ExamPaperSubLabels | 'auto'> label={t('examPaper.question.subLabels')} value={subLabels.value ?? 'auto'} onValue={(value) => subLabels.onChange(value === 'auto' ? undefined : value)}
           options={[{ value: 'auto', label: t('examPaper.question.subLabelsAuto') }, ...EXAM_PAPER_SUB_LABEL_VALUES.map((value) => ({ value, label: SUB_LABEL_SAMPLES[value] }))]} />

@@ -2,7 +2,7 @@ import {
   EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, EXAM_PAPER_LOOK_LIMITS, freeTextFits, tidyLook, type ExamPaper, type ExamPaperBold, type ExamPaperImage, type ExamPaperQuestion, type ExamPaperTextStyle,
   type FreeBlock, type FreeLinesBlock, type FreeTextBlock, type WritingRun,
 } from '@sms/contracts';
-import { createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
+import { correctChoicesAmong, createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
 import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
 import { withWritingLook } from './questionLooks';
@@ -593,7 +593,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
     question = createQuestion('mcq', {
       ...base,
       choices: built.map(({ id, text }) => ({ id, text })),
-      correctChoiceId: built.find((choice) => choice.correct)?.id ?? null,
+      ...correctChoicesAmong(built, prompt.text),
     });
   } else if (type === 'operations' && operations.length) {
     question = createQuestion('operations', { ...base, pairs: operations.map((left) => ({ id: newPaperId(), left, right: '' })) });
@@ -618,8 +618,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
 
   const limits = EXAM_PAPER_LIMITS;
   let refused: ConvertProposal['refused'];
-  const marked = choices.filter((choice) => choice.correct).length;
-  if (marked > 1 || (marked && choices.length < 2)) refused = { reason: 'answerMarks' };
+  if (choices.length < 2 && choices.some((choice) => choice.correct)) refused = { reason: 'answerMarks' };
   else if (!(points > 0 && points <= limits.points && Number.isInteger(points * 2))) refused = { reason: 'points', max: limits.points };
   else if (look.length > EXAM_PAPER_LOOK_LIMITS.runs || Object.values(styled).some((ranges) => ranges.length > EXAM_PAPER_BOLD_LIMIT)) refused = { reason: 'formatting', max: EXAM_PAPER_BOLD_LIMIT };
   else if (question.prompt.length > limits.prompt || question.choices.some((choice) => choice.text.length > limits.choiceText)

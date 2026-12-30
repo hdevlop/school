@@ -33,7 +33,7 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
     return (
       <div key={index} data-paragraph={start} data-marker={marker} data-list={attrs.list} data-align={attrs.list && attrs.align} dir={attrs.direction ?? 'auto'}
         data-page-break={attrs.pageBreak && start === base ? '' : undefined}
-        data-points={attrs.points && start === base ? points?.(attrs.points) : undefined}
+        data-points={attrs.points && !attrs.pointsWritten && start === base ? points?.(attrs.points) : undefined}
         style={{
           textAlign: attrs.align, lineHeight: lineHeightOf(attrs), fontWeight: attrs.title ? 700 : undefined, fontSize: attrs.title ? '1.35em' : undefined,
           marginInlineStart: indents.start ? `${indents.start}pt` : undefined, marginInlineEnd: indents.end ? `${indents.end}pt` : undefined,

@@ -477,11 +477,26 @@ export interface ExamPaperQuestion {
    * Optional: none on a paper saved before.
    */
   looks?: ExamPaperLook[];
-  /** In steps of 0.5. */
+  /** In steps of 0.5. 0 is a mark still to give, unless `ungraded` says it is meant. */
   points: number;
+  /** Worth nothing on purpose: an example, a warm-up. Read only while `points` is 0. Optional: absent, 0 is still to give. */
+  ungraded?: boolean;
+  /**
+   * The marks its exercise should carry, on a question over sub-questions, as
+   * a part's: printed beside its number, and the builder warns when its
+   * questions differ. Ignored on any other. Optional: absent or 0, what its
+   * questions add up to.
+   */
+  planned?: number;
   /** A multiple-choice question's answers. */
   choices: ExamPaperChoice[];
   correctChoiceId: string | null;
+  /**
+   * The right answers where several may be (« Je coche les bonnes réponses »),
+   * in place of `correctChoiceId`, which is then null. Empty: several are
+   * asked for and none is given yet. Optional: absent, there is one.
+   */
+  correctChoiceIds?: string[];
   /**
    * A true/false statement's answer; null until chosen. A question with
    * several statements keeps them in `pairs` instead: the statement → "true"
@@ -930,6 +945,12 @@ export interface WritingLayout {
    */
   points?: number;
   /**
+   * Its marks are those its own words give, « (2 pts) », where they stand:
+   * nothing else is printed beside it, and `points` follows the words. Without
+   * `points`, the words no longer give any: a mark to complete.
+   */
+  pointsWritten?: true;
+  /**
    * The paragraph begins a new page, as after Word's page break: on screen and
    * in print. Never carried to the paragraph Enter makes after it.
    */
@@ -964,7 +985,7 @@ export type FreeTableMerge = { row: number; column: number; rows: number; column
  * paragraph. Points and page breaks stay with free writing's paragraphs; an
  * alignment is over its column's.
  */
-export type FreeCellLayout = Omit<WritingLayout, 'points' | 'pageBreak' | 'keepNext'>;
+export type FreeCellLayout = Omit<WritingLayout, 'points' | 'pointsWritten' | 'pageBreak' | 'keepNext'>;
 export type FreeCellFormat = { row: number; column: number; runs?: WritingRun[]; layout?: (FreeCellLayout & { index: number })[] };
 /** The most paragraphs a cell holds. */
 export const FREE_CELL_LINES = 8;
@@ -1241,6 +1262,15 @@ export const paperItemPictureCount = (paper: {
   parts: readonly { questions: readonly Parameters<typeof questionItemPictures>[0][] }[]; freeBlocks?: Parameters<typeof tablePictureCount>[0];
 }) => paper.parts.reduce((total, part) => total + part.questions.reduce((sum, question) => sum + questionItemPictures(question).length, 0), 0)
   + tablePictureCount(paper.freeBlocks);
+
+/** A question's right answers: the several it has, else its one. */
+export const correctChoicesOf = ({ correctChoiceId, correctChoiceIds }: Pick<ExamPaperQuestion, 'correctChoiceId' | 'correctChoiceIds'>): readonly string[] =>
+  correctChoiceIds ?? (correctChoiceId ? [correctChoiceId] : []);
+
+/** Whether several right answers are said one way only: each one of the question's, once, and no single answer beside them. */
+export const correctChoicesFit = ({ choices, correctChoiceId, correctChoiceIds }: Pick<ExamPaperQuestion, 'correctChoiceId' | 'correctChoiceIds'> & { choices: readonly { id: string }[] }) =>
+  correctChoiceIds === undefined || (correctChoiceId === null && new Set(correctChoiceIds).size === correctChoiceIds.length
+    && correctChoiceIds.every((id) => choices.some((choice) => choice.id === id)));
 
 /** The marks given to free-writing paragraphs: in one part's gaps (`null` before the parts), or on the whole paper. */
 export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?: string | null) {

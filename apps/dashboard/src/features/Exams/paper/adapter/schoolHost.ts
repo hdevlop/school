@@ -15,7 +15,7 @@ import { copiedWords } from './copied';
  * it was then (`copied.ts`).
  */
 export const SCHOOL_TYPES = {
-  header: 'school.header', text: 'school.text', part: 'school.part', question: 'school.question', answerArea: 'school.answerArea', points: 'school.points',
+  header: 'school.header', text: 'school.text', part: 'school.part', question: 'school.question', answerArea: 'school.answerArea', points: 'school.points', written: 'school.written',
 } as const;
 
 /** A block's id names its kind: the paper's ids are unique among blocks and among questions, not between the two. */
@@ -106,8 +106,10 @@ export const schoolHost: EditorHost = {
     },
   },
   annotations: {
-    [SCHOOL_TYPES.points]: (value) => (typeof value === 'number' && value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2)
-      ? [] : [{ path: '', message: `must be half points, more than 0, at most ${EXAM_PAPER_LIMITS.points}` }]),
+    [SCHOOL_TYPES.points]: (value) => (typeof value === 'number' && value >= 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2)
+      ? [] : [{ path: '', message: `must be half points, at most ${EXAM_PAPER_LIMITS.points}` }]),
+    // The paragraph's words give its marks: they are not drawn a second time.
+    [SCHOOL_TYPES.written]: (value) => (value === true ? [] : [{ path: '', message: 'must be true' }]),
   },
   newId: () => `${BLOCK_ID.free}${newPaperId()}`,
   // The first page has the school's header: the page's running header starts on the second, as on the paper.

@@ -4,6 +4,7 @@ import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import { typedDirection } from '../config/examPaperModel';
+import { digitsOf } from '../config/writtenPoints';
 
 /**
  * The builder's small fields. Every text field takes its direction from what
@@ -43,8 +44,9 @@ export function AreaField(props: ComponentProps<typeof Textarea>) {
 
 /**
  * A number typed freely: "1," or "" stay on screen while typing, and the
- * value changes as soon as what is typed reads as a number. Left empty, it
- * falls back to the minimum.
+ * value changes as soon as what is typed reads as a number, in Arabic digits
+ * too. Marks go by halves: « 1,3 » is no mark, and is never told. Left empty,
+ * it falls back to the minimum.
  */
 export function NumberField({ value, onValue, step = 1, min = 0, max, blankZero = false, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'type'> & {
   value: number;
@@ -57,17 +59,21 @@ export function NumberField({ value, onValue, step = 1, min = 0, max, blankZero 
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const clamp = (next: number) => Math.max(min, max !== undefined ? Math.min(max, next) : next);
+  const read = (typed: string) => {
+    const next = typed.trim() ? digitsOf(typed.trim()) : NaN;
+    return Number.isFinite(next) && (step !== 0.5 || Number.isInteger(next * 2)) ? next : null;
+  };
   return (
     <Input
       {...props}
       type="text"
       inputMode="decimal"
+      aria-invalid={draft?.trim() && read(draft) === null ? true : props['aria-invalid']}
       value={draft ?? (blankZero && !value ? '' : String(Number.isFinite(value) ? value : 0))}
       onChange={(event) => {
         setDraft(event.target.value);
-        const text = event.target.value.trim().replace(',', '.');
-        const next = Number(text);
-        if (text && Number.isFinite(next)) onValue(clamp(next));
+        const next = read(event.target.value);
+        if (next !== null) onValue(clamp(next));
       }}
       onKeyDown={(event) => {
         props.onKeyDown?.(event);

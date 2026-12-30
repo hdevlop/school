@@ -1,5 +1,5 @@
 import type { ExamPaperQuestion } from '@sms/contracts';
-import { createQuestion, hasBlank, newPaperId, roundHalf } from './examPaperModel';
+import { correctChoicesAmong, createQuestion, hasBlank, newPaperId, roundHalf } from './examPaperModel';
 import { isMathLine } from './paperMath';
 
 /**
@@ -150,7 +150,7 @@ function toQuestion(block: Block): ExamPaperQuestion | null {
       prompt: lines.join('\n'),
       points: score,
       choices: built.map(({ id, text }) => ({ id, text })),
-      correctChoiceId: built.find((choice) => choice.correct)?.id ?? null,
+      ...correctChoicesAmong(built, lines.join('\n')),
     });
   }
   // One answer alone is part of the question.

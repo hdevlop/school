@@ -8443,7 +8443,8 @@
     "examImportNothing": "Choose a file or paste the paper’s text first",
     "questionBankNothingToChange": "Give a new title or say whether the question is shared",
     "questionBankOneContent": "Send a question, an exercise, an extract or a template, one at a time",
-    "questionBankExerciseSize": "An exercise has at least one question or some writing, and no more questions than a paper takes"
+    "questionBankExerciseSize": "An exercise has at least one question or some writing, and no more questions than a paper takes",
+    "examPaperCorrectChoices": "The correct answers must be answers of the question"
   },
   "academic": {
     "accountantAssignmentOptional": "Choose one or more cycles, or leave it empty for the whole school.",
@@ -10105,7 +10106,8 @@
         "points": "This text has points or a page break. Remove them first.",
         "type": "This question’s words say where to answer: type the text directly in it.",
         "room": "The question has no room left for this text."
-      }
+      },
+      "sections": "Scores of the parts: {{scores}}"
     },
     "questionTab": {
       "content": "Content",
@@ -10574,7 +10576,9 @@
       "figureAutoNames": "Name new points A, B, C…",
       "figureNoName": "No name",
       "figureToolSelect": "Select",
-      "figureToolSelectHint": "Take a point exactly where it is and move it, or pick a line or a shape, without drawing"
+      "figureToolSelectHint": "Take a point exactly where it is and move it, or pick a line or a shape, without drawing",
+      "severalCorrect": "Several correct answers",
+      "choicesSeveral": "Answers (tick the correct ones)"
     },
     "shape": {
       "add": "Add a shape (drawn by the paper)",
@@ -10737,7 +10741,9 @@
         "total": "Total: {{points}} / {{expected}} points",
         "part": "“{{name}}”: {{points}} / {{planned}} pt",
         "question": "Question {{number}}: {{missing}}",
-        "key": "Question {{number}}: answer key incomplete ({{answered}}/{{rows}} answers)"
+        "key": "Question {{number}}: answer key incomplete ({{answered}}/{{rows}} answers)",
+        "group": "Question {{number}}: its sub-questions add up to {{points}} of the {{planned}} points planned",
+        "mark": "Points to complete: “{{text}}”"
       },
       "allGood": "Everything is ready: nothing left to check.",
       "summary": {
@@ -11132,8 +11138,19 @@
       "fewer": "Half a point less",
       "more": "Half a point more",
       "remove": "Remove the instruction's points",
-      "convert": "Convert {{text}}",
-      "convertHint": "Make “{{text}}” the instruction's points, and remove this text"
+      "convert": "Count {{text}}",
+      "convertHint": "Count “{{text}}” as the instruction's points, where it is written",
+      "exerciseTarget": "Points planned for the exercise",
+      "partTarget": "Points planned for the part",
+      "sum": "The questions add up to {{points}}",
+      "targetHint": "Empty: the questions' total is printed.",
+      "refused": {
+        "number": "Type a number, such as 1.5.",
+        "half": "Points go in steps of half a point.",
+        "max": "{{max}} points at most.",
+        "zero": "More than 0, or nothing.",
+        "required": "These points are written in the text: change the number."
+      }
     },
     "outline": {
       "label": "Paper outline",
@@ -11493,6 +11510,22 @@
       "again": "Read again",
       "confirm": "Convert",
       "done": "Questions converted: {{count}}. Check them before printing."
+    },
+    "rescale": {
+      "fit": "Bring the points to {{total}}",
+      "fitHint": "Each question keeps its weight. Nothing changes until you agree.",
+      "combine": "One score out of {{total}}",
+      "combineHint": "Each part has its own score. Combined, their points add up and are compared with the exam's {{total}} points.",
+      "question": "Question {{number}}",
+      "rounded": "rounded",
+      "roundedHint": "Rounded points go to the nearest half point that keeps the total.",
+      "total": "Total",
+      "misses": "The total stays at {{points}} out of {{total}}: a question never goes under half a point, and the instructions' points do not change.",
+      "keep": "Combine without changing the points"
+    },
+    "languages": {
+      "fr": "French",
+      "ar": "Arabic"
     }
   },
   "connection": {

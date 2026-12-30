@@ -25,3 +25,5 @@ export const subIndent = (k: Scale) => `calc(7.6mm * ${k})`;
 /** The first line, the instruction; underlined in a class test, unless a letter or an exercise's name stands before it. */
 export const INSTRUCTION = 'font-weight:700';
 export const PLAIN_INSTRUCTION = 'text-decoration:underline';
+/** Where a mark still to give goes, « (…p) », on the sheet alone: after the words, taking no room from them. */
+export const UNMARKED = 'display:inline-block;width:2.4em;margin-inline-end:calc(-2.4em - 1.5mm);font-weight:600;white-space:nowrap;text-decoration:none;color:#b45309;cursor:pointer';

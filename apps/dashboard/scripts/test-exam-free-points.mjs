@@ -66,7 +66,7 @@ try {
   await press('Control+z');
   assert.equal(await total(), 1.5);
 
-  // « (2 pts) » typed stays text and counts nothing, until converted: the text goes, the caret stays by the words, one undo.
+  // « (2 pts) » typed stays text and counts nothing, until counted: it stays where it is written, the caret by it, one undo.
   const words = () => page.evaluate(() => document.querySelector('.exam-pages [data-writing]').textContent);
   await press('Control+End');
   await type(' (2 pts)');
@@ -75,7 +75,8 @@ try {
   await click('convert');
   assert.equal(await total(), 3.5);
   await type('!');
-  assert.match(await words(), /Bon courage!$/);
+  assert.match(await words(), /Bon courage \(2 pts\)!$/);
+  assert.equal(await total(), 3.5);
   await press('Control+z');
   await press('Control+z');
   assert.equal(await total(), 1.5);

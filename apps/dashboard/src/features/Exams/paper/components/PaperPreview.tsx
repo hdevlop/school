@@ -1,11 +1,11 @@
 'use client';
 
 import { forwardRef, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, lookPieces, questionRuns, styledPieces, type WritingRun, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
+import { correctChoicesOf, EXAM_PAPER_LIMITS, FREE_LINES, hasStyles, lookPieces, questionRuns, styledPieces, type WritingRun, type ExamPaper, type ExamPaperHeader, type FreeBlock, type FreeLinesBlock, type StyledPiece, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperRuling } from '@sms/contracts';
 import {
   blankAnswers, blankMarks, blankRoom, blankRooms, BOX_BLANK, cellPieces, choiceShown, classifyBankCells, classifyColumns, countBlanks, emptyPaper, headingLanguage, isBlankCell, isBoxAnswer, joinedToBlanks, formatPoints, languageDirection, markPieces, matchRowShown, newPaperId, ORDER_LETTERS, rowShown, partLanguage, partScore,
   problemBox, problemFlows, problemLettered, problemRows, questionCount, showsPoints, printOrder, splitBlanks,
-  groupPoints, isSubQuestion, isUntitledHead, labelDirection, languageInPart, questionLetters, questionNumbers, subQuestionsOf,
+  isSubQuestion, isUntitledHead, labelDirection, languageInPart, questionLetters, questionNumbers, shownPoints, subQuestionsOf,
 } from '../config/examPaperModel';
 import { PAPER_CSS } from '../config/paperDocument';
 import { writingFontFaces } from '../config/writingFonts';
@@ -23,6 +23,7 @@ import { pictureUnder } from '../config/pictureLine';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange, type RowSpan } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine, LONG_DOTS } from '../config/paperMath';
+import { UNMARKED } from '../config/questionHead';
 import {
   addChoice, addPair, addProblemRow, addSentence, printedSentences, promptSource, promptStyles, bankSeed, matchSeed, moveChoice, moveSentence, moveTableRow, removeChoice, removePair, removeSentence, stylesAt, together,
   withCell, withChoice, withCorrectChoice, withPair, withPrompt, withSentence, withStyleToggled, withTruth,
@@ -853,11 +854,11 @@ function Answer({ question, context, range = ALL_ROWS }: { question: ExamPaperQu
           ? { run: (edit, typed) => edit.question(question.id, together(withChoice(choiceId, typed), moveChoice(choiceId, delta))) } : null),
       } : undefined);
       const answer = (choice: (typeof choices)[number]) => {
-        const ticked = showKey && choice.id === question.correctChoiceId;
+        const ticked = showKey && correctChoicesOf(question).includes(choice.id);
         const number = question.choices.indexOf(choice) + 1;
         return (
           <>
-            {box(ticked, <ChoiceBox number={number} ticked={ticked} onTick={(edit) => edit.question(question.id, withCorrectChoice(ticked ? null : choice.id))} />)}
+            {box(ticked, <ChoiceBox number={number} ticked={ticked} onTick={(edit) => edit.question(question.id, withCorrectChoice(choice.id, !ticked))} />)}
             <EditableText at={`choice:${choice.id}`} value={choice.text} row={row(choice.id)} onCommit={(edit, text) => edit.question(question.id, withChoice(choice.id, text))}>
               {choice.text.trim() || !tools ? <Words at={`choice:${choice.id}`} text={choice.text} /> : <Hint name="examPaper.question.choicePlaceholder" number={number} />}
             </EditableText>
@@ -1178,7 +1179,12 @@ const TYPED_CSS = `
 /* Chosen: a dashed line around it, its paper left white. */
 .najm-editor .ne-sheet .ne-extension[data-selected]{background:none;outline:1.5px dashed color-mix(in oklab,var(--ne-accent,var(--primary)) 70%,transparent);outline-offset:2px}
 `;
-export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet') + TYPED_CSS + SHEET_GRIP_CSS + ON_PAPER_CSS + MATH_ON_PAPER_CSS + PICTURE_ON_PAPER_CSS;
+/** Marks are changed where they are printed. */
+const MARKS_CSS = `.najm-editor .ne-sheet .q.unmarked .pts,.najm-editor .ne-sheet .q.unmarked .ed[data-after]::after{margin-inline-start:1.5mm;${UNMARKED}}
+.najm-editor .ne-sheet :is(.pts,[data-part-points]){cursor:pointer;border-radius:2px}
+.najm-editor .ne-sheet [data-note]::after{cursor:pointer}
+.najm-editor .ne-sheet :is(.pts,[data-part-points]):hover{background:color-mix(in oklab,var(--ne-accent,var(--primary)) 14%,transparent)}`;
+export const LIVE_BLOCK_CSS = EDITABLE_CSS.replaceAll('.exam-pages', '.najm-editor .ne-sheet') + TYPED_CSS + SHEET_GRIP_CSS + ON_PAPER_CSS + MATH_ON_PAPER_CSS + PICTURE_ON_PAPER_CSS + MARKS_CSS;
 
 /** What a click on a block, and typing in it, do. Its `edit` has no `writing`: the words between the blocks are the editor's. */
 export type LiveBlock = Pick<Props, 'activeQuestionId' | 'onSelectQuestion' | 'onSelectHeader' | 'onSelectText' | 'onSelectMedia' | 'placeholders' | 'flags'> & { edit: Omit<PaperEdit, 'writing'> };
@@ -1393,9 +1399,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
             const titleToType = classTest && !title && part.questions.length === 0 && Boolean(edit && placeholders);
             const heading = classTest
               ? (title && !repeatsHeader(title)
-                ? <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && ` (${points(partTotal, partLang)})`}</h4>
+                ? <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && <> <span data-part-points="">({points(partTotal, partLang)})</span></>}</h4>
                 : titleToType && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)} data-screen-only="">{titled(<span className="ph">{placeholders?.part}</span>)}</h4>)
-              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[headLang][index] ?? index + 1}. {titled(title || DOTS)} ({points(partTotal, headLang)})</h4>;
+              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[headLang][index] ?? index + 1}. {titled(title || DOTS)} <span data-part-points="">({points(partTotal, headLang)})</span></h4>;
             return (
               <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
                 {headed && heading}
@@ -1405,10 +1411,12 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                   // A sub-question prints its letter under its head's number; a head prints its group's points.
                   const sub = isSubQuestion(part, at);
                   const named = sub ? null : exerciseHeading(paper, part, question, numbers.get(question.id) ?? at + 1, questionLang);
-                  const shownPoints = sub ? question.points : subQuestionsOf(part, at).length ? groupPoints(part, at) : question.points;
-                  const pointsShown = pointed && !(sub && !(question.points > 0));
+                  const marks = pointed ? shownPoints(part, at) : null;
                   const active = Boolean(edit) && question.id === activeQuestionId;
                   const sheet = Boolean(edit && alone);
+                  // Its mark still to give: where it goes, to click, never printed.
+                  const unmarked = sheet && !measure && pointed && marks === null && !subQuestionsOf(part, at).length;
+                  const marked = marks !== null ? `(${points(marks, questionLang)})` : unmarked ? `(${PAPER_LABELS[questionLang].points('…')})` : undefined;
                   const tools = sheet && active;
                   const untitled = isUntitledHead(part, at);
                   const drawn = (inside: ReactNode) => {
@@ -1427,7 +1435,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         // A head over sub-questions stays on the page of its first one.
                         data-keep-next={!sub && subQuestionsOf(part, at).length ? '' : undefined}
                         data-flag={measure ? undefined : flags?.get(question.id)}
-                        className={['q', sub && 'sub', question.id === activeQuestionId && !measure && 'is-active'].filter(Boolean).join(' ')}
+                        className={['q', sub && 'sub', unmarked && 'unmarked', question.id === activeQuestionId && !measure && 'is-active'].filter(Boolean).join(' ')}
                         dir={languageDirection(questionLang)}
                         lang={questionLang}
                         data-size={question.textSize}
@@ -1445,9 +1453,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                               <EditableText at="prompt" value={promptSource(question)} multiline block math="text" onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
                                 onPicture={(edit, picture, line) => edit.picture?.(question.id, picture, line)}
                                 pieces={question.type === 'fill_blank' ? (sheet && !showKey ? 'blanks-asked' : 'blanks') : question.type === 'mark' ? (sheet && !showKey ? 'marks-asked' : 'marks') : undefined} styled={promptStyling(question)}
-                                after={pointsShown ? `(${points(shownPoints, questionLang)})` : undefined}
+                                after={marked}
                                 picture={picturedAt(question)}>
-                                <Prompt question={question} picture={pictureUnder(question) !== null && <QuestionPicture question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} />} showKey={showKey} untitled={untitled ? (tools ? <>{' '}<Hint name="examPaper.onPaper.titleHere" /></> : '\u200b') : undefined} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />
+                                <Prompt question={question} picture={pictureUnder(question) !== null && <QuestionPicture question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} />} showKey={showKey} untitled={untitled ? (tools ? <>{' '}<Hint name="examPaper.onPaper.titleHere" /></> : '\u200b') : undefined} after={marked && <span className="pts">{marked}</span>} />
                               </EditableText>
                               {question.mediaPlace !== 'after' && <QuestionMedia question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} />}
                             </span>

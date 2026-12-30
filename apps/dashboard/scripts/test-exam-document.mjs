@@ -2311,10 +2311,16 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const setting = page.getByRole('radiogroup', { name: it.t.part.scoring.replace('{{total}}', '20') });
     assert.equal(await setting.getByRole('radio', { name: it.t.part.scoringPart }).getAttribute('aria-checked'), 'true');
     await it.shot('plan-scoring');
+    // Both are shown before they are done.
     await setting.getByRole('radio', { name: it.t.part.scoringPaper }).click();
+    await dialog.getByRole('button', { name: it.t.rescale.keep, exact: true }).click();
     await it.until(() => it.paper().header.scoring === undefined);
+    await dialog.waitFor({ state: 'detached' });
     await toCheck.first().hover();
     await fit.first().click();
+    await dialog.locator('[data-rescale-total]').waitFor();
+    assert.deepEqual(marks(), [8, 12, 4, 6]);
+    await dialog.getByRole('button', { name: it.t.meta.fit.replace('{{total}}', '20'), exact: true }).click();
     await it.until(() => marks().reduce((sum, value) => sum + value, 0) === 20);
     // The box over the second part is out of what that part is worth now, on the sheet too.
     const [, second] = it.paper().parts.map((part) => part.questions.reduce((sum, { points }) => sum + points, 0));
@@ -2757,7 +2763,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => points() === undefined);
     assert.deepEqual(free(it, 'all').paragraphs, ['Avant', 'Cite deux fruits.', 'Après']);
   }],
-  ['points typed in an instruction become its points, their text gone, in one step', 'id=words', async (it) => {
+  ['points typed in an instruction become its points where they are written, in one step', 'id=words', async (it) => {
     await it.words('Cite deux').getByText('Cite deux').click();
     await it.page.keyboard.press('End');
     await it.page.keyboard.type(' (4 pts)');
@@ -2767,8 +2773,8 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     assert.equal(await field.inputValue(), '4');
     await field.press('Enter');
     await it.until(() => free(it, 'all').layout?.find((item) => item.index === 1)?.points === 4);
-    assert.deepEqual(free(it, 'all').layout.filter((item) => item.points), [{ index: 1, points: 4 }]);
-    assert.equal(free(it, 'all').paragraphs[1], 'Cite deux fruits.');
+    assert.deepEqual(free(it, 'all').layout.filter((item) => item.points), [{ index: 1, points: 4, pointsWritten: true }]);
+    assert.equal(free(it, 'all').paragraphs[1], 'Cite deux fruits. (4 pts)');
     await it.page.keyboard.press('Control+z');
     await it.until(() => free(it, 'all').paragraphs[1].endsWith('(4 pts)') && !free(it, 'all').layout?.some((item) => item.points));
   }],

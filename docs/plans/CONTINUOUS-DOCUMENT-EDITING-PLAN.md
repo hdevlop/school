@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5 and F6 built 30 December, next is [F7](#f7-edit-marks-where-they-appear).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5 and F6, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6 and F7 built 30 December, next is [F8](#f8-insert-editable-question-templates-at-the-caret).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6 and F7, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -38,7 +38,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F4d](#f4d-version-2-only-if-needed) | **Built 2026-12-29 as one optional field.** Keep a picture between two paragraphs of a question | Approved by the owner. School only, the paper stays version 1 |
 | [F5](#f5-add-an-optional-évaluation-tab) | **Built 2026-12-30.** Reach school tools from one optional tab | School, and tabs of the host's own in najm-editor 0.5.9 |
 | [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | **Built 2026-12-30.** Recognize exercises locally without rewriting them | School only, no change to stored data |
-| [F7](#f7-edit-marks-where-they-appear) | Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
+| [F7](#f7-edit-marks-where-they-appear) | **Built 2026-12-30.** Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
 | [F8](#f8-insert-editable-question-templates-at-the-caret) | Insert editable question examples | F4b, F5 and scoring rules from F7 |
 | [F9](#f9-open-word-files-as-editable-documents) | Import a Word paper and optionally add school features | F4b, F6 and F7 |
 | [F10](#f10-protect-existing-papers-and-roll-out-gradually) | Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
@@ -491,6 +491,26 @@ Use the existing points fields, `config/scoreBox.ts` and scoring helpers. Clicki
 - The current MCQ has one `correctChoiceId`. Preserve several visible checkboxes in the paper. Never infer a single correct answer for « Je coche les bonnes réponses ». Where multiple correct answers are needed, add a validated multi-answer key, as an optional field of version 1, with scoring and export tests, or leave the correction unassigned and flagged.
 
 **Done when** entering « 1,5 », moving a sub-question, deleting a scored question and undoing give the same totals in the ribbon, Plan, print, key and reopened paper. Verify a free-writing paper without linked marks still saves.
+
+**Built 30 December 2026.** Clicking a mark on the paper opens a small field under it. « 1,5 », « 1.5 » and « ١٫٥ » are all read, here and in the other fields where marks are typed. Enter keeps the mark and Escape leaves it, with the caret back where it was. A press elsewhere keeps a mark that is complete and drops one that is not.
+
+| Point | What it does |
+| --- | --- |
+| A question's mark | Changed where it prints. Left empty, it prints nothing and stays in **À vérifier**, and « (…p) » shows where to click for it, on the screen only. A typed 0 means worth nothing on purpose: it prints « (0p) » and is not flagged. |
+| An exercise with sub-questions | Its mark is the sum of its sub-questions. A target can be set beside it: the target prints, only the sub-questions are counted, and **À vérifier** leads to the exercise while the two differ. |
+| A part's title | Its mark sets the points planned for the part, shown beside what its questions add up to. |
+| « (2 pts) » typed in an instruction | Stays text until **Points** is confirmed. It then counts where it is written, in its own look and digits, and is not printed a second time. The words are the one source: typing « 4 » over « 2 » makes it 4, and words that no longer give a mark are flagged. **Retirer** leaves them as text. |
+| An exercise framed by a table | The marks in its heading were already counted. Clicking them changes the number there. |
+| Marks hidden for pupils | Still counted. Marks the teacher wrote in the text are the teacher's words, and still print. |
+| Parts with a score each | Told apart in the ribbon, the title, **Plan** and **À vérifier**: « Français 20/20 · النشاط العلمي 10/10 ». The first part is out of the exam's total. Another is out of its planned points, or of the score box written over it. |
+| **Ajuster à 20**, one score for all parts | Shows each question before and after, which marks are rounded to a half point, and the total reached. Nothing changes until it is confirmed. Parts can also be put together with their marks unchanged. The total itself stays the exam's own. |
+| Several right answers | A multiple choice can keep several. « Je coche les bonnes réponses » and its Arabic forms start that way from the first tick, so one answer is never chosen for the teacher. A paper brought in or converted with one answer marked for such a question keeps none, and the question is flagged. The key and the Word file show them all, and the pupils' copy none. |
+
+**What is stored.** Optional fields of version 1, checked again by the server: `ungraded`, `planned` and `correctChoiceIds` on a question, `pointsWritten` on a paragraph. A paper without them reads and saves as before. A build older than this one does not know them, so going back to one loses what they say.
+
+**Limits.** Marks go by half points. A 0 typed in a question's own form leaves the mark to give: one meant is typed on the paper or in **Plan**. The ribbon's points box belongs to najm-editor and does not read Arabic digits. Adjusting to the total changes the questions' marks, not those written in instructions, and the window says so when the total cannot be reached. Marks in an ordinary table's cell stay text, except in the heading of a framed exercise.
+
+**Where it is.** `config/paperMarks.ts`, `config/writtenPoints.ts`, `components/markOnSheet.ts`, `components/MarkControl.tsx`, `components/RescaleDialog.tsx`, `components/useSectionLine.ts`, and the scoring rules in `config/examPaperModel.ts`. Checks: `paperMarks.test.ts`, `ExamPaperMarks.test.ts` and `scripts/test-exam-marks.mjs`, which follows the list above on a synthetic paper with the marks of the [SVT paper](#svt-owner-walkthrough-with-the-original-word-paper), at a computer's and a phone's size. Chrome only, no real phone, no teacher yet. The real SVT file has not been tried.
 
 ## F8. Insert editable question templates at the caret
 

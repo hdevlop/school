@@ -1,5 +1,5 @@
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperLabel, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle, type WritingRun } from '@sms/contracts';
-import { blankOffsets, labelPlace, markBlanks, matchRowShown, newPaperId, printOrder, problemBox, problemFlows, problemRows, unmarkBlanks, type QuestionIssue } from './examPaperModel';
+import { correctChoicesOf, EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, type ExamPaperBold, type ExamPaperLabel, type ExamPaperPair, type ExamPaperQuestion, type ExamPaperStyles, type ExamPaperTextStyle, type WritingRun } from '@sms/contracts';
+import { asksSeveral, blankOffsets, labelPlace, markBlanks, matchRowShown, newPaperId, printOrder, problemBox, problemFlows, problemRows, unmarkBlanks, type QuestionIssue } from './examPaperModel';
 import { isBoldAt, rebaseBold, toggleBold } from './paperBold';
 import { questionRuns, withQuestionRuns } from './questionLooks';
 import { operationChecks, readCalculation, resultText } from './paperCalc';
@@ -157,8 +157,25 @@ function putAfter<T>(rows: readonly T[], row: T, after: (item: T, index: number)
 
 export const withExpected = (text: string): QuestionEdit => (question) => ({ ...question, expected: text });
 
-/** The right choice; ticked again, none is. */
-export const withCorrectChoice = (choiceId: string | null): QuestionEdit => (question) => ({ ...question, correctChoiceId: choiceId });
+/**
+ * A choice ticked as right, or no longer. Where several may be, it joins or
+ * leaves the others; else it takes the place of the one that was. The first
+ * tick of a question that asks for « les bonnes réponses » makes it one of several.
+ */
+export const withCorrectChoice = (choiceId: string, ticked: boolean): QuestionEdit => (question) => {
+  const several = question.correctChoiceIds ?? (question.correctChoiceId === null && asksSeveral(question.prompt) ? [] : undefined);
+  if (!several) return { ...question, correctChoiceId: ticked ? choiceId : null };
+  const right = new Set(several);
+  if (ticked) right.add(choiceId); else right.delete(choiceId);
+  return { ...question, correctChoiceId: null, correctChoiceIds: question.choices.flatMap(({ id }) => (right.has(id) ? [id] : [])) };
+};
+
+/** Whether several answers may be right. Back to one, an answer alone stays the right one; of several, none is chosen for the teacher. */
+export const withSeveralCorrect = (several: boolean): QuestionEdit => (question) => {
+  const { correctChoiceIds: _several, ...single } = question;
+  const right = correctChoicesOf(question);
+  return several ? { ...question, correctChoiceId: null, correctChoiceIds: [...right] } : { ...single, correctChoiceId: right.length === 1 ? right[0] : null };
+};
 
 /** Whether a statement is true, or the whole question when it has none (`pairId` null). */
 export const withTruth = (pairId: string | null, value: boolean | null): QuestionEdit => (question) => (pairId === null
@@ -172,6 +189,7 @@ export const removeChoice = (id: string): QuestionEdit => (question) => ({
   ...question,
   choices: question.choices.filter((choice) => choice.id !== id),
   correctChoiceId: question.correctChoiceId === id ? null : question.correctChoiceId,
+  ...(question.correctChoiceIds ? { correctChoiceIds: question.correctChoiceIds.filter((choice) => choice !== id) } : {}),
 });
 
 /** An answer one place earlier or later. It keeps its ID, so the correction and its look go with it. */

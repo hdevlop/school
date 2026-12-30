@@ -2,15 +2,16 @@
 
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { AlertTriangle, BetweenHorizontalEnd, BetweenVerticalEnd, Braces, Calculator, Check, CircleCheck, Copy, Eraser, Grid3x3, GripVertical, Highlighter, ImagePlus, Plus, Sparkles, Trash2, X } from 'lucide-react';
-import { Checkbox, cn, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
+import { Checkbox, cn, Input, NajmScroll, Popover, PopoverContent, PopoverTrigger, RadioGroup, RadioGroupItem, SimpleTooltip } from 'najm-kit';
 import { usePartTranslation } from './partLanguage';
 import { EXAM_PAPER_CHART_VALUES, EXAM_PAPER_FIGURE_AXIS_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_MEDIA_PLACE_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_QUESTION_TYPE_VALUES, EXAM_PAPER_TEXT_STYLES, styledPiecesAt, type ExamPaperBold, type ExamPaperStyles, type ExamPaperTextStyle, type ExamPaperFigureAxis, type ExamPaperLanguage, type ExamPaperPair, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import {
-  blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, MATH_QUESTION_TYPES, newPaperId, PAIRED_TYPES, problemBox,
+  blankOffsets, cellAnswer, cellPieces, changeQuestionType, markBlanks, markOf, MATH_QUESTION_TYPES, newPaperId, PAIRED_TYPES, pointsMissing, problemBox,
   toAnswerCell, toTextCell, toggleMarkAt, unmarkBlanks, withLinePicture, type QuestionIssue,
 } from '../config/examPaperModel';
 import { isBoldAt, toggleBold } from '../config/paperBold';
-import { problemPairs } from '../config/paperEdits';
+import { problemPairs, removeChoice, withCorrectChoice, withSeveralCorrect } from '../config/paperEdits';
+import { readMark } from '../config/paperMarks';
 import { pictureUnder } from '../config/pictureLine';
 import { correctedKey, keyStatus, operationChecks, promptCalculations, readCalculation, resultText } from '../config/paperCalc';
 import { PAPER_LABELS } from '../config/paperLabels';
@@ -820,25 +821,34 @@ export function QuestionEditor({ question, onChange, focusPrompt, focusIssue, on
         keys={(mathPaper || MATH_QUESTION_TYPES.includes(question.type)) && <MathKeys target={signTarget} />} />
 
       {question.type === 'mcq' && (
-        <RadioGroup data-issue="choices correct" value={question.correctChoiceId ?? ''} onValueChange={(correctChoiceId) => onChange({ correctChoiceId })} className="grid gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.choices')}</span>
+        <RadioGroup data-issue="choices correct" value={question.correctChoiceId ?? ''} onValueChange={(correctChoiceId) => onChange(withCorrectChoice(correctChoiceId, true))} className="grid gap-1.5">
+          <span className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+            {t(question.correctChoiceIds ? 'examPaper.question.choicesSeveral' : 'examPaper.question.choices')}
+            <label className="flex items-center gap-1.5 font-normal">
+              <Checkbox checked={question.correctChoiceIds !== undefined} onCheckedChange={(checked) => onChange(withSeveralCorrect(checked === true), { undoable: true })} />
+              {t('examPaper.question.severalCorrect')}
+            </label>
+          </span>
           {question.choices.map((choice, index) => (
             <div key={choice.id} className="flex items-center gap-2">
               {/* The correct choice, ticked in green as the answer key prints it. */}
-              <RadioGroupItem value={choice.id}
-                aria-label={t('examPaper.question.markCorrect', { number: index + 1 })}
-                title={t('examPaper.question.markCorrect', { number: index + 1 })}
-                className="text-green-600 data-[state=checked]:border-green-600 [&_svg]:fill-green-600" />
+              {question.correctChoiceIds ? (
+                <Checkbox checked={question.correctChoiceIds.includes(choice.id)} onCheckedChange={(checked) => onChange(withCorrectChoice(choice.id, checked === true))}
+                  aria-label={t('examPaper.question.markCorrect', { number: index + 1 })}
+                  title={t('examPaper.question.markCorrect', { number: index + 1 })}
+                  className="data-[state=checked]:border-green-600 data-[state=checked]:bg-green-600" />
+              ) : (
+                <RadioGroupItem value={choice.id}
+                  aria-label={t('examPaper.question.markCorrect', { number: index + 1 })}
+                  title={t('examPaper.question.markCorrect', { number: index + 1 })}
+                  className="text-green-600 data-[state=checked]:border-green-600 [&_svg]:fill-green-600" />
+              )}
               <TextField className="min-w-0 flex-1" value={choice.text} placeholder={t('examPaper.question.choicePlaceholder', { number: index + 1 })}
                 onChange={(event) => setChoices((choices) => choices.map((item) => (item.id === choice.id ? { ...item, text: event.target.value } : item)))} />
               {/* A picture to tick or colour, its words under it on the paper. */}
               <ItemPicture picture={choice.picture} canAdd={canAddItemPicture}
                 onPicture={(picture) => setChoices((choices) => choices.map((item) => (item.id === choice.id ? withPicture(item, 'picture', picture) : item)), pictureChange(picture))} />
-              <IconButton label={t('examPaper.question.removeChoice')} onClick={() => onChange((current) => ({
-                ...current,
-                choices: current.choices.filter((item) => item.id !== choice.id),
-                correctChoiceId: current.correctChoiceId === choice.id ? null : current.correctChoiceId,
-              }))}><X className="size-3.5" aria-hidden /></IconButton>
+              <IconButton label={t('examPaper.question.removeChoice')} onClick={() => onChange(removeChoice(choice.id))}><X className="size-3.5" aria-hidden /></IconButton>
             </div>
           ))}
           {question.choices.length < 8 && (
@@ -1223,24 +1233,38 @@ export const CHART_LABELS = { read: 'examPaper.question.chartRead', draw: 'examP
  * own words, so « 1 p » never reads « p 1 » in a right-to-left page.
  */
 /** A question's points, a click to change them. `compact`: in the narrow tools beside the paper. */
-export function PointsBadge({ points, onPoints, compact = false, className }: { points: number; onPoints: (points: number) => void; compact?: boolean; className?: string }) {
+export function PointsBadge({ points, ungraded, onPoints, compact = false, className }: Pick<ExamPaperQuestion, 'points' | 'ungraded'> & {
+  /** Told once the mark is kept, by Enter or by leaving it; Escape leaves it as it was. */
+  onPoints: (mark: Pick<ExamPaperQuestion, 'points' | 'ungraded'>) => void; compact?: boolean; className?: string;
+}) {
   const { t } = usePartTranslation();
-  const [editing, setEditing] = useState(false);
-  if (editing) {
+  // What is typed stays here until it is kept.
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft !== null) {
+    const now = pointsMissing({ points, ungraded }) ? null : points;
+    const read = readMark(draft, { max: EXAM_PAPER_LIMITS.points, zero: true, required: false });
+    const keep = () => { if ('value' in read && read.value !== now) onPoints(markOf(read.value)); setDraft(null); };
     return (
-      <NumberField autoFocus dir="ltr" aria-label={t('examPaper.question.points')} value={points} step={0.5} max={100} onValue={onPoints}
+      <Input autoFocus type="text" inputMode="decimal" autoComplete="off" dir="ltr" aria-label={t('examPaper.question.points')} value={draft} aria-invalid={'refused' in read || undefined}
+        onChange={(event) => setDraft(event.target.value)} onFocus={(event) => event.currentTarget.select()}
         onClick={(event) => event.stopPropagation()}
-        onBlur={() => setEditing(false)}
+        onBlur={keep}
         onKeyDown={(event) => {
           event.stopPropagation();
-          if (event.key === 'Enter' || event.key === 'Escape') setEditing(false);
+          if (event.key === 'Enter') { event.preventDefault(); if ('value' in read) keep(); }
+          else if (event.key === 'Escape') { event.preventDefault(); setDraft(null); }
+          else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            const from = 'value' in read ? read.value ?? 0 : points;
+            setDraft(String(Math.min(EXAM_PAPER_LIMITS.points, Math.max(0, from + (event.key === 'ArrowUp' ? 0.5 : -0.5)))));
+          }
         }}
-        className={cn('h-7 shrink-0 text-center text-xs', compact ? 'w-12 px-1' : 'w-14 px-1.5')} />
+        className={cn('h-7 min-w-0 shrink-0 text-center text-xs tabular-nums', compact ? 'w-12 px-1' : 'w-14 px-1.5')} />
     );
   }
   return (
     <SimpleTooltip content={t('examPaper.question.editPoints')}>
-      <button type="button" dir="auto" onClick={(event) => { event.stopPropagation(); setEditing(true); }}
+      <button type="button" dir="auto" onClick={(event) => { event.stopPropagation(); setDraft(pointsMissing({ points, ungraded }) ? '' : String(points)); }}
         className={cn('shrink-0 rounded-md border border-transparent py-0.5 font-medium tabular-nums text-muted-foreground hover:border-input hover:bg-background hover:text-foreground', compact ? 'px-0.5 text-[11px]' : 'px-1.5 text-xs', className)}>
         {t('examPaper.pointsShort', { count: points })}
       </button>
@@ -1293,7 +1317,7 @@ export function QuestionRow({ question, number, open, issues, focusPrompt, onTog
         <span dir="auto" className={cn('min-w-0 flex-1 truncate text-sm', !preview && 'italic text-muted-foreground')}>
           {preview || t('examPaper.question.noPrompt')}
         </span>
-        <PointsBadge points={question.points} onPoints={(points) => onChange({ points })} />
+        <PointsBadge points={question.points} ungraded={question.ungraded} onPoints={(mark) => onChange(mark, { undoable: true })} />
         <IconButton label={t('examPaper.actions.duplicate')} onClick={onDuplicate}><Copy className="size-3.5" aria-hidden /></IconButton>
         <IconButton label={t('examPaper.actions.deleteQuestion')} onClick={onDelete} className="hover:text-destructive"><Trash2 className="size-3.5" aria-hidden /></IconButton>
       </div>

@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ExamPaper } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument } from 'najm-editor';
 import type { DocumentChange as EditorChange } from 'najm-editor/react';
+import { withWrittenMarks } from '@/features/Exams/paper/config/paperFreeText';
 import { alike } from './alike';
 import { lastCopied } from './copied';
 import { applyDocumentChange, isEmptyText, isFixed, type DocumentRefusal } from './applyDocumentChange';
@@ -115,7 +116,9 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused, sele
       : applyDocumentChange({ owner, paper: own }, asked, lastCopied);
     if (result.status === 'refused') { onRefused(result.reason); return false; }
     if (result.status === 'boundary') { said.current.onBoundary(result.questionId); return false; }
-    const left = new Set(questionIds(result.paper));
+    // Marks written in the words say what the words say now.
+    const written = withWrittenMarks(own, result.paper);
+    const left = new Set(questionIds(written));
     const gone = questionIds(own).filter((id) => !left.has(id));
     const meant = made.operation === 'delete' && takesThings(before);
     if (gone.length && !meant && !said.current.confirmLoss(gone)) return false;
@@ -123,11 +126,11 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused, sele
     if (result.selection) going.current = result.selection;
     const after = result.selection ?? made.selection;
     if (before) places.before.set(own, before);
-    if (after) places.after.set(result.paper, after);
-    const next = { paper: result.paper, document: documentKept(result.document ?? document, result.paper, draw) };
+    if (after) places.after.set(written, after);
+    const next = { paper: written, document: documentKept(result.document ?? document, written, draw) };
     has.current = { ...next, given: document };
     setShown(next);
-    if (result.changed) change(() => result.paper, made.typing ? { typingId: made.typing } : { undoable: true });
+    if (result.changed) change(() => written, made.typing ? { typingId: made.typing } : { undoable: true });
   }, [change, draw, latest, native, onRefused, owner, places]);
   /** The document on the sheet at this moment, the paper as it is now: with it, an empty paragraph the paper never keeps still has its place. */
   const onSheet = useCallback(() => documentShown(has.current, latest(), draw), [draw, latest]);

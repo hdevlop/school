@@ -125,7 +125,7 @@ function SaveWords({ status, at, retry, short }: PaperFile['save'] & { short?: b
  * The paper at a glance, in the paper's status bar: its duration and
  * its questions, with their points against the total when it prints them.
  */
-export function PaperSummary({ duration, count, points, total, showPoints, onFit }: {
+export function PaperSummary({ duration, count, points, total, showPoints, onFit, sections }: {
   duration: string;
   count: number;
   points: number;
@@ -134,13 +134,15 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
   showPoints: boolean;
   /** Brings the questions' points to the total, by their weight: offered while they miss it. */
   onFit?: () => void;
+  /** Parts with a score each, in words, and whether each has what it should. */
+  sections?: { line: string; match: boolean } | null;
 }) {
   const { t } = useTranslation();
   // Points not printed still add up to the total marks the paper prints, once the questions or the
   // free-writing instructions have some; a worksheet without either has no total to show.
   const counted = points > 0 || (count > 0 && showPoints);
-  const wrongTotal = counted && points !== total;
-  const full = counted ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count });
+  const wrongTotal = counted && (points !== total || sections?.match === false);
+  const full = counted && sections ? `${t('examPaper.meta.count', { count })} · ${sections.line}` : counted ? t('examPaper.meta.summary', { count, points, total }) : t('examPaper.meta.count', { count });
   return (
     // A phone shares the row with the tabs: the duration is in Details, the count and points shrink to numbers.
     <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -153,7 +155,7 @@ export function PaperSummary({ duration, count, points, total, showPoints, onFit
         </span>
       </span>
       {/* Only the questions' points are brought to the total: an instruction's stay as the teacher set them. */}
-      {wrongTotal && onFit && points > 0 && count > 0 && (
+      {counted && points !== total && onFit && points > 0 && count > 0 && (
         <SimpleTooltip delayDuration={HINT_DELAY} content={t('examPaper.meta.fitHint', { points, total })}>
           <button type="button" onClick={onFit} aria-label={t('examPaper.meta.fit', { total })}
             className="flex h-6 items-center gap-1 rounded-md border border-input bg-background px-1.5 font-medium text-foreground hover:border-primary hover:text-primary">

@@ -18,7 +18,8 @@ export type PaperOutput =
  */
 function forPupils(question: ExamPaperQuestion): ExamPaperQuestion {
   const { keyShapes: _keyShapes, ...figure } = question.figure;
-  return withLooks({ ...question, correctChoiceId: null, answer: null, expected: '', figure }, (question.looks ?? []).filter(({ at }) => at !== 'expected'));
+  const { correctChoiceIds: _several, ...plain } = question;
+  return withLooks({ ...plain, correctChoiceId: null, answer: null, expected: '', figure }, (question.looks ?? []).filter(({ at }) => at !== 'expected'));
 }
 
 /**

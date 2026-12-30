@@ -1,7 +1,7 @@
 import type { FreeBlock, FreeTextBlock } from '@sms/contracts';
 import { cellWriting, withCellWriting } from './tableWriting';
 import { freeValue, replaceWriting } from './writingFormat';
-import { DIGITS, digitsOf } from './writtenPoints';
+import { amountLike, DIGITS, digitsOf } from './writtenPoints';
 
 /** The box a paper's own writing keeps for the pupil's mark: « Note : …… / 10 », « النقطة: ……… / 10 ». */
 
@@ -17,13 +17,6 @@ const ROOM = new RegExp(`^[\\s:._…\\-–]*${OUT_OF}\\s*${AMOUNT}\\s*$`, 'iu');
 
 /** « …… / 10 » alone on its line, with room for the mark. */
 const ALONE = new RegExp(`^\\s*(?:\\.{3,}|_{3,}|…+)[\\s._…]*${OUT_OF}\\s*${AMOUNT}\\s*$`, 'iu');
-
-/** The new total as the old one was written: « 6,5 », « 6.5 », « ٦٫٥ ». */
-function amountLike(written: string, value: number, words: string) {
-  const text = String(value);
-  if (/[٠-٩]/u.test(written)) return text.replace('.', '٫').replace(/\d/gu, (digit) => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
-  return /\p{Script=Arabic}/u.test(words) ? text : text.replace('.', ',');
-}
 
 function withScore(text: FreeTextBlock, pattern: RegExp, words: string, scoreOf: (value: number) => number): FreeTextBlock {
   let next = text;
@@ -60,4 +53,11 @@ export function withScoreBoxes(block: FreeBlock, scoreOf: (value: number) => num
     if (next !== writing) table = withCellWriting(table, { row, column }, next);
   }));
   return table;
+}
+
+/** What the score boxes written in these blocks are out of, in their order. */
+export function scoreBoxTotals(blocks: readonly FreeBlock[]): number[] {
+  const totals: number[] = [];
+  for (const block of blocks) withScoreBoxes(block, (value) => { totals.push(value); return value; });
+  return totals;
 }

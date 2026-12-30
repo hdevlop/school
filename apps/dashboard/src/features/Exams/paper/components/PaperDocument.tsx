@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { FREE_CELL_PICTURE, type ExamPaper } from '@sms/contracts';
 import { selectAll, type EditorDocument, type RefusalReason } from 'najm-editor';
@@ -9,7 +9,8 @@ import 'najm-editor/styles.css';
 import { toast } from 'sonner';
 import { useTranslation } from 'najm-i18n/react';
 import { isFixed, type DocumentRefusal } from '../adapter/applyDocumentChange';
-import { questionNames } from '../config/examPaperModel';
+import { partLanguage, questionNames } from '../config/examPaperModel';
+import { markAt, withMark } from '../config/paperMarks';
 import { wordCommand } from '../config/questionLooks';
 import { shortcutKey } from '../config/shortcutKey';
 import { askedIn, placeOf, selectionOf, spanOf, splitsQuestion, wholeBlock, wordsAt, writingPlaceOf } from '../adapter/places';
@@ -30,7 +31,9 @@ import { copiedPictures } from '../config/writingPaste';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
 import { LIVE_BLOCK_CSS, PAPER_BLOCK_CSS, type LiveBlock } from './PaperPreview';
 import { caretAcross, edgeField, isDrawn, leaving, nextText, onNumber, textTyped } from './paperArrows';
-import { fieldKey, type FieldPlace } from './PaperEditing';
+import { MarkControl } from './MarkControl';
+import { caretAfter, drawnMarkAt, writtenMark, type MarkOnSheet } from './markOnSheet';
+import { fieldKey, keptSelection, type FieldPlace } from './PaperEditing';
 import { useStyleTarget } from './styleTarget';
 
 const FONTS = Object.fromEntries(Object.entries(WRITING_FONTS).map(([name, font]) => [name, font.stack]));
@@ -294,6 +297,44 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     return true;
   };
 
+  // A mark of the sheet being changed, and where the caret goes back to: the document's selection, or a text of School's own.
+  const [marking, setMarking] = useState<(MarkOnSheet & { language: ExamPaper['language']; back: () => void }) | null>(null);
+  const marked = marking && markAt(paper, marking.target);
+  /** Where the keyboard is now, to give it back there once a mark is changed: its words may be longer or shorter by then. */
+  const caretKept = () => {
+    const field = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>('.ne-sheet .ed[data-field]') : null;
+    const [name, at] = [field?.dataset.field, field && keptSelection(field)];
+    if (name) return () => live?.edit.enter?.(name, at ?? 'all');
+    const selection = inner.current?.getState().selection ?? null;
+    const textOf = () => {
+      const block = selection && 'start' in selection ? sheet().blocks.find(({ id }) => id === selection.blockId) : undefined;
+      if (!selection || !('start' in selection) || !block) return null;
+      if (selection.cell) return block.kind === 'table' ? block.rows[selection.cell.row]?.[selection.cell.column] ?? null : null;
+      return block.kind === 'text' ? wordsOf(block) : null;
+    };
+    const before = textOf();
+    return () => {
+      const after = textOf();
+      if (!selection || (before !== null && after === null)) return;
+      inner.current?.focus(before !== null && after !== null && 'start' in selection
+        ? { ...selection, start: caretAfter(before, after, selection.start), end: caretAfter(before, after, selection.end) } : selection);
+    };
+  };
+  const openMark = (mark: MarkOnSheet) => {
+    const now = latest();
+    const { target } = mark;
+    const partId = target.kind === 'part' ? target.partId : target.kind === 'question' ? now.parts.find((part) => part.questions.some(({ id }) => id === target.questionId))?.id
+      : now.freeBlocks?.find(({ id }) => id === target.blockId)?.partId;
+    const part = now.parts.find(({ id }) => id === partId);
+    setMarking({ ...mark, language: part ? partLanguage(part, now.language) : now.language, back: caretKept() });
+  };
+  /** A press on a mark drawn beside the words: the caret stays where it is, and nothing under the mark is chosen. */
+  const pressed = (event: ReactPointerEvent | ReactMouseEvent) => {
+    if (readOnly || event.button || event.shiftKey || !drawnMarkAt(event, sheet(), latest())) return;
+    if (event.type !== 'pointerdown') event.preventDefault();
+    event.stopPropagation();
+  };
+
   /** The question whose words, the document's own text, have the keyboard. */
   const askedNow = (target: EventTarget) => {
     const block = target instanceof HTMLElement && target.matches('.ne-sheet .ne-text[data-ne-field]') ? target.dataset.block : undefined;
@@ -348,7 +389,15 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
   };
 
   return (
-    <div ref={root} className="h-full min-h-0" onPointerDownCapture={() => { across.current = null; }} onClickCapture={readOnly ? undefined : (event) => {
+    <div ref={root} className="h-full min-h-0" onPointerDownCapture={(event) => { across.current = null; pressed(event); }} onMouseDownCapture={pressed} onClickCapture={readOnly ? undefined : (event) => {
+      const mark = event.shiftKey ? null : drawnMarkAt(event, sheet(), latest());
+      if (mark) { event.preventDefault(); event.stopPropagation(); openMark(mark); return; }
+      // One the paper's own words give: the click puts the caret there first.
+      if (event.detail === 1 && !event.shiftKey && event.target instanceof Element && event.target.closest('.ne-sheet .ne-text, .ne-sheet .ne-cell')) requestAnimationFrame(() => {
+        const at = inner.current?.getState().selection;
+        const own = at && 'start' in at ? writtenMark(latest(), at) : null;
+        if (own) openMark(own);
+      });
       // A question's number, drawn before its words: it chooses the question whole, as in a block of School's. A press there that went on to select words is not one.
       const asked = event.detail === 1 && !event.shiftKey && onNumber(event) ? askedNow(event.target) : null;
       if (!asked || window.getSelection()?.toString()) return;
@@ -386,6 +435,11 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
       {readOnly
         ? <PaperReader {...{ owner, paper, labels, locale, logo, ministry, status, onPages }} audience={showKey && canSeeKey ? 'key' : 'pupil'} canSeeKey={canSeeKey} />
         : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, written, live, onRemoved, onChosen, tools, ribbon, status, onPages, onFocusMode }} showKey={showKey && canSeeKey} onRefused={refused} />}
+      {marking && marked && (
+        <MarkControl key={JSON.stringify(marking.target)} at={marking.at} kind={marking.target.kind} mark={marked} language={marking.language}
+          onValue={(value) => { editor.change((current) => withMark(current, marking.target, value), { undoable: true }); }}
+          onClose={(keys) => { setMarking(null); if (keys) requestAnimationFrame(marking.back); }} />
+      )}
       {print && <PrintedCopy print={print} locale={locale} onEnd={endPrint} />}
     </div>
   );

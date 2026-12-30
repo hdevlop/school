@@ -132,7 +132,8 @@ export function schoolParagraphMark(paper: ExamPaper) {
   const partOf = new Map((paper.freeBlocks ?? []).map((block) => [`${BLOCK_ID.free}${block.id}`, paper.parts.find((part) => part.id === block.partId)]));
   return (annotations: { readonly [type: string]: unknown }, { blockId }: { blockId: string }) => {
     const value = annotations[SCHOOL_TYPES.points];
-    if (typeof value !== 'number' || !value) return undefined;
+    // Given by its own words, they are read there. A question worth nothing on purpose says so.
+    if (typeof value !== 'number' || annotations[SCHOOL_TYPES.written]) return undefined;
     const part = partOf.get(blockId);
     const language = part ? partLanguage(part, paper.language) : paper.language;
     return `(${PAPER_LABELS[language].points(formatPoints(value, language))})`;
