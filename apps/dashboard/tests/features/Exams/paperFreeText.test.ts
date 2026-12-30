@@ -50,7 +50,8 @@ describe('free writing on the paper', () => {
     const start = sample.indexOf('Bon');
     const next = insertPaperQuestion(paper, null, q, undefined, { ...gap, id: 'intro', start, end: start });
     expect(next.parts[0].questions).toEqual([q]);
-    expect(writingAt(next, null).map(freeValue)).toEqual([sample.slice(0, start)]);
+    // The question takes the place of the break at the paragraph's start: no blank line before it.
+    expect(writingAt(next, null).map(freeValue)).toEqual([sample.slice(0, start - 1)]);
     expect(writingAt(next, next.parts[0].id).map(freeValue)).toEqual([sample.slice(start)]);
     const entries = new Map<string, string>();
     const storage = {

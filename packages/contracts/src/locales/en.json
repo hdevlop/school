@@ -10301,7 +10301,7 @@
       "spread": "Spread",
       "spreadHint": "Share the {{planned}} planned points among the {{count}} questions, in half points",
       "cannotSpread": "Cannot spread {{planned}} p among {{count}} questions: each question needs at least ½ p.",
-      "otherTypes": "Other types",
+      "otherTypes": "Other templates",
       "numbering": "Question numbers",
       "numberingPaper": "1 to the end",
       "numberingPart": "From 1 in each part",
@@ -10331,6 +10331,7 @@
       "problem": "Problem"
     },
     "typePicker": {
+      "selected": "The selected words become the instruction of the template you pick. You see a preview before anything is replaced.",
       "hint": "Pick a kind of question: each card shows how it looks on the paper.",
       "inPart": "It goes into “{{part}}”.",
       "descriptions": {
@@ -11182,8 +11183,8 @@
       }
     },
     "detach": {
-      "action": "Turn back into ordinary text",
-      "short": "Detach",
+      "action": "Keep as text",
+      "short": "As text",
       "done": "Question {{number}} is ordinary text again.",
       "doneKey": "Question {{number}} is ordinary text again. Its answer key is removed.",
       "refused": {

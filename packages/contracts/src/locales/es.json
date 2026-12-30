@@ -9594,7 +9594,7 @@
       "spread": "Repartir",
       "spreadHint": "Repartir los {{planned}} p previstos entre las {{count}} preguntas, por medios puntos",
       "cannotSpread": "No se pueden repartir {{planned}} p entre {{count}} preguntas: cada una necesita al menos ½ p.",
-      "otherTypes": "Otros tipos",
+      "otherTypes": "Otros modelos",
       "numbering": "Numeración de las preguntas",
       "numberingPaper": "De 1 al final",
       "numberingPart": "Desde 1 en cada parte",
@@ -9624,6 +9624,7 @@
       "problem": "Problema"
     },
     "typePicker": {
+      "selected": "El texto seleccionado será la consigna del modelo elegido. Verá la vista previa antes de reemplazar nada.",
       "hint": "Elija el tipo de pregunta: cada tarjeta muestra cómo se ve en la hoja.",
       "inPart": "Se añade a «{{part}}».",
       "descriptions": {
@@ -10475,8 +10476,8 @@
       }
     },
     "detach": {
-      "action": "Volver a texto normal",
-      "short": "Separar",
+      "action": "Conservar como texto",
+      "short": "Como texto",
       "done": "La pregunta {{number}} vuelve a ser texto normal.",
       "doneKey": "La pregunta {{number}} vuelve a ser texto normal. Se quita su solución.",
       "refused": {

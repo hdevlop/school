@@ -1,6 +1,7 @@
 import {
   EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, EXAM_PAPER_LOOK_LIMITS, freeTextFits, tidyLook, type ExamPaper, type ExamPaperBold, type ExamPaperImage, type ExamPaperQuestion, type ExamPaperTextStyle,
   type FreeBlock, type FreeLinesBlock, type FreeTextBlock, type WritingRun,
+  type ExamQuestionType,
 } from '@sms/contracts';
 import { correctChoicesAmong, createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
 import { readCalculation } from './paperCalc';
@@ -28,6 +29,8 @@ import { mathTokens, scriptCharacters } from './writingMath';
 
 export const CONVERT_TYPES = ['short_answer', 'mcq', 'operations', 'fill_blank'] as const;
 export type ConvertType = (typeof CONVERT_TYPES)[number];
+/** Whether recognition reads words as this type: any other takes them as its instruction, word for word. */
+export const readsType = (type: ExamQuestionType): type is ConvertType => (CONVERT_TYPES as readonly string[]).includes(type);
 
 /** The selection a question is made of, and what it carries with it. */
 export type ConvertSource = {
@@ -555,9 +558,9 @@ function pictureOver({ gathered, value }: ConvertSource, { text, origin }: Trace
 }
 
 /** The question the selection makes as `type`: recognised when asked, else the words as written. */
-export function proposeQuestion(source: ConvertSource, type: ConvertType, options: { recognise: boolean; points?: number }): ConvertProposal {
+export function proposeQuestion(source: ConvertSource, type: ExamQuestionType, options: { recognise: boolean; points?: number }): ConvertProposal {
   const notes: ConvertNote[] = [];
-  const read: Read = options.recognise ? recognise(source, type)
+  const read: Read = options.recognise && readsType(type) ? recognise(source, type)
     : { prompt: trimTraced(joinTraced(sourceLines(source), '\n')), choices: [], operations: [], answerLines: 0 };
   const { piece: prompt, linear } = questionMath(read.prompt);
   const adapted = (text: string) => {
@@ -574,12 +577,14 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   if (read.number) notes.push({ kind: 'number', text: read.number });
   if (read.subLetter) notes.push({ kind: 'subLetter', text: read.subLetter });
 
-  const takesArea = type === 'short_answer' && Boolean(source.area) && source.area!.ruling !== 'box';
+  // Lines to answer on: those that follow the words are the question's, not a second set under it.
+  const lined = type === 'short_answer' || type === 'writing';
+  const takesArea = lined && Boolean(source.area) && source.area!.ruling !== 'box';
   const writtenLines = !options.recognise && source.text.split(LINE_BREAK).some((line) => ANSWER_LINE.test(line));
   const lines = takesArea ? source.area!.count
     : read.answerLines ? Math.min(read.answerLines, EXAM_PAPER_LIMITS.lines)
-    : writtenLines ? 0 : DEFAULT_LINES.short_answer;
-  if (type === 'short_answer') {
+    : writtenLines ? 0 : DEFAULT_LINES[type];
+  if (lined) {
     if (takesArea) notes.push({ kind: 'area', count: source.area!.count });
     else if (read.answerLines) notes.push({ kind: 'answerLines', count: read.answerLines });
   }
@@ -602,7 +607,7 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
     if (type === 'mcq') notes.push({ kind: 'noChoices' });
     if (type === 'operations') notes.push({ kind: 'noOperations' });
     if (type === 'fill_blank' && !hasBlank(prompt.text)) notes.push({ kind: 'noBlanks' });
-    question = createQuestion(type, type === 'short_answer'
+    question = createQuestion(type, lined
       ? { ...base, lines, ...(takesArea && source.area!.ruling !== 'dotted' ? { ruling: source.area!.ruling as ExamPaperQuestion['ruling'] } : {}) }
       : base);
   }
@@ -634,6 +639,12 @@ export function readSource(source: ConvertSource) {
   const { operations, prompt: around } = recognise(source, 'operations');
   const { prompt, typed, answerLines } = recognise(source, 'short_answer');
   return { choices, operations, around: around.text, prompt: prompt.text, points: source.points ?? typed?.value, answerLines };
+}
+
+/** Whether the words hold what a type is made of: answers « a) b) » for a multiple choice, sums for operations. */
+export function readsAs(source: ConvertSource, type: ExamQuestionType) {
+  if (type === 'mcq') return recognise(source, type).choices.length >= 2;
+  return type === 'operations' && recognise(source, type).operations.length > 0;
 }
 
 /** What recognition would make of the selection: answers, else operations, else a short answer. */

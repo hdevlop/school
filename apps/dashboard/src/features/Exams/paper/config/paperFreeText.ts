@@ -1,7 +1,8 @@
 import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
 
 import { cellOfId, withCellWriting } from './tableWriting';
-import { fitWritingFragment, freeValue, replaceWriting, sliceWriting, withWrittenPoints, type WritingFragment } from './writingFormat';
+import { fitWritingFragment, freeValue, replaceWriting, sliceWriting, withParagraphMark, withWrittenPoints, type WritingFragment } from './writingFormat';
+import { writtenPoints } from './writtenPoints';
 
 export { freeValue };
 export type FreeGap = Pick<FreeTextBlock, 'partId' | 'beforeQuestionId'> & { beforeBlockId?: string };
@@ -149,10 +150,13 @@ export function leaveWriting(paper: ExamPaper, partId: string, questionId: strin
   ] };
 }
 
+/** The caret at a selection's end: what is put on the paper goes after the words selected, and replaces none of them. */
+export const afterSelection = (at: FreeSelection): FreeSelection => (at.start === at.end ? at : { ...at, start: at.end });
+
 /** Split once, after inserting the question. Adjacent blocks in the same gap retain their order. */
 export function splitWriting(paper: ExamPaper, selection: FreeSelection, partId: string, questionId: string, newId: string) {
   const siblings = writingAt(paper, selection.partId, selection.beforeQuestionId);
-  const split = splitBlocks(siblings, { ...selection, end: selection.start }, newId);
+  const split = openBlocks(siblings, { ...selection, end: selection.start }, newId);
   if (!split) return paper;
   const before = selection.partId === null ? { partId: null, beforeQuestionId: null } : { partId, beforeQuestionId: questionId };
   const after = { partId, beforeQuestionId: selection.beforeQuestionId };
@@ -163,8 +167,26 @@ export function splitWriting(paper: ExamPaper, selection: FreeSelection, partId:
   ] };
 }
 
+/** Where the words that give a paragraph its own marks stand in its text, when it has some at `offset`. */
+function linkedMark(block: FreeTextBlock, offset: number) {
+  const value = freeValue(block);
+  const index = value.slice(0, offset).split('\n').length - 1;
+  const own = block.layout?.find((item) => item.index === index && item.pointsWritten && item.points);
+  const base = offset ? value.lastIndexOf('\n', offset - 1) + 1 : 0;
+  const mark = own && writtenPoints(value.slice(base).split('\n', 1)[0]);
+  return mark ? { points: own.points, start: base + mark.start, end: base + mark.end } : null;
+}
+
+/** A caret inside « (2 pts) » goes after it: the marks a paragraph's words give are never cut in two. */
+function pastMark(siblings: NonNullable<ExamPaper['freeBlocks']>, at: FreeSelection): FreeSelection {
+  const host = at.id && at.start === at.end ? siblings.find((block) => block.id === at.id) : undefined;
+  const mark = host?.kind === 'text' ? linkedMark(host, at.start) : null;
+  return mark && mark.start < at.start && at.start < mark.end ? { ...at, start: mark.end, end: mark.end } : at;
+}
+
 /** Cut the selected gap once, retaining styles and all neighbouring blocks. */
-export function splitBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: FreeSelection, newId: string) {
+export function splitBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, selection: FreeSelection, newId: string) {
+  const at = pastMark(siblings, selection);
   const anchor = at.id ?? at.beforeBlockId;
   const index = anchor ? siblings.findIndex((block) => block.id === anchor) : siblings.length;
   if (index < 0) return null;
@@ -182,8 +204,14 @@ export function splitBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: 
   const first = value.slice(0, at.start).split('\n').length - 1;
   if (head && tail && first === value.slice(0, at.end).split('\n').length - 1) {
     const paragraphStart = at.start ? value.lastIndexOf('\n', at.start - 1) + 1 : 0;
+    const mark = linkedMark(current, at.start);
     if (at.start > paragraphStart) tail = withoutOnce(tail, 0);
     else head = withoutOnce(head, head.paragraphs.length - 1);
+    // Marks its words give follow those words.
+    if (mark && mark.start >= at.end && at.start > paragraphStart) {
+      head = withParagraphMark(head, head.paragraphs.length - 1, {});
+      tail = withParagraphMark(tail, 0, { points: mark.points, pointsWritten: true });
+    }
   }
   if (head) left.push(head);
   if (tail) right.unshift({ ...tail, id: at.start ? newId : current.id });
@@ -196,7 +224,8 @@ export function splitBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: 
  * beside it. An empty paragraph is taken the same way, unless it carries
  * points: they are the teacher's, so it stays as it is, what is added after it.
  */
-export function openBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, at: FreeSelection, newId: string) {
+export function openBlocks(siblings: NonNullable<ExamPaper['freeBlocks']>, selection: FreeSelection, newId: string) {
+  const at = pastMark(siblings, selection);
   const index = siblings.findIndex((block) => block.id === at.id);
   const host = siblings[index];
   if (host?.kind !== 'text') return splitBlocks(siblings, at, newId);

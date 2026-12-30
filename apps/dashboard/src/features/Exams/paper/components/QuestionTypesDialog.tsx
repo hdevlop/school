@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowDownUp, ArrowRight, BookOpenText, Check, ListPlus, X } from 'lucide-react';
 import { cn, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, NajmScroll } from 'najm-kit';
-import type { ExamQuestionType } from '@sms/contracts';
+import { EXAM_QUESTION_TYPE_VALUES, type ExamQuestionType } from '@sms/contracts';
+import { MATH_QUESTION_TYPES } from '../config/examPaperModel';
 import { usePartTranslation } from './partLanguage';
 import { PanelTabs } from './BuilderPanel';
 
@@ -241,21 +242,26 @@ function TextCard({ text, onClick }: { text: Text; onClick: () => void }) {
   );
 }
 
+/** The templates teachers use most, whatever the subject. */
+const COMMON_TYPES: readonly ExamQuestionType[] = ['short_answer', 'mcq', 'true_false', 'fill_blank', 'matching', 'writing', 'operations', 'table', 'label'];
+
 /**
  * Adding a question: each type as a card showing how it looks on the paper,
- * so a teacher picks by sight rather than by name. A mathematics paper lists
- * every type together; another lists operations, figures and charts last.
+ * so a teacher picks by sight rather than by name. The common ones come
+ * first, then « Autres modèles », a mathematics paper's own types ahead there.
  * The dialog speaks the part's language, and runs in its direction, as the
  * rest of the part does: an Arabic part's picker reads right to left, its
  * first card at the top right. With `bank`, a second tab offers the
  * questions saved to the bank (BankBrowser).
  */
-export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose, onCancel, onType, onText, bank, fromBank = false }: {
+export function QuestionTypesDialog({ open, partName, math, selected = false, onClose, onCancel, onType, onText, bank, fromBank = false }: {
   open: boolean;
   /** The part the question goes into, as the teacher named it. */
   partName: string;
-  types: readonly ExamQuestionType[];
-  otherTypes: readonly ExamQuestionType[];
+  /** A mathematics paper. */
+  math: boolean;
+  /** Words are selected on the paper: the type chosen takes them as its instruction, once its preview is confirmed. */
+  selected?: boolean;
   onClose: () => void;
   onCancel?: () => void;
   onType: (type: ExamQuestionType) => void;
@@ -269,6 +275,8 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
   // The dialog is a portal: it takes the part's direction from here, not from the page.
   const { t: text, words } = usePartTranslation();
   const choose = (type: ExamQuestionType) => { onClose(); onType(type); };
+  const isMath = (type: ExamQuestionType) => MATH_QUESTION_TYPES.includes(type);
+  const others = EXAM_QUESTION_TYPE_VALUES.filter((type) => !COMMON_TYPES.includes(type)).sort((a, b) => (Number(isMath(b)) - Number(isMath(a))) * (math ? 1 : -1));
   const [tab, setTab] = useState<'types' | 'bank'>(fromBank ? 'bank' : 'types');
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) { onClose(); onCancel?.(); } }}>
@@ -293,18 +301,15 @@ export function QuestionTypesDialog({ open, partName, types, otherTypes, onClose
         {bank && tab === 'bank' ? bank : (
         <NajmScroll axis="y" autoHide="leave" className="-mx-1 min-h-0 flex-1">
           <div className="grid gap-3 px-1 pb-1">
+            {selected && <p role="status" className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">{text('examPaper.typePicker.selected')}</p>}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {onText && <TextCard text={text} onClick={() => { onClose(); onText(); }} />}
-              {types.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
+              {COMMON_TYPES.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
             </div>
-            {otherTypes.length > 0 && (
-              <>
-                <h4 className="text-xs font-semibold text-muted-foreground">{text('examPaper.part.otherTypes')}</h4>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {otherTypes.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
-                </div>
-              </>
-            )}
+            <h4 className="text-xs font-semibold text-muted-foreground">{text('examPaper.part.otherTypes')}</h4>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {others.map((type) => <TypeCard key={type} type={type} text={text} onClick={() => choose(type)} />)}
+            </div>
           </div>
         </NajmScroll>
         )}

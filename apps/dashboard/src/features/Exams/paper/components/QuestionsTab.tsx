@@ -20,9 +20,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, ArrowDown, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBER_STYLE_VALUES, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, EXAM_QUESTION_TYPE_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBER_STYLE_VALUES, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, formatPoints, isMathSubject, MATH_QUESTION_TYPES, moveQuestion, movePart, partLanguage, partScore, questionNames, roundHalf, sectionScores, showsPoints, TEXT_FOLD, type QuestionIssue,
+  findQuestion, formatPoints, isMathSubject, moveQuestion, movePart, partLanguage, partScore, questionNames, roundHalf, sectionScores, showsPoints, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
 import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
@@ -167,9 +167,6 @@ function PartCardBody({ paper, part, index, issues, openQuestionId, focusQuestio
   const names = useMemo(() => questionNames(paper), [paper]);
   const planned = roundHalf(part.planned);
   const difference = planned > 0 ? roundHalf(points - planned) : 0;
-  // Another subject's paper lists operations, figures and charts last, under "Other types".
-  const types = mathPaper ? EXAM_QUESTION_TYPE_VALUES : EXAM_QUESTION_TYPE_VALUES.filter((type) => !MATH_QUESTION_TYPES.includes(type));
-  const otherTypes = mathPaper ? [] : MATH_QUESTION_TYPES;
   const [choosing, setChoosing] = useState(false);
 
   return (
@@ -277,7 +274,7 @@ function PartCardBody({ paper, part, index, issues, openQuestionId, focusQuestio
           </button>
           {choosing && (
             <QuestionTypesDialog open partName={part.title.trim() || t('examPaper.part.untitled', { number: index + 1 })}
-              types={types} otherTypes={otherTypes} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} onText={onAddText}
+              math={mathPaper} onClose={() => setChoosing(false)} onType={(type) => actions.addQuestion(part.id, type)} onText={onAddText}
               bank={bankFor?.(part, () => setChoosing(false))} />
           )}
         </div>

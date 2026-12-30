@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6 and F7 built 30 December, next is [F8](#f8-insert-editable-question-templates-at-the-caret).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6 and F7, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7 and F8 built 30 December, next is [F8](#f8-insert-editable-question-templates-at-the-caret).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6 and F7, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -39,7 +39,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F5](#f5-add-an-optional-évaluation-tab) | **Built 2026-12-30.** Reach school tools from one optional tab | School, and tabs of the host's own in najm-editor 0.5.9 |
 | [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | **Built 2026-12-30.** Recognize exercises locally without rewriting them | School only, no change to stored data |
 | [F7](#f7-edit-marks-where-they-appear) | **Built 2026-12-30.** Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
-| [F8](#f8-insert-editable-question-templates-at-the-caret) | Insert editable question examples | F4b, F5 and scoring rules from F7 |
+| [F8](#f8-insert-editable-question-templates-at-the-caret) | **Built 2026-12-30.** Insert editable question examples | F4b, F5 and scoring rules from F7 |
 | [F9](#f9-open-word-files-as-editable-documents) | Import a Word paper and optionally add school features | F4b, F6 and F7 |
 | [F10](#f10-protect-existing-papers-and-roll-out-gradually) | Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
 | [F11](#f11-compare-and-repair-ai-suggestions-selectively) | Compare AI suggestions and correct one exercise at a time | Optional after F9 and F10 |
@@ -521,6 +521,22 @@ Reuse `config/paperReuse.ts`, the question bank and the existing insertion comma
 - Reuse only authorized bank content. Give the copy its own IDs and assets. Never mutate the source template. Warn before replacing existing content or exceeding paper limits.
 
 **Done when** inserting in the middle of a styled paragraph, editing the example, undoing and redoing preserve both halves. Test a saved selection containing an image, answer lines and a correction in another authorized paper.
+
+**Built 30 December 2026.** **Question** opens the same window, now in a teacher's order. Nine templates come first: short answer, multiple choice, true or false, blanks, matching, writing lines, operations, table and labelled picture. The seven others follow under **Autres modèles**, the mathematics ones ahead on a mathematics paper.
+
+| Point | What it does |
+| --- | --- |
+| At the caret | The paragraph is cut in two and both halves keep their look, alignment and direction. The answer lines after it stay where they were. One undo takes the template back. |
+| At a paragraph's edge | No blank line is left beside the question. An empty paragraph gives it its place, and the page it began. |
+| Beside « (2 pts) » | Marks written in the instruction are never cut in two, and stay with the words that give them. Before, those points could be lost. |
+| Words selected | They become the instruction of the template chosen, any of the sixteen, seen in the preview first. Answers « a) b) » and sums are read when the template is made of them, and the answer lines after the words are the question's when it has lines. Cancelling changes nothing. |
+| A selection no question can hold | It stays. The question goes after it. |
+| **Conserver comme texte** | The new name of the action that makes a question ordinary text again. |
+| From the bank | As before: copies with their own ids, between two paragraphs, whole or not at all. The saved original does not change. The server gives a teacher their own entries and those colleagues share. |
+
+**Limits.** A figure, a chart and a labelled picture are drawn by the page and still cannot be kept as text. The preview of selected words does not show a template's empty rows. Bank entries go between paragraphs, not into the middle of one.
+
+**Where it is.** `components/QuestionTypesDialog.tsx`, `components/ConvertQuestionDialog.tsx`, `config/writingQuestion.ts` and the cut itself in `config/paperFreeText.ts`. Checks: `questionTemplates.test.ts`, which also exports and searches each unfilled template to prove its hints stay out, and `scripts/test-exam-templates.mjs`, which follows the list above, with a phone's size and Arabic. Chrome only, no real phone, no teacher yet.
 
 ## F9. Open Word files as editable documents
 

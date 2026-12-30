@@ -21,6 +21,7 @@ import {
 } from '@sms/contracts';
 import { namedNumber, numberAfter, writtenMarks } from './exerciseNames';
 import { hasMarkedParagraph, hasWriting, leaveWriting, splitWriting, writingRequestFits, type FreeSelection } from './paperFreeText';
+import { freeValue } from './writingFormat';
 import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
 import { rebaseBold } from './paperBold';
@@ -1364,6 +1365,14 @@ export function addQuestion(paper: ExamPaper, partId: string, question: ExamPape
   });
 }
 
+/** Whether the caret is in an empty paragraph that begins a page: the question that takes its place begins it. */
+function beginsPage(paper: ExamPaper, at: FreeSelection) {
+  const host = at.id ? paper.freeBlocks?.find((block) => block.id === at.id) : undefined;
+  if (host?.kind !== 'text') return false;
+  const index = freeValue(host).slice(0, at.start).split('\n').length - 1;
+  return !host.paragraphs[index] && Boolean(host.layout?.some((item) => item.index === index && item.pageBreak && !item.points));
+}
+
 /**
  * The chooser commits the new part, question and any split text as one history
  * step. As a move does, it never comes between a question and what that one is
@@ -1383,6 +1392,7 @@ export function insertPaperQuestion(paper: ExamPaper, partId: string | null, que
   const before = paper.parts.find((item) => item.id === at.partId);
   const beforeIndex = before ? before.questions.findIndex((item) => item.id === at.beforeQuestionId) : -1;
   if (before && beforeIndex > 0 && isSubQuestion(before, beforeIndex)) question = { ...question, sub: true };
+  if (beginsPage(paper, at)) question = { ...question, pageBreak: true };
   const part = paper.parts.find((item) => item.id === at.partId) ?? createPart();
   const base = at.partId === null ? withParts(paper, [part, ...paper.parts]) : paper;
   const next = mapPart(base, part.id, (item) => {

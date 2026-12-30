@@ -4,11 +4,11 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ListChecks, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import { formatPoints, paperPoints, questionNumbers } from '../config/examPaperModel';
 import {
-  CONVERT_TYPES, convertWriting, guessConvertType, proposeQuestion,
-  type ConvertNote, type ConvertSource, type ConvertType,
+  CONVERT_TYPES, convertWriting, guessConvertType, proposeQuestion, readsAs, readsType,
+  type ConvertNote, type ConvertSource,
 } from '../config/writingQuestion';
 import { sheetWidthPx } from '../config/paperPage';
 import { PaperPreview } from './PaperPreview';
@@ -16,6 +16,8 @@ import { NumberField } from './paperFields';
 
 type Props = {
   source: ConvertSource | null;
+  /** The template chosen for these words, offered first; none, a short answer. */
+  as?: ExamQuestionType;
   /** The paper as it is now: the preview and the score follow it. */
   paper: ExamPaper;
   logo?: string | null;
@@ -43,11 +45,12 @@ export function ConvertQuestionDialog({ source, ...props }: Props) {
   );
 }
 
-function ConvertContent({ source, paper, logo, ministry, onClose, onRestoreSelection, onConvert }: Props & { source: ConvertSource }) {
+function ConvertContent({ source, as = 'short_answer', paper, logo, ministry, onClose, onRestoreSelection, onConvert }: Props & { source: ConvertSource }) {
   const { t } = useTranslation();
-  const [type, setType] = useState<ConvertType>('short_answer');
-  // Recognition is asked for: until then the selection is the instruction, word for word.
-  const [recognise, setRecognise] = useState(false);
+  const [type, setType] = useState<ExamQuestionType>(as);
+  const types = CONVERT_TYPES.some((value) => value === as) ? CONVERT_TYPES : [as, ...CONVERT_TYPES];
+  // Recognition is asked for, or the words hold what the template is made of; else the selection is the instruction, word for word.
+  const [recognise, setRecognise] = useState(() => readsAs(source, as));
   const [points, setPoints] = useState<number | undefined>(undefined);
   const [zoom, setZoom] = useState(PREVIEW_ZOOM);
   // Confirmed, the new question is opened: the focus must not go back to the words it replaced, which would close it.
@@ -121,9 +124,9 @@ function ConvertContent({ source, paper, logo, ministry, onClose, onRestoreSelec
           <fieldset className="min-w-0 space-y-2">
             <legend className="text-sm font-semibold">{t('examPaper.convert.type')}</legend>
             <div className="flex flex-wrap gap-2" role="radiogroup">
-              {CONVERT_TYPES.map((value) => (
+              {types.map((value) => (
                 <NButton key={value} type="button" size="sm" autoLoading={false} role="radio" aria-checked={type === value}
-                  variant={type === value ? 'default' : 'outline'} onClick={() => setType(value)}>
+                  variant={type === value ? 'default' : 'outline'} onClick={() => { setType(value); if (!readsType(value)) setRecognise(false); }}>
                   {t(`examPaper.types.${value}`)}
                 </NButton>
               ))}

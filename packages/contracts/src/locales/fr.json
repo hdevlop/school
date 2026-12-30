@@ -9695,7 +9695,7 @@
       "spread": "Répartir",
       "spreadHint": "Partager les {{planned}} p prévus entre les {{count}} questions, par demi-points",
       "cannotSpread": "Impossible de répartir {{planned}} p entre {{count}} questions : chaque question doit avoir au moins ½ p.",
-      "otherTypes": "Autres types",
+      "otherTypes": "Autres modèles",
       "numbering": "Numérotation des questions",
       "numberingPaper": "De 1 à la fin",
       "numberingPart": "De 1 dans chaque partie",
@@ -9725,6 +9725,7 @@
       "problem": "Problème"
     },
     "typePicker": {
+      "selected": "Le texte sélectionné deviendra la consigne du modèle choisi. Vous verrez l’aperçu avant tout remplacement.",
       "hint": "Choisissez le type de question : chaque carte montre son rendu sur la copie.",
       "inPart": "Elle s’ajoute à « {{part}} ».",
       "descriptions": {
@@ -10576,8 +10577,8 @@
       }
     },
     "detach": {
-      "action": "Remettre en texte ordinaire",
-      "short": "Détacher",
+      "action": "Conserver comme texte",
+      "short": "En texte",
       "done": "Question {{number}} remise en texte ordinaire.",
       "doneKey": "Question {{number}} remise en texte ordinaire. Son corrigé est retiré.",
       "refused": {

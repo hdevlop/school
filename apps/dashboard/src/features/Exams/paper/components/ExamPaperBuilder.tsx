@@ -6,19 +6,19 @@ import { flushSync } from 'react-dom';
 import { BookOpenText, Trash2 } from 'lucide-react';
 import { cn, NErrorState, NForbiddenState, NLoadingState, SimpleTooltip, toast, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, EXAM_QUESTION_TYPE_VALUES, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamPaperQuestion, type ExamPaperVersion, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, FREE_IMAGE_MM, freeTextFits, examPaperFacts, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperPart, type ExamPaperImport, type ExamPaperHeader, type ExamPaperKind, type ExamPaperLanguage, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperScoring, type ExamPaperSubLabels, type ExamBankEntry, type ExamPaperState, type ExamPaperStatus, type ExamPaperQuestion, type ExamPaperVersion, type ExamQuestionType, type FreeTextBlock } from '@sms/contracts';
 import { isAuthorizationError, isConflictError } from '@/services/apiError';
 import { useAcademicYearScope } from '@/features/AcademicYears/hooks/useYearScopedQuery';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
-  addPart, addSavedExercise, exercisePictureExcess, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, groupEnd, groupStart, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES, newPaperId,
+  addPart, addSavedExercise, exercisePictureExcess, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, groupEnd, groupStart, isMathSubject, isPaperBlank, newPaperId,
   groupPoints, nextQuestionPoints, partLanguage, pointsLeft, scalingLimit, spreadPartPoints,
   moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, questionKeyState, showsPoints, scoredPoints, sectionScores, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
-import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
+import { afterSelection, freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
 import { applyInstructionPoints, breakPage, writingState, type WritingState } from '../config/writingFormat';
 import { takePaste, type PasteWarning } from '../config/writingPaste';
 import { moveFreeParagraphs } from '../config/freeLines';
@@ -327,9 +327,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const [activeImage, setActiveImage] = useState<string | null>(null);
   const [activeLines, setActiveLines] = useState<string | null>(null);
   const [writingFocus, setWritingFocus] = useState<FreeSelection | null>(null);
-  const [inserting, setInserting] = useState<{ partId: string | null; afterId?: string; at?: FreeSelection; sub?: boolean; bank?: boolean } | null>(null);
+  const [inserting, setInserting] = useState<{ partId: string | null; afterId?: string; at?: FreeSelection; sub?: boolean; bank?: boolean; was?: FreeSelection; source?: ConvertSource } | null>(null);
   // Words on the paper being turned into a question, its preview open.
-  const [converting, setConverting] = useState<ConvertSource | null>(null);
+  const [converting, setConverting] = useState<{ source: ConvertSource; as?: ExamQuestionType } | null>(null);
   // The paper's writing read for its exercises, what was found open to choose from.
   const [recognising, setRecognising] = useState(false);
   // The question being saved to the bank, its dialog open.
@@ -390,8 +390,6 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   const suggestedTitle = suggestedPaperTitle(paper, state.exam.subject?.name);
   // A paper without a subject yet offers every type; another subject's keeps operations, figures and charts under "Other types".
   const mathPaper = !paper.header.subject.trim() || isMathSubject(paper.header.subject);
-  const types = mathPaper ? EXAM_QUESTION_TYPE_VALUES : EXAM_QUESTION_TYPE_VALUES.filter((type) => !MATH_QUESTION_TYPES.includes(type));
-  const otherTypes = mathPaper ? [] : MATH_QUESTION_TYPES;
   // A part's own language, when it is not the interface's: its form and its type picker speak it.
   const partCode = (part: ExamPaperPart) => {
     const own = partLanguage(part, paper.language);
@@ -740,7 +738,26 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     }
     return { partId: latest.parts.at(-1)?.id ?? null };
   }, [caret, editor, openQuestionId]);
-  const startInsert = useCallback(() => setInserting(insertPlace()), [insertPlace]);
+  /** A selection over several blocks as one question holds it; null, it cannot; undefined, there is none. */
+  const spanSource = useCallback((): ConvertSource | null | undefined => {
+    const span = onSheet.current?.span();
+    const range = span && spanRange(editor.latest(), span);
+    const splits = onSheet.current?.splits();
+    if (!splits && !(range && spansUnits(range))) return undefined;
+    const pieces = range && !splits ? spanPieces(range) : [];
+    return pieces.length && pieces.every(({ unit }) => 'block' in unit)
+      ? gatheredSource(editor.latest(), pieces.map(({ unit }) => ('block' in unit ? unit.block.id : '')), pieces[0].start, pieces.at(-1)!.end) : null;
+  }, [editor]);
+  const restoreSelection = (at: FreeSelection) => { if (inDocument) onSheet.current?.goTo(at); else setWritingFocus(at); };
+  // Words selected on the paper go into the template chosen; what no question holds stays, and the question goes after it.
+  const startInsert = useCallback((bank = false) => {
+    const place = { ...insertPlace(), bank };
+    const { at } = place;
+    if (!at) { setInserting(place); return; }
+    const over = inDocument ? spanSource() : undefined;
+    const source = over ?? (over === undefined && at.id && at.start !== at.end ? convertSource(editor.latest(), at) : null);
+    setInserting({ ...place, at: afterSelection(at), was: at, ...(source ? { source } : {}) });
+  }, [editor, inDocument, insertPlace, spanSource]);
 
   // A sub-question a), b)… after the open question's group: its types to choose, as for any question.
   const startSubQuestion = useCallback(() => {
@@ -1268,7 +1285,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       toQuestion: (at) => {
         const source = convertSource(editor.latest(), at);
         if (!source) { toast.error(t('examPaper.convert.noSelection')); return; }
-        setConverting(source);
+        setConverting({ source });
       },
       toBank: (at) => {
         if (!reuseItems(editor.latest(), at.partId).length) { toast.error(t('examPaper.reuse.nothing')); return; }
@@ -1291,7 +1308,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           setReusing({ at, keys });
         },
       },
-      fromBank: (at) => setInserting({ partId: at.partId, at, bank: true }),
+      fromBank: (at) => setInserting({ partId: at.partId, at: afterSelection(at), was: at, bank: true }),
       equation: (at, start) => {
         const block = writingOf(editor.latest(), at.id);
         const place = { start: Math.min(at.start, at.end), end: Math.max(at.start, at.end) };
@@ -1694,7 +1711,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         onPaper,
         onLayout: onPaperLayout,
         onQuestionLayout,
-        onInsert: startInsert,
+        onInsert: () => startInsert(),
         onWriting: addWriting,
         onTable: () => setDialog('table'),
         onImage: insertFreePicture,
@@ -1709,7 +1726,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           const { partId, afterId, at } = insertPlace();
           addQuestionOf(partId, 'label', afterId, nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), facts), partId)), at);
         },
-        onBank: () => setInserting({ ...insertPlace(), bank: true }),
+        onBank: () => startInsert(true),
         onExpected: writeExpected,
         onShowPoints: paper.header.kind === 'continuous' ? () => { change((current) => ({ ...current, header: { ...current.header, showPoints: !current.header.showPoints } }), { undoable: true }); } : undefined,
         onInsertPicture: insertPicture,
@@ -1731,13 +1748,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // On najm-editor's sheet: what is selected there turned into a question, or kept for another paper.
   const writingActions = {
     onConvert: () => {
-      const span = onSheet.current?.span();
-      const range = span && spanRange(editor.latest(), span);
-      if (onSheet.current?.splits() || (range && spansUnits(range))) {
-        const pieces = range && !onSheet.current?.splits() ? spanPieces(range) : [];
-        const source = pieces.length && pieces.every(({ unit }) => 'block' in unit)
-          ? gatheredSource(editor.latest(), pieces.map(({ unit }) => ('block' in unit ? unit.block.id : '')), pieces[0].start, pieces.at(-1)!.end) : null;
-        if (source) setConverting(source); else toast.error(t('examPaper.convert.mixed'));
+      const over = spanSource();
+      if (over !== undefined) {
+        if (over) setConverting({ source: over }); else toast.error(t('examPaper.convert.mixed'));
         return;
       }
       onPaper.writing?.toQuestion?.(caret() ?? nowhere);
@@ -1813,10 +1826,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       {inserting && (inserting.partId === null || insertPart) && (
         <PartLanguage language={insertLanguage === interfaceLanguage ? null : insertLanguage}>
           <QuestionTypesDialog open partName={insertPartName}
-            types={types} otherTypes={otherTypes} fromBank={inserting.bank} onClose={() => setInserting(null)}
-            onCancel={() => { if (inserting.at) setWritingFocus(inserting.at); }}
-            onType={(type) => addQuestionOf(insertPart?.id ?? null, type, inserting.afterId,
-              nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), facts), insertPart?.id ?? null)), inserting.at, inserting.sub)}
+            math={mathPaper} selected={Boolean(inserting.source)} fromBank={inserting.bank} onClose={() => setInserting(null)}
+            onCancel={() => { if (inserting.was) restoreSelection(inserting.was); }}
+            onType={(type) => (inserting.source ? setConverting({ source: inserting.source, as: type }) : addQuestionOf(insertPart?.id ?? null, type, inserting.afterId,
+              nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), facts), insertPart?.id ?? null)), inserting.at, inserting.sub))}
             onText={paper.text.none ? addTextOnPaper : undefined}
             bank={(
               <BankBrowser context={{ ...bankFiling, language: insertLanguage }} paperHasText={paperHasText}
@@ -1897,7 +1910,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           onClose={() => setWord(null)} onImport={importWord} />
       )}
       {canEdit && (
-        <ConvertQuestionDialog source={converting} paper={paper} logo={logo} ministry={ministry} onClose={() => setConverting(null)}
+        <ConvertQuestionDialog source={converting?.source ?? null} as={converting?.as} paper={paper} logo={logo} ministry={ministry} onClose={() => setConverting(null)}
           onRestoreSelection={inDocument ? (at) => onSheet.current?.goTo(at) : undefined}
           onConvert={(next, question) => {
             setConverting(null);

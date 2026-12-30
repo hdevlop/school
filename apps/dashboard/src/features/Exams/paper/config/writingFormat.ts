@@ -264,7 +264,8 @@ export function applyInstructionPoints(block: FreeTextBlock, at: TextRange, poin
   return points === undefined || points === mark.value ? { block: linked, caret: at } : withInstructionPoints(linked, at, points);
 }
 
-const withParagraphMark = (block: FreeTextBlock, index: number, mark: Pick<WritingLayout, 'points' | 'pointsWritten'>): FreeTextBlock => {
+/** A paragraph's marks set, or taken away with none. */
+export const withParagraphMark = (block: FreeTextBlock, index: number, mark: Pick<WritingLayout, 'points' | 'pointsWritten'>): FreeTextBlock => {
   const others = (block.layout ?? []).filter((item) => item.index !== index);
   const attrs = clean({ ...paragraphStyle(block, index), points: undefined, pointsWritten: undefined, ...mark });
   return withFormatting(block, block.runs ?? [], Object.keys(attrs).length ? [...others, { ...attrs, index }].sort((a, b) => a.index - b.index) : others);
