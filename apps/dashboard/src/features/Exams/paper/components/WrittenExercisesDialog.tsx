@@ -12,6 +12,8 @@ import {
   framedExercises, initialChoices, readWrittenExercises, withWrittenExercises, writtenQuestion, writtenScores,
   type WrittenChoice, type WrittenChoices, type WrittenQuestion, type WrittenResult,
 } from '../config/writtenExercises';
+import { onlyItems } from '../config/writingSuggestions';
+import { useSuggesting } from '../hooks/useWritingSuggestions';
 import { PaperPreview } from './PaperPreview';
 import { NumberField, SelectField } from './paperFields';
 
@@ -22,6 +24,8 @@ type Props = {
   ministry?: string | null;
   onClose: () => void;
   onApply: (result: WrittenResult) => void;
+  /** Only these ticked to start with, the others to add. */
+  only?: ReadonlySet<string>;
 };
 
 const PREVIEW_ZOOM = 0.55;
@@ -54,13 +58,14 @@ function Option({ checked, onChange, label, hint }: { checked: boolean; onChange
   );
 }
 
-function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply }: Omit<Props, 'open'>) {
+function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only }: Omit<Props, 'open'>) {
   const { t } = useTranslation();
   const frames = useMemo(() => framedExercises(paper), [paper]);
   // Exercises in frames keep them unless they are all there is: without its frame, an exercise no longer looks the same.
   const [framed, setFramed] = useState(() => frames > 0 && !readWrittenExercises(paper).items.length);
   const reading = useMemo(() => readWrittenExercises(paper, { framed }), [paper, framed]);
-  const proposed = useMemo(() => initialChoices(reading), [reading]);
+  const proposed = useMemo(() => { const all = initialChoices(reading); return only ? onlyItems(all, only) : all; }, [only, reading]);
+  const [suggesting, setSuggesting] = useSuggesting();
   const [changed, setChanged] = useState<WrittenChoices>({});
   const choices = useMemo<WrittenChoices>(() => ({ ...proposed, ...changed }), [proposed, changed]);
   // Its points as they follow what is ticked, or as the teacher gave them.
@@ -204,6 +209,8 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply }: Om
               </ul>
             </>
           ) : <p className="rounded-md border p-3 text-sm text-muted-foreground">{t('examPaper.exercises.none')}</p>}
+
+          <Option checked={suggesting} onChange={setSuggesting} label={t('examPaper.suggestions.on')} hint={t('examPaper.suggestions.onHint')} />
 
           {typeof outcome === 'string' && (
             <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">

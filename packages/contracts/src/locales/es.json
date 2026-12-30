@@ -10511,6 +10511,27 @@
         "noBlanks": "No se reconoció ningún hueco para completar («……»): la consigna conserva todo el texto."
       }
     },
+    "suggestions": {
+      "found": "Ejercicios detectados: {{count}}",
+      "title": "Ejercicio detectado",
+      "untitled": "Preguntas sin título",
+      "place": "{{at}} de {{total}}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "close": "Cerrar",
+      "summary": "Preguntas: {{count}} · {{points}} pts",
+      "accept": "Aceptar",
+      "change": "Modificar…",
+      "ignore": "Ignorar",
+      "keepAll": "Dejar todo como texto",
+      "off": "No proponer más",
+      "offDone": "Ya no se proponen ejercicios. «Reconocer» los sigue buscando y permite volver a proponerlos.",
+      "changed": "Este texto acaba de cambiar. La propuesta se vuelve a leer.",
+      "renumbered": "Estos números cambian:",
+      "showsPoints": "La copia imprimirá los puntos, escritos hasta ahora en el texto.",
+      "on": "Proponer los ejercicios mientras escribo",
+      "onHint": "Su número aparece junto al título. Sin IA, en este dispositivo."
+    },
     "exercises": {
       "action": "Reconocer los ejercicios",
       "short": "Reconocer",

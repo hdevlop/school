@@ -107,6 +107,7 @@ import { ReadingTextFields } from './ReadingTextCard';
 import { QuestionTypesDialog } from './QuestionTypesDialog';
 import { BankBrowser, SaveToBankDialog, type BankTextChoice } from './QuestionBank';
 import { ReuseDialog } from './ReuseDialog';
+import { useUndoToast } from './undoToast';
 import { applySavedTemplate, isLookOnly, placeAfterQuestion, placeSelection, reuseItems } from '../config/paperReuse';
 import { useBankMutations } from '../hooks/useQuestionBank';
 
@@ -208,19 +209,6 @@ function useExamTypeFollowsPaper(kind: ExamPaperKind, current: string, targetIds
 const VERSION_TOAST = 'exam-paper-version';
 /** A version asked for again when this page's own autosave went before it. */
 const KEEP_TRIES = 3;
-
-function useUndoToast() {
-  const { t } = useTranslation();
-  return useCallback((message: string, undo?: () => void) => {
-    toast(message, {
-      position: 'bottom-center',
-      duration: undo ? 5000 : 2000,
-      className: '!border-neutral-800 !bg-neutral-900 !text-white',
-      action: undo ? { label: t('examPaper.undo'), onClick: undo } : undefined,
-    });
-  }, [t]);
-}
-
 
 /** A Word picture drawn and made small here, as one inserted by hand: nothing leaves the device. */
 const preparePicture = async (picture: DocxPicture, cell?: CellPictureSize) => {

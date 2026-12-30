@@ -2,6 +2,7 @@ import { findInText, type FindMatch, type FindOptions } from '../config/paperFin
 import { BLOCK } from '../config/paperPages';
 import { askId } from '../adapter/nativeWords';
 import { documentBlockId } from '../adapter/schoolHost';
+import type { SuggestionSource } from '../config/writingSuggestions';
 
 /**
  * Where what was found stands on the sheets, coloured by the browser's own
@@ -181,6 +182,37 @@ export function paintFound(pages: HTMLElement, matches: readonly FindMatch[], cu
   }
   if (!coloured || !now.range) now.block?.setAttribute('data-found', '');
   return (now.range ?? now.block)?.getBoundingClientRect() ?? null;
+}
+
+const SUGGESTED = 'paper-suggested';
+const SUGGESTED_NOW = 'paper-suggested-now';
+export const SUGGESTED_CSS = `
+::highlight(${SUGGESTED}){background-color:#e0f2fe}
+::highlight(${SUGGESTED_NOW}){background-color:#bae6fd}
+:is(.exam-pages,.ne-sheet) [data-suggested]{outline:2px solid #0284c7;outline-offset:2px;border-radius:2px}
+`;
+
+export function clearSuggested(pages: HTMLElement | null) {
+  if (typeof CSS !== 'undefined' && 'highlights' in CSS) { CSS.highlights.delete(SUGGESTED); CSS.highlights.delete(SUGGESTED_NOW); }
+  pages?.querySelectorAll('[data-suggested]').forEach((node) => node.removeAttribute('data-suggested'));
+}
+
+/** Colours the words exercises are proposed from, the one shown apart; gives where that one begins, or null while the sheets do not show it. */
+export function paintSuggested(pages: HTMLElement, current: readonly SuggestionSource[], others: readonly SuggestionSource[]): DOMRect | null {
+  clearSuggested(pages);
+  const match = ({ blockId, start, end, text }: SuggestionSource): FindMatch => ({ key: BLOCK.free(blockId), place: { kind: 'writing', blockId }, start, end, text, order: 0, nth: 0 });
+  const mine = current.map(match);
+  const rest = others.slice(0, MOST).map(match);
+  const locate = locator(pages, [...mine, ...rest], { query: '', options: {} }, false);
+  const places = mine.map(locate);
+  if ('highlights' in CSS) {
+    CSS.highlights.set(SUGGESTED, new Highlight(...rest.flatMap((each) => locate(each).range ?? [])));
+    const highlight = new Highlight(...places.flatMap(({ range }) => range ?? []));
+    highlight.priority = 1;
+    CSS.highlights.set(SUGGESTED_NOW, highlight);
+  } else for (const { block } of places) block?.setAttribute('data-suggested', '');
+  const first = places.find(({ range, block }) => range ?? block);
+  return (first?.range ?? first?.block)?.getBoundingClientRect() ?? null;
 }
 
 /** Brings what was found into the room `bar` leaves, when it is not there already. */

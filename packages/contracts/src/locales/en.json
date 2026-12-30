@@ -11218,6 +11218,27 @@
         "noBlanks": "No blank to fill in (“……”) recognised: the instruction keeps every word."
       }
     },
+    "suggestions": {
+      "found": "Exercises found: {{count}}",
+      "title": "Exercise found",
+      "untitled": "Questions without a title",
+      "place": "{{at}} of {{total}}",
+      "previous": "Previous",
+      "next": "Next",
+      "close": "Close",
+      "summary": "Questions: {{count}} · {{points}} pts",
+      "accept": "Accept",
+      "change": "Edit…",
+      "ignore": "Ignore",
+      "keepAll": "Keep everything as text",
+      "off": "Stop suggesting",
+      "offDone": "Exercises are no longer suggested. “Recognise” still finds them, and can turn suggestions on again.",
+      "changed": "This text has just changed. The suggestion is being read again.",
+      "renumbered": "These numbers change:",
+      "showsPoints": "The paper will print the points, until now written in the text.",
+      "on": "Suggest exercises while I write",
+      "onHint": "Their number shows beside the title. Without AI, on this device."
+    },
     "exercises": {
       "action": "Recognise the exercises",
       "short": "Recognise",

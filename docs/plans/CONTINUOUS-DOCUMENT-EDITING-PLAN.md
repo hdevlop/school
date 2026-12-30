@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5 built 30 December, next is [F6](#f6-suggest-exercises-locally-while-preserving-the-writing).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d and F5, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5 and F6 built 30 December, next is [F7](#f7-edit-marks-where-they-appear).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5 and F6, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -37,7 +37,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F4c](#f4c-the-other-question-families) | **Built 2026-12-29.** The same for the other question types | School only, no change to stored data |
 | [F4d](#f4d-version-2-only-if-needed) | **Built 2026-12-29 as one optional field.** Keep a picture between two paragraphs of a question | Approved by the owner. School only, the paper stays version 1 |
 | [F5](#f5-add-an-optional-évaluation-tab) | **Built 2026-12-30.** Reach school tools from one optional tab | School, and tabs of the host's own in najm-editor 0.5.9 |
-| [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | Recognize exercises locally without rewriting them | F4b and F5 |
+| [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | **Built 2026-12-30.** Recognize exercises locally without rewriting them | School only, no change to stored data |
 | [F7](#f7-edit-marks-where-they-appear) | Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
 | [F8](#f8-insert-editable-question-templates-at-the-caret) | Insert editable question examples | F4b, F5 and scoring rules from F7 |
 | [F9](#f9-open-word-files-as-editable-documents) | Import a Word paper and optionally add school features | F4b, F6 and F7 |
@@ -460,6 +460,26 @@ Build on [writtenExercises.ts](../../apps/dashboard/src/features/Exams/paper/con
 3. On acceptance, bind the existing content in place. Keep literal headings, tables, images and spacing. Prevent duplicate numbers, points and attachments. Preserve an exercise containing different task types. Group the accepted changes into one undo step.
 
 **Done when** recognition works offline on a typed paper and a Word import. Dismissing all proposals leaves the saved paper unchanged. Running it twice creates no duplicates. Verify `x/2`, `س/٢`, dates, an ordinary numbered list, Arabic sub-questions and a mixed exercise.
+
+**Built 30 December 2026.** After a pause in the typing, a small number beside the title says how many exercises were found. Nothing else shows until the teacher clicks it. A card then goes through them one at a time, with their words coloured on the paper.
+
+| Point | What it does |
+| --- | --- |
+| What is one suggestion | An exercise with its questions, or questions that follow one another under no title. |
+| What is not suggested | Numbered lines that ask for nothing: what to bring, a programme, dates. At least half of the questions must have a verb that asks, a question mark, marks, answers, blanks or room to answer. **Reconnaître** still shows everything it can read. |
+| **Accepter** | Takes that exercise as **Reconnaître** would, in one step to undo. The rest stays as written, and the paper as it was is kept in its [versions](#f12a-keep-and-restore-versions). |
+| Numbers | They begin again in each exercise when the writing does so, whichever exercise is accepted first. Questions already on the paper keep their numbers. If a written number would change, the card says so first. |
+| **Modifier…** | Opens the window of **Reconnaître** with that exercise alone ticked. |
+| **Ignorer**, **Tout garder en texte** | Saves nothing in the paper. The browser remembers a short code made from the exercise's title and first question, never the words. It is proposed again once one of those two changes, not when more is written under it. |
+| **Ne plus proposer** | Turns suggestions off in this browser. The window of **Reconnaître** turns them on again. |
+| Text changed since it was read | Not taken: it is read again and the teacher is told. |
+| A question detached by the teacher | Not proposed back at once. |
+
+**Speed.** Reading a paper took longer and longer as it grew, up to seconds for twelve exercises. It now takes about 0.1 s for those, once, after the typing stops. Typing in that paper was measured with suggestions on and off, with no difference.
+
+**Limits.** An exercise inside a table's frame is found by **Reconnaître** only. An accepted heading keeps its words, but takes the paper's own look for titles, as before. What is put away is known to one browser only.
+
+**Where it is.** `config/writingSuggestions.ts`, `config/suggestionStore.ts`, `hooks/useWritingSuggestions.ts`, `components/ExerciseSuggestions.tsx`, opened from `components/DocumentPanel.tsx`. Checks: `writingSuggestions.test.ts` and `scripts/test-exam-suggestions.mjs`, for an exam and an assessment, in French and Arabic, on a computer and a phone's size, with the keyboard alone and after a Word import. Chrome only, no real phone, no teacher yet. The [SVT paper](#svt-owner-walkthrough-with-the-original-word-paper) has not been tried.
 
 ## F7. Edit marks where they appear
 

@@ -131,7 +131,7 @@ const ASKS_LATIN = new RegExp(`^\\s*(?:(?:je|tu|on)\\s|j['’]|(?:qu(?:e|el|elle
   + 'calcul|pos(?:e|er|ez)\\b|écri|ecri|trouv|cit(?:e|er|ez)\\b|donn|expliqu|compl[eè]t|rel[eè]v|conjugu|trac(?:e|er|ez)\\b|constru|compar|justifi|déduis|montr|résou|simplifi|développ|factoris|coch|reli(?:e|er|ez)\\b|entour|soulign|class(?:e|er|ez)\\b|rang(?:e|er|ez)\\b|ordonn|répon|observ|compt(?:e|er|ez)\\b|décompos|encadr|transform|rédig|nomm|indiqu|précis|détermin|choisi|barr(?:e|er|ez)\\b|colori|dessin|plac(?:e|er|ez)\\b|mesur|analys|identifi|associ|recopi|remplac|convert|effectu|vérifi|défini|tradui|sépar'
   + '))', 'iu');
 const ASKS_ARABIC = /^\s*(?:(?:ما|ماذا|لماذا|كيف|متى|اين|من|هل|كم|اي|بم|بماذا|هات|ضع|صل|اجب|اجيب)(?!\p{L})|(?:ا)?(?:كتب|حسب|نجز|ضع|تمم|كمل|ملا|صل|لون|رتب|صنف|حول|عين|حدد|ستخرج|ذكر|بين|علل|فسر|شرح|قارن|رسم|نشئ|قرا|لاحظ|ختر|ختار|حيط|شطب|شكل|عرب|ركب|صرف|عبر|عط|ربط|جزئ|قيس|برر|ستنتج|وضح))/u;
-const asks = (text: string) => ASKS_LATIN.test(text) || ASKS_ARABIC.test(fold(text).folded);
+export const asks = (text: string) => ASKS_LATIN.test(text) || ASKS_ARABIC.test(fold(text).folded);
 
 type ExerciseMark = { kind: 'exercise'; sure: true; labelEnd: number };
 type NumberMark = { kind: 'number'; value: number; style: string; label: string; labelEnd: number };

@@ -10612,6 +10612,27 @@
         "noBlanks": "Aucun espace à compléter (« …… ») reconnu : la consigne garde tout le texte."
       }
     },
+    "suggestions": {
+      "found": "Exercices repérés : {{count}}",
+      "title": "Exercice repéré",
+      "untitled": "Questions sans titre",
+      "place": "{{at}} sur {{total}}",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "close": "Fermer",
+      "summary": "Questions : {{count}} · {{points}} pts",
+      "accept": "Accepter",
+      "change": "Modifier…",
+      "ignore": "Ignorer",
+      "keepAll": "Tout garder en texte",
+      "off": "Ne plus proposer",
+      "offDone": "Les exercices ne sont plus proposés. « Reconnaître » les cherche toujours, et permet de les proposer à nouveau.",
+      "changed": "Ce texte vient de changer. La proposition est relue.",
+      "renumbered": "Ces numéros changent :",
+      "showsPoints": "La copie imprimera les points, écrits jusqu’ici dans le texte.",
+      "on": "Proposer les exercices pendant que j’écris",
+      "onHint": "Leur nombre s’affiche à côté du titre. Sans IA, sur cet appareil."
+    },
     "exercises": {
       "action": "Reconnaître les exercices",
       "short": "Reconnaître",

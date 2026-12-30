@@ -17,6 +17,11 @@ import { EDITOR_COLORS, EDITOR_FIT, EDITOR_FOCUS, EDITOR_NARROW, EDITOR_NARROW_P
 import { pageSetup } from '../config/paperPage';
 import { BLOCK, sliceKey } from '../config/paperPages';
 import type { useExamPaperEditor } from '../hooks/useExamPaperEditor';
+import { useWritingSuggestions } from '../hooks/useWritingSuggestions';
+import type { WrittenResult } from '../config/writtenExercises';
+import { SuggestionCard, SuggestionChip } from './ExerciseSuggestions';
+import { useUndoToast } from './undoToast';
+import { WrittenExercisesDialog } from './WrittenExercisesDialog';
 import { FloatingBar } from './FigureCanvas';
 import type { LinesCommand } from './FreeLines';
 import { BackLink, PaperStatusBadge, PaperTitle, SaveState } from './BuilderHeader';
@@ -151,7 +156,22 @@ export function DocumentPanel({
   // The tools' names and icons are the list the editor keeps; what they do is this render's.
   const act = useRef({ edit, question, writing, onChoose, showKey, onShowKeyChange, file });
   useLayoutEffect(() => { act.current = { edit, question, writing, onChoose, showKey, onShowKeyChange, file }; });
-  const { latest } = editor;
+  const { latest, change, undo } = editor;
+  // The exercises found in the writing by themselves (F6): how many beside the title, and one at a time over the sheets when asked.
+  const notify = useUndoToast();
+  const found = useWritingSuggestions({ paperId: documentId, paper: editor.paper, latest, enabled: Boolean(edit) });
+  const { detaching, read: readAgain } = found;
+  const [proposing, setProposing] = useState<{ byKeyboard: boolean } | null>(null);
+  // One opened to change: the whole reading, that one alone ticked.
+  const [changing, setChanging] = useState<ReadonlySet<string> | null>(null);
+  const backToPaper = () => { if (typeof handle === 'object') handle?.current?.focus(); };
+  const takeExercises = (result: WrittenResult) => {
+    // One change: Ctrl+Z, or the toast's Undo, gives the writing back as it was.
+    if (!change(() => result.paper, { undoable: true, before: 'convert' })) return;
+    onChoose(null);
+    readAgain();
+    notify(t('examPaper.exercises.done', { exercises: result.exercises, questions: result.questions.size }), undo);
+  };
   const { header: { kind: paperKind }, language: paperLanguage } = paper;
   const pointsShown = showsPoints(paper);
   const [scored, total] = [scoredPoints(paper), paper.header.totalPoints];
@@ -257,7 +277,7 @@ export function DocumentPanel({
         onQuestion('down', t('examPaper.onPaper.moveDown'), ArrowDown, (now) => now.question?.onMove(1), canMove(1)),
         onQuestion('copy', t('examPaper.actions.duplicate'), Copy, (now) => now.question?.onDuplicate()),
         // The kinds that can be ordinary writing again (detachQuestion).
-        ...(kind && canDetach({ type: kind }) ? [{ ...onQuestion('detach', t('examPaper.detach.action'), Unlink, (now) => now.question?.onDetach()), caption: t('examPaper.detach.short') }] : []),
+        ...(kind && canDetach({ type: kind }) ? [{ ...onQuestion('detach', t('examPaper.detach.action'), Unlink, (now) => { detaching(latest()); now.question?.onDetach(); }), caption: t('examPaper.detach.short') }] : []),
         { ...onQuestion('bank', t('examPaper.bank.save'), BookmarkPlus, (now) => now.question?.onSaveToBank()), caption: t('examPaper.questionTab.bank') },
       ],
       question: [
@@ -383,7 +403,7 @@ export function DocumentPanel({
         { ...onLines(linesTab.area, 'remove', t('examPaper.answer.remove'), Trash2), icon: danger, caption: t('examPaper.ribbon.remove') },
       ],
     };
-  }, [foot, frame, hasTemplates, issuesLeft, kind, latest, paperKind, paperLanguage, planOpen, pointsShown, readsWriting, scored, settingsButton, settingsName, showKey, t, toReview, toolNames, total]);
+  }, [detaching, foot, frame, hasTemplates, issuesLeft, kind, latest, paperKind, paperLanguage, planOpen, pointsShown, readsWriting, scored, settingsButton, settingsName, showKey, t, toReview, toolNames, total]);
 
   const assessmentTabs = useMemo(() => [{ id: ASSESSMENT_TAB.id, label: t('examPaper.ribbon.assessment') }], [t]);
 
@@ -560,6 +580,21 @@ export function DocumentPanel({
           {find.node}
         </div>
       )}
+      {proposing && !find.node && !sheetOnly && !changing && found.suggestions.length > 0 && (
+        <div className="absolute inset-x-2 z-40 max-h-[60%] overflow-auto sm:inset-x-auto sm:w-88"
+          style={{ top: room.top + 6, ...(!foot && { insetInlineEnd: asideWidth + 14, maxWidth: `calc(100% - ${asideWidth + 22}px)` }) }}>
+          <SuggestionCard paper={editor.paper} latest={latest} pages={paperRef} found={found} byKeyboard={proposing.byKeyboard} onTake={takeExercises}
+            onChange={(suggestion) => { readAgain(); setChanging(new Set(suggestion.items)); }}
+            onClose={(focused) => { setProposing(null); if (focused) backToPaper(); }} />
+        </div>
+      )}
+      {changing && (
+        // Its keys are its own: the builder hears the page's.
+        <div className="contents" onKeyDown={(event) => event.stopPropagation()}>
+          <WrittenExercisesDialog open paper={editor.paper} logo={logo} ministry={ministry} only={changing} onClose={() => setChanging(null)}
+            onApply={(result) => { setChanging(null); takeExercises(result); }} />
+        </div>
+      )}
       <div ref={paperRef} className="min-h-0 flex-1">
         <PaperDocument handle={handle} owner={documentId} editor={editor} describe={describe} readOnly={!edit} showKey={showKey} canSeeKey logo={logo} ministry={ministry}
           live={live} onRemoved={edit?.onPaper?.writing?.span?.removed} onChosen={onChosen} tools={tools} onPages={pagesTold} status={status}
@@ -590,6 +625,7 @@ export function DocumentPanel({
                     </span>
                   </SimpleTooltip>
                 )}
+                <SuggestionChip count={found.suggestions.length} open={proposing !== null} onOpen={(byKeyboard) => setProposing((open) => (open ? null : { byKeyboard }))} />
                 {edit?.review && <ReviewChip review={edit.review} paper={paper} checklist={!foot} short head={summary} />}
                 {badge}
                 {foot && keyTool}

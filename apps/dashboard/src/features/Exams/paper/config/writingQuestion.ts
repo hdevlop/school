@@ -8,7 +8,7 @@ import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from '
 import { withWritingLook } from './questionLooks';
 import { withPictureLine } from './pictureLine';
 import { DIGITS, digitsOf, writtenPoints } from './writtenPoints';
-import { freeValue, joinWriting, paragraphStyle, sliceWriting } from './writingFormat';
+import { freeValue, joinWriting, paragraphStyle, sliceWriting, writtenText } from './writingFormat';
 import { mathTokens, scriptCharacters } from './writingMath';
 
 /**
@@ -127,7 +127,23 @@ const paragraphEnd = (value: string, offset: number) => {
   const next = value.indexOf('\n', offset);
   return next < 0 ? value.length : next;
 };
-const paragraphIndex = (value: string, offset: number) => value.slice(0, offset).split('\n').length - 1;
+/** Where the last text asked about has its line breaks: a paper is read line by line, always the same text. */
+let counted: { value: string; breaks: number[] } = { value: '', breaks: [] };
+/** How many line breaks `value` has before `offset`. */
+function paragraphIndex(value: string, offset: number) {
+  if (counted.value !== value) {
+    const breaks: number[] = [];
+    for (let at = value.indexOf('\n'); at >= 0; at = value.indexOf('\n', at + 1)) breaks.push(at);
+    counted = { value, breaks };
+  }
+  let low = 0;
+  let high = counted.breaks.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (counted.breaks[middle] < offset) low = middle + 1; else high = middle;
+  }
+  return low;
+}
 
 /**
  * The selection, read once when the teacher asks: whole paragraphs when only
@@ -140,7 +156,7 @@ export function convertSource(paper: ExamPaper, at: FreeSelection): ConvertSourc
   const index = siblings.findIndex((block) => block.id === at.id);
   const block = siblings[index];
   if (block?.kind !== 'text') return null;
-  const value = freeValue(block);
+  const value = writtenText(block);
   let start = Math.max(0, Math.min(at.start, at.end, value.length));
   let end = Math.min(value.length, Math.max(at.start, at.end));
   if (start === end) {
@@ -251,7 +267,7 @@ function questionMath(piece: Traced): { piece: Traced; linear: string[] } {
 
 /** The writing's other formats (colour, highlight, font, size…), on the question's words that came from it. */
 function promptLook(block: FreeTextBlock, prompt: Traced): WritingRun[] {
-  const written = freeValue(block);
+  const written = writtenText(block);
   return tidyLook(prompt.text, prompt.origin.flatMap((from, at): WritingRun[] => {
     const run = from < 0 ? undefined : block.runs?.find((item) => item.start <= from && from < item.end);
     if (!run) return [];
@@ -393,7 +409,7 @@ export function gatheredSource(paper: ExamPaper, ids: readonly string[], start: 
  * The first paragraph's number is the question's own.
  */
 function sourceLines({ block, text, start }: ConvertSource): Traced[] {
-  const value = freeValue(block);
+  const value = writtenText(block);
   const lines: Traced[] = [];
   let offset = 0;
   text.split('\n').forEach((paragraph, at) => {

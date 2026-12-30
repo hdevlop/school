@@ -4,7 +4,7 @@ import {
   type ExamPaperLook, type ExamPaperQuestion, type FreeTextBlock, type WritingFont, type WritingRun,
 } from '@sms/contracts';
 import { boldWords, wordAt } from './paperBold';
-import { formatWriting, replaceWriting, writingPieces, writingState, WRITING_STYLE_KEYS, type CharacterCommand, type TextRange, type WritingState } from './writingFormat';
+import { formatWriting, replaceWriting, writingPieces, writingState, WRITING_STYLE_KEYS, writtenText, type CharacterCommand, type TextRange, type WritingState } from './writingFormat';
 
 /**
  * The looks of a question's texts (examPaperLooks), as the paper is edited:
@@ -120,7 +120,7 @@ export function withWritingLook(question: ExamPaperQuestion, from: readonly { bl
   const looks = new Map<string, { style: Pick<WritingRun, 'pt' | 'font'>; letters: number }>();
   let letters = 0;
   for (const { block, start, end } of from) {
-    const value = block.paragraphs.join('\n');
+    const value = writtenText(block);
     const count = (first: number, last: number) => value.slice(first, last).replace(/\s/gu, '').length;
     letters += count(start, end);
     for (const run of block.runs ?? []) {

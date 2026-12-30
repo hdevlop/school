@@ -84,6 +84,13 @@ export type WritingFragment = Pick<FreeTextBlock, 'paragraphs' | 'runs' | 'layou
 export const freeValue = (block: Pick<FreeTextBlock, 'paragraphs'> | FreeTableBlock | FreeImageBlock | FreeLinesBlock) => 'rows' in block
   ? block.rows.map((row) => row.join('\t')).join('\n')
   : 'paragraphs' in block ? block.paragraphs.map((p) => p.replaceAll('\n', '\u2028')).join('\n') : '';
+const written = new WeakMap<readonly string[], string>();
+/** The same for a text read many times over, line by line: built once, as a block's paragraphs are never changed in place. */
+export function writtenText({ paragraphs }: Pick<FreeTextBlock, 'paragraphs'>): string {
+  let value = written.get(paragraphs);
+  if (value === undefined) written.set(paragraphs, value = freeValue({ paragraphs }));
+  return value;
+}
 const paragraphAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length - 1;
 const clean = <T extends object>(value: T): T =>
   Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
