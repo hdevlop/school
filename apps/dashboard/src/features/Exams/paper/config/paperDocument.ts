@@ -61,7 +61,7 @@ ${LETTERHEAD_CSS}
 .exam-paper .instruction{font-style:italic;margin:3mm 0 2mm;font-size:calc(10.5pt * var(--k));color:#374151}
 .exam-paper .text{border:1pt solid #6b7280;border-radius:2mm;padding:2.5mm 3.5mm;margin-bottom:3mm;background:#fafafa}
 .exam-paper .text p{margin:0;text-align:justify;white-space:pre-wrap;line-height:1.65}
-.exam-paper .text p b{font-weight:700}
+.exam-paper b{font-weight:700}
 .exam-paper u{text-decoration-thickness:0.9pt;text-underline-offset:2pt}
 /* Every fifth line numbered in the margin: blocks five lines (of 1.65 at the text's size) high, the number on the last. */
 .exam-paper .text.numbered{position:relative;padding-inline-start:9mm}

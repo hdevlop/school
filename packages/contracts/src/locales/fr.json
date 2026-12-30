@@ -10685,7 +10685,10 @@
       },
       "confirm": "Créer les questions",
       "done": "Exercices créés : {{exercises}} · Questions : {{questions}}",
-      "afterImport": "Proposer ensuite ses exercices et ses questions",
+      "afterImport": "Après l’import",
+      "keepDocument": "Garder le document",
+      "keepDocumentHint": "Tout reste du texte à modifier, comme dans Word.",
+      "findExercises": "Repérer les exercices",
       "afterImportHint": "Vous choisirez ce qui devient une question. Sans IA."
     },
     "ribbon": {

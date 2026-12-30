@@ -67,7 +67,7 @@ async function testRecognise(app) {
     await start(it, touch);
     // Shown in the preview when it is chosen in the list.
     await row(it, say.last[1].slice(3)).getByRole('button', { name: new RegExp(say.last[1].slice(3).replace('.', '\\.')) }).click();
-    await it.dialog.locator('.exam-paper .q.is-active').first().waitFor();
+    await it.page.waitForFunction((words) => [...document.querySelectorAll('[data-written-preview] .ne-page [data-block]')].some((block) => getComputedStyle(block).outlineStyle === 'solid' && block.textContent.includes(words)), say.last[1].slice(3));
     // One left as written: the exercise's points go to those kept. One worth other points.
     await row(it, say.first[5].slice(3)).locator('input[type=checkbox]').first().uncheck();
     const points = row(it, say.last[2].slice(3)).locator('input[inputmode=decimal]');
@@ -184,8 +184,8 @@ async function testAnswers(app) {
   const capital = row(it, 'capitale');
   await capital.getByRole('combobox').click();
   await it.page.getByRole('option', { name: it.t.types.short_answer, exact: true }).click();
-  await it.dialog.locator('.exam-pages .exam-paper', { hasText: 'b) Paris' }).first().waitFor();
-  assert.ok(!(await it.dialog.locator('.exam-pages .exam-paper').allInnerTexts()).join().includes('*'));
+  await it.dialog.locator('[data-written-preview] .ne-page', { hasText: 'b) Paris' }).first().waitFor();
+  assert.ok(!(await it.dialog.locator('[data-written-preview] .ne-page').allInnerTexts()).join().includes('*'));
   await confirm(it).click();
   await it.saved(() => school.papers.c.parts.length === 1);
   assert.deepEqual(school.papers.c.parts[0].questions.map((q) => [q.type, q.prompt, q.points]),

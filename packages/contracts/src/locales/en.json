@@ -11291,7 +11291,10 @@
       },
       "confirm": "Create the questions",
       "done": "Exercises created: {{exercises}} · Questions: {{questions}}",
-      "afterImport": "Then propose its exercises and questions",
+      "afterImport": "After the import",
+      "keepDocument": "Keep the document",
+      "keepDocumentHint": "Everything stays text you can edit, as in Word.",
+      "findExercises": "Find the exercises",
       "afterImportHint": "You choose what becomes a question. Without AI."
     },
     "ribbon": {

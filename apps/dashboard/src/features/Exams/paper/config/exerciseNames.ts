@@ -1,5 +1,5 @@
 import type { ExamPaper, ExamPaperLanguage, ExamPaperPart, ExamPaperQuestion, FreeBlock, FreeTableBlock } from '@sms/contracts';
-import { PAPER_LABELS } from './paperLabels';
+import { PAPER_LABELS, PART_NUMERALS } from './paperLabels';
 import { writtenPoints } from './writtenPoints';
 
 /**
@@ -51,6 +51,18 @@ export function exerciseHeading(paper: ExamPaper, part: Pick<ExamPaperPart, 'tit
   if (paper.header.numberStyle !== 'exercise' || namedNumber(question.prompt) !== null || exerciseNumber(part.title) !== null) return null;
   return `${PAPER_LABELS[language].exercise} ${number} :`;
 }
+
+/** The numeral over a part, « II. »; none over « Exercice 2 », which has its number already. */
+export const partNumeral = (part: Pick<ExamPaperPart, 'title'>, index: number, language: ExamPaperLanguage) =>
+  (exerciseNumber(part.title) === null ? `${PART_NUMERALS[language][index] ?? index + 1}. ` : '');
+
+/**
+ * Whether a paper's parts are only the exercises written in them, each under
+ * its own heading: with no title given, none is printed as dots to fill in.
+ * Of all of them or of none, so that a part left as written still says what it is worth.
+ */
+export const headThemselves = (parts: readonly Pick<ExamPaperPart, 'title' | 'questions'>[]) =>
+  parts.every(({ title, questions }) => !title.trim() && questions.length > 0 && questions.every(({ sub, prompt }) => sub || namedNumber(prompt) !== null));
 
 /** A line that is an exercise's heading, not a sentence that begins with one (« Exercice 2 de la page 14 »). */
 export const isHeadingLine = (line: string, end: number) => /^\s*(?:$|[:.)(\-–—])/u.test(line.slice(end));

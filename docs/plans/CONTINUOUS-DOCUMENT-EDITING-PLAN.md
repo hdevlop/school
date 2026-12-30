@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7 and F8 built 30 December, next is [F8](#f8-insert-editable-question-templates-at-the-caret).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6 and F7, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7, F8 and F9 built 30 December, next is [F10](#f10-protect-existing-papers-and-roll-out-gradually).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6, F7, F8 and F9, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -40,7 +40,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | **Built 2026-12-30.** Recognize exercises locally without rewriting them | School only, no change to stored data |
 | [F7](#f7-edit-marks-where-they-appear) | **Built 2026-12-30.** Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
 | [F8](#f8-insert-editable-question-templates-at-the-caret) | **Built 2026-12-30.** Insert editable question examples | F4b, F5 and scoring rules from F7 |
-| [F9](#f9-open-word-files-as-editable-documents) | Import a Word paper and optionally add school features | F4b, F6 and F7 |
+| [F9](#f9-open-word-files-as-editable-documents) | **Built 2026-12-30.** Import a Word paper and optionally add school features | F4b, F6 and F7 |
 | [F10](#f10-protect-existing-papers-and-roll-out-gradually) | Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
 | [F11](#f11-compare-and-repair-ai-suggestions-selectively) | Compare AI suggestions and correct one exercise at a time | Optional after F9 and F10 |
 | [F12b](#f12b-compare-versions) | See what changed between versions | After F10, independent of AI |
@@ -548,6 +548,32 @@ Keep the current local Word reader and preview. Extend [WordImportDialog.tsx](..
 4. **Compare.** Check the source Word PDF, editor preview, saved and reopened paper, pupil PDF and exported DOCX. Compare content and associations first, then pagination, spacing and object placement with the same fonts and paper size. Record each unsupported difference.
 
 **Done when** [the SVT walkthrough](#svt-owner-walkthrough-with-the-original-word-paper) passes both directly after import and after optional recognition. The direct path works with AI unavailable. Retain the existing [W7 samples](../archive/plans/REUSABLE-DOCUMENT-EDITOR-PLAN.md#w7--word-papers-in-school) and confirm that rejected files, failed image decoding and cancelled imports preserve the original paper.
+
+**Built 30 December 2026.** The import window asks one new thing, **Après l'import**: **Garder le document**, chosen from the start, or **Repérer les exercices**, which opens F6's review on the imported paper. Neither uses AI, and the import and the recognition are undone apart.
+
+| Point | What it does |
+| --- | --- |
+| A passage beside its picture | A text longer than a table cell holds now stays beside its picture, one paragraph under the other. Before, it was flattened with the picture under it. |
+| Exercises that name themselves | « Exercice 1 : Je complète » with one task becomes one question under that very heading, in its colour. Before, a dotted « I. » or a second « 1 Je complète (3p) » repeated its name and its marks. |
+| Exercises of several numbered questions | A part each, as before, with no « I. » before « Exercice 1 ». |
+| A French paper, then an Arabic one | The Arabic exercises begin again at 1 and become a part of their own, with their own score. F7's question « Une note ou plusieurs ? » is asked in the review. |
+| Out of their frame | Questions under a drawing come out too. In a frame of one column a picture goes with its question instead of holding the others in the frame. |
+| The review's preview | It shows the pages that will print. |
+| Arabic on a French paper | On the sheet, letters and numbers now stand at the right and marks say « ن », as they already did in print. |
+| Tables in an Arabic part | The exported Word file no longer swaps their columns. The older preview and an import at the caret follow the same rule: a table runs the paper's way. |
+
+**The SVT walkthrough**, on the owner's untouched file, kept outside Git: two pages in Word, in the editor and in print, before and after recognition. The marks found are 3, 3, 3, 3, 8 and 4 (1, 1, 2), 6. The four choices, both statements, the checkbox row with its sentence, the diagram with its five answers, the Arabic illustration beside its passage, the identification row and the classification table are all there. The clicks, the typing and the arrows were checked on an invented paper of the same shapes. Twenty-eight other Word papers were read again without a refusal.
+
+**What still differs from Word.**
+
+- The exported file of a paper *kept as a document* takes three pages in Word instead of two: the school's header is taller there, so exercise 5 breaks before its drawing. After recognition it takes two.
+- The cells to fill in the classification table are green, as the frame around them; Word leaves them white. Segoe UI Symbol is replaced, which the window says.
+- One paragraph longer than a cell holds still goes above its picture. Nothing of it is lost and the window says so.
+- Taking exercises out of their frames removes the frames. F6's automatic suggestions still leave framed exercises alone: only **Reconnaître** and **Repérer les exercices** read them.
+- « La malnutrition est due… » stays a sentence under exercise 4, whose three points are on its checkboxes.
+- **To fix in najm-editor:** when a question goes to the next page with a tall picture or table under it, the heading of its part stays behind, alone at the foot of the page. `dealPages` carries one heading over, not two in a row. Seen on the owner's CM2 paper, exercise 5.
+
+**Where it is.** `config/docxWriting.ts`, `config/writtenExercises.ts`, `config/exerciseNames.ts`, `scoreSections` in `config/examPaperModel.ts`, `components/ScoringChoice.tsx` and `components/WrittenExercisesDialog.tsx`. Checks: `wordFramedPaper.test.ts` on an invented paper (`tests/features/Exams/word/framedPaper.ts`), and `scripts/test-exam-word-open.mjs`: both choices, editing and arrows before and after, print, Word copy, both undos, reopening, a cancelled import, two refused files, a picture that cannot be read, and a phone's size in French and Arabic. The four private W7 originals pass `test-exam-word-files.mjs` with the final code, and the SVT paper was taken through both choices again. Chrome only, no real phone, no teacher yet.
 
 ## F10. Protect existing papers and roll out gradually
 

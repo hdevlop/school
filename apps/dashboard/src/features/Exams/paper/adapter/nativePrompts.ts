@@ -1,6 +1,6 @@
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, questionRuns, withQuestionRuns, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument, EditorHost } from 'najm-editor';
-import { findQuestion, isSubQuestion, isUntitledHead, languageInPart, questionLetters, questionNumbers, partLanguage, shownPoints, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
+import { findQuestion, isSubQuestion, isUntitledHead, languageDirection, languageInPart, questionLetters, questionNumbers, partLanguage, shownPoints, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
 import { exerciseHeading, namedNumber } from '@/features/Exams/paper/config/exerciseNames';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
 import { isMathLine, LONG_DOTS } from '@/features/Exams/paper/config/paperMath';
@@ -79,6 +79,8 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
     const named = sub ? null : exerciseHeading(paper, part, question, numbers.get(question.id) ?? at + 1, language);
     const number = sub ? `${letters.get(question.id)})` : named ?? (namedNumber(question.prompt) === null ? String(numbers.get(question.id)) : '');
     const scale = EXAM_PAPER_TEXT_SCALE[question.textSize ?? paper.header.textSize ?? 'normal'];
+    // An Arabic question on a French paper: its number and its room begin at its own side, as on the printed copy.
+    const direction = languageDirection(language) === languageDirection(paper.language) ? '' : `direction:${languageDirection(language)};`;
     const own = scale / EXAM_PAPER_TEXT_SCALE[paper.header.textSize ?? 'normal'];
     const first = `${words}>[data-paragraph="0"]`;
     // A head whose title was erased: its points beside its name, and while it is chosen where a title goes.
@@ -106,7 +108,7 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
       drawn.push(`${words}>[data-paragraph="${place.offset}"]{padding-bottom:calc(${shown}/${shape} + ${place.room}mm);background:var(--q-pic) 50% calc(100% - ${place.under}mm)/${shown} auto no-repeat}`);
     }
     return `${drawn.join('\n')}
-${words}{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:${untitled ? 'baseline' : 'start'};padding-top:${QUESTION_TOP};margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${subIndent(scale)};` : ''}${number && !named ? `column-gap:${NUMBER_GAP};` : ''}}
+${words}{${direction}display:grid;grid-template-columns:auto minmax(0,1fr);align-items:${untitled ? 'baseline' : 'start'};padding-top:${QUESTION_TOP};margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${subIndent(scale)};` : ''}${number && !named ? `column-gap:${NUMBER_GAP};` : ''}}
 ${words}>[data-paragraph]{grid-column:${number && (!named || untitled) ? '2' : '1/-1'}}
 ${number ? `${words}::before{content:${JSON.stringify(number)};cursor:pointer;${mark}}` : ''}
 ${first}::first-line{${INSTRUCTION};${plainLine ? PLAIN_INSTRUCTION : ''}}

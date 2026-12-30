@@ -4,7 +4,7 @@ import {
 } from '@sms/contracts';
 import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
 import { headerSignature } from './printedHeader';
-import { clearedPaper, DEFAULT_IMAGE_WIDTH, isPaperBlank, partLanguage } from './examPaperModel';
+import { clearedPaper, DEFAULT_IMAGE_WIDTH, isPaperBlank } from './examPaperModel';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
 import { cellPictureWidth, cellRoom, mirrorTable } from './freeTable';
@@ -188,9 +188,8 @@ export function placeWordItems(
     return settle(withWritingBlock(base, block), { ...gap, id: block.id, start: end, end });
   }
 
-  // A table's columns as Word showed them, in the direction the paper writes this place.
-  const part = base.parts.find((item) => item.id === gap.partId);
-  const rightToLeft = (part ? partLanguage(part, base.language) : base.language) === 'ar';
+  // A table's columns as Word showed them: they run the paper's way wherever the table stands.
+  const rightToLeft = base.language === 'ar';
   const added: FreeBlock[] = items.map((item, index): FreeBlock => {
     const id = newId();
     if (item.kind === 'text') {

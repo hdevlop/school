@@ -44,7 +44,9 @@ function groupsOf({ paper, items }: WrittenReading): Group[] {
     const last = groups.at(-1);
     const gap = gaps.get(item.blockId) ?? '';
     if (item.kind === 'exercise') groups.push({ exercise: item, questions: [], gap });
-    else if (last && (last.exercise?.key ?? null) === item.exercise && (item.exercise || last.gap === gap)) last.questions.push(item);
+    // An exercise that is one question is one suggestion, with those under it.
+    else if (item.named !== undefined) groups.push({ exercise: null, questions: [item], gap });
+    else if (last && (last.exercise?.key ?? null) === item.exercise && (item.exercise || last.gap === gap) && (last.questions[0]?.named === undefined || item.head === last.questions[0].key)) last.questions.push(item);
     else groups.push({ exercise: null, questions: [item], gap });
   }
   return groups;
@@ -55,7 +57,8 @@ const NOUN = /^\s*\p{L}*(?:tures?|[st]ions?|aisons?|calculs?|calculatrices?)(?!\
 
 /** Whether these words ask for something: a verb or a question mark, marks beside them, answers, blanks, or room to answer. */
 function isAsked(paper: ExamPaper, question: WrittenQuestion, choice: WrittenChoice) {
-  return question.type !== 'short_answer' || question.written !== undefined || (asks(question.words) && !NOUN.test(question.words)) || /[?؟]/u.test(question.words)
+  const words = question.named ?? question.words;
+  return question.type !== 'short_answer' || question.written !== undefined || (asks(words) && !NOUN.test(words)) || /[?؟]/u.test(words)
     || Boolean(writtenQuestion(paper, question, choice)?.question.lines);
 }
 
@@ -123,7 +126,7 @@ export function readSuggestions(written: ExamPaper): SuggestionReading {
     const same = seen.get(name) ?? 0;
     seen.set(name, same + 1);
     return [{
-      key: same ? `${name}.${same}` : name, words: fingerprint(sources.map(({ text }) => text.trim()).join('\n')), title: titled?.title ?? null, questions, sources,
+      key: same ? `${name}.${same}` : name, words: fingerprint(sources.map(({ text }) => text.trim()).join('\n')), title: titled?.title ?? (questions[0].named === undefined ? null : questions[0].words), questions, sources,
       items: [...(titled ? [titled.key] : []), ...questions.map(({ key }) => key)],
       points: questions.reduce((sum, { key }) => sum + (scores.get(key)?.points ?? 0), 0),
     }];

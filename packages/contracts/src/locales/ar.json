@@ -10598,7 +10598,10 @@
       },
       "confirm": "إنشاء الأسئلة",
       "done": "التمارين المنشأة: {{exercises}} · الأسئلة: {{questions}}",
-      "afterImport": "اقتراح تمارينه وأسئلته بعد ذلك",
+      "afterImport": "بعد الاستيراد",
+      "keepDocument": "الاحتفاظ بالمستند",
+      "keepDocumentHint": "يبقى كل شيء نصا قابلا للتعديل، كما في Word.",
+      "findExercises": "البحث عن التمارين",
       "afterImportHint": "أنت تختار ما يصبح سؤالا. بدون ذكاء اصطناعي."
     },
     "ribbon": {

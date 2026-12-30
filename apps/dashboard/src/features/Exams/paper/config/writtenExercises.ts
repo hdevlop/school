@@ -1,11 +1,14 @@
 import {
-  EXAM_PAPER_LIMITS, examPaperShowsPoints,
+  EXAM_PAPER_LIMITS, examPaperShowsPoints, freeImageMaxWidth,
   type ExamPaper, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { createPart, hasBlank, newPaperId, questionCount, spreadPoints, withoutSub } from './examPaperModel';
 import { cellPictures, editTable, mergeAt } from './freeTable';
 import { withoutOnce } from './paperFreeText';
+import { exerciseNamed, exerciseNumber, isHeadingLine, namedNumber } from './exerciseNames';
 import { CLOSING } from './paperImportMerge';
+import { paperImageCount } from './paperImage';
+import { pageSetup } from './paperPage';
 import { paperUnits, spanFits } from './paperSpan';
 import { cellWriting } from './tableWriting';
 import { freeValue, joinWriting, paragraphStyle, sliceWriting } from './writingFormat';
@@ -64,6 +67,10 @@ export type WrittenQuestion = {
   written?: number;
   /** It stands between a question the paper has and its sub-questions: it becomes one of them. */
   inside?: true;
+  /** It is a whole exercise, under its own heading (« Exercice 1 : Je complète »): what it asks, without the exercise's name. */
+  named?: string;
+  /** Its first line begins a page. */
+  pageBreak?: true;
 };
 export type WrittenItem = WrittenExercise | WrittenQuestion;
 
@@ -222,18 +229,66 @@ function cellParagraphs(table: FreeTableBlock, row: number): FreeTextBlock {
   return { ...text, layout };
 }
 
+const firstLine = (words: string) => words.split('\n').find((line) => line.trim()) ?? '';
+/** Whether a cell's words begin with a question: its letter or its number, or what it asks. */
+const asked = (words: string) => { const line = firstLine(words); return Boolean(letterMark(line) ?? leadingNumber(line)) || asks(line); };
+/** Whether its number or its letter follows others: « 2) », « b) ». */
+function goesOn(words: string) {
+  const line = firstLine(words);
+  const letter = letterMark(line)?.letter.toLowerCase();
+  return letter !== undefined ? !['a', 'ا', 'أ'].includes(letter) : (leadingNumber(line)?.value ?? 1) > 1;
+}
+
+/**
+ * A frame of one column holds nothing beside anything: its words are writing,
+ * each picture stands between them as it did. Null when a cell has several
+ * pictures side by side, or one this shape could not print alone at its size.
+ */
+function stacked(table: FreeTableBlock, textWidth: number): FreeBlock[] | null {
+  if (table.align.length !== 1 || !table.pictures?.length) return null;
+  const blocks: FreeBlock[] = [];
+  for (const [row, [words]] of table.rows.entries()) {
+    const pictures = cellPictures(table, { row, column: 0 });
+    if (pictures.length > 1) return null;
+    const text = words.trim() ? [cellParagraphs(table, row)] : [];
+    const image = pictures.map(({ src, width, ratio, align, below }) => ({
+      below, block: { id: newPaperId(), kind: 'image' as const, partId: table.partId, beforeQuestionId: table.beforeQuestionId, src, ratio, align: align ?? table.align[0], width: Math.round((width * 100) / textWidth) },
+    }))[0];
+    if (image && (image.block.width < EXAM_PAPER_LIMITS.imageWidthMin || image.block.width > freeImageMaxWidth(image.block.ratio))) return null;
+    const found: FreeBlock[] = !image ? text : image.below ? [...text, image.block] : [image.block, ...text];
+    for (const block of found) {
+      const before = blocks.at(-1);
+      if (block.kind === 'text' && before?.kind === 'text') blocks[blocks.length - 1] = joinWriting(before, block);
+      else blocks.push(block);
+    }
+  }
+  return blocks;
+}
+
 /** The exercises out of their frames: the title and the words under it as writing, a table inside as a table of its own. */
 function unframed(paper: ExamPaper): ExamPaper {
+  const { textWidth } = pageSetup(paper.header);
+  let room = EXAM_PAPER_LIMITS.images - paperImageCount(paper);
   const freeBlocks = (paper.freeBlocks ?? []).flatMap((block): FreeBlock[] => {
     if (block.kind !== 'table' || !framesExercise(block)) return [block];
+    const loose = (block.pictures?.length ?? 0) <= room ? stacked(block, textWidth) : null;
+    if (loose) { room -= block.pictures!.length; return loose; }
     const alone = block.align.length === 1 && !block.pictures?.length;
     let text = cellParagraphs(block, 0);
     let wide = 1;
     while (wide < block.rows.length && (alone || wideRow(block, wide))) { text = joinWriting(text, cellParagraphs(block, wide)); wide += 1; }
     if (wide === block.rows.length) return [text];
+    // Its questions under a picture or a table of its own come out too; a last row that asks nothing is that table's.
+    let last = block.rows.length;
+    while (last > wide && wideRow(block, last - 1)) last -= 1;
+    while (last < block.rows.length && !asked(block.rows[last][0])) last += 1;
+    // « 2) » alone, its « 1) » beside a picture: they stay together, as written.
+    if (last < block.rows.length && goesOn(block.rows[last][0])) last = block.rows.length;
+    const under = Array.from({ length: block.rows.length - last }, (_, index) => cellParagraphs(block, last + index));
     let rest = block;
+    for (let row = block.rows.length - 1; row >= last; row--) rest = editTable(rest, { id: block.id, row, column: 0 }, 'deleteRow');
     for (let row = 0; row < wide; row++) rest = editTable(rest, { id: block.id, row: 0, column: 0 }, 'deleteRow');
-    return [text, { ...rest, header: false }];
+    return [text, { ...rest, header: false }, ...(under.length ? [under.reduce(joinWriting)] : [])];
   });
   return { ...paper, freeBlocks };
 }
@@ -408,6 +463,32 @@ function exerciseAlone(paper: ExamPaper, { exercise, heading, entries }: Region)
   return questionGroup(paper, follows, follows.start, entries.slice(firstAt + 1), key, '');
 }
 
+/**
+ * Exercises of one question each, that name themselves: each is that question,
+ * under its heading as it is written. As parts, their names would print over a
+ * number the writing does not have, and their marks twice. Null when one of
+ * them holds numbered questions, or is only a title: they are parts, all alike.
+ */
+function namedExercises(paper: ExamPaper, regions: readonly (Region & { heads: number; found: number })[]): Draft[] | null {
+  if (paper.parts.some((part) => exerciseNumber(part.title) !== null)) return null;
+  const own = regions.every(({ exercise, heading, heads, found }) => {
+    if (!exercise) return !found;
+    const name = heading && exerciseNamed(heading.text);
+    return !heads && found && name && (isHeadingLine(heading.text, name.end) || asks(headingName(heading).words));
+  });
+  if (!own) return null;
+  const drafts = regions.flatMap(({ exercise, heading, entries }) => {
+    if (!exercise || !heading) return [];
+    const [question, ...subs] = questionGroup(paper, heading, heading.start, entries, null, '');
+    if (!question || question.start !== heading.start) return [null];
+    const next = entries.find((entry) => !isRow(entry) || !blankRow(entry));
+    const { labelled, words } = headingName(heading);
+    const says = labelled && words.trim() ? words : next && isRow(next) ? next.text : '';
+    return [{ ...question, named: titleOf(says), ...(exercise.planned ? { written: exercise.planned } : {}), ...(heading.pageBreak ? { pageBreak: true as const } : {}) }, ...subs];
+  });
+  return drafts.length && drafts.every((draft) => draft !== null) ? drafts : null;
+}
+
 /** A heading's words without its marks, nor the separator they leave behind. */
 function titleWords(text: string) {
   const points = writtenPoints(text);
@@ -500,8 +581,9 @@ export function readWrittenExercises(written: ExamPaper, options: { framed?: boo
   }
 
   const exercises = new Map<string, WrittenExercise>();
-  const drafts: Draft[] = [];
-  const starts: number[] = [];
+  let drafts: Draft[] = [];
+  const read: (Region & { heads: number; found: number })[] = [];
+  let starts: number[] = [];
   let lastNumber = 0;
   for (const { entries, after, inside } of stretches) {
     // The paper's own question took a number too.
@@ -533,7 +615,9 @@ export function readWrittenExercises(written: ExamPaper, options: { framed?: boo
     for (const region of regions) {
       const { rows: heads, last } = questionRows(region.entries, lastNumber);
       const key = region.exercise?.key ?? null;
-      if (!heads.length) { drafts.push(...exerciseAlone(paper, region)); continue; }
+      const alone = heads.length ? [] : exerciseAlone(paper, region);
+      read.push({ ...region, heads: heads.length, found: alone.length + heads.length });
+      if (!heads.length) { drafts.push(...alone); continue; }
       lastNumber = last;
       if (region.exercise && heads[0].mark?.kind === 'number') starts.push(heads[0].mark.value);
       const places = heads.map((row) => region.entries.indexOf(row));
@@ -548,6 +632,8 @@ export function readWrittenExercises(written: ExamPaper, options: { framed?: boo
       lastNumber = outside.lastNumber;
     }
   }
+  const named = stretches.some(({ inside }) => inside) ? null : namedExercises(paper, read);
+  if (named) { drafts = named; exercises.clear(); starts = []; }
   const proposed = sharedPoints(drafts, exercises, () => true);
   const questions = drafts.map((draft) => ({ ...draft, ...proposed.get(draft.key)! }));
   const order = new Map(paperUnits(paper).flatMap((unit, index) => ('block' in unit ? [[unit.block.id, index] as const] : [])));
@@ -592,7 +678,7 @@ export function writtenQuestion(paper: ExamPaper, item: WrittenQuestion, choice:
     // Only the room the writing left: lines where it had some, none where it had none.
     const room = notes.some((note) => note.kind === 'area' || note.kind === 'answerLines');
     result = {
-      question: { ...withoutSub(question), points: choice.points, ...(choice.type === 'short_answer' && !room ? { lines: 0 } : {}), ...(item.head || item.inside ? { sub: true } : {}) },
+      question: { ...withoutSub(question), points: choice.points, ...(choice.type === 'short_answer' && !room ? { lines: 0 } : {}), ...(item.head || item.inside ? { sub: true } : {}), ...(item.pageBreak ? { pageBreak: true } : {}) },
       notes: notes.filter((note) => note.kind === 'linearMath' || note.kind === 'laterBreak'),
       ...(takesArea ? { areaId: source.area!.id } : {}), end, ...(refused ? { refused } : {}),
     };
@@ -649,13 +735,24 @@ export function withWrittenExercises(reading: WrittenReading, choices: WrittenCh
   let part: ExamPaperPart | null = null;
   /** The part is the paper's own, still empty and without a title: the exercise takes it. */
   let vacant = false;
+  /** The last exercise of the part that names itself, and whether one was put there now. */
+  let series = 0;
+  let placed = false;
+  /** Exercises numbered from 1 again (a French paper, then an Arabic one in the same file) are a part of their own. */
+  let again = false;
   let head: string | null = null;
   const settle = (beforeQuestionId: string | null) => {
     freeBlocks.push(...waiting.map((block) => ({ ...block, partId: part?.id ?? null, beforeQuestionId })));
     waiting = [];
   };
-  const open = (next: ExamPaperPart) => { settle(null); part = next; parts.push(next); head = null; };
-  const add = (question: ExamPaperQuestion) => {
+  const open = (next: ExamPaperPart) => { settle(null); part = next; parts.push(next); head = null; series = 0; placed = false; };
+  const add = (question: ExamPaperQuestion, own = false) => {
+    const number = question.sub ? null : namedNumber(question.prompt);
+    if (number !== null) {
+      if (series && number <= series && (own || placed)) { open(createPart()); again = true; }
+      series = number;
+      placed ||= own;
+    }
     if (!part) open(createPart());
     settle(question.id);
     part!.questions.push(question);
@@ -710,17 +807,18 @@ export function withWrittenExercises(reading: WrittenReading, choices: WrittenCh
       if (areaId) areas.add(areaId);
       const { points } = scores.get(item.key)!;
       const question = points === result!.question.points ? result!.question : { ...result!.question, points };
-      const placed = question.sub && !item.inside && head !== item.head ? withoutSub(question) : question;
-      add(placed);
+      const own = question.sub && !item.inside && head !== item.head ? withoutSub(question) : question;
+      add(own, item.named !== undefined);
+      if (item.named !== undefined) exercises += 1;
       if (!item.head) head = item.key;
-      questions.set(item.key, placed);
+      questions.set(item.key, own);
     }
     if (left) take(value.length, false);
   }
   settle(null);
   // A part the paper had ready, still empty while the exercises went before it, has no use left.
   const kept = parts.filter((item) => item.questions.length || item.title.trim() || item.planned || freeBlocks.some((block) => block.partId === item.id));
-  const header = { ...paper.header, ...(options.restart ? { numbering: 'part' as const } : {}), ...(options.showPoints ? { showPoints: true } : {}) };
+  const header = { ...paper.header, ...(options.restart || again ? { numbering: 'part' as const } : {}), ...(options.showPoints ? { showPoints: true } : {}) };
   const next: ExamPaper = { ...paper, header, parts: questions.size || exercises ? kept : parts, freeBlocks };
   if (next.parts.length > EXAM_PAPER_LIMITS.parts) return 'parts';
   if (questionCount(next) > EXAM_PAPER_LIMITS.questions) return 'questions';

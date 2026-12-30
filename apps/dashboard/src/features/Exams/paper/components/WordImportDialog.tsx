@@ -131,7 +131,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const [pageCount, setPageCount] = useState<number | null>(null);
   const onPages = useCallback(({ pages }: { pages: readonly unknown[] }) => setPageCount(pages.length), []);
 
-  // Its exercises and questions, to review once it is imported: nothing more than writing is imported here.
+  // Its exercises and questions, to review once it is imported: nothing more than writing is imported here, and what follows is a change of its own to undo.
   const exercises = useMemo(() => (candidate ? readWrittenExercises(candidate).items.length || framedExercises(candidate) : 0), [candidate]);
   const [review, setReview] = useState(false);
 
@@ -266,13 +266,18 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
           )}
 
           {exercises > 0 && (
-            <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
-              <input type="checkbox" className="mt-0.5 accent-primary" checked={review} onChange={(event) => setReview(event.target.checked)} />
-              <span className="grid min-w-0 gap-0.5">
-                <span>{t('examPaper.exercises.afterImport')}</span>
-                <span className="text-xs text-muted-foreground">{t('examPaper.exercises.afterImportHint')}</span>
-              </span>
-            </label>
+            <fieldset className="min-w-0 space-y-2 rounded-md border p-3 text-sm">
+              <legend className="px-1 text-sm font-semibold">{t('examPaper.exercises.afterImport')}</legend>
+              {([[false, 'keepDocument', 'keepDocumentHint'], [true, 'findExercises', 'afterImportHint']] as const).map(([value, label, hint]) => (
+                <label key={label} className="flex cursor-pointer items-start gap-2">
+                  <input type="radio" name="word-after" value={label} className="mt-0.5 accent-primary" checked={review === value} onChange={() => setReview(value)} />
+                  <span className="grid min-w-0 gap-0.5">
+                    <span>{t(`examPaper.exercises.${label}`)}</span>
+                    <span className="text-xs text-muted-foreground">{t(`examPaper.exercises.${hint}`)}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
           )}
 
           {notes.length > 0 && (

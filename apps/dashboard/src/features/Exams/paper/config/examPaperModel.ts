@@ -19,7 +19,7 @@ import {
   type ExamPaperSubLabels,
   type ExamQuestionType, type FreeBlock,
 } from '@sms/contracts';
-import { namedNumber, numberAfter, writtenMarks } from './exerciseNames';
+import { exerciseNumber, namedNumber, numberAfter, writtenMarks } from './exerciseNames';
 import { hasMarkedParagraph, hasWriting, leaveWriting, splitWriting, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { freeValue } from './writingFormat';
 import { hasWrongResult } from './paperCalc';
@@ -243,11 +243,30 @@ export const paperPoints = (paper: ExamPaper) => roundHalf(sum(paper.parts.map(p
 const blocksOf = (paper: ExamPaper, part: ExamPaperPart) => (paper.freeBlocks ?? []).filter((block) => block.partId === part.id || (block.partId === null && part === paper.parts[0]));
 /** A part's marks as they print: `partTotal`, and those printed on its exercises left as written, on a paper with questions of the editor's. */
 export const partScore = (paper: ExamPaper, part: ExamPaperPart) => roundHalf(partTotal(paper, part) + (questionCount(paper) ? writtenMarks(blocksOf(paper, part)) : 0));
-/** Whether the exam's total marks are the first part's alone. */
-export const scoresParts = (paper: ExamPaper) => paper.header.scoring === 'part' && paper.parts.length > 1;
+/**
+ * The parts that make one score together, where each has its own: a part, or
+ * the exercises that are parts and follow one another. « Exercice 1 » to
+ * « Exercice 5 » are one, and « تمرين 1 » after them begins another.
+ */
+export function scoreSections(paper: ExamPaper): ExamPaperPart[][] {
+  const sections: ExamPaperPart[][] = [];
+  let last: number | null = null;
+  for (const part of paper.parts) {
+    const number = exerciseNumber(part.title);
+    if (number !== null && last !== null && number > last) sections.at(-1)!.push(part);
+    else sections.push([part]);
+    last = number;
+  }
+  return sections;
+}
+const sectionScore = (paper: ExamPaper, section: readonly ExamPaperPart[]) => sum(section.map((part) => partScore(paper, part)));
+/** What each score of the paper comes to, in order. */
+export const scoresOf = (paper: ExamPaper) => scoreSections(paper).map((section) => sectionScore(paper, section));
+/** Whether the exam's total marks are the first part's alone, or its first exercises'. */
+export const scoresParts = (paper: ExamPaper) => paper.header.scoring === 'part' && scoreSections(paper).length > 1;
 /** What the exam's total marks are compared with: the first part's score when each part has its own, else the paper's. */
 export function scoredPoints(paper: ExamPaper) {
-  if (scoresParts(paper)) return roundHalf(partScore(paper, paper.parts[0]) + writingPoints(paper.freeBlocks, null));
+  if (scoresParts(paper)) return roundHalf(sectionScore(paper, scoreSections(paper)[0]) + writingPoints(paper.freeBlocks, null));
   return roundHalf(paperPoints(paper) + sum(paper.parts.map((part) => partScore(paper, part) - partTotal(paper, part))));
 }
 /**
@@ -256,12 +275,15 @@ export function scoredPoints(paper: ExamPaper) {
  * several. Null when there is nothing to choose.
  */
 export function separateScores(paper: ExamPaper): number[] | null {
-  if (!showsPoints(paper) || paper.header.numbering !== 'part' || paper.parts.length < 2) return null;
-  const scores = paper.parts.map((part) => partScore(paper, part));
+  if (!showsPoints(paper)) return null;
+  const sections = scoreSections(paper);
+  // Exercises that begin again at 1 say it by themselves.
+  if (sections.length < 2 || (paper.header.numbering !== 'part' && !sections.some((section) => section.length > 1))) return null;
+  const scores = scoresOf(paper);
   return scores.every((score) => score > 0) && sum(scores) !== roundHalf(paper.header.totalPoints) ? scores : null;
 }
-/** A part's own score and what it is out of: `scale` null where nothing says it. */
-export type SectionScore = { part: ExamPaperPart; index: number; score: number; scale: number | null };
+/** A part's own score and what it is out of: `scale` null where nothing says it. `exercises`: that of several parts, from this one on. */
+export type SectionScore = { part: ExamPaperPart; index: number; score: number; scale: number | null; exercises?: true };
 /**
  * Where each part has its own score, those of every part: « 20 / 20 » in
  * French, « 10 / 10 » in Arabic. The first is out of the exam's total marks;
@@ -270,14 +292,18 @@ export type SectionScore = { part: ExamPaperPart; index: number; score: number; 
  */
 export function sectionScores(paper: ExamPaper): SectionScore[] | null {
   if (!scoresParts(paper)) return null;
-  return paper.parts.map((part, index) => {
+  return scoreSections(paper).map((section, at) => {
+    const [part] = section;
+    const index = paper.parts.indexOf(part);
+    const several = section.length > 1;
+    const planned = several ? 0 : part.planned;
     // One written after a part's last question is over the next.
-    const over = index && !(part.planned > 0) ? (paper.freeBlocks ?? []).filter((block) => (block.partId === part.id && block.beforeQuestionId !== null)
+    const over = at && !(planned > 0) ? (paper.freeBlocks ?? []).filter((block) => (block.partId === part.id && block.beforeQuestionId !== null)
       || (block.partId === paper.parts[index - 1].id && block.beforeQuestionId === null)) : [];
     const written = scoreBoxTotals(over)[0];
     return {
-      part, index, score: index ? partScore(paper, part) : scoredPoints(paper),
-      scale: index ? (part.planned > 0 ? roundHalf(part.planned) : written ?? null) : roundHalf(paper.header.totalPoints),
+      part, index, score: at ? sectionScore(paper, section) : scoredPoints(paper),
+      scale: at ? (planned > 0 ? roundHalf(planned) : written ?? null) : roundHalf(paper.header.totalPoints), ...(several ? { exercises: true as const } : {}),
     };
   });
 }
@@ -316,7 +342,8 @@ function limitPassed(paper: ExamPaper): PointsLimit | null {
 
 /** The paper with its points in proportion, whatever they come to. */
 function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
-  const scored = scoresParts(paper) ? { ...paper, parts: paper.parts.slice(0, 1), freeBlocks: (paper.freeBlocks ?? []).filter((block) => block.partId === null || block.partId === paper.parts[0].id) } : paper;
+  const [first] = scoreSections(paper);
+  const scored = scoresParts(paper) ? { ...paper, parts: first, freeBlocks: (paper.freeBlocks ?? []).filter((block) => block.partId === null || first.some(({ id }) => id === block.partId)) } : paper;
   const points = scaledPoints(scored, total);
   if (!points) return paper;
   const before = scoredPoints(paper);
@@ -347,7 +374,11 @@ function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
  * written before every part.
  */
 function withScoresWritten(before: ExamPaper, after: ExamPaper): ExamPaper {
-  const scores = before.parts.map((part, index) => ({ was: partScore(before, part), now: partScore(after, after.parts[index]) }));
+  // A box over exercises that are parts is out of what they are worth together.
+  const sections = before.parts.map((part) => scoreSections(before).findIndex((section) => section.includes(part)));
+  const [were, are] = [scoresOf(before), scoresOf(after)];
+  const scores = were.length === are.length ? sections.map((section) => ({ was: were[section], now: are[section] }))
+    : before.parts.map((part, index) => ({ was: partScore(before, part), now: partScore(after, after.parts[index]) }));
   if (scores.every(({ was, now }) => was === now)) return after;
   const [whole, total] = [scoredPoints(before), scoredPoints(after)];
   const freeBlocks = after.freeBlocks?.map((block) => {
@@ -356,7 +387,7 @@ function withScoresWritten(before: ExamPaper, after: ExamPaper): ExamPaper {
     return withScoreBoxes(block, (value) => {
       const own = near.find((index) => scores[index]?.was === value);
       if (own === undefined) return block.partId === null && value === whole ? total : value;
-      return own === 0 && value === total ? value : scores[own].now;
+      return sections[own] === 0 && value === total ? value : scores[own].now;
     });
   });
   return freeBlocks ? { ...after, freeBlocks } : after;
@@ -1305,7 +1336,7 @@ export function pointsLeft(paper: ExamPaper, partId: string | null): number | un
   const part = paper.parts.find((item) => item.id === partId);
   if (part && part.planned > 0) return roundHalf(part.planned - partScore(paper, part));
   // A part with a score of its own, and no plan: the exam's total says nothing of it.
-  if (scoresParts(paper) && part && part !== paper.parts[0]) return undefined;
+  if (scoresParts(paper) && part && !scoreSections(paper)[0].includes(part)) return undefined;
   return roundHalf(paper.header.totalPoints - scoredPoints(paper));
 }
 

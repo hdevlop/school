@@ -13,7 +13,7 @@ import { DRAG_CSS, dragBlock, keepFocusUntilClick, LinesGrip, MoveGrip, SHEET_GR
 import { FreeTable } from './FreeTable';
 import { FreeImage } from './FreeImage';
 import { wrapsText } from '../config/freeImage';
-import { exerciseHeading, namedNumber } from '../config/exerciseNames';
+import { exerciseHeading, headThemselves, namedNumber, partNumeral } from '../config/exerciseNames';
 import type { LinesEditor } from './FreeLines';
 import { FreeWriting } from './FreeWriting';
 import { keepWritingUntilClick, writeWhereClicked } from './clickToWrite';
@@ -21,7 +21,7 @@ import { listStarts, writingAt } from '../config/paperFreeText';
 import { numbersShown, pageNumberText, pageRoom, pageSetup, printedImage, PX_MM, sheetStyle } from '../config/paperPage';
 import { pictureUnder } from '../config/pictureLine';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange, type RowSpan } from '../config/paperPages';
-import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
+import { PAPER_LABELS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine, LONG_DOTS } from '../config/paperMath';
 import { UNMARKED } from '../config/questionHead';
 import {
@@ -1334,7 +1334,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
         const next = placed(blocks[blocks.indexOf(block) + 1]);
         if (!(prev ? pick(freeKey(prev))?.to === null : next ? pick(freeKey(next))?.from === 0 : after)) return null;
       }
-      if (block.kind === 'table') return <FreeTable key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.table} writing={writing} />;
+      if (block.kind === 'table') return <FreeTable key={key} block={block} dir={languageDirection(language)} range={range ?? ALL_ROWS} edit={writing?.table} writing={writing} />;
       if (block.kind === 'image') return <FreeImage key={key} block={printedImage(block, setup)} edit={writing?.image} mover={writing?.mover} beside={wrapsText(block, blocks[blocks.indexOf(block) + 1])} />;
       if (block.kind === 'lines') return <FreeAnswer key={key} block={block} range={range ?? ALL_ROWS} edit={writing?.lines} mover={writing?.mover} alone={alone} />;
       return <FreeWriting key={index} block={block} gap={gap} range={range ?? ALL_ROWS} edit={writing} points={marks} listFrom={listStarts(paper).get(block.id)}
@@ -1401,7 +1401,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
               ? (title && !repeatsHeader(title)
                 ? <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && <> <span data-part-points="">({points(partTotal, partLang)})</span></>}</h4>
                 : titleToType && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)} data-screen-only="">{titled(<span className="ph">{placeholders?.part}</span>)}</h4>)
-              : <h4 dir="auto" data-block={BLOCK.part(part.id)}>{PART_NUMERALS[headLang][index] ?? index + 1}. {titled(title || DOTS)} <span data-part-points="">({points(partTotal, headLang)})</span></h4>;
+              : !headThemselves(paper.parts) && <h4 dir="auto" data-block={BLOCK.part(part.id)}>{partNumeral(part, index, headLang)}{titled(title || DOTS)} <span data-part-points="">({points(partTotal, headLang)})</span></h4>;
             return (
               <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
                 {headed && heading}

@@ -6,10 +6,11 @@ import { EXAM_PAPER_TEXT_SCALE, FREE_LINES, type ExamPaper } from '@sms/contract
 import type { EditorExtension, ExtensionTool, ExtensionViewProps, NDocumentPagesProps } from 'najm-editor/react';
 import { LinesGrip } from '@/features/Exams/paper/components/blockDrag';
 import { PaperBlock, type LiveBlock } from '@/features/Exams/paper/components/PaperPreview';
-import { formatPoints, partLanguage, showsPoints } from '@/features/Exams/paper/config/examPaperModel';
+import { formatPoints, languageInPart, partLanguage, showsPoints } from '@/features/Exams/paper/config/examPaperModel';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
 import { pageSetup, type PageFrame } from '@/features/Exams/paper/config/paperPage';
 import { BLOCK } from '@/features/Exams/paper/config/paperPages';
+import { askId } from './nativeWords';
 import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
 import type { PaperOutput } from './toOutput';
 
@@ -129,13 +130,17 @@ export const schoolExtensions = (labels: SchoolBlockLabels, tools?: SchoolBlockT
  */
 export function schoolParagraphMark(paper: ExamPaper) {
   if (!showsPoints(paper)) return undefined;
-  const partOf = new Map((paper.freeBlocks ?? []).map((block) => [`${BLOCK_ID.free}${block.id}`, paper.parts.find((part) => part.id === block.partId)]));
+  // In the language its part is written in; a question's own words, in the question's.
+  const written = new Map(paper.parts.map((part) => [part.id, partLanguage(part, paper.language)]));
+  const languages = new Map([
+    ...(paper.freeBlocks ?? []).map((block) => [`${BLOCK_ID.free}${block.id}`, written.get(block.partId ?? '')] as const),
+    ...paper.parts.flatMap((part) => part.questions.map((question, at) => [askId(question.id), languageInPart(part, at, written.get(part.id)!)] as const)),
+  ]);
   return (annotations: { readonly [type: string]: unknown }, { blockId }: { blockId: string }) => {
     const value = annotations[SCHOOL_TYPES.points];
     // Given by its own words, they are read there. A question worth nothing on purpose says so.
     if (typeof value !== 'number' || annotations[SCHOOL_TYPES.written]) return undefined;
-    const part = partOf.get(blockId);
-    const language = part ? partLanguage(part, paper.language) : paper.language;
+    const language = languages.get(blockId) ?? paper.language;
     return `(${PAPER_LABELS[language].points(formatPoints(value, language))})`;
   };
 }

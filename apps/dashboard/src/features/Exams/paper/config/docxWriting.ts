@@ -1320,6 +1320,33 @@ class DocumentReader {
       heights = heights.toSpliced(at, 1, ...pieces.map((_, index) => (index ? null : added ? null : heights[at])));
       if (added && (borders ?? 'all') === 'all' && width === 1) borders = 'outside';
     }
+    // So does one beside others, a text to read by its picture: what stands beside it goes down over all its rows.
+    for (let at = 0; at < rows; at++) {
+      const cuts = new Map(cells.flatMap((cell) => {
+        const { lines } = cell.content;
+        if (cell.row !== at || cell.rows !== 1 || cell.columns === width || length(lines) <= limit) return [];
+        const pieces = cutLines(lines.filter(worded), (line) => wordsOf(line).trimEnd().length, width);
+        return pieces ? [[cell, pieces] as const] : [];
+      }));
+      const added = Math.max(0, ...[...cuts.values()].map((pieces) => pieces.length - 1));
+      if (!added || rows + added > EXAM_PAPER_LIMITS.freeTableRows) continue;
+      cells = cells.flatMap((item): LayoutCell<Cell>[] => {
+        const pieces = cuts.get(item);
+        if (!pieces) return [item.row > at ? { ...item, row: item.row + added } : item.row + item.rows > at ? { ...item, rows: item.rows + added } : item];
+        const { pictures } = item.content;
+        const last = pieces.length - 1;
+        return pieces.map((lines, index) => ({
+          ...item, row: at + index, rows: index === last ? 1 + added - last : 1,
+          ...(item.lines ? { lines: linesAt(item.lines, { top: index === 0, bottom: index === last }) } : {}),
+          // Its words stay together, in the middle of what stands beside them: at its top, a taller picture would leave room between them.
+          ...(last ? { vertical: index === 0 ? 'bottom' as const : index === last ? 'top' as const : 'middle' as const } : {}),
+          content: { ...item.content, lines, pictures: pictures.filter((picture) => (picture.below ? index === last : index === 0)) },
+        }));
+      });
+      rows += added;
+      heights = heights.toSpliced(at, 1, ...Array.from({ length: added + 1 }, () => null));
+      at += added;
+    }
 
     const content = cells.map((cell) => {
       const { lines } = cell.content;

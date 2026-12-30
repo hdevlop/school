@@ -790,7 +790,12 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     setWritingFocus(placed.focus);
     return true;
   }, [change, editor, openQuestion, t]);
-  const wordImported = () => notify([t('examPaper.word.done'), canReadPaper ? t('examPaper.word.doneAi', { action: t('examPaper.aiConvert.action') }) : null].filter(Boolean).join(' '), undo);
+  // What can make questions of it is named: the AI where the account has it, else the reading done here, when it finds any.
+  const wordImported = () => {
+    const latest = editor.latest();
+    const action = canReadPaper ? 'examPaper.aiConvert.action' : framedExercises(latest) || readWrittenExercises(latest).items.length ? 'examPaper.exercises.action' : null;
+    notify([t('examPaper.word.done'), action && t('examPaper.word.doneAi', { action: t(action) })].filter(Boolean).join(' '), undo);
+  };
   const readWord = async (file: File, caret: typeof selection.current) => {
     try {
       if (file.size > DOCX_LIMITS.fileBytes) throw new DocxRefused('tooLarge');

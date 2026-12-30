@@ -11,7 +11,7 @@ import {
   problemLettered, problemRows, questionNumbers, rowShown, showsPoints, splitBlanks,
   groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, shownPoints, subQuestionsOf,
 } from './examPaperModel';
-import { exerciseHeading, namedNumber } from './exerciseNames';
+import { exerciseHeading, headThemselves, namedNumber, partNumeral } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
 import { printedSentences } from './paperEdits';
 import { pictureUnder } from './pictureLine';
@@ -20,7 +20,7 @@ import { cellPictures, mergeAt } from './freeTable';
 import { cellFormat, cellWriting } from './tableWriting';
 import { listStarts, writingAt } from './paperFreeText';
 import { pageSetup, printedImage, type PageSetup } from './paperPage';
-import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from './paperLabels';
+import { PAPER_LABELS, type PaperLabels } from './paperLabels';
 import { mathPieces } from './paperMath';
 import { printedSigns } from './paperCalc';
 import { writingPieces } from './writingFormat';
@@ -418,13 +418,15 @@ class PaperExport {
     if (block.kind === 'table') {
       const columns = block.align.length;
       const { placement } = block;
+      // Its columns run the paper's way, as on the sheet, in a part written in the other language too.
+      const rtl = languageDirection(this.paper.language) === 'rtl';
       const wide = (this.width * (placement?.width ?? 100)) / 100;
       const widths = block.align.map((_, column) => (wide * (block.widths?.[column] ?? 100 / columns)) / 100);
       return [{
         kind: 'table', widths,
-        borders: block.borders ?? 'all', rtl: context.rtl, header: block.header, rowHeights: block.heights,
+        borders: block.borders ?? 'all', rtl, header: block.header, rowHeights: block.heights,
         // Word counts a table's indent from the side its columns begin.
-        ...(placement ? { indent: (this.width * (context.rtl ? 100 - placement.left - placement.width : placement.left)) / 100, padding: placement.padding } : {}),
+        ...(placement ? { indent: (this.width * (rtl ? 100 - placement.left - placement.width : placement.left)) / 100, padding: placement.padding } : {}),
         ...(placement?.boxes ? { boxes: placement.boxes } : {}), ...(block.look ? { look: block.look } : {}),
         rows: block.rows.map((row, index) => row.flatMap((_, column) => {
           const merge = mergeAt(block, index, column);
@@ -1030,8 +1032,8 @@ class PaperExport {
         if (title && !repeats) {
           blocks.push(this.paragraph([run(title, { bold: true, underline: 'single', size: 13 * scale }), ...(this.pointed ? [run(` ${this.points(total, partLang)}`, { bold: true, size: 13 * scale })] : [])], partContext, { align: 'center', keepNext: true, before: 6 }));
         }
-      } else {
-        blocks.push(this.paragraph([run(`${PART_NUMERALS[headLang][index] ?? index + 1}. ${title || DOTS} ${this.points(total, headLang)}`, { bold: true, size: 11.5 * scale })], { ...partContext, language: headLang, rtl: languageDirection(headLang) === 'rtl' }, { shading: GREY, keepNext: true, before: 6 }));
+      } else if (!headThemselves(this.paper.parts)) {
+        blocks.push(this.paragraph([run(`${partNumeral(part, index, headLang)}${title || DOTS} ${this.points(total, headLang)}`, { bold: true, size: 11.5 * scale })], { ...partContext, language: headLang, rtl: languageDirection(headLang) === 'rtl' }, { shading: GREY, keepNext: true, before: 6 }));
       }
       let countGroup = false;
       part.questions.forEach((question, at) => {

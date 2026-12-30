@@ -1,12 +1,15 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ListChecks, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, type ExamPaper } from '@sms/contracts';
-import { formatPoints, paperPoints, questionNames, questionNumbers } from '../config/examPaperModel';
+import { documentBlockId } from '../adapter/schoolHost';
+import { formatPoints, paperPoints, questionNames, scoredPoints } from '../config/examPaperModel';
 import { sheetWidthPx } from '../config/paperPage';
+import { BLOCK } from '../config/paperPages';
 import { CONVERT_TYPES, type ConvertType } from '../config/writingQuestion';
 import {
   framedExercises, initialChoices, readWrittenExercises, withWrittenExercises, writtenQuestion, writtenScores,
@@ -14,8 +17,11 @@ import {
 } from '../config/writtenExercises';
 import { onlyItems } from '../config/writingSuggestions';
 import { useSuggesting } from '../hooks/useWritingSuggestions';
-import { PaperPreview } from './PaperPreview';
 import { NumberField, SelectField } from './paperFields';
+import { ScoringChoice, scoresLine, useScoring } from './ScoringChoice';
+
+// Loaded once there is a page to show: najm-editor and the paper's pages.
+const PaperPages = dynamic(() => import('./PaperDocument').then((module) => module.PaperPages), { ssr: false });
 
 type Props = {
   open: boolean;
@@ -29,7 +35,8 @@ type Props = {
 };
 
 const PREVIEW_ZOOM = 0.55;
-const PREVIEW_PADDING_PX = 26;
+/** The room najm-editor leaves around its pages, both sides together: the box has none of its own. */
+const PREVIEW_PADDING_PX = 34;
 /** Types whose answers are read in the words under the instruction: without them there is no such question. */
 const NEEDS_ITS_WORDS = new Set<ConvertType>(['mcq', 'operations']);
 
@@ -75,8 +82,11 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
   const [showPoints, setShowPoints] = useState(true);
   const outcome = useMemo(() => withWrittenExercises(reading, choices, { restart: restarts && restart, showPoints: reading.hiddenPoints && showPoints }),
     [reading, choices, restarts, restart, showPoints]);
-  const result = typeof outcome === 'string' ? null : outcome;
-  const numbers = useMemo(() => (result ? questionNumbers(result.paper) : new Map<string, number>()), [result]);
+  const made = typeof outcome === 'string' ? null : outcome;
+  // A French paper and an Arabic one in the same file, with a score each: the teacher says whether they are one.
+  const scoring = useScoring(made?.paper ?? null);
+  const scored = scoring.result;
+  const result = useMemo(() => (made && scored ? { ...made, paper: scored } : null), [made, scored]);
   const names = useMemo(() => (result ? questionNames(result.paper) : new Map<string, string>()), [result]);
   const notes = useMemo(() => {
     const linear = new Set<string>();
@@ -92,6 +102,8 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
   }, [reading, choices]);
 
   const [shown, setShown] = useState<string | null>(null);
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const onPages = useCallback((layout: { pages: readonly unknown[] }) => setPageCount(layout.pages.length), []);
   const [zoom, setZoom] = useState(PREVIEW_ZOOM);
   const box = useRef<HTMLDivElement | null>(null);
   const sheetWidth = sheetWidthPx(paper.header);
@@ -107,10 +119,13 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
 
   const change = (key: string, patch: Partial<WrittenChoice>) => setChanged((current) => ({ ...current, [key]: { ...(current[key] ?? proposed[key]), ...patch } }));
   const tickAll = (on: boolean) => setChanged(Object.fromEntries(reading.items.map((item) => [item.key, { ...choices[item.key], on: on && (proposed[item.key].on || item.kind === 'exercise' || !writtenQuestion(reading.paper, item, choices[item.key])?.refused) }])));
+  /** Where the pages draw a question. */
+  const placeOf = (key: string | null) => { const id = key && result?.questions.get(key)?.id; return id ? `.ne-page [data-block="${documentBlockId(BLOCK.question(id))}"]` : null; };
+  const marked = placeOf(shown);
   const show = (key: string) => {
-    const id = result?.questions.get(key)?.id;
+    const place = placeOf(key);
     setShown(key);
-    if (id) box.current?.querySelector(`[data-question="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (place) box.current?.querySelector(place)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
 
   const score = (value: number) => formatPoints(value, paper.language);
@@ -120,8 +135,7 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
 
   const question = (item: WrittenQuestion): ReactNode => {
     const choice = choices[item.key];
-    const made = writtenQuestion(reading.paper, item, choice);
-    const refused = made?.refused;
+    const refused = writtenQuestion(reading.paper, item, choice)?.refused;
     const { points: given, pointsFrom } = scores.get(item.key)!;
     // Without points of its own, its sub-questions carry them.
     const hint = pointsFrom && (given ? pointsFrom !== 'written' && pointsFrom : 'subs');
@@ -184,12 +198,14 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
           {restarts && <Option checked={restart} onChange={setRestart} label={t('examPaper.exercises.restart')} hint={t('examPaper.exercises.restartHint')} />}
           {reading.hiddenPoints && <Option checked={showPoints} onChange={setShowPoints} label={t('examPaper.exercises.showPoints')} hint={t('examPaper.exercises.showPointsHint')} />}
 
+          <ScoringChoice scoring={scoring} paper={paper} />
+
           {reading.items.length > 0 ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <p aria-live="polite" className="tabular-nums">
                   <span className="font-semibold">{t('examPaper.exercises.found', count)}</span>
-                  {result && <span className="text-muted-foreground"> · {t('examPaper.convert.score', { before: score(paperPoints(paper)), after: score(paperPoints(result.paper)) })}</span>}
+                  {result && <span className="text-muted-foreground"> · {t('examPaper.convert.score', { before: score(paperPoints(paper)), after: scoring.scores && scoring.chosen === 'part' ? scoresLine(scoring.scores.separate, paper) : score(scoredPoints(result.paper)) })}</span>}
                 </p>
                 <span className="flex gap-1">
                   <NButton type="button" size="sm" variant="outline" autoLoading={false} onClick={() => tickAll(true)}>{t('examPaper.exercises.all')}</NButton>
@@ -230,12 +246,16 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
         </div>
 
         <section className="flex min-h-[18rem] flex-col overflow-hidden rounded-lg border bg-muted/70" aria-label={t('examPaper.word.preview')}>
-          <h3 className="shrink-0 border-b bg-card px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('examPaper.word.preview')}</h3>
-          <div ref={previewBox} className="min-h-0 flex-1 overflow-auto p-3">
+          <h3 className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('examPaper.word.preview')}
+            {result && pageCount !== null && <span className="normal-case tracking-normal tabular-nums" data-written-pages={pageCount}>{t('examPaper.preview.pages', { count: pageCount })}</span>}
+          </h3>
+          <div ref={previewBox} data-written-preview className="min-h-0 flex-1 overflow-auto">
             {result && (
               <div className="relative mx-auto w-fit">
-                <PaperPreview paper={result.paper} numbers={numbers} activeQuestionId={(shown && result.questions.get(shown)?.id) || null} showKey={false}
-                  logo={logo ?? null} ministry={ministry ?? null} emptyText="" style={{ zoom }} />
+                {/* An outline takes no room: the pages stay those that print. */}
+                {marked && <style>{`[data-written-preview] ${marked}{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}`}</style>}
+                <PaperPages paper={result.paper} logo={logo ?? null} ministry={ministry ?? null} zoom={zoom} onPages={onPages} />
               </div>
             )}
           </div>

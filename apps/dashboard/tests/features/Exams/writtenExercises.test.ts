@@ -134,14 +134,14 @@ describe('what names an exercise', () => {
 
 describe('an exercise without numbers', () => {
   it('is one question, its heading’s instruction taken', () => {
-    expect(shown(made(read(['Exercice 1 (3 pts) — Entoure les verbes :', 'manger – table – courir'])))).toEqual([['Exercice 1', '1 short_answer 3: Entoure les verbes : / manger – table – courir']]);
-    expect(shown(made(read(['Exercice 2 : Je coche les bonnes réponses (2 points)', '☐ Le soleil est une étoile.', '☐ La lune est une planète.'])))).toEqual([['Exercice 2', '1 mcq 2: Je coche les bonnes réponses']]);
+    expect(shown(made(read(['Exercice 1 (3 pts) — Entoure les verbes :', 'manger – table – courir'])))).toEqual([['', '1 short_answer 3: Exercice 1 — Entoure les verbes : / manger – table – courir']]);
+    expect(shown(made(read(['Exercice 2 : Je coche les bonnes réponses (2 points)', '☐ Le soleil est une étoile.', '☐ La lune est une planète.'])))).toEqual([['', '2 mcq 2: Exercice 2 : Je coche les bonnes réponses']]);
   });
   it('keeps its own title when it asks nothing', () => {
-    expect(shown(made(read(['Exercice 1 : Le sol (4 pts)', 'Cite deux sols : …………'])))).toEqual([['Exercice 1 : Le sol', '1 fill_blank 4: Cite deux sols : …………']]);
+    expect(shown(made(read(['Exercice 1 : Le sol (4 pts)', 'Cite deux sols : …………'])))).toEqual([['', '1 fill_blank 4: Exercice 1 : Le sol / Cite deux sols : …………']]);
   });
   it('has lettered questions numbered by the paper', () => {
-    expect(shown(made(read(['Exercice 1 (4 pts)', 'a) Calcule le total.', 'b) Explique ton calcul.'])))).toEqual([['Exercice 1', '1 short_answer 2: Calcule le total.', '2 short_answer 2: Explique ton calcul.']]);
+    expect(shown(made(read(['Exercice 1 (4 pts)', 'a) Calcule le total.', 'b) Explique ton calcul.'])))).toEqual([['', '1 short_answer 0: Exercice 1', '1a short_answer 2: Calcule le total.', '1b short_answer 2: Explique ton calcul.']]);
   });
   it('leaves a reading text alone', () => {
     const story = Array.from({ length: 70 }, () => 'mot').join(' ');
@@ -288,7 +288,7 @@ describe('letters in capitals', () => {
   });
   it.each([['A.', 'B.'], ['A -', 'B -'], ['A–', 'B–'], ['A)', 'B)']])('written « %s »', (a, b) => {
     const { paper } = made(read(['Exercice 1', `${a} Explique pourquoi.`, `${b} Calcule le total.`]));
-    expect(paper.parts[0].questions.map((question) => question.prompt)).toEqual(['Explique pourquoi.', 'Calcule le total.']);
+    expect(paper.parts[0].questions.map((question) => question.prompt)).toEqual(['Exercice 1', 'Explique pourquoi.', 'Calcule le total.']);
   });
   it('are answers when short, over answers of their own in small letters too', () => {
     expect(shown(made(read(['1) Quelle est la capitale ?', 'A) Rabat', 'B) Paris'])))).toEqual([['', '1 mcq 1: Quelle est la capitale ?']]);
@@ -297,7 +297,7 @@ describe('letters in capitals', () => {
     expect(paper.parts[0].questions[1].choices.map((choice) => choice.text)).toEqual(['Rabat', 'Paris']);
   });
   it('are not a name’s initial', () => {
-    expect(shown(made(read(['Exercice 1', 'A. Dumas est un auteur.', 'Cite un roman.'])))).toEqual([['Exercice 1', '1 short_answer 1: A. Dumas est un auteur. / Cite un roman.']]);
+    expect(shown(made(read(['Exercice 1', 'A. Dumas est un auteur.', 'Cite un roman.'])))).toEqual([['', '1 short_answer 1: Exercice 1 / A. Dumas est un auteur. / Cite un roman.']]);
   });
 });
 

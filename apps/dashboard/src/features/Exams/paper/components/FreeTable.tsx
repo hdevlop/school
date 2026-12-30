@@ -219,8 +219,9 @@ function CellPictures({ pictures, below, align, chosen, onChoose }: {
 /** Measure and print the same cell text. Only the screen overlays inputs.
  * The header repeats outside the numbered body rows on continuation pages.
  * A merged cell spans its rows and columns; a page never begins inside one. */
-export function FreeTable({ block, range, edit, writing }: {
-  block: FreeTableBlock; range: RowRange; edit?: TableEditor; writing?: FreeWritingEdit;
+export function FreeTable({ block, range, dir, edit, writing }: {
+  /** `dir`: the way its columns run, the paper's in every part of it. */
+  block: FreeTableBlock; range: RowRange; dir: 'ltr' | 'rtl'; edit?: TableEditor; writing?: FreeWritingEdit;
 }) {
   const mover: BlockMover | undefined = writing?.mover;
   const table = useRef<HTMLTableElement>(null);
@@ -497,7 +498,7 @@ export function FreeTable({ block, range, edit, writing }: {
       {edit && mover && range.from === 0 && (
         <MoveGrip id={block.id} mover={mover} onPress={() => { if (!active) edit.choose({ id: block.id, row: 0, column: 0 }); }} />
       )}
-      <table ref={table} data-borders={block.borders && block.borders !== 'all' ? block.borders : undefined}>
+      <table ref={table} dir={dir} data-borders={block.borders && block.borders !== 'all' ? block.borders : undefined}>
         {block.widths && <colgroup>{block.widths.map((width, column) => <col key={column} style={{ width: `${width}%` }} />)}</colgroup>}
         {block.header && <thead>{render(block.rows[0], 0, true)}</thead>}
         <tbody>{block.rows.slice(first, last + 1).map((values, index) => render(values, index + first, false))}</tbody>

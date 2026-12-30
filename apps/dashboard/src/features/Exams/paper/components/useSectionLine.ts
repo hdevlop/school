@@ -15,6 +15,6 @@ export function useSectionLine() {
   return (sections: readonly SectionScore[], paper: ExamPaper) => {
     const languages = sections.map(({ part }) => partLanguage(part, paper.language));
     const differ = new Set(languages).size === languages.length;
-    return sections.map((section, at) => `${section.part.title.trim() || t(differ ? `examPaper.languages.${languages[at]}` : 'examPaper.part.untitled', { number: section.index + 1 })} ${sectionMarks(section, paper.language)}`).join(' · ');
+    return sections.map((section, at) => `${((!section.exercises || !differ) && section.part.title.trim()) || t(differ ? `examPaper.languages.${languages[at]}` : 'examPaper.part.untitled', { number: section.index + 1 })} ${sectionMarks(section, paper.language)}`).join(' · ');
   };
 }
