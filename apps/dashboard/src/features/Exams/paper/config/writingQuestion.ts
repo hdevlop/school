@@ -6,6 +6,7 @@ import { createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, new
 import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
 import { withWritingLook } from './questionLooks';
+import { withPictureLine } from './pictureLine';
 import { DIGITS, digitsOf, writtenPoints } from './writtenPoints';
 import { freeValue, joinWriting, paragraphStyle, sliceWriting } from './writingFormat';
 import { mathTokens, scriptCharacters } from './writingMath';
@@ -48,8 +49,8 @@ export type ConvertSource = {
   area?: FreeLinesBlock;
   /** Its first letter is known to number it, even in capitals: alone, « A. Dumas » is a name. */
   lettered?: boolean;
-  /** Read over several blocks as one text (`gather`): these, the picture among them, and whether words come after that picture. */
-  gathered?: { ids: readonly string[]; image?: ExamPaperImage; between: boolean };
+  /** Read over several blocks as one text (`gather`): these, the picture among them, and how much of that text stands before it. */
+  gathered?: { ids: readonly string[]; image?: ExamPaperImage; before: number };
 };
 
 export type ConvertNote =
@@ -64,7 +65,7 @@ export type ConvertNote =
   | { kind: 'noChoices' }
   | { kind: 'noOperations' }
   | { kind: 'noBlanks' }
-  | { kind: 'picture'; /** Written before some of the words: a question prints it under them all. */ moved: boolean }
+  | { kind: 'picture'; /** It stood where a question has no place for a picture, before all the words or among the answers: it prints under the words. */ moved: boolean }
   | { kind: 'pageBreak' }
   | { kind: 'laterBreak' };
 
@@ -364,7 +365,7 @@ function gather(paper: ExamPaper, ids: readonly string[]) {
   const blocks = [...siblings.slice(0, from), text, ...lines, ...siblings.slice(from + ids.length)];
   return {
     paper: { ...paper, freeBlocks: [...blocks, ...(paper.freeBlocks ?? []).filter((block) => !siblings.includes(block))] },
-    text, last: texts.at(-1)!, image, between: Boolean(picture) && chosen.indexOf(picture) < chosen.indexOf(texts.at(-1)!),
+    text, last: texts.at(-1)!, image, before: picture ? texts.filter((block) => chosen.indexOf(block) < chosen.indexOf(picture)).map(freeValue).join('\n').length : 0,
   };
 }
 
@@ -383,7 +384,7 @@ export function gatheredSource(paper: ExamPaper, ids: readonly string[], start: 
   const to = lastBlock?.kind === 'text' ? length - freeValue(lastBlock).length + end : length;
   const { partId, beforeQuestionId, id } = all.text;
   const source = to > from ? convertSource(all.paper, { partId, beforeQuestionId, id, start: from, end: to }) : null;
-  return source && { ...source, gathered: { ids, ...(all.image ? { image: all.image } : {}), between: all.between } };
+  return source && { ...source, gathered: { ids, ...(all.image ? { image: all.image } : {}), before: all.before } };
 }
 
 /**
@@ -523,6 +524,20 @@ function recognise(source: ConvertSource, type: ConvertType): Read {
   return read;
 }
 
+/** The line of the question's words its picture stands under; null under them all. `moved`: it cannot stand where it was written. */
+function pictureOver({ gathered, value }: ConvertSource, { text, origin }: Traced, typed = ''): { line: number | null; moved: boolean } {
+  const { before } = gathered!;
+  let at = 0;
+  let last = -1;
+  let line: number | null = null;
+  text.split('\n').forEach((words, index) => {
+    const own = origin.slice(at, at + words.length).filter((place) => place >= 0 && place < before);
+    at += words.length + 1;
+    if (own.length) { line = index; last = Math.max(last, ...own); }
+  });
+  return line === null ? { line, moved: true } : { line, moved: Boolean(value.slice(last + 1, before).replace(typed, '').trim()) };
+}
+
 /** The question the selection makes as `type`: recognised when asked, else the words as written. */
 export function proposeQuestion(source: ConvertSource, type: ConvertType, options: { recognise: boolean; points?: number }): ConvertProposal {
   const notes: ConvertNote[] = [];
@@ -578,8 +593,9 @@ export function proposeQuestion(source: ConvertSource, type: ConvertType, option
   question = withWritingLook(question, [source]);
   for (const text of new Set(linear)) notes.push({ kind: 'linearMath', text });
   if (source.gathered?.image) {
-    question = { ...question, image: source.gathered.image };
-    notes.push({ kind: 'picture', moved: source.gathered.between });
+    const { line, moved } = pictureOver(source, prompt, read.typed?.text);
+    question = withPictureLine({ ...question, image: source.gathered.image }, line);
+    notes.push({ kind: 'picture', moved });
   }
   if (source.pageBreak) notes.push({ kind: 'pageBreak' });
   if (source.laterBreak) notes.push({ kind: 'laterBreak' });

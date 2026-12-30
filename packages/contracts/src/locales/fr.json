@@ -9867,6 +9867,8 @@
       "pictureLoading": "Préparation de l’image…",
       "pictureReplace": "Remplacer",
       "pictureRemove": "Retirer l’image",
+      "pictureUp": "Monter l’image",
+      "pictureDown": "Descendre l’image",
       "pictureWidth": "Largeur sur la copie (%)",
       "pictureNotPicture": "Choisissez une image (PNG, JPEG ou WebP).",
       "pictureUnreadable": "Ce fichier n’a pas pu être lu comme une image.",
@@ -10563,7 +10565,7 @@
       },
       "note": {
         "picture": "L’image sélectionnée devient celle de la question.",
-        "pictureMoved": "L’image devient celle de la question : elle s’imprime sous toute la consigne, pas entre deux lignes.",
+        "pictureMoved": "L’image devient celle de la question : elle s’imprime sous la consigne, pas à l’endroit où elle était.",
         "pointsMoved": "Les {{points}} points du paragraphe passent à la question.",
         "typedPoints": "« {{text}} » devient les points de la question.",
         "number": "Le numéro « {{text}} » est retiré : la question a le sien.",

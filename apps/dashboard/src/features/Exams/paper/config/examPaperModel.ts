@@ -27,6 +27,7 @@ import { rebaseBold } from './paperBold';
 import { copiedLooks, withLooksMoved } from './questionLooks';
 import { withScoreBoxes } from './scoreBox';
 import { paperImageCount, paperItemPictureCount, withoutItemPictures } from './paperImage';
+import { withPictureKept } from './pictureLine';
 import { belowQuestion, pastBelow, writingOf } from './questionBelow';
 
 /**
@@ -1322,7 +1323,7 @@ export function updateQuestion(paper: ExamPaper, questionId: string, change: Par
   return mapPart(paper, place.part.id, (part) => ({
     ...part,
     questions: part.questions.map((question) => (question.id === questionId
-      ? withLinePicturesMoved(question, withLooksMoved(question, withStylesMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change })))
+      ? withPictureKept(question, withLinePicturesMoved(question, withLooksMoved(question, withStylesMoved(question, typeof change === 'function' ? change(question) : { ...question, ...change }))))
       : question)),
   }));
 }
@@ -1433,7 +1434,7 @@ function withinImageRoom(questions: ExamPaperQuestion[], room: { images: number;
     let kept = question;
     if (kept.image) {
       if (images > 0) images -= 1;
-      else { const { image: _dropped, ...rest } = kept; kept = rest; }
+      else { const { image: _dropped, pictureLine: _line, ...rest } = kept; kept = rest; }
     }
     const pictures = questionItemPictures(kept).length;
     if (pictures <= items) { items -= pictures; return kept; }

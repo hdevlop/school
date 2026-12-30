@@ -9766,6 +9766,8 @@
       "pictureLoading": "Preparando la imagen…",
       "pictureReplace": "Reemplazar",
       "pictureRemove": "Quitar la imagen",
+      "pictureUp": "Subir la imagen",
+      "pictureDown": "Bajar la imagen",
       "pictureWidth": "Ancho en el examen (%)",
       "pictureNotPicture": "Elija una imagen (PNG, JPEG o WebP).",
       "pictureUnreadable": "No se pudo leer este archivo como imagen.",
@@ -10462,7 +10464,7 @@
       },
       "note": {
         "picture": "La imagen seleccionada pasa a ser la de la pregunta.",
-        "pictureMoved": "La imagen pasa a ser la de la pregunta: se imprime debajo de todo el enunciado, no entre dos líneas.",
+        "pictureMoved": "La imagen pasa a ser la de la pregunta: se imprime bajo la consigna, no donde estaba.",
         "pointsMoved": "Los {{points}} puntos del párrafo pasan a la pregunta.",
         "typedPoints": "« {{text}} » se convierte en los puntos de la pregunta.",
         "number": "Se quita el número « {{text}} »: la pregunta tiene el suyo.",

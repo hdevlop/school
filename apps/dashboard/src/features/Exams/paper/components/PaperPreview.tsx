@@ -19,6 +19,7 @@ import { FreeWriting } from './FreeWriting';
 import { keepWritingUntilClick, writeWhereClicked } from './clickToWrite';
 import { listStarts, writingAt } from '../config/paperFreeText';
 import { numbersShown, pageNumberText, pageRoom, pageSetup, printedImage, PX_MM, sheetStyle } from '../config/paperPage';
+import { pictureUnder } from '../config/pictureLine';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange, type RowSpan } from '../config/paperPages';
 import { PAPER_LABELS, PART_NUMERALS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine, LONG_DOTS } from '../config/paperMath';
@@ -30,7 +31,7 @@ import { textStylesAt } from '../config/paperBold';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
 import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, OpenedText, PaperEditing, pickTableCell, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
 import { ChartOnPaper, MATH_ON_PAPER_CSS, OperationsOnPaper } from './MathOnPaper';
-import { EmptyPicture, MediaPicture, PICTURE_ON_PAPER_CSS, PointsOnPaper } from './PictureOnPaper';
+import { EmptyPicture, MediaPicture, PICTURE_ON_PAPER_CSS, PictureAmong, pictureClass, PictureTools, PointsOnPaper } from './PictureOnPaper';
 import { SizedPicture } from './SizedPicture';
 import { moveMatched, movePairRow, movePrinted } from './rowMoves';
 import { AskedBox, ChoiceBox, ExpectedLine, ExpectedTool, ExpectedOnLines, MixedNote, Hint, ON_PAPER_CSS, PaperTools, RemoveRow, TickBox } from './OnPaperTools';
@@ -303,7 +304,7 @@ function Box({ ticked }: { ticked: boolean }) {
  * as the school's papers write them: "أضع وأنجز ما يلي: (7 ن)". `untitled`:
  * what stands for the words of a head that has none (isUntitledHead).
  */
-function Prompt({ question, after, showKey = false, untitled }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean; untitled?: ReactNode }) {
+function Prompt({ question, after, showKey = false, untitled, picture }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean; untitled?: ReactNode; /** Its picture, under the line `pictureUnder` says. */ picture?: ReactNode }) {
   const lines = question.prompt.split('\n');
   const lineStarts = pieceStarts(lines, 0, () => 1);
   const styles = questionRuns(question, 'prompt');
@@ -354,11 +355,13 @@ function Prompt({ question, after, showKey = false, untitled }: { question: Exam
       </span>
     );
   });
+  const under = picture ? pictureUnder(question) : null;
   // Its items several to a line: the lines under the instruction, which keeps a line of its own.
   if (question.perLine && (question.type === 'fill_blank' || question.type === 'mark') && printed.length > 1) {
-    return <>{printed[0]}<span {...perLineProps('pl-items', question.perLine)}>{printed.slice(1)}</span></>;
+    const items = (from: number, to?: number) => (from < (to ?? printed.length) ? <span {...perLineProps('pl-items', question.perLine)}>{printed.slice(from, to)}</span> : null);
+    return <>{printed[0]}{under === null ? items(1) : <>{items(1, under + 1)}{picture}{items(under + 1)}</>}</>;
   }
-  return <>{printed}</>;
+  return <>{under === null ? printed : <>{printed.slice(0, under + 1)}{picture}{printed.slice(under + 1)}</>}</>;
 }
 
 /**
@@ -1440,10 +1443,11 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                             {(sub || namedNumber(question.prompt) === null) && <span dir={sub ? labelDirection(letters.get(question.id) ?? '') : undefined} className={sub ? 'num letter' : named ? 'num name' : 'num'}>{sub ? `${letters.get(question.id)})` : named ?? numbers.get(question.id)}</span>}
                             <span className="prompt" dir="auto">
                               <EditableText at="prompt" value={promptSource(question)} multiline block math="text" onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
-                                onPicture={(edit, picture) => edit.picture?.(question.id, picture)}
+                                onPicture={(edit, picture, line) => edit.picture?.(question.id, picture, line)}
                                 pieces={question.type === 'fill_blank' ? (sheet && !showKey ? 'blanks-asked' : 'blanks') : question.type === 'mark' ? (sheet && !showKey ? 'marks-asked' : 'marks') : undefined} styled={promptStyling(question)}
-                                after={pointsShown ? `(${points(shownPoints, questionLang)})` : undefined}>
-                                <Prompt question={question} showKey={showKey} untitled={untitled ? (tools ? <>{' '}<Hint name="examPaper.onPaper.titleHere" /></> : '\u200b') : undefined} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />
+                                after={pointsShown ? `(${points(shownPoints, questionLang)})` : undefined}
+                                picture={picturedAt(question)}>
+                                <Prompt question={question} picture={pictureUnder(question) !== null && <QuestionPicture question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} />} showKey={showKey} untitled={untitled ? (tools ? <>{' '}<Hint name="examPaper.onPaper.titleHere" /></> : '\u200b') : undefined} after={pointsShown ? <span className="pts">({points(shownPoints, questionLang)})</span> : undefined} />
                               </EditableText>
                               {question.mediaPlace !== 'after' && <QuestionMedia question={question} tools={tools} onSelect={measure || sheet ? undefined : onSelectMedia} />}
                             </span>
@@ -1470,25 +1474,41 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
 
 const everything = () => ALL_ROWS;
 
+/** A click on it opens its own panel, not the question's form; on najm-editor's sheet it is set where it prints. */
+const selecting = (onSelect: NonNullable<MediaProps['onSelect']>, questionId: string, kind: 'image' | 'shape') => (event: MouseEvent) => { event.stopPropagation(); onSelect(questionId, kind); };
+
+/** A question's picture, where it prints. */
+function QuestionPicture({ question, tools, onSelect }: MediaProps) {
+  if (!question.image) return null;
+  if (tools) return <MediaPicture question={question} image={question.image} />;
+  return (
+    <span className={pictureClass(question)} data-media={onSelect ? 'image' : undefined} onClick={onSelect && selecting(onSelect, question.id, 'image')}>
+      <SizedPicture src={question.image.src} width={question.image.width} />
+    </span>
+  );
+}
+
+/** The same for the field its words are typed in: the picture stands in it, no part of what is typed. */
+const picturedAt = (question: ExamPaperQuestion) => { const line = pictureUnder(question); return line === null ? undefined : { line, ...question.image! }; };
+
 /**
  * A question's picture and shape: under its instruction, part of its head,
  * or after its answer (`mediaPlace`). A « label » question's picture prints
  * with its points, in its answer, instead.
  */
-function QuestionMedia({ question, tools, onSelect }: { question: ExamPaperQuestion; tools?: boolean; onSelect?: (questionId: string, kind: 'image' | 'shape') => void }) {
+type MediaProps = { question: ExamPaperQuestion; tools?: boolean; onSelect?: (questionId: string, kind: 'image' | 'shape') => void };
+function QuestionMedia({ question, tools, onSelect }: MediaProps) {
   if (question.type === 'label') return null;
-  // A click on it opens its own panel, not the question's form; on najm-editor's sheet it is set where it prints.
-  const select = (kind: 'image' | 'shape') => (onSelect ? (event: MouseEvent) => { event.stopPropagation(); onSelect(question.id, kind); } : undefined);
+  // Between two paragraphs of its words, its picture is drawn there: its tools alone are here.
+  const among = pictureUnder(question) !== null;
+  const select = onSelect ? selecting(onSelect, question.id, 'shape') : undefined;
   return (
     <>
-      {question.image && tools && <MediaPicture question={question} image={question.image} />}
-      {question.image && !tools && (
-        <span className="q-pic" data-media={onSelect ? 'image' : undefined} onClick={select('image')}>
-          <SizedPicture src={question.image.src} width={question.image.width} />
-        </span>
-      )}
+      {!among && <QuestionPicture question={question} tools={tools} onSelect={onSelect} />}
+      {among && tools && <PictureAmong question={question} image={question.image!} />}
+      {question.image && tools && <PictureTools question={question} place />}
       {/* A shape from the bank, drawn by the paper at its printed size. */}
-      {question.shape && <span className="q-pic" data-media={onSelect ? 'shape' : undefined} onClick={select('shape')}><ShapeFigure shape={question.shape} /></span>}
+      {question.shape && <span className="q-pic" data-media={onSelect ? 'shape' : undefined} onClick={select}><ShapeFigure shape={question.shape} /></span>}
       {question.shape && tools && <PaperTools tools={[{ name: 'examPaper.onPaper.setShape', plain: true, run: (edit) => edit.shape?.(question.id) }]} />}
     </>
   );

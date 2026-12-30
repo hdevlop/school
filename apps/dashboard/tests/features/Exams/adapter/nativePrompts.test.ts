@@ -209,6 +209,16 @@ describe('a question taken as one thing', () => {
     expect([questionsOf(second)[0].image, freeWords(second)]).toEqual([questionsOf(after)[0].image, [['b', 'image']]]);
   });
 
+  it('a picture put between two paragraphs of its words stays there', () => {
+    const words = 'Observe.\nDécris.\nConclus.';
+    const paper: ExamPaper = { ...paperOf(), parts: [{ ...createPart('Partie', 10, [{ ...A, prompt: words }, B]), id: 'p' }] };
+    // At the end of the first, in the middle of the second, at the end of the last: under all of them, nothing is said.
+    for (const [offset, line] of [[8, 0], [12, 1], [words.length, undefined]] as const) {
+      const [question] = questionsOf(paperAfter(paper, [at(a, offset), { type: 'insertImage', src: PICTURE, ratio: 1 }]));
+      expect([question.image?.src, question.pictureLine]).toEqual([PICTURE, line]);
+    }
+  });
+
   it('a multiple choice keeps its answers, their IDs and its correction, whatever is done to its words', () => {
     const M = createQuestion('mcq', { id: 'm', prompt: 'Choisis la bonne réponse.', points: 1, choices: [{ id: 'x', text: 'Un' }, { id: 'y', text: 'Deux' }], correctChoiceId: 'y' });
     const paper: ExamPaper = { ...paperOf(), parts: [{ ...createPart('Partie', 10, [A, M, B]), id: 'p' }] };

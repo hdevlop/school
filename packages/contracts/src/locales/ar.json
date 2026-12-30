@@ -9780,6 +9780,8 @@
       "pictureLoading": "جار تحضير الصورة…",
       "pictureReplace": "استبدال",
       "pictureRemove": "حذف الصورة",
+      "pictureUp": "رفع الصورة",
+      "pictureDown": "إنزال الصورة",
       "pictureWidth": "العرض في الورقة (%)",
       "pictureNotPicture": "اختر صورة (PNG أو JPEG أو WebP).",
       "pictureUnreadable": "تعذرت قراءة هذا الملف كصورة.",
@@ -10476,7 +10478,7 @@
       },
       "note": {
         "picture": "تصبح الصورة المحددة صورة السؤال.",
-        "pictureMoved": "تصبح الصورة صورة السؤال: تُطبع تحت التعليمة كلها، لا بين سطرين.",
+        "pictureMoved": "تصبح الصورة صورةَ السؤال: تُطبع تحت التعليمة، لا في موضعها السابق.",
         "pointsMoved": "تنتقل نقط الفقرة ({{points}}) إلى السؤال.",
         "typedPoints": "« {{text}} » تصبح نقط السؤال.",
         "number": "حُذف الرقم « {{text}} »: للسؤال رقمه.",

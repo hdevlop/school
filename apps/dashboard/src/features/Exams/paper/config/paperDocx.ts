@@ -14,6 +14,7 @@ import {
 import { exerciseHeading, namedNumber } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
 import { printedSentences } from './paperEdits';
+import { pictureUnder } from './pictureLine';
 import { wrapsText } from './freeImage';
 import { cellPictures, mergeAt } from './freeTable';
 import { cellFormat, cellWriting } from './tableWriting';
@@ -625,7 +626,7 @@ class PaperExport {
       near: `${number ?? ''}. ${excerpt(question.prompt.split('\n')[0] ?? '')}`.trim(),
     };
     const media = (): DocxBlock[] => (question.type === 'label' ? [] : [
-      ...(question.image ? this.pictureParagraph(question.image.src, (question.image.width / 100) * this.width, 'center', context) : []),
+      ...(pictureUnder(question) === null ? this.ownPicture(question, context) : []),
       ...(question.shape ? this.drawn('shape', question, context) : []),
     ]);
     const blocks: DocxBlock[] = [
@@ -639,6 +640,11 @@ class PaperExport {
     if (question.pageBreak && first?.kind === 'p') first.pageBreakBefore = true;
     // A sub-question is set in under its head, as on the paper.
     return mark.letter ? blocks.map((block) => (block.kind === 'p' ? { ...block, indent: (block.indent ?? 0) + SUB_INDENT } : block)) : blocks;
+  }
+
+  /** The question's picture, in a paragraph of its own. */
+  private ownPicture({ image }: ExamPaperQuestion, context: Context) {
+    return image ? this.pictureParagraph(image.src, (image.width / 100) * this.width, 'center', context) : [];
   }
 
   /** The instruction, its first line bold (and underlined on a class test, but for a sub-question's or one under its exercise's name), its number before it and its points after it. */
@@ -700,10 +706,16 @@ class PaperExport {
     const paragraphs = printed.map(({ runs, index }) => this.paragraph(index === 0 ? [...lead, ...runs, ...(points ? [points] : [])] : runs, context, {
       ...(index === 0 ? { keepNext: true, ...(named ? {} : { before: 4 }) } : { indent: 7.6 }),
     }));
+    // Its picture, where it stands between two of them.
+    const under = pictureUnder(question);
     if (question.perLine && (question.type === 'fill_blank' || question.type === 'mark') && paragraphs.length > 2) {
-      return [...name, paragraphs[0], ...this.grid(paragraphs.slice(1).map((paragraph) => [{ ...paragraph, indent: undefined }]), question.perLine, context, 7.6)];
+      const items = (list: DocxParagraph[]) => (list.length ? this.grid(list.map((paragraph) => [{ ...paragraph, indent: undefined }]), question.perLine!, context, 7.6) : []);
+      return [...name, paragraphs[0], ...(under === null ? items(paragraphs.slice(1)) : [...items(paragraphs.slice(1, under + 1)), ...this.ownPicture(question, context), ...items(paragraphs.slice(under + 1))])];
     }
-    return [...name, ...paragraphs];
+    if (under === null) return [...name, ...paragraphs];
+    // The line over a picture stays on its page.
+    paragraphs[under] = { ...paragraphs[under], keepNext: true };
+    return [...name, ...paragraphs.slice(0, under + 1), ...this.ownPicture(question, context), ...paragraphs.slice(under + 1)];
   }
 
   private answer(question: ExamPaperQuestion, context: Context): DocxBlock[] {

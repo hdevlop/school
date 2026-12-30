@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b and F4c built, F4a decided and F3 opened to teachers the same day, next is [F5](#f5-add-an-optional-évaluation-tab).** The owner has one decision to take, on [F4d](#f4d-version-2-only-if-needed). This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b and F4c, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, next is [F5](#f5-add-an-optional-évaluation-tab).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c and F4d, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -35,7 +35,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F12a](#f12a-keep-and-restore-versions) | **Built 2026-12-29.** Go back to an earlier copy of a paper | School migration, before F4b |
 | [F4b](#f4b-short-answers-and-multiple-choice) | **Built 2026-12-29.** Make a question of ordinary text, and ordinary text of a question | School only, no change to stored data |
 | [F4c](#f4c-the-other-question-families) | **Built 2026-12-29.** The same for the other question types | School only, no change to stored data |
-| [F4d](#f4d-version-2-only-if-needed) | Edits the current format cannot hold | Only if F4a–F4c prove the need. Gated by F10 |
+| [F4d](#f4d-version-2-only-if-needed) | **Built 2026-12-29 as one optional field.** Keep a picture between two paragraphs of a question | Approved by the owner. School only, the paper stays version 1 |
 | [F5](#f5-add-an-optional-évaluation-tab) | Reach school tools from one optional tab | Can start after F2, connect F4b actions as they land |
 | [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | Recognize exercises locally without rewriting them | F4b and F5 |
 | [F7](#f7-edit-marks-where-they-appear) | Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
@@ -210,7 +210,7 @@ Opened 29 December 2026, on `main`, not pushed. Every short answer without a pic
 ### Carried to later steps
 
 - **Done in F4b and F4c:** the words of 14 of the 16 types. Rows, cells and answers are still taken whole in a selection, as are the two types F4c left and a question with a picture beside a line.
-- **F4d:** alignment, lists and indents in a question's words, only if teachers ask for them.
+- **Not held yet:** alignment, lists and indents in a question's words. Another optional field, only if teachers ask for them.
 - **Not tried:** a real phone, Safari, Firefox, and the full Najm browser suite, which its release needs.
 
 ### Where it is
@@ -219,7 +219,7 @@ Opened 29 December 2026, on `main`, not pushed. Every short answer without a pic
 - `adapter/nativeEdits.ts`: the rules above (`settleNative`).
 - `adapter/nativePrompts.ts`: draws the paper and takes each change back.
 - `adapter/places.ts`: where a caret or a selection is in the paper.
-- Checks: `scripts/test-exam-native-prompts.mjs` (84 checks, on an exam and an assessment), `nativePrompts.test.ts` and `places.test.ts`.
+- Checks: `scripts/test-exam-native-prompts.mjs` (94 checks, on an exam and an assessment, in halves with `PART=1/2` and `PART=2/2`), `nativePrompts.test.ts` and `places.test.ts`.
 
 ### The work order
 
@@ -265,7 +265,7 @@ The checks are `scripts/test-exam-native-prompts.mjs` (22) and `tests/features/E
 
 | Edit | Today, in the trial |
 | --- | --- |
-| Alignment, list, indent, paragraph spacing | Refused, with a message. Nothing is lost. The likeliest first optional field for F4d |
+| Alignment, list, indent, paragraph spacing | Refused, with a message. Nothing is lost. A later optional field, if teachers ask |
 | A table put inside the words | The words leave the question and become ordinary text around it. The question stays, empty |
 | A picture beside one line of a prompt (`linePictures`) | Not drawn this way. The question stays a School field |
 | Shift+Enter | Kept as a new line. A line and a paragraph are the same thing in a prompt |
@@ -316,7 +316,7 @@ Before F3, draw the prompts of two `short_answer` questions as native editable t
 - A copy has IDs of its own, its correction included.
 - Answers in the other script (« Rabat » under Arabic words) are detached one a line, from the question's side. On one line the page would show them in reverse.
 
-**What version 1 cannot hold.** A picture between two paragraphs of one question: it prints under all the words. The conversion says so before it is confirmed. This is the first real case for [F4d](#f4d-version-2-only-if-needed), where an optional field, the line a picture stands after, would be enough. The owner decides.
+**What version 1 could not hold.** A picture between two paragraphs of one question: it printed under all the words. [F4d](#f4d-version-2-only-if-needed) added the field that holds it, the same day.
 
 **Carried to later steps**
 
@@ -365,6 +365,26 @@ One family of the [F2 table](#f2-edit-the-words-the-teacher-sees) at a time, eac
 
 ### F4d. Version 2, only if needed
 
+**Built 2026-12-29, not pushed, as one optional field.** The owner approved it. No version 2 was needed. `pictureLine` on a question is the paragraph its picture prints under when others follow. A paper without it is read, drawn and saved as before.
+
+| A teacher can | How |
+| --- | --- |
+| Put a picture between two paragraphs of a question | Paste it, or use **Image** on the Insertion tab, with the caret in the paragraph it goes under |
+| Move it a paragraph up or down | **Monter l'image** and **Descendre l'image**, on the Question tab |
+| Make it wider | Pull its corner, as for any picture |
+| Write around it | It stays between the same words while paragraphs are added, joined or taken away |
+| Convert and detach with it | **Convertir** and **Détacher** leave it where it stands |
+
+It works in the 14 types whose words are ordinary text and in the two that are School's fields, on exams and assessments. The pupils' copy, the correction and the Word file have the picture in the same place.
+
+**Kept as it was.** One picture for each question. A « label » question keeps its picture with its points. Alignment, lists and indents in a question's words are still refused with a message.
+
+**Not tried.** A real phone, Safari, Firefox, and a teacher. The [F10 recovery exercise](#f10-protect-existing-papers-and-roll-out-gradually) has not been run. An older build of School does not know the field: it prints the picture under all the words and refuses to save the paper.
+
+**Where it is.** `config/pictureLine.ts` holds the place and how it follows the words. `config/pictureSize.ts` reads a picture's shape from its file. `adapter/nativePrompts.ts` leaves its room in the sheet. Checks: `pictureLine.test.ts`, `detachQuestion.test.ts`, `paperDocx.test.ts`, `ExamPaperPictures.test.ts` and `scripts/test-exam-native-prompts.mjs`.
+
+**The work order**
+
 Start only when F4a–F4c have recorded a real teacher edit that version 1 loses. First try an optional field added to version 1, as earlier features did. If that cannot hold it, introduce a version 2 School paper for those drafts only, behind every [F10 safeguard](#f10-protect-existing-papers-and-roll-out-gradually). The owner approves this step before it begins.
 
 ### Ownership and position rules
@@ -391,7 +411,7 @@ For example, the SVT diagram prompt can point to paragraph `p17`, image `img4` a
 
 **Implementation boundary.** Keep the portable model and position mapping generic in `najm-editor`. Use plain, versioned School types through `@sms/contracts`. Keep [ExamPaperDto.ts](../../packages/server/src/modules/exams/ExamPaperDto.ts), [ExamPaperService.ts](../../packages/server/src/modules/exams/ExamPaperService.ts) and [AssessmentPaperService.ts](../../packages/server/src/modules/assessments/AssessmentPaperService.ts) aligned. Include downstream readers such as the question bank, reuse, publication, scoring, print and DOCX export. Never persist two editable copies of a prompt.
 
-**Done when** a teacher can turn selected material into a question, insert an explanation and a picture between its paragraphs, move it, duplicate it, detach one copy and undo each action. Reload and compare the pupil and correction copies. Complete this sequence for short answers and MCQs in F4b, then for each family in F4c. F4d is complete when it is built and passes F10, or when it is recorded as not needed.
+**Done when** a teacher can turn selected material into a question, insert an explanation and a picture between its paragraphs, move it, duplicate it, detach one copy and undo each action. Reload and compare the pupil and correction copies. Complete this sequence for short answers and MCQs in F4b, then for each family in F4c. F4d is built for the picture. A version 2 is recorded as not needed so far.
 
 ## F5. Add an optional Évaluation tab
 

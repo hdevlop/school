@@ -25,6 +25,7 @@ import { moveFreeParagraphs } from '../config/freeLines';
 import { placeFreeBlock } from '../config/paperMove';
 import { withExercisesNumbered } from '../config/exerciseNumbering';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
+import { withPictureLine } from '../config/pictureLine';
 import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount, redrawnWidth } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
 import { isDocx, withImportedPaper } from '../config/paperImport';
@@ -998,26 +999,27 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     toast.error(t('examPaper.insert.noRoom'));
     return false;
   };
-  const setPicture = async (questionId: string, file: Blob) => {
+  /** `line`: the paragraph of its words it stands under, where it has no picture yet. */
+  const setPicture = async (questionId: string, file: Blob, line: number | null = null) => {
     if (!isPictureFile(file)) { toast.error(t('examPaper.question.pictureNotPicture')); return; }
     try {
       const src = await paperImageData(file);
       if (!roomForPicture(questionId)) return;
-      actions.changeQuestion(questionId, (current) => ({ ...current, image: { src, width: current.image?.width ?? DEFAULT_IMAGE_WIDTH } }), { undoable: true });
+      actions.changeQuestion(questionId, (current) => (current.image ? { ...current, image: { ...current.image, src } } : withPictureLine({ ...current, image: { src, width: DEFAULT_IMAGE_WIDTH } }, line)), { undoable: true });
       if (!inDocument) showMedia(questionId, 'image');
     } catch {
       toast.error(t('examPaper.question.pictureUnreadable'));
     }
   };
-  const pickPicture = (questionId: string) => {
+  const pickPicture = (questionId: string, line?: number | null) => {
     if (!roomForPicture(questionId)) return;
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = () => { const file = input.files?.[0]; if (file) void setPicture(questionId, file); };
+    input.onchange = () => { const file = input.files?.[0]; if (file) void setPicture(questionId, file, line); };
     input.click();
   };
-  const insertPicture = () => { if (openQuestionId) pickPicture(openQuestionId); };
+  const insertPicture = () => { if (openQuestionId) pickPicture(openQuestionId, onSheet.current?.line(openQuestionId)); };
   // The Insert menu's shape: an empty one under the chosen question's instruction, chosen and sized in its form.
   const insertShape = () => {
     const questionId = openQuestionId;
@@ -1278,7 +1280,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     letGo: () => openQuestion(null),
     remove: deleteQuestion,
     question: (questionId, update, drag) => { change((current) => updateQuestion(current, questionId, update), drag ? { typingId: drag } : { undoable: true }); },
-    picture: async (questionId, picture) => {
+    picture: async (questionId, picture, line = -1) => {
       const held = () => findQuestion(editor.latest(), questionId)?.question;
       // Its picture is changed in its panel, where the one it has is seen.
       if (held()?.image) { toast.error(t('examPaper.writing.pastePictureHere')); return; }
@@ -1286,7 +1288,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       try {
         const src = await paperImageData(picture);
         if (!held() || held()?.image) return;
-        change((current) => updateQuestion(current, questionId, (question) => ({ ...question, image: { src, width: DEFAULT_IMAGE_WIDTH } })), { undoable: true });
+        change((current) => updateQuestion(current, questionId, (question) => withPictureLine({ ...question, image: { src, width: DEFAULT_IMAGE_WIDTH } }, line)), { undoable: true });
       } catch {
         toast.error(t('examPaper.question.pictureUnreadable'));
       }

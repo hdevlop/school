@@ -263,7 +263,7 @@ export const withResults = (remainder: string): QuestionEdit => (question) => ({
 export const withImageWidth = (width: number): QuestionEdit => (question) => (question.image
   ? { ...question, image: { ...question.image, width: Math.round(Math.min(EXAM_PAPER_LIMITS.imageWidthMax, Math.max(EXAM_PAPER_LIMITS.imageWidthMin, width))) } }
   : question);
-export const withoutImage: QuestionEdit = ({ image: _removed, ...question }) => question;
+export const withoutImage: QuestionEdit = ({ image: _removed, pictureLine: _line, ...question }) => question;
 
 const withPoints = (change: (points: ExamPaperLabel[]) => ExamPaperLabel[]): QuestionEdit => (question) => ({ ...question, labels: change(question.labels ?? []) });
 /** A point more, after the others, at a place in per cent of the picture. */

@@ -7,6 +7,7 @@ import { findQuestion, isSubQuestion, languageDirection, languageInPart, newPape
 import { fitImageWidth, mergeText } from './freeImage';
 import { paperFits } from './freeLines';
 import { writingAt, type FreeSelection } from './paperFreeText';
+import { pictureUnder } from './pictureLine';
 
 /**
  * A question made ordinary writing again, where it stands: the way back from
@@ -51,7 +52,11 @@ export function detachQuestion(paper: ExamPaper, questionId: string, ratio?: num
   };
   const first = { ...(question.points > 0 ? { points: question.points } : {}), ...(question.pageBreak ? { pageBreak: true as const } : {}) };
   const said = promptWords(question);
-  const words = written(said, Object.keys(first).length ? [{ index: 0, ...first }] : []);
+  // A picture between two of its paragraphs stays there: the words are a text before it, and one after.
+  const under = pictureUnder(question);
+  const cut = under === null ? said.text.length : said.text.split('\n').slice(0, under + 1).join('\n').length;
+  const share = (from: number, to: number): Words => ({ text: said.text.slice(from, to), runs: said.runs.filter((run) => run.end > from && run.start < to).map((run) => ({ ...run, start: Math.max(run.start, from) - from, end: Math.min(run.end, to) - from })) });
+  const words = written(share(0, cut), Object.keys(first).length ? [{ index: 0, ...first }] : []);
   const picture: FreeBlock[] = question.image ? [{ id: newPaperId(), kind: 'image', ...gap, src: question.image.src, ratio: ratio!, width: fitImageWidth(question.image.width, ratio!), align: 'center' }] : [];
   // Every line is set from the side the question is read from, whatever letters it is in: « ☐ Rabat » under Arabic words.
   const language = languageInPart(part, index, partLanguage(part, paper.language));
@@ -65,7 +70,7 @@ export function detachQuestion(paper: ExamPaper, questionId: string, ratio?: num
     }
     return written(joined(item.lines, '\n'), item.lines.flatMap(({ text }, at): NonNullable<FreeTextBlock['layout']> => (readFrom(text) === direction ? [] : [{ index: at, direction }])));
   });
-  const own = mergeText([words, ...(question.mediaPlace === 'after' ? [...below, ...picture] : [...picture, ...below])]);
+  const own = mergeText([words, ...(under !== null ? [...picture, written(share(cut + 1, said.text.length)), ...below] : question.mediaPlace === 'after' ? [...below, ...picture] : [...picture, ...below])]);
   // The line over a table or a picture stays on its page, as a question's words do.
   own.forEach((block, at) => {
     if (block.kind !== 'text' || !['table', 'image'].includes(own[at + 1]?.kind)) return;
@@ -93,5 +98,5 @@ export function detachQuestion(paper: ExamPaper, questionId: string, ratio?: num
     parts: paper.parts.map((item) => (item.id === part.id ? { ...item, questions: item.questions.filter((each) => each.id !== questionId).map((each) => (subs.has(each.id) ? withoutSub(each) : each)) } : item)),
     freeBlocks: [...blocks, ...others],
   });
-  return done ? { paper: done, at: { ...gap, id, start, end: start + said.text.length }, lost: questionKey(question).answered > 0 } : { refused: 'room' };
+  return done ? { paper: done, at: { ...gap, id, start, end: start + cut }, lost: questionKey(question).answered > 0 } : { refused: 'room' };
 }

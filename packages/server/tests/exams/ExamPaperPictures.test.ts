@@ -32,6 +32,15 @@ const save = (...questions: Record<string, unknown>[]) => saveExamPaperDto.safeP
 const messages = (result: ReturnType<typeof save>) => (result.success ? [] : result.error.issues.map((issue) => issue.message));
 
 describe('a paper’s pictures on save', () => {
+  it('keeps the line of the words a picture stands under, and refuses one that is no line', () => {
+    const at = (pictureLine: unknown) => save(question('q1', { type: 'short_answer', prompt: 'Un\nDeux', image: { src: PIXEL, width: 70 }, pictureLine }));
+    const kept = at(0);
+    expect(kept.success && kept.data.paper.parts[0].questions[0].pictureLine).toBe(0);
+    for (const wrong of [-1, 0.5, '0', null, EXAM_PAPER_LIMITS.prompt + 1]) expect(at(wrong).success).toBe(false);
+    const before = save(question('q1', { type: 'short_answer', image: { src: PIXEL, width: 70 } }));
+    expect(before.success && 'pictureLine' in before.data.paper.parts[0].questions[0]).toBe(false);
+  });
+
   it('keeps a PNG, JPEG or WebP picture and its numbered points', () => {
     const result = save(question('q1', {
       image: { src: PIXEL, width: 70 },

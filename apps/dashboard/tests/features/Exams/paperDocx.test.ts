@@ -67,6 +67,21 @@ describe('the pupils’ copy holds nothing of the key', () => {
   });
 });
 
+describe('a picture between two paragraphs of a question', () => {
+  it('stands between them in the file, whatever the question', () => {
+    const order = (type: 'short_answer' | 'fill_blank', more = {}) => {
+      const paper = { ...emptyPaper({ title: 'Contrôle' }), parts: [createPart('Partie', 4, [createQuestion(type, { prompt: 'Observe\nPuis lis\nEnfin réponds', image: { src: DATA_URL, width: 40 }, ...more })])] };
+      const xml = strFromU8(unzipSync(paperDocx(paper, { key: false, pictures: new Map([[DATA_URL, picture()]]), title: 'Contrôle' }).bytes)['word/document.xml']);
+      return [...xml.matchAll(/Observe|Puis lis|Enfin réponds|<w:drawing>/gu)].map(([found]) => found);
+    };
+    expect(order('short_answer')).toEqual(['Observe', 'Puis lis', 'Enfin réponds', '<w:drawing>']);
+    expect(order('short_answer', { pictureLine: 0 })).toEqual(['Observe', '<w:drawing>', 'Puis lis', 'Enfin réponds']);
+    expect(order('fill_blank', { pictureLine: 1 })).toEqual(['Observe', 'Puis lis', '<w:drawing>', 'Enfin réponds']);
+    // Its items several to a line: one grid over it, one under.
+    expect(order('fill_blank', { pictureLine: 1, perLine: 2 })).toEqual(['Observe', 'Puis lis', '<w:drawing>', 'Enfin réponds']);
+  });
+});
+
 describe('free writing comes back from Word as it went', () => {
   const blocks: FreeBlock[] = [
     { id: 'w', kind: 'text', partId: null, beforeQuestionId: null,

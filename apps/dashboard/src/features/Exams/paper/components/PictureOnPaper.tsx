@@ -1,10 +1,13 @@
 'use client';
 
-import { useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { EXAM_PAPER_LIMITS, type ExamPaperImage, type ExamPaperLabel, type ExamPaperQuestion } from '@sms/contracts';
 import { labelPlace, newPaperId } from '../config/examPaperModel';
 import { addPoint, movePoint, removePoint, withImageWidth, withoutImage, withPointName } from '../config/paperEdits';
 import type { RowRange } from '../config/paperPages';
+import { pictureMoved, picturedParagraph, pictureUnder } from '../config/pictureLine';
+import { pictureShape, UNREAD_SHAPE } from '../config/pictureSize';
+import { ASKED_TEXT } from '../adapter/nativeWords';
 import { followPointer } from './blockDrag';
 import { CutFromPaperDialog, useImportPages } from './CutFromPaperDialog';
 import { Hint, leaveField, PaperTools, RemoveRow } from './OnPaperTools';
@@ -28,6 +31,8 @@ function placeIn(frame: Element, clientX: number, clientY: number) {
 }
 
 const keep = (event: MouseEvent) => event.preventDefault();
+/** CSS pixels in a millimetre. */
+const PX_MM = 96 / 25.4;
 
 /** Where the picture goes, while there is none. */
 export function EmptyPicture({ question }: { question: ExamPaperQuestion }) {
@@ -80,26 +85,31 @@ function SizeGrip({ question, image }: { question: ExamPaperQuestion; image: Exa
   };
   const name = t('examPaper.onPaper.pictureSize');
   return (
-    <span className="w-size" data-screen-only="" role="slider" tabIndex={edit ? 0 : undefined} title={name} aria-label={name}
+    // A button: the sheet begins a selection of its words at a press on anything else, and this one stands over them.
+    <button type="button" className="w-size" data-screen-only="" role="slider" tabIndex={edit ? 0 : undefined} title={name} aria-label={name}
       aria-valuemin={EXAM_PAPER_LIMITS.imageWidthMin} aria-valuemax={EXAM_PAPER_LIMITS.imageWidthMax} aria-valuenow={image.width}
       onMouseDown={keep} onClick={(event) => event.stopPropagation()} onPointerDown={pull} onKeyDown={nudge} />
   );
 }
 
-/** What is done to the picture, in the ribbon; `place`: it may go after the answer. */
-function PictureTools({ question, place }: { question: ExamPaperQuestion; place?: boolean }) {
+/** What is done to the picture, in the ribbon; `place`: it may go among the words, and after the answer. */
+export function PictureTools({ question, place }: { question: ExamPaperQuestion; place?: boolean }) {
   const edit = usePaperEdit();
   // The pages of the paper just imported, to cut the picture from again.
   const pages = useImportPages();
   const [cutting, setCutting] = useState(false);
   const after = question.mediaPlace === 'after';
+  const [up, down] = [pictureMoved(question, -1), pictureMoved(question, 1)];
+  const moving = (delta: -1 | 1) => (target: PaperEdit) => target.question(question.id, (current) => pictureMoved(current, delta) ?? current);
   return (
     <>
       <PaperTools tools={[
         ...(question.image ? [
           { name: 'examPaper.question.pictureReplace', plain: true, run: (target: PaperEdit) => target.pickPicture?.(question.id) },
           { name: 'examPaper.question.pictureRemove', plain: true, run: (target: PaperEdit) => target.question(question.id, withoutImage) },
-          ...(place ? [{ name: after ? 'examPaper.onPaper.pictureBefore' : 'examPaper.onPaper.pictureAfter', plain: true, run: (target: PaperEdit) => target.question(question.id, (current) => ({ ...current, mediaPlace: after ? undefined : 'after' })) }] : []),
+          ...(place && up ? [{ name: 'examPaper.question.pictureUp', plain: true, run: moving(-1) }] : []),
+          ...(place && down ? [{ name: 'examPaper.question.pictureDown', plain: true, run: moving(1) }] : []),
+          ...(place && pictureUnder(question) === null ? [{ name: after ? 'examPaper.onPaper.pictureBefore' : 'examPaper.onPaper.pictureAfter', plain: true, run: (target: PaperEdit) => target.question(question.id, (current) => ({ ...current, mediaPlace: after ? undefined : 'after' })) }] : []),
         ] : []),
         ...(pages ? [{ name: question.image ? 'examPaper.question.cutAgain' : 'examPaper.question.cutFromPaper', plain: true, run: () => setCutting(true) }] : []),
       ]} />
@@ -112,15 +122,50 @@ function PictureTools({ question, place }: { question: ExamPaperQuestion; place?
   );
 }
 
-/** A picture under the question's instruction, or after its answer. */
+/** `among`: between two paragraphs of its words (`nativeCss` draws that one itself). */
+export const pictureClass = (question: ExamPaperQuestion) => (pictureUnder(question) === null ? 'q-pic' : 'q-pic among');
+/** A picture under the question's instruction, between two of its paragraphs, or after its answer. */
 export function MediaPicture({ question, image }: { question: ExamPaperQuestion; image: ExamPaperImage }) {
   return (
-    <>
-      <span className="q-pic">
-        <SizedPicture className="w-sized" src={image.src} width={image.width}><SizeGrip question={question} image={image} /></SizedPicture>
-      </span>
-      <PictureTools question={question} place />
-    </>
+    <span className={pictureClass(question)}>
+      <SizedPicture className="w-sized" src={image.src} width={image.width}><SizeGrip question={question} image={image} /></SizedPicture>
+    </span>
+  );
+}
+
+/**
+ * The corner of a picture between two paragraphs that are the document's own
+ * text: the text's style draws the picture (`nativeCss`), and this stands
+ * over it, wherever the page puts it. Nothing where School draws the words.
+ */
+export function PictureAmong({ question, image }: { question: ExamPaperQuestion; image: ExamPaperImage }) {
+  const frame = useRef<HTMLSpanElement>(null);
+  const at = picturedParagraph(question.prompt, pictureUnder(question) ?? 0);
+  const shape = pictureShape(image.src) ?? UNREAD_SHAPE;
+  const [place, setPlace] = useState<{ left: number; top: number; room: number; width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    let frameId = 0;
+    const follow = () => {
+      const own = frame.current?.offsetParent as HTMLElement | null | undefined;
+      const words = own?.closest('.ne-extension')?.previousElementSibling;
+      const over = words?.matches(ASKED_TEXT) ? words.querySelector<HTMLElement>(`:scope > [data-paragraph="${at.offset}"]`) : null;
+      if (own && over) {
+        const [box, base] = [over.getBoundingClientRect(), own.getBoundingClientRect()];
+        const scale = base.width / own.offsetWidth || 1;
+        // The room under the words, less what is left between them and the picture.
+        const height = parseFloat(getComputedStyle(over).paddingBottom) - at.room * PX_MM;
+        const next = { left: (box.left - base.left) / scale, top: (box.bottom - base.top) / scale - height - at.under * PX_MM, room: box.width / scale, width: height * shape, height };
+        setPlace((was) => (was && Object.entries(next).every(([name, value]) => Math.abs(was[name as keyof typeof next] - value) < 0.5) ? was : next));
+      } else setPlace(null);
+      frameId = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => cancelAnimationFrame(frameId);
+  }, [at.offset, at.room, at.under, shape]);
+  return (
+    <span ref={frame} className={place ? 'w-among' : 'w-among unplaced'} data-screen-only="" style={place ? { left: place.left, top: place.top, width: place.room, height: place.height } : undefined}>
+      <span className="w-sized" style={place ? { width: place.width } : undefined}><SizeGrip question={question} image={image} /></span>
+    </span>
   );
 }
 
@@ -227,13 +272,18 @@ export const PICTURE_ON_PAPER_CSS = `
 .exam-paper .w-empty-pic b{color:#374151;font-size:11pt}
 .exam-paper .w-empty-pic:is(:hover,:focus-visible,[data-over]){border-color:#15803d;background:#f0fdf4;color:#15803d}
 .exam-paper .w-sized{position:relative}
+.exam-paper .q:has(>.q-head .w-among){position:relative}
+.exam-paper .w-among{position:absolute;z-index:2;display:flex;justify-content:center;pointer-events:none}
+.exam-paper .w-among.unplaced{visibility:hidden}
+.exam-paper .w-among>.w-sized{display:block;height:100%}
+.exam-paper .w-among .w-size{pointer-events:auto}
 .exam-paper .w-place{position:absolute;inset:0;cursor:crosshair}
 .exam-paper .w-place.full{cursor:default}
 .exam-paper .w-pt{cursor:grab;touch-action:none;user-select:none;outline-offset:0.6mm}
 .exam-paper .w-pt::after{content:'';position:absolute;inset:-1.8mm;border-radius:999px}
 .exam-paper .w-pt:is(:hover,:focus-visible){border-color:#15803d;color:#15803d}
 .exam-paper .w-pt.unnamed{border-color:#d97706;color:#b45309;background:#fffbeb}
-.exam-paper .w-size{position:absolute;right:-1.6mm;bottom:-1.6mm;width:3.2mm;height:3.2mm;box-sizing:border-box;border:0.9pt solid #15803d;border-radius:0.8mm;background:#fff;cursor:nwse-resize;touch-action:none}
+.exam-paper .w-size{position:absolute;right:-1.6mm;bottom:-1.6mm;width:3.2mm;height:3.2mm;margin:0;padding:0;box-sizing:border-box;border:0.9pt solid #15803d;border-radius:0.8mm;background:#fff;cursor:nwse-resize;touch-action:none}
 .exam-paper .w-size::after{content:'';position:absolute;inset:-2mm}
 .exam-paper .pic-names .write>.ed{min-width:0;line-height:5.5mm}
 `;

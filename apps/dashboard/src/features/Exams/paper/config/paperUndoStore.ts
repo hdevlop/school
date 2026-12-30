@@ -70,7 +70,7 @@ function mapQuestionImage(question: ExamPaperQuestion, change: (src: string) => 
   if (!question.image) return question;
   const src = change(question.image.src);
   if (src !== null) return { ...question, image: { ...question.image, src } };
-  const { image: _dropped, ...rest } = question;
+  const { image: _dropped, pictureLine: _line, ...rest } = question;
   return rest;
 }
 

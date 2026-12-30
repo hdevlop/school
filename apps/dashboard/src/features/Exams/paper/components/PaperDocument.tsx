@@ -15,8 +15,9 @@ import { shortcutKey } from '../config/shortcutKey';
 import { askedIn, placeOf, selectionOf, spanOf, splitsQuestion, wholeBlock, wordsAt, writingPlaceOf } from '../adapter/places';
 import { BLOCK_ID, documentBlockId, SCHOOL_TYPES, schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
-import { nativeAsked, nativeCss, nativeHost } from '../adapter/nativePrompts';
-import { idOf, isRest } from '../adapter/nativeWords';
+import { nativeAsked, nativeCss, nativeHost, nativePictures } from '../adapter/nativePrompts';
+import { askId, idOf, isRest, wordsOf } from '../adapter/nativeWords';
+import { lineAtCaret } from '../config/pictureLine';
 import { toDocument } from '../adapter/toDocument';
 import { toOutput, type OutputAudience } from '../adapter/toOutput';
 import { firstPlace, usePaperDocument } from '../adapter/usePaperDocument';
@@ -51,6 +52,8 @@ const REFUSED: Record<DocumentRefusal | RefusalReason, string | null> = {
 };
 
 export type PaperDocumentHandle = {
+  /** The paragraph of this question's words a picture put at the caret stands under; none where the caret is elsewhere. */
+  line: (questionId: string) => number | undefined;
   /** The keyboard where it was last, else where writing begins. */
   focus: () => void;
   /** Prints one copy, as it is when asked. False when it could not be printed, or this account may not have the key. */
@@ -211,11 +214,17 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
     const view = desk.getBoundingClientRect();
     if (box.top < view.top || box.bottom > view.bottom) desk.scrollBy({ top: box.top - view.top - view.height / 2 });
   }), []);
+  const lineIn = useCallback((questionId: string) => {
+    const at = inner.current?.getState().selection;
+    const words = at && 'start' in at && !at.cell && at.blockId === askId(questionId) ? sheet().blocks.find(({ id }) => id === at.blockId) : undefined;
+    return words?.kind === 'text' && at && 'start' in at ? lineAtCaret(wordsOf(words), at.start) : undefined;
+  }, [sheet]);
   useImperativeHandle(handle, () => ({
     place: () => placeOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     writing: () => writingPlaceOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     span: () => spanOf(sheet(), latest(), inner.current?.getState().selection ?? null),
     range: () => { const at = inner.current?.getState().selection ?? null; return at && 'anchor' in at ? spanOf(sheet(), latest(), at) : null; },
+    line: lineIn,
     splits: () => splitsQuestion(sheet(), inner.current?.getState().selection ?? null),
     clear: () => Boolean(inner.current?.run({ type: 'delete' })),
     write: (field, at) => {
@@ -255,7 +264,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
       const asked = { pages: schoolPages(output, labels, { logo, ministry }), title, done };
       setPrint((now) => { if (now) { done(false); return now; } return asked; });
     }),
-  }), [canSeeKey, describe, labels, latest, logo, ministry, sheet, show, showCaret]);
+  }), [canSeeKey, describe, labels, latest, lineIn, logo, ministry, sheet, show, showCaret]);
 
   // How far across the page the arrows go up and down, from the first of them: a short line on the way does not change it.
   const across = useRef<number | null>(null);
@@ -352,7 +361,7 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
       if (!question || pictures.length !== 1 || event.clipboardData.getData('text/plain').trim()) return;
       event.preventDefault();
       event.stopPropagation();
-      live.edit.picture?.(question, pictures[0]);
+      live.edit.picture?.(question, pictures[0], lineIn(question));
     }} onKeyDownCapture={readOnly ? undefined : (event) => {
       if (arrow(event) || questionKey(event)) return;
       // Only the document body. A question's own inputs and a table cell keep their local Select All.
@@ -450,6 +459,7 @@ function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, sho
   const storePicture = useCallback((picture: Blob) => (inner.current?.getState().table ? cellPictureData(picture, FREE_CELL_PICTURE.max) : paperImageData(picture)), [inner]);
   return (
     <SchoolBlocks value={source}>
+      {native && <style>{nativePictures(paper)}</style>}
       {native && <style>{nativeCss(paper, t('examPaper.onPaper.titleHere'))}</style>}
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={native ? nativeHost : schoolHost} extensions={extensions} words={words}
         history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} onFocusMode={onFocusMode} layout="fill" />

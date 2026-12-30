@@ -11,6 +11,7 @@ import {
 } from '../config/examPaperModel';
 import { isBoldAt, toggleBold } from '../config/paperBold';
 import { problemPairs } from '../config/paperEdits';
+import { pictureUnder } from '../config/pictureLine';
 import { correctedKey, keyStatus, operationChecks, promptCalculations, readCalculation, resultText } from '../config/paperCalc';
 import { PAPER_LABELS } from '../config/paperLabels';
 import { axisRange, figureAxis, figureSizeLimits, figureSquare, middleAxis } from '../config/paperMath';
@@ -1156,9 +1157,9 @@ export function MediaPlaceChoice({ question, onChange }: Pick<Props, 'question' 
       <span className="text-xs font-medium text-muted-foreground">{t('examPaper.question.mediaPlace')}</span>
       <div className="inline-flex w-fit overflow-hidden rounded-md border" role="radiogroup" aria-label={t('examPaper.question.mediaPlace')}>
         {EXAM_PAPER_MEDIA_PLACE_VALUES.map((place) => {
-          const on = (question.mediaPlace ?? 'before') === place;
+          const on = (question.mediaPlace ?? 'before') === place && pictureUnder(question) === null;
           return (
-            <button key={place} type="button" role="radio" aria-checked={on} onClick={() => onChange({ mediaPlace: place === 'before' ? undefined : place })}
+            <button key={place} type="button" role="radio" aria-checked={on} onClick={() => onChange({ mediaPlace: place === 'before' ? undefined : place, pictureLine: undefined })}
               className={cn('px-3 py-1.5 text-sm', on ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
               {t(`examPaper.question.mediaPlaces.${place}`)}
             </button>

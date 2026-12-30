@@ -91,13 +91,13 @@ const FOOT_GROUPS: readonly QuestionGroup[] = ['content', ...GROUPS.filter((grou
 /** Where the question's own tools (sheetTools) go: a row more is its content, unless it is said here. */
 const OWN_GROUPS: Record<string, QuestionGroup> = {
   'examPaper.math.calculate': 'answers', 'examPaper.onPaper.expected': 'answers', 'examPaper.onPaper.criteria': 'answers', 'examPaper.onPaper.setShape': 'illustration',
-  'examPaper.question.pictureReplace': 'illustration', 'examPaper.question.pictureRemove': 'illustration', 'examPaper.onPaper.pictureAfter': 'illustration', 'examPaper.onPaper.pictureBefore': 'illustration',
+  'examPaper.question.pictureReplace': 'illustration', 'examPaper.question.pictureRemove': 'illustration', 'examPaper.onPaper.pictureAfter': 'illustration', 'examPaper.onPaper.pictureBefore': 'illustration', 'examPaper.question.pictureUp': 'illustration', 'examPaper.question.pictureDown': 'illustration',
   'examPaper.question.cutAgain': 'illustration', 'examPaper.question.cutFromPaper': 'illustration',
 };
 /** The icons of what is done to the chosen question or its picture (sheetTools). */
 const OWN_ICONS: Record<string, typeof Plus> = {
   'examPaper.math.calculate': Calculator, 'examPaper.onPaper.expected': FileCheck2, 'examPaper.onPaper.criteria': FileCheck2, 'examPaper.onPaper.setShape': Shapes,
-  'examPaper.question.pictureReplace': ImagePlus, 'examPaper.question.pictureRemove': Trash2, 'examPaper.onPaper.pictureAfter': ArrowDown, 'examPaper.onPaper.pictureBefore': ArrowUp,
+  'examPaper.question.pictureReplace': ImagePlus, 'examPaper.question.pictureRemove': Trash2, 'examPaper.onPaper.pictureAfter': ArrowDown, 'examPaper.onPaper.pictureBefore': ArrowUp, 'examPaper.question.pictureUp': ArrowUp, 'examPaper.question.pictureDown': ArrowDown,
   'examPaper.question.cutAgain': Scissors, 'examPaper.question.cutFromPaper': Scissors,
   'examPaper.question.choiceUp': ArrowUp, 'examPaper.question.choiceDown': ArrowDown, 'examPaper.question.rowUp': ArrowUp, 'examPaper.question.rowDown': ArrowDown,
 };

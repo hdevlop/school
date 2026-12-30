@@ -16,6 +16,7 @@ import { blankRoom, cellAnswer, isBoxAnswer, toAnswerCell, toggleMarkAt, toTextC
 import { fieldRuns, toggleBlankAt, typedText, withFieldRuns, type QuestionEdit } from '../config/paperEdits';
 import { formattedLook, lookRange, lookState } from '../config/questionLooks';
 import { changeStyle, isCharacterCommand, type WritingCommand } from '../config/writingFormat';
+import { lineAtCaret, movedPictureLine } from '../config/pictureLine';
 import { BLOCK } from '../config/paperPages';
 import { FigureSettings, PointsBadge, TableSizePicker } from './QuestionRow';
 import { FigureCanvas, FloatingBar, type FigureLayer } from './FigureCanvas';
@@ -48,8 +49,8 @@ export type PaperEdit = {
   question: (questionId: string, update: QuestionEdit, drag?: string) => void;
   part: (partId: string, patch: Pick<ExamPaperPart, 'title'>) => void;
   text: (body: string, drag?: string) => void;
-  /** A picture pasted in a question's words, made the question's. */
-  picture?: (questionId: string, picture: Blob) => void;
+  /** A picture pasted in a question's words, made the question's; `line`: the paragraph it stands under. */
+  picture?: (questionId: string, picture: Blob, line?: number) => void;
   /** A picture pasted where the text takes words alone. */
   pictureRefused?: () => void;
   /** The reading text as typed (`body`), with `style` toggled on its words from `start` to `end`. */
@@ -379,6 +380,24 @@ function fillField(element: HTMLElement, text: string, kind: FieldPieces | undef
   }));
 }
 
+/** A picture under one of the field's lines: in it to be seen, and nothing of its text. */
+export type FieldPicture = { line: number; src: string; width: number };
+function putPicture(element: HTMLElement, text: string, { line, src, width }: FieldPicture) {
+  const doc = element.ownerDocument;
+  const [frame, sized, image] = [doc.createElement('span'), doc.createElement('span'), doc.createElement('img')];
+  frame.className = 'ed-picture';
+  frame.contentEditable = 'false';
+  frame.dataset.raw = '';
+  sized.style.width = `${width}%`;
+  image.src = src;
+  image.alt = '';
+  sized.append(image);
+  frame.append(sized);
+  const range = doc.createRange();
+  range.setStart(...keptPoint(element, text.split('\n').slice(0, line + 1).join('\n').length));
+  range.insertNode(frame);
+}
+
 const lookOf = (element: HTMLElement): WritingStyle | null => (element.dataset.look ? JSON.parse(element.dataset.look) as WritingStyle : null);
 
 /**
@@ -587,8 +606,10 @@ function insertPlain(element: HTMLElement, text: string) {
  * ribbon's formats for words instead (questionLooks), by their name (`at`):
  * the field is written in its looks, and what it shows is what is kept.
  */
-export function EditableText({ value, onCommit, onPicture, multiline = false, block = false, fill = false, plain = false, drawn = false, pieces, styled, row, math, focusId, at, after, children }: {
+export function EditableText({ value, picture, onCommit, onPicture, multiline = false, block = false, fill = false, plain = false, drawn = false, pieces, styled, row, math, focusId, at, after, children }: {
   value: string;
+  /** The picture it prints between two of its lines. */
+  picture?: FieldPicture;
   /** Printed with no look of its own (a bank's word): typed as plain text. */
   plain?: boolean;
   /** Printed in a drawing (SVG). */
@@ -601,7 +622,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   focusId?: string;
   onCommit: (edit: PaperEdit, text: string) => void;
   /** What a picture pasted in it becomes; absent, the teacher is told where to paste one. */
-  onPicture?: (edit: PaperEdit, picture: Blob) => void;
+  onPicture?: (edit: PaperEdit, picture: Blob, line: number) => void;
   multiline?: boolean;
   block?: boolean;
   fill?: boolean;
@@ -618,6 +639,12 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const question = useQuestionWords();
   // The question whose words these are, to format as the ribbon does.
   const worded = own && at && !plain && question?.id === own.questionId ? question : null;
+  /** The field filled with this text, its picture still between the same lines. */
+  const show = (element: HTMLElement, text: string, kind: FieldPieces | undefined, runs: readonly WritingRun[]) => {
+    fillField(element, text, kind, runs, worded ? math : undefined);
+    const line = picture && movedPictureLine(value, text, picture.line);
+    if (line !== undefined && line < text.split('\n').length - 1) putPicture(element, text, { ...picture!, line });
+  };
   const looks = worded ? fieldRuns(worded, at!) : styled ? runsOf(value, styled.runs) : [];
   const name = focusId ?? (own && at ? fieldKey(own.questionId, at) : undefined);
   const [editing, setEditing] = useState(false);
@@ -681,8 +708,10 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     piecesKind.current = pieces;
     const { text, runs } = readWords(element);
     const words = keptSelection(element);
-    fillField(element, text, pieces, runs, drawing);
+    show(element, text, pieces, runs);
     if (words) selectKept(element, words.start, words.end);
+    // Its picture is this render's: `show` alone changes nothing here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawing, editing, pieces]);
 
   // What is printed after its first line follows that line as it is typed.
@@ -707,7 +736,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     last.current = null;
     startedRuns.current = runsKey;
     begin(started.current, looks);
-    fillField(element, started.current, piecesKind.current, looks, drawing);
+    show(element, started.current, piecesKind.current, looks);
     steps.current = { back: [], ahead: [], now: { text: started.current, runs: looks, at: started.current.length }, since: 0 };
     element.focus({ preventScroll: true });
     if (edge.current) placeAtEdge(element, edge.current.edge, edge.current.across);
@@ -737,7 +766,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
       begin(value, looks);
       started.current = value;
       startedRuns.current = runsKey;
-      fillField(element, value, piecesKind.current, looks, drawing);
+      show(element, value, piecesKind.current, looks);
       steps.current = { back: [], ahead: [], now: { text: value, runs: looks, at: at?.end ?? value.length }, since: 0 };
       if (at) selectKept(element, Math.min(at.start, value.length), Math.min(at.end, value.length));
       return;
@@ -746,13 +775,26 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     begin(value, looks);
     started.current = value;
     startedRuns.current = runsKey;
-    fillField(element, value, piecesKind.current, looks, drawing);
+    show(element, value, piecesKind.current, looks);
     steps.current = { back: [], ahead: [], now: { text: value, runs: looks, at: words.end }, since: 0 };
     selectKept(element, Math.min(words.start, value.length), Math.min(words.end, value.length));
     // The runs are compared by what they hold (runsKey), not by the object a render made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, value, runsKey]);
   useLayoutEffect(() => { mine.current = false; });
+  // The picture made wider, moved or taken away from the ribbon, the field still open.
+  const pictureKey = picture ? `${picture.width} ${picture.src.length} ${picture.src.slice(-40)}` : '';
+  const pictureLine = picture?.line;
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!editing || !element || (!picture && !element.querySelector('.ed-picture'))) return;
+    const { text, runs } = readWords(element);
+    const words = keptSelection(element);
+    show(element, text, piecesKind.current, runs);
+    if (words) selectKept(element, words.start, words.end);
+    // Only when it changes: the words are the browser's while they are typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pictureKey, pictureLine]);
 
   const read = (element: HTMLElement) => typedText(pieces || styled || worded ? readField(element) : element.innerText, multiline);
   /** The field's text and looks, both as kept. */
@@ -943,7 +985,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     const words = keptSelection(element);
     if (drawing) {
       const fresh = element.ownerDocument.createElement('span');
-      fillField(fresh, text, piecesKind.current, runs, drawing);
+      show(fresh, text, piecesKind.current, runs);
       if (mathDrawn(fresh) !== mathDrawn(element)) {
         element.replaceChildren(...Array.from(fresh.childNodes));
         if (words) selectKept(element, words.start, words.end);
@@ -963,7 +1005,7 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
     if (!next) return false;
     (again ? back : ahead).push(now);
     steps.current = { back, ahead, now: next, since: 0 };
-    fillField(element, next.text, piecesKind.current, next.runs, drawing);
+    show(element, next.text, piecesKind.current, next.runs);
     selectKept(element, next.at, next.at);
     keepSoon();
     return true;
@@ -1083,7 +1125,13 @@ export function EditableText({ value, onCommit, onPicture, multiline = false, bl
   const onPaste = (event: ClipboardEvent<HTMLSpanElement>) => {
     event.preventDefault();
     const pictures = copiedPictures(event.clipboardData);
-    if (pictures.length === 1 && onPicture) onPicture(edit, pictures[0]);
+    if (pictures.length === 1 && onPicture) {
+      // The words as they are now first: its place is among them.
+      keepNow.current();
+      const { currentTarget: element } = event;
+      const text = readField(element);
+      onPicture(edit, pictures[0], lineAtCaret(text, keptSelection(element)?.start ?? text.length));
+    }
     else if (pictures.length) edit.pictureRefused?.();
     const text = event.clipboardData.getData('text/plain');
     if (pictures.length && !text.trim()) return;
@@ -1176,6 +1224,9 @@ export function OpenedText({ at, value, drawn, children }: { at: string; value: 
 export const EDITABLE_CSS = `
 html[data-writing-painter] .exam-pages [data-writing]{cursor:copy}
 .exam-pages .ed-piece{cursor:default;user-select:all}
+.exam-pages .ed-picture{display:inline-flex;width:100%;justify-content:center;margin:2mm 0 1mm;vertical-align:top;cursor:default;user-select:none}
+.exam-pages .ed-picture>span{display:block;max-width:100%}
+.exam-pages .ed-picture img{display:block;width:100%;height:auto;max-height:var(--picture-h,250mm);object-fit:contain}
 .exam-pages .ed-stroke{font-size:0;line-height:0;height:0}
 .exam-pages .ed{border-radius:1mm;cursor:text;transition:box-shadow .15s}
 .exam-pages .ed-block{display:block}

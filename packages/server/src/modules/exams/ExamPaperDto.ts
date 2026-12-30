@@ -195,6 +195,8 @@ export const examPaperQuestionDto = z.object({
   linePictures: z.array(linePicture).max(limits.linePictures, { message: 'validationMessages.examPaperTooManyImages' }).optional(),
   ruling: z.enum(EXAM_PAPER_RULING_VALUES).optional(),
   mediaPlace: z.enum(EXAM_PAPER_MEDIA_PLACE_VALUES).optional(),
+  // Added with pictures between two paragraphs of the words: a paper saved before has them under all of them.
+  pictureLine: z.number().int().min(0).max(limits.prompt).optional(),
   pageBreak: z.boolean().optional(),
   sub: z.boolean().optional(),
   subLabels: z.enum(EXAM_PAPER_SUB_LABEL_VALUES).optional(),

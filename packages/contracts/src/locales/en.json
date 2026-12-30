@@ -10473,6 +10473,8 @@
       "pictureLoading": "Preparing the picture…",
       "pictureReplace": "Replace",
       "pictureRemove": "Remove the picture",
+      "pictureUp": "Picture up",
+      "pictureDown": "Picture down",
       "pictureWidth": "Width on the paper (%)",
       "pictureNotPicture": "Choose a picture (PNG, JPEG or WebP).",
       "pictureUnreadable": "This file could not be read as a picture.",
@@ -11169,7 +11171,7 @@
       },
       "note": {
         "picture": "The picture selected becomes the question’s.",
-        "pictureMoved": "The picture becomes the question’s: it prints under all of the instruction, not between two lines.",
+        "pictureMoved": "The picture becomes the question’s: it prints under the instruction, not where it was.",
         "pointsMoved": "The paragraph’s {{points}} points go to the question.",
         "typedPoints": "« {{text}} » becomes the question’s points.",
         "number": "The number « {{text}} » is left out: the question has its own.",

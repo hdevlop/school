@@ -9,6 +9,8 @@ import { documentBlockId, SCHOOL_TYPES } from './schoolHost';
  * the rest that follows.
  */
 export const ASK = 'school.ask';
+/** On the paragraph of a question's words its picture stands under: the room that picture takes, as `[width, shape]` (`pictureLine`). */
+export const PICTURED = 'school.picture';
 export const askId = (questionId: string) => documentBlockId(`ask:${questionId}`);
 /** The words of any question on the sheet, whatever its ID (`documentBlockId`). */
 export const ASKED_TEXT = `[data-block^="ask:"],[data-block^="${documentBlockId('ask:é').slice(0, -4)}"]`;
@@ -78,7 +80,7 @@ export function asked(text: TextBlock, questionId: string): TextBlock {
 function plain(text: TextBlock): TextBlock {
   const begins = text.layout?.find((item) => item.annotations?.[ASK] !== undefined)?.index ?? Infinity;
   const layout = (text.layout ?? []).map(({ keepNext, ...said }) => {
-    const item = without(said, said.annotations?.[ASK] === undefined ? [] : [ASK, SCHOOL_TYPES.points]);
+    const item = without(said, [PICTURED, ...(said.annotations?.[ASK] === undefined ? [] : [ASK, SCHOOL_TYPES.points])]);
     return keepNext && said.index < begins ? { ...item, keepNext } : item;
   }).filter((item) => Object.keys(item).length > 1);
   return made(text, text.paragraphs, text.runs ?? [], layout);

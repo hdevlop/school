@@ -564,6 +564,13 @@ export interface ExamPaperQuestion {
   /** Where its picture and shape print. Optional: absent means before its answer, under the instruction. */
   mediaPlace?: ExamPaperMediaPlace;
   /**
+   * The line of the prompt its picture prints under, from 0, when others
+   * follow it: a picture between two paragraphs, as in a Word paper. Follows
+   * its line when lines are added or taken away. Optional: absent, or past the
+   * last line but one, the picture prints where `mediaPlace` says.
+   */
+  pictureLine?: number;
+  /**
    * The question starts a new page, its part's heading with it when it is
    * the part's first, as a Word paper's page break before it. Optional.
    */

@@ -184,7 +184,7 @@ export function PictureEditor({ question, onChange, canAddImage, points = true }
         {cutButton}
         <SimpleTooltip content={t('examPaper.question.pictureRemove')}>
           <button type="button" aria-label={t('examPaper.question.pictureRemove')}
-            onClick={() => onChange((current) => { const { image: _removed, ...rest } = current; return rest; }, { undoable: true })}
+            onClick={() => onChange((current) => { const { image: _removed, pictureLine: _line, ...rest } = current; return rest; }, { undoable: true })}
             className="flex size-9 items-center justify-center rounded-md border text-destructive hover:bg-destructive/10">
             <Trash2 className="size-4" aria-hidden />
           </button>

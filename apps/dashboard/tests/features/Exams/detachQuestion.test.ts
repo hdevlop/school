@@ -157,10 +157,35 @@ describe('a selection over several blocks linked to one question', () => {
     const paper = paperOf([short('n', 'Ensuite.')], blocks);
     const { next, proposal } = linked(paper, ['t', 'i', 'u'], 7, 19)!;
     const [question] = next!.parts[0].questions;
-    expect([question.prompt, question.image, question.points, question.lines]).toEqual(['Observe la photo.\nQue montre-t-elle ?', { src: PICTURE, width: 40 }, 4, 5]);
+    expect([question.prompt, question.image, question.pictureLine, question.points, question.lines]).toEqual(['Observe la photo.\nQue montre-t-elle ?', { src: PICTURE, width: 40 }, 0, 4, 5]);
     expect(next!.freeBlocks!.map((block) => [block.beforeQuestionId, block.kind === 'text' && block.paragraphs.join('|')])).toEqual([[question.id, 'Avant.'], ['n', 'Après.']]);
-    expect(proposal.notes).toContainEqual({ kind: 'picture', moved: true });
+    expect(proposal.notes).toContainEqual({ kind: 'picture', moved: false });
     expect(scoredPoints(next!)).toBe(scoredPoints(paper));
+  });
+
+  it('keeps its picture between the same words, and gives it back there', () => {
+    const paper = paperOf([short('n', 'Ensuite.')], blocks);
+    const { next } = linked(paper, ['t', 'i', 'u'], 7, 19)!;
+    const { paper: back, at } = detached(next!, next!.parts[0].questions[0].id, 2);
+    expect(said(back)).toEqual(['Avant.|Observe la photo.', 'image', 'Que montre-t-elle ?', 'lines 5', 'Après.']);
+    expect(back.freeBlocks![0]).toMatchObject({ layout: [{ index: 1, points: 4, keepNext: true }] });
+    // Its first text alone is selected: the words go on past the picture.
+    expect([at.start, at.end]).toEqual([7, 24]);
+    const looked = detached(paperOf([short('a', 'Un deux.\nTrois quatre.\nCinq.', { image: { src: PICTURE, width: 30 }, pictureLine: 0, bold: [{ start: 3, end: 14 }] })]), 'a', 2).paper.freeBlocks!;
+    expect(looked.map((block) => (block.kind === 'text' ? [block.paragraphs, block.runs] : block.kind))).toEqual([[['Un deux.'], [{ start: 3, end: 8, bold: true }]], 'image', [['Trois quatre.', 'Cinq.'], [{ start: 0, end: 5, bold: true }]], 'lines']);
+  });
+
+  it('says a picture prints elsewhere only when it cannot stay', () => {
+    const line = (list: FreeBlock[], end: number, type: ConvertType = 'mcq') => {
+      const source = gatheredSource(paperOf([], list), list.map(({ id }) => id), 0, end)!;
+      const { question, notes } = proposeQuestion(source, type, { recognise: true });
+      return [question.pictureLine, notes.find((note) => note.kind === 'picture')];
+    };
+    const [stays, moves] = [{ kind: 'picture', moved: false } as const, { kind: 'picture', moved: true } as const];
+    // Over the answers it is under the words; among them, or before every word, it has no place.
+    expect(line([text('t', '1) Choisis.\nBien.', null), image('i', null), text('u', '☐ Rabat\n☐ Fès', null)], 13)).toEqual([undefined, stays]);
+    expect(line([text('t', 'Choisis.\n☐ Rabat', null), image('i', null), text('u', '☐ Fès', null)], 5)).toEqual([undefined, moves]);
+    expect(line([text('t', '2) Observe. (2 pts)', null), image('i', null), text('u', 'Explique.', null)], 9, 'short_answer')).toEqual([0, stays]);
   });
 
   it('takes only the words chosen, from the middle of one text to the middle of another', () => {

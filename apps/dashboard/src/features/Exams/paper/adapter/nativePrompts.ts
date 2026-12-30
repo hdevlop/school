@@ -5,10 +5,13 @@ import { exerciseHeading, namedNumber } from '@/features/Exams/paper/config/exer
 import { isMathLine, LONG_DOTS } from '@/features/Exams/paper/config/paperMath';
 import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent } from '@/features/Exams/paper/config/questionHead';
 import { writingAt } from '@/features/Exams/paper/config/paperFreeText';
+import { pageSetup } from '@/features/Exams/paper/config/paperPage';
+import { picturedParagraph, pictureUnder, withPictureKept, withPictureLine } from '@/features/Exams/paper/config/pictureLine';
+import { pictureShape, UNREAD_SHAPE } from '@/features/Exams/paper/config/pictureSize';
 import { alike } from './alike';
 import { applyDocumentChange, type AppliedChange, type DocumentChange, type OwnedPaper } from './applyDocumentChange';
 import type { CopiedBlocks } from './copied';
-import { ASK, ASKED_TEXT, askId, foldNative, idOf, isRest, type Words } from './nativeWords';
+import { ASK, ASKED_TEXT, askId, foldNative, idOf, isRest, PICTURED, type Words } from './nativeWords';
 import { settleNative, type NativeEdit } from './nativeEdits';
 import { documentBlockId, schoolHost, SCHOOL_TYPES } from './schoolHost';
 import { toDocument } from './toDocument';
@@ -37,7 +40,7 @@ export const nativeHost: EditorHost = {
   ...schoolHost,
   // The caret in a question's words chooses the question.
   goesWith: (blockId, { blocks }) => blocks.find((block) => isRest(block) && askId(idOf(block)) === blockId)?.id ?? null,
-  annotations: { ...schoolHost.annotations, [ASK]: (value) => (typeof value === 'string' && value ? [] : [{ path: '', message: 'must be an id' }]) },
+  annotations: { ...schoolHost.annotations, [ASK]: (value) => (typeof value === 'string' && value ? [] : [{ path: '', message: 'must be an id' }]), [PICTURED]: () => [] },
   extensions: {
     ...schoolHost.extensions,
     [SCHOOL_TYPES.question]: {
@@ -61,6 +64,7 @@ export const nativeAsked = () => typeof window === 'undefined' || new URLSearchP
  */
 export function nativeCss(paper: ExamPaper, titleHere = ''): string {
   const ids = nativeQuestions(paper);
+  const { pictureHeight } = pageSetup(paper.header);
   const [numbers, letters] = [questionNumbers(paper), questionLetters(paper)];
   // The grip of a chosen question stands beside its number, not on it.
   const grip = `.najm-editor:has(:is(${ASKED_TEXT})+[data-selected]) .ne-handle-move{translate:-3.5mm 0}`;
@@ -89,6 +93,14 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
       drawn.push(`${first}{display:flex}`, `${first}::after{order:2}`, untitled ? `:is(${words}:focus,${words}:has(+${block}[data-selected]))>[data-paragraph="0"]::before{content:${JSON.stringify(titleHere)};color:#9ca3af;font-style:italic;font-weight:400;margin-inline-start:1mm;order:1}`
         : `${first}::before{content:"${LONG_DOTS}";font-weight:700;order:1}`);
     }
+    // Its picture between two of its paragraphs, drawn in the room under the first, as wide and as far from the words as the paper prints it.
+    const under = pictureUnder(question);
+    if (under !== null) {
+      const [width, shape] = pictureRoom(question);
+      const shown = `min(${width}%,${Math.round(pictureHeight * shape * 100) / 100}mm)`;
+      const place = picturedParagraph(question.prompt, under);
+      drawn.push(`${words}>[data-paragraph="${place.offset}"]{padding-bottom:calc(${shown}/${shape} + ${place.room}mm);background:var(--q-pic) 50% calc(100% - ${place.under}mm)/${shown} auto no-repeat}`);
+    }
     return `${drawn.join('\n')}
 ${words}{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:${untitled ? 'baseline' : 'start'};padding-top:${QUESTION_TOP};margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${subIndent(scale)};` : ''}${number && !named ? `column-gap:${NUMBER_GAP};` : ''}}
 ${words}>[data-paragraph]{grid-column:${number && (!named || untitled) ? '2' : '1/-1'}}
@@ -97,11 +109,20 @@ ${first}::first-line{${INSTRUCTION};${plainLine ? PLAIN_INSTRUCTION : ''}}
 ${first}[data-note]{padding-inline-end:0}
 ${first}[data-note]::after{position:static;display:inline-block;margin-inline-start:${POINTS_GAP}}
 ${rest} .q-head>.num{height:0;overflow:hidden;visibility:hidden;margin:0}
-${rest} .q-head .prompt>:not(.q-pic){display:none}
+${rest} .q-head .prompt>:not(.q-pic:not(.among),.w-among){display:none}
 ${rest} .q{padding-top:0}
 ${CHOSEN(words, block)}
 ${FLAGGED(words, block, language === 'ar' ? 1 : -1)}`;
   }))].join('\n');
+}
+
+/** A picture's width, in per cent of its line, and its width over its height; one whose file does not say it, as a photo. */
+const pictureRoom = ({ image }: ExamPaperQuestion): [number, number] => [image!.width, pictureShape(image!.src) ?? UNREAD_SHAPE];
+/** The pictures `nativeCss` draws among the words, by themselves: they are long, and stay the same while the words are typed. */
+export function nativePictures(paper: ExamPaper): string {
+  const ids = nativeQuestions(paper);
+  return paper.parts.flatMap((part) => part.questions).filter((question) => ids.has(question.id) && pictureUnder(question) !== null)
+    .map((question) => `.najm-editor [data-block="${askId(question.id)}"]{--q-pic:url("${question.image!.src}")}`).join('\n');
 }
 
 /** To check (PaperEditing's `data-flag`): its bar goes on beside the words, outside them, where nothing moves. */
@@ -122,11 +143,16 @@ function wordsBlock(paper: ExamPaper, question: ExamPaperQuestion): Block {
   const at = part.questions.indexOf(question);
   const points = isSubQuestion(part, at) || !subQuestionsOf(part, at).length ? question.points : groupPoints(part, at);
   const runs = questionRuns(question, 'prompt');
+  const under = pictureUnder(question);
   return {
     id: askId(question.id), kind: 'text', paragraphs: question.prompt.split('\n'), ...(runs.length ? { runs } : {}),
     // Never the last line of a page before its answer lines.
     layout: question.prompt.split('\n').map((_, index) => ({
-      index, keepNext: true, ...(index ? {} : { annotations: { [ASK]: question.id, ...(showsPoints(paper) && points > 0 ? { [SCHOOL_TYPES.points]: points } : {}) } }),
+      index, keepNext: true, ...(index && index !== under ? {} : { annotations: {
+        ...(index ? {} : { [ASK]: question.id, ...(showsPoints(paper) && points > 0 ? { [SCHOOL_TYPES.points]: points } : {}) }),
+        // The page is measured again when its picture is made wider or put elsewhere.
+        ...(index === under ? { [PICTURED]: pictureRoom(question) } : {}),
+      } }),
     })),
   } as Block;
 }
@@ -145,24 +171,26 @@ export function toNativeDocument(paper: ExamPaper): EditorDocument {
   };
 }
 
-const withWords = (paper: ExamPaper, words: ReadonlyMap<string, Words>): ExamPaper => {
+/** `caret`: where the change was made, in the words that question had. */
+const withWords = (paper: ExamPaper, words: ReadonlyMap<string, Words>, caret?: DocumentSelection | null): ExamPaper => {
   let changed = false;
   const parts = paper.parts.map((part) => {
     const questions = part.questions.map((question) => {
       const own = words.get(question.id);
       if (!own || (own.prompt === question.prompt && alike(own.runs, questionRuns(question, 'prompt')))) return question;
       changed = true;
-      return withQuestionRuns({ ...question, prompt: own.prompt }, 'prompt', own.runs as Parameters<typeof withQuestionRuns>[2]);
+      const at = caret && 'start' in caret && !caret.cell && caret.blockId === askId(question.id) ? caret.start : undefined;
+      return withPictureKept(question, withQuestionRuns({ ...question, prompt: own.prompt }, 'prompt', own.runs as Parameters<typeof withQuestionRuns>[2]), at);
     });
     return questions.some((question, index) => question !== part.questions[index]) ? { ...part, questions } : part;
   });
   return changed ? { ...paper, parts } : paper;
 };
 
-/** The picture just put under these questions is theirs, where they have none: it goes with them, over their lines. One drawn as a question's cannot be stays beside it. */
-function withOwnPictures(paper: ExamPaper, questionIds: readonly string[], before: ExamPaper): ExamPaper {
+/** The picture just put in these questions is theirs, where they have none: it goes with them, between the words it was put between (`line`), else over their lines. One drawn as a question's cannot be stays beside it. */
+function withOwnPictures(paper: ExamPaper, pictured: NonNullable<Extract<ReturnType<typeof settleNative>, { status: 'done' }>['pictured']>, before: ExamPaper): ExamPaper {
   const known = new Set(before.freeBlocks?.map(({ id }) => id));
-  return questionIds.reduce((current, questionId) => {
+  return pictured.reduce((current, { questionId, line }) => {
     const place = findQuestion(current, questionId);
     const next = place?.part.questions[place.index + 1]?.id ?? null;
     const under = place && writingAt(current, place.part.id, next)[0];
@@ -171,7 +199,7 @@ function withOwnPictures(paper: ExamPaper, questionIds: readonly string[], befor
     const image = { src: under.src, width: Math.max(imageWidthMin, Math.min(imageWidthMax, Math.round(under.width))) };
     return {
       ...current, freeBlocks: current.freeBlocks!.filter((block) => block !== under),
-      parts: current.parts.map((part) => (part.id === place.part.id ? { ...part, questions: part.questions.map((question) => (question.id === questionId ? { ...question, image } : question)) } : part)),
+      parts: current.parts.map((part) => (part.id === place.part.id ? { ...part, questions: part.questions.map((question) => (question.id === questionId ? withPictureLine({ ...question, image }, line) : question)) } : part)),
     };
   }, paper);
 }
@@ -193,7 +221,7 @@ export function applyNativeChange({ owner, paper }: OwnedPaper, { document, from
   const unkept = LOOKS.has(edit.operation) ? [...new Set(said.flatMap((item) => item.unkept))] : [];
   if (unkept.length) return { status: 'refused', reason: 'format', detail: `a question's words keep no ${unkept.join(', ')}` };
   if (said.some((item) => item.prompt.length > EXAM_PAPER_LIMITS.prompt)) return { status: 'refused', reason: 'paper', detail: 'more words than a question takes' };
-  const written = withWords(paper, folded.words);
+  const written = withWords(paper, folded.words, edit.before);
   const result = applyDocumentChange({ owner, paper: written }, { document: folded.document, from: { owner, paper: written }, moved: settled.moved ?? moved }, copied);
   if (result.status === 'refused') return result;
   // A question just pasted has its words here for the first time.
