@@ -108,8 +108,8 @@ export const getAssessmentPaperVersionApi = async (id: string, versionId: string
   return res.data as { data: ExamPaper };
 };
 
-/** Keeps the paper as it is saved now among its versions. */
-export const keepAssessmentPaperVersionApi = async (id: string) => {
-  const res = await api.post(`/assessments/${id}/paper/versions`);
+/** Keeps the save `revision` names among the paper's versions: 409 when there is a newer one. */
+export const keepAssessmentPaperVersionApi = async (id: string, revision: ExamPaperRevision) => {
+  const res = await api.post(`/assessments/${id}/paper/versions`, revision);
   return res.data;
 };

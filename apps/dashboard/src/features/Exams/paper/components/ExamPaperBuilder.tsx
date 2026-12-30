@@ -204,6 +204,11 @@ function useExamTypeFollowsPaper(kind: ExamPaperKind, current: string, targetIds
   }, [kind, current, targetIds, enabled, onChanged, mutateAsync, t]);
 }
 
+/** The warning that a version was not kept: one at a time. */
+const VERSION_TOAST = 'exam-paper-version';
+/** A version asked for again when this page's own autosave went before it. */
+const KEEP_TRIES = 3;
+
 function useUndoToast() {
   const { t } = useTranslation();
   return useCallback((message: string, undo?: () => void) => {
@@ -896,12 +901,39 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     }
   }, [change, editor, notify, paper.header.totalPoints, t, undo, warnPointsKept]);
 
+  /** The page's own save kept as a version; one made elsewhere since is shown, never kept in its place. */
+  const keepSaved = useCallback(async (): Promise<'kept' | 'conflict' | 'failed'> => {
+    for (let tries = 0; tries < KEEP_TRIES; tries++) {
+      const sent = editor.revision();
+      try {
+        await keepVersion(sent);
+        return 'kept';
+      } catch (error) {
+        if (!isConflictError(error)) return 'failed';
+        // Typing went on: this page has saved again since, and that save is the one to keep.
+        if (editor.revision().updatedAt !== sent.updatedAt) continue;
+        const found = await editor.settle();
+        if (found !== 'own') return found;
+      }
+    }
+    return 'failed';
+  }, [editor, keepVersion]);
+
+  // Asked for by name, unlike the saves made while typing: a version to come back to. The words are saved even
+  // when it is not kept, and that is said apart.
   const save = useCallback(async () => {
-    if (!(await saveNow())) return;
-    notify(t('examPaper.toast.saved'));
-    // Asked for by name, unlike the saves made while typing: a version to come back to.
-    void keepVersion();
-  }, [keepVersion, notify, saveNow, t]);
+    const run = async () => {
+      if (!(await saveNow())) return;
+      notify(t('examPaper.toast.saved'));
+      if (await keepSaved() !== 'failed') { toast.dismiss(VERSION_TOAST); return; }
+      toast.warning(t('examPaper.toast.versionFailed'), {
+        id: VERSION_TOAST, duration: 20_000, action: { label: t('examPaper.versions.retry'), onClick: () => { void run(); } },
+      });
+    };
+    await run();
+  }, [keepSaved, notify, saveNow, t]);
+  // Its button saves this paper: it goes with it.
+  useEffect(() => () => { toast.dismiss(VERSION_TOAST); }, []);
 
   /** An earlier version in place of the paper: a change like another, saved at once, the paper it replaces kept in turn. */
   const restoreVersion = async (version: ExamPaperVersion, held: ExamPaper) => {

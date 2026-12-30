@@ -100,8 +100,8 @@ export function useExamPaperMutations(examId: string, owner: PaperOwner = 'exams
 
   return {
     savePaper: async (paper: ExamPaper, revision: ExamPaperRevision) => ((await save.mutateAsync({ paper, revision })) as { data: ExamPaperState }).data,
-    /** The paper as it is saved now, kept among its versions; nothing is lost when it is not. */
-    keepVersion: () => withAcademicYear(scope.academicYear, () => keepVersion(examId)).then(() => true, () => false),
+    /** The save `revision` names, kept among the paper's versions. */
+    keepVersion: (revision: ExamPaperRevision) => withAcademicYear(scope.academicYear, () => keepVersion(examId, revision)),
     /** What was saved elsewhere since `revision`, read from the server now; the builder's own reading stays as it is. */
     newerPaper: (revision: ExamPaperRevision) => newerCopies(examId, revision, async (id) =>
       ((await withAcademicYear(scope.academicYear, () => getPaper(id))) as { data: ExamPaperState }).data),

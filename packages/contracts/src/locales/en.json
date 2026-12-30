@@ -10882,6 +10882,7 @@
       "undone": "Undone",
       "saved": "Saved",
       "published": "Published for {{targets}}",
+      "versionFailed": "Paper saved, but this version was not added to the history",
       "publishFailed": "Publishing failed",
       "printFailed": "Printing failed",
       "textImported": "reading text added",

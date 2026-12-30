@@ -10175,6 +10175,7 @@
       "undone": "Acción deshecha",
       "saved": "Guardado",
       "published": "Publicado para {{targets}}",
+      "versionFailed": "Examen guardado, pero esta versión no se ha añadido al historial",
       "publishFailed": "No se pudo publicar",
       "printFailed": "No se pudo imprimir",
       "textImported": "texto de lectura añadido",

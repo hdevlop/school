@@ -47,5 +47,5 @@ export const PAPER_OWNERS = {
   getPaper: (id: string) => Promise<unknown>; savePaper: (input: { id: string; paper: unknown; revision: ExamPaperRevision }) => Promise<unknown>;
   publishPaper: (id: string, revision: ExamPaperRevision) => Promise<unknown>;
   getVersions: (id: string) => Promise<{ data: ExamPaperVersion[] }>; getVersion: (id: string, versionId: string) => Promise<{ data: ExamPaper }>;
-  keepVersion: (id: string) => Promise<unknown>; updateRecord: (data: any) => Promise<unknown>; saveFailed: string;
+  keepVersion: (id: string, revision: ExamPaperRevision) => Promise<unknown>; updateRecord: (data: any) => Promise<unknown>; saveFailed: string;
 }>;

@@ -5,7 +5,7 @@ import type { AssessmentActor } from './AssessmentValidator';
 import { Assessment, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './AssessmentGuards';
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { AssessmentPaperService } from './AssessmentPaperService';
-import { paperVersionParam, publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from '../exams/ExamPaperDto';
+import { keepExamPaperVersionDto, type KeepExamPaperVersionDto, paperVersionParam, publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from '../exams/ExamPaperDto';
 import type { ExamPaper } from '@sms/contracts';
 import {
   assessmentIdParam,
@@ -150,10 +150,10 @@ export class AssessmentController {
 
   @Post('/:id/paper/versions')
   @Can('update:exam-papers')
-  @Validate({ params: assessmentIdParam })
+  @Validate({ params: assessmentIdParam, body: keepExamPaperVersionDto })
   @ResMsg('assessments.success.paperVersionKept')
-  async keepPaperVersion(@Params('id') id: string) {
-    return this.assessmentPaperService.keepVersion(id);
+  async keepPaperVersion(@Params('id') id: string, @Body() body: KeepExamPaperVersionDto) {
+    return this.assessmentPaperService.keepVersion(id, { updatedAt: body?.updatedAt, over: body?.over });
   }
 
   @Get('/:id/paper/versions/:versionId')

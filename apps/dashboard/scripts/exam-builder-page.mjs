@@ -101,10 +101,14 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
   const saves = Object.fromEntries(Object.keys(papers).filter((id) => papers[id]).map((id) => [id, '2026-12-19T00:00:00Z']));
   let clock = Date.parse('2026-12-20T00:00:00Z');
   const together = (id) => linked.find((ids) => ids.includes(id)) ?? [id];
-  const write = (id, body, change) => {
+  let meanwhile = null;
+  const fits = (id, body) => {
     const seen = [body?.updatedAt, ...(body?.over ?? [])];
     const rows = together(id).map((each) => saves[each] ?? null);
-    if (body?.updatedAt !== undefined && !(rows.every((row) => !row || seen.includes(row)) && (body.updatedAt === null || rows.includes(body.updatedAt)))) return false;
+    return body?.updatedAt === undefined || (rows.every((row) => !row || seen.includes(row)) && (body.updatedAt === null || rows.includes(body.updatedAt)));
+  };
+  const write = (id, body, change) => {
+    if (!fits(id, body)) return false;
     clock += 1000;
     for (const each of together(id)) { change(each); saves[each] = new Date(clock).toISOString(); }
     return true;
@@ -133,7 +137,12 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     if (spelling && id === 'paper' && action === 'spellcheck') return { data: spelling(body.texts) };
     if (action === 'paper' && sub === 'versions') {
       const held = versions[id] ?? [];
-      if (method === 'POST') keep(id, 'save');
+      if (method === 'POST') {
+        meanwhile?.();
+        meanwhile = null;
+        if (!fits(id, body)) return 409;
+        keep(id, 'save');
+      }
       else if (versionId) return held.some((each) => each.id === versionId) ? { data: structuredClone(held.find((each) => each.id === versionId).paper) } : null;
       return { data: (versions[id] ?? []).map(({ paper: _paper, ...version }) => version) };
     }
@@ -157,6 +166,8 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     papers, published, saves, versions, bank, uses,
     /** Saved from another page, on these papers alone. */
     saveElsewhere: (ids, change) => { clock += 1000; for (const id of ids) { papers[id] = change(structuredClone(papers[id])); saves[id] = new Date(clock).toISOString(); } },
+    /** Something done elsewhere between a save by hand and the version asked for right after it. */
+    beforeKeeping: (change) => { meanwhile = change; },
     keepNow: (id) => keep(id, 'save'),
     takeAway: (id) => { papers[id] = null; delete saves[id]; },
     /** The next save or publishing is done, and its answer lost on the way. */
@@ -184,6 +195,8 @@ export async function open(app, school, query, { width = 1366, height = 820, tou
   page.setDefaultTimeout(8000);
   // Opening it is not what is tested: a busy computer is given the time to load the whole builder.
   page.setDefaultNavigationTimeout(45_000);
+  // SLOW=4: the browser's processor four times slower, as on a teacher's old computer.
+  if (process.env.SLOW) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('dialog', (dialog) => dialog.accept());
@@ -196,7 +209,7 @@ export async function open(app, school, query, { width = 1366, height = 820, tou
     return route.abort();
   });
   await page.goto('http://paper.test/?' + query);
-  await page.locator(ready).first().waitFor().catch((error) => { throw errors.length ? new Error(errors.join('\n')) : error; });
+  await page.locator(ready).first().waitFor({ timeout: 45_000 }).catch((error) => { throw errors.length ? new Error(errors.join('\n')) : error; });
   const t = texts[new URLSearchParams(query).get('lang') ?? 'fr'];
   const field = (words) => page.locator('.exam-pages [data-writing]').filter({ hasText: words }).first();
   const it = {

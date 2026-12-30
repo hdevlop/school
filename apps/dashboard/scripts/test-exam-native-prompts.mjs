@@ -205,15 +205,19 @@ const pastePicture = ({ page }) => page.evaluate(async (src) => {
   data.items.add(new File([await (await fetch(src)).blob()], 'photo.png', { type: 'image/png' }));
   document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
 }, PIXEL);
+/** Letters typed more than a second apart, as on a slow computer, are steps of their own: as many presses as were typed. */
+const TYPED = 20;
 /** Taken back or done again, until the paper is this one, in `most` presses at the most. */
 async function travel(it, keys, paper, most) {
   const there = () => JSON.stringify(it.paper()) === paper;
+  const seen = [it.paper().parts[0].questions.map((q) => [q.id, q.prompt])];
   for (let press = 0; press < most && !there(); press++) {
     const was = JSON.stringify(it.paper());
     await it.page.keyboard.press(keys);
-    await it.saved(() => JSON.stringify(it.paper()) !== was);
+    await it.saved(() => JSON.stringify(it.paper()) !== was).catch((error) => { throw new Error(`${keys} ${press + 1} did nothing: ${JSON.stringify(seen)}\n${error.message}`); });
+    seen.push(it.paper().parts[0].questions.map((q) => [q.id, q.prompt]));
   }
-  assert.ok(there(), `${keys}: ${paper.slice(0, 1200)}\n${JSON.stringify(it.paper()).slice(0, 1200)}`);
+  assert.ok(there(), `${keys} ${most}: ${JSON.stringify(seen)}\n${paper.slice(0, 1200)}\n${JSON.stringify(it.paper()).slice(0, 1200)}`);
 }
 const promptOf = (it, id) => it.paper().parts[0].questions.find((item) => item.id === id)?.prompt;
 
@@ -614,8 +618,8 @@ const CHECKS = [
     assert.deepEqual([questionsOf(it)[1].image, questionsOf(it)[1].pictureLine], [own().image, 1]);
     await step('detached', async () => { await put(it, 'a', 'Observe'); await questionTab(it); await tool(t.detach.action); }, () => questionsOf(it).length === 2);
     assert.deepEqual(it.paper().freeBlocks.map((block) => block.paragraphs ?? block.kind), [['Observe la carte.', 'Avec soin.'], 'image', ['Décris ce que tu vois.', 'Conclus.'], 'lines']);
-    for (const paper of steps.slice(0, -1).reverse()) await travel(it, 'Control+z', paper, 8);
-    for (const paper of steps.slice(1)) await travel(it, 'Control+y', paper, 8);
+    for (const paper of steps.slice(0, -1).reverse()) await travel(it, 'Control+z', paper, TYPED);
+    for (const paper of steps.slice(1)) await travel(it, 'Control+y', paper, TYPED);
     await it.close();
   }]),
   ['the paragraph after a picture joined to the one over it, or its own taken away, never loses the picture', async (app) => {
@@ -743,8 +747,8 @@ const CHECKS = [
     // Each step taken back, then done again.
     // Enter and what was typed after it are two steps; anything else is one.
     // One at a time: the next change is of the paper as it is then.
-    for (let at = steps.length - 2; at >= 0; at--) await travel(it, 'Control+z', steps[at], at === 1 ? 3 : 1);
-    for (let at = 1; at < steps.length; at++) await travel(it, 'Control+y', steps[at], at === 2 ? 3 : 1);
+    for (let at = steps.length - 2; at >= 0; at--) await travel(it, 'Control+z', steps[at], at === 1 ? TYPED : 1);
+    for (let at = 1; at < steps.length; at++) await travel(it, 'Control+y', steps[at], at === 2 ? TYPED : 1);
     await it.close();
   }])),
   ['on a phone, in Arabic, an answer is moved and a question made ordinary text with a finger', async (app) => {
@@ -813,8 +817,8 @@ const CHECKS = [
       assert.equal(answers(own()), before, 'the other copy keeps its answers');
       await it.shot(`detached-${type}`);
     }
-    for (let at = steps.length - 2; at >= 0; at--) await travel(it, 'Control+z', steps[at], at === 0 ? 3 : 1);
-    for (let at = 1; at < steps.length; at++) await travel(it, 'Control+y', steps[at], at === 1 ? 3 : 1);
+    for (let at = steps.length - 2; at >= 0; at--) await travel(it, 'Control+z', steps[at], at === 0 ? TYPED : 1);
+    for (let at = 1; at < steps.length; at++) await travel(it, 'Control+y', steps[at], at === 1 ? TYPED : 1);
     await it.close();
   }]),
   ...['', '&assessment'].map((owner) => [`rows and sentences are moved where they stand, their answers with them${owner && ', in an assessment'}`, async (app) => {

@@ -10189,6 +10189,7 @@
       "undone": "تم التراجع",
       "saved": "تم الحفظ",
       "published": "نُشر لـ {{targets}}",
+      "versionFailed": "حُفظت الورقة، لكن هذه النسخة لم تُضَف إلى السجل",
       "publishFailed": "تعذر النشر",
       "printFailed": "تعذرت الطباعة",
       "textImported": "أُضيف النص",

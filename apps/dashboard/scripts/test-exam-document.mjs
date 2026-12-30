@@ -3200,6 +3200,44 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await dialog.getByRole('button', { name: t.versions.retry, exact: true }).click();
     await dialog.locator('.ne-page').getByText('Cite deux fruits. gardé').waitFor();
   }],
+  ...['id=words', 'id=words&assessment'].flatMap((query) => [[`F12a Ctrl+S never keeps another writer’s copy: it is shown, and this page’s own is kept (${query})`, query, async (it) => {
+    const { page, school } = it;
+    const saved = () => (school.versions.words ?? []).filter(({ reason }) => reason === 'save').map(({ paper }) => secondLine(paper));
+    // Saved again as it was, its answer lost: it is this page's own, and is kept.
+    await typeOn(it, ' un');
+    school.beforeKeeping(() => school.saveElsewhere(['words'], (paper) => paper));
+    await page.keyboard.press('Control+s');
+    await it.until(() => saved().length === 1);
+    assert.deepEqual(saved(), ['Cite deux fruits. un']);
+    assert.equal(await choice(it).count(), 0);
+    await typeOn(it, ' deux');
+    school.beforeKeeping(() => school.saveElsewhere(['words'], vegetables));
+    await page.keyboard.press('Control+s');
+    await choice(it).waitFor();
+    assert.deepEqual(saved(), ['Cite deux fruits. un'], 'the other writer’s copy is not kept as this one’s');
+    assert.equal(await page.getByText(it.t.toast.versionFailed, { exact: true }).count(), 0);
+    await pick(it, it.t.conflict.take);
+    await it.sheet.getByText('Cite deux légumes.').waitFor();
+  }], [`F12a a version the server did not keep is said, the words saved all the same, and asked for again (${query})`, query, async (it) => {
+    const { page, school, t } = it;
+    const warning = page.getByText(t.toast.versionFailed, { exact: true });
+    await typeOn(it, ' gardé');
+    school.failNext('down');
+    await page.keyboard.press('Control+s');
+    await warning.waitFor();
+    assert.equal(secondLine(it.paper()), 'Cite deux fruits. gardé');
+    assert.equal(school.versions.words, undefined);
+    await it.shot(`f12a-not-kept${query.includes('assessment') ? '-assessment' : ''}`);
+    // Refused once more: still one warning.
+    school.failNext('down');
+    await page.keyboard.press('Control+s');
+    await page.waitForTimeout(400);
+    assert.equal(await warning.count(), 1);
+    await page.locator('[data-sonner-toast]').filter({ has: warning }).getByRole('button', { name: t.versions.retry, exact: true }).click();
+    await it.until(() => school.versions.words?.[0].reason === 'save');
+    assert.equal(secondLine(school.versions.words[0].paper), 'Cite deux fruits. gardé');
+    await warning.waitFor({ state: 'detached' });
+  }]]),
   ['F12a restoring over a newer copy asks first, and one the server refuses is not lost', 'id=words', async (it) => {
     const { page, school, t } = it;
     const dialog = versionsDialog(it);

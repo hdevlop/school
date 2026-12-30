@@ -48,6 +48,17 @@ export class PaperVersionRepository {
       .orderBy(asc(holder(owner)), desc(paperVersions.savedAt), desc(paperVersions.keptAt));
   }
 
+  /** Which of these records hold a version of these very words, the published one first. */
+  async holding({ owner, ids }: PaperHolders, digest: string) {
+    if (!ids.length) return [];
+    return await this.db
+      .select({ recordId: holder(owner), id: paperVersions.id, published: paperVersions.published })
+      .from(paperVersionRecords)
+      .innerJoin(paperVersions, eq(paperVersions.id, paperVersionRecords.versionId))
+      .where(and(inArray(holder(owner), ids), eq(paperVersions.digest, digest)))
+      .orderBy(desc(paperVersions.published), desc(paperVersions.savedAt));
+  }
+
   async insert({ owner, ids }: PaperHolders, { pictures, ...version }: NewPaperVersion) {
     const [{ id }] = await this.db.insert(paperVersions).values({ ...version, format: version.document.version }).returning({ id: paperVersions.id });
     // One already kept is written over by itself: that holds it until this version's link to it is saved.

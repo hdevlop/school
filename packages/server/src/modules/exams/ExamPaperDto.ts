@@ -427,6 +427,10 @@ const paperRevision = {
 export const publishExamPaperDto = z.object({ supportsFreeText: z.boolean().optional(), ...paperRevision }).strict().nullish();
 export type PublishExamPaperDto = z.infer<typeof publishExamPaperDto>;
 
+/** The save its writer asks to keep as a version: another one made since is not kept in its name. */
+export const keepExamPaperVersionDto = z.object(paperRevision).strict().nullish();
+export type KeepExamPaperVersionDto = z.infer<typeof keepExamPaperVersionDto>;
+
 /** `before`: what the save does to the paper as a whole; the copy it replaces is then kept as a version. */
 export const saveExamPaperDto = z.object({ paper: examPaperDto, ...paperRevision, before: z.enum(EXAM_PAPER_REPLACEMENT_VALUES).optional() }).strict();
 

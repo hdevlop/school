@@ -123,7 +123,8 @@ export class AssessmentPaperService {
     if (!saved) Err(409, this.at('paperEmpty'));
     if (saved.freeBlocks?.length && !supportsFreeText) Err(409, this.at('paperReload'));
     const draft = withExamFacts(saved, facts);
-    const { at } = await this.nextSave(id, stored, revision);
+    const { held, at } = await this.nextSave(id, stored, revision);
+    await this.paperVersionService.keepPublished('assessment', held);
     await this.assessmentRepository.publishPaper(id, draft, paperTestParts(draft), { at, by: writer, since: at });
     await this.paperVersionService.keep({ owner: 'assessment', ids: [id] }, { paper: draft, savedAt: at, authorId: writer, reason: 'publish', published: true });
     return this.get(id);
@@ -143,11 +144,11 @@ export class AssessmentPaperService {
     return withExamFacts(paper, facts);
   }
 
-  /** Keeps the draft as it is saved: its writer asked for it by saving it by hand. */
+  /** Keeps the draft as its writer saved it by hand: refused once another save took its place. */
   @Transaction()
-  async keepVersion(id: string): Promise<ExamPaperVersion[]> {
+  async keepVersion(id: string, revision: ExamPaperRevision = {}): Promise<ExamPaperVersion[]> {
     const { stored } = await this.context(id);
-    const { held } = await this.nextSave(id, stored, {});
+    const { held } = await this.nextSave(id, stored, revision);
     await this.paperVersionService.keepSaved('assessment', held);
     return this.versions(id);
   }

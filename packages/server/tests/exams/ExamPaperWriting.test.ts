@@ -178,8 +178,10 @@ describe('paper writing', () => {
       };
       // Its history (PaperVersionService): told of each save, and of what is published.
       const kept: unknown[] = [];
+      const replaced: unknown[] = [];
       const versions = {
         beforeSave: async (of: string, _held: unknown, writer: string) => { expect([of, writer]).toEqual([owner, 'moi']); return 'début'; },
+        keepPublished: async (of: string, held: { publishedPaper: ExamPaper | null }[]) => { expect(of).toBe(owner); replaced.push(held[0].publishedPaper); },
         keep: async (holders: unknown, copy: { reason: string; published: boolean; authorId: string }) => { kept.push([holders, copy.reason, copy.published, copy.authorId]); },
       };
       const service = owner === 'exam'
@@ -203,6 +205,8 @@ describe('paper writing', () => {
       expect(kept).toEqual([[{ owner, ids: owner === 'exam' ? ['a', 'b'] : ['a'] }, 'publish', true, 'moi']]);
       expect(stored.publishedPaper?.freeBlocks).toEqual([formatted, table]);
       expect(stored.publishedPaper?.header.totalPoints).toBe(40);
+      // Asked before it is written over: what was published until then.
+      expect(replaced).toEqual([null]);
       await service.save('a', { ...draft, freeBlocks: [] }, 'moi');
       expect(stored.paper?.freeBlocks).toEqual([]);
       expect(stored.publishedPaper?.freeBlocks).toEqual([formatted, table]);

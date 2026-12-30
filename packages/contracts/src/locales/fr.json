@@ -10276,6 +10276,7 @@
       "undone": "Action annulée",
       "saved": "Enregistré",
       "published": "Publié pour {{targets}}",
+      "versionFailed": "Copie enregistrée, mais cette version n’a pas été ajoutée à l’historique",
       "publishFailed": "La publication a échoué",
       "printFailed": "L’impression a échoué",
       "textImported": "texte support ajouté",

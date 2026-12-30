@@ -174,6 +174,7 @@ export class ExamPaperService {
     const { ids, held, at } = await this.nextSave(context, revision);
     // A section that holds another paper is about to hold this one.
     await this.paperVersionService.beforeSave('exam', held.filter((row) => row.paperUpdatedAt !== source?.paperUpdatedAt), writer, 'replace');
+    await this.paperVersionService.keepPublished('exam', held);
     await this.examRepository.publishPaper(ids, draft, paperTestParts(draft), { at, by: writer, since: at });
     await this.paperVersionService.keep({ owner: 'exam', ids }, { paper: draft, savedAt: at, authorId: writer, reason: 'publish', published: true });
     return this.get(id);
@@ -193,10 +194,10 @@ export class ExamPaperService {
     return withExamFacts(paper, facts);
   }
 
-  /** Keeps the draft as it is saved: its writer asked for it by saving it by hand. */
+  /** Keeps the draft as its writer saved it by hand: refused once another save took its place. */
   @Transaction()
-  async keepVersion(id: string): Promise<ExamPaperVersion[]> {
-    const { held } = await this.nextSave(await this.context(id), {});
+  async keepVersion(id: string, revision: ExamPaperRevision = {}): Promise<ExamPaperVersion[]> {
+    const { held } = await this.nextSave(await this.context(id), revision);
     await this.paperVersionService.keepSaved('exam', held);
     return this.versions(id);
   }

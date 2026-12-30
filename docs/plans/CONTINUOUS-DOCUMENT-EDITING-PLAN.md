@@ -557,15 +557,18 @@ This is [Step 20](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versi
 | A copy is kept | When |
 | --- | --- |
 | Before work resumes | Another person writes, or the paper was left for 30 minutes. Also once an hour during long work. |
-| Saved by hand | **Ctrl+S**. Saving again within 10 minutes replaces the same person's last copy. |
-| Published | At each publication. These are never removed. |
+| Saved by hand | **Ctrl+S**. Saving again within 10 minutes replaces the same person's last copy. If someone else saved in between, their copy is not kept as yours: the F10a question opens. |
+| Published | At each publication. These are never removed. A copy published before this step enters the history when the next publication replaces it. |
 | Before a replacement | Import, template, conversion, restoration, or « Remplacer par la mienne » over someone else's save |
 
 - Autosaves keep nothing, blank papers are never kept, and a copy equal to the last one is not kept twice.
+- When Ctrl+S saves the paper but its version is not kept, the page says so and offers **Réessayer**.
 - Restoring is an ordinary change of the page. It can be undone, the copy it replaces is kept, and a newer save elsewhere raises the F10a question. The published copy does not change.
 - A Planning paper has one history for all its sections, and the window names them before restoring. When the sections held different papers, each one's paper is kept.
 - Only someone who may edit the paper sees its history (`update:exam-papers`). A copy may hold what was taken out, and the answers. The secretary, who prints, cannot see it.
 - Deleting the paper, or the exam or assessment, removes its versions. A picture goes with the last version that shows it.
+
+**Corrected 30 December 2026 after a review:** a version by hand could be another person's save, a publication from before this step was lost at the next one, and a version not kept was not said.
 
 **Space.** Measured on the 32 papers written on in the development database: a version takes 3.6 KB on average and 6 KB at most, without its pictures. Kept whole, it would take 194 KB. Each picture is kept once, 43 KB on average.
 

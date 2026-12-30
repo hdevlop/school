@@ -4,7 +4,7 @@ import { ExamService } from './ExamService';
 import { Exam, Policy, CanList, CanRead, CanCreate, CanUpdate, CanDelete } from './ExamGuards';
 import { isAdmin, Can, CanSchoolWide } from '../../auth';
 import { ExamPaperService } from './ExamPaperService';
-import { paperVersionParam, publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
+import { keepExamPaperVersionDto, type KeepExamPaperVersionDto, paperVersionParam, publishExamPaperDto, type PublishExamPaperDto, saveExamPaperDto, type SaveExamPaperDto } from './ExamPaperDto';
 import { ExamSpellcheckService } from './ExamSpellcheckService';
 import { examSpellcheckDto, type ExamSpellcheckDto } from './ExamSpellcheckDto';
 import { ExamPaperImportService } from './ExamPaperImportService';
@@ -137,10 +137,10 @@ export class ExamController {
 
   @Post('/:id/paper/versions')
   @Can('update:exam-papers')
-  @Validate({ params: examIdParam })
+  @Validate({ params: examIdParam, body: keepExamPaperVersionDto })
   @ResMsg('exams.success.paperVersionKept')
-  async keepPaperVersion(@Params('id') id: string) {
-    return this.examPaperService.keepVersion(id);
+  async keepPaperVersion(@Params('id') id: string, @Body() body: KeepExamPaperVersionDto) {
+    return this.examPaperService.keepVersion(id, { updatedAt: body?.updatedAt, over: body?.over });
   }
 
   @Get('/:id/paper/versions/:versionId')

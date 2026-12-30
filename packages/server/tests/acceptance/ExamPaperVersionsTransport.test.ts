@@ -28,6 +28,10 @@ type Who = keyof typeof people;
 const planned = `versions-entry-${run}`;
 const made = { a: `versions-a-${run}`, b: `versions-b-${run}`, alone: `versions-c-${run}` };
 const assessment = `versions-d-${run}`;
+/** Papers of their own, for what a publication or a save by hand must not lose or take. */
+const plannedOld = `versions-old-${run}`;
+const old = { a: `versions-e-${run}`, b: `versions-f-${run}` };
+const oldAssessment = `versions-g-${run}`;
 
 async function request(path: string, { as = 'one', method = 'GET', data }: { as?: Who; method?: string; data?: unknown } = {}) {
   const response = await server.fetch(new Request(`${base}${path}`, {
@@ -65,15 +69,16 @@ beforeAll(async () => {
   });
   await db.insert(exams).values([made.a, made.b].map((id) => ({ ...row(id), planningEntryId: planned, type: 'midterm' as const })));
   await db.insert(exams).values({ ...row(made.alone), type: 'midterm' });
-  await db.insert(assessments).values({ ...row(assessment), type: 'quiz' } as any);
+  await db.insert(exams).values(Object.values(old).map((id) => ({ ...row(id), planningEntryId: plannedOld, type: 'midterm' as const })));
+  for (const id of [assessment, oldAssessment]) await db.insert(assessments).values({ ...row(id), type: 'quiz' } as any);
 });
 
 const mine = () => db.select({ id: paperVersionRecords.versionId }).from(paperVersionRecords)
   .where(or(inArray(paperVersionRecords.examId, Object.values(made)), eq(paperVersionRecords.assessmentId, assessment)));
 
 afterAll(async () => {
-  await db.delete(exams).where(inArray(exams.id, Object.values(made)));
-  await db.delete(assessments).where(eq(assessments.id, assessment));
+  await db.delete(exams).where(inArray(exams.id, [...Object.values(made), ...Object.values(old)]));
+  await db.delete(assessments).where(inArray(assessments.id, [assessment, oldAssessment]));
   for (const id of Object.values(people)) await db.execute(sql`delete from users where id = ${id}`);
   await server.stop();
 });
@@ -179,6 +184,83 @@ for (const [owner, path, ids] of [
       expect((await request(`${path}/versions/${id}`, { as: 'reader' })).status).toBe(403);
       expect((await request(`/exams/${made.alone}/paper/versions/${id}`)).status).toBe(404);
       expect((await request(`${path}/versions/inconnue`)).status).toBe(404);
+    });
+  });
+}
+
+for (const [owner, path, ids] of [
+  ['an exam', `/exams/${old.a}/paper`, [old.a, old.b]],
+  ['an assessment', `/assessments/${oldAssessment}/paper`, [oldAssessment]],
+] as const) {
+  const isExam = path.startsWith('/exams');
+  const table = sql.raw(isExam ? 'exams' : 'assessments');
+  const read = async () => (await request(path)).body.data;
+  const save = async (words: string, as: Who = 'one', picture?: string) => {
+    const { updatedAt } = await read();
+    const saved = await request(path, { as, method: 'PUT', data: { paper: paperOf(words, picture), updatedAt } });
+    expect(saved.status).toBe(200);
+    return saved.body.data.updatedAt as string;
+  };
+  const publish = async () => {
+    const { updatedAt } = await read();
+    expect((await request(`${path}/publish`, { method: 'POST', data: { supportsFreeText: true, updatedAt } })).status).toBe(200);
+  };
+  const history = async () => Promise.all(((await request(`${path}/versions`)).body.data as { id: string; reason: string; published: boolean }[])
+    .map(async ({ id, reason, published }) => { const paper = (await request(`${path}/versions/${id}`)).body.data; return { words: wordsOf(paper), picture: paper.freeBlocks[1]?.src, reason, published }; }));
+  const publications = async () => (await history()).filter(({ published }) => published).map(({ words }) => words);
+  /** As a paper published before versions were kept: the copy is in its record alone. */
+  const forgetHistory = async () => {
+    await db.delete(paperVersionRecords).where(inArray(isExam ? paperVersionRecords.examId : paperVersionRecords.assessmentId, [...ids]));
+    for (const id of ids) await db.execute(sql`update ${table} set paper_saved_by = null, paper_sitting_at = null where id = ${id}`);
+    expect(await history()).toEqual([]);
+  };
+
+  describe(`${owner}'s paper published before versions were kept`, () => {
+    it('keeps the publication the next one replaces, its picture with it, once', async () => {
+      await save('publié avant', 'one', pictureOf('G'));
+      await publish();
+      await forgetHistory();
+      await save('corrigé');
+      await save('corrigé encore');
+      await publish();
+      expect(wordsOf((await read()).published)).toBe('corrigé encore');
+      expect(await publications()).toEqual(['corrigé encore', 'publié avant']);
+      expect((await history()).find(({ words }) => words === 'publié avant')?.picture).toBe(pictureOf('G'));
+      await publish();
+      await save('troisième');
+      await publish();
+      expect(await publications()).toEqual(['troisième', 'corrigé encore', 'publié avant']);
+    });
+
+    it('published again unchanged, is in its history once', async () => {
+      await forgetHistory();
+      await publish();
+      expect(await publications()).toEqual(['troisième']);
+    });
+
+    if (isExam) it('keeps each section’s own publication when one takes their place', async () => {
+      await forgetHistory();
+      await db.update(exams).set({ publishedPaper: paperOf('publié pour B') as any, paperPublishedAt: '2026-12-01 09:00:00' }).where(eq(exams.id, old.b));
+      await save('pour les deux');
+      await publish();
+      expect((await publications()).sort()).toEqual(['pour les deux', 'publié pour B', 'troisième']);
+      expect((await request(`/exams/${old.b}/paper/versions`)).body.data).toHaveLength((await history()).length);
+    });
+  });
+
+  describe(`${owner}'s paper saved by hand while another person writes`, () => {
+    const keep = (updatedAt: string, as: Who = 'one') => request(`${path}/versions`, { as, method: 'POST', data: { updatedAt } });
+
+    it('never keeps the other’s copy in this one’s name', async () => {
+      const mine = await save('le mien');
+      const theirs = await save('le leur', 'two');
+      const before = await history();
+      expect((await keep(mine)).status).toBe(409);
+      expect(await history()).toEqual(before);
+      expect(before.some(({ words }) => words === 'le leur')).toBe(false);
+      expect((await keep(theirs, 'two')).status).toBe(200);
+      expect((await history())[0]).toMatchObject({ words: 'le leur', reason: 'save' });
+      expect((await request(`${path}/versions`, { method: 'POST', data: { updatedAt: theirs, reason: 'publish' } })).status).toBe(400);
     });
   });
 }
