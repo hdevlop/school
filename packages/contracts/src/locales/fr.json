@@ -9472,6 +9472,35 @@
       "unfoldAll": "Déplier toutes les parties",
       "duplicatePart": "Dupliquer la partie"
     },
+    "assessmentTab": {
+      "structure": "Structure",
+      "table": "Tableau",
+      "paper": "Épreuve",
+      "marks": "Barème",
+      "correction": "Correction",
+      "reuse": "Réutiliser",
+      "exercise": "Exercice",
+      "boxes": "Cases à cocher",
+      "diagram": "Schéma",
+      "diagramHint": "Ajouter un schéma à légender",
+      "total": "Total : {{points}} points sur {{total}}",
+      "totalOnly": "Total : {{points}} points",
+      "showPoints": "Afficher les points",
+      "expected": "Réponse attendue",
+      "next": "Point suivant",
+      "bank": "Banque",
+      "keep": "Enregistrer la sélection",
+      "include": "Inclure dans la question",
+      "includeShort": "Inclure",
+      "included": "Texte ajouté aux mots de la question.",
+      "allExpected": "Toutes les questions ont leur réponse.",
+      "refused": {
+        "beside": "Ce texte n’est pas à côté d’une question. Placez-le juste avant ou juste après elle.",
+        "points": "Ce texte porte des points ou un saut de page. Retirez-les d’abord.",
+        "type": "Les mots de cette question indiquent où répondre : tapez ce texte directement dedans.",
+        "room": "La question n’a plus assez de place pour ce texte."
+      }
+    },
     "questionTab": {
       "content": "Contenu",
       "settings": "Réglages",
@@ -9481,7 +9510,7 @@
       "question": "Question",
       "ruling": "Style",
       "lines": "Lignes",
-      "look": "Type et présentation…",
+      "look": "Propriétés…",
       "all": "Tous les réglages…",
       "bank": "Mettre en banque"
     },
@@ -10321,7 +10350,8 @@
         "shape": "Forme redessinée d’après la copie : comparez-la avec la copie",
         "signs": "Signes d’opération peut-être perdus (+, −, ×, :) : comparez avec la copie",
         "mistake": "Erreur dans le sujet d’origine, copiée telle quelle (mot manquant, accord, signe) : corrigez-la",
-        "missing": "Des mots du fichier Word manquent ici : comparez avec le fichier"
+        "missing": "Des mots du fichier Word manquent ici : comparez avec le fichier",
+        "marked": "Marquée par vous : à relire avant d’imprimer"
       }
     },
     "toolbar": {

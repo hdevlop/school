@@ -15,7 +15,7 @@ import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import {
   addPart, addSavedExercise, exercisePictureExcess, insertPaperQuestion, clearedPaper, DEFAULT_IMAGE_WIDTH, copySavedExercise, copySavedQuestion, createQuestion, duplicatePart, duplicateQuestion, emptyPaper, findQuestion, groupEnd, groupStart, isMathSubject, isPaperBlank, MATH_QUESTION_TYPES, newPaperId,
   nextQuestionPoints, partLanguage, pointsLeft, scalePaperPoints, scalingLimit, spreadPartPoints,
-  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, showsPoints, scoredPoints, withoutScoring, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
+  moveQuestionBy, nextPaperIssue, normalizePaper, paperExamLabel, paperIssueKey, paperIssues, paperKeyCount, paperKeyIssues, questionKeyState, showsPoints, scoredPoints, withoutScoring, questionCount, questionNames, questionNumbers, removePart, removeQuestion,
   TEXT_FOLD, updatePart, updateQuestion, type IssuePlace, type PaperIssue, type PointsLimit, type QuestionIssue,
 } from '../config/examPaperModel';
 import { freeValue, putWriting, writingRequestFits, withWritingBlock, writingAt, type FreeSelection } from '../config/paperFreeText';
@@ -25,6 +25,7 @@ import { moveFreeParagraphs } from '../config/freeLines';
 import { placeFreeBlock } from '../config/paperMove';
 import { withExercisesNumbered } from '../config/exerciseNumbering';
 import { applyTemplate, type ExamPaperTemplate } from '../config/examPaperTemplates';
+import { includeWriting, withBoxes } from '../config/includeWriting';
 import { withPictureLine } from '../config/pictureLine';
 import { cellPictureData, isPictureFile, paperImageCount, paperImageData, paperItemPictureCount, redrawnWidth } from '../config/paperImage';
 import { emptyShape } from '../config/paperShapes';
@@ -724,19 +725,19 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   }), [addQuestionOf, change, chooseCell, chooseImage, chooseLines, deleteQuestion, docked, editor, facts, notify, openQuestion, rearrange, t, undo, warnPointsKept]);
 
   // A new question goes after the open one, or at the end of the last part; a paper without a part takes one first.
-  const startInsert = useCallback(() => {
+  const insertPlace = useCallback((): { partId: string | null; afterId?: string; at?: FreeSelection } => {
     const latest = editor.latest();
     const place = openQuestionId ? findQuestion(latest, openQuestionId) : null;
-    if (place) { setInserting({ partId: place.part.id, afterId: place.question.id }); return; }
+    if (place) return { partId: place.part.id, afterId: place.question.id };
     const at = caret();
     const part = latest.parts.find((item) => item.id === at?.partId);
     const validGap = at && (at.partId === null || (part && (!at.beforeQuestionId || part.questions.some((q) => q.id === at.beforeQuestionId))));
     if (at && validGap && (!at.id || writingAt(latest, at.partId, at.beforeQuestionId).some((block) => block.id === at.id))) {
-      setInserting({ partId: at.partId, at });
-      return;
+      return { partId: at.partId, at };
     }
-    setInserting({ partId: latest.parts.at(-1)?.id ?? null });
+    return { partId: latest.parts.at(-1)?.id ?? null };
   }, [caret, editor, openQuestionId]);
+  const startInsert = useCallback(() => setInserting(insertPlace()), [insertPlace]);
 
   // A sub-question a), b)… after the open question's group: its types to choose, as for any question.
   const startSubQuestion = useCallback(() => {
@@ -1071,6 +1072,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
 
   // The next warning after the open question's, or after the last one gone to (nextPaperIssue), round to the first.
   const lastIssue = useRef<IssuePlace | null>(null);
+  const lastExpected = useRef<string | null>(null);
   const nextIssue = () => {
     // The open question's last line in the list: its warning, then its answer key's, before the next question.
     let open = -1;
@@ -1079,6 +1081,18 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (!next) return;
     lastIssue.current = next.place;
     fix(next.issue);
+  };
+
+  /** The answer of this question, or of the next one that has none, or not all of it. */
+  const writeExpected = (questionId: string | null) => {
+    const all = editor.latest().parts.flatMap((part) => part.questions);
+    const from = all.findIndex(({ id }) => id === (questionId ?? lastExpected.current)) + 1;
+    const next = questionId ?? [...all.slice(from), ...all.slice(0, from)].find((question) => questionKeyState(question) !== 'complete')?.id;
+    if (!next) { toast.success(t('examPaper.assessmentTab.allExpected')); return; }
+    lastExpected.current = next;
+    const question = all.find(({ id }) => id === next);
+    setShowKey(true);
+    openQuestion(next, { focus: true, issue: 'key', field: (question && issueOnPaper(question, 'key')) ?? undefined });
   };
 
   // A spelling correction is undoable, as a template or a delete: it changes words the teacher typed.
@@ -1649,6 +1663,13 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         onAiConvert: canReadPaper ? convertWithAi : undefined,
         onAddText: paper.text.none ? addTextOnPaper : undefined,
         onAddSub: startSubQuestion,
+        onDiagram: () => {
+          const { partId, afterId, at } = insertPlace();
+          addQuestionOf(partId, 'label', afterId, nextQuestionPoints(pointsLeft(withExamFacts(editor.latest(), facts), partId)), at);
+        },
+        onBank: () => setInserting({ ...insertPlace(), bank: true }),
+        onExpected: writeExpected,
+        onShowPoints: paper.header.kind === 'continuous' ? () => { change((current) => ({ ...current, header: { ...current.header, showPoints: !current.header.showPoints } }), { undoable: true }); } : undefined,
         onInsertPicture: insertPicture,
         onMedia: (questionId, kind) => showMedia(questionId, kind),
         onInsertShape: insertShape,
@@ -1662,6 +1683,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
         ribbonTools: questionRibbon,
       } : undefined,
   };
+  /** The writing at the caret, or selected in one text. */
+  const onWriting = (act: (at: FreeSelection) => void) => { const at = onSheet.current?.place(); if (at?.id) act(at); };
   const nowhere: FreeSelection = { partId: null, beforeQuestionId: null, start: 0, end: 0 };
   // On najm-editor's sheet: what is selected there turned into a question, or kept for another paper.
   const writingActions = {
@@ -1685,6 +1708,19 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const { at, keys } = spanKept(latest, range);
       onPaper.writing?.span?.toBank(at, keys);
     },
+    onBoxes: () => onWriting((at) => {
+      const next = withBoxes(editor.latest(), at);
+      if (!next) { toast.error(t('examPaper.writing.limit')); return; }
+      change(() => next.paper, { undoable: true });
+      setWritingFocus(next.at);
+    }),
+    onInclude: () => onWriting((at) => {
+      const next = includeWriting(editor.latest(), at);
+      if ('refused' in next) { toast.error(t(`examPaper.assessmentTab.refused.${next.refused}`)); return; }
+      if (!rearrange(() => next.paper)) return;
+      openQuestion(next.questionId, { panel: false, field: { at: 'prompt' } });
+      notify(t('examPaper.assessmentTab.included'), undo);
+    }),
     onPoints: () => {
       const at = onSheet.current?.place();
       const block = at?.id ? writingOf(editor.latest(), at.id) : undefined;

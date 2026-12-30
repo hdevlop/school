@@ -224,7 +224,7 @@ async function start(query, options) {
     },
     panel: page.locator('[data-builder-panel]'),
     /** A tool of the chosen question, in the ribbon's tab for it: nothing floats over the paper. */
-    press: async (name) => { await page.locator('.ne-ribbon').getByRole('tab', { name: 'Question', exact: true }).click(); await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name, exact: true }).click(); },
+    press: async (name) => { await page.locator('.ne-ribbon').getByRole('tab', { name: t.ribbon.assessment, exact: true }).click(); await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name, exact: true }).click(); },
     /** A question is chosen, its tools in the ribbon alone. */
     chosen: async () => { await sheet.locator('.q.is-active').first().waitFor(); assert.equal(await page.locator('[data-floating-bar]').count(), 0, 'nothing floats over the question'); },
     unchosen: () => sheet.locator('.q.is-active').first().waitFor({ state: 'detached' }),
@@ -286,7 +286,7 @@ async function printed(it, run) {
 
 /** One of the chosen question's own tools: in the ribbon's tab for it. */
 async function own(it, name) {
-  await it.tab('Question');
+  await it.tab(it.t.ribbon.assessment);
   await it.tool(name.charAt(0).toUpperCase() + name.slice(1));
 }
 
@@ -1330,14 +1330,15 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => it.questions().length === 8);
     assert.equal(await it.panel.count(), 0);
   }],
-  ['the Question tab: each thing once, in named groups, its points and lines read and typed there', 'id=rows', async (it) => {
+  ['a chosen question’s tools on the Évaluation tab: each thing once, in named groups, its points and lines read and typed there', 'id=rows', async (it) => {
     const panel = it.page.locator('.ne-ribbon .ne-panel');
-    const names = () => panel.locator('.ne-group-name').allInnerTexts();
+    // A group put away for want of room is a button with its name.
+    const names = async () => (await panel.locator('.ne-group-name, .ne-group[data-folded] > button > span').allInnerTexts()).map((name) => name.trim());
     const tab = it.t.questionTab;
     const number = (name) => panel.getByRole('spinbutton', { name, exact: true });
     await it.choose('Pose et calcule');
     await number(it.t.answer.label).waitFor();
-    assert.deepEqual((await names()).slice(1), [tab.settings, tab.content, tab.answers, tab.illustration, tab.arrange, tab.question]);
+    assert.deepEqual((await names()).slice(1), [tab.settings, tab.content, tab.answers, tab.illustration, tab.arrange, tab.question, it.t.assessmentTab.paper]);
     const said = await panel.getByRole('button').evaluateAll((all) => all.map((item) => item.getAttribute('aria-label')));
     assert.equal(new Set(said).size, said.length, 'no tool twice');
     const place = await number(it.t.question.points).boundingBox();
@@ -1461,7 +1462,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const choose = async (words, name) => {
       await it.text(words, 'prompt').click();
       await it.chosen();
-      await it.tab('Question');
+      await it.tab(it.t.ribbon.assessment);
       await it.tool(it.t.questionTab.look);
       const setting = page.getByRole('radiogroup', { name: it.t.question.subLabels });
       await setting.waitFor();
@@ -1810,7 +1811,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   ['every tab of the ribbon is as tall, so that the paper stays as the tab changes', 'id=maths', async (it) => {
     await it.choose('Pose et calcule');
     const tall = [];
-    for (const name of ['Accueil', 'Insertion', 'Mise en page', 'Révision', 'Affichage', 'Question']) {
+    for (const name of ['Accueil', 'Insertion', 'Mise en page', 'Révision', 'Affichage', 'Évaluation']) {
       await it.tab(name);
       tall.push(await it.page.locator('.ne-ribbon').evaluate((ribbon) => Math.round(ribbon.getBoundingClientRect().height)));
     }
@@ -1879,7 +1880,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => prompts(it)[0] === 'Première question');
     await it.tool(it.t.actions.duplicate);
     await it.until(() => prompts(it).filter((prompt) => prompt === 'Première question').length === 2);
-    await it.tab(it.t.toolbar.question);
+    await it.tab(it.t.ribbon.assessment);
     await it.tool(it.t.actions.deleteQuestion);
     await it.until(() => prompts(it).length === first.length);
     await it.words('Bonjour').click();
@@ -1960,7 +1961,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.panel.getByRole('button', { name: it.t.outline.goTo.replace('{{page}}', '2') }).click();
     await it.page.waitForFunction(() => document.querySelector('.ne-desk').scrollTop > 300);
     await it.panel.getByRole('button', { name: /Le chat/u }).first().click();
-    await it.page.waitForFunction(() => document.querySelector('.ne-ribbon [role=tab][aria-selected=true]')?.textContent.trim() === 'Question');
+    await it.page.waitForFunction(() => document.querySelector('.ne-ribbon [role=tab][aria-selected=true]')?.textContent.trim() === 'Évaluation');
     await it.block('Le chat').waitFor();
   }],
   ['a question is saved to the bank, and one of the bank put where the teacher writes', 'id=kinds', async (it) => {
@@ -2178,7 +2179,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.shot('exercises-named');
     await it.sheet.locator('.q', { hasText: 'organe' }).first().click();
     await it.chosen();
-    await it.tab('Question');
+    await it.tab(it.t.ribbon.assessment);
     await it.tool(it.t.onPaper.moveDown);
     await stands(['Exercice 1 : / Je cite un sens', 'Exercice 2 : / Je nomme un organe']);
     const copy = await printed(it, () => page.keyboard.press('Control+p'));
@@ -2205,7 +2206,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const choose = async () => {
       await it.sheet.locator('.q', { hasText: 'schéma' }).first().click();
       await it.chosen();
-      await it.tab('Question');
+      await it.tab(it.t.ribbon.assessment);
     };
     await it.tab(it.t.ribbon.insert);
     await it.tool(it.t.aiConvert.action);
@@ -2344,13 +2345,13 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const [organ, sense] = ['Je nomme un organe', 'Je cite un sens'];
     await it.sheet.locator('.q', { hasText: organ }).first().click();
     await it.chosen();
-    await it.tab('Question');
+    await it.tab(it.t.ribbon.assessment);
     await it.tool(it.t.actions.duplicate);
     await it.until(() => names().join() === 'Exercice 1,Exercice 2,Exercice 3');
     assert.deepEqual(said(), [organ, organ, sense]);
     await it.block('Exercice 3 : Je cite un sens').waitFor();
     await it.shot('renumbered');
-    await it.tab('Question');
+    await it.tab(it.t.ribbon.assessment);
     await it.tool(it.t.onPaper.moveDown);
     await it.until(() => said().join() === [organ, sense, organ].join());
     assert.deepEqual(names(), ['Exercice 1', 'Exercice 2', 'Exercice 3']);

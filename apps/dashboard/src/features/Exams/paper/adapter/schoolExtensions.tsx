@@ -106,11 +106,17 @@ export function schoolPageStyle({ language, header }: Pick<ExamPaper, 'language'
 /** What each School block is called in the editor (`examPaper.editorBlocks`), in the language of its own words. */
 export type SchoolBlockLabels = Record<'header' | 'text' | 'part' | 'question' | 'answerArea', string>;
 
+/**
+ * School's own tab of the ribbon (`examPaper.ribbon.assessment`), always there: what the paper has as an assessment.
+ * The chosen question's tools are on it, first. A document of another kind has no such tab.
+ */
+export const ASSESSMENT_TAB = { id: 'assessment', key: 'host:assessment' } as const;
+
 /** The ribbon's tools of each School block: to put one on the paper, and what is done with the one selected. */
 export type SchoolBlockTools = Partial<Record<keyof SchoolBlockLabels, readonly ExtensionTool[]>>;
 
 const extensionsOf = (labels: SchoolBlockLabels, render: EditorExtension['render'], tools: SchoolBlockTools = {}): EditorExtension[] =>
-  (Object.keys(labels) as (keyof SchoolBlockLabels)[]).map((kind) => ({ type: SCHOOL_TYPES[kind], label: labels[kind], render, tools: tools[kind] }));
+  (Object.keys(labels) as (keyof SchoolBlockLabels)[]).map((kind) => ({ type: SCHOOL_TYPES[kind], label: labels[kind], render, tools: tools[kind], ...(kind === 'question' ? { tab: ASSESSMENT_TAB.key } : {}) }));
 
 /** School's blocks for the editor a teacher writes in, drawn from `SchoolBlocks`. Keep the list from one render to the next (useMemo on the labels and the tools). */
 export const schoolExtensions = (labels: SchoolBlockLabels, tools?: SchoolBlockTools) => extensionsOf(labels, live, tools);

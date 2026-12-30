@@ -9371,6 +9371,35 @@
       "unfoldAll": "Desplegar todas las partes",
       "duplicatePart": "Duplicar la parte"
     },
+    "assessmentTab": {
+      "structure": "Estructura",
+      "table": "Tabla",
+      "paper": "Examen",
+      "marks": "Puntuación",
+      "correction": "Corrección",
+      "reuse": "Reutilizar",
+      "exercise": "Ejercicio",
+      "boxes": "Casillas para marcar",
+      "diagram": "Esquema",
+      "diagramHint": "Añadir un esquema para rotular",
+      "total": "Total: {{points}} puntos de {{total}}",
+      "totalOnly": "Total: {{points}} puntos",
+      "showPoints": "Mostrar los puntos",
+      "expected": "Respuesta esperada",
+      "next": "Siguiente punto",
+      "bank": "Banco",
+      "keep": "Guardar la selección",
+      "include": "Incluir en la pregunta",
+      "includeShort": "Incluir",
+      "included": "Texto añadido a las palabras de la pregunta.",
+      "allExpected": "Todas las preguntas tienen su respuesta.",
+      "refused": {
+        "beside": "Este texto no está al lado de una pregunta. Colóquelo justo antes o justo después.",
+        "points": "Este texto lleva puntos o un salto de página. Quítelos primero.",
+        "type": "Las palabras de esta pregunta indican dónde responder: escriba el texto directamente en ella.",
+        "room": "La pregunta no tiene más espacio para este texto."
+      }
+    },
     "questionTab": {
       "content": "Contenido",
       "settings": "Ajustes",
@@ -9380,7 +9409,7 @@
       "question": "Pregunta",
       "ruling": "Estilo",
       "lines": "Líneas",
-      "look": "Tipo y presentación…",
+      "look": "Propiedades…",
       "all": "Todos los ajustes…",
       "bank": "Añadir al banco"
     },
@@ -10220,7 +10249,8 @@
         "shape": "Figura redibujada a partir del examen: compárela con el examen",
         "signs": "Puede que falten signos de operación (+, −, ×, :): compáralo con el examen",
         "mistake": "Un error en el examen original, copiado tal cual (palabra que falta, concordancia, signo): corrígelo",
-        "missing": "Faltan aquí palabras del archivo Word: compáralo con el archivo"
+        "missing": "Faltan aquí palabras del archivo Word: compáralo con el archivo",
+        "marked": "Marcada por usted: reléala antes de imprimir"
       }
     },
     "toolbar": {

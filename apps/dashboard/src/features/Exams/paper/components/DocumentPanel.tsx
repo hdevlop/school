@@ -3,15 +3,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  Braces, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, History, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Unlink, Highlighter, Settings2, Sparkles,
+  Braces, CornerDownRight, Eye, Library, SearchCheck, Table2, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, History, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Unlink, Highlighter, Settings2, Sparkles,
 } from 'lucide-react';
 import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper, type ExamPaperQuestion, type ExamQuestionType, type FreeLinesRuling } from '@sms/contracts';
 import type { ExtensionTool, NDocumentEditorProps } from 'najm-editor/react';
-import type { SchoolBlockTools } from '../adapter/schoolExtensions';
+import { ASSESSMENT_TAB, type SchoolBlockTools } from '../adapter/schoolExtensions';
 import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
-import { findQuestion, moveQuestionBy, paperKeyCount } from '../config/examPaperModel';
+import { findQuestion, formatPoints, moveQuestionBy, paperKeyCount, scoredPoints, showsPoints } from '../config/examPaperModel';
 import { moveFreeLines } from '../config/freeLines';
 import { EDITOR_COLORS, EDITOR_FIT, EDITOR_FOCUS, EDITOR_NARROW, EDITOR_NARROW_PX, FOCUS_SHEET, FOCUS_TOOLS } from '../config/editorLook';
 import { pageSetup } from '../config/paperPage';
@@ -53,7 +53,7 @@ export type QuestionActions = {
 const FOOT_PX = 600;
 
 /** What is done with the words or the things selected on the sheet, and with the answer lines chosen there. */
-export type WritingActions = { onConvert: () => void; onKeep: () => void; onPoints: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void; /** How many lines; `typed`: the digits of one number are one step to undo. */ onLinesCount: (id: string, count: number, typed: boolean) => void };
+export type WritingActions = { onConvert: () => void; onKeep: () => void; onPoints: () => void; /** Boxes to tick before the paragraphs, or away; the paragraphs made part of the question beside them. */ onBoxes: () => void; onInclude: () => void; onEquation: () => void; onLines: (id: string, command: LinesCommand) => void; /** How many lines; `typed`: the digits of one number are one step to undo. */ onLinesCount: (id: string, count: number, typed: boolean) => void };
 
 type Props = Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPages' | 'onPageCount'> & {
   find: NonNullable<PreviewPanelProps['find']>;
@@ -87,6 +87,8 @@ const capital = (words: string) => words.charAt(0).toLocaleUpperCase() + words.s
  */
 const GROUPS = ['settings', 'content', 'answers', 'illustration', 'arrange', 'question'] as const;
 type QuestionGroup = (typeof GROUPS)[number];
+/** The same tab with no question chosen (`examPaper.assessmentTab`): what makes the paper an assessment, each command once. */
+const PAPER_GROUPS = ['structure', 'answers', 'marks', 'correction', 'reuse'] as const;
 const FOOT_GROUPS: readonly QuestionGroup[] = ['content', ...GROUPS.filter((group) => group !== 'content')];
 /** Where the question's own tools (sheetTools) go: a row more is its content, unless it is said here. */
 const OWN_GROUPS: Record<string, QuestionGroup> = {
@@ -147,9 +149,14 @@ export function DocumentPanel({
   const [room, setRoom] = useState({ top: 0, bottom: 0, foot: false, narrow: false });
 
   // The tools' names and icons are the list the editor keeps; what they do is this render's.
-  const act = useRef({ edit, question, writing, onChoose, showKey, onShowKeyChange });
-  useLayoutEffect(() => { act.current = { edit, question, writing, onChoose, showKey, onShowKeyChange }; });
+  const act = useRef({ edit, question, writing, onChoose, showKey, onShowKeyChange, file });
+  useLayoutEffect(() => { act.current = { edit, question, writing, onChoose, showKey, onShowKeyChange, file }; });
   const { latest } = editor;
+  const { header: { kind: paperKind }, language: paperLanguage } = paper;
+  const pointsShown = showsPoints(paper);
+  const [scored, total] = [scoredPoints(paper), paper.header.totalPoints];
+  const issuesLeft = Boolean(edit?.review);
+  const hasTemplates = Boolean(file.onTemplates);
   const { foot } = room;
   const planOpen = edit?.panel === 'plan';
   const { frame } = pageSetup(paper.header);
@@ -164,6 +171,7 @@ export function DocumentPanel({
     const button = target.closest('.ne-toolbar button');
     return Boolean(button && root.current?.contains(button) && button.getAttribute('aria-label') === settingsName);
   }, [settingsName]);
+  const settingsButton = useCallback(() => Array.from(root.current?.querySelectorAll<HTMLElement>('.ne-toolbar button') ?? []).find((each) => isSettingsButton(each) && each.getClientRects().length), [isSettingsButton]);
   const tools = useMemo((): SchoolBlockTools => {
     const icon = (Icon: typeof Plus) => <Icon className="size-4" aria-hidden />;
     const chosen = (state: Parameters<ExtensionTool['run']>[1]) => {
@@ -232,7 +240,7 @@ export function DocumentPanel({
         {
           ...onQuestion('settings', settingsName, Settings2, (now) => {
             const id = now.question?.question.id;
-            const button = Array.from(root.current?.querySelectorAll('.ne-toolbar button') ?? []).find((each) => isSettingsButton(each) && each.getClientRects().length);
+            const button = settingsButton();
             if (id && button) setSettings((open) => (open?.id === id ? null : { id, at: button.getBoundingClientRect() }));
           }),
           icon: <span className="relative flex"><Settings2 className="size-4" aria-hidden />{toReview && <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-amber-500" aria-hidden />}</span>,
@@ -252,13 +260,81 @@ export function DocumentPanel({
         ...(kind && canDetach({ type: kind }) ? [{ ...onQuestion('detach', t('examPaper.detach.action'), Unlink, (now) => now.question?.onDetach()), caption: t('examPaper.detach.short') }] : []),
         { ...onQuestion('bank', t('examPaper.bank.save'), BookmarkPlus, (now) => now.question?.onSaveToBank()), caption: t('examPaper.questionTab.bank') },
       ],
-      question: [{ ...onQuestion('delete', t('examPaper.actions.deleteQuestion'), Trash2, (now) => now.question?.onDelete()), icon: danger, caption: t('examPaper.ribbon.remove') }],
+      question: [
+        {
+          ...onQuestion('review', t('examPaper.review.badge'), Eye, (now) => now.question?.onChange(({ review, ...rest }) => (review ? rest : { ...rest, review: 'marked' }), { undoable: true })),
+          pressed: () => toReview,
+        },
+        { ...onQuestion('delete', t('examPaper.actions.deleteQuestion'), Trash2, (now) => now.question?.onDelete()), icon: danger, caption: t('examPaper.ribbon.remove') },
+      ],
     };
     // What is done to its picture comes before what may be put beside it.
     for (const group of GROUPS) {
       const mine = own.flatMap((each) => (each.group === group ? [each.tool] : []));
       groups[group] = group === 'illustration' ? [...mine, ...groups[group]] : [...groups[group], ...mine];
     }
+    // The paper's own on School's tab: by group with no question chosen, together after the question's groups with one.
+    const onTab = (id: string, label: string, Icon: typeof Plus, run: ExtensionTool['run'], more: Partial<ExtensionTool> = {}): ExtensionTool => ({ id: `paper:${id}`, label, icon: icon(Icon), run, tab: ASSESSMENT_TAB.key, ...more });
+    const words = (key: string) => t(`examPaper.assessmentTab.${key}`);
+    const marks = (value: number) => formatPoints(value, paperLanguage);
+    const exercise = onTab('exercise', words('exercise'), Rows3, () => act.current.edit?.onAddPart());
+    const sub = onTab('sub', t('examPaper.ribbon.addSub'), ListTree, (_editor, state) => {
+      const id = chosen(state);
+      if (id) flushSync(() => act.current.onChoose(id));
+      act.current.edit?.onAddSub();
+    }, { enabled: (state) => Boolean(chosen(state)) });
+    const recognise = onTab('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise(), { caption: t('examPaper.exercises.short') });
+    const totals = onTab('total', total > 0 ? t('examPaper.assessmentTab.total', { points: marks(scored), total: marks(total) }) : t('examPaper.assessmentTab.totalOnly', { points: marks(scored) }), Sigma,
+      () => act.current.edit?.onPlan(), { caption: total > 0 ? `${marks(scored)} / ${marks(total)}` : marks(scored), pressed: () => planOpen });
+    // Only a class test may leave its points out.
+    const show = onTab('showPoints', words('showPoints'), Eye, () => act.current.edit?.onShowPoints?.(), { pressed: () => pointsShown, enabled: () => paperKind === 'continuous' });
+    const expected = onTab('expected', words('expected'), PenLine, (_editor, state) => act.current.edit?.onExpected(chosen(state)));
+    const next = onTab('next', words('next'), SearchCheck, () => act.current.edit?.review?.onNext(), { enabled: () => issuesLeft });
+    const templates = hasTemplates ? [onTab('templates', t('examPaper.templates.open'), LayoutTemplate, () => act.current.file.onTemplates?.())] : [];
+    const bank = onTab('bank', words('bank'), Library, () => act.current.edit?.onBank());
+    const paperGroups: Record<(typeof PAPER_GROUPS)[number], ExtensionTool[]> = {
+      structure: [
+        exercise,
+        // Words selected are made a question; with none, a new one goes at the caret.
+        onTab('question', t('examPaper.toolbar.question'), Plus, (_editor, { selection }) => {
+          const converts = overWords(selection) || (inWriting(selection) && selection && 'start' in selection && selection.start !== selection.end);
+          if (converts) act.current.writing?.onConvert(); else act.current.edit?.onInsert();
+        }),
+        sub,
+        recognise,
+        onTab('include', words('include'), CornerDownRight, () => act.current.writing?.onInclude(), { caption: words('includeShort'), enabled: ({ selection }) => inWriting(selection) }),
+      ],
+      answers: [
+        onTab('lines', t('examPaper.answer.label'), NotebookPen, () => act.current.edit?.onLines(), { caption: t('examPaper.questionTab.lines') }),
+        onTab('boxes', words('boxes'), SquareCheckBig, () => act.current.writing?.onBoxes(), { enabled: ({ selection }) => inWriting(selection) }),
+        onTab('table', words('table'), Table2, (commands) => commands.open('table'), { enabled: ({ selection, table }) => Boolean(selection) && !table }),
+        onTab('diagram', words('diagramHint'), Shapes, () => act.current.edit?.onDiagram(), { caption: words('diagram') }),
+      ],
+      marks: [
+        onTab('points', t('examPaper.marks.add'), SquareCheckBig, () => act.current.writing?.onPoints(), {
+          enabled: ({ selection }) => inWriting(selection), pressed: ({ text }) => Boolean(text?.paragraph.annotations?.[SCHOOL_TYPES.points]),
+        }),
+        totals,
+        show,
+      ],
+      correction: [
+        onTab('key', t('examPaper.preview.answerKey'), FileCheck2, () => act.current.onShowKeyChange(!act.current.showKey), { pressed: () => showKey }),
+        expected,
+        { ...next, caption: t('examPaper.review.badge') },
+      ],
+      reuse: [
+        ...templates,
+        bank,
+        onTab('keep', words('keep'), BookmarkPlus, () => act.current.writing?.onKeep(), { caption: t('examPaper.reuse.short'), enabled: ({ selection }) => Boolean(selection) }),
+      ],
+    };
+    const assessment = kind
+      ? [
+        exercise, onTab('question', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert()), sub, recognise,
+        // Where the kind has its own tool for its answer, that one.
+        ...(own.some(({ name }) => name === 'examPaper.onPaper.expected') ? [] : [expected]), next, totals, show, ...templates, bank,
+      ].map((tool) => ({ ...tool, group: words('paper') }))
+      : PAPER_GROUPS.flatMap((group) => paperGroups[group].map((tool) => ({ ...tool, group: group === 'answers' ? t('examPaper.questionTab.answers') : words(group) })));
     const writingTab = foot ? 'insert' : 'home';
     // Accueil's own, as on the builder's ribbon; at the foot, Insertion and the strip have them.
     const home = (...own: ExtensionTool[]): ExtensionTool[] => (foot ? [] : own.map((tool) => ({ ...tool, tab: 'home' })));
@@ -287,6 +363,7 @@ export function DocumentPanel({
         ...(readsWriting ? [insert('aiConvert', t('examPaper.aiConvert.action'), Sparkles, () => act.current.edit?.onAiConvert?.())] : []),
         insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
         ...(foot ? FOOT_GROUPS : GROUPS).flatMap((group) => groups[group].map((tool) => ({ ...tool, group: t(`examPaper.questionTab.${group}`) }))),
+        ...assessment,
       ],
       part: [insert('add', t('examPaper.part.addPart'), Rows3, () => act.current.edit?.onAddPart())],
       text: [insert('add', t('examPaper.toolbar.addText'), BookOpenText, () => act.current.edit?.onAddText?.(), () => latest().text.none)],
@@ -306,7 +383,9 @@ export function DocumentPanel({
         { ...onLines(linesTab.area, 'remove', t('examPaper.answer.remove'), Trash2), icon: danger, caption: t('examPaper.ribbon.remove') },
       ],
     };
-  }, [foot, frame, isSettingsButton, kind, latest, planOpen, readsWriting, settingsName, showKey, t, toReview, toolNames]);
+  }, [foot, frame, hasTemplates, issuesLeft, kind, latest, paperKind, paperLanguage, planOpen, pointsShown, readsWriting, scored, settingsButton, settingsName, showKey, t, toReview, toolNames, total]);
+
+  const assessmentTabs = useMemo(() => [{ id: ASSESSMENT_TAB.id, label: t('examPaper.ribbon.assessment') }], [t]);
 
   const checks = edit?.review?.checks;
   const flags = useMemo(() => {
@@ -487,6 +566,7 @@ export function DocumentPanel({
           onFocusMode={(on) => setFocusView(on ? 'sheet' : null)}
           ribbon={{
             start: <BackLink owner={file.owner} />,
+            tabs: edit ? assessmentTabs : undefined,
             file: {
               label: t('examPaper.ribbon.file'), print: false,
               actions: [
@@ -538,7 +618,7 @@ export function DocumentPanel({
             ),
           }} />
       </div>
-      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} subLabels={question.subLabels} at={settings.at} isOpener={isSettingsButton} onAll={question.onEdit} onClose={() => setSettings(null)} />}
+      {question && settings?.id === question.question.id && <QuestionSettings question={question.question} onChange={question.onChange} subLabels={question.subLabels} at={settings.at} isOpener={isSettingsButton} onLeave={() => settingsButton()?.focus()} onAll={question.onEdit} onClose={() => setSettings(null)} />}
       {textTools && !sheetOnly && createPortal(<FloatingBar target={overText}>{textTools}</FloatingBar>, document.body)}
       {aside && !sheetOnly && (
         <div data-builder-panel="" className={cn('absolute end-0 z-30 flex max-w-full')} style={{ width: asideWidth, top: room.top, bottom: room.bottom }}>{aside.node}</div>

@@ -10078,6 +10078,35 @@
       "unfoldAll": "Unfold every part",
       "duplicatePart": "Duplicate the part"
     },
+    "assessmentTab": {
+      "structure": "Structure",
+      "table": "Table",
+      "paper": "Paper",
+      "marks": "Marking",
+      "correction": "Answer key",
+      "reuse": "Reuse",
+      "exercise": "Exercise",
+      "boxes": "Tick boxes",
+      "diagram": "Diagram",
+      "diagramHint": "Add a diagram to label",
+      "total": "Total: {{points}} points out of {{total}}",
+      "totalOnly": "Total: {{points}} points",
+      "showPoints": "Show the points",
+      "expected": "Expected answer",
+      "next": "Next thing to check",
+      "bank": "Bank",
+      "keep": "Save the selection",
+      "include": "Include in the question",
+      "includeShort": "Include",
+      "included": "Text added to the question’s words.",
+      "allExpected": "Every question has its answer.",
+      "refused": {
+        "beside": "This text is not beside a question. Put it just before or just after one.",
+        "points": "This text has points or a page break. Remove them first.",
+        "type": "This question’s words say where to answer: type the text directly in it.",
+        "room": "The question has no room left for this text."
+      }
+    },
     "questionTab": {
       "content": "Content",
       "settings": "Settings",
@@ -10087,7 +10116,7 @@
       "question": "Question",
       "ruling": "Style",
       "lines": "Lines",
-      "look": "Type and layout…",
+      "look": "Properties…",
       "all": "All settings…",
       "bank": "Add to bank"
     },
@@ -10927,7 +10956,8 @@
         "shape": "Shape drawn from the paper: compare it with the paper",
         "signs": "Operation signs may be missing (+, −, ×, :): compare with the paper",
         "mistake": "A mistake in the original paper, copied as printed (missing word, agreement, sign): correct it",
-        "missing": "Words of the Word file are missing here: compare with the file"
+        "missing": "Words of the Word file are missing here: compare with the file",
+        "marked": "Marked by you: read it again before printing"
       }
     },
     "toolbar": {

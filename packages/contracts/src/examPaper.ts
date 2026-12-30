@@ -128,9 +128,10 @@ export type ExamPaperStatus = (typeof EXAM_PAPER_STATUS_VALUES)[number];
  * signs (« 8,24 km 3,17 dam = ….. m »), or a mistake the AI saw in the
  * paper itself and copied as printed (« Les diviseurs commun »), or words
  * of a Word file the AI left out of a question, found by checking the
- * reading against the file itself.
+ * reading against the file itself; or a question the teacher marked to look
+ * at again (`marked`).
  */
-export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped', 'shape', 'signs', 'mistake', 'missing'] as const;
+export const EXAM_PAPER_REVIEW_VALUES = ['answer', 'picture', 'drawing', 'unclear', 'table', 'type', 'cropped', 'shape', 'signs', 'mistake', 'missing', 'marked'] as const;
 export type ExamPaperReview = (typeof EXAM_PAPER_REVIEW_VALUES)[number];
 
 export const EXAM_PAPER_LIMITS = {

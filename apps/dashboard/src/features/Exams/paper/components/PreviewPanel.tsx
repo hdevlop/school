@@ -67,6 +67,14 @@ export type PaperEditBar = {
   onAddText?: () => void;
   /** A sub-question a), b)… after the chosen question's last one: its types to choose. */
   onAddSub: () => void;
+  /** A picture to name the parts of, as a question where the caret is. */
+  onDiagram: () => void;
+  /** A question or an exercise of the bank's, to put where the caret is. */
+  onBank: () => void;
+  /** This question's answer to write, or the next one that has none. */
+  onExpected: (questionId: string | null) => void;
+  /** Whether the paper prints its points; absent where it always does. */
+  onShowPoints?: () => void;
   /** A picture, then a shape, under the chosen question's instruction (the Insert menu). */
   onInsertPicture: () => void;
   onInsertShape: () => void;

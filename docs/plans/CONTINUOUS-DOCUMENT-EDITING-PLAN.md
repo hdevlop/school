@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, next is [F5](#f5-add-an-optional-évaluation-tab).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c and F4d, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5 built 30 December, next is [F6](#f6-suggest-exercises-locally-while-preserving-the-writing).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d and F5, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -36,7 +36,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F4b](#f4b-short-answers-and-multiple-choice) | **Built 2026-12-29.** Make a question of ordinary text, and ordinary text of a question | School only, no change to stored data |
 | [F4c](#f4c-the-other-question-families) | **Built 2026-12-29.** The same for the other question types | School only, no change to stored data |
 | [F4d](#f4d-version-2-only-if-needed) | **Built 2026-12-29 as one optional field.** Keep a picture between two paragraphs of a question | Approved by the owner. School only, the paper stays version 1 |
-| [F5](#f5-add-an-optional-évaluation-tab) | Reach school tools from one optional tab | Can start after F2, connect F4b actions as they land |
+| [F5](#f5-add-an-optional-évaluation-tab) | **Built 2026-12-30.** Reach school tools from one optional tab | School, and tabs of the host's own in najm-editor 0.5.9 |
 | [F6](#f6-suggest-exercises-locally-while-preserving-the-writing) | Recognize exercises locally without rewriting them | F4b and F5 |
 | [F7](#f7-edit-marks-where-they-appear) | Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
 | [F8](#f8-insert-editable-question-templates-at-the-caret) | Insert editable question examples | F4b, F5 and scoring rules from F7 |
@@ -321,8 +321,8 @@ Before F3, draw the prompts of two `short_answer` questions as native editable t
 **Carried to later steps**
 
 - The answers of a multiple choice stay School's fields: a selection takes them whole. F4c kept them so.
-- **Inclure dans la question**, for text beside a question: with the other commands of F5.
-- Marking the correction as to review when the wording changes: with **À vérifier** in F5, so that a spelling fix does not flag every question.
+- **Inclure dans la question**, for text beside a question: built with [F5](#f5-add-an-optional-évaluation-tab).
+- Marking the correction as to review when the wording changes: left to the teacher with **À vérifier**, built in F5, so that a spelling fix does not flag every question.
 
 **Where it is.** `config/detachQuestion.ts`, `gatheredSource` in `config/writingQuestion.ts`, `moveChoice` in `config/paperEdits.ts`, `withOwnPictures` in `adapter/nativePrompts.ts`. Checks: `detachQuestion.test.ts`, `nativePrompts.test.ts` and `scripts/test-exam-native-prompts.mjs`, which plays the whole sequence of *Done when* below for both types and both kinds of paper, then takes back and redoes each step. Chrome only, on the sizes of a computer and a phone.
 
@@ -355,7 +355,7 @@ After F3 and [F12a](#f12a-keep-and-restore-versions). Link selected text to a qu
 
 - **The words of `fill_blank` and `mark`.** A blank has a printed width and an answer, a marked word is hidden from the pupils. The editor's text has no way to hold an object in a line. That would be a new feature of `najm-editor`. A selection takes these questions whole, as before F3.
 - **Answers, rows and cells.** Each is a short text tied to its own correction. As document text they would gain a selection running through them, and could lose that tie.
-- **Convertir** makes four types: short answer, multiple choice, operations and blanks. **Type et présentation** then changes the type. Recognising the others in ordinary text is [F6](#f6-suggest-exercises-locally-while-preserving-the-writing).
+- **Convertir** makes four types: short answer, multiple choice, operations and blanks. **Propriétés** then changes the type. Recognising the others in ordinary text is [F6](#f6-suggest-exercises-locally-while-preserving-the-writing).
 
 **Where it is.** `NATIVE_TYPES` in `adapter/nativePrompts.ts`, `components/rowMoves.ts` over the edits of `config/paperEdits.ts`, `config/detachedRows.ts`. Checks: `rowMoves.test.ts`, `detachQuestion.test.ts` and `scripts/test-exam-native-prompts.mjs`: places on the page and printed copy against School's fields for each family, then an explanation, a picture, a copy, a move and Détacher for each type, all taken back and done again. Chrome only.
 
@@ -432,6 +432,24 @@ Use `components/DocumentPanel.tsx` to bind the existing actions. The current `Ex
 Offer **Question** on a selected paragraph and **Propriétés** on a linked question. Place optional actions outside the printed text. Use visible focus and accessible names. On phones use a labelled **Évaluation** entry and a compact sheet. Closing it restores the selection. Keep actions reachable in Focus mode through **Outils** and Alt+F10.
 
 **Done when** one keyboard-only path and one touch path can link, inspect and detach a selection. Escape restores the caret. Test French, Arabic, English and Spanish, RTL layout, folded groups and the visible tab panel. A generic Najm letter or invoice never displays School tools.
+
+**Built 30 December 2026.** It follows the table above, with these choices:
+
+| Point | What it does |
+| --- | --- |
+| Which tab is open | A click on a question's number, or on a block selected whole, opens **Évaluation**, and the tab before comes back afterwards. A tab the teacher chose stays, wherever the caret goes. The caret in a question's words leaves the tab as it is. |
+| A question chosen | Its present groups in the order of `GROUPS`, then one last group, **Épreuve**, for the commands of the table it does not hold. On a small window that group is the first to fold. |
+| Left out while a question is chosen | Cases à cocher, Inclure, Tableau, Schéma and Enregistrer la sélection, which act on ordinary writing. Lignes, where the question has none of its own. They stay in **Insertion** and **Accueil** where they already were. |
+| **Question** | Turns the selected words into a question. With nothing selected it adds one at the caret. |
+| **Propriétés** | The button that was « Type et présentation… », renamed. Nothing floats over the paper. |
+| **Inclure dans la question** | The paragraphs selected beside a question join its words: under them after the question, over them before it. Looks and the picture's place are kept. Refused with a message: not beside a question, marks or a page break of their own, a fill-in or word-marking question, no room left. |
+| **Cases à cocher** | A « ☐ » before each selected paragraph, or away when they all have one, in one step to undo. |
+| **Afficher les points** | Works on a class test. On an exam it shows as on and cannot be changed, as before. |
+| **À vérifier** | On the tab, goes to the next thing to check. On a chosen question, marks it to look at again, or takes the mark away. The mark is a new value of `review`, `marked`. The AI is never offered it. |
+
+A wording change still does not mark the correction by itself: the teacher marks it. Marking it automatically would flag every spelling fix.
+
+**Where it is.** `ASSESSMENT_TAB` in `adapter/schoolExtensions.tsx`, `PAPER_GROUPS` in `components/DocumentPanel.tsx`, `config/includeWriting.ts`. In the shared package, `ribbon.tabs` and `tab: 'host:<id>'`. Checks: `includeWriting.test.ts` and the F5 checks of `scripts/test-exam-native-prompts.mjs`: four languages at two widths, the keyboard alone, a finger alone in French and Arabic, and Mode Focus. The package checks that a ribbon given no tabs is as before. Chrome only, no real phone.
 
 ## F6. Suggest exercises locally while preserving the writing
 

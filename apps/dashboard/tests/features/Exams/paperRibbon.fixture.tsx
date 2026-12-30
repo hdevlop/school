@@ -139,7 +139,7 @@ function Fixture() {
     },
     onLayout: (patch, typingId) => change((current) => ({ ...current, header: { ...current.header, ...patch } }), typingId ? { typingId } : { undoable: true }),
     onQuestionLayout: note('questionLayout'), onInsert: note('insert'), onWriting: note('writing'), onTable: note('table'), onImage: note('image'), onLines: note('lines'),
-    onWritingPageBreak: note('pageBreak'), onAddPart: note('part'), onRecognise: note('recognise'), onAddSub: note('sub'), onInsertPicture: note('questionPicture'), onInsertShape: note('shape'),
+    onWritingPageBreak: note('pageBreak'), onAddPart: note('part'), onRecognise: note('recognise'), onAddSub: note('sub'), onDiagram: note('diagram'), onBank: note('bank'), onExpected: note('expected'), onInsertPicture: note('questionPicture'), onInsertShape: note('shape'),
     onDetails: note('details'), onMedia: note('media'), onPlan: note('plan'), onFormat: note('format'), review: null, panel: null, tools: null,
     ribbonTools: open && (
       <QuestionRibbonTools question={open} name="1" onPaper={false} canMoveUp={false} canMoveDown onPoints={note('points')} onMove={note('move')} onDuplicate={note('duplicate')} onSaveToBank={note('bank')}

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { PenLine, Trash2, X } from 'lucide-react';
 import { Checkbox, cn, NButton, Popover, PopoverAnchor, PopoverContent, SegmentedControl, SimpleTooltip } from 'najm-kit';
 import {
@@ -22,14 +23,19 @@ const SUB_LABEL_SAMPLES: Record<ExamPaperSubLabels, string> = { latin: 'a, b, c'
  * What of the chosen question is picked rather than typed, under its button in
  * the ribbon (`at`, where that button is on the screen): nothing of it floats
  * over the paper until it is asked for. Its points and lines are not here: they
- * are beside that button. `onAll` opens the question's whole form.
+ * are beside that button. `onAll` opens the question's whole form; `onLeave`
+ * gives the keyboard back to that button once this is closed.
  */
-export function QuestionSettings({ at, isOpener, onAll, onClose, ...props }: Props & { at: DOMRect; isOpener: (target: Element) => boolean; onAll: () => void; onClose: () => void }) {
+export function QuestionSettings({ at, isOpener, onAll, onLeave, onClose, ...props }: Props & { at: DOMRect; isOpener: (target: Element) => boolean; onAll: () => void; onLeave: () => void; onClose: () => void }) {
+  // Closed by Escape alone: a press elsewhere, or the form opened, has the keyboard already.
+  const byKeys = useRef(false);
   const { t, words } = usePartTranslation();
   return (
     <Popover open onOpenChange={(open) => { if (!open) onClose(); }}>
       <PopoverAnchor virtualRef={{ current: { getBoundingClientRect: () => at } }} />
       <PopoverContent {...words} data-keep-panel="" align="start" collisionPadding={8} className="grid w-80 max-w-[calc(100vw-16px)] gap-3 p-3"
+        onEscapeKeyDown={() => { byKeys.current = true; }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); if (byKeys.current) onLeave(); }}
         // Its own button closes it: not closed by the press, then opened again by the click.
         onInteractOutside={(event) => { if (event.target instanceof Element && isOpener(event.target)) event.preventDefault(); }}>
         <Settings {...props} />

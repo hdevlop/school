@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
-const texts = Object.fromEntries(['fr', 'ar'].map((language) => [language, JSON.parse(readFileSync(path(`../../../packages/contracts/src/locales/${language}.json`), 'utf8')).examPaper]));
+const texts = Object.fromEntries(['fr', 'ar', 'en', 'es'].map((language) => [language, JSON.parse(readFileSync(path(`../../../packages/contracts/src/locales/${language}.json`), 'utf8')).examPaper]));
 
 // The exam's own form, its account and its settings are not what is tested: these stand in for them.
 const STANDINS = [
@@ -197,7 +197,7 @@ export async function open(app, school, query, { width = 1366, height = 820, tou
   });
   await page.goto('http://paper.test/?' + query);
   await page.locator(ready).first().waitFor().catch((error) => { throw errors.length ? new Error(errors.join('\n')) : error; });
-  const t = texts[query.includes('lang=ar') ? 'ar' : 'fr'];
+  const t = texts[new URLSearchParams(query).get('lang') ?? 'fr'];
   const field = (words) => page.locator('.exam-pages [data-writing]').filter({ hasText: words }).first();
   const it = {
     page, errors, t, field, context,

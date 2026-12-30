@@ -725,11 +725,13 @@ export function ReviewNotice({ question, onChange }: Pick<Props, 'question' | 'o
   const { t } = usePartTranslation();
   if (question.review === undefined) return null;
   const reason = t(`examPaper.review.reasons.${question.review}`);
+  // Marked by the teacher, or by what read the paper.
+  const by = t(question.review === 'marked' ? 'examPaper.review.badge' : 'examPaper.review.ai');
   return (
     <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 py-1 pe-1 ps-2.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
       <Sparkles className="size-3.5 shrink-0 text-amber-600" aria-hidden />
-      <span className="min-w-0 flex-1 truncate font-medium" title={`${t('examPaper.review.ai')}: ${reason}`}>
-        <span className="font-bold">{t('examPaper.review.ai')}:</span> {reason}
+      <span className="min-w-0 flex-1 truncate font-medium" title={`${by}: ${reason}`}>
+        <span className="font-bold">{by}:</span> {reason}
       </span>
       <button type="button" onClick={() => onChange(({ review: _review, ...rest }) => rest)}
         className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/40">

@@ -163,7 +163,7 @@ async function copy(it) {
   return it.page.evaluate(() => window.copied);
 }
 const capital = (words) => words.charAt(0).toUpperCase() + words.slice(1);
-const questionTab = async ({ page, t }) => { await page.locator('.ne-ribbon').getByRole('tab', { name: t.ribbon.question, exact: true }).click(); };
+const questionTab = async ({ page, t }) => { await page.locator('.ne-ribbon').getByRole('tab', { name: t.ribbon.assessment, exact: true }).click(); };
 /** One of the ribbon's tools, none where it is not offered: in the menu of its group, opened, when there is no room for the group. */
 async function ribbonTool({ page }, name) {
   const panel = page.locator('.ne-ribbon .ne-panel');
@@ -406,7 +406,7 @@ const CHECKS = [
     await it.sheet.locator('[data-question=a].is-active').waitFor();
     await it.shot('caret');
     await it.page.keyboard.type(' bien');
-    await it.page.locator('.ne-ribbon').getByRole('tab', { name: 'Question', exact: true }).click();
+    await it.page.locator('.ne-ribbon').getByRole('tab', { name: it.t.ribbon.assessment, exact: true }).click();
     await it.page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: it.t.onPaper.morePoints, exact: true }).click();
     await it.saved(() => questionsOf(it)[0].points === 2.5 && prompt(it, 'a').startsWith('Explique bien'));
     await put(it, 'a', 'Explique');
@@ -895,6 +895,247 @@ const CHECKS = [
     await convert();
     await page.getByText(t.convert.mixed).waitFor();
     assert.equal(JSON.stringify(it.paper()), kept);
+    await it.close();
+  }],
+  ...['fr', 'en', 'es', 'ar'].flatMap((lang) => [1366, 1120].map((width) => [`F5 the Évaluation tab in its groups, each command once, with a question chosen and with none (${lang}, ${width} px)`, async (app) => {
+    const it = await start(app, 'written', `${NATIVE}&lang=${lang}`, { width });
+    const { page, t } = it;
+    const panel = page.locator('.ne-ribbon .ne-panel');
+    // A folded group has its tools in its menu: opened in turn.
+    const shown = async () => {
+      const [names, tools] = [[], []];
+      for (const group of await panel.locator('.ne-group').all()) {
+        const folded = await group.getAttribute('data-folded') !== null;
+        if (folded) await group.locator('> button').click();
+        const all = await group.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent));
+        names.push(folded ? all.shift() : (await group.locator('.ne-group-name').innerText()));
+        tools.push(...all);
+        if (folded) {
+          const cut = await group.locator('.ne-popup').evaluate((popup) => { const { left, right } = popup.getBoundingClientRect(); return [left < 0 || right > innerWidth, ...[...popup.querySelectorAll('button')].filter((button) => button.scrollWidth > button.clientWidth + 1).map((button) => button.textContent)]; });
+          assert.deepEqual(cut, [false], `${names.at(-1)} is whole in the window`);
+          await it.shot(`f5-${lang}-${width}-folded`);
+          await group.locator('> button').click();
+        }
+      }
+      return { names, tools };
+    };
+    const whole = async (name) => {
+      await it.shot(`f5-${lang}-${width}-${name}`);
+      assert.deepEqual(await panel.evaluate((element) => [element.scrollWidth > element.clientWidth + 1, [...element.querySelectorAll('button')].filter((button) => button.offsetParent && button.scrollWidth > button.clientWidth + 1).map((button) => button.textContent)]), [false, []], 'all of it is seen');
+    };
+    await it.sheet.getByText('Lis bien').click();
+    // Accueil stays while the teacher writes; the tab is there all the same, chosen or not.
+    assert.equal(await page.locator('.ne-ribbon [role=tab][aria-selected=true]').getAttribute('data-tab'), 'home');
+    assert.equal(await page.locator('.ne-ribbon [role=tab]').filter({ hasText: t.ribbon.assessment }).count(), 1);
+    await questionTab(it);
+    assert.equal(await panel.getAttribute('aria-labelledby'), await page.locator('.ne-ribbon [role=tab][aria-selected=true]').getAttribute('id'));
+    await whole('writing');
+    const a = t.assessmentTab;
+    const none = await shown();
+    assert.deepEqual(none.names.slice(1), [a.structure, t.questionTab.answers, a.marks, a.correction, a.reuse]);
+    assert.equal(new Set(none.tools).size, none.tools.length, none.tools.join());
+    for (const name of [a.exercise, t.toolbar.question, t.ribbon.addSub, t.exercises.action, a.include, t.answer.label, a.boxes, a.table, a.diagramHint, t.marks.add, a.showPoints, t.preview.answerKey, a.expected, a.next, t.templates.open, a.bank, a.keep]) assert.ok(none.tools.includes(name), name);
+    // The question's own first, then the paper's in one group; no second tab for it.
+    await it.words('n').first().click();
+    await it.sheet.locator('[data-question=n].is-active').waitFor();
+    await panel.getByRole('spinbutton', { name: t.question.points, exact: true }).waitFor();
+    assert.equal((await caret(it)).ribbon, t.ribbon.assessment);
+    assert.equal(await page.locator('.ne-ribbon [role=tab]').filter({ hasText: new RegExp(`^${t.ribbon.question}$`, 'u') }).count(), 0);
+    await whole('question');
+    const one = await shown();
+    const q = t.questionTab;
+    assert.deepEqual(one.names.slice(1).filter((name) => name !== q.content), [q.settings, q.answers, q.illustration, q.arrange, q.question, a.paper]);
+    assert.equal(new Set(one.tools).size, one.tools.length, one.tools.join());
+    for (const name of [q.look, t.detach.action, t.review.badge, a.exercise, t.toolbar.question, t.ribbon.addSub, t.exercises.action, a.next, a.showPoints, t.templates.open, a.bank]) assert.ok(one.tools.includes(name), name);
+    // Across a question's edge the tab a teacher chose stays.
+    await it.sheet.getByText('Fin.').click();
+    await panel.getByText(a.structure, { exact: true }).first().waitFor();
+    assert.equal((await caret(it)).ribbon, t.ribbon.assessment);
+    await it.close();
+  }])),
+  ['F5 a tab opened by choosing a question gives the last one back', async (app) => {
+    const it = await start(app, 'around', FIELDS);
+    const { page, t } = it;
+    const now = (name) => page.waitForFunction((label) => document.querySelector('.ne-ribbon [role=tab][aria-selected=true]')?.textContent.trim() === label, name);
+    await it.sheet.getByText('Lis bien').click();
+    await now(t.ribbon.home);
+    await it.sheet.locator('[data-question=a] .num').first().click();
+    await now(t.ribbon.assessment);
+    await it.sheet.getByText('Lis bien').click();
+    await now(t.ribbon.home);
+    await it.close();
+  }],
+  ['F5 with the keyboard alone: words made a question, looked at, made words again; Escape gives the caret back', async (app) => {
+    const it = await start(app, 'written', NATIVE);
+    const { page, t } = it;
+    const press = (keys) => page.keyboard.press(keys);
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '');
+    /** To a tool of the Évaluation tab, by the arrows. */
+    const reach = async (name) => {
+      await press('Alt+F10');
+      await page.locator('.ne-ribbon [role=tab]:focus').waitFor();
+      for (let step = 0; step < 12 && await focused() !== t.ribbon.assessment; step++) await press('ArrowRight');
+      assert.equal(await focused(), t.ribbon.assessment);
+      await press('ArrowDown');
+      for (let step = 0; step < 40 && await focused() !== name; step++) await press('ArrowRight');
+      assert.equal(await focused(), name);
+    };
+    // Into the writing without the mouse, then down to « Que vois-tu ? », its words selected.
+    await page.evaluate(() => document.activeElement?.blur());
+    // Tab goes from the ruler and the tools to the page.
+    for (let step = 0; step < 60 && !await page.evaluate(() => document.activeElement?.closest('.ne-sheet')); step++) await press('Tab');
+    for (let step = 0; step < 12 && !(await page.evaluate(() => { const at = document.getSelection().focusNode; return (at?.nodeType === 1 ? at : at?.parentElement)?.closest('[data-paragraph]')?.textContent; }))?.startsWith('Que vois-tu'); step++) { await press('ArrowDown'); await page.waitForTimeout(60); }
+    await press('Home');
+    await press('Shift+End');
+    await page.waitForTimeout(100);
+    const taken = () => page.evaluate(() => document.getSelection().toString());
+    assert.equal(await taken(), 'Que vois-tu ?');
+    // Escape from the tools: the words are still selected.
+    await reach(t.toolbar.question);
+    await it.shot('f5-keyboard');
+    await press('Escape');
+    await page.waitForFunction(() => document.activeElement?.closest('.ne-sheet'));
+    assert.equal(await taken(), 'Que vois-tu ?');
+    await reach(t.toolbar.question);
+    await press('Enter');
+    const confirm = it.dialog.getByRole('button', { name: t.convert.confirm, exact: true });
+    await confirm.waitFor();
+    await confirm.focus();
+    await press('Enter');
+    await it.saved(() => questionsOf(it).length === 2 && questionsOf(it)[0].prompt === 'Que vois-tu ?');
+    await it.sheet.locator('.q.is-active').waitFor();
+    // Looked at: its settings, closed again by Escape.
+    await reach(t.questionTab.look);
+    await press('Enter');
+    const all = page.getByRole('button', { name: t.questionTab.all, exact: true });
+    await all.waitFor();
+    await press('Escape');
+    await all.waitFor({ state: 'detached' });
+    await reach(t.detach.action);
+    await press('Enter');
+    await it.saved(() => questionsOf(it).length === 1 && JSON.stringify(it.paper().freeBlocks).includes('Que vois-tu ?'));
+    await it.close();
+  }],
+  ...['fr', 'ar'].map((lang) => [`F5 with a finger alone: the same on a phone, from the list of tabs and its sheet (${lang})`, async (app) => {
+    const it = await start(app, 'written', `${NATIVE}&lang=${lang}`, { width: 390, height: 780, touch: true });
+    const { page, t } = it;
+    const dock = page.locator('.ne-dock');
+    const tool = async (name) => {
+      await dock.locator('.ne-tab-list').selectOption({ label: t.ribbon.assessment });
+      const more = dock.locator('.ne-more');
+      if (!await dock.locator('.ne-drawer').count()) await more.tap();
+      const at = dock.locator('.ne-drawer').getByRole('button', { name, exact: true });
+      await at.waitFor();
+      await it.shot(`f5-phone-${lang}-${name.replace(/\W+/gu, '-').slice(0, 20)}`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await at.tap();
+    };
+    await it.sheet.getByText('Que vois-tu').tap();
+    await page.waitForTimeout(200);
+    await tool(t.assessmentTab.boxes);
+    await it.saved(() => it.paper().freeBlocks[0].paragraphs[2] === '☐ Que vois-tu ?');
+    await tool(t.assessmentTab.boxes);
+    await it.saved(() => it.paper().freeBlocks[0].paragraphs[2] === 'Que vois-tu ?');
+    // The sheet closed, the caret is where it was.
+    if (await dock.locator('.ne-drawer .ne-close').count()) await dock.locator('.ne-drawer .ne-close').tap();
+    assert.equal(await page.evaluate(() => { const at = document.getSelection().focusNode; return (at?.nodeType === 1 ? at : at?.parentElement)?.closest('[data-paragraph]')?.textContent; }), 'Que vois-tu ?');
+    // Its words selected as a phone does it: the word pressed for long, then all of them.
+    await page.evaluate(() => { const block = document.getSelection().focusNode; const line = (block.nodeType === 1 ? block : block.parentElement).closest('[data-paragraph]'); const range = document.createRange(); range.selectNodeContents(line); getSelection().removeAllRanges(); getSelection().addRange(range); });
+    await page.waitForTimeout(200);
+    await tool(t.toolbar.question);
+    await it.dialog.getByRole('button', { name: t.convert.confirm, exact: true }).tap();
+    await it.saved(() => questionsOf(it).length === 2 && questionsOf(it)[0].prompt === 'Que vois-tu ?');
+    await it.words(questionsOf(it)[0].id).first().tap();
+    await tool(t.questionTab.look);
+    const all = page.getByRole('button', { name: t.questionTab.all, exact: true });
+    await all.waitFor();
+    await it.shot(`f5-phone-${lang}-look`);
+    // Away from it, as a finger closes it.
+    await page.touchscreen.tap(12, 300);
+    await all.waitFor({ state: 'detached' });
+    await it.words(questionsOf(it)[0].id).first().tap();
+    await tool(t.detach.action);
+    await it.saved(() => questionsOf(it).length === 1);
+    await it.close();
+  }]),
+  ['F5 the paper’s own commands: boxes, writing put in a question, a question to look at again, its answer', async (app) => {
+    const paper = structuredClone(papers().written);
+    paper.parts[0].questions[0].expected = '';
+    const it = await start(app, 'written', NATIVE, { paper });
+    const { page, t } = it;
+    const a = t.assessmentTab;
+    const before = JSON.stringify(it.paper());
+    const tool = async (name) => { await questionTab(it); await (await ribbonTool(it, name)).click(); };
+    const undo = async () => { await page.keyboard.press('Control+z'); await it.saved(() => JSON.stringify(it.paper()) === before); };
+    // Boxes for the two paragraphs, one step.
+    await selectWriting(it, 'Lis bien', 'volcan');
+    await tool(a.boxes);
+    await it.saved(() => it.paper().freeBlocks[0].paragraphs.slice(0, 3).join('|') === '☐ Lis bien.|☐ Observe le volcan.|Que vois-tu ?');
+    await undo();
+    // The words before the question, in it: refused for those not beside it.
+    await it.sheet.getByText('Lis bien').click();
+    await tool(a.include);
+    await page.getByText(a.refused.beside).waitFor();
+    assert.equal(JSON.stringify(it.paper()), before);
+    await it.sheet.getByText('Fin.').click();
+    await tool(a.include);
+    await it.saved(() => questionsOf(it)[0].prompt === 'Fin.\nLa suite.' && it.paper().freeBlocks[2].paragraphs.join() === 'Que montre-t-elle ?');
+    await page.getByText(a.included).waitFor();
+    await it.sheet.locator('[data-question=n].is-active').waitFor();
+    await undo();
+    // Marked to look at again, then not.
+    await put(it, 'n', 'La suite');
+    await tool(t.review.badge);
+    await it.saved(() => questionsOf(it)[0].review === 'marked');
+    await it.shot('f5-marked');
+    await it.sheet.getByText('Lis bien').click();
+    // The paper's total is wrong too: one thing after the other.
+    await it.sheet.locator('[data-question=n].is-active').waitFor({ state: 'detached' });
+    const isChosen = () => it.sheet.locator('[data-question=n].is-active').count();
+    for (let step = 0; step < 3 && !await isChosen(); step++) { await tool(a.next); await page.waitForTimeout(300); }
+    assert.equal(await isChosen(), 1);
+    await tool(t.review.badge);
+    await it.saved(() => questionsOf(it)[0].review === undefined);
+    // The next question without an answer, its answer open with the key shown.
+    await it.sheet.getByText('Lis bien').click();
+    await it.sheet.locator('[data-question=n].is-active').waitFor({ state: 'detached' });
+    await tool(a.expected);
+    await it.shot('f5-expected-open');
+    await it.sheet.locator('[data-question=n].is-active').waitFor();
+    await page.waitForFunction(() => document.activeElement?.matches('[data-field*=":expected"], textarea, input'));
+    await page.keyboard.type('Une réponse');
+    await it.saved(() => questionsOf(it)[0].expected === 'Une réponse');
+    await it.shot('f5-expected');
+    // A question put after it, a diagram, and what is reused.
+    await it.sheet.getByText('Lis bien').click();
+    await tool(t.templates.open);
+    await it.dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await it.dialog.waitFor({ state: 'detached' });
+    await it.sheet.getByText('Lis bien').click();
+    await tool(a.diagramHint);
+    await it.saved(() => questionsOf(it).length === 2 && questionsOf(it).some(({ type }) => type === 'label'));
+    await it.close();
+  }],
+  ['F5 in Focus mode the tab is reached from Outils, and by Alt+F10', async (app) => {
+    const it = await start(app, 'written', NATIVE);
+    const { page, t } = it;
+    const strip = page.locator('.ne-strip');
+    const tools = page.getByRole('button', { name: t.ribbon.focusTools, exact: true });
+    await it.sheet.getByText('Que vois-tu').click();
+    await page.locator('.ne-ribbon').getByRole('tab', { name: 'Affichage', exact: true }).click();
+    await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: 'Mode Focus', exact: true }).click();
+    await tools.waitFor();
+    await tools.click();
+    await strip.waitFor();
+    await questionTab(it);
+    await (await ribbonTool(it, t.assessmentTab.boxes)).click();
+    await it.saved(() => it.paper().freeBlocks[0].paragraphs[2] === '☐ Que vois-tu ?');
+    await tools.click();
+    await strip.waitFor({ state: 'hidden' });
+    await page.keyboard.press('Alt+F10');
+    await strip.locator('[role=tab]:focus').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), t.ribbon.assessment);
     await it.close();
   }],
   ['what teachers are given in production, and School’s own fields asked for by the address', async (_app, production) => {

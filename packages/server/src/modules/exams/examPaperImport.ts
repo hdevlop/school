@@ -41,9 +41,9 @@ const integers = { type: 'array', items: { type: 'integer' } } as const;
 const num = { type: 'number' } as const;
 /**
  * The reasons to check the model may give: a picture cut from the page, a shape drawn in place of a figure
- * and a calculation missing its signs are the editor's to mark.
+ * and a calculation missing its signs are the editor's to mark; `marked` is the teacher's own.
  */
-const MODEL_REASONS = EXAM_PAPER_REVIEW_VALUES.filter((reason) => reason !== 'cropped' && reason !== 'shape' && reason !== 'signs' && reason !== 'missing');
+const MODEL_REASONS = EXAM_PAPER_REVIEW_VALUES.filter((reason) => reason !== 'cropped' && reason !== 'shape' && reason !== 'signs' && reason !== 'missing' && reason !== 'marked');
 const object = (properties: Record<string, unknown>) =>
   ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties }) as const;
 
