@@ -64,6 +64,7 @@ const fileSize = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.rou
  * assessments' papers, and « Divers », the files they keep (worksheets,
  * photos) and the lessons they write here. A teacher, or the secretary, opens
  * straight on their own; the principal and the administrator, on everyone's.
+ * The registrar reads the whole school's papers, by class, and keeps no files.
  */
 export default function TeacherFilesPage() {
   const { t } = useTranslation();
@@ -76,6 +77,8 @@ export default function TeacherFilesPage() {
 
   const byOwner = readsAllDocuments(viewer.role);
   const canWritePaper = viewer.can('update:exam-papers');
+  // Whoever may add no file and has none is shown no empty Divers.
+  const keepsFiles = viewer.can('create:teacher-files');
   // A folder of papers is for who may open them: the secretary, the assessments' and not the exams'.
   const canReadExams = viewer.can('read:exams') && viewer.can('read:exam-papers');
   const canReadPaper = viewer.can('read:assessment-papers'), canReadAssessments = viewer.can('read:assessments');
@@ -101,16 +104,16 @@ export default function TeacherFilesPage() {
     exams: canReadExams ? (exams.exams ?? []) as ExamRow[] : [],
     assessments: canReadAssessments ? (assessments.assessments ?? []) as ExamRow[] : [],
     files: files.data ?? [],
-    canReadAssessmentPapers: canReadPaper,
     staffOf: people && new Map(people.map(({ key, teacherId }) => [teacherId, key])),
-  }), [people, canReadExams, canReadAssessments, canReadPaper, exams.exams, assessments.assessments, files.data]);
+  }), [people, canReadExams, canReadAssessments, exams.exams, assessments.assessments, files.data]);
 
+  const hasFiles = keepsFiles || Boolean(files.data?.length);
   const levels = useMemo(() => documentLevels({
     teachers: people,
     kinds: DOCUMENT_KINDS
-      .filter((kind) => (kind === 'exams' ? canReadExams : kind === 'assessments' ? canReadAssessments : true))
+      .filter((kind) => (kind === 'exams' ? canReadExams : kind === 'assessments' ? canReadAssessments : hasFiles))
       .map((kind) => ({ key: kind, label: t(`teacherFiles.folders.${kind}`) })),
-  }), [people, canReadExams, canReadAssessments, t]);
+  }), [people, canReadExams, canReadAssessments, hasFiles, t]);
 
   const sources = [
     ...(canReadExams ? [{ error: exams.error, rows: exams.exams, isLoading: exams.isExamsLoading }] : []),
@@ -303,14 +306,14 @@ export default function TeacherFilesPage() {
   const renderError = (currentError: unknown) => (
     isAuthorizationError(currentError) ? <NForbiddenState surface="panel" /> : <NErrorState surface="panel" />
   );
-  const rootLabel = t(byOwner ? 'teacherFiles.all' : 'teacherFiles.mine');
+  const rootLabel = t(byOwner ? 'teacherFiles.all' : keepsFiles ? 'teacherFiles.mine' : 'navigation.teacherFiles');
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
       <NPageHeader
         icon={FEATURE_ICONS.teacherFiles}
         title={rootLabel}
-        subtitle={t(`teacherFiles.subtitle.${byOwner ? 'all' : canReadExams ? 'mine' : 'assessments'}`)}
+        subtitle={t(`teacherFiles.subtitle.${byOwner ? 'all' : !keepsFiles ? 'papers' : canReadExams ? 'mine' : 'assessments'}`)}
         compactActions={isPhone ? (
           <div className="flex shrink-0 items-center">
             {canAddHere && (

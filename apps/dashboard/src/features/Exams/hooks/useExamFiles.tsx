@@ -18,24 +18,26 @@ export const EXAM_FOLDERS: ReadonlyArray<FolderLevel<FiledExam>> = [
 ];
 
 /**
- * A file is a paper: an exam only planned, or whose paper is still blank, is
- * not one yet, and stays in Planning and the table. Whoever may not open
- * papers sees every exam.
+ * A file is a written paper, for every member of staff, whether or not they may
+ * open it: an exam only planned, or whose paper is still blank, is not one yet,
+ * and stays in Planning and the table.
  */
-export const isExamFile = (exam: FiledExam, canReadPaper: boolean) =>
-  !canReadPaper || (exam.members ?? [exam]).some((member) => member.hasPaper);
+export const isExamFile = (exam: FiledExam) => (exam.members ?? [exam]).some((member) => member.hasPaper);
+
+/** What the folders of a list hold: the written papers, or for a family, who looks up dates there, every exam. */
+export const isListedAsFile = (exam: FiledExam, isFamily: boolean) => isFamily || isExamFile(exam);
 
 /** Whether the reader may take an exam's paper away, which removes its file and leaves the exam. */
 export const canDeletePaper = (exam: FiledExam, paperAccess: { canRead: boolean; canWrite: boolean }) =>
-  paperAccess.canRead && paperAccess.canWrite && isExamFile(exam, true);
+  paperAccess.canRead && paperAccess.canWrite && isExamFile(exam);
 
 /** An exam as a file: its name alone; the rest is read by resting the mouse on it. */
-export function useExamFiles(canReadPaper: boolean) {
+export function useExamFiles(canReadPaper: boolean, isFamily = false) {
   const { t } = useTranslation();
   const { displayDateOnly } = useSchoolFormat();
   return useMemo(() => ({
     levels: EXAM_FOLDERS,
-    include: (exam: FiledExam) => isExamFile(exam, canReadPaper),
+    include: (exam: FiledExam) => isListedAsFile(exam, isFamily),
     file: (exam: FiledExam): FileTile => {
       const title = examTitle(exam);
       const day = exam.date ? displayDateOnly(exam.date) : undefined;
@@ -48,5 +50,5 @@ export function useExamFiles(canReadPaper: boolean) {
         details: [title, examSubjectLine(exam), [exam.class?.name, examSectionNames(exam).join(', ')].filter(Boolean).join(' '), day, state].filter(Boolean).join('\n'),
       };
     },
-  }), [t, displayDateOnly, canReadPaper]);
+  }), [t, displayDateOnly, canReadPaper, isFamily]);
 }

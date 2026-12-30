@@ -191,8 +191,10 @@ describe('who reaches them', () => {
   it('the seed and the migration give teachers, principals and the secretary the same permissions', () => {
     const file = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
     const seeded = JSON.parse(file('modules/seed-data/admin/rolePermissions.json')) as Array<{ roleName: string; permissions: string[] }>;
-    const holders = seeded.filter(({ permissions }) => permissions.some((name) => name.endsWith(':teacher-files'))).map(({ roleName }) => roleName);
-    expect(holders.sort()).toEqual(['principal', 'secretary', 'teacher']);
+    const holders = (action: string) => seeded.filter(({ permissions }) => permissions.includes(`${action}:teacher-files`)).map(({ roleName }) => roleName).sort();
+    for (const action of ['create', 'update', 'delete']) expect(holders(action), action).toEqual(['principal', 'secretary', 'teacher']);
+    // The registrar opens Documents for the papers (0179), and keeps no files there.
+    expect(holders('read')).toEqual(['principal', 'registrar', 'secretary', 'teacher']);
     const sql = file('database/migrations/0174_teacher_files.sql');
     expect(sql).toContain(`role."name" IN ('principal', 'teacher', 'secretary')`);
     for (const action of ['read', 'create', 'update', 'delete']) expect(sql).toContain(`'${action}:teacher-files'`);

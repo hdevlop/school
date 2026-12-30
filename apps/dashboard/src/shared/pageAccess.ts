@@ -61,7 +61,7 @@ export const PAGE_ACCESS = {
   examPapers: can('read:exam-papers'),
   // The same builder on an assessment's paper: the secretary opens these and no exam's.
   assessmentPapers: can('read:assessment-papers'),
-  // Papers and the files each keeps: one's own, or everyone's for the principal.
+  // Papers and the files each keeps: one's own, or everyone's for the principal. The registrar reads papers only.
   teacherFiles: can('read:teacher-files'),
   grades: can('read:grades'),
   competencies: can('read:competencies'),

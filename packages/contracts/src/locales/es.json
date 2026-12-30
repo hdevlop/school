@@ -5904,6 +5904,7 @@
     "all": "Documentos de los profesores",
     "subtitle": {
       "assessments": "Las evaluaciones del centro y sus archivos",
+      "papers": "Los exámenes y las evaluaciones redactados, por clase",
       "mine": "Sus exámenes, sus evaluaciones y sus otros archivos",
       "all": "Una carpeta por profesor"
     },

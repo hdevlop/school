@@ -3558,6 +3558,7 @@
     "all": "Teachers' documents",
     "subtitle": {
       "assessments": "The school’s assessments and your files",
+      "papers": "The written exams and assessments, by class",
       "mine": "Your exams, your assessments and your other files",
       "all": "One folder for each teacher"
     },

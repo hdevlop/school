@@ -19,8 +19,8 @@ const teacherIdOf = (row: ExamRow) => (row.teacher as { id?: string | null } | n
 /** Everyone's documents name each teacher by their staff record, whose the kept files are too. */
 export type StaffOfTeacher = ReadonlyMap<string, string>;
 
-/** Papers latest first. A Planning exam is one paper for all its sections, in the folder of each of their teachers. */
-function paperEntries(kind: 'exams' | 'assessments', rows: readonly ExamRow[], canReadPaper: boolean, staffOf: StaffOfTeacher | null): DocumentEntry[] {
+/** The written papers, latest first. A Planning exam is one paper for all its sections, in the folder of each of their teachers. */
+function paperEntries(kind: 'exams' | 'assessments', rows: readonly ExamRow[], staffOf: StaffOfTeacher | null): DocumentEntry[] {
   const byOwner = new Map<string, ExamRow[]>();
   for (const row of rows) {
     // In one's own documents, every paper one may see; in everyone's, an exam still waiting for its teacher is in no folder.
@@ -28,22 +28,21 @@ function paperEntries(kind: 'exams' | 'assessments', rows: readonly ExamRow[], c
     if (ownerId !== undefined) byOwner.set(ownerId, [...(byOwner.get(ownerId) ?? []), row]);
   }
   return [...byOwner].flatMap(([ownerId, own]) => (groupPlannedExams(own) as PaperRow[])
-    .filter((paper) => isExamFile(paper, canReadPaper))
+    .filter(isExamFile)
     .sort((left, right) => (right.date ?? '').localeCompare(left.date ?? ''))
     .map((paper) => ({ id: `${kind}:${paper.id}`, kind, ownerId, paper })));
 }
 
-export function documentEntries({ exams, assessments, files, canReadAssessmentPapers, staffOf }: {
+export function documentEntries({ exams, assessments, files, staffOf }: {
   exams: readonly ExamRow[];
   assessments: readonly ExamRow[];
   files: readonly TeacherFile[];
-  canReadAssessmentPapers: boolean;
   /** For whoever opens everyone's documents; null in one's own. */
   staffOf: StaffOfTeacher | null;
 }): DocumentEntry[] {
   return [
-    ...paperEntries('exams', exams, true, staffOf),
-    ...paperEntries('assessments', assessments, canReadAssessmentPapers, staffOf),
+    ...paperEntries('exams', exams, staffOf),
+    ...paperEntries('assessments', assessments, staffOf),
     ...files.map((file) => ({ id: `other:${file.id}`, kind: 'other' as const, ownerId: file.staffId, file })),
   ];
 }

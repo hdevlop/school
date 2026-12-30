@@ -244,18 +244,19 @@ describe('the registrar role', () => {
   const seeded = (seedData('rolePermissions') as { roleName: string; permissions: string[] }[])
     .find((row) => row.roleName === 'registrar')!.permissions;
 
-  // School grades stay read-only; the separate Massar workflow belongs to the registrar.
-  it('imports and edits students, reads School grades, and manages the Massar exchange', () => {
+  // School grades and exam papers stay read-only; the separate Massar workflow belongs to the registrar.
+  it('imports and edits students, reads School grades and written papers, and manages the Massar exchange', () => {
     expect([...seeded].sort()).toEqual([
-      'create:students', 'manage:massar', 'read:assessments', 'read:classes', 'read:dashboard', 'read:exams', 'read:grades', 'read:massar',
-      'read:sections', 'read:students', 'read:subjects', 'read:teachers', 'sidebar:massar', 'update:massar-marks', 'update:students',
+      'create:students', 'manage:massar', 'read:assessment-papers', 'read:assessments', 'read:classes', 'read:dashboard', 'read:exam-papers', 'read:exams', 'read:grades', 'read:massar',
+      'read:sections', 'read:students', 'read:subjects', 'read:teacher-files', 'read:teachers', 'sidebar:massar', 'update:massar-marks', 'update:students',
     ]);
   });
 
   it('gives an existing database the role a new one is seeded with', () => {
     const massarSql = readFileSync(new URL('../../src/database/migrations/0101_massar_grade_sheets.sql', import.meta.url), 'utf8');
     expect(massarSql).toContain("r.name IN ('admin', 'principal', 'registrar')");
-    const migrated = [...sql.matchAll(/'([\w-]+:[\w-]+)'/g), ...massarSql.matchAll(/'((?:read:massar|manage:massar|update:massar-marks|sidebar:massar))'/g)].map(match => match[1]);
+    const papersSql = readFileSync(new URL('../../src/database/migrations/0179_registrar_exam_papers.sql', import.meta.url), 'utf8');
+    const migrated = [...sql.matchAll(/'([\w-]+:[\w-]+)'/g), ...papersSql.matchAll(/'(read:[\w-]+)'/g), ...massarSql.matchAll(/'((?:read:massar|manage:massar|update:massar-marks|sidebar:massar))'/g)].map(match => match[1]);
     expect([...new Set(migrated)].sort()).toEqual([...seeded].sort());
     expect((seedData('roles') as { name: string }[]).some((role) => role.name === 'registrar')).toBe(true);
   });

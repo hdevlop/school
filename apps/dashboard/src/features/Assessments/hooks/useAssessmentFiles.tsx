@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'najm-i18n/react';
 import { WordFileIcon } from '@/components/FileIcons';
 import type { FileTile } from '@/components/TableFilesView';
-import { EXAM_FOLDERS, isExamFile } from '@/features/Exams/hooks/useExamFiles';
+import { EXAM_FOLDERS, isListedAsFile } from '@/features/Exams/hooks/useExamFiles';
 import { examSubjectLine, examTitle, type ExamRow } from '@/features/Exams/hooks/useExamsTableColumns';
 import { useSchoolFormat } from '@/hooks/useSchoolFormat';
 import { assessmentSections } from '../components/AssessmentMobileCard';
@@ -11,12 +11,12 @@ import { assessmentSections } from '../components/AssessmentMobileCard';
 export type AssessmentRow = ExamRow;
 
 /** The Assessments list as files, filed as the exams are: a folder for each class, a file for each written paper. */
-export function useAssessmentFiles(canReadPaper: boolean) {
+export function useAssessmentFiles(canReadPaper: boolean, isFamily = false) {
   const { t } = useTranslation();
   const { displayDateOnly } = useSchoolFormat();
   return useMemo(() => ({
     levels: EXAM_FOLDERS,
-    include: (assessment: AssessmentRow) => isExamFile(assessment, canReadPaper),
+    include: (assessment: AssessmentRow) => isListedAsFile(assessment, isFamily),
     file: (assessment: AssessmentRow): FileTile => {
       const title = examTitle(assessment);
       const day = assessment.date ? displayDateOnly(assessment.date) : undefined;
@@ -31,5 +31,5 @@ export function useAssessmentFiles(canReadPaper: boolean) {
         details: [title, examSubjectLine(assessment), [assessment.class?.name, assessmentSections(assessment)].filter(Boolean).join(' '), day, state].filter(Boolean).join('\n'),
       };
     },
-  }), [t, displayDateOnly, canReadPaper]);
+  }), [t, displayDateOnly, canReadPaper, isFamily]);
 }

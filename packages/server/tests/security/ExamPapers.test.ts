@@ -62,6 +62,18 @@ describe('exam papers', () => {
     expect(journal.entries.some((entry: { tag: string }) => entry.tag === '0171_supervisor_exam_papers')).toBe(true);
   });
 
+  it('are opened by the registrar too, who writes none and keeps no files, on a new school and an existing one', () => {
+    const PAPERS = ['read:exam-papers', 'read:assessment-papers', 'read:teacher-files'];
+    expect(grants('registrar')).toEqual(expect.arrayContaining(PAPERS));
+    expect(grants('registrar').filter((name) => /^(create|update|delete):(exam|assessment|teacher-files)/.test(name))).toEqual([]);
+    const migration = readFileSync(new URL('../../src/database/migrations/0179_registrar_exam_papers.sql', import.meta.url), 'utf8');
+    for (const name of PAPERS) expect(migration).toContain(`'${name}'`);
+    expect([...migration.matchAll(/role\."name" = '(\w+)'/g)].map((match) => match[1])).toEqual(['registrar', 'registrar']);
+    expect(migration).not.toMatch(/'(create|update|delete):/);
+    const journal = JSON.parse(readFileSync(new URL('../../src/database/migrations/meta/_journal.json', import.meta.url), 'utf8'));
+    expect(journal.entries.some((entry: { tag: string }) => entry.tag === '0179_registrar_exam_papers')).toBe(true);
+  });
+
   it('reach an existing school on deploy, with the columns they are stored in', () => {
     const migration = readFileSync(new URL('../../src/database/migrations/0161_exam_papers.sql', import.meta.url), 'utf8');
     for (const name of PAPER) expect(migration).toContain(`'${name}'`);

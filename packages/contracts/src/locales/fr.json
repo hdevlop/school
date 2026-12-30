@@ -6005,6 +6005,7 @@
     "all": "Documents des enseignants",
     "subtitle": {
       "assessments": "Les évaluations de l’école et vos fichiers",
+      "papers": "Les examens et les évaluations rédigés, par classe",
       "mine": "Vos examens, vos évaluations et vos autres fichiers",
       "all": "Un dossier par enseignant"
     },

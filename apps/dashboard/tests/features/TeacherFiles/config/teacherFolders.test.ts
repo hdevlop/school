@@ -18,9 +18,8 @@ const entries = documentEntries({
     // One Planning exam, taught by two teachers in two sections.
     exam('p1', 'sara', { planningEntryId: 'plan' }), exam('p2', 'sara', { planningEntryId: 'plan' }), exam('p3', 'omar', { planningEntryId: 'plan' }),
   ],
-  assessments: [exam('a1', 'sara', { class: null })],
+  assessments: [exam('a1', 'sara', { class: null }), exam('a-blank', 'sara', { hasPaper: false })],
   files: [file('cours', 's-sara')],
-  canReadAssessmentPapers: true,
   staffOf,
 });
 const open = (path: string[], byTeacher = true) => openFolder(entries, documentLevels({ teachers: byTeacher ? teachers : null, kinds }), path, 'None');
@@ -37,17 +36,27 @@ describe('each teacher\'s documents', () => {
   });
 
   it('opens a teacher\'s own straight on the three folders', () => {
-    const own = documentEntries({ exams: [], assessments: [], files: [], canReadAssessmentPapers: true, staffOf: null });
+    const own = documentEntries({ exams: [], assessments: [], files: [], staffOf: null });
     expect(openFolder(own, documentLevels({ teachers: null, kinds }), [], 'None').folders.map(({ key }) => key)).toEqual([...DOCUMENT_KINDS]);
   });
 
   it('gives the secretary a folder once she keeps a file, and in her own every paper she may see once', () => {
     const levels = documentLevels({ teachers, kinds });
-    const all = documentEntries({ exams: [], assessments: [], files: [file('lettre', 's-nadia', 'Nadia')], canReadAssessmentPapers: true, staffOf });
+    const all = documentEntries({ exams: [], assessments: [], files: [file('lettre', 's-nadia', 'Nadia')], staffOf });
     expect(openFolder(all, levels, [], 'None').folders.map(({ label }) => label)).toEqual(['Sara', 'Omar', 'Nadia']);
     const planned = ['sara', 'omar'].map((teacher, index) => exam(`p${index}`, teacher, { planningEntryId: 'plan', hasPaper: true }));
-    const own = documentEntries({ exams: planned, assessments: [], files: [], canReadAssessmentPapers: false, staffOf: null });
+    const own = documentEntries({ exams: planned, assessments: [], files: [], staffOf: null });
     expect(own.map(({ id }) => id)).toEqual(['exams:p0']);
+  });
+
+  it('gives the registrar, who keeps no files, the school\'s written papers by class', () => {
+    const papers = documentEntries({
+      exams: [exam('e1', 'sara'), exam('e2', null), exam('blank', 'omar', { hasPaper: false })],
+      assessments: [exam('a-blank', 'sara', { hasPaper: false })], files: [], staffOf: null,
+    });
+    const levels = documentLevels({ teachers: null, kinds: kinds.filter(({ key }) => key !== 'other') });
+    expect(openFolder(papers, levels, [], 'None').folders.map(({ key, count }) => [key, count])).toEqual([['exams', 2], ['assessments', 0]]);
+    expect(openFolder(papers, levels, ['exams', 'ce1'], 'None').files.map(({ id }) => id)).toEqual(['exams:e1', 'exams:e2']);
   });
 
   it('files papers by class, latest first, one for a Planning exam, and none still blank', () => {

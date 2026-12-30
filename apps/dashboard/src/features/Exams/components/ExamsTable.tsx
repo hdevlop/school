@@ -71,7 +71,7 @@ function ExamsTable() {
   const { mode: chosenMode, onModeChange } = useRememberedTableMode('exams', 'files');
   const mode = isPhone && chosenMode !== 'files' ? 'cards' : chosenMode;
   const { path, setPath } = useFolderPath('exams');
-  const files = useExamFiles(paperAccess.canRead);
+  const files = useExamFiles(paperAccess.canRead, isFamily);
   const [search, setSearch] = useState('');
   const [phoneType, setPhoneType] = useState('');
   const [phoneStatus, setPhoneStatus] = useState('');
@@ -200,7 +200,7 @@ function ExamsTable() {
     label: t((exam.paperStatus ?? 'none') === 'none' ? 'examPaper.prepare' : 'examPaper.open'), icon: FilePenLine, onSelect: () => openPaper(exam),
   }] : []),
   // A paper with something written in it is a file: it exports as one.
-  ...(paperAccess.canRead && isExamFile(exam, true) ? exportActions(exam.id) : [])];
+  ...(paperAccess.canRead && isExamFile(exam) ? exportActions(exam.id) : [])];
   const paperImport = usePaperImport();
   const importPlace = (folder: readonly string[]) => ({ owner: 'exams' as const, classId: folder[0] === NO_FOLDER ? undefined : folder[0] });
   // A teacher who plans in Planning adds there, not here.

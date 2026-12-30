@@ -58,7 +58,7 @@ function AssessmentsTable() {
   const { mode: chosenMode, onModeChange } = useRememberedTableMode('assessments', 'files');
   const mode = isPhone && chosenMode !== 'files' ? 'cards' : chosenMode;
   const { path, setPath } = useFolderPath('assessments');
-  const files = useAssessmentFiles(canReadPaper);
+  const files = useAssessmentFiles(canReadPaper, isFamily);
   const [search, setSearch] = useState('');
   const [phoneType, setPhoneType] = useState('');
   const [phoneStatus, setPhoneStatus] = useState('');
@@ -146,7 +146,7 @@ function AssessmentsTable() {
     label: t((assessment.paperStatus ?? 'none') === 'none' ? 'examPaper.prepare' : 'examPaper.open'), icon: FilePenLine, onSelect: () => openPaper(assessment),
   }] : []),
   // A paper with something written in it is a file: it exports as one.
-  ...(paperAccess.canRead && isExamFile(assessment, true) ? exportActions(assessment.id) : [])];
+  ...(paperAccess.canRead && isExamFile(assessment) ? exportActions(assessment.id) : [])];
   const paperImport = usePaperImport();
   const importPlace = (folder: readonly string[]) => ({ owner: 'assessments' as const, classId: folder[0] === NO_FOLDER ? undefined : folder[0] });
   const folderMenu = (folder: readonly string[]) => (isFamily ? [] : [permissionMenuItem(viewer, 'create:assessments', {
