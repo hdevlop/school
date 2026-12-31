@@ -1,4 +1,4 @@
-import { examPaperStatus, examPaperStatusOn, examStatusOn, withExamFacts, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamPaperVersion, type ExamStatus } from '@sms/contracts';
+import { examPaperStatus, examPaperStatusOn, examStatusOn, readsPapers, withExamFacts, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamPaperVersion, type ExamStatus } from '@sms/contracts';
 import { getBusinessDateOnly } from '../../shared/businessDate';
 import { Err, I18n, Service, Transaction } from '../../najm';
 import { env } from '../../env';
@@ -87,6 +87,7 @@ export class AssessmentPaperService {
       updatedAt: stored.paperUpdatedAt ?? null,
       saves: [{ id: assessment.id, updatedAt: stored.paperUpdatedAt ?? null }],
       publishedAt: stored.paperPublishedAt ?? null,
+      newEditing: env.examPaper.newEditing,
       spellcheck: Boolean(env.spellcheck.url),
       paperImport: await this.examPaperImportService.available(),
     };
@@ -101,6 +102,8 @@ export class AssessmentPaperService {
     const saves = await this.assessmentRepository.lockPaperSaves(id);
     if (!paperRevisionFits(saves, revision)) Err(409, this.at('paperConflict'));
     const now = saves[0]?.updatedAt === stored.paperUpdatedAt ? stored : await this.assessmentRepository.getPaper(id) ?? stored;
+    // A page from an older build would lose what it does not know, or already shows the paper wrong.
+    if (!readsPapers(revision.reads, [now.paper ?? now.publishedPaper])) Err(409, this.at('paperReload'));
     return { held: [{ ...now, id }], at: nextPaperSave(saves) };
   }
 

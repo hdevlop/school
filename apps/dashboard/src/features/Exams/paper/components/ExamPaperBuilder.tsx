@@ -207,6 +207,8 @@ function useExamTypeFollowsPaper(kind: ExamPaperKind, current: string, targetIds
   }, [kind, current, targetIds, enabled, onChanged, mutateAsync, t]);
 }
 
+/** The page is too old for the paper: said until it is loaded again. */
+const OUTDATED_TOAST = 'exam-paper-outdated';
 /** The warning that a version was not kept: one at a time. */
 const VERSION_TOAST = 'exam-paper-version';
 /** A version asked for again when this page's own autosave went before it. */
@@ -277,6 +279,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     asSaved: (paper) => normalizePaper(withExamFacts({ ...paper, freeBlocks: paper.freeBlocks ?? [] }, facts)),
     onSaved: (saved) => setStatus(saved.status),
     onConflict: () => setChoosing(true),
+    onOutdated: () => toast.error(t('examPaper.outdated.said'), {
+      id: OUTDATED_TOAST, duration: Infinity, action: { label: t('examPaper.outdated.reload'), onClick: () => editor.reload() },
+    }),
+    onPaused: state.newEditing === false ? () => toast.error(t('examPaper.paused'), { id: 'exam-paper-paused' }) : undefined,
     keep: { examId: recordKey, version: state.updatedAt, asideKey },
   });
   const { paper: written, change, undo, redo } = editor;
@@ -594,7 +600,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (replacing && !window.confirm(t('examPaper.writing.replace'))) return;
     selection.current = null;
     const next = applyTemplate(editor.latest(), template);
-    change(() => next, { undoable: true, before: 'template' });
+    if (!change(() => next, { undoable: true, before: 'template' })) return;
     setOpenQuestionId(null);
     setFolded(new Set());
     // A template sets the paper's details: shown beside it where there is room.
@@ -863,7 +869,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // A paper the AI import read: added as one change to undo, to check before saving.
   const importRead = (read: ExamPaperImport) => {
     const outcome = withImportedPaper(editor.latest(), read);
-    change(() => outcome.paper, { undoable: true, before: 'import' });
+    if (!change(() => outcome.paper, { undoable: true, before: 'import' })) return;
     openQuestion(null);
     if (outcome.firstPartId) setFolded((current) => new Set([...current].filter((id) => id !== outcome.firstPartId)));
     const message = [
@@ -1796,7 +1802,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   };
   const clipboard = canEdit ? sheetClipboard(() => onSheet.current, () => onPaper.writing?.span) : undefined;
   const preview = inDocument ? (
-    <DocumentPanel {...panelProps} documentId={`${owner}:${examId}`} editor={editor} describe={describe} handle={onSheet} onPages={onSheetPages} paperRef={paperRef} find={findBar} onFindKey={onFindKey}
+    <DocumentPanel {...panelProps} newEditing={state.newEditing !== false} documentId={`${owner}:${examId}`} editor={editor} describe={describe} handle={onSheet} onPages={onSheetPages} paperRef={paperRef} find={findBar} onFindKey={onFindKey}
       onSelectQuestion={selectFromPaper} onChoose={chooseOnSheet} question={questionActions || null} writing={canEdit ? writingActions : null} clipboard={clipboard}
       textTools={textTools || null} onTextClose={() => setPanel(null)} />
   ) : (

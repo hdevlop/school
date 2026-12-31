@@ -75,6 +75,10 @@ type Options = {
   confirmLoss: (questionIds: readonly string[]) => boolean;
   /** So many questions were deleted, chosen to be. */
   onRemoved?: (count: number) => void;
+  /** Whether a question's words are typed as the document's own (`nativeAsked`). */
+  words?: boolean;
+  /** Whether School takes the paper a change makes; it tells why not. */
+  accepts?: (paper: ExamPaper) => boolean;
 };
 
 const questionIds = (paper: ExamPaper) => paper.parts.flatMap((part) => part.questions.map(({ id }) => id));
@@ -87,9 +91,9 @@ const takesThings = (at: DocumentSelection | null) => Boolean(at && 'anchor' in 
  * `useExamPaperEditor`'s alone: each change of the editor's is one change
  * there, typing that goes on one step, as the editor names it.
  */
-export function usePaperDocument({ owner, paper, latest, change, onRefused, selected, onSelect, onBoundary, confirmLoss, onRemoved }: Options) {
+export function usePaperDocument({ owner, paper, latest, change, onRefused, selected, onSelect, onBoundary, confirmLoss, onRemoved, words = nativeAsked(), accepts }: Options) {
   // The words of short answers as the editor's own text.
-  const [native] = useState(nativeAsked);
+  const [native] = useState(words);
   const draw: Draw = native ? toNativeDocument : toDocument;
   const [shown, setShown] = useState<Shown>(() => ({ paper, document: draw(paper) }));
   const value = useMemo(() => documentShown(shown, paper, draw), [draw, shown, paper]);
@@ -99,9 +103,9 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused, sele
   // What was selected before a change of a paper, and after it: an undo and a redo go back there.
   const [places] = useState(() => ({ before: new WeakMap<ExamPaper, DocumentSelection>(), after: new WeakMap<ExamPaper, DocumentSelection>() }));
   const going = useRef<DocumentSelection | null>(null);
-  const said = useRef({ selected, onSelect, onBoundary, confirmLoss, onRemoved });
+  const said = useRef({ selected, onSelect, onBoundary, confirmLoss, onRemoved, accepts });
   useLayoutEffect(() => {
-    said.current = { selected, onSelect, onBoundary, confirmLoss, onRemoved };
+    said.current = { selected, onSelect, onBoundary, confirmLoss, onRemoved, accepts };
     const { current: at } = going;
     going.current = null;
     if (at && standsIn(value, at)) onSelect(at);
@@ -118,6 +122,7 @@ export function usePaperDocument({ owner, paper, latest, change, onRefused, sele
     if (result.status === 'boundary') { said.current.onBoundary(result.questionId); return false; }
     // Marks written in the words say what the words say now.
     const written = withWrittenMarks(own, result.paper);
+    if (said.current.accepts?.(written) === false) return false;
     const left = new Set(questionIds(written));
     const gone = questionIds(own).filter((id) => !left.has(id));
     const meant = made.operation === 'delete' && takesThings(before);

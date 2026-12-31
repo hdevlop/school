@@ -66,6 +66,8 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPages' 
   onFindKey: (event: KeyboardEvent) => boolean;
   /** The paper's owner as its undo steps name it: `exams:<id>`. */
   documentId: string;
+  /** False while the server pauses the newer writing (`newEditing`). */
+  newEditing?: boolean;
   editor: ReturnType<typeof useExamPaperEditor>;
   describe: (written: ExamPaper) => ExamPaper;
   handle: Ref<PaperDocumentHandle>;
@@ -142,7 +144,7 @@ const DRAWN_MATH = '.ne-frac, .ne-root, sup, sub';
  * they stand by the paper's own fields, and set in the builder's panel.
  */
 export function DocumentPanel({
-  documentId, editor, describe, handle, paper, paperRef, find, onFindKey, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, clipboard, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside, textTools, onTextClose,
+  documentId, newEditing, editor, describe, handle, paper, paperRef, find, onFindKey, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, clipboard, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside, textTools, onTextClose,
 }: Props) {
   const { t } = useTranslation();
   const root = useRef<HTMLElement>(null);
@@ -602,7 +604,7 @@ export function DocumentPanel({
         </div>
       )}
       <div ref={paperRef} className="min-h-0 flex-1">
-        <PaperDocument handle={handle} owner={documentId} editor={editor} describe={describe} readOnly={!edit} showKey={showKey} canSeeKey logo={logo} ministry={ministry}
+        <PaperDocument handle={handle} owner={documentId} editor={editor} newEditing={newEditing} describe={describe} readOnly={!edit} showKey={showKey} canSeeKey logo={logo} ministry={ministry}
           live={live} onRemoved={edit?.onPaper?.writing?.span?.removed} onChosen={onChosen} tools={tools} onPages={pagesTold} status={status}
           onFocusMode={(on) => setFocusView(on ? 'sheet' : null)}
           ribbon={{

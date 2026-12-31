@@ -18,6 +18,7 @@ const { db } = await import('../../src/database/db');
 const { exams } = await import('../../src/modules/exams/examSchema');
 const { assessments } = await import('../../src/modules/assessments/assessmentSchema');
 const { eq, inArray, sql } = await import('drizzle-orm');
+const { EXAM_PAPER_READS } = await import('@sms/contracts');
 
 const base = 'http://school.local/api';
 const port = 5537;
@@ -127,6 +128,27 @@ for (const [owner, path, ids] of [
       expect((await save('ancienne page', {})).status).toBe(200);
       expect((await publish({})).status).toBe(200);
       expect(await stored()).toEqual(ids.map(() => 'ancienne page'));
+    });
+
+    it('refuses a page that cannot read the stored paper, in the teacher’s language, and lets one that can write', async () => {
+      const newer = { ...paperOf('écrit depuis (2 pts)'), freeBlocks: [{ ...paperOf('écrit depuis (2 pts)').freeBlocks[0], layout: [{ index: 0, points: 2, pointsWritten: true }] }] };
+      const before = (await read()).updatedAt;
+      const written = await request(path, { method: 'PUT', data: { paper: newer, updatedAt: before, reads: EXAM_PAPER_READS } });
+      expect(written.status).toBe(200);
+      const { updatedAt } = written.body.data;
+      for (const too of [{}, { reads: 1 }]) {
+        const refused = await save('sans les points', { updatedAt, ...too });
+        expect(refused.status).toBe(409);
+        expect(JSON.stringify(refused.body)).toContain('trop ancienne');
+        expect((await publish({ updatedAt, ...too })).status).toBe(409);
+        expect((await request(`${path}/versions`, { method: 'POST', data: { updatedAt, ...too } })).status).toBe(409);
+      }
+      expect((await rows()).every((row) => (row.paper as any).freeBlocks[0].layout[0].pointsWritten === true && wordsOf(row.publishedPaper) === 'ancienne page')).toBe(true);
+      expect((await read()).updatedAt).toBe(updatedAt);
+      // A paper it reads is written on again, whatever the page.
+      const plain = await save('sans elle', { updatedAt, reads: EXAM_PAPER_READS });
+      expect(plain.status).toBe(200);
+      expect((await save('ancienne page', { updatedAt: plain.body.data.updatedAt })).status).toBe(200);
     });
   });
 }

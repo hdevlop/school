@@ -1,4 +1,4 @@
-import type { ExamPaper, ExamPaperRevision, ExamPaperVersion } from '@sms/contracts';
+import { EXAM_PAPER_READS, type ExamPaper, type ExamPaperRevision, type ExamPaperVersion } from '@sms/contracts';
 import { api } from './http';
 
 export const getAssessmentsApi = async () => {
@@ -88,12 +88,12 @@ export const getAssessmentPaperApi = async (id: string) => {
 };
 
 export const saveAssessmentPaperApi = async ({ id, paper, revision }: { id: string; paper: unknown; revision: ExamPaperRevision }) => {
-  const res = await api.put(`/assessments/${id}/paper`, { paper, ...revision });
+  const res = await api.put(`/assessments/${id}/paper`, { paper, reads: EXAM_PAPER_READS, ...revision });
   return res.data;
 };
 
 export const publishAssessmentPaperApi = async (id: string, revision: ExamPaperRevision) => {
-  const res = await api.post(`/assessments/${id}/paper/publish`, { supportsFreeText: true, ...revision });
+  const res = await api.post(`/assessments/${id}/paper/publish`, { supportsFreeText: true, reads: EXAM_PAPER_READS, ...revision });
   return res.data;
 };
 
@@ -110,6 +110,6 @@ export const getAssessmentPaperVersionApi = async (id: string, versionId: string
 
 /** Keeps the save `revision` names among the paper's versions: 409 when there is a newer one. */
 export const keepAssessmentPaperVersionApi = async (id: string, revision: ExamPaperRevision) => {
-  const res = await api.post(`/assessments/${id}/paper/versions`, revision);
+  const res = await api.post(`/assessments/${id}/paper/versions`, { reads: EXAM_PAPER_READS, ...revision });
   return res.data;
 };

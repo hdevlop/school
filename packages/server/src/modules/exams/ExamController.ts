@@ -122,7 +122,7 @@ export class ExamController {
   @ResMsg('exams.success.paperSaved')
   async savePaper(@Params('id') id: string, @Body() body: SaveExamPaperDto, @User() user: { id: string }) {
     // The DTO requires every field; the server's non-strict nulls only widen them to optional.
-    return this.examPaperService.save(id, body.paper as ExamPaper, user.id, { updatedAt: body.updatedAt, over: body.over, before: body.before });
+    return this.examPaperService.save(id, body.paper as ExamPaper, user.id, { updatedAt: body.updatedAt, over: body.over, reads: body.reads, before: body.before });
   }
 
   // The paper's earlier versions (F12a), for whoever writes it: they hold the
@@ -140,7 +140,7 @@ export class ExamController {
   @Validate({ params: examIdParam, body: keepExamPaperVersionDto })
   @ResMsg('exams.success.paperVersionKept')
   async keepPaperVersion(@Params('id') id: string, @Body() body: KeepExamPaperVersionDto) {
-    return this.examPaperService.keepVersion(id, { updatedAt: body?.updatedAt, over: body?.over });
+    return this.examPaperService.keepVersion(id, { updatedAt: body?.updatedAt, over: body?.over, reads: body?.reads });
   }
 
   @Get('/:id/paper/versions/:versionId')
@@ -181,7 +181,7 @@ export class ExamController {
   @Validate({ params: examIdParam, body: publishExamPaperDto })
   @ResMsg('exams.success.paperPublished')
   async publishPaper(@Params('id') id: string, @Body() body: PublishExamPaperDto, @User() user: { id: string }) {
-    return this.examPaperService.publish(id, user.id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over });
+    return this.examPaperService.publish(id, user.id, body?.supportsFreeText, { updatedAt: body?.updatedAt, over: body?.over, reads: body?.reads });
   }
 
   @Post()

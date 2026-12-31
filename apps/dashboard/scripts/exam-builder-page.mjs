@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { examPaperNeeds } from '@sms/contracts';
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const texts = Object.fromEntries(['fr', 'ar', 'en', 'es'].map((language) => [language, JSON.parse(readFileSync(path(`../../../packages/contracts/src/locales/${language}.json`), 'utf8')).examPaper]));
@@ -86,7 +87,7 @@ const start = () => ({
 export const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true });
 
 /** The papers and the bank, as the server keeps them: plain copies, never the page's own objects. `published`: the copies published, by paper. `ai`: what the AI import reads, whatever it is given; without it, the account has none. */
-export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null, spelling = null, linked = [] } = {}) {
+export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null, spelling = null, linked = [], newEditing = true } = {}) {
   const papers = { ...start(), ...more };
   const uses = [];
   // Each paper's earlier versions, the last first: what a save replaced when it said why, and what was kept by hand (PaperVersionService.ts).
@@ -102,13 +103,17 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
   let clock = Date.parse('2026-12-20T00:00:00Z');
   const together = (id) => linked.find((ids) => ids.includes(id)) ?? [id];
   let meanwhile = null;
+  // What the page sent, the last last; and how much more of the format than it reads a paper is said to need, as after a later release.
+  const sent = [];
+  let later = 0;
+  const reads = (id, body) => together(id).every((each) => examPaperNeeds(papers[each]) + later <= (body?.reads ?? 1));
   const fits = (id, body) => {
     const seen = [body?.updatedAt, ...(body?.over ?? [])];
     const rows = together(id).map((each) => saves[each] ?? null);
     return body?.updatedAt === undefined || (rows.every((row) => !row || seen.includes(row)) && (body.updatedAt === null || rows.includes(body.updatedAt)));
   };
   const write = (id, body, change) => {
-    if (!fits(id, body)) return false;
+    if (!fits(id, body) || !reads(id, body)) return false;
     clock += 1000;
     for (const each of together(id)) { change(each); saves[each] = new Date(clock).toISOString(); }
     return true;
@@ -118,7 +123,7 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
       id, title: `Examen ${id}`, date: '2026-12-20', duration: 60, totalMarks, type: 'exam', planned: false, control: null, controls: [],
       subject: { id: 'S1', name: 'Mathématiques', nameAr: 'الرياضيات' }, class: { id: 'C1', name: 'CE1' }, teacher: null,
     },
-    targets: together(id).map((each, at) => ({ id: each, section: { id: 'ABC'[at], name: 'ABC'[at] } })), saves: together(id).map((each) => ({ id: each, updatedAt: saves[each] ?? null })), draft: papers[id] ?? null, published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: saves[id] ?? null, publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, spellcheck: Boolean(spelling), paperImport: Boolean(ai),
+    targets: together(id).map((each, at) => ({ id: each, section: { id: 'ABC'[at], name: 'ABC'[at] } })), saves: together(id).map((each) => ({ id: each, updatedAt: saves[each] ?? null })), draft: papers[id] ?? null, published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: saves[id] ?? null, publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, newEditing, spellcheck: Boolean(spelling), paperImport: Boolean(ai),
   });
   const blocksOf = (row) => row.exercise?.blocks ?? row.selection?.blocks ?? row.template?.freeBlocks ?? [];
   const summary = (row) => {
@@ -148,6 +153,7 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     }
     if (action === 'paper') {
       const copy = structuredClone(body?.paper ?? papers[id]);
+      if (method !== 'GET') sent.push({ method, id });
       if (method === 'PUT' && !write(id, body, (each) => { if (body.before) keep(each, body.before); papers[each] = copy; })) return 409;
       if (method === 'POST' && !write(id, body, (each) => { published[each] = copy; })) return 409;
       return { data: state(id) };
@@ -163,7 +169,9 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     return { data: bank.map(summary).filter((item) => (kind ? item.kind === kind : item.kind !== 'template')) };
   };
   return {
-    papers, published, saves, versions, bank, uses,
+    papers, published, saves, versions, bank, uses, sent,
+    /** The papers are said to need more than this page reads: a later build wrote them. */
+    needMore: (on) => { later = on ? 1000 : 0; },
     /** Saved from another page, on these papers alone. */
     saveElsewhere: (ids, change) => { clock += 1000; for (const id of ids) { papers[id] = change(structuredClone(papers[id])); saves[id] = new Date(clock).toISOString(); } },
     /** Something done elsewhere between a save by hand and the version asked for right after it. */

@@ -428,6 +428,8 @@ export const examPaperDto = z.object({
 const paperRevision = {
   updatedAt: z.string().max(40).nullable().optional(),
   over: z.array(z.string().max(40)).max(50).optional(),
+  // How much of the format the page reads: too little for the paper it would replace, it is refused.
+  reads: z.number().int().min(1).max(1000).optional(),
 };
 
 export const publishExamPaperDto = z.object({ supportsFreeText: z.boolean().optional(), ...paperRevision }).strict().nullish();

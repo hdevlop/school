@@ -27,6 +27,7 @@ export * from './examControls';
 export * from './examPaper';
 export * from './examPaperBold';
 export * from './examPaperLooks';
+export * from './examPaperReads';
 export * from './examPaperImport';
 export * from './examQuestionBank';
 export * from './examStatus';

@@ -76,6 +76,7 @@ const SOURCE = {
   OPENROUTER_API_KEY: () => process.env.OPENROUTER_API_KEY,
 
   LANGUAGETOOL_URL: () => process.env.LANGUAGETOOL_URL,
+  EXAM_PAPER_NEW_EDITING: () => process.env.EXAM_PAPER_NEW_EDITING,
   EXAM_IMPORT_MODEL: () => process.env.EXAM_IMPORT_MODEL,
 
   NOTIFICATIONS_DISPATCH_ENABLED: () => process.env.NOTIFICATIONS_DISPATCH_ENABLED,
@@ -300,6 +301,17 @@ export const env = {
       }
       return value.replace(/\/+$/u, '');
     },
+  },
+
+  examPaper: {
+    /**
+     * EXAM_PAPER_NEW_EDITING: whether exam papers may take the newer pieces of
+     * the format (EXAM_PAPER_PIECE_VALUES), which a build from before December
+     * 2026 cannot open, and whether a question's words are typed as ordinary
+     * text. Default on. `off` pauses both from the next time a paper is
+     * opened; papers that have such a piece keep it and stay editable.
+     */
+    get newEditing() { return flag('EXAM_PAPER_NEW_EDITING', true); },
   },
 
   examImport: {

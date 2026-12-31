@@ -1,4 +1,4 @@
-import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamPaperVersion, type TestPart, type ExamStatus } from '@sms/contracts';
+import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, readsPapers, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamPaperVersion, type TestPart, type ExamStatus } from '@sms/contracts';
 import { getBusinessDateOnly } from '../../shared/businessDate';
 import { Err, I18n, Service, Transaction } from '../../najm';
 import { env } from '../../env';
@@ -114,6 +114,7 @@ export class ExamPaperService {
       updatedAt: source?.paperUpdatedAt ?? null,
       saves: targets.map((row) => ({ id: row.id, updatedAt: row.paperUpdatedAt ?? null })),
       publishedAt: source?.paperPublishedAt ?? null,
+      newEditing: env.examPaper.newEditing,
       spellcheck: Boolean(env.spellcheck.url),
       paperImport: await this.examPaperImportService.available(),
     };
@@ -131,6 +132,8 @@ export class ExamPaperService {
     const as = new Map(saves.map((row) => [row.id, row.updatedAt]));
     const held = targets.every((row) => as.get(row.id) === row.paperUpdatedAt) ? targets
       : await this.examRepository.getPaperTargets(exam.id, exam.planningEntryId ?? null);
+    // A page from an older build would lose what it does not know, or already shows the paper wrong.
+    if (!readsPapers(revision.reads, held.map((row) => row.paper ?? row.publishedPaper))) Err(409, this.et('paperReload'));
     return { ids, held, at: nextPaperSave(saves) };
   }
 

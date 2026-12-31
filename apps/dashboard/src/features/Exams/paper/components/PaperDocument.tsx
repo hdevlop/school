@@ -91,7 +91,9 @@ type Props = {
   /** Whose paper it is, in the builder's own words: `exams:<id>`, `assessments:<id>`. */
   owner: string;
   /** The paper written, its undo steps and its saving. */
-  editor: Pick<ReturnType<typeof useExamPaperEditor>, 'paper' | 'latest' | 'change' | 'undo' | 'redo' | 'canUndo' | 'canRedo'>;
+  editor: Pick<ReturnType<typeof useExamPaperEditor>, 'paper' | 'latest' | 'change' | 'undo' | 'redo' | 'canUndo' | 'canRedo'> & Partial<Pick<ReturnType<typeof useExamPaperEditor>, 'accepts'>>;
+  /** Set to false while the server pauses questions' words typed as the document's own (`newEditing`). */
+  newEditing?: boolean;
   /** The paper as it shows and prints, from what is written: the exam's facts and the school's name over it. */
   describe: (written: ExamPaper) => ExamPaper;
   readOnly?: boolean;
@@ -175,7 +177,7 @@ export function PaperPages({ paper, logo, ministry, zoom, onPages }: { paper: Ex
  * undo steps and its saving are the builder's (`useExamPaperEditor`): the
  * editor writes in them, and keeps neither steps nor drafts of its own.
  */
-export function PaperDocument({ owner, editor, describe, readOnly = false, showKey, canSeeKey, logo, ministry, handle, live, onRemoved, onChosen, tools, ribbon, status, onPages, onFocusMode }: Props) {
+export function PaperDocument({ owner, editor, newEditing = true, describe, readOnly = false, showKey, canSeeKey, logo, ministry, handle, live, onRemoved, onChosen, tools, ribbon, status, onPages, onFocusMode }: Props) {
   const { t, language: locale } = useTranslation();
   const inner = useRef<NDocumentEditorHandle>(null);
   const labels = useBlockLabels();
@@ -427,14 +429,14 @@ export function PaperDocument({ owner, editor, describe, readOnly = false, showK
         inner.current?.focus(words);
         return;
       }
-      const all = selectAll({ ...document, blocks: document.blocks.filter((block) => !isFixed(block)) }, nativeAsked() ? nativeHost : schoolHost);
+      const all = selectAll({ ...document, blocks: document.blocks.filter((block) => !isFixed(block)) }, nativeAsked(newEditing) ? nativeHost : schoolHost);
       event.preventDefault();
       if (all) inner.current?.focus(all);
     }}>
       <style>{readOnly || !live ? PAPER_BLOCK_CSS : PAPER_BLOCK_CSS + LIVE_BLOCK_CSS}</style>
       {readOnly
         ? <PaperReader {...{ owner, paper, labels, locale, logo, ministry, status, onPages }} audience={showKey && canSeeKey ? 'key' : 'pupil'} canSeeKey={canSeeKey} />
-        : <PaperWriter {...{ owner, editor, paper, labels, locale, logo, ministry, inner, written, live, onRemoved, onChosen, tools, ribbon, status, onPages, onFocusMode }} showKey={showKey && canSeeKey} onRefused={refused} />}
+        : <PaperWriter {...{ owner, editor, newEditing, paper, labels, locale, logo, ministry, inner, written, live, onRemoved, onChosen, tools, ribbon, status, onPages, onFocusMode }} showKey={showKey && canSeeKey} onRefused={refused} />}
       {marking && marked && (
         <MarkControl key={JSON.stringify(marking.target)} at={marking.at} kind={marking.target.kind} mark={marked} language={marking.language}
           onValue={(value) => { editor.change((current) => withMark(current, marking.target, value), { undoable: true }); }}
@@ -456,13 +458,13 @@ function PaperReader({ owner, paper, labels, locale, logo, ministry, status = tr
   return pages && <NDocumentEditor {...pages} documentId={`${owner}:${audience}`} readOnly find={false} permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} onPages={onPages} />;
 }
 
-function PaperWriter({ owner, editor, paper, labels, locale, logo, ministry, showKey, inner, written, live, onRemoved, onChosen, tools, ribbon = true, status = true, onPages, onFocusMode, onRefused }: Around & Pick<Props, 'live' | 'onRemoved' | 'onChosen' | 'tools' | 'ribbon' | 'onFocusMode'> & {
+function PaperWriter({ owner, editor, newEditing, paper, labels, locale, logo, ministry, showKey, inner, written, live, onRemoved, onChosen, tools, ribbon = true, status = true, onPages, onFocusMode, onRefused }: Around & Pick<Props, 'newEditing' | 'live' | 'onRemoved' | 'onChosen' | 'tools' | 'ribbon' | 'onFocusMode'> & {
   editor: Props['editor']; showKey: boolean; inner: Ref<NDocumentEditorHandle> & { current: NDocumentEditorHandle | null }; written: Ref<() => EditorDocument>; onRefused: (reason: DocumentRefusal | RefusalReason) => void;
 }) {
   const { undo, redo, canUndo, canRedo, change, latest } = editor;
   const { t } = useTranslation();
   const { value, onChange, onSheet, onTravelled, native } = usePaperDocument({
-    owner, paper: editor.paper, latest, change, onRefused, onRemoved,
+    owner, paper: editor.paper, latest, change, onRefused, onRemoved, words: nativeAsked(newEditing), accepts: editor.accepts,
     selected: () => inner.current?.getState().selection ?? null,
     onSelect: (at) => inner.current?.focus(at),
     onBoundary: (questionId) => queueMicrotask(() => inner.current?.focus(wholeBlock(documentBlockId(`${BLOCK_ID.question}${questionId}`)))),

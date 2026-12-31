@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7, F8 and F9 built 30 December, next is [F10](#f10-protect-existing-papers-and-roll-out-gradually).** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6, F7, F8 and F9, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7, F8 and F9 built 30 December, F10 built 31 December, next is [F12b](#f12b-compare-versions), or [F11](#f11-compare-and-repair-ai-suggestions-selectively), which is optional.** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6, F7, F8, F9 and F10, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -41,7 +41,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F7](#f7-edit-marks-where-they-appear) | **Built 2026-12-30.** Edit points in place and see reliable totals | F4b and F5, can proceed alongside F6 |
 | [F8](#f8-insert-editable-question-templates-at-the-caret) | **Built 2026-12-30.** Insert editable question examples | F4b, F5 and scoring rules from F7 |
 | [F9](#f9-open-word-files-as-editable-documents) | **Built 2026-12-30.** Import a Word paper and optionally add school features | F4b, F6 and F7 |
-| [F10](#f10-protect-existing-papers-and-roll-out-gradually) | Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
+| [F10](#f10-protect-existing-papers-and-roll-out-gradually) | **Built 2026-12-31.** Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
 | [F11](#f11-compare-and-repair-ai-suggestions-selectively) | Compare AI suggestions and correct one exercise at a time | Optional after F9 and F10 |
 | [F12b](#f12b-compare-versions) | See what changed between versions | After F10, independent of AI |
 
@@ -379,7 +379,7 @@ It works in the 14 types whose words are ordinary text and in the two that are S
 
 **Kept as it was.** One picture for each question. A « label » question keeps its picture with its points. Alignment, lists and indents in a question's words are still refused with a message.
 
-**Not tried.** A real phone, Safari, Firefox, and a teacher. The [F10 recovery exercise](#f10-protect-existing-papers-and-roll-out-gradually) has not been run. An older build of School does not know the field: it prints the picture under all the words and refuses to save the paper.
+**Not tried.** A real phone, Safari, Firefox, and a teacher. The recovery exercise was run in [F10](#f10-protect-existing-papers-and-roll-out-gradually). An older build of School does not know the field: it prints the picture under all the words and refuses to save the paper.
 
 **Where it is.** `config/pictureLine.ts` holds the place and how it follows the words. `config/pictureSize.ts` reads a picture's shape from its file. `adapter/nativePrompts.ts` leaves its room in the sheet. Checks: `pictureLine.test.ts`, `detachQuestion.test.ts`, `paperDocx.test.ts`, `ExamPaperPictures.test.ts` and `scripts/test-exam-native-prompts.mjs`.
 
@@ -616,6 +616,43 @@ Compatibility starts with F1. Use [PAPER_OWNERS](../../apps/dashboard/src/featur
 - Restrict `?editor=old` to compatible papers. A rollback must leave newer drafts recoverable with a capable reader. Never downgrade by discarding unsupported content. Pause rollout for lost text, broken IDs, wrong totals, crossed owners, leaked answers, overwritten publications or missing printed material.
 
 **Done when** old and new drafts survive save, reload, failed save, retry, concurrent change, print and publication under both owners. Demonstrate rollback without losing a new-format edit. Record any remaining legacy widgets and their exact limitations before retiring any existing path.
+
+**Built 31 December 2026.** The stored format is still version 1. Since the build now online it gained six optional pieces, and everything below follows from them: marks read from the words (`pointsWritten`), a picture between two paragraphs (`pictureLine`), several right answers (`correctChoiceIds`), a question without marks (`ungraded`), the marks planned for a head question (`planned`), and a question marked by hand to look at again (`marked`). `examPaperReads.ts` in `packages/contracts` names them.
+
+| Point | What it does |
+| --- | --- |
+| A page too old for its paper | Each page says how much of the format it reads (`reads`). The server refuses its save, its publishing and the version it would keep when the stored paper holds more, and writes nothing. A page from before this step says nothing and counts as the oldest. |
+| What the teacher sees | « Cette page est trop ancienne pour cette copie. Rechargez-la : votre texte est gardé sur cet appareil. », with a **Recharger** button. The unsaved text is offered back once the page is loaded again. |
+| The switch | `EXAM_PAPER_NEW_EDITING=off` on the server, then a restart. A paper that has none of the six pieces gains none; one that has some keeps them, can gain more and is edited as usual. Questions' words are School's own fields again. It is on unless set, for each school apart, so one school can start before the others. |
+| Older papers | Opening, moving through and closing one sends nothing. An edit changes its own words and nothing else. |
+
+**Rolling back, rehearsed.** `scripts/rehearse-exam-rollback.mjs <folder of the earlier build>` writes papers with this build, opens and types in them with the earlier build's own page over its own save rules, then opens and edits them with this build again. Run against the build now online, for exams and assessments:
+
+| Paper | In the build now online | Afterwards |
+| --- | --- | --- |
+| None of the six pieces | Opens and saves | Whole |
+| `pointsWritten` | Says it cannot be shown, saves nothing | Whole |
+| `pictureLine`, `correctChoiceIds`, `ungraded`, `planned` | Opens, its saves are refused | Whole |
+| `marked` | Opens and saves | The question is still to look at, for the general reason |
+
+So a rollback loses no text, but a paper that gained one of the first five pieces cannot be changed until the newer build is back. To keep that way out open during a release, start with the switch off and turn it on once the release holds. Of the 53 papers of the development database, none has any of the pieces yet, and all open unchanged.
+
+**What the switch does not do.** It applies from a page's next opening: the server does not refuse the pieces from a page already open. While it is off, an AI import that brings several right answers, or exercises recognised with their written marks, is refused whole, with a message, and the paper stays as it was.
+
+**`?editor=old` stays open to every paper.** It draws, keeps and saves the six pieces, so no paper needs to be kept from it. The check types in a paper holding all six; a piece added later must be given a sample there or the code does not compile.
+
+**Still School's own, not yet the document's.**
+
+| Part | Limit |
+| --- | --- |
+| Words of `fill_blank` and `mark` questions | Fields of their own: a selection takes them whole |
+| Rows, cells, choices and answers of every question | Edited in their own fields: a selection that passes over them takes them whole |
+| Questions with a picture beside one line of their words (`linePictures`) | Their words stay fields of their own, as above |
+| `?editor=old` and `?words=school` | Kept as ways back. Retire them only after a release has held with teachers |
+
+**For the release after this one.** F10a's last point, a save that must name the copy it replaces, is still to do: pages opened before that build must be gone first, and nothing has been released since.
+
+Checks: `scripts/test-exam-rollout.mjs` takes an older paper and one with every piece through saving, a failed save, a lost answer, a newer copy, printing and publishing, for both owners, then the outdated page, the switch, `?editor=old` and the pupils' side of a paper with every kind of answer. `rollout.test.ts` does the same for the drawing, the clipboard and the Word file, pupils' and key. `examPaperReads.test.ts`, `ServerEnv.test.ts` and, on PostgreSQL, `ExamPaperConflictTransport.test.ts` cover the refusal. Chrome only: no real phone, Safari, Firefox or teacher yet.
 
 ## F11. Compare and repair AI suggestions selectively
 

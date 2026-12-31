@@ -4873,7 +4873,7 @@
       "endTimeBeforeStart": "End time must be after start time",
       "outsideSelectedYear": "The exam's sections must belong to the selected school year",
       "yearCannotChange": "An exam cannot move to another school year",
-      "paperReload": "Reload the paper to access free text.",
+      "paperReload": "This page is too old for this paper: reload it. Nothing was replaced.",
       "paperVersionNotFound": "This version of the paper no longer exists.",
       "paperConflict": "This paper was saved elsewhere in the meantime: nothing was replaced.",
       "paperEmpty": "This exam has no paper to publish yet",
@@ -5041,7 +5041,7 @@
       "passingMarksExceedsTotal": "Passing marks cannot exceed total marks",
       "outsideSelectedYear": "The assessment's sections must belong to the selected school year",
       "yearCannotChange": "An assessment cannot move to another school year",
-      "paperReload": "Reload the paper to access free text.",
+      "paperReload": "This page is too old for this paper: reload it. Nothing was replaced.",
       "paperVersionNotFound": "This version of the paper no longer exists.",
       "paperConflict": "This paper was saved elsewhere in the meantime: nothing was replaced.",
       "paperEmpty": "This assessment has no paper to publish yet"
@@ -10033,6 +10033,11 @@
         "replace": "Before another copy replaced it"
       }
     },
+    "outdated": {
+      "said": "This page is too old for this paper. Reload it: your text is kept on this device.",
+      "reload": "Reload"
+    },
+    "paused": "This feature is paused for now. The paper has not changed.",
     "conflict": {
       "title": "There is a newer copy",
       "goneTitle": "The paper was deleted elsewhere",

@@ -42,6 +42,14 @@ describe('server environment', () => {
     expect(checkServerEnv().join('\n')).toContain('EXAM_IMPORT_MODEL');
   });
 
+  it('lets papers gain the newer writing unless paused', () => {
+    expect(env.examPaper.newEditing).toBe(true);
+    process.env.EXAM_PAPER_NEW_EDITING = 'Off';
+    expect(env.examPaper.newEditing).toBe(false);
+    process.env.EXAM_PAPER_NEW_EDITING = 'perhaps';
+    expect(checkServerEnv().join('\n')).toContain('EXAM_PAPER_NEW_EDITING');
+  });
+
   it('refuses console and memory email on a running production server, not in a build', () => {
     const { NODE_ENV, NEXT_PHASE } = process.env;
     const set = (name: 'NODE_ENV' | 'NEXT_PHASE', value: string | undefined) => {

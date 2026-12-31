@@ -170,11 +170,13 @@ const ASIDE = 'sms.examPaper.aside.';
  * paperConflict): kept in this browser, and offered when the paper is opened
  * again. `key` names the writer and the exam: another account never sees it.
  */
-export function keepAside(storage: UndoStorage, key: string, paper: ExamPaper, now = Date.now()) {
+export function keepAside(storage: UndoStorage, key: string, paper: ExamPaper, now = Date.now()): boolean {
   try {
     storage.setItem(ASIDE + key, JSON.stringify({ at: now, paper }));
+    return true;
   } catch {
     // No room or no storage: the page asked before it closed.
+    return false;
   }
 }
 

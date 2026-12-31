@@ -3460,7 +3460,7 @@
       "passingMarksExceedsTotal": "La nota mínima no puede superar la nota total",
       "outsideSelectedYear": "Las secciones de la evaluación deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Una evaluación no puede pasar a otro año escolar",
-      "paperReload": "Vuelva a cargar la hoja para acceder al texto libre.",
+      "paperReload": "Esta página es demasiado antigua para esta hoja: vuelva a cargarla. No se ha reemplazado nada.",
       "paperVersionNotFound": "Esta versión de la hoja ya no existe.",
       "paperConflict": "Esta hoja se guardó en otro lugar mientras tanto: no se ha reemplazado nada.",
       "paperEmpty": "Esta evaluación aún no tiene un examen escrito que publicar"
@@ -3875,7 +3875,7 @@
       "endTimeBeforeStart": "La hora de fin debe ser posterior a la hora de inicio",
       "outsideSelectedYear": "Las secciones del examen deben pertenecer al año escolar seleccionado",
       "yearCannotChange": "Un examen no puede pasar a otro año escolar",
-      "paperReload": "Vuelva a cargar la hoja para acceder al texto libre.",
+      "paperReload": "Esta página es demasiado antigua para esta hoja: vuelva a cargarla. No se ha reemplazado nada.",
       "paperVersionNotFound": "Esta versión de la hoja ya no existe.",
       "paperConflict": "Esta hoja se guardó en otro lugar mientras tanto: no se ha reemplazado nada.",
       "paperEmpty": "Este examen aún no tiene un examen escrito que publicar",
@@ -9326,6 +9326,11 @@
         "replace": "Antes de que otra copia la reemplazara"
       }
     },
+    "outdated": {
+      "said": "Esta página es demasiado antigua para esta hoja. Vuelva a cargarla: su texto se conserva en este dispositivo.",
+      "reload": "Volver a cargar"
+    },
+    "paused": "Esta función está suspendida por ahora. La hoja no ha cambiado.",
     "conflict": {
       "title": "Hay una copia más reciente",
       "goneTitle": "La hoja se eliminó en otro lugar",

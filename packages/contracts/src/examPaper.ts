@@ -1373,6 +1373,8 @@ export interface ExamPaperTarget {
 export interface ExamPaperRevision {
   updatedAt?: string | null;
   over?: string[];
+  /** How much of the format the page reads (EXAM_PAPER_READS); none from a page opened before it was asked. */
+  reads?: number;
   /** What the save does to the paper as a whole: the copy it takes the place of is kept among the paper's versions. */
   before?: ExamPaperReplacement;
 }
@@ -1448,6 +1450,8 @@ export interface ExamPaperState {
   /** Every record one save writes, with its own last save: sections written apart hold different ones. */
   saves: { id: string; updatedAt: string | null }[];
   publishedAt: string | null;
+  /** Whether papers may take the newer pieces of the format (EXAM_PAPER_NEW_EDITING): paused, the previous build still opens what is written. */
+  newEditing: boolean;
   /** Whether this server checks spelling and grammar (LANGUAGETOOL_URL is set). */
   spellcheck: boolean;
   /** Whether this server reads a paper from a PDF, photos or a Word file's text with an AI model. */

@@ -54,8 +54,8 @@ export const nativeHost: EditorHost = {
   },
 };
 
-/** Whether this page draws them so: always, but for `?words=school` in its address, the way back to fields of School's if this drawing fails someone. */
-export const nativeAsked = () => typeof window === 'undefined' || new URLSearchParams(window.location.search).get('words') !== 'school';
+/** Whether this page draws them so: always, unless the server pauses it (`newEditing`) or its address says `?words=school`, the ways back to fields of School's if this drawing fails someone. */
+export const nativeAsked = (newEditing = true) => newEditing && (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('words') !== 'school');
 
 /**
  * The number, the bold instruction and the points after its words, as the

@@ -4321,7 +4321,7 @@
       "passingMarksExceedsTotal": "La note de passage ne peut pas dépasser la note totale",
       "outsideSelectedYear": "Les sections de l'évaluation doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Une évaluation ne peut pas changer d'année scolaire",
-      "paperReload": "Rechargez la copie pour accéder au texte libre.",
+      "paperReload": "Cette page est trop ancienne pour cette copie : rechargez-la. Rien n’a été remplacé.",
       "paperVersionNotFound": "Cette version de la copie n’existe plus.",
       "paperConflict": "Cette copie a été enregistrée ailleurs entre-temps : rien n’a été remplacé.",
       "paperEmpty": "Cette évaluation n’a pas encore de copie à publier"
@@ -4784,7 +4784,7 @@
       "endTimeBeforeStart": "L'heure de fin doit être après l'heure de début",
       "outsideSelectedYear": "Les sections de l'examen doivent appartenir à l'année scolaire sélectionnée",
       "yearCannotChange": "Un examen ne peut pas changer d'année scolaire",
-      "paperReload": "Rechargez la copie pour accéder au texte libre.",
+      "paperReload": "Cette page est trop ancienne pour cette copie : rechargez-la. Rien n’a été remplacé.",
       "paperVersionNotFound": "Cette version de la copie n’existe plus.",
       "paperConflict": "Cette copie a été enregistrée ailleurs entre-temps : rien n’a été remplacé.",
       "paperEmpty": "Cet examen n’a pas encore de copie à publier",
@@ -9427,6 +9427,11 @@
         "replace": "Avant le remplacement par une autre copie"
       }
     },
+    "outdated": {
+      "said": "Cette page est trop ancienne pour cette copie. Rechargez-la : votre texte est gardé sur cet appareil.",
+      "reload": "Recharger"
+    },
+    "paused": "Cette fonction est suspendue pour le moment. La copie n’a pas changé.",
     "conflict": {
       "title": "Une copie plus récente existe",
       "goneTitle": "La copie a été supprimée ailleurs",
