@@ -1014,8 +1014,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     });
   });
   useEffect(() => {
-    const offer = offerAside();
-    return () => { if (offer !== null) toast.dismiss(offer); };
+    // Once the page stands: an effect run twice, as in development, would leave two offers.
+    let offer: ReturnType<typeof offerAside> = null;
+    const timer = setTimeout(() => { offer = offerAside(); });
+    return () => { clearTimeout(timer); if (offer !== null) toast.dismiss(offer); };
   }, []);
 
   // Adding or removing the reading text is a step of its own to undo; typing in it, one while it goes on.

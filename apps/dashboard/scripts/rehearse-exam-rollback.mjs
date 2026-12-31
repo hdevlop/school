@@ -101,7 +101,7 @@ let failed = 0;
 try {
   const [now, before] = await Promise.all([appOf(today, resolve(import.meta.dir, '../../..')), earlierPage()]);
   const left = Object.entries(papers).filter(([name]) => name.includes(process.argv[3] ?? '')).flatMap(([name, paper]) => [[name, paper, ''], [`${name} (assessment)`, paper, '&assessment']]);
-  await Promise.all(Array.from({ length: 3 }, async () => {
+  await Promise.all(Array.from({ length: 2 }, async () => {
     for (let next = left.shift(); next; next = left.shift()) {
       const [name, paper, query] = next;
       await rehearse(name, paper, now, before, query).then(

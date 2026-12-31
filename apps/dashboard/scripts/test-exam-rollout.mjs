@@ -14,13 +14,22 @@ const ELSEWHERE = { id: 'ailleurs', kind: 'text', partId: null, beforeQuestionId
 const pieces = (paper) => [...examPaperPieces(paper)].sort();
 const init = () => { if (window !== window.top) window.print = () => { (window.top.printed ??= []).push('<!doctype html>' + document.documentElement.outerHTML); window.dispatchEvent(new Event('afterprint')); }; };
 
+const PATIENCE = 40_000;
+/** A check that never ends has failed: a key sent to a tab that died waits for ever. */
+const ended = (run) => { let timer; return Promise.race([run, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('not ended after four minutes')), 240_000); })]).finally(() => clearTimeout(timer)); };
 async function start(app, paper, query = '', options = {}) {
   const school = options.school ?? server({ papers: { it: copy(paper) }, ...options.server });
   const it = await open(app, school, `document&id=it&lang=fr${query}`, { ready: query.includes('editor=old') ? '.exam-paper' : '.ne-sheet', init, ...options.open });
   const { page, t } = it;
+  // What is saved is checked here, not how fast: a busy computer is given the time.
+  page.setDefaultTimeout(PATIENCE);
   await page.waitForTimeout(400);
   const sheet = page.locator(query.includes('editor=old') ? '.exam-pages' : '.ne-sheet').first();
   return Object.assign(it, {
+    saved: async (check) => {
+      for (const end = Date.now() + PATIENCE; Date.now() < end; await page.waitForTimeout(100)) if (await check()) return;
+      assert.fail(`not saved: ${check}`);
+    },
     school, sheet, paper: () => school.papers.it,
     question: (id) => school.papers.it.parts.flatMap((part) => part.questions).find((each) => each.id === id),
     /** Words typed at the end of the line that says this. */
@@ -69,7 +78,7 @@ const life = (paper, id, query) => async (app) => {
     assert.deepEqual(freeBlocks, were);
   };
   const whole = (added) => { const lines = paper.parts.flatMap((part) => part.questions).find((each) => each.id === id).prompt.split('\n'); return [...lines.slice(0, -1), lines.at(-1) + added].join('\n'); };
-  const saved = (added) => it.saved(() => it.question(id).prompt === whole(added));
+  const saved = (added) => it.saved(() => it.question(id).prompt === whole(added)).catch(async () => { assert.fail(`after «${added} »: ${JSON.stringify(it.question(id).prompt)} is stored, ${JSON.stringify(await page.locator('.ne-strip').innerText())} said, ${JSON.stringify(await page.evaluate((said) => [...document.querySelectorAll('.ne-sheet .ne-text')].map((each) => each.textContent).filter((each) => each.includes(said)), words.slice(0, 8)))} shown`); });
 
   // Opened and walked through, nothing is sent.
   await it.typeAt(words, '');
@@ -105,7 +114,7 @@ const life = (paper, id, query) => async (app) => {
   // Saved elsewhere meanwhile: nothing is written over it before the teacher says so.
   school.saveElsewhere(['it'], (now) => ({ ...now, freeBlocks: [...(now.freeBlocks ?? []), ELSEWHERE] }));
   await it.typeAt('quatre cinq', ' six');
-  await it.dialogOf(t.conflict.title).waitFor().catch(async () => { await it.shot('no-conflict'); assert.fail(`no conflict: ${JSON.stringify([it.question(id).prompt, school.sent.length])} ${await page.locator('[data-sonner-toast]').allInnerTexts()}`); });
+  await it.dialogOf(t.conflict.title).waitFor().catch(async () => { await it.shot('no-conflict'); assert.fail(`no conflict: ${JSON.stringify([it.question(id).prompt, school.sent.length])} ${JSON.stringify(await page.locator('.ne-strip').innerText())} ${await page.evaluate(() => [document.activeElement.className, String(getSelection()), [...document.querySelectorAll('.ne-sheet .ne-text')].map((each) => each.textContent).join(' / ')].join(' | '))}`); });
   assert.ok(it.paper().freeBlocks.some((block) => block.id === 'ailleurs'));
   await it.dialogOf(t.conflict.title).getByRole('button', { name: t.conflict.replace, exact: true }).click();
   await saved(' un deux trois quatre cinq six');
@@ -164,8 +173,8 @@ const CHECKS = [
     // The page of the newer build reads it, and offers the text back.
     school.needMore(false);
     await Promise.all([page.waitForEvent('load'), said.getByRole('button', { name: t.outdated.reload, exact: true }).click()]);
-    // React's development build opens a page twice, and offers it twice.
-    await page.getByRole('button', { name: t.conflict.asideTake, exact: true }).last().click();
+    // Offered once: two notices would hide one another.
+    await page.getByRole('button', { name: t.conflict.asideTake, exact: true }).click();
     await it.saved(() => it.paper().freeBlocks[0].paragraphs[0] === 'Lis chaque consigne. Relis. Encore.');
     assert.deepEqual(pieces(it.paper()), pieces(NEWER));
     await it.close();
@@ -292,10 +301,10 @@ try {
   const css = `${await styles()}\n${editorStyles()}`;
   const [development, production] = await Promise.all(['development', 'production'].map(async (mode) => ({ css, source: await build(mode) })));
   const left = chosen.flatMap(([name, run]) => [[name, run, development], [`${name} (production)`, run, production]]);
-  await Promise.all(Array.from({ length: 3 }, async () => {
+  await Promise.all(Array.from({ length: 2 }, async () => {
     for (let next = left.shift(); next; next = left.shift()) {
       const [name, run, app] = next;
-      await run(app).then(() => console.log(`ok    ${name}`), (error) => { failed++; console.log(`FAIL  ${name}\n${String(error.stack ?? error).slice(0, 1200)}`); });
+      await ended(run(app)).then(() => console.log(`ok    ${name}`), (error) => { failed++; console.log(`FAIL  ${name}\n${String(error.stack ?? error).slice(0, 1200)}`); });
     }
   }));
 } finally { await browser.close(); }
