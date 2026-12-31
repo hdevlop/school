@@ -1965,7 +1965,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           }} />
       )}
       {canEdit && (
-        <PaperVersionsDialog open={dialog === 'versions'} onClose={() => setDialog(null)} examId={examId} owner={owner} describe={describe} logo={logo} ministry={ministry}
+        <PaperVersionsDialog open={dialog === 'versions'} onClose={() => setDialog(null)} examId={examId} owner={owner} current={written} describe={describe} logo={logo} ministry={ministry}
           sections={state.targets.length > 1 ? state.targets.flatMap((target) => target.section?.name ?? []) : []}
           onRestore={(version, held) => void restoreVersion(version, held)} />
       )}

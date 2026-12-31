@@ -3298,6 +3298,88 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await dialog.getByRole('button', { name: t.versions.back, exact: true }).tap();
     await dialog.locator('li').first().waitFor();
   }, { width: 390, height: 844, touch: true }],
+  ...['id=words', 'id=words&assessment'].map((query) => [`F12b what changed since a version, beside it, and between two of them (${query})`, query, async (it) => {
+    const { page, school, t } = it;
+    const now = (change) => school.saveElsewhere(['words'], (paper) => { change(paper, paper.freeBlocks.find((block) => block.id === 'all')); return paper; });
+    school.keepNow('words');
+    now((_, all) => { all.paragraphs[1] = 'Cite cinq fruits.'; });
+    school.keepNow('words');
+    now((paper, all) => { all.layout = [...(all.layout ?? []).filter(({ index }) => index !== 1), { ...all.layout?.find(({ index }) => index === 1), index: 1, points: 7 }].sort((a, b) => a.index - b.index); paper.freeBlocks.push({ id: 'new-pic', kind: 'image', partId: null, beforeQuestionId: null, src: PIXEL, width: 20, ratio: 1, align: 'center' }); });
+    await page.reload();
+    await it.sheet.getByText('Cite cinq fruits.').first().waitFor();
+    const before = JSON.stringify(it.paper());
+    await history(it);
+    const dialog = versionsDialog(it);
+    const panel = dialog.locator('[data-paper-changes]');
+    const told = async () => (await panel.locator('[data-change]').evaluateAll((all) => all.map((each) => each.dataset.change))).sort();
+    const until = async (want) => { for (let k = 0; k < 80 && JSON.stringify(await told()) !== JSON.stringify([...want].sort()); k++) await page.waitForTimeout(100); assert.deepEqual(await told(), [...want].sort()); };
+    // The last version, against the paper as it is now.
+    await until(['total', 'points', 'pictureAdded']);
+    assert.equal(await panel.locator('[data-change=pictureAdded] img').getAttribute('src'), PIXEL);
+    // The first: the words too, struck through and marked.
+    await dialog.locator('li').last().getByRole('button').click();
+    await until(['textChanged', 'total', 'points', 'pictureAdded']);
+    assert.deepEqual([(await panel.locator('[data-change=textChanged] del').allInnerTexts()).join('|'), (await panel.locator('[data-change=textChanged] ins').allInnerTexts()).join('|')], ['deux', 'cinq']);
+    await fits(it, 'changes');
+    await it.shot(`f12b-changes${query.includes('assessment') ? '-assessment' : ''}`);
+    // Against the other version: its words alone, and the same the other way round.
+    const choose = async (words) => { await panel.getByRole('combobox').click(); await page.getByRole('option').filter({ hasText: words }).first().click(); };
+    await choose(t.versions.reason.save);
+    await until(['textChanged']);
+    await dialog.locator('li').first().getByRole('button').click();
+    await until(['total', 'points', 'pictureAdded']);
+    await choose(t.versions.reason.save);
+    await until(['textChanged']);
+    assert.equal(await panel.locator('del').first().innerText(), 'deux', 'read from the older copy to the newer');
+    assert.equal(JSON.stringify(it.paper()), before, 'comparing changes nothing');
+  }]),
+  ['F12b what is typed and not saved yet is compared; the same copy says so', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    school.keepNow('words');
+    await history(it);
+    const panel = versionsDialog(it).locator('[data-paper-changes]');
+    await panel.getByText(t.changes.none, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    school.refuseSaves(true);
+    await typeOn(it, ' vite');
+    await history(it);
+    await panel.locator('[data-change=textChanged] ins').getByText('vite').waitFor();
+    school.refuseSaves(false);
+  }],
+  ['F12b a version that cannot be read is said, and asked for again', 'id=words', async (it) => {
+    const { school, t, page } = it;
+    school.keepNow('words');
+    school.keepNow('words');
+    await history(it);
+    const panel = versionsDialog(it).locator('[data-paper-changes]');
+    await panel.getByText(t.changes.none, { exact: true }).waitFor();
+    school.refuseReads(true);
+    await panel.getByRole('combobox').click();
+    await page.getByRole('option').nth(1).click();
+    await panel.getByText(t.changes.failed, { exact: true }).waitFor({ timeout: 30_000 });
+    school.refuseReads(false);
+    await panel.getByRole('button', { name: t.versions.retry, exact: true }).click();
+    await panel.getByText(t.changes.none, { exact: true }).waitFor();
+  }],
+  ['F12b the changes on a phone, in Arabic, in the preview’s place', 'id=words&lang=ar', async (it) => {
+    const { page, school, t } = it;
+    school.keepNow('words');
+    await it.words('Avant').getByText('Cite deux').tap();
+    await page.keyboard.type('x');
+    await it.until(() => secondLine(it.paper()).includes('x'));
+    await history(it);
+    const dialog = versionsDialog(it);
+    await dialog.locator('li').first().getByRole('button').tap();
+    await dialog.locator('.ne-page').first().waitFor();
+    assert.equal(await dialog.locator('[data-paper-changes]').count(), 0);
+    await dialog.getByText(`${t.changes.title} (1)`, { exact: true }).tap();
+    await dialog.locator('[data-change=textChanged]').waitFor();
+    assert.equal(await dialog.locator('.ne-page').count(), 0);
+    await fits(it, 'changes on a phone');
+    await it.shot('f12b-phone');
+    await dialog.getByText(t.changes.look, { exact: true }).tap();
+    await dialog.locator('.ne-page').first().waitFor();
+  }, { width: 390, height: 844, touch: true }],
   ['F12a who only reads a paper has no history of it', 'id=words&read', async (it) => {
     await it.page.locator('.ne-sheet').waitFor();
     const file = it.page.getByRole('button', { name: it.t.ribbon.file, exact: true });

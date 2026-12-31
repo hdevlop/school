@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7, F8 and F9 built 30 December, F10 built 31 December, next is [F12b](#f12b-compare-versions), or [F11](#f11-compare-and-repair-ai-suggestions-selectively), which is optional.** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6, F7, F8, F9 and F10, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7, F8 and F9 built 30 December, F10 and F12b built 31 December. Only [F11](#f11-compare-and-repair-ai-suggestions-selectively), which is optional, is left.** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6, F7, F8, F9, F10 and F12b, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -43,7 +43,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F9](#f9-open-word-files-as-editable-documents) | **Built 2026-12-30.** Import a Word paper and optionally add school features | F4b, F6 and F7 |
 | [F10](#f10-protect-existing-papers-and-roll-out-gradually) | **Built 2026-12-31.** Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
 | [F11](#f11-compare-and-repair-ai-suggestions-selectively) | Compare AI suggestions and correct one exercise at a time | Optional after F9 and F10 |
-| [F12b](#f12b-compare-versions) | See what changed between versions | After F10, independent of AI |
+| [F12b](#f12b-compare-versions) | **Built 2026-12-31.** See what changed between versions | After F10, independent of AI |
 
 **Ship the keyboard improvement first.** F1 and each family in F2 can reach existing papers independently. Run the applicable F10 checks at every delivery. If F4d is built, hold its wider rollout until the full F10 recovery exercise passes.
 
@@ -712,6 +712,25 @@ This is [Step 20](../archive/plans/EXAM-PAPER-FREE-WRITING-PLAN.md#step-20-versi
 ### F12b. Compare versions
 
 After F10, add a summary of changes to text, images, questions and marks between two versions, shown beside the preview. Test it with an older format if F4d was built.
+
+**Built 31 December 2026, for exams and assessments.** In **Fichier → Historique des versions**, each version now shows **Modifications** beside its pages: what changed from it to the copy as it is now, saved or not. **Comparer avec** chooses another version instead. The older copy is always read first. On a phone or a narrow window, **Aperçu** and **Modifications** take turns.
+
+| Group | What it tells |
+| --- | --- |
+| Questions | Added, removed, moved, another type, another right answer, its lines or drawing. Text made a question, and a question turned back into text, are one change each. |
+| Texte | Lines and rows added, removed, moved or rewritten, word by word: what went is struck through, what came is marked. Changes of look, beside changed words too. |
+| Images | Added, removed, moved, replaced, resized, with the picture itself |
+| Barème | The total (« 20 + 10 » → « 20 + 9 » where parts have scores of their own), then each mark, and what the exam is out of |
+| Mise en page | Header, page, language |
+
+- Comparing only reads. The server and the stored format did not change, and only someone who may see the history sees it.
+- The same question imported again is recognised by its words, not only by its ID.
+- **Nothing that differs is left out:** a test changes each value of the sample papers alone, older and newer formats, and each must be told. What has no words of its own is told as a setting. Another test changes two values at once, one of each kind in every pairing, and neither may hide the other: a review found five cases where one did, corrected before the merge.
+- On the 53 papers of the development database, two identical copies never differ and the slowest comparison took 18 ms. Of 97 questions recognised from their writing, 96 are told as text made a question.
+
+**Limits.** The preview does not point at the changes. A line rewritten more than by half is told as one removed and one added. Changes of look are told, not described. A drawing that changed is told, not shown.
+
+**Where it is.** `config/paperChanges.ts`, `components/PaperChanges.tsx`, `components/PaperVersionsDialog.tsx`. Checks: `paperChanges.test.ts` and the `F12b` checks of `scripts/test-exam-document.mjs`. Chrome only: no real phone and no teacher yet.
 
 ## SVT. Owner walkthrough with the original Word paper
 
