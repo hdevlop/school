@@ -215,6 +215,7 @@ export const examPaperQuestionDto = z.object({
 /** A part as a paper keeps it; the question bank keeps an exercise's the same way. */
 export const examPaperPartDto = z.object({
   id,
+  scoreGroup: z.number().int().nonnegative().safe().optional(),
   title: text(limits.partTitle),
   planned: halfPoints(limits.totalPoints),
   questions: z.array(examPaperQuestionDto),

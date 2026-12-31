@@ -210,7 +210,7 @@ export function isPaperBlank(paper: ExamPaper) {
 export function withoutScoring(paper: ExamPaper): ExamPaper {
   if (!paper.header.scoring) return paper;
   const { scoring: _scoring, ...header } = paper.header;
-  return { ...paper, header };
+  return { ...paper, header, parts: paper.parts.map(({ scoreGroup: _group, ...part }) => part) };
 }
 
 /**
@@ -246,19 +246,77 @@ export const partScore = (paper: ExamPaper, part: ExamPaperPart) => roundHalf(pa
 /**
  * The parts that make one score together, where each has its own: a part, or
  * the exercises that are parts and follow one another. « Exercice 1 » to
- * « Exercice 5 » are one, and « تمرين 1 » after them begins another.
+ * « Exercice 5 » are one, and « تمرين 1 » after them begins another. A part
+ * that keeps its score (`scoreGroup`, see `withScoreGroups`) is in it whatever
+ * its heading says; one put on the paper since goes where its heading does.
  */
 export function scoreSections(paper: ExamPaper): ExamPaperPart[][] {
-  const sections: ExamPaperPart[][] = [];
+  const runs: ExamPaperPart[][] = [];
   let last: number | null = null;
   for (const part of paper.parts) {
     const number = exerciseNumber(part.title);
-    if (number !== null && last !== null && number > last) sections.at(-1)!.push(part);
-    else sections.push([part]);
+    if (number !== null && last !== null && number > last) runs.at(-1)!.push(part);
+    else runs.push([part]);
     last = number;
   }
-  return sections;
+  if (!paper.parts.some((part) => part.scoreGroup !== undefined)) return runs;
+  const groups = new Map<number, ExamPaperPart[]>();
+  const separate: ExamPaperPart[][] = [];
+  let before: ExamPaperPart | undefined;
+  let beforeGroup: number | undefined;
+  for (const run of runs) {
+    // Exercise 6 begins no series: it goes on from the one before it, whose heading may name no number now.
+    const goesOn = before && exerciseNumber(before.title) === null && (exerciseNumber(run[0].title) ?? 1) > 1 ? beforeGroup : undefined;
+    let group = goesOn ?? run.find((part) => part.scoreGroup !== undefined)?.scoreGroup;
+    const own: ExamPaperPart[] = [];
+    for (const part of run) {
+      group = part.scoreGroup ?? group;
+      if (group === undefined) own.push(part);
+      else groups.set(group, [...(groups.get(group) ?? []), part]);
+    }
+    if (own.length) separate.push(own);
+    before = run.at(-1);
+    beforeGroup = group;
+  }
+  return [...[...groups.keys()].sort((a, b) => a - b).map((key) => groups.get(key)!), ...separate];
 }
+
+/**
+ * The paper with the scores its parts had `before` a change of its headings or
+ * of their order: only the marks change a score. They are kept (`scoreGroup`)
+ * when the headings no longer tell them, and not before, so that a paper edited
+ * otherwise stays as every build reads it. A part without marks has no score
+ * to keep: a new exercise, its title still being typed, goes where that says.
+ */
+export function withScoreGroups(paper: ExamPaper, before: ExamPaper): ExamPaper {
+  if (paper.header.scoring !== 'part' || before.header.scoring !== 'part') return paper;
+  if (paper.parts.length === before.parts.length && paper.parts.every((part, index) => {
+    const was = before.parts[index];
+    return part.id === was.id && part.title === was.title && part.scoreGroup === was.scoreGroup;
+  })) return paper;
+  const were = scoreSections(before);
+  const left = new Set(paper.parts.map((part) => part.id));
+  const kept = were.map((section) => section.filter((part) => left.has(part.id) && (part.scoreGroup !== undefined || partScore(before, part) > 0)).map((part) => part.id));
+  const held = new Set(kept.flat());
+  const now = scoreSections(paper).map((section) => section.map((part) => part.id).filter((id) => held.has(id)).sort().join());
+  const same = kept.filter((ids) => ids.length).map((ids) => [...ids].sort().join());
+  // The first score is the one the exam's total is for: nothing new comes before it.
+  if (!same.length || (now[0] && now.filter(Boolean).join('|') === same.join('|'))) return paper;
+  return keepScores(paper, were, held);
+}
+
+/** The parts of `held` in the scores they are in, whatever their headings say from now on. */
+function keepScores(paper: ExamPaper, sections: readonly ExamPaperPart[][], held: ReadonlySet<string>): ExamPaper {
+  let next = Math.max(-1, ...sections.flat().map((part) => part.scoreGroup ?? -1)) + 1;
+  const groups = new Map(sections.flatMap((section) => {
+    const ids = section.filter((part) => held.has(part.id)).map((part) => part.id);
+    if (!ids.length) return [];
+    const group = section.find((part) => part.scoreGroup !== undefined)?.scoreGroup ?? next++;
+    return ids.map((id) => [id, group] as const);
+  }));
+  return { ...paper, parts: paper.parts.map((part) => (groups.has(part.id) ? { ...part, scoreGroup: groups.get(part.id) } : part)) };
+}
+
 const sectionScore = (paper: ExamPaper, section: readonly ExamPaperPart[]) => sum(section.map((part) => partScore(paper, part)));
 /** What each score of the paper comes to, in order. */
 export const scoresOf = (paper: ExamPaper) => scoreSections(paper).map((section) => sectionScore(paper, section));
@@ -299,7 +357,7 @@ export function sectionScores(paper: ExamPaper): SectionScore[] | null {
     const planned = several ? 0 : part.planned;
     // One written after a part's last question is over the next.
     const over = at && !(planned > 0) ? (paper.freeBlocks ?? []).filter((block) => (block.partId === part.id && block.beforeQuestionId !== null)
-      || (block.partId === paper.parts[index - 1].id && block.beforeQuestionId === null)) : [];
+      || (block.partId === paper.parts[index - 1]?.id && block.beforeQuestionId === null)) : [];
     const written = scoreBoxTotals(over)[0];
     return {
       part, index, score: at ? sectionScore(paper, section) : scoredPoints(paper),
@@ -1347,7 +1405,8 @@ export const MATH_QUESTION_TYPES: readonly ExamQuestionType[] = ['operations', '
 export const isMathSubject = (subject: string) => /math|calcul|رياضيات|الحساب/iu.test(subject);
 
 export function updatePart(paper: ExamPaper, partId: string, patch: Partial<Omit<ExamPaperPart, 'id' | 'questions'>>) {
-  return mapPart(paper, partId, (part) => ({ ...part, ...patch }));
+  const next = mapPart(paper, partId, (part) => ({ ...part, ...patch }));
+  return patch.title === undefined ? next : withScoreGroups(next, paper);
 }
 
 export function addPart(paper: ExamPaper, part: ExamPaperPart = createPart()) {
@@ -1383,7 +1442,7 @@ export function movePart(paper: ExamPaper, partId: string, toIndex: number) {
   if (from < 0) return paper;
   const [moved] = parts.splice(from, 1);
   parts.splice(Math.max(0, Math.min(toIndex, parts.length)), 0, moved);
-  return withParts(paper, parts);
+  return withScoreGroups(withParts(paper, parts), paper);
 }
 
 /** Adds a question at the end of a part, or right after `afterId`. */
@@ -1597,13 +1656,17 @@ export function copyQuestion(question: ExamPaperQuestion): ExamPaperQuestion {
 /**
  * A copy of a part right after it, its questions copied with new ids: the
  * same exercise set again for another text or another set of words. Null when
- * the paper holds as many parts, or questions, as it may.
+ * the paper holds as many parts, or questions, as it may. The copy of an
+ * exercise is in its score: the same number twice would begin another.
  */
-export function duplicatePart(paper: ExamPaper, partId: string): { paper: ExamPaper; id: string | null } {
+export function duplicatePart(given: ExamPaper, partId: string): { paper: ExamPaper; id: string | null } {
+  const sections = given.header.scoring === 'part' ? scoreSections(given) : [];
+  const shared = sections.some((section) => section.length > 1 && section.some((part) => part.id === partId));
+  const paper = shared ? keepScores(given, sections, new Set(given.parts.map((part) => part.id))) : given;
   const index = paper.parts.findIndex((part) => part.id === partId);
   const part = paper.parts[index];
   if (!part || paper.parts.length >= EXAM_PAPER_LIMITS.parts || questionCount(paper) + part.questions.length > EXAM_PAPER_LIMITS.questions) {
-    return { paper, id: null };
+    return { paper: given, id: null };
   }
   const copy: ExamPaperPart = { ...part, id: newPaperId(), questions: withinImageRoom(part.questions.map(copyQuestion), imageRoom(paper)) };
   const parts = [...paper.parts];
@@ -1616,7 +1679,7 @@ export function duplicatePart(paper: ExamPaper, partId: string): { paper: ExamPa
       ...b, id: newPaperId(), partId: copy.id, beforeQuestionId: ids.get(b.beforeQuestionId ?? '') ?? null,
     }))];
     // Its writing's pictures past what a paper takes: nothing is copied, rather than a save the server refuses.
-    if (!freeTextFits(next.freeBlocks) || paperImageCount(next) > EXAM_PAPER_LIMITS.images || paperItemPictureCount(next) > EXAM_PAPER_LIMITS.itemPictures) return { paper, id: null };
+    if (!freeTextFits(next.freeBlocks) || paperImageCount(next) > EXAM_PAPER_LIMITS.images || paperItemPictureCount(next) > EXAM_PAPER_LIMITS.itemPictures) return { paper: given, id: null };
   }
   return { paper: next, id: copy.id };
 }
@@ -1737,7 +1800,8 @@ export function exercisePictureExcess(paper: ExamPaper, { part, blocks }: ExamBa
  * its pictures. It goes on the paper with addSavedExercise.
  */
 export function copySavedExercise(paper: ExamPaper, exercise: ExamBankExercise, options: { text?: 'keep' | 'replace' } = {}) {
-  const saved = exercise.part;
+  // Which score it was in is the paper's it comes from.
+  const { scoreGroup: _group, ...saved } = exercise.part;
   if (paper.parts.length >= EXAM_PAPER_LIMITS.parts || questionCount(paper) + saved.questions.length > EXAM_PAPER_LIMITS.questions) return null;
   if (exercisePictureExcess(paper, exercise)) return null;
   const brings = Boolean(exercise.text?.body.trim());

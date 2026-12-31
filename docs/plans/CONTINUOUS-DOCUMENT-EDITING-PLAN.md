@@ -566,7 +566,7 @@ Keep the current local Word reader and preview. Extend [WordImportDialog.tsx](..
 
 **What still differs from Word.**
 
-- The exported file of a paper *kept as a document* takes three pages in Word instead of two: the school's header is taller there, so exercise 5 breaks before its drawing. After recognition it takes two.
+- Corrected 31 December: the exported file of a paper *kept as a document* took three pages in Word instead of two, the school's header being taller there. The real SVT paper now takes two and the CM2 one three, as their originals do, before and after recognition. Counted in Word with the test header, not with a school's own.
 - The cells to fill in the classification table are green, as the frame around them; Word leaves them white. Segoe UI Symbol is replaced, which the window says.
 - One paragraph longer than a cell holds still goes above its picture. Nothing of it is lost and the window says so.
 - Taking exercises out of their frames removes the frames. F6's automatic suggestions still leave framed exercises alone: only **Reconnaître** and **Repérer les exercices** read them.
@@ -617,29 +617,29 @@ Compatibility starts with F1. Use [PAPER_OWNERS](../../apps/dashboard/src/featur
 
 **Done when** old and new drafts survive save, reload, failed save, retry, concurrent change, print and publication under both owners. Demonstrate rollback without losing a new-format edit. Record any remaining legacy widgets and their exact limitations before retiring any existing path.
 
-**Built 31 December 2026.** The stored format is still version 1. Since the build now online it gained six optional pieces, and everything below follows from them: marks read from the words (`pointsWritten`), a picture between two paragraphs (`pictureLine`), several right answers (`correctChoiceIds`), a question without marks (`ungraded`), the marks planned for a head question (`planned`), and a question marked by hand to look at again (`marked`). `examPaperReads.ts` in `packages/contracts` names them.
+**Built 31 December 2026.** The stored format is still version 1. Since the build now online it gained seven optional pieces, and everything below follows from them: marks read from the words (`pointsWritten`), a picture between two paragraphs (`pictureLine`), several right answers (`correctChoiceIds`), a question without marks (`ungraded`), the marks planned for a head question (`planned`), a question marked by hand to look at again (`marked`), and the score a part is in where each has its own (`scoreGroup`), written only once the headings no longer tell it: a heading changed or an exercise moved never moves marks. `examPaperReads.ts` in `packages/contracts` names them.
 
 | Point | What it does |
 | --- | --- |
 | A page too old for its paper | Each page says how much of the format it reads (`reads`). The server refuses its save, its publishing and the version it would keep when the stored paper holds more, and writes nothing. A page from before this step says nothing and counts as the oldest. |
-| What the teacher sees | « Cette page est trop ancienne pour cette copie. Rechargez-la : votre texte est gardé sur cet appareil. », with a **Recharger** button. The unsaved text is offered back once the page is loaded again. |
-| The switch | `EXAM_PAPER_NEW_EDITING=off` on the server, then a restart. A paper that has none of the six pieces gains none; one that has some keeps them, can gain more and is edited as usual. Questions' words are School's own fields again. It is on unless set, for each school apart, so one school can start before the others. |
+| What the teacher sees | « Cette page est trop ancienne pour cette copie. Rechargez-la pour continuer. », with a **Recharger** button. The unsaved text is offered back once the page is loaded again. When this device cannot keep it, the page is not loaded again and says so. |
+| The switch | `EXAM_PAPER_NEW_EDITING=off` on the server, then a restart. A paper that has none of the pieces gains none, except `scoreGroup`, without which changing a heading would change the marks; one that has some keeps them, can gain more and is edited as usual. Questions' words are School's own fields again. It is on unless set, for each school apart, so one school can start before the others. |
 | Older papers | Opening, moving through and closing one sends nothing. An edit changes its own words and nothing else. |
 
 **Rolling back, rehearsed.** `scripts/rehearse-exam-rollback.mjs <folder of the earlier build>` writes papers with this build, opens and types in them with the earlier build's own page over its own save rules, then opens and edits them with this build again. Run against the build now online, for exams and assessments:
 
 | Paper | In the build now online | Afterwards |
 | --- | --- | --- |
-| None of the six pieces | Opens and saves | Whole |
+| None of the pieces | Opens and saves | Whole |
 | `pointsWritten` | Says it cannot be shown, saves nothing | Whole |
 | `pictureLine`, `correctChoiceIds`, `ungraded`, `planned` | Opens, its saves are refused | Whole |
 | `marked` | Opens and saves | The question is still to look at, for the general reason |
 
-So a rollback loses no text, but a paper that gained one of the first five pieces cannot be changed until the newer build is back. To keep that way out open during a release, start with the switch off and turn it on once the release holds. Of the 53 papers of the development database, none has any of the pieces yet, and all open unchanged.
+`scoreGroup` came after this rehearsal and was not in it. So a rollback loses no text, but a paper that gained one of the first five pieces cannot be changed until the newer build is back. To keep that way out open during a release, start with the switch off and turn it on once the release holds. Of the 53 papers of the development database, none has any of the pieces yet, and all open unchanged.
 
 **What the switch does not do.** It applies from a page's next opening: the server does not refuse the pieces from a page already open. While it is off, an AI import that brings several right answers, or exercises recognised with their written marks, is refused whole, with a message, and the paper stays as it was.
 
-**`?editor=old` stays open to every paper.** It draws, keeps and saves the six pieces, so no paper needs to be kept from it. The check types in a paper holding all six; a piece added later must be given a sample there or the code does not compile.
+**`?editor=old` stays open to every paper.** It draws, keeps and saves the seven pieces, so no paper needs to be kept from it. The check types in a paper holding all of them; a piece added later must be given a sample there or the code does not compile.
 
 **Still School's own, not yet the document's.**
 

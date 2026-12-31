@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { examPaperPieces, type ExamPaper, type ExamPaperReplacement, type ExamPaperRevision, type ExamPaperState } from '@sms/contracts';
 import { isConflictError } from '@/services/apiError';
 import { alike } from '../adapter/alike';
-import { normalizePaper } from '../config/examPaperModel';
+import { normalizePaper, withScoreGroups } from '../config/examPaperModel';
 import { revisionOver, type NewerCopy, type PaperConflict } from '../config/paperConflict';
 import { withWrittenMarks } from '../config/paperFreeText';
 import { browserUndoStorage, keepAside, readUndoSteps, writeUndoSteps } from '../config/paperUndoStore';
@@ -45,6 +45,9 @@ type Options = {
   /** Keeps the undo steps in this browser across reloads: the exam, and the save `initial` is (its `updatedAt`). */
   keep?: { examId: string; version: string | null; /** Names the draft put aside when the page closes on a conflict (see paperUndoStore). */ asideKey?: string };
 };
+
+/** Whether a paper has the newer writing the server can pause. The scores kept through a change of headings are no writing: refused, that change would move marks. */
+const hasNewer = (paper: ExamPaper) => [...examPaperPieces(paper)].some((piece) => piece !== 'scoreGroup');
 
 /**
  * The paper being edited, its undo history and its autosave. Every change is
@@ -202,18 +205,22 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
     timer.current = setTimeout(() => { void flush(); }, wait);
   }, [flush]);
 
+  // Removing the last newer field does not downgrade this open editing session.
+  const newerDraft = useRef(false);
   const commit = useCallback((next: ExamPaper) => {
+    if (calls.current.onPaused && !newerDraft.current) {
+      newerDraft.current = hasNewer(current.current) || hasNewer(next);
+    }
     current.current = next;
     setPaper(next);
     schedule();
   }, [schedule]);
 
-  /** Whether a change may be made: while the newer pieces are paused, none that brings one the paper has not. */
+  /** While rollout is paused only papers still on the original format are restricted. */
   const accepts = useCallback((next: ExamPaper, from = current.current) => {
     const { onPaused: refuse } = calls.current;
     if (!refuse) return true;
-    const had = examPaperPieces(from);
-    if ([...examPaperPieces(next)].every((piece) => had.has(piece))) return true;
+    if (newerDraft.current || hasNewer(from) || !hasNewer(next)) return true;
     refuse();
     return false;
   }, []);
@@ -225,7 +232,9 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
    */
   const change = useCallback((update: (paper: ExamPaper) => ExamPaper, options: { undoable?: boolean; typingId?: string; before?: ExamPaperReplacement } = {}) => {
     const before = current.current;
-    const next = withWrittenMarks(before, update(before));
+    const updated = withWrittenMarks(before, update(before));
+    // A paper replaced as a whole says its own scores.
+    const next = updated.parts !== before.parts && !options.before ? withScoreGroups(updated, before) : updated;
     if (next === before) return false;
     // What was already saved comes back whole: a version restored, a copy chosen between two.
     if (options.before !== 'restore' && options.before !== 'replace' && !accepts(next, before)) return false;
@@ -325,8 +334,10 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
 
   /** The page loaded again, the draft it could not save kept for its next opening. */
   const reload = useCallback(() => {
-    if (putAside()) dirty.current = false;
+    if (request.current || (dirty.current && !putAside())) return false;
+    dirty.current = false;
     window.location.reload();
+    return true;
   }, [putAside]);
 
   return {

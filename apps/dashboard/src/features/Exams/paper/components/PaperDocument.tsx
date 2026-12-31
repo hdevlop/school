@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { FREE_CELL_PICTURE, type ExamPaper } from '@sms/contracts';
-import { selectAll, type EditorDocument, type RefusalReason } from 'najm-editor';
+import { selectAll, type EditorDocument, type EditorHost, type RefusalReason } from 'najm-editor';
 import { NDocumentEditor, NDocumentPages, type NDocumentEditorHandle, type HostWords, type NDocumentEditorProps, type NDocumentPagesHandle, type NDocumentPagesProps } from 'najm-editor/react';
 import 'najm-editor/styles.css';
 import { toast } from 'sonner';
@@ -14,7 +14,7 @@ import { markAt, withMark } from '../config/paperMarks';
 import { wordCommand } from '../config/questionLooks';
 import { shortcutKey } from '../config/shortcutKey';
 import { askedIn, placeOf, selectionOf, spanOf, splitsQuestion, wholeBlock, wordsAt, writingPlaceOf } from '../adapter/places';
-import { BLOCK_ID, documentBlockId, SCHOOL_TYPES, schoolHost } from '../adapter/schoolHost';
+import { BLOCK_ID, documentBlockId, paperBlockId, SCHOOL_TYPES, schoolHost } from '../adapter/schoolHost';
 import { SchoolBlocks, schoolExtensions, schoolPageFrame, schoolPages, schoolPageStyle, schoolParagraphMark, type SchoolBlockLabels, type SchoolBlockTools, type SchoolPages } from '../adapter/schoolExtensions';
 import { nativeAsked, nativeCss, nativeHost, nativePictures } from '../adapter/nativePrompts';
 import { askId, idOf, isRest, wordsOf } from '../adapter/nativeWords';
@@ -113,13 +113,51 @@ type Props = {
   tools?: SchoolBlockTools;
 } & Pick<NDocumentEditorProps, 'ribbon' | 'status' | 'onPages' | 'onFocusMode'>;
 
+type PageReport = NonNullable<NDocumentPagesProps['onPages']>;
+
+/**
+ * The engine carries one heading across a page turn. A question kept with
+ * its answer table or picture can leave the part title behind. Ask for a
+ * break before that title on the next measurement, never in saved content.
+ * Only fix the earliest break at a time, since it can shift later pages.
+ */
+function useHeadingLayout(value: EditorDocument | undefined, host: EditorHost, report?: PageReport) {
+  const [layout, setLayout] = useState<{ value: EditorDocument; breaks: Set<string> }>();
+  const breaks = layout?.value === value ? layout?.breaks : undefined;
+  const adjusted = useMemo<EditorHost>(() => {
+    if (!breaks) return host;
+    const part = host.extensions![SCHOOL_TYPES.part];
+    return { ...host, extensions: { ...host.extensions, [SCHOOL_TYPES.part]: {
+      ...part, layout: (data) => ({ keepNext: true, breakBefore: breaks.has((data as { partId: string }).partId) }),
+    } } };
+  }, [breaks, host]);
+  const last = useRef<Parameters<PageReport>[0]['pages'] | null>(null);
+  const onPages = useCallback<PageReport>((result) => {
+    // The previous layout can be reported again while a new value is measured.
+    if (last.current !== result.pages && value) {
+      last.current = result.pages;
+      for (const page of result.pages.slice(0, -1)) {
+        if (page.length < 2) continue;
+        const key = paperBlockId(page[page.length - 1].blockId);
+        if (!key.startsWith(BLOCK_ID.part)) continue;
+        const id = key.slice(BLOCK_ID.part.length);
+        if (breaks?.has(id)) continue;
+        setLayout({ value, breaks: new Set(breaks).add(id) });
+        return;
+      }
+    }
+    report?.(result);
+  }, [value, breaks, report]);
+  return { host: adjusted, onPages };
+}
+
 type Print = { pages: SchoolPages; title?: string; done: (printed: boolean) => void };
 
 /** One copy sent to the printer: laid out of sight, from its own paper alone, and gone once it is sent. */
 function PrintedCopy({ print, locale, onEnd }: { print: Print; locale: string; onEnd: () => void }) {
   const sheets = useRef<NDocumentPagesHandle>(null);
   const sent = useRef(false);
-  useEffect(() => {
+  const send = useCallback(() => {
     if (sent.current) return;
     sent.current = true;
     // What does not fit a sheet prints as it is, as from the paper's preview.
@@ -130,9 +168,10 @@ function PrintedCopy({ print, locale, onEnd }: { print: Print; locale: string; o
     };
     void sheets.current!.print({ anyway: true }).then(() => end(true), () => end(false));
   }, [onEnd, print]);
+  const layout = useHeadingLayout(print.pages.value, schoolHost, send);
   return (
     <div aria-hidden inert style={{ position: 'fixed', insetInlineStart: 0, top: 0, width: 1, height: 1, overflow: 'hidden', opacity: 0, pointerEvents: 'none' }}>
-      <NDocumentPages ref={sheets} {...print.pages} fonts={FONTS} locale={locale} title={print.title} />
+      <NDocumentPages ref={sheets} {...print.pages} {...layout} fonts={FONTS} locale={locale} title={print.title} />
     </div>
   );
 }
@@ -168,8 +207,9 @@ export function PaperPages({ paper, logo, ministry, zoom, onPages }: { paper: Ex
     const output = toOutput(paper, 'pupil', { canSeeKey: false });
     return output.status === 'done' ? schoolPages(output, labels, { logo, ministry }) : null;
   }, [labels, logo, ministry, paper]);
+  const layout = useHeadingLayout(pages?.value, schoolHost, onPages);
   // najm-editor scales its read pages from the left even in Arabic, which moves them out of their box: they are placed from the left, each page keeping its own direction.
-  return pages && <div className="paper-pages"><style>{`${PAPER_BLOCK_CSS}.paper-pages .ne-seen{direction:ltr}`}</style><NDocumentPages {...pages} fonts={FONTS} locale={locale} zoom={zoom} onPages={onPages} /></div>;
+  return pages && <div className="paper-pages"><style>{`${PAPER_BLOCK_CSS}.paper-pages .ne-seen{direction:ltr}`}</style><NDocumentPages {...pages} {...layout} fonts={FONTS} locale={locale} zoom={zoom} /></div>;
 }
 
 /**
@@ -455,7 +495,8 @@ function PaperReader({ owner, paper, labels, locale, logo, ministry, status = tr
     const output = toOutput(paper, audience, { canSeeKey });
     return output.status === 'done' ? schoolPages(output, labels, { logo, ministry }) : null;
   }, [audience, canSeeKey, labels, logo, ministry, paper]);
-  return pages && <NDocumentEditor {...pages} documentId={`${owner}:${audience}`} readOnly find={false} permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} onPages={onPages} />;
+  const layout = useHeadingLayout(pages?.value, schoolHost, onPages);
+  return pages && <NDocumentEditor {...pages} {...layout} documentId={`${owner}:${audience}`} readOnly find={false} permissions={PERMISSIONS} fonts={FONTS} locale={locale} layout="fill" status={status} />;
 }
 
 function PaperWriter({ owner, editor, newEditing, paper, labels, locale, logo, ministry, showKey, inner, written, live, onRemoved, onChosen, tools, ribbon = true, status = true, onPages, onFocusMode, onRefused }: Around & Pick<Props, 'newEditing' | 'live' | 'onRemoved' | 'onChosen' | 'tools' | 'ribbon' | 'onFocusMode'> & {
@@ -473,6 +514,7 @@ function PaperWriter({ owner, editor, newEditing, paper, labels, locale, logo, m
       return window.confirm(t('examPaper.editorLoss', { names: ids.map((id) => names.get(id)).join(', ') }));
     },
   });
+  const layout = useHeadingLayout(value, native ? nativeHost : schoolHost, onPages);
   useImperativeHandle(written, () => onSheet, [onSheet]);
   const styles = useMemo(() => styleSet(t), [t]);
   const extensions = useMemo(() => schoolExtensions(labels, tools), [labels, tools]);
@@ -517,8 +559,8 @@ function PaperWriter({ owner, editor, newEditing, paper, labels, locale, logo, m
     <SchoolBlocks value={source}>
       {native && <style>{nativePictures(paper)}</style>}
       {native && <style>{nativeCss(paper, t('examPaper.onPaper.titleHere'))}</style>}
-      <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} host={native ? nativeHost : schoolHost} extensions={extensions} words={words}
-        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onPages={onPages} onFocusMode={onFocusMode} layout="fill" />
+      <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} {...layout} extensions={extensions} words={words}
+        history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onFocusMode={onFocusMode} layout="fill" />
     </SchoolBlocks>
   );
 }

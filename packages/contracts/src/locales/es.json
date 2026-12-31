@@ -9327,7 +9327,8 @@
       }
     },
     "outdated": {
-      "said": "Esta página es demasiado antigua para esta hoja. Vuelva a cargarla: su texto se conserva en este dispositivo.",
+      "said": "Esta página es demasiado antigua para esta hoja. Vuelva a cargarla para continuar.",
+      "recoveryFailed": "No se pudo guardar una copia en este dispositivo. Mantenga la página abierta y copie sus cambios antes de salir.",
       "reload": "Volver a cargar"
     },
     "paused": "Esta función está suspendida por ahora. La hoja no ha cambiado.",

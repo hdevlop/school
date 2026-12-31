@@ -183,7 +183,7 @@ export function reuseContent(paper: ExamPaper, partId: string | null, chosen: Re
 }
 
 /** A part as the bank keeps it whole: its questions, and its free writing in its places. */
-export function wholeExercise(paper: ExamPaper, part: ExamPaperPart, text: ExamPaper['text'] | null): ExamBankExercise {
+export function wholeExercise(paper: ExamPaper, { scoreGroup: _group, ...part }: ExamPaperPart, text: ExamPaper['text'] | null): ExamBankExercise {
   const blocks = paper.freeBlocks?.filter((block) => block.partId === part.id);
   return { part, text, ...(blocks?.length ? { blocks } : {}) };
 }

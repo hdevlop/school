@@ -9428,7 +9428,8 @@
       }
     },
     "outdated": {
-      "said": "Cette page est trop ancienne pour cette copie. Rechargez-la : votre texte est gardé sur cet appareil.",
+      "said": "Cette page est trop ancienne pour cette copie. Rechargez-la pour continuer.",
+      "recoveryFailed": "Impossible de conserver le brouillon sur cet appareil. Gardez cette page ouverte et copiez vos modifications avant de quitter.",
       "reload": "Recharger"
     },
     "paused": "Cette fonction est suspendue pour le moment. La copie n’a pas changé.",

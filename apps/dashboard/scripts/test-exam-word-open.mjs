@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { FRAMED, framedPaper } from '../tests/features/Exams/word/framedPaper.ts';
-import { browser, build, editorStyles, fits, gap, header, open, paperOf, server, styles } from './exam-builder-page.mjs';
+import { browser, build, editorStyles, fits, gap, header, open, paperOf, PIXEL, question, server, styles } from './exam-builder-page.mjs';
 
 const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const FILE = Buffer.from(framedPaper());
@@ -107,6 +107,25 @@ const exported = async (it) => {
 const marks = (paper) => paper.parts.map((part) => part.questions.map((q) => q.points));
 
 const checks = {
+  'a heading goes with its question and the tall diagram below': async (app) => {
+    const paper = paperOf({
+      parts: [{ id: 'science', title: 'La circulation', planned: 20, questions: [{ ...question, points: 20, lines: 0, prompt: 'Trace les flèches.' }] }],
+      freeBlocks: [
+        { id: 'before', ...gap, kind: 'text', paragraphs: Array.from({ length: 26 }, (_, n) => 'Phrase ' + n) },
+        { id: 'heart', ...gap, partId: 'science', kind: 'image', src: PIXEL, width: 65, ratio: 1, align: 'center' },
+      ],
+    });
+    const it = await start(app, server({ papers: { to: paper } }), 'to');
+    try {
+      const pages = await printed(it);
+      assert.equal(pages.length, 2);
+      assert.ok(pages[0].includes('Phrase 25'));
+      assert.ok(pages[1].includes('La circulation') && pages[1].includes('Trace les flèches.'));
+      const images = await it.page.evaluate(() => [...new DOMParser().parseFromString(window.printed, 'text/html')
+        .querySelectorAll('.ne-page')].map((page) => page.querySelectorAll('img').length));
+      assert.ok(images[1] > 0);
+    } finally { await it.close(); }
+  },
   /** Kept as a document: nothing becomes a question, and every exercise is edited where it is printed. */
   'the document kept, then its exercises': async (app) => {
     const school = server({ papers: { to: blank() } });

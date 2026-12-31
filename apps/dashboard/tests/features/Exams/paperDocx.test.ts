@@ -82,6 +82,19 @@ describe('a picture between two paragraphs of a question', () => {
   });
 });
 
+it('uses single spacing for framed Word exercises including the diagram line', () => {
+  const table: FreeBlock = {
+    id: 'framed', kind: 'table', partId: null, beforeQuestionId: null, header: false,
+    rows: [['Exercice 5 : Le schéma'], ['1 : ………………']], align: ['left'],
+    pictures: [{ row: 1, column: 0, src: DATA_URL, width: 40, ratio: 1 }],
+  };
+  const picture: ExportPicture = { bytes: PNG, type: 'png', width: 1, height: 1 };
+  const { bytes } = paperDocx({ ...emptyPaper(), freeBlocks: [table] }, { key: false, title: 'SVT', pictures: new Map([[DATA_URL, picture]]) });
+  const frame = strFromU8(unzipSync(bytes)['word/document.xml']).split('<w:tbl>').at(-1)!;
+  expect(frame).toContain('w:drawing');
+  expect(frame.match(/w:line="240"/gu)).toHaveLength(3);
+});
+
 describe('free writing comes back from Word as it went', () => {
   const blocks: FreeBlock[] = [
     { id: 'w', kind: 'text', partId: null, beforeQuestionId: null,
@@ -155,6 +168,23 @@ describe('free writing comes back from Word as it went', () => {
     const at = items.findIndex((item) => item.kind === 'table' && item.rows[0][0] === 'un');
     const after = items[at + 1];
     expect(after.kind === 'text' && after.fragment.layout?.some((item) => item.pageBreak)).toBe(true);
+  });
+
+  it('begins a table’s page without a line of its own over it, one before words kept as it is', () => {
+    const line: FreeBlock = { id: 'n', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Fin', ''], layout: [{ index: 1, pageBreak: true }] };
+    const table: FreeBlock = { id: 't', kind: 'table', partId: null, beforeQuestionId: null, rows: [['un', 'deux']], align: ['left', 'left'], header: false };
+    const words: FreeBlock = { id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Suite'] };
+    const write = (after: FreeBlock) => {
+      const { bytes } = paperDocx({ ...paper, freeBlocks: [line, after] }, { key: false, pictures: new Map(), title: 'Papier' });
+      return { bytes, line: /<w:p><w:pPr><w:pageBreakBefore\/>.*?<\/w:p>/u.exec(strFromU8(unzipSync(bytes)['word/document.xml']))![0] };
+    };
+    expect(write(table).line).toContain('w:line="85" w:lineRule="exact"');
+    expect(write(words).line).not.toContain('w:lineRule="exact"');
+    // Read again, it is the empty line with its break, at its usual height.
+    const { items } = readDocxWriting(write(table).bytes);
+    const at = items.findIndex((item) => item.kind === 'table' && item.rows[0][0] === 'un');
+    const before = items[at - 1];
+    expect(before.kind === 'text' && [before.fragment.paragraphs.at(-1), before.fragment.layout?.at(-1)]).toEqual(['', { index: before.kind === 'text' ? before.fragment.paragraphs.length - 1 : -1, pageBreak: true }]);
   });
 
   it('tells a picture it could not prepare, a Seyès ruling and a drawing made a picture', () => {

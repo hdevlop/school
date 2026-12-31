@@ -605,6 +605,8 @@ export interface ExamPaperQuestion {
 
 export interface ExamPaperPart {
   id: string;
+  /** The score this part is in where each has its own, in their order: kept once its heading no longer tells it. */
+  scoreGroup?: number;
   title: string;
   /** The points this part should carry; the builder warns when its questions differ. */
   planned: number;

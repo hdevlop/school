@@ -11,7 +11,7 @@ import {
   problemLettered, problemRows, questionNumbers, rowShown, showsPoints, splitBlanks,
   groupPoints, isSubQuestion, isUntitledHead, languageInPart, questionLetters, shownPoints, subQuestionsOf,
 } from './examPaperModel';
-import { exerciseHeading, headThemselves, namedNumber, partNumeral } from './exerciseNames';
+import { exerciseHeading, exerciseNumber, framedHeading, headThemselves, namedNumber, partNumeral } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
 import { printedSentences } from './paperEdits';
 import { pictureUnder } from './pictureLine';
@@ -123,6 +123,7 @@ type QuestionMark = { number?: number; letter?: string; language: ExamPaperLangu
 const CELL_SIDE_MM = 1.5;
 /** The room under a table of the free writing, as the paper leaves it (`--q-gap`). */
 const TABLE_GAP_MM = 1.5;
+const framedExercise = (block: FreeBlock) => exerciseNumber(framedHeading(block) ?? '') !== null;
 /** How far a sub-question is set in under its head, in mm: the number's width. */
 const SUB_INDENT = 7.6;
 
@@ -315,18 +316,24 @@ class PaperExport {
       ]],
     };
     const blank = (label: string) => run(`${label} : ${LONG_DOTS}${DOTS}`, { size: 10 });
+    const compact = this.paper.freeBlocks?.some(framedExercise);
     const strip: DocxBlock = {
       kind: 'table', widths: [this.width - 46, 46], borders: 'all', rtl: context.rtl, rows: [[
         { blocks: [this.paragraph(classTest
           ? [blank(labels.name), run('    '), blank(labels.classroom)]
           : [blank(labels.pupil), run('    '), blank(labels.examNumber)], context, { before: 6 })], align: 'bottom' },
-        { blocks: [
+        { blocks: compact ? [
+          this.paragraph([run(labels.mark + ' ', { bold: true, size: 10 }), run(`${DOTS} / ${formatPoints(header.totalPoints, language)}`, { bold: true, size: 11 })], context, { align: 'center', after: 0 }),
+        ] : [
           this.paragraph([run(labels.mark, { bold: true, size: 10 })], context, { align: 'center' }),
           this.paragraph([run(`${DOTS} / ${formatPoints(header.totalPoints, language)}`, { bold: true, size: 11 })], context, { align: 'center' }),
         ], align: 'center' },
       ]],
     };
-    return [top, this.paragraph([], context, { after: 0 }), strip, this.paragraph([], context)];
+    if (!compact) return [top, this.paragraph([], context, { after: 0 }), strip, this.paragraph([], context)];
+    // Word inserts a full line between tables unless the separator has an explicit height.
+    const gap = this.paragraph([], context, { exact: TABLE_GAP_MM, after: 0 });
+    return [top, gap, strip, gap];
   }
 
   // ---- The reading text --------------------------------------------------------------------
@@ -375,6 +382,9 @@ class PaperExport {
       const written = block.kind === 'text' && wrapsText(before, block) ? this.besidePicture(before, block, own) : this.freeBlock(block, own);
       const [first] = written;
       if (over.length && first?.kind === 'p') { first.runs.unshift(...over); over = []; }
+      // An empty line that only begins a table's page is the break: at its full height, the last line of a full page goes over to one of its own.
+      const last = written.at(-1);
+      if (next?.kind === 'table' && last?.kind === 'p' && last.pageBreakBefore && !last.runs.length) { last.exact = TABLE_GAP_MM; delete last.line; }
       return written;
     });
   }
@@ -417,6 +427,7 @@ class PaperExport {
     }
     if (block.kind === 'table') {
       const columns = block.align.length;
+      const framed = framedExercise(block);
       const { placement } = block;
       // Its columns run the paper's way, as on the sheet, in a part written in the other language too.
       const rtl = languageDirection(this.paper.language) === 'rtl';
@@ -443,7 +454,7 @@ class PaperExport {
             ...(own?.lines ? { lines: { ...own.lines, ...(index > top.row ? { top: null } : {}), ...(merge && index < merge.row + merge.rows - 1 ? { bottom: null } : {}) } } : {}),
             span: merge && merge.columns > 1 ? merge.columns : undefined,
             vMerge: merge && merge.rows > 1 ? (merge.row === index ? 'restart' as const : 'continue' as const) : undefined,
-            blocks: this.cell(block, { row: index, column }, context, widths.slice(column, column + (merge?.columns ?? 1)).reduce((sum, width) => sum + width, 0)),
+            blocks: this.cell(block, { row: index, column }, context, framed, widths.slice(column, column + (merge?.columns ?? 1)).reduce((sum, width) => sum + width, 0)),
           }];
         })),
       // The line Word needs after a table is as high as the room the paper leaves there, not a line of words.
@@ -453,22 +464,24 @@ class PaperExport {
   }
 
   /** A table's cell, `width` millimetres wide: its words, its pictures over or under them on a line of their own. */
-  private cell(table: FreeTableBlock, at: { row: number; column: number }, context: Context, width: number): DocxParagraph[] {
+  private cell(table: FreeTableBlock, at: { row: number; column: number }, context: Context, framed: boolean, width: number): DocxParagraph[] {
     const align = table.align[at.column];
-    const words = this.writing(cellWriting(table, at), { ...context, size: TABLE_PT }, { align, bold: table.header && at.row === 0 });
+    // Framed exercises use single spacing in Word. Its default 1.25 also
+    // adds a quarter of an inline picture's height as empty space.
+    const words = this.writing(cellWriting(table, at), { ...context, size: TABLE_PT }, { align, bold: table.header && at.row === 0, framed });
     const pictures = cellPictures(table, at);
     if (!pictures.length) return words;
     const line = (below: boolean): DocxParagraph[] => {
       const shown = pictures.filter((picture) => Boolean(picture.below) === below);
       const runs = shown.flatMap((picture) => this.picture(picture.src, Math.min(picture.width, width - 2 * CELL_SIDE_MM), excerpt(table.rows[at.row][at.column]) || context.near, FREE_CELL_PICTURE.height, picture.ratio) ?? []);
-      return runs.length ? [this.paragraph(runs, context, { align: shown[0].align ?? align, after: 0 })] : [];
+      return runs.length ? [this.paragraph(runs, context, { align: shown[0].align ?? align, after: 0, ...(framed ? { line: 1 } : {}) })] : [];
     };
     // Without words of its own, only a cell formatted for those to come keeps a line for them.
     return [...line(false), ...(table.rows[at.row][at.column] || cellFormat(table, at) ? words : []), ...line(true)];
   }
 
   /** Writing as typed: its paragraphs' formatting, lists, page breaks and points, its mathematics as Word's own. `cell`: a table's cell, over its column's look. */
-  private writing(block: FreeTextBlock, context: Context, cell?: { align: DocxAlign; bold: boolean }): DocxParagraph[] {
+  private writing(block: FreeTextBlock, context: Context, cell?: { align: DocxAlign; bold: boolean; framed: boolean }): DocxParagraph[] {
     const layouts = new Map(block.layout?.map(({ index, ...layout }) => [index, layout]));
     let number = listStarts(this.paper).get(block.id) ?? 0;
     let list = 0;
@@ -499,7 +512,7 @@ class PaperExport {
         ...(layout.list === 'number' ? { list } : layout.list === 'bullet' ? { list: this.bullets } : {}),
         // Said exactly, Word's own: a multiple of its line, or an exact height.
         ...(layout.lineSpacing ? ('pt' in layout.lineSpacing ? { exact: layout.lineSpacing.pt * MM_PER_PT } : { line: layout.lineSpacing.lines })
-          : layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : {}),
+          : layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : cell?.framed ? { line: 1 } : {}),
         ...(indents.start ? { indent: indents.start * MM_PER_PT } : {}),
         ...(indents.end ? { indentEnd: indents.end * MM_PER_PT } : {}),
         ...(indents.firstLine && !layout.list ? { firstLine: indents.firstLine * MM_PER_PT } : {}),

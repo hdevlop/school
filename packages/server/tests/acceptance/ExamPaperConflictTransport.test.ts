@@ -130,6 +130,21 @@ for (const [owner, path, ids] of [
       expect(await stored()).toEqual(ids.map(() => 'ancienne page'));
     });
 
+    it('keeps accepted score groups on reload and rejects a writer that would drop them', async () => {
+      const base = paperOf('ancienne page');
+      const paper = {
+        ...base, header: { ...base.header, scoring: 'part' },
+        parts: [0, 0, 1].map((scoreGroup, index) => ({ id: 'p' + index, title: 'Partie ' + index, planned: 10, questions: [], scoreGroup })),
+      };
+      const written = await request(path, { method: 'PUT', data: { paper, updatedAt: (await read()).updatedAt, reads: EXAM_PAPER_READS } });
+      expect(written.status).toBe(200);
+      const { draft, updatedAt } = await read();
+      expect(draft.parts).toEqual(paper.parts);
+      expect((await save('sans les groupes', { updatedAt, reads: 2 })).status).toBe(409);
+      expect((await read()).draft.parts).toEqual(paper.parts);
+      expect((await save('ancienne page', { updatedAt, reads: EXAM_PAPER_READS })).status).toBe(200);
+    });
+
     it('refuses a page that cannot read the stored paper, in the teacher’s language, and lets one that can write', async () => {
       const newer = { ...paperOf('écrit depuis (2 pts)'), freeBlocks: [{ ...paperOf('écrit depuis (2 pts)').freeBlocks[0], layout: [{ index: 0, points: 2, pointsWritten: true }] }] };
       const before = (await read()).updatedAt;

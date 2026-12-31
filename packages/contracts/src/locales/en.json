@@ -10034,7 +10034,8 @@
       }
     },
     "outdated": {
-      "said": "This page is too old for this paper. Reload it: your text is kept on this device.",
+      "said": "This page is too old for this paper. Reload to continue editing.",
+      "recoveryFailed": "Unable to save a recovery copy on this device. Keep the page open and copy your changes before leaving.",
       "reload": "Reload"
     },
     "paused": "This feature is paused for now. The paper has not changed.",

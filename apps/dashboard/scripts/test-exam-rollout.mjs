@@ -170,6 +170,25 @@ const CHECKS = [
     assert.deepEqual(pieces(it.paper()), pieces(NEWER));
     await it.close();
   }],
+  ['storage full: reload keeps the page open and the latest unsaved writing available', async (app) => {
+    const it = await start(app, NEWER);
+    const { page, school, t } = it;
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('sms.examPaper.aside.')) throw new DOMException('Full', 'QuotaExceededError');
+        return write.call(this, key, value);
+      };
+    });
+    school.needMore(true);
+    await it.typeAt('Lis chaque consigne.', ' Relis.');
+    const said = page.locator('[data-sonner-toast]').filter({ hasText: t.outdated.said });
+    await said.getByRole('button', { name: t.outdated.reload, exact: true }).click();
+    await page.getByText(t.outdated.recoveryFailed, { exact: true }).waitFor();
+    assert.ok((await it.sheet.innerText()).includes('Lis chaque consigne. Relis.'));
+    assert.deepEqual(school.papers.it, copy(NEWER));
+    await it.close();
+  }],
   ['a page too old does not publish either', async (app) => {
     const it = await start(app, NEWER);
     const { page, school, t } = it;
@@ -198,6 +217,38 @@ const CHECKS = [
     await it.shot('paused');
     await page.waitForTimeout(900);
     assert.deepEqual([pieces(it.paper()), school.sent.length], [[], sent]);
+    await it.close();
+  }],
+  ['paused: removing the last review flag still allows putting it back', async (app) => {
+    const it = await start(app, PIECES.marked, '', { server: { newEditing: false } });
+    const { page, t } = it;
+    await it.sheet.getByText('Cite deux villes.').first().click();
+    await page.locator('.ne-ribbon').getByRole('tab', { name: t.ribbon.assessment, exact: true }).click();
+    const flag = page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.review.badge, exact: true });
+    await flag.click();
+    await it.saved(() => !it.question('a').review);
+    await flag.click();
+    await it.saved(() => it.question('a').review === 'marked');
+    await it.close();
+  }],
+  ['paused: a paper with two scores is written in as before, and a heading changed moves no marks', async (app) => {
+    const each = (id, title, points) => ({ ...plain.parts[0], id, title, planned: 0, questions: [{ ...plain.parts[0].questions[0], id: `q-${id}`, prompt: `Consigne ${id}.`, points }] });
+    const paper = { ...plain, header: { ...plain.header, totalPoints: 20, scoring: 'part' }, parts: [each('a', 'Exercice 1', 8), each('b', 'Exercice 2', 12), each('c', 'تمرين 1', 10)] };
+    const it = await start(app, paper, '', { server: { newEditing: false } });
+    const { page, t } = it;
+    await it.typeAt('Consigne a.', ' Relis.');
+    await page.evaluate(() => document.activeElement.blur());
+    await it.saved(() => it.question('q-a').prompt === 'Consigne a. Relis.');
+    assert.deepEqual(pieces(it.paper()), []);
+    await it.typeAt('Exercice 2', ' bis');
+    await page.keyboard.press('Control+Shift+ArrowLeft');
+    await page.keyboard.press('Control+Shift+ArrowLeft');
+    await page.keyboard.press('Control+Shift+ArrowLeft');
+    await page.keyboard.type('Le sol');
+    await page.evaluate(() => document.activeElement.blur());
+    await it.saved(() => it.paper().parts[1].title === 'Le sol').catch(() => assert.fail(`the title is « ${it.paper().parts[1].title} »`));
+    assert.deepEqual(it.paper().parts.map((part) => part.scoreGroup), [0, 0, 1]);
+    assert.equal(await page.locator('[data-sonner-toast]').filter({ hasText: t.paused }).count(), 0);
     await it.close();
   }],
   ['paused: a paper that has the pieces keeps them, takes more, and a version of it comes back', async (app) => {

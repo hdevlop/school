@@ -280,7 +280,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     onSaved: (saved) => setStatus(saved.status),
     onConflict: () => setChoosing(true),
     onOutdated: () => toast.error(t('examPaper.outdated.said'), {
-      id: OUTDATED_TOAST, duration: Infinity, action: { label: t('examPaper.outdated.reload'), onClick: () => editor.reload() },
+      id: OUTDATED_TOAST, duration: Infinity, action: { label: t('examPaper.outdated.reload'), onClick: (event) => {
+        if (editor.reload()) return;
+        event.preventDefault();
+        toast.error(t('examPaper.outdated.recoveryFailed'), { id: 'exam-paper-recovery', duration: Infinity });
+      } },
     }),
     onPaused: state.newEditing === false ? () => toast.error(t('examPaper.paused'), { id: 'exam-paper-paused' }) : undefined,
     keep: { examId: recordKey, version: state.updatedAt, asideKey },

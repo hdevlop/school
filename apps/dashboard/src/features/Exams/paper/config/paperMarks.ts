@@ -1,7 +1,7 @@
 import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeTextBlock } from '@sms/contracts';
 import { exerciseNumber, framedHeading } from './exerciseNames';
 import {
-  findQuestion, groupPoints, groupTarget, isSubQuestion, partScore, pointsMissing, questionLetters, roundHalf, subQuestionsOf, updatePart, updateQuestion,
+  findQuestion, groupPoints, groupTarget, isSubQuestion, partScore, pointsMissing, scoredPoints, scoreSections, scoresParts, questionLetters, roundHalf, subQuestionsOf, updatePart, updateQuestion,
 } from './examPaperModel';
 import { withWritingBlock } from './paperFreeText';
 import { cellWriting, withCellWriting } from './tableWriting';
@@ -141,9 +141,11 @@ export function writtenMarkAt(paper: ExamPaper, at: { blockId: string; start: nu
 /** Each question whose marks another total changes, before and after, and whether its share had to be rounded to a half point. */
 export function rescaledMarks(before: ExamPaper, after: ExamPaper, total: number) {
   const now = new Map(after.parts.flatMap((part) => part.questions.map((question) => [question.id, question.points] as const)));
-  const changed = before.parts.flatMap((part, partIndex) => part.questions.filter((question) => question.points > 0)
-    .map((question) => ({ partIndex, questionId: question.id, before: question.points, after: now.get(question.id) ?? question.points })))
-    .filter((row) => row.before !== row.after);
-  const [from, to] = [changed.reduce((sum, row) => sum + row.before, 0), changed.reduce((sum, row) => sum + row.after, 0)];
+  const scored = scoresParts(before) ? scoreSections(before)[0] : before.parts;
+  const rows = scored.flatMap((part) => part.questions.filter((question) => question.points > 0)
+    .map((question) => ({ partIndex: before.parts.indexOf(part), questionId: question.id, before: question.points, after: now.get(question.id) ?? question.points })));
+  const changed = rows.filter((row) => row.before !== row.after);
+  const from = rows.reduce((sum, row) => sum + row.before, 0);
+  const to = roundHalf(total - (scoredPoints(before) - from));
   return changed.map((row) => ({ ...row, rounded: total > 0 && from > 0 && Math.abs(row.before * (to / from) - row.after) > 1e-9 }));
 }

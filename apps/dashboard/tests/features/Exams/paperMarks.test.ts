@@ -7,10 +7,11 @@ import { schoolParagraphMark } from '@/features/Exams/paper/adapter/schoolExtens
 import { caretAfter } from '@/features/Exams/paper/components/markOnSheet';
 import { rescaledPaper } from '@/features/Exams/paper/components/RescaleDialog';
 import {
-  asksSeveral, copyQuestion, correctChoicesAmong, createPart, createQuestion, emptyPaper, moveQuestionBy, normalizePaper, paperIssues, paperPoints, partScore, questionIssues, questionKey, removeQuestion,
-  scalePaperPoints, scoredPoints, sectionScores, shownPoints, updateQuestion,
+  addPart, addPartAfter, addQuestions, addSavedExercise, asksSeveral, copyQuestion, copySavedExercise, duplicatePart, removePart, correctChoicesAmong, createPart, createQuestion, emptyPaper, moveQuestionBy, normalizePaper, paperIssues, paperPoints, partScore, questionIssues, questionKey, removeQuestion,
+  movePart, scalePaperPoints, scoredPoints, scoresOf, sectionScores, shownPoints, updatePart, updateQuestion, withScoreGroups,
 } from '@/features/Exams/paper/config/examPaperModel';
 import { importedQuestion } from '@/features/Exams/paper/config/paperImport';
+import { wholeExercise } from '@/features/Exams/paper/config/paperReuse';
 import type { CutQuestion } from '@/features/Exams/paper/config/paperImportPictures';
 import { removeChoice, withCorrectChoice, withSeveralCorrect } from '@/features/Exams/paper/config/paperEdits';
 import { withWrittenMarks } from '@/features/Exams/paper/config/paperFreeText';
@@ -33,6 +34,87 @@ const svt = () => paperOf([
 const at = (questionId: string) => ({ kind: 'question' as const, questionId });
 const kinds = (paper: ExamPaper) => paperIssues(paper).map((issue) => issue.kind);
 const writing = (paragraphs: string[], more: Partial<FreeTextBlock> = {}): FreeTextBlock => ({ id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs, ...more });
+
+describe('stable scales and proportional marks', () => {
+  it('keeps French and Arabic totals after editing headings, moving parts and reopening a grouped paper', () => {
+    const legacy = paperOf([4, 4, 3, 3, 6, 4, 6].map((points, index) => part(String(index), [asked('q' + index, points)],
+      { title: index < 5 ? 'Exercice ' + (index + 1) : 'تمرين ' + (index - 4) })), { scoring: 'part' });
+    for (const paper of [legacy, { ...legacy, parts: legacy.parts.map((each, index) => ({ ...each, scoreGroup: index < 5 ? 0 : 1 })) }]) {
+      const renamed = updatePart(paper, '1', { title: 'Le sol est un milieu vivant' });
+      const moved = movePart(paper, '1', 2);
+      for (const changed of [renamed, moved, movePart(renamed, '5', 0)]) {
+        const saved = normalizePaper(JSON.parse(JSON.stringify(changed)));
+        expect(scoresOf(saved)).toEqual([20, 10]);
+        expect(scoredPoints(saved)).toBe(20);
+        expect(scoresOf(scalePaperPoints(saved, 15))).toEqual([15, 10]);
+      }
+    }
+  });
+
+  const twoScales = () => paperOf([4, 4, 3, 3, 6, 4, 6].map((points, index) => part(String(index), [asked('q' + index, points)],
+    { title: index < 5 ? 'Exercice ' + (index + 1) : 'تمرين ' + (index - 4) })), { scoring: 'part' });
+  const added = (title: string, points = 2) => part('new', points ? [asked('n', points)] : [], { title });
+  const groups = (paper: ExamPaper) => paper.parts.map((each) => each.scoreGroup);
+  /** A paper whose headings no longer tell its scores. */
+  const kept = () => updatePart(twoScales(), '1', { title: 'Le sol' });
+
+  it('keeps nothing on a paper whose headings tell its scores', () => {
+    const paper = twoScales();
+    const after = [
+      updateQuestion(paper, 'q0', { prompt: 'corrigé' }), updateQuestion(paper, 'q6', { points: 5 }),
+      addPartAfter(paper, added('Exercice 6'), '4'), updatePart(paper, '1', { title: 'Exercice 2 : le sol' }), removePart(paper, '2'),
+    ];
+    for (const next of after) expect(withScoreGroups(next, paper)).toBe(next);
+  });
+
+  it('puts a new exercise in the score its heading says, its title typed or given', () => {
+    for (const paper of [twoScales(), kept()]) {
+      const with6 = addPartAfter(paper, added('Exercice 6'), '4');
+      expect(scoresOf(withScoreGroups(with6, paper))).toEqual([22, 10]);
+      expect(scoresOf(withScoreGroups(addPart(paper, added('تمرين 3')), paper))).toEqual([20, 12]);
+      expect(scoresOf(withScoreGroups(updatePart(with6, 'new', { title: 'La nutrition' }), with6))).toEqual([22, 10]);
+      let typed = addPartAfter(paper, added('', 0), '4');
+      for (const title of ['E', 'Exercice', 'Exercice 6']) typed = withScoreGroups(updatePart(typed, 'new', { title }), typed);
+      typed = addQuestions(typed, 'new', [asked('n', 2)]);
+      expect(scoresOf(typed)).toEqual([22, 10]);
+    }
+    const last = updatePart(twoScales(), '4', { title: 'La circulation' });
+    expect(scoresOf(addPartAfter(last, added('Exercice 6'), '4'))).toEqual([22, 10]);
+  });
+
+  it('gives the copy of an exercise its score, and a new part before the first never the exam’s total', () => {
+    for (const paper of [twoScales(), kept()]) {
+      expect(scoresOf(duplicatePart(paper, '4').paper)).toEqual([26, 10]);
+      const first = { ...paper, parts: [added('Lecture'), ...paper.parts] };
+      expect(scoresOf(withScoreGroups(first, paper))).toEqual([20, 10, 2]);
+    }
+  });
+
+  it('keeps scores apart whose new headings would follow one another, or whose first exercise goes', () => {
+    const paper = paperOf([part('a', [asked('a1', 10)], { title: 'Français' }), part('b', [asked('b1', 10)], { title: 'Exercice 2' })], { scoring: 'part' });
+    expect(scoresOf(updatePart(paper, 'a', { title: 'Exercice 1' }))).toEqual([10, 10]);
+    const two = twoScales();
+    const left = ['1', '2', '3', '4', '5'].reduce((next, id) => withScoreGroups(removePart(next, id), next), two);
+    expect(scoresOf(left)).toEqual([4, 6]);
+  });
+
+  it('leaves the score of a saved exercise on the paper it comes from', () => {
+    const saved = wholeExercise(kept(), kept().parts[6], null);
+    expect('scoreGroup' in saved.part).toBe(false);
+    const paper = twoScales();
+    const copy = copySavedExercise(paper, { ...saved, part: { ...saved.part, scoreGroup: 1 } })!;
+    const next = addSavedExercise(paper, copy, '6')!;
+    expect(groups(next).every((group) => group === undefined)).toBe(true);
+    expect(scoresOf(next).slice(0, 2)).toEqual([20, 10]);
+  });
+
+  it('warns about rounding even when only one mark changes', () => {
+    const paper = paperOf([part('fr', [asked('a', 1), asked('b', 18)])]);
+    expect(rescaledMarks(paper, scalePaperPoints(paper, 20), 20)).toEqual([
+      { questionId: 'b', partIndex: 0, before: 18, after: 19, rounded: true },
+    ]);
+  });
+});
 
 describe('a mark as it is typed', () => {
   const own = { max: 100, zero: true, required: false };
