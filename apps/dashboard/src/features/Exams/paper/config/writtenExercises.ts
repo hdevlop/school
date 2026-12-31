@@ -61,7 +61,7 @@ export type WrittenQuestion = {
   /** Whether it takes all its words, or its instruction alone: what follows stays on the paper under it. */
   whole: boolean;
   points: number;
-  /** Read beside it, its share of its exercise's, or a new question's usual one. */
+  /** Read beside it, its share of its exercise's, or a new question's usual one: to check, as is a share half points cannot give exactly. */
   pointsFrom: 'written' | 'shared' | 'usual';
   /** The marks written beside it, if any. */
   written?: number;
@@ -508,13 +508,31 @@ function untitledHeading(rows: Entry[], at: number) {
   return next !== undefined && isRow(next) && next.mark?.kind === 'number' && next.mark.value === 1 && (bold || writtenPoints(row.text) !== null);
 }
 
+/** What is ticked to start with among the titles: those that name themselves, or all of them where none does and there are several. */
+function likelyExercises(exercises: readonly WrittenExercise[]) {
+  const unsure = !exercises.some((item) => item.sure) && exercises.length > 1;
+  return new Set(exercises.filter((item) => item.sure || unsure).map((item) => item.key));
+}
+/** The exercise each one's questions go to: itself; or, left out and with no marks of its own (a line in bold over « 1) »), the one before it that is not. */
+function exerciseHomes(exercises: Iterable<WrittenExercise>, on: (key: string) => boolean) {
+  const homes = new Map<string, WrittenExercise>();
+  let home: WrittenExercise | null = null;
+  for (const exercise of exercises) {
+    if (on(exercise.key) || exercise.planned) home = exercise;
+    homes.set(exercise.key, home ?? exercise);
+  }
+  return homes;
+}
+
 /**
  * The points of every question taken: what is written beside it, its share of
  * what its question or its exercise has, else 1. A question carries what its
  * sub-questions left out were worth; marks written on another question left
  * out are still on the paper, so its exercise's others do not share them.
+ * An exercise worth fewer half points than it has questions (1 among 3) gives
+ * them to its last ones, the others none: never more than it is worth.
  */
-function sharedPoints(questions: Draft[], exercises: Map<string, WrittenExercise>, taken: (key: string) => boolean) {
+function sharedPoints(questions: Draft[], homes: Map<string, WrittenExercise>, taken: (key: string) => boolean) {
   const points = new Map<string, { points: number; pointsFrom: WrittenQuestion['pointsFrom'] }>();
   const share = (total: number, waiting: Draft[]) => {
     const parts = waiting.length ? spreadPoints(total, waiting.length) : null;
@@ -524,8 +542,9 @@ function sharedPoints(questions: Draft[], exercises: Map<string, WrittenExercise
   const groups = new Map<string | null, { waiting: Draft[]; given: number }>();
   for (const question of questions) {
     if (question.head) continue;
-    const group = groups.get(question.exercise) ?? { waiting: [], given: 0 };
-    groups.set(question.exercise, group);
+    const home = question.exercise && homes.get(question.exercise)!.key;
+    const group = groups.get(home) ?? { waiting: [], given: 0 };
+    groups.set(home, group);
     const all = questions.filter((item) => item.head === question.key);
     const subs = all.filter((sub) => taken(sub.key));
     const without = subs.filter((sub) => !sub.written);
@@ -545,8 +564,10 @@ function sharedPoints(questions: Draft[], exercises: Map<string, WrittenExercise
     group.waiting.push(...members.filter((item) => !points.has(item.key)));
   }
   for (const [key, { waiting, given }] of groups) {
-    const planned = key ? exercises.get(key)?.planned : undefined;
-    if (planned) share(planned - given, waiting);
+    const planned = key ? homes.get(key)?.planned : undefined;
+    if (!planned || share(planned - given, waiting)) continue;
+    const halves = Math.round((planned - given) * 2);
+    if (halves > 0 && halves < waiting.length) waiting.forEach((question, index) => points.set(question.key, { points: index >= waiting.length - halves ? 0.5 : 0, pointsFrom: 'usual' }));
   }
   for (const { key } of questions) if (taken(key) && !points.has(key)) points.set(key, { points: 1, pointsFrom: 'usual' });
   return points;
@@ -634,7 +655,8 @@ export function readWrittenExercises(written: ExamPaper, options: { framed?: boo
   }
   const named = stretches.some(({ inside }) => inside) ? null : namedExercises(paper, read);
   if (named) { drafts = named; exercises.clear(); starts = []; }
-  const proposed = sharedPoints(drafts, exercises, () => true);
+  const likely = likelyExercises([...exercises.values()]);
+  const proposed = sharedPoints(drafts, exerciseHomes(exercises.values(), (key) => likely.has(key)), () => true);
   const questions = drafts.map((draft) => ({ ...draft, ...proposed.get(draft.key)! }));
   const order = new Map(paperUnits(paper).flatMap((unit, index) => ('block' in unit ? [[unit.block.id, index] as const] : [])));
   const items = [...exercises.values(), ...questions].sort((a, b) => order.get(a.blockId)! - order.get(b.blockId)! || a.start - b.start || (a.kind === 'exercise' ? -1 : 1));
@@ -652,9 +674,9 @@ export function readWrittenExercises(written: ExamPaper, options: { framed?: boo
 export function initialChoices({ paper, items }: WrittenReading): WrittenChoices {
   const exercises = items.filter((item) => item.kind === 'exercise');
   const heads = new Set(items.map((item) => (item.kind === 'question' ? item.head : null)));
-  const unsure = !exercises.some((item) => item.sure) && exercises.length > 1;
+  const likely = likelyExercises(exercises);
   return Object.fromEntries(items.map((item) => {
-    if (item.kind === 'exercise') return [item.key, { on: item.sure || unsure, type: 'short_answer', whole: true, points: 0 } satisfies WrittenChoice];
+    if (item.kind === 'exercise') return [item.key, { on: likely.has(item.key), type: 'short_answer', whole: true, points: 0 } satisfies WrittenChoice];
     // Sub-questions have none under them: there, the instruction over lettered questions stays written.
     const choice: WrittenChoice = { on: !(item.inside && heads.has(item.key)), type: item.type, whole: item.whole, points: item.points };
     if (!writtenQuestion(paper, item, choice)?.refused) return [item.key, choice];
@@ -694,7 +716,8 @@ export function writtenQuestion(paper: ExamPaper, item: WrittenQuestion, choice:
 export function writtenScores({ paper, items }: WrittenReading, choices: WrittenChoices) {
   const questions = items.filter((item) => item.kind === 'question');
   const taken = new Set(questions.filter((item) => { const choice = choices[item.key]; const result = choice?.on && writtenQuestion(paper, item, choice); return result && !result.refused; }).map((item) => item.key));
-  const proposed = sharedPoints(questions, new Map(items.flatMap((item) => (item.kind === 'exercise' ? [[item.key, item] as const] : []))), (key) => taken.has(key));
+  const homes = exerciseHomes(items.filter((item) => item.kind === 'exercise'), (key) => Boolean(choices[key]?.on));
+  const proposed = sharedPoints(questions, homes, (key) => taken.has(key));
   return new Map(questions.map((item): [string, { points: number; pointsFrom?: WrittenQuestion['pointsFrom'] }] => {
     const choice = choices[item.key];
     const own = choice && (choice.typed || choice.points !== item.points);

@@ -159,7 +159,7 @@ describe('the school header a Word exam opens with', () => {
   });
 
   it('knows the pupil’s line without its colon, and no sentence that speaks of a name', () => {
-    for (const line of ['Nom et prénom', 'Nom et prénom    |  Classe NOTE    / 10', 'Nom et prénom ……………… Classe ………', 'Nom et prénom Classe', 'الاسم والنسب', 'الاسم الكامل ……… القسم ………']) {
+    for (const line of ['Nom et prénom', 'Nom et prénom    |  Classe NOTE    / 10', 'Nom et prénom    │  Classe NOTE     / 10', 'Nom et prénom ……………… Classe ………', 'Nom et prénom Classe', 'الاسم والنسب', 'الاسم الكامل ……… القسم ………', 'الاسم الكامل  │  القسم']) {
       expect(withoutWordHeader([text(line), text('Exercice 1')])?.header).toEqual([line]);
     }
     for (const line of ['Nom et prénom de l’auteur du texte', 'Écris ton nom et prénom', 'Complète : nom et prénom', 'الاسم الكامل للكاتب', 'أكتب الاسم والنسب', 'Nom et prénom classés par ordre']) expect(withoutWordHeader([text(line), text('Exercice 1')])).toBeNull();

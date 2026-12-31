@@ -534,6 +534,9 @@ class PaperExport {
         size, ...(title ? { bold: true } : {}), ...inLook(piece, size),
       };
     };
+    const arabic = rtl && ARABIC.test(paragraph);
+    /** Signs, numbers or Latin words in a line of Arabic take their sides from it, as on the paper; room to write in has none. */
+    const follows = (words: string) => arabic && !ARABIC.test(words) && !/^[\s.…_]*$/u.test(words);
     // The characters `from` to `to`, a run for each formatting.
     const plain = (from: number, to: number, extra: DocxRunStyle = {}): DocxRun[] => {
       const out: DocxRun[] = [];
@@ -541,7 +544,8 @@ class PaperExport {
       while (at < to) {
         const piece = pieces.find((item) => item.end > start + at);
         const end = Math.min(to, piece ? piece.end - start : to);
-        out.push(run(paragraph.slice(at, end), { ...styleAt(at), ...extra }));
+        const words = paragraph.slice(at, end);
+        out.push(run(words, { ...styleAt(at), ...(follows(words) ? { follows: true } : {}), ...extra }));
         at = end;
       }
       return out;
@@ -618,7 +622,7 @@ class PaperExport {
       const alone = tokens.find((token) => token.start === from);
       if (!drawn) {
         // Signs and numbers alone stay words, in a run of their own that Word orders from left to right.
-        runs.push(...plain(from, to));
+        runs.push(...plain(from, to, { follows: false }));
       } else if (alone && (alone.kind === 'power' || alone.kind === 'index')) {
         // Nothing to raise it from: the words alone, raised or lowered.
         const part = alone.kind === 'power' ? alone.exponent : alone.index;

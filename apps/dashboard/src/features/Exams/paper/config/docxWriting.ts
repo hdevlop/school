@@ -3212,9 +3212,10 @@ const SYMBOL_FONT = /^(symbol|wingdings.*|webdings|marlett|mt extra)$/iu;
  * The words that open a school's paper (the kingdom, the ministry, the
  * academy, the pupil's name and class), which the paper's own header prints.
  * « Nom et prénom » without its colon is the pupil's where it opens its line
- * and only the room to write in, the class or the mark follows.
+ * and only the room to write in, a bar (« | », or « │ » as it is drawn), the
+ * class or the mark follows.
  */
-export const HEADER_WORDS = /(المملكة المغربية|وزارة التربية|الأكاديمية الجهوية|المديرية الإقليمية|السنة الدراسية|ال[اإ]سم\s*(الكامل|و\s*النسب)?\s*:|اسم التلميذ(?: ونسبه)?\s*:|رقم الامتحان\s*:|النسب\s*:|القسم\s*:|المستوى\s*:|royaume du maroc|minist[eè]re de l|acad[ée]mie r[ée]gionale|direction provinciale|ann[ée]e scolaire|\bnom\s*(et pr[ée]nom)?\s*:|\bpr[ée]nom\s*:|\bclasse\s*:|\bniveau\s*:|^\s*nom\s+et\s+pr[ée]noms?\s*(?=$|[|.…_]|(?:classe|note)(?!\p{L}))|^\s*(?:ال[اإ]سم\s+(?:الكامل|و\s*النسب))\s*(?=$|[|.…_]|(?:القسم|النقطة)(?!\p{L})))/iu;
+export const HEADER_WORDS = /(المملكة المغربية|وزارة التربية|الأكاديمية الجهوية|المديرية الإقليمية|السنة الدراسية|ال[اإ]سم\s*(الكامل|و\s*النسب)?\s*:|اسم التلميذ(?: ونسبه)?\s*:|رقم الامتحان\s*:|النسب\s*:|القسم\s*:|المستوى\s*:|royaume du maroc|minist[eè]re de l|acad[ée]mie r[ée]gionale|direction provinciale|ann[ée]e scolaire|\bnom\s*(et pr[ée]nom)?\s*:|\bpr[ée]nom\s*:|\bclasse\s*:|\bniveau\s*:|^\s*nom\s+et\s+pr[ée]noms?\s*(?=$|[|│.…_]|(?:classe|note)(?!\p{L}))|^\s*(?:ال[اإ]سم\s+(?:الكامل|و\s*النسب))\s*(?=$|[|│.…_]|(?:القسم|النقطة)(?!\p{L})))/iu;
 /** How far into the file such words are looked for: the top of its first page. */
 const HEADER_ENTRIES = 12;
 

@@ -137,8 +137,8 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
     const choice = choices[item.key];
     const refused = writtenQuestion(reading.paper, item, choice)?.refused;
     const { points: given, pointsFrom } = scores.get(item.key)!;
-    // Without points of its own, its sub-questions carry them.
-    const hint = pointsFrom && (given ? pointsFrom !== 'written' && pointsFrom : 'subs');
+    // Without points of its own, its sub-questions carry them; or its exercise had none left for it.
+    const hint = pointsFrom === 'written' ? !given && 'subs' : pointsFrom;
     const placed = result?.questions.get(item.key);
     const name = placed && names.get(placed.id);
     const under = item.end > item.firstEnd && !NEEDS_ITS_WORDS.has(choice.type);

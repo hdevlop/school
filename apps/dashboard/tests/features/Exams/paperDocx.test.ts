@@ -291,6 +291,27 @@ describe('an Arabic paper imported from Word, back in Word', () => {
     expect(turned).toContain('3) أرتب');
     expect(runs.filter((run) => /[5٫]|2023|Relie/u.test(run.text)).every((run) => !run.rtl)).toBe(true);
   });
+
+  it('keeps signs in another colour or size on their side of the Arabic words', () => {
+    const score = 'التمرين 3 (1 ن)   [0,25 × 4]';
+    const answers = '① فيزيائي     ② كيميائي';
+    const bold = (line: string, words: string) => ({ start: line.indexOf(words), end: line.indexOf(words) + words.length, bold: true as const });
+    const mixed = 'اقرأ: Lis (page 3) ثم اكتب';
+    const { xml } = written(arabic(
+      { id: 'a', kind: 'text', ...at, paragraphs: [score], runs: [{ start: score.indexOf('   ['), end: score.length, color: '1f5fa8', pt: 9.5 }] },
+      { id: 'b', kind: 'text', ...at, paragraphs: [answers], runs: [bold(answers, 'فيزيائي'), bold(answers, 'كيميائي')] },
+      { id: 'c', kind: 'text', ...at, paragraphs: [mixed], runs: [{ start: mixed.indexOf('Lis'), end: mixed.indexOf('ثم'), color: '1f5fa8' }] },
+      { id: 'd', kind: 'text', ...at, paragraphs: ['الاسم: ………'], runs: [{ start: 7, end: 10, color: '1f5fa8' }] },
+    ));
+    const runs = runsOf(xml);
+    const turned = runs.filter((run) => run.rtl).map((run) => run.text);
+    // The calculation is read from left to right, as on the paper; its brackets are not.
+    expect(turned).toEqual(expect.arrayContaining(['   [', ']', '① ', '     ② ']));
+    const straight = runs.filter((run) => !run.rtl).map((run) => run.text).join('|');
+    for (const words of ['0,25 × 4', 'Lis (page 3', '………']) expect(straight).toContain(words);
+    // Nothing is lost where a run is cut.
+    for (const line of [score, answers, mixed]) expect(runs.map((run) => run.text).join('')).toContain(line);
+  });
 });
 
 describe('a statement’s « Vrai » « Faux » stand just after the longest statement', () => {

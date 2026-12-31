@@ -321,6 +321,42 @@ describe('a question made another type', () => {
   });
 });
 
+describe('an exercise worth quarter points a question', () => {
+  // Two exercises, so that each stays a part of its own.
+  const other = ['Exercice 2 (2 pts)', '1) Écris la date.'];
+  const asked = (points: string, count: number) => read([`Exercice 1 (${points})   [0,25 × ${count}]`, ...Array.from({ length: count }, (_, index) => `${index + 1}) Nomme l’organe ${'ABCD'[index]}.`), ...other]);
+  it.each([['1 pt', 3, [0, 0.5, 0.5]], ['0,5 pt', 2, [0, 0.5]], ['1 pt', 4, [0, 0, 0.5, 0.5]]])('never gives its questions more than it is worth: %s for %i', (points, count, shares) => {
+    const reading = asked(points as string, count as number);
+    const own = questionsOf(reading).slice(0, count as number);
+    expect(own.map((question) => question.points)).toEqual(shares as number[]);
+    expect(own.every((question) => question.pointsFrom === 'usual')).toBe(true);
+    const { paper } = made(reading);
+    expect(paper.parts[0].questions.map((question) => question.points)).toEqual(shares as number[]);
+    expect(paperPoints(paper)).toBe(paper.parts[0].planned + 2);
+  });
+  it('shares it exactly again once enough questions are left out', () => {
+    const reading = asked('1 pt', 3);
+    const [first] = questionsOf(reading);
+    const choices = initialChoices(reading);
+    const { paper } = made(reading, { ...choices, [first.key]: { ...choices[first.key], on: false } });
+    expect(paper.parts[0].questions.map((question) => question.points)).toEqual([0.5, 0.5]);
+  });
+  it('keeps the questions under a line in bold that is not ticked as a title', () => {
+    const chain = 'Plantes → insectes → grenouilles';
+    const paragraphs = ['Exercice 1 (4 pts)', chain, '1) Nomme un insecte.', '2) Nomme une plante.', ...other];
+    const start = paragraphs[0].length + 1;
+    const reading = readWrittenExercises(paperWith([text(paragraphs, { runs: [{ start, end: start + chain.length, bold: true }] })]));
+    const line = exercisesOf(reading).find((item) => !item.sure)!;
+    expect(line.title).toBe(chain);
+    const choices = initialChoices(reading);
+    expect(choices[line.key].on).toBe(false);
+    expect(made(reading).paper.parts.map((part) => part.questions.map((question) => question.points))).toEqual([[2, 2], [2]]);
+    // Ticked, it is an exercise of its own, without marks.
+    const { paper } = made(reading, { ...choices, [line.key]: { ...choices[line.key], on: true } });
+    expect(paper.parts.map((part) => part.questions.map((question) => question.points))).toEqual([[], [1, 1], [2]]);
+  });
+});
+
 describe('a long title', () => {
   const sentence = `Lis le texte suivant puis ${'observe attentivement chaque image de la page '.repeat(6)}avant de commencer (5 pts)`;
   it('is the exercise’s name; every other word stays written under it', () => {

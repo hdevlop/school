@@ -37,6 +37,8 @@ export type DocxRunStyle = {
   highlight?: string;
   /** Words written right to left (Arabic): Word then orders and shapes them as such. */
   rtl?: boolean;
+  /** Without Arabic of their own (« [ », « ① »), in a line of it: what the words around them send right to left is (`directedRuns`). */
+  follows?: boolean;
 };
 
 export type DocxRun =
@@ -266,14 +268,16 @@ const LINE_LABEL = new RegExp(`(?<=^|\\n)[ \\u00a0]*\\p{N}{1,3}[ \\u00a0]*[-–.
  * signs go with the words on both sides when these agree, else with the
  * paragraph; a number with the word before it. An item's number goes with the
  * Arabic words it opens, or Word shows its sign on its other side: « -2 ».
+ * A run of signs alone, set apart by its formatting, is cut the same way when
+ * it `follows` the words around it: its brackets and spaces would change sides.
  */
 export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] {
   // Anything but words (an equation, a picture) stands as one sign.
   const characters = runs.flatMap((run) => ('text' in run ? run.text.split('') : 'box' in run ? [] : ['\uFFFC']));
   // Word turns the two years of a right-to-left run round, « 2027/2026 »: they are written left to right.
-  const years = runs.some((run) => 'text' in run && run.rtl) ? schoolYears(characters.join('')) : [];
+  const years = runs.some((run) => 'text' in run && (run.rtl || run.follows)) ? schoolYears(characters.join('')) : [];
   const labels = rtl ? Array.from(characters.join('').matchAll(LINE_LABEL), ({ 0: label, index }) => ({ start: index, end: index + label.length })) : [];
-  if (!years.length && !labels.length && !runs.some((run) => 'text' in run && run.rtl && /\p{L}/u.test(run.text.replace(new RegExp(ARABIC, 'gu'), '')))) return [...runs];
+  if (!years.length && !labels.length && !runs.some((run) => 'text' in run && run.follows) && !runs.some((run) => 'text' in run && run.rtl && /\p{L}/u.test(run.text.replace(new RegExp(ARABIC, 'gu'), '')))) return [...runs];
   const base = rtl ? 'R' : 'L';
   const sides: ('R' | 'L' | null)[] = [];
   let strong: 'R' | 'L' = base;
@@ -301,7 +305,7 @@ export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] 
     if (!('text' in run)) { from += 'box' in run ? 0 : 1; return [run]; }
     const start = from;
     from += run.text.length;
-    if (!run.rtl) {
+    if (!run.rtl && !run.follows) {
       const label = labels.find((item) => item.start < from && start < item.end);
       if (!label) return [run];
       const cuts = [0, Math.max(0, label.start - start), Math.min(run.text.length, label.end - start), run.text.length];
@@ -314,7 +318,7 @@ export function directedRuns(runs: readonly DocxRun[], rtl: boolean): DocxRun[] 
       const last = pieces.at(-1);
       if (last?.side === side) last.text += character; else pieces.push({ text: character, side });
     });
-    return pieces.map(({ text, side }) => (side === 'L' ? { ...plain, text } : { ...run, text }));
+    return pieces.map(({ text, side }) => (side === 'L' ? { ...plain, text } : { ...run, rtl: true, text }));
   });
 }
 
