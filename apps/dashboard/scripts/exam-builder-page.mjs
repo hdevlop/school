@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { examPaperNeeds } from '@sms/contracts';
+import { examPaperFacts, examPaperNeeds, withExamFacts } from '@sms/contracts';
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const texts = Object.fromEntries(['fr', 'ar', 'en', 'es'].map((language) => [language, JSON.parse(readFileSync(path(`../../../packages/contracts/src/locales/${language}.json`), 'utf8')).examPaper]));
@@ -92,7 +92,9 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
   const uses = [];
   // Each paper's earlier versions, the last first: what a save replaced when it said why, and what was kept by hand (PaperVersionService.ts).
   const versions = {};
-  const keep = (id, reason) => { if (papers[id]) (versions[id] ??= []).unshift({ id: `v${Object.values(versions).flat().length + 1}`, reason, published: false, savedAt: saves[id], author: 'Enseignant Test', paper: structuredClone(papers[id]) }); };
+  const keep = (id, reason) => { if (papers[id]) (versions[id] ??= []).unshift({ id: `v${Object.values(versions).flat().length + 1}`, reason, published: false, savedAt: saves[id], author: 'Enseignant Test', paper: withExamFacts(structuredClone(papers[id]), examPaperFacts(state(id).exam)) }); };
+  // What an exam was given since: its name, its marks.
+  const exams = {};
   let fail = null;
   let refuse = false;
   let loseNext = false;
@@ -121,7 +123,7 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
   const state = (id) => ({
     exam: {
       id, title: `Examen ${id}`, date: '2026-12-20', duration: 60, totalMarks, type: 'exam', planned: false, control: null, controls: [],
-      subject: { id: 'S1', name: 'Mathématiques', nameAr: 'الرياضيات' }, class: { id: 'C1', name: 'CE1' }, teacher: null,
+      subject: { id: 'S1', name: 'Mathématiques', nameAr: 'الرياضيات' }, class: { id: 'C1', name: 'CE1' }, teacher: null, ...exams[id],
     },
     targets: together(id).map((each, at) => ({ id: each, section: { id: 'ABC'[at], name: 'ABC'[at] } })), saves: together(id).map((each) => ({ id: each, updatedAt: saves[each] ?? null })), draft: papers[id] ?? null, published: published[id] ?? null, status: published[id] ? 'published' : 'draft', updatedAt: saves[id] ?? null, publishedAt: published[id] ? '2026-12-19T00:00:00Z' : null, newEditing, spellcheck: Boolean(spelling), paperImport: Boolean(ai),
   });
@@ -177,6 +179,8 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     /** Something done elsewhere between a save by hand and the version asked for right after it. */
     beforeKeeping: (change) => { meanwhile = change; },
     keepNow: (id) => keep(id, 'save'),
+    /** The exam itself changed, from its own form: its name, its marks. */
+    changeExam: (id, change) => { exams[id] = { ...exams[id], ...change }; },
     takeAway: (id) => { papers[id] = null; delete saves[id]; },
     /** The next save or publishing is done, and its answer lost on the way. */
     loseAnswer: () => { loseNext = true; },

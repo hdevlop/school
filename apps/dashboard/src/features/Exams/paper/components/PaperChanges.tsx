@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { CHANGE_GROUPS, wordChanges, type ChangePlace, type ChangeWhat, type PaperChange } from '../config/paperChanges';
+import { CHANGE_GROUPS, wordChanges, type ChangePlace, type ChangeWhat, type PaperChange, type RightChoice, type ScoreGroup } from '../config/paperChanges';
 
 /** Changes said by two values side by side, « 2 → 3 ». */
 const VALUES = new Set<ChangeWhat>(['total', 'points', 'planned', 'scoring', 'answerLines', 'linesChanged', 'answer', 'header']);
@@ -68,13 +68,30 @@ function Words({ change: { what, before = '', after = '' } }: { change: PaperCha
   );
 }
 
-function Values({ before, after }: { before: string; after: string }) {
+function Values({ before, after }: { before: ReactNode; after: ReactNode }) {
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-sm">
       {before ? <del className={cn('px-1', GONE)}><bdi>{before}</bdi></del> : <span className="px-1 text-muted-foreground">—</span>}
       <ArrowRight aria-hidden className="size-3.5 text-muted-foreground rtl:rotate-180" />
       {after ? <ins className={cn('px-1', COME)}><bdi>{after}</bdi></ins> : <span className="px-1 text-muted-foreground">—</span>}
     </p>
+  );
+}
+
+/** The right answers of a question to tick, each by its words and its picture, by its number where neither tells it. */
+function RightChoices({ choices }: { choices: readonly RightChoice[] }) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {choices.map(({ text, picture, number }, index) => (
+        <span key={index} className="inline-flex items-center gap-1">
+          {number !== undefined && <span>{t('examPaper.changes.choice', { number })}</span>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {picture && <img src={picture} alt={text ? '' : t('examPaper.changes.choicePicture')} className="max-h-14 max-w-24 rounded border bg-white object-contain" />}
+          {text && <bdi>{text}</bdi>}{index < choices.length - 1 && ','}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -96,8 +113,14 @@ function Pictures({ before, after }: { before?: string; after?: string }) {
 export function PaperChanges({ changes, className }: { changes: readonly PaperChange[]; className?: string }) {
   const { t } = useTranslation();
   const placed = usePlace();
+  /** « Exercice 1, Exercice 2 + تمرين 1 »: the scores side by side, as their totals are written. */
+  const scores = (groups: readonly ScoreGroup[]) => groups.map((parts, at) => (
+    <span key={at}>{at > 0 && ' + '}{parts.map(({ title, index }, each) => <span key={index}>{each > 0 && ', '}<bdi>{title || placed({ kind: 'part', index })}</bdi></span>)}</span>
+  ));
   const body = (change: PaperChange) => {
-    const { what, before = '', after = '', picture, types } = change;
+    const { what, before = '', after = '', picture, types, choices, groups } = change;
+    if (choices) return <Values before={choices.before.length > 0 && <RightChoices choices={choices.before} />} after={choices.after.length > 0 && <RightChoices choices={choices.after} />} />;
+    if (groups) return <Values before={scores(groups.before)} after={scores(groups.after)} />;
     if (picture) return <Pictures {...picture} />;
     if (types) return <><Values before={t(`examPaper.types.${types[0]}`)} after={t(`examPaper.types.${types[1]}`)} /><Words change={change} /></>;
     if (what === 'language') return <Values before={t(`examPaper.languages.${before}`)} after={t(`examPaper.languages.${after}`)} />;

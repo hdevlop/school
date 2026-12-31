@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { ExamPaper, ExamPaperQuestion, FreeTextBlock } from '@sms/contracts';
 import { paperChanges, wordChanges, type PaperChange } from '@/features/Exams/paper/config/paperChanges';
 import { createQuestion, emptyPaper, scoresOf } from '@/features/Exams/paper/config/examPaperModel';
+import { paperAsKept, paperShown } from '@/features/Exams/paper/config/paperShown';
 import { initialChoices, readWrittenExercises, withWrittenExercises } from '@/features/Exams/paper/config/writtenExercises';
 import { BASELINE } from './baseline/papers';
 import { ANSWERED, NEWER, PIECES } from './rollout/papers';
@@ -100,6 +101,31 @@ describe('questions', () => {
     const mcq = PIECES.correctChoiceIds;
     const next = edited(mcq, (now) => { question(now, 'a').correctChoiceIds = ['c1']; });
     expect(told(paperChanges(mcq, next))).toEqual([['answer', 'rouge, bleu', 'rouge']]);
+  });
+  it('the right answer among pictures, blank choices and choices with new IDs', () => {
+    const src = question(PIECES.pictureLine, 'a').image!.src;
+    const pictures = [src, `${src.slice(0, -4)}AAA=`];
+    const asked = (choices: { id: string; text: string; picture?: string }[], right: Partial<ExamPaperQuestion>) => edited(PIECES.correctChoiceIds, (now) => {
+      const { correctChoiceIds: _none, ...rest } = question(now, 'a');
+      now.parts[0].questions = [{ ...rest, choices, correctChoiceId: null, ...right }];
+    });
+    const shown = pictures.map((picture, at) => ({ id: `c${at}`, text: '', picture }));
+    for (const right of [(id: string) => ({ correctChoiceId: id }), (id: string) => ({ correctChoiceIds: [id] })]) {
+      expect(paperChanges(asked(shown, right('c0')), asked(shown, right('c1')))).toMatchObject([{ what: 'answer', choices: { before: [{ picture: pictures[0] }], after: [{ picture: pictures[1] }] } }]);
+      const renamed = shown.map((choice) => ({ ...choice, id: `new-${choice.id}` }));
+      expect(paperChanges(asked(shown, right('c0')), asked(renamed, right('new-c0')))).toEqual([]);
+      expect(paperChanges(asked(shown, right('c0')), asked(renamed, right('new-c1')))).toMatchObject([{ what: 'answer' }]);
+    }
+    // Nothing written in them yet, or the same words twice: their number tells.
+    for (const text of ['', 'pareil']) {
+      const same = ['c0', 'c1'].map((id) => ({ id, text }));
+      expect(paperChanges(asked(same, { correctChoiceId: 'c0' }), asked(same, { correctChoiceId: 'c1' }))).toMatchObject([{ what: 'answer', choices: { before: [{ number: 1 }], after: [{ number: 2 }] } }]);
+    }
+    // Reworded, or in another order, the right one stays right.
+    const words = [{ id: 'c0', text: 'rouge' }, { id: 'c1', text: 'bleu' }];
+    const answers = (one: ExamPaper, other: ExamPaper) => paperChanges(one, other).filter(({ what }) => what === 'answer');
+    expect(answers(asked(words, { correctChoiceIds: ['c0'] }), asked([{ id: 'c0', text: 'rouge vif' }, words[1]], { correctChoiceIds: ['c0'] }))).toEqual([]);
+    expect(answers(asked(words, { correctChoiceIds: ['c0', 'c1'] }), asked([...words].reverse(), { correctChoiceIds: ['c0', 'c1'] }))).toEqual([]);
   });
   it('another kind', () => {
     const next = edited(four, (now) => { question(now, 'q1').type = 'writing'; });
@@ -206,7 +232,61 @@ describe('two changes at once are both told', () => {
     expect(told(paperChanges(two, edited(two, (now) => { question(now, 'q3').points = 5; })))).toEqual([['total', '20 + 10', '20 + 9'], ['points', '6', '5']]);
     // The same headings and marks, scored together otherwise.
     const other = edited(two, (now) => { now.parts.forEach((part, at) => { part.scoreGroup = at < 2 ? 0 : 1; }); });
-    expect(told(paperChanges(two, other))).toEqual([['total', '20 + 10', '8 + 22']]);
+    expect(told(paperChanges(two, other))).toEqual([['total', '20 + 10', '8 + 22'], ['scoreGroups']]);
+  });
+  it('exercises scored together otherwise, for the same marks', () => {
+    const four = (...groups: number[]): ExamPaper => ({ ...emptyPaper(), header: { ...emptyPaper().header, scoring: 'part' }, parts: groups.map((scoreGroup, at) => ({ id: `p${at}`, title: `Texte ${'abcd'[at]}`, planned: 0, scoreGroup, questions: [asked(`q${at}`, 5)] })) });
+    expect([scoresOf(four(0, 0, 1, 1)), scoresOf(four(0, 1, 0, 1))]).toEqual([[10, 10], [10, 10]]);
+    const named = (groups: { title: string }[][]) => groups.map((group) => group.map(({ title }) => title));
+    const [change, ...rest] = paperChanges(four(0, 0, 1, 1), four(0, 1, 0, 1));
+    expect([change.what, rest, named(change.groups!.before), named(change.groups!.after)]).toEqual(['scoreGroups', [], [['Texte a', 'Texte b'], ['Texte c', 'Texte d']], [['Texte a', 'Texte c'], ['Texte b', 'Texte d']]]);
+    // The same groups under other numbers.
+    expect(paperChanges(four(0, 0, 1, 1), four(2, 2, 5, 5))).toEqual([]);
+    // Beside a mark that changed, both are told.
+    expect(paperChanges(four(0, 0, 1, 1), edited(four(0, 1, 0, 1), (now) => { question(now, 'q0').points = 6; })).map(({ what: each }) => each)).toEqual(['total', 'scoreGroups', 'points']);
+  });
+  it('a picture past a paragraph, with words rewritten, at once or anew', () => {
+    const at = { partId: 'p', beforeQuestionId: 'a' };
+    const two = edited(base, (now) => { now.freeBlocks = [text('w', ['Observe bien le document numéro un.'], at), pic, text('x', ['Note ce que tu vois dessus.'], at)]; });
+    const moved = (...paragraphs: string[]) => what2(two, edited(two, (now) => { now.freeBlocks = [text('w', paragraphs, at), pic]; }));
+    const what2 = (one: ExamPaper, other: ExamPaper) => paperChanges(one, other).map((change) => change.what);
+    expect(moved('Observe bien le document numéro un.', 'Note ce que tu vois dessus.')).toEqual(['pictureMoved']);
+    expect(moved('Observe bien le document numéro un.', 'Note bien ce que tu vois dessus.')).toEqual(['textChanged', 'pictureMoved']);
+    expect(moved('Observe bien le document numéro un.', 'Autre chose.')).toEqual(['textRemoved', 'textAdded', 'pictureMoved']);
+    // A paragraph more over it, or one less under it, moves it nowhere.
+    expect(what2(two, edited(two, (now) => { (now.freeBlocks![0] as FreeTextBlock).paragraphs.unshift('Lis d’abord.'); }))).toEqual(['textAdded']);
+    expect(what2(two, edited(two, (now) => { now.freeBlocks!.pop(); }))).toEqual(['textRemoved']);
+  });
+  it('two pictures in each other’s place, and a table past a paragraph, with words rewritten', () => {
+    const at = { partId: 'p', beforeQuestionId: 'a' };
+    const table = { id: 't', kind: 'table' as const, ...at, rows: [['un', 'deux']], align: ['left' as const, 'left' as const], header: false };
+    const words = (line: string) => text('w', [line], at);
+    const swapped = (line: string, ...blocks: NonNullable<ExamPaper['freeBlocks']>) => edited(base, (now) => { now.freeBlocks = [words(line), ...blocks]; });
+    const small = { ...pic, id: 'j', src: `${pic.src.slice(0, -4)}AAA=` };
+    expect(paperChanges(swapped('Observe bien ceci.', pic, small), swapped('Observe bien cela.', small, pic)).map((change) => change.what)).toEqual(['textChanged', 'pictureMoved']);
+    expect(paperChanges(swapped('Observe bien ceci.', table), edited(base, (now) => { now.freeBlocks = [table, words('Observe bien cela.')]; })).map((change) => change.what)).toEqual(['textChanged', 'textMoved']);
+  });
+  it('a question’s picture between other paragraphs of it, and not one its words pushed', () => {
+    const three = edited(base, (now) => { Object.assign(question(now, 'a'), { prompt: 'Observe bien.\nCite deux fruits.\nExplique ton choix.', image: { src: pic.src, width: 20 }, pictureLine: 0 }); });
+    const changed = (prompt: string, pictureLine: number) => paperChanges(three, edited(three, (now) => { Object.assign(question(now, 'a'), { prompt, pictureLine }); })).map((change) => change.what);
+    expect(changed('Observe bien.\nCite trois fruits.\nExplique ton choix.', 1)).toEqual(['textChanged', 'pictureMoved']);
+    expect(changed('Lis.\nObserve bien.\nCite deux fruits.\nExplique ton choix.', 1)).toEqual(['textChanged']);
+  });
+});
+
+describe('the exam as it was then', () => {
+  const surroundings = { school: { name: 'École Test' }, assessmentType: null };
+  const exam = { title: 'Contrôle', subject: { name: 'Mathématiques', nameAr: null }, className: 'CE2', date: '2026-12-20', duration: 60, totalMarks: 20, control: null, planned: false };
+  const saved = (facts: Partial<typeof exam>) => paperShown(PIECES.marked, { ...surroundings, school: { name: 'Ancien nom' }, facts: { ...exam, ...facts } });
+  it('two versions of another name and total, and one against the paper now', () => {
+    const [first, second] = [saved({ title: 'Essai', totalMarks: 10 }), saved({})];
+    for (const now of [paperAsKept(second, surroundings), paperShown(first, { ...surroundings, facts: exam })]) {
+      const changes = paperChanges(paperAsKept(first, surroundings), now);
+      expect(told(changes)).toEqual([['scoring', '10', '20'], ['header', expect.stringContaining('Essai'), expect.stringContaining('Contrôle')]]);
+    }
+  });
+  it('the school’s name, which no copy keeps, is no change', () => {
+    expect(paperChanges(paperAsKept(saved({}), surroundings), paperShown(PIECES.marked, { ...surroundings, facts: exam }))).toEqual([]);
   });
 });
 

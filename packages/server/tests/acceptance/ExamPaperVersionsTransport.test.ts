@@ -265,6 +265,21 @@ for (const [owner, path, ids] of [
   });
 }
 
+describe('an exam renamed and out of other marks since', () => {
+  for (const [owner, path, table, id] of [['an exam', `/exams/${old.a}/paper`, exams, old.a], ['an assessment', `/assessments/${oldAssessment}/paper`, assessments, oldAssessment]] as const) {
+    it(`reads ${owner}'s version as it was saved, and opens the paper as the exam is now`, async () => {
+      const { updatedAt } = (await request(path)).body.data;
+      expect((await request(path, { method: 'PUT', data: { paper: paperOf('avant'), updatedAt } })).status).toBe(200);
+      expect((await request(`${path}/versions`, { method: 'POST' })).status).toBe(200);
+      await db.update(table).set({ title: 'Renommé', totalMarks: '10' }).where(eq(table.id, id));
+      const [version] = (await request(`${path}/versions`)).body.data;
+      const kept = (await request(`${path}/versions/${version.id}`)).body.data;
+      const { draft } = (await request(path)).body.data;
+      expect([kept, draft].map((paper) => [paper.title, paper.header.totalPoints, paper.header.finalScale])).toEqual([[`Versions ${id}`, 20, 20], ['Renommé', 10, 10]]);
+    });
+  }
+});
+
 describe('one Planning paper, its sections apart', () => {
   it('is one history for both, and each section’s own copy is kept before one replaces them', async () => {
     const list = async (id: string) => (await request(`/exams/${id}/paper/versions`)).body.data as { id: string }[];

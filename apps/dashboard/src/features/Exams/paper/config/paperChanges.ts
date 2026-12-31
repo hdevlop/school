@@ -1,7 +1,8 @@
 import type { ExamPaper, ExamPaperPart, ExamPaperQuestion, ExamQuestionType, FreeBlock, FreeTableBlock, FreeTextBlock } from '@sms/contracts';
 import { alike } from '../adapter/alike';
-import { formatPoints, isSubQuestion, LINED_TYPES, normalizePaper, pointsMissing, questionNames, scoredPoints, scoresOf, scoresParts } from './examPaperModel';
+import { formatPoints, isSubQuestion, LINED_TYPES, normalizePaper, partScore, pointsMissing, questionNames, scoredPoints, scoreSections, scoresOf, scoresParts } from './examPaperModel';
 import { partTexts, type PaperText, type QuestionTextField } from './paperTexts';
+import { pictureUnder } from './pictureLine';
 
 /**
  * What changed between two copies of a paper (F12b), the older first, in words
@@ -18,7 +19,7 @@ export type ChangeWhat =
   | 'textAdded' | 'textRemoved' | 'textMoved' | 'textChanged' | 'tableAdded' | 'tableRemoved' | 'tableChanged'
   | 'linesAdded' | 'linesRemoved' | 'linesChanged' | 'look'
   | 'pictureAdded' | 'pictureRemoved' | 'pictureMoved' | 'pictureReplaced' | 'pictureChanged'
-  | 'total' | 'points' | 'planned' | 'scoring'
+  | 'total' | 'points' | 'planned' | 'scoring' | 'scoreGroups'
   | 'header' | 'layout' | 'language' | 'other';
 
 /** Where a change is. `part`: its part, from 0, on a paper of several. */
@@ -29,6 +30,11 @@ export type ChangePlace =
   | { kind: 'before'; name: string; part?: number }
   | { kind: 'reading' }
   | { kind: 'paper' };
+
+/** A right answer: its words, its picture, and its place among the choices where neither tells it from another. */
+export type RightChoice = { text: string; picture?: string; number?: number };
+/** The parts that make one score, by their titles and their places. */
+export type ScoreGroup = { title: string; index: number }[];
 
 export type PaperChange = {
   key: string;
@@ -43,6 +49,10 @@ export type PaperChange = {
   types?: [ExamQuestionType, ExamQuestionType];
   /** Pictures as data: URLs. */
   picture?: { before?: string; after?: string };
+  /** For `answer`, among choices. */
+  choices?: { before: RightChoice[]; after: RightChoice[] };
+  /** For `scoreGroups`. */
+  groups?: { before: ScoreGroup[]; after: ScoreGroup[] };
 };
 
 type Pairs<T> = { both: [T, T][]; gone: T[]; come: T[] };
@@ -125,6 +135,24 @@ function readTogether<T extends { text: string }>(before: readonly T[], after: r
     [from, to] = [one + 1, other + 1];
   }
   return steps;
+}
+
+/**
+ * Whether something standing among lines read together is now on the other
+ * side of one of them: `over` tells which lines come before it. Where every
+ * line around it was written anew, its place among as many of them tells.
+ */
+function passed<T>(steps: readonly Step<T>[], over: (line: T) => boolean, overNow: (line: T) => boolean): boolean {
+  let [old, now] = [[0, 0], [0, 0]];
+  const uneven = () => old[0] !== now[0] && old[0] + old[1] === now[0] + now[1];
+  for (const { before, after } of steps) {
+    if (before && after) {
+      if (over(before) !== overNow(after) || uneven()) return true;
+      [old, now] = [[0, 0], [0, 0]];
+    } else if (before) old[over(before) ? 0 : 1]++;
+    else if (after) now[overNow(after) ? 0 : 1]++;
+  }
+  return uneven();
 }
 
 type Run = { start: number; end: number };
@@ -216,14 +244,36 @@ function fieldLines(texts: readonly PaperText[]): Map<QuestionTextField, Line[]>
   return new Map([...fields].map(([field, rows]) => [field, [...rows.values()].map((cells) => ({ text: cells.filter((cell) => cell.trim()).join(field === 'pair' ? ' — ' : ' · ') })).filter(({ text }) => text.trim())]));
 }
 
-const correctOnes = ({ choices, correctChoiceId, correctChoiceIds }: ExamPaperQuestion) => choices.filter(({ id }) => (correctChoiceIds ?? [correctChoiceId]).includes(id));
+const isCorrect = ({ correctChoiceId, correctChoiceIds }: ExamPaperQuestion, id: string) => (correctChoiceIds ?? [correctChoiceId]).includes(id);
+const correctOnes = (question: ExamPaperQuestion) => question.choices.filter(({ id }) => isCorrect(question, id));
+/** The places of the right ones among the choices. */
+const correctPlaces = (question: ExamPaperQuestion) => question.choices.flatMap(({ id }, index) => (isCorrect(question, id) ? [index] : []));
+/** What a choice shows: its words and its picture. */
+const shownChoice = ({ text, picture }: ExamPaperQuestion['choices'][number]) => JSON.stringify([plain(text), picture ?? '']);
+/** Whether what these choices show tells each from every other of its question. */
+const toldApart = ({ choices }: ExamPaperQuestion, some: ExamPaperQuestion['choices']) => {
+  const all = choices.map(shownChoice);
+  return some.every((choice) => (plain(choice.text) || choice.picture) && all.filter((each) => each === shownChoice(choice)).length === 1);
+};
+/**
+ * Whether another choice is the right one. A choice's ID may be new, after an
+ * import of the same paper, and what it shows may be nothing yet, or a picture
+ * alone: with the same choices in the same places, their places tell; else what
+ * they show, when that is theirs alone; else their IDs.
+ */
+function correctChanged(before: ExamPaperQuestion, after: ExamPaperQuestion) {
+  if (Boolean(before.correctChoiceIds) !== Boolean(after.correctChoiceIds)) return true;
+  if (alike(before.choices.map(shownChoice), after.choices.map(shownChoice))) return !alike(correctPlaces(before), correctPlaces(after));
+  const [old, now] = [correctOnes(before), correctOnes(after)];
+  if (alike(old.map(shownChoice).sort(), now.map(shownChoice).sort()) && toldApart(before, old) && toldApart(after, now)) return false;
+  return !alike(old.map(({ id }) => id).sort(), now.map(({ id }) => id).sort());
+}
+const rightChoices = (question: ExamPaperQuestion): RightChoice[] => correctOnes(question).map((choice) => ({
+  text: choice.text, ...(choice.picture ? { picture: choice.picture } : {}), ...(toldApart(question, [choice]) ? {} : { number: question.choices.indexOf(choice) + 1 }),
+}));
 /** Whether the right answers a pupil ticks changed: true or false, or among choices that may have new IDs. */
 function answersChanged(before: ExamPaperQuestion, after: ExamPaperQuestion) {
-  if (before.type === 'mcq') {
-    const [old, now] = [correctOnes(before), correctOnes(after)];
-    return Boolean(before.correctChoiceIds) !== Boolean(after.correctChoiceIds)
-      || (!alike(old.map(({ id }) => id), now.map(({ id }) => id)) && !alike(old.map(({ text }) => plain(text)), now.map(({ text }) => plain(text))));
-  }
+  if (before.type === 'mcq') return correctChanged(before, after);
   if (before.type !== 'true_false') return false;
   return before.answer !== after.answer || !alike(before.pairs.map(({ right }) => right), after.pairs.map(({ right }) => right));
 }
@@ -246,7 +296,7 @@ const DRAWN = ['figure', 'shape', 'chart', 'mark', 'match'];
 function settingsOf(question: ExamPaperQuestion) {
   const item = (each: object) => without(each, 'id', 'text', 'picture', 'left', 'right', 'leftPicture', 'rightPicture');
   return {
-    ...without(question, 'id', 'type', 'prompt', 'expected', 'sentences', 'points', 'ungraded', 'planned', 'lines', 'answer', 'correctChoiceId', 'correctChoiceIds', 'image', 'linePictures', 'table', 'choices', 'pairs', 'labels', ...LOOKS, ...DRAWN),
+    ...without(question, 'id', 'type', 'prompt', 'expected', 'sentences', 'points', 'ungraded', 'planned', 'lines', 'answer', 'correctChoiceId', 'correctChoiceIds', 'image', 'pictureLine', 'linePictures', 'table', 'choices', 'pairs', 'labels', ...LOOKS, ...DRAWN),
     choices: question.choices.map(item), pairs: question.pairs.map(item), columns: question.table.columns.length, rows: question.table.rows.length,
   };
 }
@@ -300,6 +350,15 @@ function picturesOf(side: Side, known: (id: string) => string): Shown[] {
 const NAMES = new Set(['scoreGroup', 'id', 'partId', 'beforeQuestionId', 'correctChoiceId', 'correctChoiceIds', 'at']);
 const unnamed = (value: unknown): unknown => (Array.isArray(value) ? value.map(unnamed)
   : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([key]) => !NAMES.has(key)).map(([key, item]) => [key, unnamed(item)])) : value);
+
+/** What those names point at, by its place: the question each free block stands before, and which choices are right. */
+const pointedAt = ({ paper, places }: Side) => ({
+  blocks: (paper.freeBlocks ?? []).map(({ partId, beforeQuestionId }) => {
+    const at = beforeQuestionId ? places.get(beforeQuestionId) : undefined;
+    return [paper.parts.findIndex(({ id }) => id === partId), at?.partIndex ?? -1, at?.index ?? -1];
+  }),
+  right: [...places.values()].map(({ question }) => (question.type === 'mcq' ? correctPlaces(question) : [])),
+});
 
 /** What changed from `earlier` to `later`. Empty: the two copies are the same. */
 export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[] {
@@ -372,6 +431,15 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     const rest = (part: ExamPaperPart) => without(part, 'id', 'title', 'planned', 'questions', 'scoreGroup');
     if (!alike(rest(one), rest(other))) tell('marks', 'scoring', place);
   });
+  // Which of them are scored together, whatever the scores come to: told of parts both copies hold, a part without marks being in no score yet.
+  if ([before, after].every(({ paper }) => paper.header.scoring === 'part')) {
+    const scored = new Map(parts.both.filter(([one, other]) => partScore(before.paper, one) > 0 || partScore(after.paper, other) > 0).map(([one, other]) => [other.id, one.id]));
+    const kept = new Set(scored.values());
+    const groupsOf = ({ paper }: Side, known: (id: string) => string | undefined) => scoreSections(paper)
+      .map((section) => section.flatMap(({ id }) => { const name = known(id); return name !== undefined && kept.has(name) ? [name] : []; }).sort()).filter((names) => names.length);
+    const named = ({ paper }: Side): ScoreGroup[] => scoreSections(paper).map((section) => section.map((part) => ({ title: plain(part.title), index: paper.parts.indexOf(part) })));
+    if (!alike(groupsOf(before, (id) => id), groupsOf(after, (id) => scored.get(id)))) tell('marks', 'scoreGroups', said, { groups: { before: named(before), after: named(after) } });
+  }
 
   // Questions both copies hold.
   const moved = new Set<string>();
@@ -404,7 +472,13 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     }
     if (!typed && answersChanged(one, other)) {
       const right = (question: ExamPaperQuestion) => correctOnes(question).map(({ text }) => text).filter(Boolean).join(', ');
-      tell('questions', 'answer', place, one.type === 'mcq' ? { before: right(one), after: right(other) } : {});
+      tell('questions', 'answer', place, one.type === 'mcq' ? { before: right(one), after: right(other), choices: { before: rightChoices(one), after: rightChoices(other) } } : {});
+    }
+    // Its picture between two of its paragraphs: one added over it moves neither.
+    if (one.image && other.image) {
+      const linesIn = ({ prompt }: ExamPaperQuestion) => prompt.split('\n').map((text, index) => ({ text, index }));
+      const over = (question: ExamPaperQuestion) => { const line = pictureUnder(question) ?? Infinity; return ({ index }: { index: number }) => index <= line; };
+      if (passed(readTogether(linesIn(one), linesIn(other)), over(one), over(other))) tell('images', 'pictureMoved', place, { picture: { after: other.image.src } });
     }
     if (one.points !== other.points || one.ungraded !== other.ungraded) tell('marks', 'points', place, { before: worth(one, before), after: worth(other, after) });
     if ((one.planned ?? 0) !== (other.planned ?? 0)) tell('marks', 'planned', place, { before: marks(one.planned, before), after: marks(other.planned, after) });
@@ -433,6 +507,7 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     block.partId && (mine ? oldPart.get(block.partId) ?? `+${block.partId}` : block.partId),
     block.beforeQuestionId && (mine ? oldQuestion.get(block.beforeQuestionId) ?? `+${block.beforeQuestionId}` : block.beforeQuestionId),
   ];
+  const body = (block: FreeBlock) => without(block, 'id', 'partId', 'beforeQuestionId', 'pictures');
   const goneIds = new Set([...parts.gone, ...questions.gone].map(({ id }) => id));
   /** Whether a block stands elsewhere, other than by its neighbour having come or gone. */
   const elsewhere = (old: FreeBlock, now: FreeBlock) => {
@@ -446,6 +521,28 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     const twin = !used.has(step) && come1.get(plain(step.before!.text))?.shift();
     if (twin) { carried.set(twin, step); used.add(step); }
   }
+  // Pictures, tables and answer areas stand among those lines: moved past one of them, or past one another, they moved too.
+  const placeIn = (side: Side) => { const at = new Map((side.paper.freeBlocks ?? []).map((block, index) => [block.id, index])); return (block: FreeBlock) => at.get(block.id)!; };
+  const [oldPlace, newPlace] = [placeIn(before), placeIn(after)];
+  const together0 = (one: FreeBlock, other: FreeBlock) => one.partId === other.partId && one.beforeQuestionId === other.beforeQuestionId;
+  const pastLine = (old: FreeBlock, now: FreeBlock) => passed(steps.flatMap((step): Step<FreeLine>[] => {
+    if (used.has(step) || carried.has(step)) return [];
+    const [was, is] = [step.before && together0(step.before.block, old), step.after && together0(step.after.block, now)];
+    return was === false || is === false ? [] : [step];
+  }), ({ block }) => oldPlace(block) < oldPlace(old), ({ block }) => newPlace(block) < newPlace(now));
+  const things = ({ paper }: Side) => (paper.freeBlocks ?? []).filter(({ kind }) => kind !== 'text');
+  const pastOther = new Set<string>();
+  const inGaps = new Map<string, [FreeBlock, FreeBlock][]>();
+  for (const twins of pair(things(before), things(after), (one, other) => one.kind === other.kind && (one.kind === 'image' && other.kind === 'image' ? one.src === other.src : alike(body(one), body(other)))).both) {
+    const [one, other] = twins;
+    if (one.kind !== other.kind || elsewhere(one, other) || pastLine(one, other)) continue;
+    const gap = JSON.stringify([one.partId, one.beforeQuestionId, other.partId, other.beforeQuestionId]);
+    inGaps.set(gap, [...(inGaps.get(gap) ?? []), twins]);
+  }
+  for (const twins of inGaps.values()) for (const at of outOfOrder(twins.map(([one]) => oldPlace(one)))) pastOther.add(`${twins[at][0].id} ${twins[at][1].id}`);
+  const displaced = (old: FreeBlock, now: FreeBlock) => elsewhere(old, now) || pastLine(old, now) || pastOther.has(`${old.id} ${now.id}`);
+  let displacedOne = false;
+
   let run: { what: ChangeWhat; place: ChangePlace; before: string[]; after: string[] } | null = null;
   const close = () => {
     if (run) tell('text', run.what, run.place, { ...(run.before.length ? { before: run.before.join('\n') } : {}), ...(run.after.length ? { after: run.after.join('\n') } : {}) });
@@ -478,7 +575,6 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
 
   // Tables and answer areas, then writing that changed in no word: a blank line, a block cut in two.
   const blocks = ({ paper }: Side, kind: FreeBlock['kind']) => (paper.freeBlocks ?? []).filter((block) => block.kind === kind);
-  const body = (block: FreeBlock) => without(block, 'id', 'partId', 'beforeQuestionId', 'pictures');
   for (const kind of ['table', 'lines'] as const) {
     const found = pair(blocks(before, kind), blocks(after, kind), (one, other) => alike(body(one), body(other)));
     const rows = (block: FreeBlock): Line[] => (block.kind === 'table' ? (block as FreeTableBlock).rows.map((row) => ({ text: row.filter((cell) => cell.trim()).join(' · ') })) : []);
@@ -489,7 +585,7 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     for (const [one, other] of found.both) {
       const place = writingPlace(after, other);
       let reworded = false;
-      if (elsewhere(one, other)) tell('text', 'textMoved', place, { after: count(other) });
+      if (displaced(one, other)) { displacedOne = true; tell('text', 'textMoved', place, { after: count(other) }); }
       if (kind === 'lines' && one.kind === 'lines' && other.kind === 'lines' && one.count !== other.count) tell('text', 'linesChanged', place, { before: count(one), after: count(other) });
       for (const step of readTogether(rows(one), rows(other))) {
         if (step.before?.text === step.after?.text) continue;
@@ -504,10 +600,8 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     }
   }
   const quiet = pair(blocks(before, 'text').filter(({ id }) => !told.has(id)), blocks(after, 'text').filter(({ id }) => !told.has(id)), () => false);
-  const spaced = [...quiet.gone.map((block) => [before, block] as const), ...quiet.come.map((block) => [after, block] as const),
+  const spaced = () => [...quiet.gone.map((block) => [before, block] as const), ...quiet.come.map((block) => [after, block] as const),
     ...quiet.both.flatMap(([one, other]) => (alike(body(one), body(other)) && !elsewhere(one, other) ? [] : [[after, other] as const]))];
-  for (const [side, block] of spaced) tell('text', 'look', writingPlace(side, block), { after: plain((block as FreeTextBlock).paragraphs.join(' ')) });
-
   // Pictures: the same one in its place, elsewhere, then another in that place.
   const old = picturesOf(before, (id) => id), now = picturesOf(after, (id) => oldQuestion.get(id) ?? id);
   const match = (same: (one: Shown, other: Shown) => boolean, matched: (one: Shown, other: Shown) => void) => {
@@ -516,16 +610,37 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
       if (at >= 0) { matched(old[at], other); old.splice(at, 1); now.splice(now.indexOf(other), 1); }
     }
   };
+  const movedTo = (one: Shown, other: Shown) => {
+    if (one.anchor && other.anchor && displaced(one.anchor, other.anchor)) { displacedOne = true; tell('images', 'pictureMoved', other.place, { picture: { after: other.src } }); }
+  };
   const seen = (one: Shown, other: Shown) => {
-    if (one.anchor && other.anchor && elsewhere(one.anchor, other.anchor)) tell('images', 'pictureMoved', other.place, { picture: { after: other.src } });
+    movedTo(one, other);
     if (!alike(one.look, other.look)) tell('images', 'pictureChanged', other.place, { picture: { after: other.src } });
   };
   match((one, other) => one.slot === other.slot && one.src === other.src, seen);
   match((one, other) => one.holder === other.holder && one.src === other.src, seen);
   match((one, other) => one.src === other.src, (_, other) => tell('images', 'pictureMoved', other.place, { picture: { after: other.src } }));
-  match((one, other) => one.slot === other.slot, (one, other) => tell('images', 'pictureReplaced', other.place, { picture: { before: one.src, after: other.src } }));
+  match((one, other) => one.slot === other.slot, (one, other) => {
+    movedTo(one, other);
+    tell('images', 'pictureReplaced', other.place, { picture: { before: one.src, after: other.src } });
+  });
   for (const one of old) tell('images', 'pictureRemoved', one.place, { picture: { before: one.src } });
   for (const other of now) tell('images', 'pictureAdded', other.place, { picture: { after: other.src } });
+
+  // A block cut in two, or two made one, around what moved is no change of its own: only the blank lines could be.
+  const blank = (side: Side) => {
+    const line = side === before ? 'before' : 'after';
+    const kept = new Map(steps.flatMap((step, at) => (step.before && step.after ? [[`${step[line]!.block.id} ${step[line]!.index}`, at] as const] : [])));
+    let last = -1;
+    return (side.paper.freeBlocks ?? []).flatMap((block) => (block.kind !== 'text' ? [] : block.paragraphs.flatMap((text, index) => {
+      last = kept.get(`${block.id} ${index}`) ?? last;
+      const layout = block.layout?.find((item) => item.index === index);
+      return text.trim() || layout?.points ? [] : [[last, text, layout && without(layout, 'index')]];
+    })));
+  };
+  if (!displacedOne || !alike(blank(before), blank(after))) {
+    for (const [side, block] of spaced()) tell('text', 'look', writingPlace(side, block), { after: plain((block as FreeTextBlock).paragraphs.join(' ')) });
+  }
 
   // The reading text, then the page.
   const reading = [before.paper.text, after.paper.text].map((text) => (text.none ? '' : text.body));
@@ -553,6 +668,6 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     const [title0, title1] = before.paper.title === after.paper.title ? ['', ''] : [before.paper.title, after.paper.title];
     tell('page', 'header', said, { before: named(heads[0], title0), after: named(heads[1], title1) });
   }
-  if (!list.length && !alike(unnamed(before.paper), unnamed(after.paper))) tell('page', 'other', said);
+  if (!list.length && !(alike(unnamed(before.paper), unnamed(after.paper)) && alike(pointedAt(before), pointedAt(after)))) tell('page', 'other', said);
   return list;
 }

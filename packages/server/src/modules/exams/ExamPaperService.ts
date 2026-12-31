@@ -189,12 +189,12 @@ export class ExamPaperService {
     return this.paperVersionService.list({ owner: 'exam', ids: targets.map((row) => row.id) });
   }
 
-  /** One of them, as the exam prints it now. */
+  /** One of them as it was saved, with the exam's name and marks of then: the page that restores it gives it those of now. */
   async version(id: string, versionId: string): Promise<ExamPaper> {
-    const { targets, facts } = await this.context(id);
+    const { targets } = await this.context(id);
     const paper = await this.paperVersionService.read({ owner: 'exam', ids: targets.map((row) => row.id) }, versionId);
     if (!paper) Err(404, this.et('paperVersionNotFound'));
-    return withExamFacts(paper, facts);
+    return paper;
   }
 
   /** Keeps the draft as its writer saved it by hand: refused once another save took its place. */

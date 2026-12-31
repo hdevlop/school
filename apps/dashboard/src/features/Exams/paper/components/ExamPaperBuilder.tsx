@@ -36,7 +36,7 @@ import { DOCX_LIMITS, DocxRefused, pictureSize, pictureTooLarge, readExamDocx, t
 import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, wordHeaderOf, changesPage, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
-import { paperShown, suggestedPaperTitle } from '../config/paperShown';
+import { paperAsKept, paperShown, suggestedPaperTitle } from '../config/paperShown';
 import { downloadPaperWord } from './paperWordFile';
 import { WordExportDialog } from './WordExportDialog';
 import { assessmentKind } from '../config/paperLabels';
@@ -294,9 +294,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // The school's name is the settings', in the paper's language.
   const branding = useSchoolPrintBranding(written.language).school;
   // The paper as it shows and prints, from what is written: the screen and the Word export read it the same way.
-  const describe = useCallback((written: ExamPaper): ExamPaper => paperShown(written, {
-    facts, school: { name: branding.name, nameAr: branding.nameAr }, assessmentType: owner === 'assessments' ? state.exam.type : null,
-  }), [facts, branding.name, branding.nameAr, owner, state.exam.type]);
+  const surroundings = useMemo(() => ({ school: { name: branding.name, nameAr: branding.nameAr }, assessmentType: owner === 'assessments' ? state.exam.type : null }),
+    [branding.name, branding.nameAr, owner, state.exam.type]);
+  const describe = useCallback((written: ExamPaper): ExamPaper => paperShown(written, { ...surroundings, facts }), [facts, surroundings]);
+  const asKept = useCallback((kept: ExamPaper): ExamPaper => paperAsKept(kept, surroundings), [surroundings]);
   const paper = useMemo(() => describe(written), [describe, written]);
   // An exam's type follows its paper's; an assessment keeps the type chosen in its form.
   useExamTypeFollowsPaper(paper.header.kind, state.exam.type, targetIds, owner === 'exams' && can('update:exams'), onExamChanged);
@@ -976,7 +977,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     selection.current = null;
     setWritingFocus(null);
     openQuestion(null);
-    change(() => normalizePaper(held), { undoable: true, before: 'restore' });
+    change(() => normalizePaper(withExamFacts(held, facts)), { undoable: true, before: 'restore' });
     if (await saveNow()) notify(t('examPaper.versions.restored', { time: versionTime(version.savedAt, interfaceLanguage) }), undo);
   };
 
@@ -1965,7 +1966,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
           }} />
       )}
       {canEdit && (
-        <PaperVersionsDialog open={dialog === 'versions'} onClose={() => setDialog(null)} examId={examId} owner={owner} current={written} describe={describe} logo={logo} ministry={ministry}
+        <PaperVersionsDialog open={dialog === 'versions'} onClose={() => setDialog(null)} examId={examId} owner={owner} current={written} describe={describe} asKept={asKept} logo={logo} ministry={ministry}
           sections={state.targets.length > 1 ? state.targets.flatMap((target) => target.section?.name ?? []) : []}
           onRestore={(version, held) => void restoreVersion(version, held)} />
       )}

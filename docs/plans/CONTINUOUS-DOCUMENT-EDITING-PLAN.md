@@ -728,7 +728,15 @@ After F10, add a summary of changes to text, images, questions and marks between
 - **Nothing that differs is left out:** a test changes each value of the sample papers alone, older and newer formats, and each must be told. What has no words of its own is told as a setting. Another test changes two values at once, one of each kind in every pairing, and neither may hide the other: a review found five cases where one did, corrected before the merge.
 - On the 53 papers of the development database, two identical copies never differ and the slowest comparison took 18 ms. Of 97 questions recognised from their writing, 96 are told as text made a question.
 
-**Limits.** The preview does not point at the changes. A line rewritten more than by half is told as one removed and one added. Changes of look are told, not described. A drawing that changed is told, not shown.
+**Corrected 31 December 2026, after the owner’s review.** Five differences were hidden:
+
+- **Another right answer among pictures, or choices still blank.** The answer is now told by its picture, or by its number.
+- **The exam’s name and marks of then.** Both copies were given the exam’s present ones before they were compared, by the server and by the page. A version is now read as it was saved. Its preview still shows it as it would be restored, with the present ones. The school’s name, which is a setting, is never told as a change.
+- **A picture moved past a paragraph while words changed.** Tables, answer lines, two pictures that change places, and a question’s own picture were hidden the same way.
+- **Exercises moved from one score to another of the same total**: « Exercices notés ensemble ».
+- **A version that cannot be read, on a phone**: **Modifications** says so and offers **Réessayer**.
+
+**Limits.** The preview does not point at the changes. A line rewritten more than by half is told as one removed and one added. Changes of look are told, not described. A drawing that changed is told, not shown. The preview has the exam’s present name and marks, even where **Modifications** tells they changed.
 
 **Where it is.** `config/paperChanges.ts`, `components/PaperChanges.tsx`, `components/PaperVersionsDialog.tsx`. Checks: `paperChanges.test.ts` and the `F12b` checks of `scripts/test-exam-document.mjs`. Chrome only: no real phone and no teacher yet.
 

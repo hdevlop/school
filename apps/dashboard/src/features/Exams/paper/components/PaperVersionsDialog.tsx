@@ -22,6 +22,8 @@ type Props = {
   current: ExamPaper;
   /** A paper as this exam shows and prints it. */
   describe: (paper: ExamPaper) => ExamPaper;
+  /** An earlier copy with the exam as it was then: its name, its marks. */
+  asKept: (paper: ExamPaper) => ExamPaper;
   logo?: string | null;
   ministry?: string | null;
   onRestore: (version: ExamPaperVersion, paper: ExamPaper) => void;
@@ -30,8 +32,10 @@ type Props = {
 
 /**
  * The paper's earlier versions (F12a): what each looked like, and the one to
- * go back to; what changed since, or between two of them (F12b). Looking changes nothing. Restoring replaces the draft, which
- * becomes a version in its turn; what is published stays until published again.
+ * go back to; what changed since, or between two of them (F12b).
+ * Its pages show it as it would be restored, with the exam's name and marks of
+ * now; its changes are told from what it held then. Looking changes nothing.
+ * Restoring replaces the draft, which becomes a version in its turn; what is published stays until published again.
  */
 export function PaperVersionsDialog({ open, ...props }: Props & { open: boolean }) {
   return (
@@ -43,7 +47,7 @@ export function PaperVersionsDialog({ open, ...props }: Props & { open: boolean 
 
 const CURRENT = 'current';
 
-function VersionsContent({ examId, owner, sections, current, describe, logo, ministry, onRestore }: Props) {
+function VersionsContent({ examId, owner, sections, current, describe, asKept, logo, ministry, onRestore }: Props) {
   const { t, language } = useTranslation();
   const { data, isFresh, isError, refetch } = usePaperVersions(examId, owner);
   const versions = isFresh && !isError ? data : null;
@@ -64,14 +68,15 @@ function VersionsContent({ examId, owner, sections, current, describe, logo, min
   const newer = Boolean(other && version && versions && versions.indexOf(other) > versions.indexOf(version));
   const changes = useMemo(() => {
     if (!paper || !otherPaper) return null;
-    const [from, to] = newer ? [otherPaper, paper] : [paper, otherPaper];
-    return paperChanges(describe(from), describe(to));
-  }, [describe, newer, otherPaper, paper]);
+    const [kept, against] = [asKept(paper), other ? asKept(otherPaper) : describe(otherPaper)];
+    return newer ? paperChanges(against, kept) : paperChanges(kept, against);
+  }, [asKept, describe, newer, other, otherPaper, paper]);
   // Beside the pages where there is room, in their place otherwise.
   const beside = useMediaQuery('(min-width: 1280px)');
   const [tab, setTab] = useState<'look' | 'changes'>('look');
   const [older, last] = newer ? [other, version] : [version, other];
 
+  const unread = <NErrorState title={t('examPaper.versions.previewFailed')} onRetry={() => void held.refetch()} retryLabel={t('examPaper.versions.retry')} />;
   const changed = version && (
     <aside aria-label={t('examPaper.changes.title')} data-paper-changes className="flex min-h-0 flex-1 flex-col gap-3">
       <Field label={t('examPaper.changes.with')}>
@@ -82,8 +87,8 @@ function VersionsContent({ examId, owner, sections, current, describe, logo, min
         )}
       </Field>
       <p className="text-xs text-muted-foreground">{older && (last ? t('examPaper.changes.between', { from: time(older), to: time(last) }) : t('examPaper.changes.since', { from: time(older) }))}</p>
-      {/* The version itself not read is said beside, with its own way to try again. */}
-      {other && against.isError ? <NErrorState title={t('examPaper.changes.failed')} onRetry={() => void against.refetch()} retryLabel={t('examPaper.versions.retry')} />
+      {/* The version itself not read is said once: beside, with its pages, or here in their place. */}
+      {held.isError && !beside ? unread : other && against.isError ? <NErrorState title={t('examPaper.changes.failed')} onRetry={() => void against.refetch()} retryLabel={t('examPaper.versions.retry')} />
         : held.isError ? null : !changes ? <NLoadingState surface="panel" className="flex-1" />
           : <PaperChanges changes={changes} className="min-h-0 flex-1 overflow-y-auto pe-1" />}
     </aside>
@@ -125,7 +130,7 @@ function VersionsContent({ examId, owner, sections, current, describe, logo, min
                       value={tab} ariaLabel={t('examPaper.versions.title')} onChange={setTab}
                       options={[{ value: 'look', label: t('examPaper.changes.look') }, { value: 'changes', label: changes ? `${t('examPaper.changes.title')} (${changes.length})` : t('examPaper.changes.title') }]} />
                   )}
-                  {!beside && tab === 'changes' ? changed : held.isError ? <NErrorState title={t('examPaper.versions.previewFailed')} onRetry={() => void held.refetch()} retryLabel={t('examPaper.versions.retry')} />
+                  {!beside && tab === 'changes' ? changed : held.isError ? unread
                     : !shown ? <NLoadingState surface="panel" className="flex-1" />
                       : <PaperLook key={version.id} paper={shown} logo={logo} ministry={ministry} className="min-h-0 flex-1" />}
                   <div className="flex flex-wrap items-center justify-between gap-3">

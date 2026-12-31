@@ -3361,6 +3361,64 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await panel.getByRole('button', { name: t.versions.retry, exact: true }).click();
     await panel.getByText(t.changes.none, { exact: true }).waitFor();
   }],
+  ['F12b an exam renamed and out of other marks since, and between two versions', 'id=words', async (it) => {
+    const { page, school, t } = it;
+    school.changeExam('words', { title: 'Premier essai', totalMarks: 10 });
+    school.keepNow('words');
+    school.changeExam('words', { title: 'Second essai', totalMarks: 20 });
+    school.keepNow('words');
+    await page.reload();
+    await it.sheet.getByText('Cite deux fruits.').first().waitFor();
+    await history(it);
+    const dialog = versionsDialog(it);
+    const panel = dialog.locator('[data-paper-changes]');
+    await panel.getByText(t.changes.none, { exact: true }).waitFor();
+    const renamed = async () => {
+      await panel.locator('[data-change=header]').waitFor();
+      assert.deepEqual((await panel.locator('[data-change]').evaluateAll((all) => all.map((each) => each.dataset.change))).sort(), ['header', 'scoring']);
+      assert.deepEqual([await panel.locator('[data-change=scoring] del').innerText(), await panel.locator('[data-change=scoring] ins').innerText()], ['10', '20']);
+      assert.match(await panel.locator('[data-change=header] del').innerText(), /Premier essai/u);
+      assert.match(await panel.locator('[data-change=header] ins').innerText(), /Second essai/u);
+    };
+    await dialog.locator('li').last().getByRole('button').click();
+    await renamed();
+    await panel.getByRole('combobox').click();
+    await page.getByRole('option').nth(1).click();
+    await renamed();
+  }],
+  ['F12b another picture is the right answer, shown', 'id=words', async (it) => {
+    const { page, school } = it;
+    const other = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>').toString('base64')}`;
+    const asked = (correctChoiceId) => school.saveElsewhere(['words'], (paper) => {
+      paper.parts[0].questions = [...paper.parts[0].questions.filter(({ id }) => id !== 'pics'), q('pics', 'mcq', 'Coche la bonne image', { choices: [{ id: 'c1', text: '', picture: PIXEL }, { id: 'c2', text: '', picture: other }], correctChoiceId })];
+      return paper;
+    });
+    asked('c1');
+    school.keepNow('words');
+    asked('c2');
+    await page.reload();
+    await it.sheet.getByText('Coche la bonne image').first().waitFor();
+    await history(it);
+    const answer = versionsDialog(it).locator('[data-paper-changes] [data-change=answer]');
+    await answer.waitFor();
+    assert.deepEqual([await answer.locator('del img').getAttribute('src'), await answer.locator('ins img').getAttribute('src')], [PIXEL, other]);
+    await it.shot('f12b-picture-answer');
+  }],
+  ['F12b a version that cannot be read on a phone is said in Modifications, and asked for again', 'id=words', async (it) => {
+    const { school, t } = it;
+    school.keepNow('words');
+    await history(it);
+    const dialog = versionsDialog(it);
+    await dialog.locator('li').first().waitFor();
+    school.refuseReads(true);
+    await dialog.locator('li').first().getByRole('button').tap();
+    await dialog.getByText(t.changes.title, { exact: true }).tap();
+    const panel = dialog.locator('[data-paper-changes]');
+    await panel.getByText(t.versions.previewFailed, { exact: true }).waitFor({ timeout: 30_000 });
+    school.refuseReads(false);
+    await panel.getByRole('button', { name: t.versions.retry, exact: true }).tap();
+    await panel.getByText(t.changes.none, { exact: true }).waitFor();
+  }, { width: 390, height: 844, touch: true }],
   ['F12b the changes on a phone, in Arabic, in the preview’s place', 'id=words&lang=ar', async (it) => {
     const { page, school, t } = it;
     school.keepNow('words');
