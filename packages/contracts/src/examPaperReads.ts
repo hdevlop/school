@@ -1,4 +1,4 @@
-import type { ExamPaper, ExamPaperQuestion } from './examPaper';
+import type { ExamPaper, ExamPaperQuestion, WritingLayout } from './examPaper';
 
 /**
  * The optional pieces the paper gained with continuous editing (December
@@ -9,9 +9,10 @@ import type { ExamPaper, ExamPaperQuestion } from './examPaper';
  * picture between two paragraphs of a question. `correctChoiceIds`: several
  * right answers. `ungraded`: worth nothing on purpose. `planned`: an
  * exercise's own marks over its questions. `marked`: a question its teacher
- * wants to look at again.
+ * wants to look at again. `paragraphBox`: a colour behind a paragraph, or a
+ * line over or under it.
  */
-export const EXAM_PAPER_PIECE_VALUES = ['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup'] as const;
+export const EXAM_PAPER_PIECE_VALUES = ['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup', 'paragraphBox'] as const;
 export type ExamPaperPiece = (typeof EXAM_PAPER_PIECE_VALUES)[number];
 
 /**
@@ -19,11 +20,11 @@ export type ExamPaperPiece = (typeof EXAM_PAPER_PIECE_VALUES)[number];
  * format later takes the next number, here and in `examPaperNeeds`, so that a
  * page opened before it never writes over a paper that has one.
  */
-export const EXAM_PAPER_READS = 3;
+export const EXAM_PAPER_READS = 4;
 
 type Written = Pick<ExamPaper, 'parts' | 'freeBlocks'>;
 
-const HOLDS: Record<Exclude<ExamPaperPiece, 'pointsWritten' | 'scoreGroup'>, (question: ExamPaperQuestion) => boolean> = {
+const HOLDS: Record<Exclude<ExamPaperPiece, 'pointsWritten' | 'scoreGroup' | 'paragraphBox'>, (question: ExamPaperQuestion) => boolean> = {
   pictureLine: (question) => question.pictureLine !== undefined,
   correctChoiceIds: (question) => question.correctChoiceIds !== undefined,
   ungraded: (question) => question.ungraded !== undefined,
@@ -31,10 +32,13 @@ const HOLDS: Record<Exclude<ExamPaperPiece, 'pointsWritten' | 'scoreGroup'>, (qu
   marked: (question) => question.review === 'marked',
 };
 
+const boxed = (layout: readonly WritingLayout[] | undefined) => Boolean(layout?.some((paragraph) => paragraph.shading !== undefined || paragraph.lines !== undefined));
+
 /** Which of those pieces a paper has. */
 export function examPaperPieces({ parts, freeBlocks }: Written): ReadonlySet<ExamPaperPiece> {
   const found = new Set<ExamPaperPiece>();
   if (freeBlocks?.some((block) => block.kind === 'text' && block.layout?.some((paragraph) => paragraph.pointsWritten))) found.add('pointsWritten');
+  if (freeBlocks?.some((block) => (block.kind === 'text' ? boxed(block.layout) : block.kind === 'table' && block.formats?.some((format) => boxed(format.layout))))) found.add('paragraphBox');
   if (parts.some((part) => part.scoreGroup !== undefined)) found.add('scoreGroup');
   for (const question of parts.flatMap((part) => part.questions)) {
     for (const [piece, holds] of Object.entries(HOLDS)) if (holds(question)) found.add(piece as ExamPaperPiece);
@@ -46,7 +50,7 @@ export function examPaperPieces({ parts, freeBlocks }: Written): ReadonlySet<Exa
 export const examPaperNeeds = (paper: Written | null | undefined) => {
   if (!paper) return 1;
   const pieces = examPaperPieces(paper);
-  return pieces.has('scoreGroup') ? 3 : pieces.size ? 2 : 1;
+  return pieces.has('paragraphBox') ? 4 : pieces.has('scoreGroup') ? 3 : pieces.size ? 2 : 1;
 };
 
 /** Whether a page that says it `reads` so much may write over these copies; one from before the question says nothing. */

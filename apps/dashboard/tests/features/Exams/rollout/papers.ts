@@ -29,11 +29,14 @@ export const PIECES: Record<ExamPaperPiece, ExamPaper> = {
   planned: paper([question('a', 'short_answer', 'Observe la figure.', 0, { planned: 3, lines: 0 }), question('b', 'short_answer', 'Nomme-la.', 3, { sub: true })]),
   scoreGroup: paper([], { parts: [{ ...paper([question('a', 'short_answer', 'Explique.', 2)]).parts[0], scoreGroup: 0 }] }),
   marked: paper([question('a', 'short_answer', 'Cite deux villes.', 2, { review: 'marked' })]),
+  paragraphBox: paper([question('a', 'short_answer', 'Cite deux métiers.', 2)], {
+    freeBlocks: [{ id: 'libre', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Domaine 1', 'Lis chaque consigne.'], layout: [{ index: 0, shading: 'dde7f3' }, { index: 1, lines: { top: { width: 0.5, color: 'a6a6a6', space: 4 } } }] }],
+  }),
 };
 
 /** All of them on one paper. */
 const combined = paper(Object.entries(PIECES).flatMap(([piece, { parts }]) => parts.flatMap((part) => part.questions.map((each) => ({ ...each, id: `${piece}-${each.id}` })))),
-  { freeBlocks: PIECES.pointsWritten.freeBlocks });
+  { freeBlocks: [...PIECES.pointsWritten.freeBlocks!, ...PIECES.paragraphBox.freeBlocks!.map((block) => ({ ...block, id: 'domaine' }))] });
 export const NEWER = { ...combined, parts: combined.parts.map((part) => ({ ...part, scoreGroup: 0 })) };
 
 /** What only whoever corrects may read, for each kind of question; null where the answer is an order, a link or a tick, not words. */

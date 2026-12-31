@@ -39,7 +39,7 @@ const refused = (reason: DocumentRefusal, detail: string): AppliedChange => ({ s
  * from 6 to 72 points, one of the paper's fonts, room up to 72 points. The
  * server would refuse the rest; it is said here first, never dropped.
  */
-const PAPER_LAYOUT = new Set(['index', 'title', 'align', 'spacing', 'lineSpacing', 'direction', 'list', 'indent', 'indentStart', 'indentEnd', 'firstLine', 'tabs', 'before', 'after', 'pageBreak', 'keepNext', 'annotations']);
+const PAPER_LAYOUT = new Set(['index', 'title', 'align', 'spacing', 'lineSpacing', 'direction', 'list', 'indent', 'indentStart', 'indentEnd', 'firstLine', 'tabs', 'before', 'after', 'shading', 'lines', 'pageBreak', 'keepNext', 'annotations']);
 const PAPER_RUN = new Set(['start', 'end', 'bold', 'italic', 'underline', 'strike', 'script', 'size', 'pt', 'font', 'color', 'highlight']);
 const FONTS = new Set<string>(WRITING_FONT_VALUES);
 function unkept(block: Block): string[] {

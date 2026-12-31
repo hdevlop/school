@@ -883,6 +883,8 @@ export const WRITING_LIMITS = {
   lines: { min: 0.5, max: 5 }, linePt: { min: 1, max: 400 },
   /** Tab stops a paragraph keeps, as Word. */
   tabs: 64,
+  /** How far a line over or under a paragraph may stand from its words, in points, as Word. */
+  lineSpace: 31,
 } as const;
 
 /** How the words after a tab stand on its stop: from it, around it, up to it, their decimal sign on it; or a line drawn there, no stop. */
@@ -920,6 +922,8 @@ export interface WritingStyle {
 export type WritingRun = WritingStyle & { start: number; end: number };
 /** How one text of a question looks: the text by its name in it (`prompt`, `choice:<id>`, `pair:<id>:left`…, see examPaperLooks), its styled words as runs into it. */
 export interface ExamPaperLook { at: string; runs: WritingRun[] }
+/** A line over or under a paragraph; `space`: how far from its words, in points (`WRITING_LIMITS.lineSpace`), none being against them. */
+export type WritingLine = FreeTableLine & { space?: number };
 export interface WritingLayout {
   title?: true;
   align?: 'left' | 'center' | 'right' | 'justify';
@@ -939,6 +943,10 @@ export interface WritingLayout {
   firstLine?: number;
   /** Word's tab stops, in order, at most `WRITING_LIMITS.tabs`. */
   tabs?: WritingTabStop[];
+  /** The colour behind the paragraph, six hexadecimal digits in lower case. */
+  shading?: string;
+  /** A line over it, under it or both: never none. */
+  lines?: { top?: WritingLine; bottom?: WritingLine };
   /**
    * The paragraph is an instruction worth marks without being a guided
    * question: half points, more than 0, at most `EXAM_PAPER_LIMITS.points`.

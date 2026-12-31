@@ -25,7 +25,7 @@ import { mathPieces } from './paperMath';
 import { printedSigns } from './paperCalc';
 import { writingPieces } from './writingFormat';
 import { WRITING_FONTS } from './writingFonts';
-import { MM_PER_PT, indentsOf } from './writingLayout';
+import { MM_PER_PT, WORD_COMPACT, indentsOf } from './writingLayout';
 import { leftToRight, mathExpressions, mathTokens, type MathPart, type MathToken } from './writingMath';
 
 /**
@@ -512,11 +512,13 @@ class PaperExport {
         ...(layout.list === 'number' ? { list } : layout.list === 'bullet' ? { list: this.bullets } : {}),
         // Said exactly, Word's own: a multiple of its line, or an exact height.
         ...(layout.lineSpacing ? ('pt' in layout.lineSpacing ? { exact: layout.lineSpacing.pt * MM_PER_PT } : { line: layout.lineSpacing.lines })
-          : layout.spacing ? { line: layout.spacing === 'compact' ? 1.2 : layout.spacing === 'airy' ? 2 : 1.5 } : cell?.framed ? { line: 1 } : {}),
+          : layout.spacing ? { line: layout.spacing === 'compact' ? WORD_COMPACT : layout.spacing === 'airy' ? 2 : 1.5 } : cell?.framed ? { line: 1 } : {}),
         ...(indents.start ? { indent: indents.start * MM_PER_PT } : {}),
         ...(indents.end ? { indentEnd: indents.end * MM_PER_PT } : {}),
         ...(indents.firstLine && !layout.list ? { firstLine: indents.firstLine * MM_PER_PT } : {}),
         ...(layout.tabs?.length ? { tabs: layout.tabs.map((stop) => ({ ...stop, at: stop.at * MM_PER_PT })) } : {}),
+        ...(layout.shading ? { shading: layout.shading.toUpperCase() } : {}),
+        ...(layout.lines ? { lines: layout.lines } : {}),
         ...(layout.before !== undefined ? { before: layout.before } : {}),
         // None but its own, a heading's from its style: the paper sets its paragraphs one under the other.
         ...(layout.after !== undefined ? { after: layout.after } : layout.title && !cell ? {} : { after: 0 }),

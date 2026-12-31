@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { FreeTextBlock, WritingRun } from '@sms/contracts';
-import { indentsOf, lineHeightOf } from '../config/writingLayout';
+import { indentsOf, lineHeightOf, paragraphBoxOf } from '../config/writingLayout';
 import { writingPieces } from '../config/writingFormat';
 import { leftToRight, mathTokens, type MathPart, type MathToken } from '../config/writingMath';
 import type { RowRange } from '../config/paperPages';
@@ -42,6 +42,7 @@ export function WritingText({ block, range, points, listFrom = 0 }: {
           // A paragraph a page cuts keeps its room before on the first page, its room after on the last.
           marginBlockStart: attrs.before && start === base ? `${attrs.before}pt` : undefined,
           marginBlockEnd: attrs.after && end === limit ? `${attrs.after}pt` : undefined,
+          ...paragraphBoxOf(attrs, start === base, end === limit),
         }}>
         <MathRun text={paragraph.slice(start - base, end - base)} from={start} runs={writingPieces(block, { start, end })} />
         {(start === end || trailingBreak) && <br data-offset={end} />}

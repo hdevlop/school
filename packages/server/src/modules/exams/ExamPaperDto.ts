@@ -250,6 +250,9 @@ const lineSpacing = z.union([
 const tabStops = z.array(z.object({ at: length, kind: z.enum(WRITING_TAB_KIND_VALUES), leader: z.enum(WRITING_TAB_LEADER_VALUES).optional() }).strict())
   .max(WRITING_LIMITS.tabs)
   .refine((stops) => stops.every((stop, index) => index === 0 || stop.at > stops[index - 1].at), { message: 'validationMessages.examPaperTabOrder' });
+/** A line over a paragraph, under it or both: one of them at least. */
+const paragraphLine = tableLine.extend({ space: z.number().min(0).max(WRITING_LIMITS.lineSpace).optional() }).strict();
+const paragraphLines = z.union([z.object({ top: paragraphLine, bottom: paragraphLine.optional() }).strict(), z.object({ bottom: paragraphLine }).strict()]);
 /** A paragraph's layout, in both. */
 const paragraphLayout = z.object({
   index: z.number().int().nonnegative(),
@@ -266,6 +269,8 @@ const paragraphLayout = z.object({
   indentEnd: length.optional(),
   firstLine: length.optional(),
   tabs: tabStops.optional(),
+  shading: z.string().regex(/^[0-9a-f]{6}$/).optional(),
+  lines: paragraphLines.optional(),
 }).strict();
 
 /** Free writing as a paper keeps it, its words, tables, pictures and answer areas; the question bank keeps a selection's the same way. */

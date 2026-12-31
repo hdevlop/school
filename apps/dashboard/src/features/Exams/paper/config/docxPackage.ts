@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import type { FreeCellSides, FreeLinesRuling, FreeTableLine, FreeTableLook } from '@sms/contracts';
+import type { FreeCellSides, FreeLinesRuling, FreeTableLine, FreeTableLook, WritingLayout } from '@sms/contracts';
 import { NUMBER_MM, RUNNING_MM, type PageFrame, type PageSetup } from './paperPage';
 import { headerStyle } from './printedHeader';
 import { schoolYears } from './schoolYears';
@@ -107,6 +107,8 @@ export type DocxParagraph = {
   /** Word's tab stops, in order: their place from the start of the line, in millimetres. */
   tabs?: { at: number; kind: 'start' | 'center' | 'end' | 'decimal' | 'bar'; leader?: string }[];
   shading?: string;
+  /** Lines over and under it, in points. */
+  lines?: WritingLayout['lines'];
 };
 
 export type DocxCell = {
@@ -406,6 +408,10 @@ export class DocxWriter {
     if (paragraph.ruled) {
       const line = `w:val="${paragraph.ruled}" w:sz="6" w:space="1" w:color="000000"`;
       props += `<w:pBdr><w:bottom ${line}/><w:between ${line}/></w:pBdr>`;
+    }
+    else if (paragraph.lines) {
+      const drawn = (side: 'top' | 'bottom') => { const line = paragraph.lines?.[side]; return line ? `<w:${side} w:val="single" w:sz="${Math.max(2, Math.round(line.width * 8))}" w:space="${Math.round(line.space ?? 0)}" w:color="${line.color.toUpperCase()}"/>` : ''; };
+      props += `<w:pBdr>${drawn('top')}${drawn('bottom')}</w:pBdr>`;
     }
     if (paragraph.shading) props += `<w:shd w:val="clear" w:color="auto" w:fill="${paragraph.shading}"/>`;
     // Word's « left » and « right » are a paragraph's start and end, from the right in an Arabic one.

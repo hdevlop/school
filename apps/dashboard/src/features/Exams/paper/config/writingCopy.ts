@@ -6,7 +6,7 @@ import { cellPictures, mergeAt } from './freeTable';
 import { cellWriting, type CellPlace } from './tableWriting';
 import { freeValue, sliceWriting, writingPieces, type TextRange, type WritingFragment } from './writingFormat';
 import { HIGHLIGHT_CSS, writingColorOf } from './writingColors';
-import { decorationOf, indentsOf, lineHeightOf } from './writingLayout';
+import { decorationOf, indentsOf, lineHeightOf, paragraphBoxOf } from './writingLayout';
 import { WRITING_FONTS } from './writingFonts';
 
 /**
@@ -64,10 +64,12 @@ export function writingBody(fragment: WritingFragment): string {
     list = wanted;
     const tag = wanted ? 'li' : layout.title ? 'h2' : 'p';
     const indents = indentsOf(layout);
+    const box = paragraphBoxOf(layout);
     html += `<${tag} dir="${layout.direction ?? 'auto'}"${css({
       'text-align': layout.align, 'margin-inline-start': indents.start && !wanted ? `${indents.start}pt` : undefined,
       'margin-inline-end': indents.end ? `${indents.end}pt` : undefined, 'text-indent': indents.firstLine && !wanted ? `${indents.firstLine}pt` : undefined,
       'margin-top': layout.before ? `${layout.before}pt` : undefined, 'margin-bottom': layout.after ? `${layout.after}pt` : undefined,
+      background: box.backgroundColor, 'border-top': box.borderTop, 'padding-top': box.paddingTop, 'border-bottom': box.borderBottom, 'padding-bottom': box.paddingBottom,
       'line-height': layout.lineSpacing ? String(lineHeightOf(layout)) : layout.spacing && { compact: '1.2', normal: '1.5', airy: '2' }[layout.spacing],
     })}>${words || '<br>'}</${tag}>`;
   });

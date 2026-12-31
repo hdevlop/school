@@ -6,10 +6,18 @@ const marked = { parts: [{ questions: [{ review: 'marked' }] }] } as any;
 
 describe('what a page must read to write over a paper', () => {
   it('names the pieces in the order they came', () => {
-    expect(EXAM_PAPER_PIECE_VALUES).toEqual(['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup']);
+    expect(EXAM_PAPER_PIECE_VALUES).toEqual(['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup', 'paragraphBox']);
     const grouped = { parts: [{ scoreGroup: 0, questions: [] }] } as any;
     expect(readsPapers(2, [grouped])).toBe(false);
     expect(readsPapers(EXAM_PAPER_READS, [grouped])).toBe(true);
+  });
+  it('is more for a colour behind a paragraph or a line by it, on the page or in a cell', () => {
+    const line = { width: 0.5, color: 'a6a6a6' };
+    for (const freeBlocks of [[{ kind: 'text', layout: [{ index: 0, shading: 'dde7f3' }] }], [{ kind: 'text', layout: [{ index: 0, lines: { top: line } }] }], [{ kind: 'table', formats: [{ layout: [{ index: 0, shading: 'dde7f3' }] }] }]]) {
+      expect(examPaperNeeds({ parts: [], freeBlocks } as any)).toBe(4);
+      expect(readsPapers(3, [{ parts: [], freeBlocks } as any])).toBe(false);
+    }
+    expect(examPaperNeeds({ parts: [], freeBlocks: [{ kind: 'text', layout: [{ index: 0, align: 'center' }] }, { kind: 'table' }] } as any)).toBe(1);
   });
   it('is what every build does, until the paper has a newer piece', () => {
     expect([null, undefined, plain, marked].map(examPaperNeeds)).toEqual([1, 1, 1, 2]);

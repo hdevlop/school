@@ -99,7 +99,7 @@ const clean = <T extends object>(value: T): T =>
 /** Every formatting a run's words can have. */
 export const WRITING_STYLE_KEYS = ['bold', 'italic', 'underline', 'size', 'pt', 'font', 'color', 'highlight', 'strike', 'script'] as const;
 /** What Clear formatting takes from a paragraph: its look, never its list, its points, its direction or its page break. */
-const PARAGRAPH_LOOK = ['title', 'align', 'spacing', 'lineSpacing', 'indent', 'indentStart', 'indentEnd', 'firstLine', 'tabs', 'before', 'after'] as const;
+const PARAGRAPH_LOOK = ['title', 'align', 'spacing', 'lineSpacing', 'indent', 'indentStart', 'indentEnd', 'firstLine', 'tabs', 'before', 'after', 'shading', 'lines'] as const;
 /** One step of indent, Word's 1.27 cm, in points. */
 const INDENT_STEP_PT = 36;
 
@@ -422,8 +422,8 @@ export function replaceWriting(block: FreeTextBlock, { start, end }: TextRange, 
     }
     layout.sort((a, b) => a.index - b.index);
   } else if (added) {
-    // A new paragraph takes its alignment and list, never its heading, its points or its page break.
-    const { title: _title, points, pointsWritten, pageBreak: _break, keepNext: _keep, ...attrs } = paragraphStyle(block, first);
+    // A new paragraph takes its alignment and list, never its heading, its colour, its lines, its points or its page break.
+    const { title: _title, points, pointsWritten, pageBreak: _break, keepNext: _keep, shading: _shading, lines: _lines, ...attrs } = paragraphStyle(block, first);
     if (Object.keys(attrs).length) {
       for (let i = 1; i <= added; i++) layout.push({ ...attrs, index: first + i });
     }

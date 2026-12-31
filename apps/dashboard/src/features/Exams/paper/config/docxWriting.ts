@@ -11,7 +11,7 @@ import { writingFontOf } from './writingFonts';
 import { INDENT_MM, cssColor, writingColorOf } from './writingColors';
 import { DRAWN_MARK_MM, DRAWN_MARK_PT, DRAWN_MARKS, circledNumber, lineWidth, markSpots, type DrawnMarkKind } from './docxMarks';
 import { equationRuns, equationText, symbolCharacter } from './docxMath';
-import { CALIBRI_LINE, INDENT_STEP_PT, WORD_LINE, indentsOf } from './writingLayout';
+import { CALIBRI_LINE, INDENT_STEP_PT, WORD_COMPACT, WORD_LINE, indentsOf } from './writingLayout';
 import { signatureAmong } from './printedHeader';
 import { isYearsLabel, schoolYears } from './schoolYears';
 import { EXPONENT, joinMath, scriptCharacters } from './writingMath';
@@ -253,6 +253,8 @@ type ParaProps = {
   tabs?: Map<number, Omit<WritingTabStop, 'at'> | null>;
   /** No room between paragraphs of its style. */
   contextual?: boolean;
+  /** The colour behind it, and the lines over and under it; null: none, whatever its style has. */
+  shading?: string | null; lines?: WritingLayout['lines'] | null;
 };
 type Style = { type: string; basedOn?: string; title: boolean; para: ParaProps; run: RunProps; borders?: XmlNode; margins?: XmlNode };
 
@@ -303,7 +305,7 @@ function framedParagraph(node: XmlNode) {
   return Boolean(borders) && !child(pPr, 'w:sectPr') && ['w:top', 'w:left', 'w:bottom', 'w:right'].every((side) => elements(child(borders, side) && borders).some((line) => line.name === side && drawnLine(line)));
 }
 
-/** A cell's colour, none for white and for one too dark to read the paper's black words on. */
+/** A cell's or a paragraph's colour, none for white and for one too dark to read the paper's black words on. */
 function cellShade(shd: XmlNode | undefined) {
   const fill = shd?.attrs['w:fill']?.toLowerCase();
   if (!fill || !/^[0-9a-f]{6}$/u.test(fill) || fill === 'ffffff') return undefined;
@@ -353,6 +355,18 @@ function runProps(rPr: XmlNode | undefined, theme: Theme): RunProps {
   });
 }
 
+/** The lines over and under a paragraph; none for one with a line between paragraphs too: lines to write on. */
+function linesOf(borders: XmlNode): WritingLayout['lines'] | null {
+  const between = child(borders, 'w:between');
+  if (between && drawnLine(between)) return null;
+  const [top, bottom] = ['w:top', 'w:bottom'].map((name) => {
+    const node = child(borders, name);
+    const line = lineOf(node);
+    const space = Math.min(WRITING_LIMITS.lineSpace, Math.max(0, Number(node?.attrs['w:space']) || 0));
+    return line && { ...line, ...(space ? { space } : {}) };
+  });
+  return top || bottom ? { ...(top ? { top } : {}), ...(bottom ? { bottom } : {}) } : null;
+}
 function paraProps(pPr: XmlNode | undefined): ParaProps {
   if (!pPr) return {};
   const spacing = child(pPr, 'w:spacing');
@@ -363,6 +377,7 @@ function paraProps(pPr: XmlNode | undefined): ParaProps {
   const ind = child(pPr, 'w:ind');
   const amount = (value: string | undefined) => (value !== undefined && Number.isFinite(Number(value)) ? Number(value) : undefined);
   const first = amount(ind?.attrs['w:firstLine']);
+  const [shd, borders] = [child(pPr, 'w:shd'), child(pPr, 'w:pBdr')];
   const room = (side: 'before' | 'after') => (onOff({ name: '', attrs: { 'w:val': spacing?.attrs[`w:${side}Autospacing`] ?? '0' }, children: [] }) ? undefined : amount(spacing?.attrs[`w:${side}`]));
   return defined({
     left: amount(ind?.attrs['w:start'] ?? ind?.attrs['w:left']), hanging: amount(ind?.attrs['w:hanging']) ?? (first === undefined ? undefined : -first),
@@ -377,6 +392,7 @@ function paraProps(pPr: XmlNode | undefined): ParaProps {
     keepNext: onOff(child(pPr, 'w:keepNext')),
     tabs: tabStops(child(pPr, 'w:tabs')),
     contextual: onOff(child(pPr, 'w:contextualSpacing')),
+    shading: shd && (cellShade(shd) ?? null), lines: borders && linesOf(borders),
   });
 }
 
@@ -649,10 +665,12 @@ function excerpt(text: string) {
 
 const isParagraph = (entry: Entry | undefined): entry is Paragraph => entry?.type === 'paragraph';
 const wordsOf = (paragraph: Paragraph) => paragraph.pieces.map((piece) => piece.text).join('');
+/** A cell's line without the spaces at its end; a tab there is a line to write on (`cellParagraphs`). */
+const cellLine = (paragraph: Paragraph) => wordsOf(paragraph).replace(/[^\S\t]+$/u, '');
 /**
  * A cell's paragraphs as the paper keeps them: one for each line (a soft
- * break ends one), their tabs single, the blank ones at
- * its edges left out. A list counts from 1 in each cell; any other label is
+ * break ends one), its tabs a space each, those a line of dots fills (« Nom
+ * ........ ») as they are, the blank ones at its edges left out. A list counts from 1 in each cell; any other label is
  * written as Word shows it. `own`: in the paper's own copy, a cell without
  * words keeps its blank lines, formatted for what will be written there.
  */
@@ -665,13 +683,14 @@ function cellParagraphs(paragraphs: readonly Paragraph[], own = false): Paragrap
     const all: Piece[] = marker && 'label' in marker && !list ? [{ text: `${marker.label} `, props: pieces[0]?.props ?? {} }, ...pieces] : pieces;
     let line: Paragraph = { type: 'paragraph', pieces: [], layout: { ...layout, ...(list ? { list } : {}) }, base };
     lines.push(line);
+    const filled = layout.tabs?.some((stop) => stop.leader);
     for (const piece of all) {
-      piece.text.replace(/\t/gu, ' ').split('\n').forEach((part, index) => {
+      (filled ? piece.text : piece.text.replace(/\t/gu, ' ')).split('\n').forEach((part, index) => {
         if (index) {
           line = { type: 'paragraph', pieces: [], layout, base };
           lines.push(line);
         }
-        const text = line.pieces.length ? part : part.trimStart();
+        const text = line.pieces.length ? part : part.replace(/^[^\S\t]+/u, '');
         if (text) line.pieces.push({ ...piece, text });
       });
     }
@@ -1295,7 +1314,7 @@ class DocumentReader {
     const width = layout.widths.length;
     if (width > EXAM_PAPER_LIMITS.freeTableColumns) return false;
     const limit = freeCellLength(width);
-    const length = (lines: readonly Paragraph[]) => lines.reduce((sum, line) => sum + wordsOf(line).trimEnd().length + 1, -1);
+    const length = (lines: readonly Paragraph[]) => lines.reduce((sum, line) => sum + cellLine(line).length + 1, -1);
     const fits = (lines: readonly Paragraph[]) => lines.length <= FREE_CELL_LINES && length(lines) <= limit;
     let joined = false;
     cells = cells.map((cell) => (length(cell.content.lines) <= limit ? cell : { ...cell, content: { ...cell.content, lines: cell.content.lines.map(singleSpaced) } }));
@@ -1306,7 +1325,7 @@ class DocumentReader {
       const cell = cells[next];
       if (cell.rows !== 1 || cell.columns !== width || fits(cell.content.lines)) continue;
       const lines = cell.content.lines.filter((line) => wordsOf(line).trim());
-      const pieces = fits(lines) ? [lines] : cutLines(lines, (line) => wordsOf(line).trimEnd().length, width);
+      const pieces = fits(lines) ? [lines] : cutLines(lines, (line) => cellLine(line).length, width);
       if (!pieces) continue;
       const { pictures } = cell.content;
       const at = cell.row;
@@ -1325,7 +1344,7 @@ class DocumentReader {
       const cuts = new Map(cells.flatMap((cell) => {
         const { lines } = cell.content;
         if (cell.row !== at || cell.rows !== 1 || cell.columns === width || length(lines) <= limit) return [];
-        const pieces = cutLines(lines.filter(worded), (line) => wordsOf(line).trimEnd().length, width);
+        const pieces = cutLines(lines.filter(worded), (line) => cellLine(line).length, width);
         return pieces ? [[cell, pieces] as const] : [];
       }));
       const added = Math.max(0, ...[...cuts.values()].map((pieces) => pieces.length - 1));
@@ -1360,7 +1379,7 @@ class DocumentReader {
     if ((whole === true && joined) || rows > EXAM_PAPER_LIMITS.freeTableRows) return false;
     const kept: Paragraph[][][] = Array.from({ length: rows }, () => Array.from({ length: width }, () => []));
     for (const cell of content) kept[cell.row][cell.column] = cell.lines;
-    const values = kept.map((row) => row.map((lines) => lines.map((line) => wordsOf(line).trimEnd()).join('\n')));
+    const values = kept.map((row) => row.map((lines) => lines.map(cellLine).join('\n')));
     if (!values.every((row) => row.every((value) => value.length <= limit && !/[\r\u0000\u2028\u2029]/u.test(value)))) return false;
 
     // Not said to be a heading: bold words alone make it one, a picture among them does not.
@@ -1417,7 +1436,7 @@ class DocumentReader {
     for (let row = 0; row < layout.rows; row++) {
       const line = Array.from({ length: layout.widths.length }, (_, column) => {
         const cell = layout.cells.find((item) => item.row === row && item.column === column);
-        return cell ? cell.content.lines.map((item) => wordsOf(item).trimEnd()).join(' ').replace(/\n/gu, ' ') : '';
+        return cell ? cell.content.lines.map((item) => wordsOf(item).trimEnd()).join(' ').replace(/[\n\t]/gu, ' ') : '';
       }).join('\t');
       if (line.trim()) this.entries.push({ type: 'paragraph', pieces: [{ text: line, props: {} }], layout: {} });
     }
@@ -1499,6 +1518,29 @@ class DocumentReader {
     this.entries.push({ type: 'lines', ...item });
   }
 
+  /** What the paragraph just read drew its lines as (`box`); a table or a picture after it is told by the entries. */
+  private ruled: string | undefined;
+  /**
+   * A paragraph's colour, and the lines over and under it: once around those
+   * alike that follow one another, as Word draws them. In a cell they are
+   * read from the paper's own copy only, any other's being the cell's to have.
+   */
+  private box(node: XmlNode, layout: WritingLayout, para: ParaProps) {
+    const above = this.ruled;
+    this.ruled = undefined;
+    if ((this.inCell && !this.paperCopy()) || framedParagraph(node)) return;
+    // The grey the paper's own copy puts behind a part's heading is its look, not the writing's.
+    if (para.shading && !(this.paperCopy() && para.shading === GREY.toLowerCase())) layout.shading = para.shading;
+    if (!para.lines) return;
+    const { top, bottom } = para.lines;
+    this.ruled = JSON.stringify([top, bottom, para.left, para.right, para.hanging]);
+    const last = this.entries.at(-1);
+    const goesOn = above === this.ruled && last?.type === 'paragraph';
+    if (goesOn && last.layout.lines) last.layout = defined({ ...last.layout, lines: last.layout.lines.top && { top: last.layout.lines.top } });
+    const lines = defined({ top: goesOn ? undefined : top, bottom });
+    if (Object.keys(lines).length) layout.lines = lines;
+  }
+
   private paragraph(node: XmlNode) {
     const pPr = child(node, 'w:pPr');
     const direct = paraProps(pPr);
@@ -1539,8 +1581,8 @@ class DocumentReader {
     if (para.line !== undefined) {
       const lines = Math.min(WRITING_LIMITS.lines.max, Math.max(WRITING_LIMITS.lines.min, Math.round(para.line * 100) / 100));
       const words = spoken(node).trim();
-      // The paper's own copy says its three steps as 1.2, 1.5 and 2: another is one said exactly.
-      if (own && !this.inCell && direct.line !== undefined && ![1.2, 1.5, 2].includes(lines)) layout.lineSpacing = { lines };
+      // The paper's own copy says its three steps as WORD_COMPACT (1.2 in older ones), 1.5 and 2: another is one said exactly.
+      if (own && !this.inCell && direct.line !== undefined && ![WORD_COMPACT, 1.2, 1.5, 2].includes(lines)) layout.lineSpacing = { lines };
       // A Word file's, as it says (1.08, 1.15, 1.75), or its pages end elsewhere: Word's single, 1.5 and double are the paper's own
       // steps. Not a blank line, the room to write in, nor Arabic, whose letters need the paper's own.
       else if (!own && para.line > 1.05 && ![1.5, 2].includes(lines) && words && !para.bidi && !startsRtl(words)) layout.lineSpacing = { lines };
@@ -1558,6 +1600,8 @@ class DocumentReader {
       const points = Math.min(WRITING_LIMITS.space, Math.round((room ?? 0) / 10) / 2);
       if (points > 0 && (styled || room !== inherited[side])) layout[side] = points;
     }
+
+    this.box(node, layout, para);
 
     const paragraph: Paragraph = { type: 'paragraph', pieces: [], layout, base: runBase, after: para.contextual ? 0 : (para.after ?? 0) / 20, line: para.line ?? 1 };
     const markLook = runProps(child(pPr, 'w:rPr'), this.styles.theme);
@@ -1685,7 +1729,7 @@ class DocumentReader {
         paragraph.pieces = part.pieces;
         if (hasWords(part) || marker || (!pictures.length && !beside && !sideBySide.length && !row.length && parts.length === 1)) this.add(paragraph);
       } else if (hasWords(part)) {
-        this.add({ type: 'paragraph', pieces: part.pieces, layout: { ...layout }, base: runBase });
+        this.add({ type: 'paragraph', pieces: part.pieces, layout: defined({ ...layout, lines: undefined }), base: runBase });
       }
     });
     // A picture at the end of its words, or floating, comes after them, placed as its paragraph is.
@@ -2802,7 +2846,7 @@ function toItems(entries: readonly Entry[], own?: Pick<RunProps, 'size' | 'sizeC
   // The number the paper gives the next numbered paragraph: its lists go on counting past a table or a picture, as Word's do.
   let counted = 0;
   // A line holding a page break is not blank: the page begins there.
-  const blank = (paragraph: Paragraph) => !paragraph.marker && !paragraph.layout.pageBreak && !paragraph.pieces.some((piece) => piece.text.trim());
+  const blank = (paragraph: Paragraph) => !paragraph.marker && !paragraph.layout.pageBreak && !paragraph.layout.lines && !paragraph.pieces.some((piece) => piece.text.trim());
 
   /** The next text begins under a drawing over it: its first lines are where it stands. */
   let keepStart = false;
