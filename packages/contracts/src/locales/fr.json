@@ -9107,7 +9107,7 @@
       "replaceConfirm": "Remplacer tout le contenu de la copie par ce fichier Word ? Ctrl+Z le rétablit.",
       "changes": "À savoir avant d’importer",
       "note": {
-        "answerKey": "Ce fichier est un corrigé : ses réponses seront visibles sur la copie des élèves",
+        "answerKey": "Ce fichier est un corrigé : ses réponses seront visibles sur la copie des élèves. Son titre reste en haut de la copie, et un avertissement s’affiche avant l’impression pour les élèves",
         "strike": "Mots barrés importés sans leur barre",
         "tracked": "Modifications suivies importées comme acceptées",
         "comment": "Commentaires non importés",
@@ -9161,6 +9161,7 @@
         "macro": "Fichier Word avec macros (.docm) : enregistrez-le en .docx.",
         "tooLarge": "Ce fichier Word est trop volumineux.",
         "empty": "Ce fichier Word ne contient aucun texte à importer.",
+        "unreadable": "Ce document contient une mise en forme que cette page ne peut pas ouvrir. Rien n’a été importé.",
         "tooLong": "Ce texte dépasse les limites de la copie : importez une partie du document.",
         "damaged": "Ce fichier Word est endommagé : ouvrez-le dans Word, enregistrez-le à nouveau, puis réessayez."
       },
@@ -9504,6 +9505,7 @@
       "recoveryFailed": "Impossible de conserver le brouillon sur cet appareil. Gardez cette page ouverte et copiez vos modifications avant de quitter.",
       "reload": "Recharger"
     },
+    "unreadable": "Ce changement ferait une copie que cette page ne peut plus ouvrir. Il n’a pas été fait et la copie n’a pas changé.",
     "paused": "Cette fonction est suspendue pour le moment. La copie n’a pas changé.",
     "conflict": {
       "title": "Une copie plus récente existe",
@@ -10216,6 +10218,7 @@
         "question": "Question {{number}} : {{missing}}",
         "key": "Question {{number}} : corrigé incomplet ({{answered}}/{{rows}} réponses)",
         "group": "Question {{number}} : ses sous-questions font {{points}} p sur {{planned}} prévus",
+        "correction": "Cette copie est un corrigé (« {{text}} ») : ses réponses seront imprimées pour les élèves",
         "mark": "Points à compléter : « {{text}} »"
       },
       "allGood": "Tout est prêt : rien à vérifier.",
@@ -10232,6 +10235,7 @@
     },
     "printCheck": {
       "title": "À vérifier avant d’imprimer : {{count}}",
+      "readerDescription": "Ne distribuez pas cette copie aux élèves sans l’avoir vérifiée avec l’enseignant.",
       "description": "La copie s’imprime telle qu’elle est. Corrigez ces points, ou imprimez quand même.",
       "anyway": "Imprimer quand même",
       "anywayKey": "Imprimer le corrigé quand même"
@@ -10635,6 +10639,7 @@
     "export": {
       "pdf": "Exporter en PDF",
       "preparingPdf": "Préparation du PDF…",
+      "correctionConfirm": "Cette copie est un corrigé : ses réponses seront visibles sur la copie des élèves. Continuer quand même ?",
       "pdfHint": "Dans la fenêtre d’impression, choisissez « Enregistrer au format PDF ».",
       "pdfFailed": "Le PDF n’a pas pu être créé.",
       "word": "Exporter en Word (.docx)",

@@ -33,6 +33,7 @@ import { isDocx, withImportedPaper } from '../config/paperImport';
 import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
 import { convertWriting as writingToConvert } from '../config/paperConvert';
 import { DOCX_LIMITS, DocxRefused, pictureSize, pictureTooLarge, readExamDocx, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
+import { paperCorrection, wordCorrection } from '../config/correctionSheet';
 import { hasWordContent, isWholeWord, placeWordItems, resolveDocxPictures, wordHeaderOf, changesPage, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
@@ -287,6 +288,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       } },
     }),
     onPaused: state.newEditing === false ? () => toast.error(t('examPaper.paused'), { id: 'exam-paper-paused' }) : undefined,
+    onUnreadable: () => toast.error(t('examPaper.unreadable'), { id: 'exam-paper-unreadable' }),
     keep: { examId: recordKey, version: state.updatedAt, asideKey },
   });
   const { paper: written, change, undo, redo } = editor;
@@ -814,6 +816,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       const heading = letterhead ? await resolveDocxPictures(letterhead, preparePicture) : undefined;
       // Each picture drawn and made small here, as one inserted by hand: nothing leaves the device.
       const { items, notes } = await resolveDocxPictures(read, preparePicture);
+      // A correction never goes in unasked: its answers would be on the pupils' copy.
+      if (!notes.some((note) => note.kind === 'answerKey') && wordCorrection({ name: file.name, items, notes, heading }, editor.latest().language)) notes.unshift({ kind: 'answerKey', near: '' });
       // On a paper with nothing on it, a file the paper can hold as it is goes straight in: there is nothing to choose.
       // What it would lose or change is told first, in its preview.
       // A Word header is: the teacher says which one to keep. Only the header the paper itself wrote is left out unasked.
@@ -912,15 +916,18 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     }
   }, [inDocument, paper.language, paper.title, saveNow, suggestedTitle, t]);
 
+  // Whoever prints is told of a correction about to go to the pupils; its key is meant to have the answers.
+  const printChecks = useCallback((kind: PrintKind) => (kind === 'key' ? checks : issues)
+    .filter((issue) => (issue.kind === 'correction' ? kind !== 'key' : canEdit)), [canEdit, checks, issues]);
   // A writer is told first what is left to check: an empty question is printed for the whole class; the key's gaps, with the key.
   const requestPrint = useCallback((kind: PrintKind) => {
-    if (canEdit && (kind === 'key' ? checks : issues).length) {
+    if (printChecks(kind).length) {
       setPendingPrint(kind);
       setDialog('print');
       return;
     }
     void printNow(kind);
-  }, [canEdit, checks, issues, printNow]);
+  }, [printChecks, printNow]);
 
   // The questions' points brought to the exam's total, by their weight; undone from its toast.
   const fitPoints = useCallback(() => {
@@ -1136,9 +1143,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     }
     if (issue.kind === 'total') { openQuestion(null); setPanel('details'); return; }
     if (issue.kind === 'group') { openQuestion(issue.questionId, { focus: true }); return; }
-    if (issue.kind === 'mark') {
+    if (issue.kind === 'mark' || issue.kind === 'correction') {
       openQuestion(null);
-      const at = { partId: issue.partId, beforeQuestionId: issue.beforeQuestionId, id: issue.blockId, start: issue.start, end: issue.start };
+      const start = issue.kind === 'mark' ? issue.start : 0;
+      const at = { partId: issue.partId, beforeQuestionId: issue.beforeQuestionId, id: issue.blockId, start, end: start };
       if (inDocument) onSheet.current?.goTo(at); else setWritingFocus(at);
       return;
     }
@@ -1599,6 +1607,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
   // The paper as it is now, as an editable Word file: the pupils' copy, or the answer key for those who write the paper.
   const exportWord = async (kind: PrintKind) => {
     if (exporting || (kind === 'key' && !canEdit)) return;
+    if (kind !== 'key' && paperCorrection(editor.latest()) && !window.confirm(t('examPaper.export.correctionConfirm'))) return;
     setExporting(true);
     const working = toast.loading(t('examPaper.export.preparing'));
     try {
@@ -1905,8 +1914,8 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
       <PublishDialog open={dialog === 'publish'} onClose={() => setDialog(null)} issues={checks} points={points} total={paper.header.totalPoints}
         targets={targetsLabel} questions={count} pages={pageCount} keyed={keyCount.keyed} partialKey={keyCount.partial}
         publishing={isPublishing} onFix={fix} onPublish={() => void publish()} />
-      <PrintCheckDialog open={dialog === 'print'} onClose={() => setDialog(null)} issues={pendingPrint === 'key' ? checks : issues} answerKey={pendingPrint === 'key'}
-        onFix={fix} onPrint={() => { setDialog(null); void printNow(pendingPrint); }} />
+      <PrintCheckDialog open={dialog === 'print'} onClose={() => setDialog(null)} issues={printChecks(pendingPrint)} answerKey={pendingPrint === 'key'}
+        onFix={canEdit ? fix : undefined} onPrint={() => { setDialog(null); void printNow(pendingPrint); }} />
       {canReadPaper && (
         <ImportPaperDialog open={dialog === 'import'} onClose={() => setDialog(null)} language={paper.language} read={readPaper} onRead={importRead} given={givenWord ? null : given}
           onWord={(file) => void readWord(file, importCaret.current)} />

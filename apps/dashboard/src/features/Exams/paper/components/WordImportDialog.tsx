@@ -6,6 +6,8 @@ import { AlertTriangle, FileText, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
+import { opensInEditor } from '../adapter/opensInEditor';
+import { underCorrectionLabel, wordCorrection } from '../config/correctionSheet';
 import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxNote, type DocxNoteKind, type DocxPage } from '../config/docxWriting';
 import type { FreeSelection } from '../config/paperFreeText';
 import { sheetWidthPx, type PageFrame } from '../config/paperPage';
@@ -39,7 +41,7 @@ const previewId = () => `word-preview-${++previewIds}`;
 const SHOWN_PLACES = 3;
 const MARGIN_ORDER = ['top', 'bottom', 'left', 'right'] as const;
 /** Told of the whole file, not of a place in it. */
-const PLACELESS = new Set<DocxNoteKind>(['answerKey', 'header', 'footer', 'pageLayout', 'fonts']);
+const PLACELESS = new Set<DocxNoteKind>(['header', 'footer', 'pageLayout', 'fonts']);
 /** Told by their words, whole. */
 const RUNNING = new Set<DocxNoteKind>(['header', 'footer']);
 
@@ -107,7 +109,8 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   }, [sheetWidth]);
   const notes = useMemo(() => {
     // Word's page taken, what it would have lost is not told.
-    const told = word.notes.filter((note) => !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header === note.near)) && !(note.kind === 'footer' && page?.footer === note.near));
+    // A correction is told apart, before anything else.
+    const told = word.notes.filter((note) => note.kind !== 'answerKey' && !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header === note.near)) && !(note.kind === 'footer' && page?.footer === note.near));
     if (keepHeading) told.push(...keepHeading.notes.filter((note) => note.kind !== 'headerLike'));
     if (!header) return groupDocxNotes(told);
     // What stood in the header left out (its logo, the emblem) is not imported anyway: not told.
@@ -119,15 +122,19 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   // What the paper cannot draw: a word saying what to redo where it stood, or nothing.
   const gaps = useMemo(() => hasDocxGaps(word.items) || (keepHeading && hasDocxGaps(keepHeading.items)), [word.items, keepHeading]);
   const [markGaps, setMarkGaps] = useState(true);
+  // A correction keeps the heading that says so, even without its file's header: printing asks about it.
+  const correction = useMemo(() => wordCorrection(word, paper.language), [word, paper.language]);
   const items = useMemo(() => {
     const taken = header && skipHeader ? header.items : keepHeading ? [...keepHeading.items, ...word.items] : word.items;
     const kept = withoutPictures ? withoutWordPictures(taken) : taken;
-    return fillDocxGaps(kept, markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
-  }, [word.items, header, skipHeader, keepHeading, withoutPictures, markGaps, t]);
+    return fillDocxGaps(underCorrectionLabel(kept, correction), markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
+  }, [word.items, header, skipHeader, keepHeading, withoutPictures, markGaps, correction, t]);
   const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page, showLetterhead, word.frame), [paper, items, chosen, word.caret, word.frame, page, showLetterhead]);
   // Nothing left once the teacher's choices are applied: there is nothing to import, and nothing to replace the paper with.
   const empty = !hasWordContent(items);
-  const candidate = placed.outcome === 'placed' ? placed.paper : null;
+  // One the editor could not open again is never offered: imported, the teacher would lose the paper.
+  const readable = useMemo(() => placed.outcome !== 'placed' || opensInEditor(placed.paper), [placed]);
+  const candidate = placed.outcome === 'placed' && readable ? placed.paper : null;
   const [pageCount, setPageCount] = useState<number | null>(null);
   const onPages = useCallback(({ pages }: { pages: readonly unknown[] }) => setPageCount(pages.length), []);
 
@@ -164,6 +171,12 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
           <p className="flex items-start gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-green-600" aria-hidden />{t('examPaper.word.local')}
           </p>
+
+          {correction && (
+            <p role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm font-medium" data-word-correction>
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />{t('examPaper.word.note.answerKey')}
+            </p>
+          )}
 
           {!blank && (
             <fieldset className="min-w-0 space-y-2">
@@ -319,7 +332,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
               </div>
             ) : (
               <p className="p-4 text-sm text-muted-foreground">
-                {t(placed.outcome === 'limit' ? 'examPaper.word.refused.tooLong' : placed.outcome === 'pictures' ? 'examPaper.word.picturesFirst' : 'examPaper.word.noPreview')}
+                {t(!readable ? 'examPaper.word.refused.unreadable' : placed.outcome === 'limit' ? 'examPaper.word.refused.tooLong' : placed.outcome === 'pictures' ? 'examPaper.word.picturesFirst' : 'examPaper.word.noPreview')}
               </p>
             )}
           </div>

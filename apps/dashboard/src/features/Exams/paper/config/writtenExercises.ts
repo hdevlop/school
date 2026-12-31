@@ -3,6 +3,7 @@ import {
   type ExamPaper, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { createPart, hasBlank, newPaperId, questionCount, spreadPoints, withoutSub } from './examPaperModel';
+import { correctionLabel } from './correctionSheet';
 import { cellPictures, editTable, mergeAt } from './freeTable';
 import { withoutOnce } from './paperFreeText';
 import { exerciseNamed, exerciseNumber, isHeadingLine, namedNumber } from './exerciseNames';
@@ -12,7 +13,7 @@ import { pageSetup } from './paperPage';
 import { paperUnits, spanFits } from './paperSpan';
 import { cellWriting } from './tableWriting';
 import { freeValue, joinWriting, paragraphStyle, sliceWriting } from './writingFormat';
-import { ANSWER_LINE, CHECKBOX, choicesOnLine, convertSource, CORRECT_MARK, leadingNumber, letterMark, onlyOperations, proposeQuestion, readSource, SUB_LETTER, SUB_LETTERS, type ConvertNote, type ConvertProposal, type ConvertType } from './writingQuestion';
+import { ANSWER_LINE, CHECKBOX, choicesOnLine, convertSource, CORRECT_MARK, filledTabs, leadingNumber, letterMark, onlyOperations, proposeQuestion, readSource, SUB_LETTER, SUB_LETTERS, type ConvertNote, type ConvertProposal, type ConvertType } from './writingQuestion';
 import { writtenPoints } from './writtenPoints';
 
 /**
@@ -145,10 +146,14 @@ type NumberMark = { kind: 'number'; value: number; style: string; label: string;
 type Mark = ExerciseMark | NumberMark | { kind: 'problem' } | { kind: 'closing' };
 
 /** One paragraph of the writing, where it stands in its block. */
-type Row = { block: FreeTextBlock; index: number; start: number; end: number; text: string; mark: Mark | null; pageBreak: boolean };
+type Row = { block: FreeTextBlock; index: number; start: number; end: number; text: string; mark: Mark | null; pageBreak: boolean; /** Dots drawn by a tab run to its end: room to answer in. */ filled: boolean };
 type Entry = Row | 'object';
 const isRow = (entry: Entry): entry is Row => entry !== 'object';
-const blankRow = (row: Row) => !row.text.trim();
+const blankRow = (row: Row) => !row.text.trim() && !row.filled;
+/** A line of dots and nothing else, typed or drawn. */
+const answerRow = (row: Row) => ANSWER_LINE.test(row.text) || (row.filled && !row.text.trim());
+/** Whether the dots a tab draws run to the end of this line. */
+const filledToEnd = (block: FreeTextBlock, index: number) => { const last = filledTabs(block, index).at(-1); return last !== undefined && !block.paragraphs[index].slice(last + 1).trim(); };
 
 function exerciseLabel(text: string): number | null {
   const { folded, at } = fold(text);
@@ -186,7 +191,7 @@ function rowsOf(block: FreeTextBlock): Row[] {
     // Word's own numbering: the number is drawn, not written.
     else if (listed && paragraph.trim()) mark = { kind: 'number', value: listed, style: 'list', label: `${listed}.`, labelEnd: 0 };
     else if (PROBLEM.test(fold(paragraph).folded)) mark = { kind: 'problem' };
-    rows.push({ block, index, start, end: start + paragraph.length, text: paragraph, mark, pageBreak: Boolean(pageBreak) });
+    rows.push({ block, index, start, end: start + paragraph.length, text: paragraph, mark, pageBreak: Boolean(pageBreak), filled: filledToEnd(block, index) });
     start += paragraph.length + 1;
   }
   return rows;
@@ -411,8 +416,8 @@ function draftQuestion(paper: ExamPaper, first: Row, from: number, after: Entry[
   // A question has no colours and no reading text: those stay on the paper, under its instruction.
   const whole = !mixed && !coloured(block, first.end, end) && all.prompt.length <= EXAM_PAPER_LIMITS.prompt;
   const taken = whole ? rows : [first];
-  const inside = taken.some((row, index) => ANSWER_LINE.test(row.text) && taken.slice(index + 1).some((next) => !blankRow(next) && !ANSWER_LINE.test(next.text)));
-  const blanks = inside || taken.some((row) => !ANSWER_LINE.test(row.text) && hasBlank(row.text));
+  const inside = taken.some((row, index) => (row.filled || answerRow(row)) && taken.slice(index + 1).some((next) => !blankRow(next) && !answerRow(next)));
+  const blanks = inside || taken.some((row) => !answerRow(row) && (hasBlank(row.text) || filledTabs(row.block, row.index).some((tab) => row.text.slice(tab).trim())));
   return draft(blanks ? 'fill_blank' : 'short_answer', whole, end);
 }
 
@@ -500,7 +505,7 @@ const titleOf = (text: string) => titleWords(text).slice(0, EXAM_PAPER_LIMITS.pa
 /** A title with no name of its own over numbered questions: « Grammaire (6 pts) ». */
 function untitledHeading(rows: Entry[], at: number) {
   const row = rows[at];
-  if (!isRow(row) || row.mark || blankRow(row) || row.text.trim().length > TITLE_LENGTH || SUB_LETTER.test(row.text) || ANSWER_LINE.test(row.text)) return false;
+  if (!isRow(row) || row.mark || blankRow(row) || row.text.trim().length > TITLE_LENGTH || SUB_LETTER.test(row.text) || answerRow(row) || correctionLabel(row.text)) return false;
   const next = rows.slice(at + 1).find((entry) => !isRow(entry) || !blankRow(entry));
   const marked = rows.slice(at + 1).find((entry): entry is Row => isRow(entry) && entry.mark !== null);
   if (paragraphStyle(row.block, row.index).title) return marked?.mark?.kind === 'number' && marked.mark.value === 1;
@@ -633,10 +638,13 @@ export function readWrittenExercises(written: ExamPaper, options: { framed?: boo
       exercises.set(exercise.key, exercise);
       regions.push({ exercise, heading: entry, entries: [] });
     });
-    for (const region of regions) {
+    for (const [at, region] of regions.entries()) {
       const { rows: heads, last } = questionRows(region.entries, lastNumber);
       const key = region.exercise?.key ?? null;
-      const alone = heads.length ? [] : exerciseAlone(paper, region);
+      // « Exercice 2 : lis ce texte », a line in bold that may be a title, then « 1) »: what it says is not a question more.
+      const under = regions[at + 1];
+      const split = Boolean(region.exercise?.sure && under?.exercise && !under.exercise.sure && !under.exercise.planned && questionRows(under.entries, last).rows.length);
+      const alone = heads.length || split ? [] : exerciseAlone(paper, region);
       read.push({ ...region, heads: heads.length, found: alone.length + heads.length });
       if (!heads.length) { drafts.push(...alone); continue; }
       lastNumber = last;
@@ -727,7 +735,7 @@ export function writtenScores({ paper, items }: WrittenReading, choices: Written
 
 /** A text without the single empty line that kept it apart from a question: the paper leaves that room itself. More of them are room to answer in. */
 function spaced(text: FreeTextBlock, before: boolean, after: boolean): FreeTextBlock | null {
-  const plain = (index: number) => { const { points, pageBreak } = paragraphStyle(text, index); return !text.paragraphs[index].trim() && !points && !pageBreak; };
+  const plain = (index: number) => { const { points, pageBreak } = paragraphStyle(text, index); return !text.paragraphs[index].trim() && !points && !pageBreak && !filledToEnd(text, index); };
   const count = text.paragraphs.length;
   const opening = before && plain(0) && (count === 1 || !plain(1));
   const closing = after && count > 1 && plain(count - 1) && !plain(count - 2);
@@ -741,6 +749,18 @@ function spaced(text: FreeTextBlock, before: boolean, after: boolean): FreeTextB
 export type WrittenResult = { paper: ExamPaper; questions: Map<string, ExamPaperQuestion>; exercises: number };
 /** What a paper has no room for. */
 export type WrittenRefusal = 'parts' | 'questions' | 'size';
+
+/** Whether most of the writing is set tight, on a paper with no questions and no spacing of its own yet: its questions are then too, or they would take more pages than it did. */
+function writtenTight(paper: ExamPaper) {
+  if (paper.header.spacing || questionCount(paper)) return false;
+  let tight = 0;
+  let all = 0;
+  for (const block of paper.freeBlocks ?? []) {
+    if (block.kind !== 'text') continue;
+    block.paragraphs.forEach((words, index) => { if (!words.trim()) return; all += 1; if (paragraphStyle(block, index).spacing === 'compact') tight += 1; });
+  }
+  return tight * 2 > all;
+}
 
 /**
  * The paper with the chosen exercises as parts and the chosen questions in
@@ -841,7 +861,7 @@ export function withWrittenExercises(reading: WrittenReading, choices: WrittenCh
   settle(null);
   // A part the paper had ready, still empty while the exercises went before it, has no use left.
   const kept = parts.filter((item) => item.questions.length || item.title.trim() || item.planned || freeBlocks.some((block) => block.partId === item.id));
-  const header = { ...paper.header, ...(options.restart || again ? { numbering: 'part' as const } : {}), ...(options.showPoints ? { showPoints: true } : {}) };
+  const header = { ...paper.header, ...(writtenTight(paper) ? { spacing: 'compact' as const } : {}), ...(options.restart || again ? { numbering: 'part' as const } : {}), ...(options.showPoints ? { showPoints: true } : {}) };
   const next: ExamPaper = { ...paper, header, parts: questions.size || exercises ? kept : parts, freeBlocks };
   if (next.parts.length > EXAM_PAPER_LIMITS.parts) return 'parts';
   if (questionCount(next) > EXAM_PAPER_LIMITS.questions) return 'questions';

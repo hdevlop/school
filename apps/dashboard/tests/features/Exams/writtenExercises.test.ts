@@ -492,3 +492,46 @@ it('never loses a word, whatever is ticked', () => {
     }
   }
 });
+
+describe('the room to answer a Word file draws with a tab', () => {
+  const dots = (index: number) => ({ index, tabs: [{ at: 180, kind: 'end' as const, leader: 'dot' as const }] });
+  const drawn = (paragraphs: string[], extra: Partial<FreeTextBlock> = {}) =>
+    readWrittenExercises(paperWith([text(paragraphs, { layout: paragraphs.flatMap((words, index) => (words.includes('\t') ? [dots(index)] : [])), ...extra })]));
+  const asked = (reading: WrittenReading) => made(reading).paper.parts.flatMap((part) => part.questions.map(({ type, prompt, lines: count }) => [type, prompt, count]));
+
+  it('stays under each question, as many lines as the teacher left', () => {
+    const reading = drawn(['Exercice 1 (1,5 pts)', '1) Pourquoi ? \t', '2) Donne deux conseils : \t', '\t', '3) Cite un gaz.']);
+    expect(asked(reading)).toEqual([['short_answer', 'Pourquoi ?', 1], ['short_answer', 'Donne deux conseils :', 2], ['short_answer', 'Cite un gaz.', 0]]);
+    expect(writingOf(made(reading).paper)).toEqual([]);
+  });
+  it('is a blank to complete where words follow it', () => {
+    const [[type, prompt]] = asked(drawn(['Exercice 1 (1 pt)', '1) Complète : le chat \t la souris.']));
+    expect(type).toBe('fill_blank');
+    expect(prompt).toMatch(/^Complète : le chat +\.{30} +la souris\.$/u);
+  });
+  it('is not seen in a plain tab', () => {
+    expect(asked(readWrittenExercises(paperWith([text(['Exercice 1 (1 pt)', '1) Pourquoi ?\t'])])))).toEqual([['short_answer', 'Pourquoi ?', 0]]);
+  });
+});
+
+describe('a line in bold among an exercise’s own words', () => {
+  it('makes no question of the words before it', () => {
+    const chain = 'نباتات ← حشرات ← ضفادع';
+    const paragraphs = ['التمرين 11 (1 ن)', 'لاحظ السلسلة الغذائية التالية في الحقل:', chain, '1) اذكر حيوانا.', '2) اذكر نباتا.'];
+    const start = paragraphs.slice(0, 2).join('\n').length + 1;
+    const { paper } = made(readWrittenExercises(paperWith([text(paragraphs, { runs: [{ start, end: start + chain.length, bold: true }] })])));
+    expect(paper.parts.map((part) => part.questions.map(({ prompt, points }) => [prompt, points]))).toEqual([[['اذكر حيوانا.', 0.5], ['اذكر نباتا.', 0.5]]]);
+    expect(writingOf(paper)).toEqual([`${paragraphs[1]} / ${chain}`]);
+  });
+});
+
+describe('writing set tight', () => {
+  const tight = ['Exercice 1 (1 pt)', '1) Pourquoi ?', '2) Comment ?'];
+  const layout = tight.map((_, index) => ({ index, spacing: 'compact' as const }));
+  const spacing = (blocks: FreeBlock[], header = {}) => made(readWrittenExercises(paperWith(blocks, header))).paper.header.spacing;
+  it('makes questions as tight, or they would take more pages', () => {
+    expect(spacing([text(tight, { layout })])).toBe('compact');
+    expect(spacing([text(tight, { layout: layout.slice(0, 1) })])).toBeUndefined();
+    expect(spacing([text(tight, { layout })], { spacing: 'airy' })).toBe('airy');
+  });
+});

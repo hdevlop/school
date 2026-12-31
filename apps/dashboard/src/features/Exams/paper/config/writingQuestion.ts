@@ -83,6 +83,19 @@ export type ConvertProposal = {
 
 const LINE_BREAK = /\n|\u2028/u;
 export const ANSWER_LINE = /^[\s._…ـ-]*[._…]{4,}[\s._…ـ-]*$/u;
+/**
+ * The places of the tabs a line of dots fills, as Word draws the room to
+ * answer in: « Pourquoi ? ⇥ » runs to the end of its line. A tab goes to the
+ * stop of its rank, those past the last one to it.
+ */
+export function filledTabs(block: FreeTextBlock, index: number): number[] {
+  const { tabs } = paragraphStyle(block, index);
+  if (!tabs?.some((stop) => stop.leader)) return [];
+  return [...block.paragraphs[index].matchAll(/\t/gu)].filter((_, at) => tabs[Math.min(at, tabs.length - 1)].leader).map((found) => found.index);
+}
+/** Such a tab written as dots, among words to complete; and one that has its line, or the rest of it, to itself. */
+const FILLED_BLANK = '.'.repeat(30);
+const FILLED_LINE = '.'.repeat(60);
 /** « 2) Calcule », « 3- اكتب », « 1/ Trace », « Question 4 : »: the number the writing gave its instruction; the question prints its own. */
 const LEADING_NUMBER = new RegExp(`^\\s*(?:(?:question|السؤال|سؤال)\\s*(?:n[°º]|رقم)?\\s*(${DIGITS}{1,2})\\s*[:).\\-–]?|(${DIGITS}{1,3})\\s*(?:([).])(?=[^0-9٠-٩])|([-–_])(?=\\s*[\\p{L}«"])|(\\/)(?=\\s+\\p{L})))\\s*`, 'iu');
 /** The number a line begins with: its value, how it is written (« ) », « . », « - »…) and the characters it takes. */
@@ -162,6 +175,7 @@ export function convertSource(paper: ExamPaper, at: FreeSelection): ConvertSourc
   const value = writtenText(block);
   let start = Math.max(0, Math.min(at.start, at.end, value.length));
   let end = Math.min(value.length, Math.max(at.start, at.end));
+  const asked = end;
   if (start === end) {
     start = paragraphStart(value, start);
     end = paragraphEnd(value, end);
@@ -172,6 +186,13 @@ export function convertSource(paper: ExamPaper, at: FreeSelection): ConvertSourc
   // Only spaces between the selection and its paragraph's edge: the paragraph is taken whole.
   if (!value.slice(paragraphStart(value, start), start).trim()) start = paragraphStart(value, start);
   if (!value.slice(end, paragraphEnd(value, end)).trim()) end = paragraphEnd(value, end);
+  // A line of dots a tab draws has no words of its own: it is the question's room, not a space after it.
+  for (let to = end; to < asked;) {
+    const from = to + 1;
+    to = paragraphEnd(value, from);
+    if (to > asked || value.slice(from, to).trim()) break;
+    if (filledTabs(block, paragraphIndex(value, from)).length) end = to;
+  }
 
   // The paragraphs the selection begins: what they have once goes with them.
   let points = 0;
@@ -411,7 +432,25 @@ export function gatheredSource(paper: ExamPaper, ids: readonly string[], start: 
  * paper's writing, which a question has not: they are written in its words.
  * The first paragraph's number is the question's own.
  */
-function sourceLines({ block, text, start }: ConvertSource): Traced[] {
+/** The line with its filled tabs as dots: in their place for words to complete, else a line of their own under the words when they end it. */
+function withRoom(line: Traced, tabs: readonly number[], inPlace: boolean): Traced[] {
+  if (!tabs.length) return [line];
+  const last = tabs.at(-1)!;
+  const ends = !line.text.slice(last + 1).trim();
+  const pieces: Traced[] = [];
+  let from = 0;
+  for (const tab of tabs) {
+    pieces.push(sliceTraced(line, from, tab));
+    if (inPlace || !ends || tab !== last) pieces.push(traced(` ${line.text.trim() ? FILLED_BLANK : FILLED_LINE} `, -1e9));
+    from = tab + 1;
+  }
+  pieces.push(sliceTraced(line, from));
+  const words = joinTraced(pieces, '');
+  if (inPlace || !ends) return [words];
+  return [...(words.text.trim() ? [words] : []), traced(FILLED_LINE, -1e9)];
+}
+
+function sourceLines({ block, text, start }: ConvertSource, inPlace = false): Traced[] {
   const value = writtenText(block);
   const lines: Traced[] = [];
   let offset = 0;
@@ -425,9 +464,11 @@ function sourceLines({ block, text, start }: ConvertSource): Traced[] {
       marker = list === 'number' ? `${number}) ` : '• ';
     }
     let from = start + offset;
+    const paragraphAt = value.lastIndexOf('\n', start + offset - 1) + 1;
+    const filled = filledTabs(block, index).map((tab) => paragraphAt + tab);
     paragraph.split('\u2028').forEach((line, soft) => {
-      const piece = traced(line, from);
-      lines.push(marker && !soft ? joinTraced([traced(marker.trimEnd(), -1e9), piece], ' ') : piece);
+      const [piece, ...room] = withRoom(traced(line, from), filled.filter((tab) => tab >= from && tab < from + line.length).map((tab) => tab - from), inPlace);
+      lines.push(marker && !soft ? joinTraced([traced(marker.trimEnd(), -1e9), piece], ' ') : piece, ...room);
       from += line.length + 1;
     });
     offset += paragraph.length + 1;
@@ -462,7 +503,7 @@ type Read = {
 
 /** The selection's lines, with what recognition finds for `type` taken out of them. */
 function recognise(source: ConvertSource, type: ConvertType): Read {
-  let lines = sourceLines(source);
+  let lines = sourceLines(source, type === 'fill_blank');
   const read: Read = { prompt: { text: '', origin: [] }, choices: [], operations: [], answerLines: 0 };
 
   // The last points written, with the space before them.

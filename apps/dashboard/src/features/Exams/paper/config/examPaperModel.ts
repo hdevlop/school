@@ -1,3 +1,4 @@
+import { paperCorrection } from './correctionSheet';
 import {
   freeTextFits,
   EXAM_PAPER_LIMITS,
@@ -1176,6 +1177,8 @@ export function paperKeyCount(paper: Pick<ExamPaper, 'parts'>): { keyed: number;
 }
 
 export type PaperIssue =
+  /** The paper is a correction, by its heading: its answers would be printed for the pupils. */
+  | { kind: 'correction'; partId: string | null; beforeQuestionId: string | null; blockId: string; text: string }
   | { kind: 'text' }
   | { kind: 'empty' }
   | { kind: 'total'; points: number; expected: number }
@@ -1240,6 +1243,8 @@ export const paperTakesText = (header: Pick<ExamPaperHeader, 'subject' | 'compon
 /** Everything the builder warns about, in the order of the paper. */
 export function paperIssues(paper: ExamPaper): PaperIssue[] {
   const issues: PaperIssue[] = [];
+  const correction = paperCorrection(paper);
+  if (correction) issues.push({ kind: 'correction', partId: correction.block.partId, beforeQuestionId: correction.block.beforeQuestionId, blockId: correction.block.id, text: correction.label });
   // A missing reading text is a problem only on a paper that is set with one.
   if (!paper.text.none && !paper.text.body.trim() && paperTakesText(paper.header)) issues.push({ kind: 'text' });
   const count = questionCount(paper);

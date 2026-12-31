@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { examPaperPieces, type ExamPaper, type ExamPaperReplacement, type ExamPaperRevision, type ExamPaperState } from '@sms/contracts';
 import { isConflictError } from '@/services/apiError';
 import { alike } from '../adapter/alike';
+import { staysOpenable } from '../adapter/opensInEditor';
 import { normalizePaper, withScoreGroups } from '../config/examPaperModel';
 import { revisionOver, type NewerCopy, type PaperConflict } from '../config/paperConflict';
 import { withWrittenMarks } from '../config/paperFreeText';
@@ -41,6 +42,8 @@ type Options = {
   onOutdated?: () => void;
   /** Set while the newer pieces of the format are paused (`newEditing`): told of a change refused for bringing one. */
   onPaused?: () => void;
+  /** Told of a change refused because the editor could not open the paper it makes. */
+  onUnreadable?: () => void;
   onSaved?: (state: ExamPaperState) => void;
   /** Keeps the undo steps in this browser across reloads: the exam, and the save `initial` is (its `updatedAt`). */
   keep?: { examId: string; version: string | null; /** Names the draft put aside when the page closes on a conflict (see paperUndoStore). */ asideKey?: string };
@@ -60,7 +63,7 @@ const hasNewer = (paper: ExamPaper) => [...examPaperPieces(paper)].some((piece) 
  * A paper saved elsewhere meanwhile is never written over: saving stops, the
  * draft and its steps stay, and the writer chooses (`takeNewer`, `replaceNewer`).
  */
-export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePaper, onSaved, onConflict, onOutdated, onPaused, keep }: Options) {
+export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePaper, onSaved, onConflict, onOutdated, onPaused, onUnreadable, keep }: Options) {
   const [paper, setPaper] = useState(initial);
   const current = useRef(initial);
   const history = useRef<ExamPaper[]>([]);
@@ -88,8 +91,8 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
   const ahead = useRef<ExamPaper | null>(null);
   const [conflict, setConflict] = useState<PaperConflict | null>(null);
   const saveRef = useRef(save);
-  const calls = useRef({ newer, asSaved, onSaved, onConflict, onOutdated, onPaused });
-  useEffect(() => { saveRef.current = save; calls.current = { newer, asSaved, onSaved, onConflict, onOutdated, onPaused }; });
+  const calls = useRef({ newer, asSaved, onSaved, onConflict, onOutdated, onPaused, onUnreadable });
+  useEffect(() => { saveRef.current = save; calls.current = { newer, asSaved, onSaved, onConflict, onOutdated, onPaused, onUnreadable }; });
   // Refused, and nothing newer to show for it: this page is the one behind.
   const outdated = useRef(false);
 
@@ -238,6 +241,8 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
     if (next === before) return false;
     // What was already saved comes back whole: a version restored, a copy chosen between two.
     if (options.before !== 'restore' && options.before !== 'replace' && !accepts(next, before)) return false;
+    // Typing is checked by the editor itself; what comes in whole (a Word file, a template, a version) is checked here.
+    if ((options.undoable || options.before) && !staysOpenable(next, before)) { calls.current.onUnreadable?.(); return false; }
     if (options.before && saveRef.current) {
       if (dirty.current) ahead.current ??= before;
       whole.current = { before: options.before };

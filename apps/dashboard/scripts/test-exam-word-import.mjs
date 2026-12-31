@@ -83,6 +83,40 @@ async function testOwn(app) {
   await it.close();
 }
 
+/** A teacher's correction, its heading in the file's own header: the heading stays under the school's, and the pupils' copy is asked about first. */
+async function testCorrection(app) {
+  const cell = (words) => `<w:tc><w:p><w:r><w:t>${words}</w:t></w:r></w:p></w:tc>`;
+  const line = (words) => `<w:p><w:r><w:rPr><w:color w:val="C00000"/></w:rPr><w:t>${words}</w:t></w:r></w:p>`;
+  const word = Buffer.from(zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr>${cell('Contrôle local')}${cell('عناصر الإجابة وسلم التنقيط')}</w:tr></w:tbl><w:tbl><w:tr>${cell('Nom et prénom : ……')}${cell('Note / 10')}</w:tr></w:tbl>${line('Le diazote')}</w:body></w:document>`),
+  }));
+  const label = 'عناصر الإجابة وسلم التنقيط';
+  const school = server({ papers: { to: paperOf({}) } });
+  const it = await start(app, school, 'to');
+  await choose(it, 'sujet.docx', word);
+  assert.equal(await it.dialog.locator('[data-word-correction]').innerText(), it.t.word.note.answerKey);
+  await it.dialog.locator('.ne-page', { hasText: label }).first().waitFor();
+  await it.shot('correction');
+  await submit(it);
+  await it.saved(() => school.papers.to.freeBlocks.length);
+  assert.deepEqual(wordsOf(school.papers.to).filter((words) => words.trim()), [label, 'Le diazote']);
+  await printMenu(it, it.t.menu.print);
+  const told = it.t.publish.issues.correction.replace('{{text}}', `\u2068${label}\u2069`);
+  await it.dialog.getByText(told).waitFor();
+  await it.shot('correction-print');
+  assert.equal(await it.page.evaluate(() => Boolean(window.printed)), false);
+  await it.dialog.getByRole('button', { name: it.t.printCheck.anyway, exact: true }).click();
+  await it.page.waitForFunction(() => window.printed);
+  // The Word copy too, and refused it is not made.
+  await it.page.evaluate(() => { window.asked = []; window.confirm = (words) => { window.asked.push(words); return false; }; });
+  await printMenu(it, it.t.export.word);
+  await it.page.waitForTimeout(300);
+  assert.deepEqual(await it.page.evaluate(() => window.asked), [it.t.export.correctionConfirm]);
+  assert.equal(await it.page.locator('[data-sonner-toast]', { hasText: it.t.export.preparing }).count(), 0);
+  await it.close();
+}
+
 /** The running header or footer of the file's pages is told before the import, by its words, and kept with Word's page. */
 const testRunning = (side, words) => async (app) => {
   const school = server({ papers: { from: paperOf({ header: { ...header(20), page: { [side]: words } }, freeBlocks: [text('w', ['Calcule.'])] }), to: paperOf({}) } });
@@ -232,7 +266,9 @@ async function samePages(app, name, buffer, language, wordHeader) {
   const it = await start(app, school, 'to');
   await choose(it, name, buffer);
   const radio = it.dialog.locator('input[value=wordHeader]');
-  await radio.waitFor();
+  // The paper's own copy goes straight in: there is no preview to compare.
+  await Promise.race([radio.waitFor(), it.saved(() => school.papers.to.freeBlocks.length)]);
+  if (!(await radio.count())) { await it.close(); return 0; }
   if (wordHeader) await radio.check();
   const badge = it.dialog.locator('[data-word-pages]');
   await badge.waitFor();
@@ -249,6 +285,10 @@ async function samePages(app, name, buffer, language, wordHeader) {
   await submit(it);
   await it.saved(() => school.papers.to.freeBlocks.length);
   await printMenu(it, it.t.menu.print);
+  // A correction is asked about first.
+  const anyway = it.dialog.getByRole('button', { name: it.t.printCheck.anyway, exact: true });
+  await Promise.race([it.page.waitForFunction(() => window.printed), anyway.waitFor()]);
+  if (await anyway.count()) await anyway.click();
   await it.page.waitForFunction(() => window.printed);
   const print = await it.context.newPage();
   await print.route('**/*', (route) => (route.request().url() === 'http://paper.test/app.css' ? route.fulfill({ contentType: 'text/css', body: app.css }) : route.abort()));
@@ -275,4 +315,4 @@ const testFile = (name) => async (app) => {
   for (const word of [false, true]) await samePages(app, name, readFileSync(join(folder, name)), language, word);
 };
 
-await run([[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing], ...files.map((name) => [testFile(name)])]);
+await run([[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], ...files.map((name) => [testFile(name)])]);

@@ -67,6 +67,20 @@ const pastePicture = (page, width, height) => page.evaluate(async ([w, h]) => {
 }, [width, height]).then(() => page.keyboard.press('Control+V'));
 
 const CHECKS = [
+  ['a change that would make a paper the editor cannot open is refused, and nothing of it saved', 'paper=blank', async (it) => {
+    await it.focus();
+    await it.type('Avant');
+    await it.status('saved');
+    const saves = (await it.saves()).length;
+    const from = (layout) => it.page.evaluate((added) => window.live.editor.change((paper) => ({ ...paper, freeBlocks: [...paper.freeBlocks, { id: 'word', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Depuis Word'], layout: [{ index: 0, ...added }] }] }), { undoable: true, before: 'import' }), layout);
+    assert.equal(await from({ formatFromLater: { fill: 'eeeeee' } }), false);
+    await it.page.waitForTimeout(700);
+    assert.deepEqual(wordsOf(await it.paper()), ['Avant']);
+    assert.equal((await it.saves()).length, saves);
+    assert.equal(await from({ align: 'center' }), true);
+    await it.status('saved');
+    assert.deepEqual(wordsOf((await it.saves()).at(-1).paper), ['Avant', 'Depuis Word']);
+  }],
   ['a new exam is written in at once, saved, undone and done again', 'paper=blank', async (it) => {
     await it.focus();
     await it.type('Exercice 1');

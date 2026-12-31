@@ -12,6 +12,7 @@ import { useSchoolPrintBranding } from '@/hooks/useSchoolPrintOptions';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
 import { downloadPaperWord } from '../components/paperWordFile';
 import type { ExportNote } from '../config/paperDocx';
+import { paperCorrection } from '../config/correctionSheet';
 import { PAPER_OWNERS, type PaperOwner } from '../config/paperOwner';
 
 export type PaperFileFormat = 'pdf' | 'word';
@@ -54,6 +55,8 @@ export function usePaperFileExport(owner: PaperOwner) {
       const paper = paperShown(normalizePaper(state.draft), {
         facts: examPaperFacts(state.exam), school, assessmentType: owner === 'assessments' ? state.exam.type : null,
       });
+      // A correction: its answers would be on the pupils' copy.
+      if (paperCorrection(paper) && !window.confirm(t('examPaper.export.correctionConfirm'))) return;
       const title = paper.title.trim() || suggestedPaperTitle(paper, state.exam.subject?.name);
       const { origin } = window.location;
       const emblems = { logo: school.logo ? new URL(school.logo, origin).href : null, ministry: new URL(MINISTRY_EMBLEM, origin).href };

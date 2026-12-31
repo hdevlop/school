@@ -9713,7 +9713,7 @@
       "replaceConfirm": "Replace all the paper’s content with this Word file? Ctrl+Z restores it.",
       "changes": "Before you import",
       "note": {
-        "answerKey": "This file is an answer key: its answers will show on the pupils’ paper",
+        "answerKey": "This file is an answer key: its answers will show on the pupils’ paper. Its heading stays at the top, and a warning appears before printing for the pupils",
         "strike": "Struck-through words imported without the line",
         "tracked": "Tracked changes imported as accepted",
         "comment": "Comments not imported",
@@ -9767,6 +9767,7 @@
         "macro": "Word file with macros (.docm): save it as .docx.",
         "tooLarge": "This Word file is too large.",
         "empty": "This Word file has no text to import.",
+        "unreadable": "This document has formatting this page cannot open. Nothing was imported.",
         "tooLong": "This text is beyond the paper’s limits: import part of the document.",
         "damaged": "This Word file is damaged: open it in Word, save it again, then try once more."
       },
@@ -10110,6 +10111,7 @@
       "recoveryFailed": "Unable to save a recovery copy on this device. Keep the page open and copy your changes before leaving.",
       "reload": "Reload"
     },
+    "unreadable": "This change would make a paper this page could no longer open. It was not made, and the paper has not changed.",
     "paused": "This feature is paused for now. The paper has not changed.",
     "conflict": {
       "title": "There is a newer copy",
@@ -10822,6 +10824,7 @@
         "question": "Question {{number}}: {{missing}}",
         "key": "Question {{number}}: answer key incomplete ({{answered}}/{{rows}} answers)",
         "group": "Question {{number}}: its sub-questions add up to {{points}} of the {{planned}} points planned",
+        "correction": "This paper is a correction (“{{text}}”): its answers will be printed for the pupils",
         "mark": "Points to complete: “{{text}}”"
       },
       "allGood": "Everything is ready: nothing left to check.",
@@ -10838,6 +10841,7 @@
     },
     "printCheck": {
       "title": "To check before printing: {{count}}",
+      "readerDescription": "Do not hand this paper to the pupils before checking it with the teacher.",
       "description": "The paper prints as it is. Fix these, or print anyway.",
       "anyway": "Print anyway",
       "anywayKey": "Print the answer key anyway"
@@ -11241,6 +11245,7 @@
     "export": {
       "pdf": "Export as PDF",
       "preparingPdf": "Preparing the PDF…",
+      "correctionConfirm": "This paper is a correction: its answers will show on the pupils’ paper. Continue anyway?",
       "pdfHint": "In the print window, choose “Save as PDF”.",
       "pdfFailed": "The PDF could not be created.",
       "word": "Export to Word (.docx)",

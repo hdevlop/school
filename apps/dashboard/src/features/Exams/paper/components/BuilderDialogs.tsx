@@ -37,6 +37,7 @@ export function useIssueLine() {
   const { t } = useTranslation();
   return (issue: PaperIssue, codes?: readonly QuestionIssue[]) => {
     switch (issue.kind) {
+      case 'correction': return t('examPaper.publish.issues.correction', { text: `\u2068${issue.text}\u2069` });
       case 'text': return t('examPaper.publish.issues.text');
       case 'empty': return t('examPaper.publish.issues.empty');
       case 'total': return t('examPaper.publish.issues.total', { points: issue.points, expected: issue.expected });
@@ -50,18 +51,18 @@ export function useIssueLine() {
 }
 
 /** What is left to check, a line each, with the way to it. */
-function IssueList({ issues, onFix }: { issues: PaperIssue[]; onFix: (issue: PaperIssue) => void }) {
+function IssueList({ issues, onFix }: { issues: PaperIssue[]; onFix?: (issue: PaperIssue) => void }) {
   const { t } = useTranslation();
   const line = useIssueLine();
   return (
     <ul className="grid gap-1.5">
       {issues.map((issue, index) => (
         <li key={index} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-          <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
-          <span className="min-w-0 flex-1">{line(issue)}</span>
-          <button type="button" onClick={() => onFix(issue)} className="shrink-0 text-xs font-semibold text-primary hover:underline">
+          <AlertTriangle className={cn('size-4 shrink-0', issue.kind === 'correction' ? 'text-destructive' : 'text-amber-600')} aria-hidden />
+          <span className={cn('min-w-0 flex-1', issue.kind === 'correction' && 'font-semibold text-destructive')}>{line(issue)}</span>
+          {onFix && <button type="button" onClick={() => onFix(issue)} className="shrink-0 text-xs font-semibold text-primary hover:underline">
             {t('examPaper.publish.fix')} <span className="rtl:hidden">→</span><span className="hidden rtl:inline">←</span>
-          </button>
+          </button>}
         </li>
       ))}
     </ul>
@@ -144,7 +145,8 @@ export function PrintCheckDialog({ open, onClose, issues, answerKey, onFix, onPr
   issues: PaperIssue[];
   /** The answer key is being printed, not the pupils' paper. */
   answerKey: boolean;
-  onFix: (issue: PaperIssue) => void;
+  /** Absent for a reader, who has nothing to correct. */
+  onFix?: (issue: PaperIssue) => void;
   onPrint: () => void;
 }) {
   const { t } = useTranslation();
@@ -155,7 +157,7 @@ export function PrintCheckDialog({ open, onClose, issues, answerKey, onFix, onPr
           <DialogIcon tone="warning"><AlertTriangle className="size-5" /></DialogIcon>
           <div className="grid gap-1">
             <DialogTitle className="text-amber-700 dark:text-amber-300">{t('examPaper.printCheck.title', { count: issues.length })}</DialogTitle>
-            <DialogDescription>{t('examPaper.printCheck.description')}</DialogDescription>
+            <DialogDescription>{t(onFix ? 'examPaper.printCheck.description' : 'examPaper.printCheck.readerDescription')}</DialogDescription>
           </div>
         </DialogHeader>
         <IssueList issues={issues} onFix={onFix} />

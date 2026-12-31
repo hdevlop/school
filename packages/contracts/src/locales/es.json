@@ -9006,7 +9006,7 @@
       "replaceConfirm": "¿Reemplazar todo el contenido de la hoja por este archivo Word? Ctrl+Z lo restablece.",
       "changes": "Antes de importar",
       "note": {
-        "answerKey": "Este archivo es una clave de respuestas: sus respuestas se verán en la hoja de los alumnos",
+        "answerKey": "Este archivo es una clave de respuestas: sus respuestas se verán en la hoja de los alumnos. Su título queda arriba y aparece un aviso antes de imprimir para los alumnos",
         "strike": "Palabras tachadas importadas sin la raya",
         "tracked": "Cambios controlados importados como aceptados",
         "comment": "Comentarios no importados",
@@ -9060,6 +9060,7 @@
         "macro": "Archivo Word con macros (.docm): guárdelo como .docx.",
         "tooLarge": "Este archivo Word es demasiado grande.",
         "empty": "Este archivo Word no contiene texto para importar.",
+        "unreadable": "Este documento tiene un formato que esta página no puede abrir. No se ha importado nada.",
         "tooLong": "Este texto supera los límites de la hoja: importe una parte del documento.",
         "damaged": "Este archivo de Word está dañado: ábralo en Word, guárdelo de nuevo y vuelva a intentarlo."
       },
@@ -9403,6 +9404,7 @@
       "recoveryFailed": "No se pudo guardar una copia en este dispositivo. Mantenga la página abierta y copie sus cambios antes de salir.",
       "reload": "Volver a cargar"
     },
+    "unreadable": "Este cambio haría un examen que esta página ya no podría abrir. No se ha hecho y el examen no ha cambiado.",
     "paused": "Esta función está suspendida por ahora. La hoja no ha cambiado.",
     "conflict": {
       "title": "Hay una copia más reciente",
@@ -10115,6 +10117,7 @@
         "question": "Pregunta {{number}}: {{missing}}",
         "key": "Pregunta {{number}}: corrección incompleta ({{answered}}/{{rows}} respuestas)",
         "group": "Pregunta {{number}}: sus apartados suman {{points}} de {{planned}} p previstos",
+        "correction": "Este examen es una corrección (« {{text}} »): sus respuestas se imprimirán para los alumnos",
         "mark": "Puntos por completar: «{{text}}»"
       },
       "allGood": "Todo está listo: nada que revisar.",
@@ -10131,6 +10134,7 @@
     },
     "printCheck": {
       "title": "Por revisar antes de imprimir: {{count}}",
+      "readerDescription": "No entregue esta hoja a los alumnos sin comprobarla con el docente.",
       "description": "El examen se imprime tal como está. Corrige estos puntos, o imprime de todos modos.",
       "anyway": "Imprimir de todos modos",
       "anywayKey": "Imprimir la corrección de todos modos"
@@ -10534,6 +10538,7 @@
     "export": {
       "pdf": "Exportar en PDF",
       "preparingPdf": "Preparando el PDF…",
+      "correctionConfirm": "Este examen es una corrección: sus respuestas se verán en la hoja de los alumnos. ¿Continuar de todos modos?",
       "pdfHint": "En la ventana de impresión, elija «Guardar como PDF».",
       "pdfFailed": "No se pudo crear el PDF.",
       "word": "Exportar a Word (.docx)",
