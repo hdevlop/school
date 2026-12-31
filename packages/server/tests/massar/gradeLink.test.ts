@@ -87,6 +87,16 @@ describe('One mark in Massar and in Grades', () => {
     await service.fromGrade('exam-ar', 'not-on-grid', { marksObtained: '10', status: 'graded' }, 'user');
     expect(state.marks.map(mark => mark.studentId)).toEqual(['student-1']);
   });
+  it('keeps quarter marks both ways, on the same scale or on one twice as large', async () => {
+    const same = link();
+    await same.service.fromMassar('sheet', [{ studentId: 'student-1', componentCode: '1', mark: 7.25, absence: 'none' }], 'user');
+    expect(same.state.grades[0]).toMatchObject({ marksObtained: '7.25', status: 'graded' });
+    await same.service.fromGrade('exam-ar', 'student-2', { marksObtained: '9.75', status: 'graded' }, 'user');
+    expect(same.state.marks.find(mark => mark.studentId === 'student-2')).toMatchObject({ mark: '9.75', absence: 'none' });
+    const twice = link({ sheet: { kind: 'components', maxMark: 10, components: [{ code: '1001', name: 'الإملاء' }] }, exam: { title: 'الإملاء', totalMarks: '20' } });
+    await twice.service.fromMassar('sheet', [{ studentId: 'student-1', componentCode: '1001', mark: 7.25, absence: 'none' }], 'user');
+    expect(twice.state.grades[0]).toMatchObject({ marksObtained: '14.5' });
+  });
   it('refuses a grade once the Contrôle is closed, and a mark Massar would not take', async () => {
     await expect(link({ sheet: { roundStatus: 'closed' } }).service.fromGrade('exam-ar', 'student-1', { marksObtained: '12', status: 'graded' }, 'user')).rejects.toMatchObject({ status: 409 });
     await expect(link({ exam: { totalMarks: '10' } }).service.fromGrade('exam-ar', 'student-1', { marksObtained: '12', status: 'graded' }, 'user')).rejects.toMatchObject({ status: 422 });

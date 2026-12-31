@@ -94,6 +94,7 @@ describe('grade write contract', () => {
   it('accepts only editable fields in a grade update', () => {
     expect(updateGradeDto.safeParse({ marksObtained: 17, feedback: 'Improved' }).success).toBe(true);
     expect(updateGradeDto.parse({ feedback: 'Improved' })).toEqual({ feedback: 'Improved' });
+    for (const mark of [0.25, 7.25, 9.75]) expect(updateGradeDto.parse({ marksObtained: mark }).marksObtained).toBe(mark);
     expect(updateGradeDto.safeParse({ studentId: 'student-other' }).success).toBe(false);
     expect(updateGradeDto.safeParse({ examId: 'exam-other' }).success).toBe(false);
   });

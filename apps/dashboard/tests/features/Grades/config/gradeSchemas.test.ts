@@ -36,6 +36,10 @@ describe('gradeSchema', () => {
     expect(gradeSchema.safeParse(base).success).toBe(false);
   });
 
+  it('accepts quarter marks', () => {
+    for (const mark of [0.25, 7.25, '9.75']) expect(gradeSchema.parse({ ...base, examId: 'e1', marksObtained: mark }).marksObtained).toBe(Number(mark));
+  });
+
   it('defaults to graded and coerces the mark', () => {
     const parsed = gradeSchema.parse({ ...base, assessmentId: 'a1', marksObtained: '17.5' });
 
