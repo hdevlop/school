@@ -54,9 +54,12 @@ export type ExamPaperNumbering = (typeof EXAM_PAPER_NUMBERING_VALUES)[number];
 
 /**
  * How a question's number prints: in a circle beside its words, or as its
- * exercise's name on a line of its own, « Exercice 2 : », the words under it.
+ * exercise's name on a line of its own, « Exercice 2 : », the words under it;
+ * or `plain`, « 2) », as a teacher types it: no circle, no band behind a
+ * heading and no instruction set bold by the paper, on lines as tight as the
+ * writing's. A Word paper recognised keeps its own look so.
  */
-export const EXAM_PAPER_NUMBER_STYLE_VALUES = ['circle', 'exercise'] as const;
+export const EXAM_PAPER_NUMBER_STYLE_VALUES = ['circle', 'exercise', 'plain'] as const;
 export type ExamPaperNumberStyle = (typeof EXAM_PAPER_NUMBER_STYLE_VALUES)[number];
 
 /** What an exercise's sub-questions are labelled with, where its teacher chose: a b c, أ ب ج or 1 2 3. */
@@ -577,6 +580,12 @@ export interface ExamPaperQuestion {
   linePictures?: string[];
   /** How its answer lines are drawn. Optional: absent means dotted. */
   ruling?: ExamPaperRuling;
+  /**
+   * The first of its `lines` begins right after its words and runs to the end
+   * of that line, « Pourquoi ? ……… », as a teacher types it; the others are
+   * under it. Dotted lines only. Optional: absent, they are all under it.
+   */
+  linesBeside?: boolean;
   /** Where its picture and shape print. Optional: absent means before its answer, under the instruction. */
   mediaPlace?: ExamPaperMediaPlace;
   /**
@@ -608,6 +617,8 @@ export interface ExamPaperPart {
   /** The score this part is in where each has its own, in their order: kept once its heading no longer tells it. */
   scoreGroup?: number;
   title: string;
+  /** The colour behind its title and the lines over and under it, as Word drew them round the heading it was read from. Optional: absent means none. */
+  titleBox?: Pick<WritingLayout, 'shading' | 'lines'>;
   /** The points this part should carry; the builder warns when its questions differ. */
   planned: number;
   questions: ExamPaperQuestion[];

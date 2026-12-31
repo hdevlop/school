@@ -558,7 +558,7 @@ function PaperWriter({ owner, editor, newEditing, paper, labels, locale, logo, m
   return (
     <SchoolBlocks value={source}>
       {native && <style>{nativePictures(paper)}</style>}
-      {native && <style>{nativeCss(paper, t('examPaper.onPaper.titleHere'))}</style>}
+      {native && <style>{nativeCss(paper, t('examPaper.onPaper.titleHere'), showKey)}</style>}
       <NDocumentEditor ref={inner} value={value} documentId={owner} onChange={onChange} onRefused={({ reason }) => onRefused(reason)} {...layout} extensions={extensions} words={words}
         history={history} permissions={PERMISSIONS} storePicture={storePicture} fonts={FONTS} styles={styles} ruler locale={locale} paragraphMark={paragraphMark} decoratePage={schoolPageFrame(paper)} style={style} ribbon={ribbon} status={status} onFocusMode={onFocusMode} layout="fill" />
     </SchoolBlocks>

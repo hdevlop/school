@@ -1,10 +1,11 @@
 import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SCALE, questionRuns, withQuestionRuns, type ExamPaper, type ExamPaperQuestion } from '@sms/contracts';
 import type { Block, DocumentSelection, EditorDocument, EditorHost } from 'najm-editor';
-import { findQuestion, isSubQuestion, isUntitledHead, languageDirection, languageInPart, questionLetters, questionNumbers, partLanguage, shownPoints, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
+import { findQuestion, formatPoints, isSubQuestion, isUntitledHead, languageDirection, languageInPart, questionLetters, questionNumbers, partLanguage, shownPoints, showsPoints, subQuestionsOf } from '@/features/Exams/paper/config/examPaperModel';
 import { exerciseHeading, namedNumber } from '@/features/Exams/paper/config/exerciseNames';
+import { BESIDE_DOTS, printsBeside } from '@/features/Exams/paper/config/linesBeside';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
 import { isMathLine, LONG_DOTS } from '@/features/Exams/paper/config/paperMath';
-import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent, UNMARKED } from '@/features/Exams/paper/config/questionHead';
+import { besideRoom, EXERCISE_NAME, INSTRUCTION, isPlainTight, NUMBER_GAP, numberDisc, PLAIN_GAP, PLAIN_INSTRUCTION, PLAIN_NUMBER, PLAIN_TIGHT, PLAIN_TOP, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent, UNMARKED } from '@/features/Exams/paper/config/questionHead';
 import { writingAt } from '@/features/Exams/paper/config/paperFreeText';
 import { pageSetup } from '@/features/Exams/paper/config/paperPage';
 import { picturedParagraph, pictureUnder, withPictureKept, withPictureLine } from '@/features/Exams/paper/config/pictureLine';
@@ -63,7 +64,8 @@ export const nativeAsked = (newEditing = true) => newEditing && (typeof window =
  * a text, and sets a paragraph's at the margin. The number is no text: it is
  * not selected, copied or saved.
  */
-export function nativeCss(paper: ExamPaper, titleHere = ''): string {
+export function nativeCss(paper: ExamPaper, titleHere = '', showKey = false): string {
+  const plain = paper.header.numberStyle === 'plain';
   const ids = nativeQuestions(paper);
   const { pictureHeight } = pageSetup(paper.header);
   const [numbers, letters] = [questionNumbers(paper), questionLetters(paper)];
@@ -77,7 +79,7 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
     const sub = isSubQuestion(part, at);
     const language = languageInPart(part, at, partLanguage(part, paper.language));
     const named = sub ? null : exerciseHeading(paper, part, question, numbers.get(question.id) ?? at + 1, language);
-    const number = sub ? `${letters.get(question.id)})` : named ?? (namedNumber(question.prompt) === null ? String(numbers.get(question.id)) : '');
+    const number = sub ? `${letters.get(question.id)})` : named ?? (namedNumber(question.prompt) === null ? `${numbers.get(question.id)}${plain ? ')' : ''}` : '');
     const scale = EXAM_PAPER_TEXT_SCALE[question.textSize ?? paper.header.textSize ?? 'normal'];
     // An Arabic question on a French paper: its number and its room begin at its own side, as on the printed copy.
     const direction = languageDirection(language) === languageDirection(paper.language) ? '' : `direction:${languageDirection(language)};`;
@@ -86,8 +88,8 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
     // A head whose title was erased: its points beside its name, and while it is chosen where a title goes.
     const untitled = !question.prompt.trim() && isUntitledHead(part, at);
     const mark = named ? `${untitled ? 'grid-column:1' : 'grid-column:1/-1'};${EXERCISE_NAME}`
-      : `grid-column:1;grid-row:1/span 200;${sub ? SUB_LETTER : `display:flex;${numberDisc(scale)}`}`;
-    const plainLine = paper.header.kind === 'continuous' && !sub && !named;
+      : `grid-column:1;grid-row:1/span 200;${sub ? SUB_LETTER : plain ? PLAIN_NUMBER : `display:flex;${numberDisc(scale)}`}`;
+    const plainLine = paper.header.kind === 'continuous' && !sub && !named && !plain;
     const lines = question.prompt.split('\n');
     // An expression on a line of its own is set in the middle, left to right; with no words yet, dots stand for them.
     const drawn = lines.flatMap((line, index) => (isMathLine(line)
@@ -99,6 +101,15 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
     if (showsPoints(paper) && shownPoints(part, at) === null && !subQuestionsOf(part, at).length) {
       drawn.push(`${first}::after{content:${JSON.stringify(`(${PAPER_LABELS[language].points('…')})`)};margin-inline-start:1.5mm;${UNMARKED}}`);
     }
+    // The first of its lines after its last word (linesBeside): after its points too when they are on that line, which are the same mark.
+    if (printsBeside(question, showKey)) {
+      const last = lines.slice(0, -1).reduce((sum, each) => sum + each.length + 1, 0);
+      const said = last || !showsPoints(paper) || subQuestionsOf(part, at).length ? '' : `(${PAPER_LABELS[language].points(shownPoints(part, at) === null ? '…' : formatPoints(shownPoints(part, at)!, language))})`;
+      drawn.push(`${words}>[data-paragraph="${last}"]{overflow-x:clip;padding-top:${besideRoom(paper.header)}mm}`,
+        // Its number too, where that line is the first: level with its words.
+        ...(last || named ? [] : [`${words}::before{translate:0 ${besideRoom(paper.header)}mm}`]),
+        `${words}>[data-paragraph="${last}"]:is(*,[data-note])::after{content:${JSON.stringify(`${said ? `${said} ` : ''}${BESIDE_DOTS}`)};position:static;display:inline-block;width:${Math.round(said.length * 45) / 100}em;margin-inline-start:1.5mm;margin-inline-end:0;white-space:nowrap;text-decoration:none${said ? '' : ';font-weight:400;color:#555'}}`);
+    }
     // Its picture between two of its paragraphs, drawn in the room under the first, as wide and as far from the words as the paper prints it.
     const under = pictureUnder(question);
     if (under !== null) {
@@ -108,10 +119,10 @@ export function nativeCss(paper: ExamPaper, titleHere = ''): string {
       drawn.push(`${words}>[data-paragraph="${place.offset}"]{padding-bottom:calc(${shown}/${shape} + ${place.room}mm);background:var(--q-pic) 50% calc(100% - ${place.under}mm)/${shown} auto no-repeat}`);
     }
     return `${drawn.join('\n')}
-${words}{${direction}display:grid;grid-template-columns:auto minmax(0,1fr);align-items:${untitled ? 'baseline' : 'start'};padding-top:${QUESTION_TOP};margin:0;${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${subIndent(scale)};` : ''}${number && !named ? `column-gap:${NUMBER_GAP};` : ''}}
+${words}{${direction}display:grid;grid-template-columns:auto minmax(0,1fr);align-items:${untitled ? 'baseline' : 'start'};padding-top:${plain ? PLAIN_TOP : QUESTION_TOP};margin:0;${isPlainTight(paper.header) ? `line-height:${PLAIN_TIGHT.line};` : ''}${own === 1 ? '' : `font-size:${own}em;`}${sub ? `margin-inline-start:${subIndent(scale)};` : ''}${number && !named ? `column-gap:${plain && !sub ? PLAIN_GAP : NUMBER_GAP};` : ''}}
 ${words}>[data-paragraph]{grid-column:${number && (!named || untitled) ? '2' : '1/-1'}}
 ${number ? `${words}::before{content:${JSON.stringify(number)};cursor:pointer;${mark}}` : ''}
-${first}::first-line{${INSTRUCTION};${plainLine ? PLAIN_INSTRUCTION : ''}}
+${plain ? '' : `${first}::first-line{${INSTRUCTION};${plainLine ? PLAIN_INSTRUCTION : ''}}`}
 ${first}[data-note]{padding-inline-end:0}
 ${first}[data-note]::after{position:static;display:inline-block;margin-inline-start:${POINTS_GAP}}
 ${rest} .q-head>.num{height:0;overflow:hidden;visibility:hidden;margin:0}

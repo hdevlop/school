@@ -67,7 +67,8 @@ describe('nothing that differs is left out', () => {
       for (const what of [...one.whats, ...other.whats]) if (!both.has(what)) missed.push(`${one.path.join('.')} + ${other.path.join('.')}: ${what}`);
     }));
     expect(missed).toEqual([]);
-  });
+    // Every pair of settings is compared: more of them each time the paper gains one.
+  }, 30_000);
 });
 
 describe('questions', () => {

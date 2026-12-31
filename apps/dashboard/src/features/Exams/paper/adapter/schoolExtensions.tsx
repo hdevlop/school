@@ -92,6 +92,8 @@ const live = (props: ExtensionViewProps) => <LiveSchoolBlock {...props} />;
 
 /** The paper's own line heights, by its spacing (PAPER_CSS: `.exam-paper[data-spacing]`). */
 const LINE_HEIGHT = { compact: 1.4, normal: 1.5, airy: 1.7 } as const;
+/** The room under each block of a tight paper (PAPER_CSS: `--q-gap`); at the others, the editor's own. */
+const TIGHT_GAP = { '--ne-gap': '0.5mm' };
 
 /**
  * The words of the editor's writing as the paper writes its own where nothing
@@ -101,7 +103,7 @@ const LINE_HEIGHT = { compact: 1.4, normal: 1.5, airy: 1.7 } as const;
  */
 export function schoolPageStyle({ language, header }: Pick<ExamPaper, 'language' | 'header'>): CSSProperties {
   const size = (language === 'ar' ? 12.5 : 11.5) * EXAM_PAPER_TEXT_SCALE[header.textSize ?? 'normal'];
-  return { '--ne-font': 'var(--paper-font, serif)', '--ne-size': `${Math.round(size * 1000) / 1000}pt`, '--ne-line-height': String(LINE_HEIGHT[header.spacing ?? 'normal']) } as CSSProperties;
+  return { '--ne-font': 'var(--paper-font, serif)', '--ne-size': `${Math.round(size * 1000) / 1000}pt`, '--ne-line-height': String(LINE_HEIGHT[header.spacing ?? 'normal']), ...(header.spacing === 'compact' ? TIGHT_GAP : {}) } as CSSProperties;
 }
 
 /** What each School block is called in the editor (`examPaper.editorBlocks`), in the language of its own words. */

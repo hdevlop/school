@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { fits, gap, header, open, paperOf, run, server } from './exam-builder-page.mjs';
+import { initialChoices, readWrittenExercises, withWrittenExercises } from '../src/features/Exams/paper/config/writtenExercises.ts';
 
 const folder = process.argv[2];
 const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -259,6 +260,45 @@ async function testYear(app) {
   await it.close();
 }
 
+/** The paper printed as teachers do: what each page says, and the sheets the printer gives, one for each page. */
+async function printedPages(app, it, what) {
+  await printMenu(it, it.t.menu.print);
+  // Something to look at first: marks missing, or a correction.
+  const anyway = it.dialog.getByRole('button', { name: it.t.printCheck.anyway, exact: true });
+  await Promise.race([it.page.waitForFunction(() => window.printed), anyway.waitFor()]);
+  if (await anyway.count()) await anyway.click();
+  await it.page.waitForFunction(() => window.printed);
+  const print = await it.context.newPage();
+  await print.route('**/*', (route) => (route.request().url() === 'http://paper.test/app.css' ? route.fulfill({ contentType: 'text/css', body: app.css }) : route.abort()));
+  await print.setContent(await it.page.evaluate(() => { const { printed } = window; window.printed = undefined; return printed; }));
+  await print.evaluate(() => document.fonts.ready);
+  const printed = await said(print.locator('.ne-page'));
+  const pdf = (await print.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1');
+  const sheets = Math.max(...[...pdf.matchAll(/\/Type\s*\/Pages[^>]*?\/Count (\d+)|\/Count (\d+)[^>]*?\/Type\s*\/Pages/gu)].map(([, one, two]) => Number(one ?? two)));
+  assert.equal(sheets, printed.length, `${what}: sheets of paper for its pages`);
+  await print.close();
+  return printed;
+}
+
+/** Its exercises recognised, a paper takes no more pages than the writing did; nor does its Word copy, imported again. */
+async function sameRecognised(app, paper, pages, what) {
+  const reading = readWrittenExercises(paper);
+  if (!reading.items.length) return;
+  const { paper: made } = withWrittenExercises(reading, initialChoices(reading));
+  const school = server({ papers: { from: made, to: paperOf({}, 20, paper.language) } });
+  const from = await start(app, school, 'from');
+  const recognised = await printedPages(app, from, `${what}, recognised`);
+  const file = await exported(from);
+  await from.close();
+  const to = await start(app, school, 'to');
+  await choose(to, 'copie.docx', file);
+  await to.saved(() => school.papers.to.freeBlocks.length);
+  const copied = await printedPages(app, to, `${what}, its copy`);
+  await to.close();
+  console.log(`${what}: written ${pages}, recognised ${recognised.length}, its Word copy ${copied.length}`);
+  assert.ok(recognised.length <= pages && copied.length <= pages, `${what}: more pages than the writing took`);
+}
+
 /** The preview's pages are the print's, words and all, whichever header is kept. */
 async function samePages(app, name, buffer, language, wordHeader) {
   const what = `${name}, ${wordHeader ? 'Word' : 'school'} header`;
@@ -284,19 +324,11 @@ async function samePages(app, name, buffer, language, wordHeader) {
   await it.shot(`pages-${name}-${wordHeader ? 'word' : 'school'}`);
   await submit(it);
   await it.saved(() => school.papers.to.freeBlocks.length);
-  await printMenu(it, it.t.menu.print);
-  // A correction is asked about first.
-  const anyway = it.dialog.getByRole('button', { name: it.t.printCheck.anyway, exact: true });
-  await Promise.race([it.page.waitForFunction(() => window.printed), anyway.waitFor()]);
-  if (await anyway.count()) await anyway.click();
-  await it.page.waitForFunction(() => window.printed);
-  const print = await it.context.newPage();
-  await print.route('**/*', (route) => (route.request().url() === 'http://paper.test/app.css' ? route.fulfill({ contentType: 'text/css', body: app.css }) : route.abort()));
-  await print.setContent(await it.page.evaluate(() => window.printed));
-  const printed = await said(print.locator('.ne-page'));
+  const printed = await printedPages(app, it, what);
   console.log(`${what}: preview ${preview.length}, print ${printed.length}`);
   assert.deepEqual(preview, printed, what);
   await it.close();
+  await sameRecognised(app, school.papers.to, printed.length, what);
   return printed.length;
 }
 
@@ -309,10 +341,54 @@ async function testPages(app) {
   for (const word of [false, true]) assert.ok(await samePages(app, 'long.docx', file, 'fr', word) > 1);
 }
 
+/** An exam as teachers type one in Word: its exercises, pictures with a row to answer under them, dots to the end of the line, three pages of it. All invented. */
+function wordExam() {
+  const words = (value) => `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
+  const line = (inside, props = '') => `<w:p><w:pPr>${props}<w:spacing w:before="40" w:after="60" w:line="276" w:lineRule="auto"/></w:pPr>${inside}</w:p>`;
+  const bold = (value, props = '') => line(`<w:r><w:rPr><w:b/><w:u w:val="single"/></w:rPr><w:t>${value}</w:t></w:r>`, `<w:keepNext/>${props}`);
+  const TAB = '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="10200"/></w:tabs>';
+  const asked = (value) => line(`${words(value)}<w:r><w:tab/></w:r>`, TAB);
+  const dots = () => line('<w:r><w:tab/></w:r>', TAB);
+  const cell = (value) => `<w:tc><w:p>${words(value)}</w:p></w:tc>`;
+  const [wide, tall] = [150 * 36000, 42 * 36000];
+  const picture = (id) => line(`<w:r><w:drawing><wp:inline><wp:extent cx="${wide}" cy="${tall}"/><wp:docPr id="${id}" name="p${id}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rId9"/></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="${wide}" cy="${tall}"/></a:xfrm></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`, '<w:keepNext/><w:jc w:val="center"/>');
+  // The grey line teachers draw between two exercises: an empty line with a border under it.
+  const rule = '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="BFBFBF"/></w:pBdr><w:spacing w:before="0" w:after="60" w:line="240" w:lineRule="auto"/></w:pPr></w:p>';
+  const page = (first, from) => [
+    bold(`Exercice ${from} (2 pts)`, first ? '' : '<w:pageBreakBefore/>'),
+    asked('1) Pourquoi le glaçon fond-il au soleil ? (1 pt) '), asked('2) Donne deux conseils pour économiser l’eau : (1 pt) '), dots(), dots(),
+    rule, bold(`Exercice ${from + 1} (2 pts)`), line(words('Observe les images, puis écris le nom de chaque état de l’eau.'), '<w:keepNext/>'), picture(from), line(words('① ……………………… ② ……………………… ③ ………………………')),
+    rule, bold(`Exercice ${from + 2} (3 pts)`), ...['Comment appelle-t-on ce changement ?', 'Quel gaz trouve-t-on dans l’air ?', 'Que devient la flaque ?'].map((value, at) => asked(`${at + 1}) ${value} (1 pt) `)), dots(),
+    ...(first ? [] : [rule, bold(`Exercice ${from + 3} (1 pt)`), line(words('Dessine le trajet de l’eau, puis complète la légende.'), '<w:keepNext/>'), picture(from + 1), asked('1) La légende : ')]),
+  ].join('');
+  return Buffer.from(zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/_rels/document.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>'),
+    'word/media/image1.png': new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+hc2rNAAAAABJRU5ErkJggg==', 'base64')),
+    'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:tbl><w:tr>${cell('Contrôle local')}${cell('Nom et prénom : ……………')}</w:tr></w:tbl>${page(true, 1)}${page(false, 4)}${page(false, 8)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567"/></w:sectPr></w:body></w:document>`),
+  }));
+}
+const testExam = async (app) => { assert.equal(await samePages(app, 'examen.docx', wordExam(), 'fr', false), 3); };
+
+/** Pages filled a little more each, to the last millimetre and past it: each is one sheet of paper. */
+async function testFilled(app) {
+  const pages = Array.from({ length: 10 }, (_, index) => index);
+  const words = text('w', pages.flatMap((index) => [`Page ${index + 1}`, 'Au milieu', 'En bas']));
+  words.layout = pages.flatMap((index) => [
+    { index: index * 3, ...(index ? { pageBreak: true } : {}) }, { index: index * 3 + 1, before: 400 }, { index: index * 3 + 2, before: 320 + index * 1.5 },
+  ]);
+  const it = await start(app, server({ papers: { to: paperOf({ header: { ...header(20), showLetterhead: false }, freeBlocks: [words] }) } }), 'to');
+  const printed = await printedPages(app, it, 'filled pages');
+  assert.ok(printed.length > pages.length, 'one of them is past the edge');
+  await it.close();
+}
+
 const files = folder ? readdirSync(folder).filter((name) => name.endsWith('.docx') && !name.startsWith('~')) : [];
 const testFile = (name) => async (app) => {
   const language = /[\u0600-\u06ff]|^ar/u.test(name) ? 'ar' : 'fr';
   for (const word of [false, true]) await samePages(app, name, readFileSync(join(folder, name)), language, word);
 };
 
-await run([[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], ...files.map((name) => [testFile(name)])]);
+const groups = [[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], [testExam, testFilled], ...files.map((name) => [testFile(name)])];
+// ONLY=testExam runs the checks of that name alone, while they are worked on.
+await run(process.env.ONLY ? groups.map((tests) => tests.filter((test) => test.name.includes(process.env.ONLY))) : groups);

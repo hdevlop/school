@@ -228,6 +228,19 @@ const CHECKS = [
     assert.deepEqual([pieces(it.paper()), school.sent.length], [[], sent]);
     await it.close();
   }],
+  ['paused: written exercises are still recognised, in the look there was before', async (app) => {
+    const paper = { ...plain, parts: [], freeBlocks: [{ id: 'w', kind: 'text', partId: null, beforeQuestionId: null,
+      paragraphs: ['Exercice 1 (2 pts)', '1) Pourquoi pleut-il ? (1 pt) \t', '2) Cite un nuage. (1 pt) \t'], layout: [1, 2].map((index) => ({ index, tabs: [{ at: 180, kind: 'end', leader: 'dot' }] })) }] };
+    const it = await start(app, paper, '', { server: { newEditing: false } });
+    const { page, t } = it;
+    await page.locator('.ne-ribbon').getByRole('tab', { name: t.ribbon.assessment, exact: true }).click();
+    await page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: new RegExp(`^${t.exercises.action}`) }).click();
+    await it.dialog.getByRole('button', { name: t.exercises.confirm, exact: true }).click();
+    await it.saved(() => it.paper().parts[0]?.questions.length === 2);
+    assert.deepEqual([pieces(it.paper()), it.paper().parts[0].questions.map(({ lines }) => lines)], [[], [1, 1]]);
+    assert.equal(await page.locator('[data-sonner-toast]').filter({ hasText: t.paused }).count(), 0);
+    await it.close();
+  }],
   ['paused: removing the last review flag still allows putting it back', async (app) => {
     const it = await start(app, PIECES.marked, '', { server: { newEditing: false } });
     const { page, t } = it;

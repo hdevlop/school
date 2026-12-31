@@ -5,7 +5,8 @@ import { examPaperPieces, type ExamPaper, type ExamPaperReplacement, type ExamPa
 import { isConflictError } from '@/services/apiError';
 import { alike } from '../adapter/alike';
 import { staysOpenable } from '../adapter/opensInEditor';
-import { normalizePaper, withScoreGroups } from '../config/examPaperModel';
+import { normalizePaper, questionCount, withScoreGroups } from '../config/examPaperModel';
+import { withoutWrittenLook } from '../config/linesBeside';
 import { revisionOver, type NewerCopy, type PaperConflict } from '../config/paperConflict';
 import { withWrittenMarks } from '../config/paperFreeText';
 import { browserUndoStorage, keepAside, readUndoSteps, writeUndoSteps } from '../config/paperUndoStore';
@@ -237,7 +238,9 @@ export function useExamPaperEditor({ initial, save, newer, asSaved = normalizePa
     const before = current.current;
     const updated = withWrittenMarks(before, update(before));
     // A paper replaced as a whole says its own scores.
-    const next = updated.parts !== before.parts && !options.before ? withScoreGroups(updated, before) : updated;
+    const scored = updated.parts !== before.parts && !options.before ? withScoreGroups(updated, before) : updated;
+    // While newer pieces are paused, exercises are still recognised: in the look there was before.
+    const next = calls.current.onPaused && options.before === 'convert' && !newerDraft.current && questionCount(scored) > questionCount(before) && !hasNewer(before) ? withoutWrittenLook(scored) : scored;
     if (next === before) return false;
     // What was already saved comes back whole: a version restored, a copy chosen between two.
     if (options.before !== 'restore' && options.before !== 'replace' && !accepts(next, before)) return false;

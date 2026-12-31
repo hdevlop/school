@@ -364,8 +364,19 @@ describe('placing the Word file’s writing on the paper', () => {
     const replaced = placeWordItems(paper, words, 'replace', null, newId);
     if (replaced.outcome !== 'placed') throw new Error(replaced.outcome);
     expect(questionCount(replaced.paper)).toBe(0);
-    expect(replaced.paper.header).toEqual(paper.header);
+    // The file's lines are as tight as Word's: so is the paper it makes, and nothing else of its heading changes.
+    expect(replaced.paper.header).toEqual({ ...paper.header, spacing: 'compact' });
     expect(replaced.paper.freeBlocks).toHaveLength(1);
+  });
+
+  it('leaves the spacing of a paper it only joins, and the one a teacher chose', () => {
+    const paper = withQuestion();
+    const end = placeWordItems(paper, words, 'end', null, newId);
+    if (end.outcome !== 'placed') throw new Error(end.outcome);
+    expect(end.paper.header.spacing).toBeUndefined();
+    const airy = placeWordItems({ ...paper, header: { ...paper.header, spacing: 'airy' } }, words, 'replace', null, newId);
+    if (airy.outcome !== 'placed') throw new Error(airy.outcome);
+    expect(airy.paper.header.spacing).toBe('airy');
   });
 
   it('refuses a caret that is no longer on the paper', () => {

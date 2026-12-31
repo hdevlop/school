@@ -3,7 +3,7 @@ import { escapePrintHtml } from '@/shared/schoolPrintDocument';
 import { LETTERHEAD_CSS, paperFontFaces } from './paperLetterhead';
 import { RUNNING_MM } from './paperPage';
 import { writingFontFaces } from './writingFonts';
-import { EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_INSTRUCTION, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent } from './questionHead';
+import { BESIDE_ROOM_MM, EXERCISE_NAME, INSTRUCTION, NUMBER_GAP, numberDisc, PLAIN_GAP, PLAIN_INSTRUCTION, PLAIN_LINE_MM, PLAIN_NUMBER, PLAIN_TIGHT, PLAIN_TOP, POINTS_GAP, QUESTION_TOP, SUB_LETTER, subIndent } from './questionHead';
 
 export { MINISTRY_EMBLEM } from './paperLetterhead';
 
@@ -156,6 +156,27 @@ ${LETTERHEAD_CSS}
 .exam-paper .num.letter{min-width:0;padding:0;background:none;color:inherit;font-size:inherit;margin-top:0;${SUB_LETTER}}
 /* A sub-question's is plain, and so is one under its exercise's name, underlined in its place: the teacher underlines the words they choose. */
 .exam-paper.class-test .q:not(.sub) .q-head:not(.named) .prompt::first-line{${PLAIN_INSTRUCTION}}
+/* A paper numbered as typed: « 1) », its exercises' names underlined on no band, its instructions as light or bold as they were written, its lines as close as the writing's. */
+.exam-paper[data-numbers="plain"] .part{margin-top:2mm}
+.exam-paper[data-numbers="plain"] .part h4{margin:0 0 .5mm;padding:0;background:none;border:0;border-radius:0;text-align:start;font-weight:700;text-decoration:underline;font-size:inherit}
+/* Inline-block: its marks are not underlined with it. */
+.exam-paper[data-numbers="plain"] .part h4 [data-part-points]{display:inline-block}
+.exam-paper[data-numbers="plain"] .q{padding-block:${PLAIN_TOP} 0}
+/* No more room between questions than between two lines of the writing they were, unless the paper is set airy. */
+.exam-paper[data-numbers="plain"]:not([data-spacing="airy"]) .q{margin-bottom:calc(0.5mm + var(--q-after,0mm))}
+.exam-paper[data-numbers="plain"] .q-head{gap:${PLAIN_GAP}}
+.exam-paper[data-numbers="plain"] .num:not(.letter){display:block;min-width:0;height:auto;margin:0;padding:0;background:none;color:inherit;font-size:inherit;line-height:inherit;${PLAIN_NUMBER}}
+.exam-paper[data-numbers="plain"] .q:not(.sub) .q-head .prompt::first-line,.exam-paper[data-numbers="plain"] .q-head .prompt::first-line{font-weight:inherit;text-decoration:none}
+.exam-paper[data-numbers="plain"] .lines{margin-top:0;padding-inline-start:0}
+.exam-paper[data-numbers="plain"] .line{height:${PLAIN_LINE_MM}mm;padding-bottom:0}
+/* The first line to answer on, from the last word to the end of its line: dots that take no room, cut there (linesBeside). */
+.exam-paper .pl.beside{overflow-x:clip;padding-top:${BESIDE_ROOM_MM}mm}
+/* The number too, where that line is the first: level with its words. */
+.exam-paper .q-head:not(.named):has(.pl.beside:first-child)>.num{translate:0 ${BESIDE_ROOM_MM}mm}
+.exam-paper[data-numbers="plain"][data-spacing="compact"] :is(.q,.part h4){line-height:${PLAIN_TIGHT.line}}
+.exam-paper[data-numbers="plain"][data-spacing="compact"] .pl.beside{padding-top:${PLAIN_TIGHT.besideRoom}mm}
+.exam-paper[data-numbers="plain"][data-spacing="compact"] .q-head:not(.named):has(.pl.beside:first-child)>.num{translate:0 ${PLAIN_TIGHT.besideRoom}mm}
+.exam-paper .beside-dots{display:inline-block;width:0;margin-inline-start:1.5mm;font-weight:400;white-space:nowrap;text-decoration:none;color:#555;user-select:none}
 /* Inline-block: a class test's underlined first line leaves its points plain. */
 .exam-paper .pts{display:inline-block;margin-inline-start:${POINTS_GAP};font-weight:700;white-space:nowrap}
 

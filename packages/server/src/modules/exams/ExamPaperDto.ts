@@ -200,6 +200,7 @@ export const examPaperQuestionDto = z.object({
   ruling: z.enum(EXAM_PAPER_RULING_VALUES).optional(),
   mediaPlace: z.enum(EXAM_PAPER_MEDIA_PLACE_VALUES).optional(),
   // Added with pictures between two paragraphs of the words: a paper saved before has them under all of them.
+  linesBeside: z.boolean().optional(),
   pictureLine: z.number().int().min(0).max(limits.prompt).optional(),
   pageBreak: z.boolean().optional(),
   sub: z.boolean().optional(),
@@ -212,11 +213,18 @@ export const examPaperQuestionDto = z.object({
     return withLooks(styled as ExamPaperQuestion, tidyLooks(rest, looks));
   });
 
+/** A line over a paragraph, under it or both: one of them at least. */
+const paragraphLine = tableLine.extend({ space: z.number().min(0).max(WRITING_LIMITS.lineSpace).optional() }).strict();
+const paragraphLines = z.union([z.object({ top: paragraphLine, bottom: paragraphLine.optional() }).strict(), z.object({ bottom: paragraphLine }).strict()]);
+/** What a paragraph, or an exercise's title, is drawn on: a colour, lines, or both. */
+const paragraphBox = { shading: z.string().regex(/^[0-9a-f]{6}$/).optional(), lines: paragraphLines.optional() };
+
 /** A part as a paper keeps it; the question bank keeps an exercise's the same way. */
 export const examPaperPartDto = z.object({
   id,
   scoreGroup: z.number().int().nonnegative().safe().optional(),
   title: text(limits.partTitle),
+  titleBox: z.object(paragraphBox).strict().refine((box) => box.shading !== undefined || box.lines !== undefined).optional(),
   planned: halfPoints(limits.totalPoints),
   questions: z.array(examPaperQuestionDto),
 }).strict();
@@ -250,9 +258,6 @@ const lineSpacing = z.union([
 const tabStops = z.array(z.object({ at: length, kind: z.enum(WRITING_TAB_KIND_VALUES), leader: z.enum(WRITING_TAB_LEADER_VALUES).optional() }).strict())
   .max(WRITING_LIMITS.tabs)
   .refine((stops) => stops.every((stop, index) => index === 0 || stop.at > stops[index - 1].at), { message: 'validationMessages.examPaperTabOrder' });
-/** A line over a paragraph, under it or both: one of them at least. */
-const paragraphLine = tableLine.extend({ space: z.number().min(0).max(WRITING_LIMITS.lineSpace).optional() }).strict();
-const paragraphLines = z.union([z.object({ top: paragraphLine, bottom: paragraphLine.optional() }).strict(), z.object({ bottom: paragraphLine }).strict()]);
 /** A paragraph's layout, in both. */
 const paragraphLayout = z.object({
   index: z.number().int().nonnegative(),
@@ -269,8 +274,7 @@ const paragraphLayout = z.object({
   indentEnd: length.optional(),
   firstLine: length.optional(),
   tabs: tabStops.optional(),
-  shading: z.string().regex(/^[0-9a-f]{6}$/).optional(),
-  lines: paragraphLines.optional(),
+  ...paragraphBox,
 }).strict();
 
 /** Free writing as a paper keeps it, its words, tables, pictures and answer areas; the question bank keeps a selection's the same way. */

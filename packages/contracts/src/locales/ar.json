@@ -9695,6 +9695,7 @@
       "numberStyle": "قبل كل سؤال",
       "numberStyleExercise": "التمرين 1 :",
       "numberStyleCircle": "رقم",
+      "numberStylePlain": "1) كما كُتب",
       "scoring": "نقط الامتحان ({{total}})",
       "scoringPaper": "الورقة كلها",
       "scoringPart": "الجزء الأول"
@@ -9791,6 +9792,7 @@
       "transformAnswer": "الجواب (عناصر الإجابة)",
       "transformHint": "تطبع الورقة المعطى ونقطا للجواب.",
       "exampleFirst": "السطر الأول هو المثال (يُطبع مملوءا)",
+      "linesBeside": "يبدأ الجواب على سطر السؤال",
       "addRow": "سطر",
       "removeRow": "حذف السطر",
       "table": "الجدول (العناوين ثم الأسطر)",

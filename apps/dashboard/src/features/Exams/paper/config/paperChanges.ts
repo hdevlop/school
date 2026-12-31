@@ -428,7 +428,8 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     if (partMoves.has(at)) tell('questions', 'partMoved', place, { after: other.title });
     if (one.title !== other.title) tell('text', 'textChanged', place, { field: 'title', before: one.title, after: other.title });
     if (one.planned !== other.planned) tell('marks', 'planned', place, { before: marks(one.planned, before), after: marks(other.planned, after) });
-    const rest = (part: ExamPaperPart) => without(part, 'id', 'title', 'planned', 'questions', 'scoreGroup');
+    const rest = (part: ExamPaperPart) => without(part, 'id', 'title', 'planned', 'questions', 'scoreGroup', 'titleBox');
+    if (!alike(one.titleBox, other.titleBox)) tell('text', 'look', place, { after: other.title });
     if (!alike(rest(one), rest(other))) tell('marks', 'scoring', place);
   });
   // Which of them are scored together, whatever the scores come to: told of parts both copies hold, a part without marks being in no score yet.

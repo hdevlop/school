@@ -1,3 +1,6 @@
+import type { ExamPaperHeader } from '@sms/contracts';
+import { SPACING_LINE } from './writingLayout';
+
 /**
  * How a question's number, its first line and its points look, in one place
  * for the two ways they are drawn: on paper and in School's own blocks
@@ -22,6 +25,17 @@ export const EXERCISE_NAME = 'font-weight:700;line-height:1;text-decoration:unde
 export const SUB_LETTER = 'font-weight:700';
 /** What a sub-question is set in by: the width of its head's number. */
 export const subIndent = (k: Scale) => `calc(7.6mm * ${k})`;
+/** « 2) », on a paper numbered as typed (`numberStyle: 'plain'`): bold as the rest of its line, no disc; and the room above and beside it. */
+export const PLAIN_NUMBER = 'font-weight:700';
+export const PLAIN_TOP = '0mm';
+export const PLAIN_GAP = '1.2mm';
+/** How tall a line to write on is there, in millimetres; and the room over words one begins beside, so that it is as tall (linesBeside). */
+export const PLAIN_LINE_MM = 7;
+export const BESIDE_ROOM_MM = 1.4;
+/** On a tight paper its questions are as tight as its writing (`SPACING_LINE`), and that room makes up for it. */
+export const PLAIN_TIGHT = { line: SPACING_LINE.compact, besideRoom: 2.2 };
+export const isPlainTight = ({ numberStyle, spacing }: Pick<ExamPaperHeader, 'numberStyle' | 'spacing'>) => numberStyle === 'plain' && spacing === 'compact';
+export const besideRoom = (header: Pick<ExamPaperHeader, 'numberStyle' | 'spacing'>) => (isPlainTight(header) ? PLAIN_TIGHT.besideRoom : BESIDE_ROOM_MM);
 /** The first line, the instruction; underlined in a class test, unless a letter or an exercise's name stands before it. */
 export const INSTRUCTION = 'font-weight:700';
 export const PLAIN_INSTRUCTION = 'text-decoration:underline';

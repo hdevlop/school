@@ -33,6 +33,7 @@ import { PartLanguage, usePartTranslation, type PartLanguageCode } from './partL
 import { sectionsMatch, useSectionLine } from './useSectionLine';
 
 const PART = 'part:';
+const NUMBER_STYLES = { circle: 'examPaper.part.numberStyleCircle', exercise: 'examPaper.part.numberStyleExercise', plain: 'examPaper.part.numberStylePlain' } as const satisfies Record<ExamPaperNumberStyle, string>;
 const partKey = (id: string) => `${PART}${id}`;
 const order = (paper: ExamPaper) => paper.parts.map((part) => `${part.id}:${part.questions.map((question) => question.id).join(',')}`).join('|');
 
@@ -463,7 +464,7 @@ function QuestionsTabBody({ paper, numbers, issues, openQuestionId, focusQuestio
       {paper.parts.some((part) => part.questions.length) && (
         <div {...words} className="text-xs text-muted-foreground max-sm:px-2">
           <PartChoice id="paper-number-style" label={t('examPaper.part.numberStyle')} values={EXAM_PAPER_NUMBER_STYLE_VALUES} chosen={paper.header.numberStyle ?? 'circle'} onChoose={actions.setNumberStyle}
-            name={(style) => t(style === 'exercise' ? 'examPaper.part.numberStyleExercise' : 'examPaper.part.numberStyleCircle')} />
+            name={(style) => t(NUMBER_STYLES[style])} />
         </div>
       )}
       {/* With one part both numberings print the same: the choice shows once there are two. */}

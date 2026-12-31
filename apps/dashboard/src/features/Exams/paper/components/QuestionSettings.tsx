@@ -8,6 +8,7 @@ import {
   type ExamPaperChart, type ExamPaperMark, type ExamPaperMatch, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperSubLabels, type ExamQuestionType,
 } from '@sms/contracts';
 import { changeQuestionType, roundHalf } from '../config/examPaperModel';
+import { takesBeside } from '../config/linesBeside';
 import { withSeveralCorrect } from '../config/paperEdits';
 import { Field, NumberField, SelectField } from './paperFields';
 import { PerLineChoice } from './PaperFormat';
@@ -73,6 +74,12 @@ function Settings({ question, onChange, subLabels, target }: Props) {
       {(question.type === 'short_answer' || question.type === 'writing' || question.type === 'label') && question.lines > 0 && (
         <Choice<ExamPaperRuling> label={t('examPaper.question.ruling')} value={question.ruling ?? 'dotted'} onValue={(ruling) => set({ ruling: ruling === 'dotted' ? undefined : ruling })}
           options={EXAM_PAPER_RULING_VALUES.map((value) => ({ value, label: t(`examPaper.question.rulings.${value}`) }))} />
+      )}
+      {takesBeside(question) && (
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
+          <Checkbox checked={Boolean(question.linesBeside)} onCheckedChange={(checked) => set({ linesBeside: checked === true ? true : undefined })} />
+          {t('examPaper.question.linesBeside')}
+        </label>
       )}
       {question.type === 'mark' && (
         <Choice<ExamPaperMark> label={t('examPaper.question.markMode')} value={question.mark ?? 'underline'} onValue={(mark) => set({ mark })}

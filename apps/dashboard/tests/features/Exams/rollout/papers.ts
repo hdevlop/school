@@ -18,6 +18,9 @@ const paper = (questions: ExamPaperQuestion[], more: Partial<ExamPaper> = {}): E
   parts: [{ id: 'p1', title: 'Partie une', planned: 0, questions }], ...more,
 });
 
+const typed = paper([question('a', 'short_answer', 'Cite deux planètes.', 2)]);
+const PLAIN: ExamPaper = { ...typed, header: { ...typed.header, numberStyle: 'plain' } };
+
 /** A small paper for each piece the format gained: a piece added later needs its own here. */
 export const PIECES: Record<ExamPaperPiece, ExamPaper> = {
   pointsWritten: paper([question('a', 'short_answer', 'Cite deux animaux.', 2)], {
@@ -32,12 +35,15 @@ export const PIECES: Record<ExamPaperPiece, ExamPaper> = {
   paragraphBox: paper([question('a', 'short_answer', 'Cite deux métiers.', 2)], {
     freeBlocks: [{ id: 'libre', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Domaine 1', 'Lis chaque consigne.'], layout: [{ index: 0, shading: 'dde7f3' }, { index: 1, lines: { top: { width: 0.5, color: 'a6a6a6', space: 4 } } }] }],
   }),
+  linesBeside: paper([question('a', 'short_answer', 'Pourquoi pleut-il ?', 2, { linesBeside: true })]),
+  titleBox: paper([], { parts: [{ ...paper([question('a', 'short_answer', 'Cite deux fleuves.', 2)]).parts[0], titleBox: { lines: { top: { width: 1, color: 'bfbfbf', space: 6 } } } }] }),
+  plainLook: PLAIN,
 };
 
 /** All of them on one paper. */
 const combined = paper(Object.entries(PIECES).flatMap(([piece, { parts }]) => parts.flatMap((part) => part.questions.map((each) => ({ ...each, id: `${piece}-${each.id}` })))),
   { freeBlocks: [...PIECES.pointsWritten.freeBlocks!, ...PIECES.paragraphBox.freeBlocks!.map((block) => ({ ...block, id: 'domaine' }))] });
-export const NEWER = { ...combined, parts: combined.parts.map((part) => ({ ...part, scoreGroup: 0 })) };
+export const NEWER = { ...combined, header: PLAIN.header, parts: combined.parts.map((part) => ({ ...part, scoreGroup: 0, titleBox: PIECES.titleBox.parts[0].titleBox })) };
 
 /** What only whoever corrects may read, for each kind of question; null where the answer is an order, a link or a tick, not words. */
 const ANSWERS: Record<ExamQuestionType, Partial<ExamPaperQuestion> | null> = {

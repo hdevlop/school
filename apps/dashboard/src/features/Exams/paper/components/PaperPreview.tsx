@@ -20,6 +20,7 @@ import { keepWritingUntilClick, writeWhereClicked } from './clickToWrite';
 import { listStarts, writingAt } from '../config/paperFreeText';
 import { numbersShown, pageNumberText, pageRoom, pageSetup, printedImage, PX_MM, sheetStyle } from '../config/paperPage';
 import { pictureUnder } from '../config/pictureLine';
+import { BESIDE_DOTS, linesUnder, printsBeside } from '../config/linesBeside';
 import { BLOCK, measureWriting, writingPages, paginate, readKey, samePages, type MeasuredBlock, type RowRange, type RowSpan } from '../config/paperPages';
 import { PAPER_LABELS, type PaperLabels } from '../config/paperLabels';
 import { isMathLine, LONG_DOTS } from '../config/paperMath';
@@ -29,6 +30,7 @@ import {
   withCell, withChoice, withCorrectChoice, withPair, withPrompt, withSentence, withStyleToggled, withTruth,
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
+import { paragraphBoxOf } from '../config/writingLayout';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
 import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, OpenedText, PaperEditing, pickTableCell, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
 import { ChartOnPaper, MATH_ON_PAPER_CSS, OperationsOnPaper } from './MathOnPaper';
@@ -237,13 +239,15 @@ function Lines({ count, first, range = ALL_ROWS, ruling }: { count: number; firs
 /** A question's lines to answer on. Open on the writer's screen, their lower edge is dragged for more or fewer. */
 function AnswerLines({ question, context, first, range }: { question: ExamPaperQuestion; context: Context; first?: ReactNode; range: RowRange }) {
   const edit = usePaperEdit();
-  const lines = <Lines count={question.lines} first={first} range={range} ruling={question.ruling} />;
-  if (!context.open || !edit || question.lines <= 0 || range.to !== null) return lines;
+  const count = linesUnder(question, context.showKey);
+  const beside = question.lines - count;
+  const lines = <Lines count={count} first={first} range={range} ruling={question.ruling} />;
+  if (!context.open || !edit || count <= 0 || range.to !== null) return lines;
   return (
     <div data-lines="">
       {lines}
-      <LinesGrip count={question.lines} min={1} max={EXAM_PAPER_LIMITS.lines} label={edit.writing?.lines?.resizeLabel ?? ''}
-        onCount={(count, drag) => edit.question(question.id, (current) => ({ ...current, lines: count }), drag)} />
+      <LinesGrip count={count} min={1} max={EXAM_PAPER_LIMITS.lines - beside} label={edit.writing?.lines?.resizeLabel ?? ''}
+        onCount={(under, drag) => edit.question(question.id, (current) => ({ ...current, lines: under + beside }), drag)} />
     </div>
   );
 }
@@ -307,6 +311,7 @@ function Box({ ticked }: { ticked: boolean }) {
  */
 function Prompt({ question, after, showKey = false, untitled, picture }: { question: ExamPaperQuestion; after?: ReactNode; showKey?: boolean; untitled?: ReactNode; /** Its picture, under the line `pictureUnder` says. */ picture?: ReactNode }) {
   const lines = question.prompt.split('\n');
+  const beside = printsBeside(question, showKey);
   const lineStarts = pieceStarts(lines, 0, () => 1);
   const styles = questionRuns(question, 'prompt');
   // The answer key writes each blank's answer in it: a line's first blank is numbered after the lines above.
@@ -338,9 +343,10 @@ function Prompt({ question, after, showKey = false, untitled, picture }: { quest
         {/* An empty line keeps its height. */}
         {!line && ' '}
         {index === 0 && after}
+        {beside && index === lines.length - 1 && <span className="beside-dots" aria-hidden="true">{BESIDE_DOTS}</span>}
       </>
     );
-    const lineClass = math ? mathClass : 'pl';
+    const lineClass = math ? mathClass : beside && index === lines.length - 1 ? 'pl beside' : 'pl';
     const picture = question.linePictures?.[index];
     if (!picture) return <span key={index} className={lineClass} dir={math ? 'ltr' : undefined}>{content}</span>;
     // A plain image: the print frame copies the paper's markup, which next/image would not survive.
@@ -1161,6 +1167,8 @@ const BLOCK_CSS = `
 .najm-editor .ne-flow>.ne-extension:has(>.exam-paper.alone){margin-bottom:0}
 /* A part that starts a sheet starts at its top, as on the paper (.exam-paper > .frame + .part). */
 .najm-editor .ne-page .ne-flow>.ne-extension:first-child>.exam-paper.alone>.part{margin-top:0}
+/* Nor any under its last one: a page filled to its last millimetre would grow by that much, and print on two sheets. */
+.najm-editor .ne-page .ne-flow>:last-child,.najm-editor .ne-page .ne-flow>.ne-extension:last-child>.exam-paper.alone :is(.q,.free-lines),.najm-editor .ne-page .ne-flow>.ne-text:last-child>[data-paragraph]:last-child{margin-bottom:0!important}
 /* No place to write above the header, nor between it and the reading text: they stand first (schoolHost's FIXED). */
 .najm-editor .ne-gap:has(+.ne-extension :is([data-block="header"],[data-block="text"])){display:none}
 /* The editor's tables as the paper's free tables: their words' size, a row at least 9 mm tall. */
@@ -1210,6 +1218,7 @@ export function PaperBlock({ paper, block, showKey, logo, ministry, live, measur
     <div className={header.kind === 'continuous' ? 'exam-paper class-test alone' : 'exam-paper alone'} dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}
       data-size={header.textSize && header.textSize !== 'normal' ? header.textSize : undefined}
       data-spacing={header.spacing && header.spacing !== 'normal' ? header.spacing : undefined}
+      data-numbers={header.numberStyle === 'plain' ? 'plain' : undefined}
       style={sheetStyle(header, 0, 0) as CSSProperties | undefined}>
       {live
         ? <PaperEditing value={measured ? null : live.edit}><PaperBody paper={paper} numbers={numbers} showKey={showKey} logo={logo} ministry={ministry} emptyText="" pick={pick} alone measure={measured} {...live} /></PaperEditing>
@@ -1399,9 +1408,9 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
             const titleToType = classTest && !title && part.questions.length === 0 && Boolean(edit && placeholders);
             const heading = classTest
               ? (title && !repeatsHeader(title)
-                ? <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && <> <span data-part-points="">({points(partTotal, partLang)})</span></>}</h4>
+                ? <h4 className="topic" dir="auto" style={paragraphBoxOf(part.titleBox ?? {})} data-block={BLOCK.part(part.id)}>{titled(title)}{pointed && <> <span data-part-points="">({points(partTotal, partLang)})</span></>}</h4>
                 : titleToType && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)} data-screen-only="">{titled(<span className="ph">{placeholders?.part}</span>)}</h4>)
-              : !headThemselves(paper.parts) && <h4 dir="auto" data-block={BLOCK.part(part.id)}>{partNumeral(part, index, headLang)}{titled(title || DOTS)} <span data-part-points="">({points(partTotal, headLang)})</span></h4>;
+              : !headThemselves(paper.parts) && <h4 dir="auto" style={paragraphBoxOf(part.titleBox ?? {})} data-block={BLOCK.part(part.id)}>{partNumeral(part, index, headLang)}{titled(title || DOTS)} <span data-part-points="">({points(partTotal, headLang)})</span></h4>;
             return (
               <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
                 {headed && heading}
@@ -1448,7 +1457,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                         {range.from === 0 && (
                           <div className={['q-head', named && 'named', untitled && 'untitled'].filter(Boolean).join(' ')}>
                             {/* « Exercice 2 : … » says its number itself. */}
-                            {(sub || namedNumber(question.prompt) === null) && <span dir={sub ? labelDirection(letters.get(question.id) ?? '') : undefined} className={sub ? 'num letter' : named ? 'num name' : 'num'}>{sub ? `${letters.get(question.id)})` : named ?? numbers.get(question.id)}</span>}
+                            {(sub || namedNumber(question.prompt) === null) && <span dir={sub ? labelDirection(letters.get(question.id) ?? '') : undefined} className={sub ? 'num letter' : named ? 'num name' : 'num'}>{sub ? `${letters.get(question.id)})` : named ?? `${numbers.get(question.id)}${header.numberStyle === 'plain' ? ')' : ''}`}</span>}
                             <span className="prompt" dir="auto">
                               <EditableText at="prompt" value={promptSource(question)} multiline block math="text" onCommit={(edit, text) => edit.question(question.id, withPrompt(text))}
                                 onPicture={(edit, picture, line) => edit.picture?.(question.id, picture, line)}
@@ -1563,6 +1572,7 @@ export const PaperPreview = forwardRef<HTMLDivElement, Props>(function PaperPrev
   const sheetLayout = {
     'data-size': header.textSize && header.textSize !== 'normal' ? header.textSize : undefined,
     'data-spacing': header.spacing && header.spacing !== 'normal' ? header.spacing : undefined,
+    'data-numbers': header.numberStyle === 'plain' ? 'plain' : undefined,
     'data-orientation': header.page?.orientation === 'landscape' ? 'landscape' : undefined,
   };
   const setup = useMemo(() => pageSetup(header), [header]);

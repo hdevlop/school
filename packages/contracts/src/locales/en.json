@@ -10388,6 +10388,7 @@
       "numberStyle": "Before each question",
       "numberStyleExercise": "Exercice 1 :",
       "numberStyleCircle": "A number",
+      "numberStylePlain": "1) as written",
       "scoring": "The exam’s {{total}} marks",
       "scoringPaper": "The whole paper",
       "scoringPart": "The first part"
@@ -10484,6 +10485,7 @@
       "transformAnswer": "Answer (answer key)",
       "transformHint": "The paper prints the given words with dotted space for the answer.",
       "exampleFirst": "The first row is the worked example (printed filled in)",
+      "linesBeside": "The answer starts on the question’s line",
       "addRow": "row",
       "removeRow": "Remove the row",
       "table": "Table (headings, then rows)",

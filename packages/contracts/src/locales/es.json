@@ -9681,6 +9681,7 @@
       "numberStyle": "Antes de cada pregunta",
       "numberStyleExercise": "Exercice 1 :",
       "numberStyleCircle": "Un número",
+      "numberStylePlain": "1) como está escrito",
       "scoring": "Los {{total}} puntos del examen",
       "scoringPaper": "Toda la hoja",
       "scoringPart": "La primera parte"
@@ -9777,6 +9778,7 @@
       "transformAnswer": "Respuesta (corrección)",
       "transformHint": "El examen imprime lo dado y puntos para la respuesta.",
       "exampleFirst": "La primera fila es el ejemplo (se imprime completa)",
+      "linesBeside": "La respuesta empieza en la línea de la pregunta",
       "addRow": "fila",
       "removeRow": "Quitar la fila",
       "table": "Tabla (encabezados y filas)",

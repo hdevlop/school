@@ -218,7 +218,8 @@ export function convertSource(paper: ExamPaper, at: FreeSelection): ConvertSourc
 }
 
 /** A text with, for each of its characters, the place in the writing it was read from (-1: none). */
-type Traced = { text: string; origin: number[] };
+/** `beside`: a line of dots that began after words on their own line. */
+type Traced = { text: string; origin: number[]; beside?: boolean };
 const traced = (text: string, from: number): Traced => ({ text, origin: Array.from(text, (_, i) => from + i) });
 const joinTraced = (pieces: Traced[], separator: string): Traced => {
   const out: Traced = { text: '', origin: [] };
@@ -447,7 +448,7 @@ function withRoom(line: Traced, tabs: readonly number[], inPlace: boolean): Trac
   pieces.push(sliceTraced(line, from));
   const words = joinTraced(pieces, '');
   if (inPlace || !ends) return [words];
-  return [...(words.text.trim() ? [words] : []), traced(FILLED_LINE, -1e9)];
+  return [...(words.text.trim() ? [words] : []), { ...traced(FILLED_LINE, -1e9), beside: Boolean(words.text.trim()) }];
 }
 
 function sourceLines({ block, text, start }: ConvertSource, inPlace = false): Traced[] {
@@ -496,6 +497,8 @@ type Read = {
   choices: { text: string; correct: boolean }[];
   operations: string[];
   answerLines: number;
+  /** The first of them is on the last line of the words. */
+  beside?: boolean;
   typed?: { text: string; value: number };
   number?: string;
   subLetter?: string;
@@ -519,6 +522,7 @@ function recognise(source: ConvertSource, type: ConvertType): Read {
   }
   // Lines of dots alone are where the pupil writes; in words to complete, each is a blank in its place.
   if (type !== 'fill_blank') {
+    if (lines.some((line, index) => index > 0 && line.beside && lines[index - 1].text.trim()) && lines.slice(lines.findIndex((line) => line.beside)).every((line) => ANSWER_LINE.test(line.text) || !line.text.trim())) read.beside = true;
     read.answerLines = lines.filter((line) => ANSWER_LINE.test(line.text)).length;
     lines = lines.filter((line) => !ANSWER_LINE.test(line.text));
   }
@@ -622,7 +626,9 @@ export function proposeQuestion(source: ConvertSource, type: ExamQuestionType, o
   const lined = type === 'short_answer' || type === 'writing';
   const takesArea = lined && Boolean(source.area) && source.area!.ruling !== 'box';
   const writtenLines = !options.recognise && source.text.split(LINE_BREAK).some((line) => ANSWER_LINE.test(line));
-  const lines = takesArea ? source.area!.count
+  // The line begun beside the words is the first of them, over those of the area.
+  const beside = lined && Boolean(read.beside) && (!takesArea || source.area!.ruling === 'dotted');
+  const lines = takesArea ? Math.min(source.area!.count + (beside ? read.answerLines : 0), EXAM_PAPER_LIMITS.lines)
     : read.answerLines ? Math.min(read.answerLines, EXAM_PAPER_LIMITS.lines)
     : writtenLines ? 0 : DEFAULT_LINES[type];
   if (lined) {
@@ -649,7 +655,7 @@ export function proposeQuestion(source: ConvertSource, type: ExamQuestionType, o
     if (type === 'operations') notes.push({ kind: 'noOperations' });
     if (type === 'fill_blank' && !hasBlank(prompt.text)) notes.push({ kind: 'noBlanks' });
     question = createQuestion(type, lined
-      ? { ...base, lines, ...(takesArea && source.area!.ruling !== 'dotted' ? { ruling: source.area!.ruling as ExamPaperQuestion['ruling'] } : {}) }
+      ? { ...base, lines, ...(beside ? { linesBeside: true } : {}), ...(takesArea && source.area!.ruling !== 'dotted' ? { ruling: source.area!.ruling as ExamPaperQuestion['ruling'] } : {}) }
       : base);
   }
   question = withWritingLook(question, [source]);

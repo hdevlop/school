@@ -9,6 +9,7 @@ import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
 import { cellPictureWidth, cellRoom, mirrorTable } from './freeTable';
 import { cellFormat, cellText, withCellWriting } from './tableWriting';
+import { writtenTight } from './writtenTight';
 import { openBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { fitWritingFragment, formatWriting, freeValue, joinWriting, replaceWriting, sliceWriting, type WritingFragment } from './writingFormat';
 
@@ -210,7 +211,10 @@ export function placeWordItems(
     const { rightToLeft: wordRightToLeft, layout: _layout, ...table } = item;
     return { ...(wordRightToLeft !== rightToLeft ? mirrorTable(table) : table), id, ...gap };
   });
-  return placeBlocks(base, added, gap, caret, newId);
+  const placed = placeBlocks(base, added, gap, caret, newId);
+  // A file that makes the whole paper is as tight there as in Word: no more room between a table and the words under it than the paper's tightest.
+  if (placed.outcome !== 'placed' || (placement !== 'replace' && !isPaperBlank(paper)) || !writtenTight(placed.paper)) return placed;
+  return { ...placed, paper: { ...placed.paper, header: { ...placed.paper.header, spacing: 'compact' } } };
 }
 
 /**

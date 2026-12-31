@@ -15,6 +15,7 @@ import { cellWriting } from './tableWriting';
 import { freeValue, joinWriting, paragraphStyle, sliceWriting } from './writingFormat';
 import { ANSWER_LINE, CHECKBOX, choicesOnLine, convertSource, CORRECT_MARK, filledTabs, leadingNumber, letterMark, onlyOperations, proposeQuestion, readSource, SUB_LETTER, SUB_LETTERS, type ConvertNote, type ConvertProposal, type ConvertType } from './writingQuestion';
 import { writtenPoints } from './writtenPoints';
+import { writtenTight } from './writtenTight';
 
 /**
  * A whole paper's writing read for its exercises and questions, without AI
@@ -41,6 +42,8 @@ export type WrittenExercise = {
   /** It names itself (« Exercice 2 », « II- »); otherwise only a title over numbered questions. */
   sure: boolean;
   pageBreak: boolean;
+  /** The colour behind it and the lines round it, which its part's title keeps. */
+  box?: ExamPaperPart['titleBox'];
 };
 
 export type WrittenQuestion = {
@@ -623,10 +626,11 @@ export function readWrittenExercises(written: ExamPaper, options: { framed?: boo
     stretch.forEach((entry, at) => {
       if (isRow(entry) && entry.mark?.kind === 'closing') { regions.push({ exercise: null, heading: null, entries: [] }); return; }
       if (!isRow(entry) || !titled(at)) { regions.at(-1)!.entries.push(entry); return; }
-      const own = paragraphStyle(entry.block, entry.index).points;
+      const { points: own, shading, lines } = paragraphStyle(entry.block, entry.index);
       const exercise: WrittenExercise = {
         kind: 'exercise', key: `${entry.block.id}:${entry.start}:x`, blockId: entry.block.id, start: entry.start, end: entry.end, title: titleOf(entry.text),
         sure: entry.mark?.kind === 'exercise', pageBreak: entry.pageBreak,
+        ...(shading || lines ? { box: { ...(shading ? { shading } : {}), ...(lines ? { lines } : {}) } } : {}),
       };
       // Too long for a title: its name is one, and its other words stay written under it.
       if (titleWords(entry.text).length > EXAM_PAPER_LIMITS.partTitle) {
@@ -750,18 +754,6 @@ export type WrittenResult = { paper: ExamPaper; questions: Map<string, ExamPaper
 /** What a paper has no room for. */
 export type WrittenRefusal = 'parts' | 'questions' | 'size';
 
-/** Whether most of the writing is set tight, on a paper with no questions and no spacing of its own yet: its questions are then too, or they would take more pages than it did. */
-function writtenTight(paper: ExamPaper) {
-  if (paper.header.spacing || questionCount(paper)) return false;
-  let tight = 0;
-  let all = 0;
-  for (const block of paper.freeBlocks ?? []) {
-    if (block.kind !== 'text') continue;
-    block.paragraphs.forEach((words, index) => { if (!words.trim()) return; all += 1; if (paragraphStyle(block, index).spacing === 'compact') tight += 1; });
-  }
-  return tight * 2 > all;
-}
-
 /**
  * The paper with the chosen exercises as parts and the chosen questions in
  * their words' place, as one change; or what it would hold too much of.
@@ -842,6 +834,7 @@ export function withWrittenExercises(reading: WrittenReading, choices: WrittenCh
         if (item.pageBreak) write({ kind: 'text', id: newPaperId(), partId: null, beforeQuestionId: null, paragraphs: [''], layout: [{ index: 0, pageBreak: true }] });
         if (part && vacant) Object.assign(part, { title: item.title, planned: item.planned ?? 0 });
         else open(createPart(item.title, item.planned ?? 0));
+        if (item.box) part!.titleBox = item.box;
         vacant = false;
         head = null;
         continue;
@@ -861,7 +854,9 @@ export function withWrittenExercises(reading: WrittenReading, choices: WrittenCh
   settle(null);
   // A part the paper had ready, still empty while the exercises went before it, has no use left.
   const kept = parts.filter((item) => item.questions.length || item.title.trim() || item.planned || freeBlocks.some((block) => block.partId === item.id));
-  const header = { ...paper.header, ...(writtenTight(paper) ? { spacing: 'compact' as const } : {}), ...(options.restart || again ? { numbering: 'part' as const } : {}), ...(options.showPoints ? { showPoints: true } : {}) };
+  const header = { ...paper.header, ...(writtenTight(paper) ? { spacing: 'compact' as const } : {}),
+    // Its first questions: numbered and headed as they were written, not in the look of a paper made here.
+    ...(!paper.header.numberStyle && !questionCount(paper) && questions.size ? { numberStyle: 'plain' as const } : {}), ...(options.restart || again ? { numbering: 'part' as const } : {}), ...(options.showPoints ? { showPoints: true } : {}) };
   const next: ExamPaper = { ...paper, header, parts: questions.size || exercises ? kept : parts, freeBlocks };
   if (next.parts.length > EXAM_PAPER_LIMITS.parts) return 'parts';
   if (questionCount(next) > EXAM_PAPER_LIMITS.questions) return 'questions';

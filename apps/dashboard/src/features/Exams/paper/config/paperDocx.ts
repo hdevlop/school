@@ -14,7 +14,9 @@ import {
 import { exerciseHeading, exerciseNumber, framedHeading, headThemselves, namedNumber, partNumeral } from './exerciseNames';
 import { signatureOfBlocks } from './printedHeader';
 import { printedSentences } from './paperEdits';
+import { linesUnder, printsBeside } from './linesBeside';
 import { pictureUnder } from './pictureLine';
+import { besideRoom, PLAIN_LINE_MM, PLAIN_TIGHT } from './questionHead';
 import { wrapsText } from './freeImage';
 import { cellPictures, mergeAt } from './freeTable';
 import { cellFormat, cellWriting } from './tableWriting';
@@ -119,6 +121,8 @@ export const exportDrawnId = (kind: DrawnKind, question: ExamPaperQuestion, key:
 type Context = { language: ExamPaperLanguage; rtl: boolean; labels: PaperLabels; size: number; near: string };
 /** What goes before and after a question's instruction: its number or a sub-question's letter, and the points printed. */
 type QuestionMark = { number?: number; letter?: string; language: ExamPaperLanguage; untitled: boolean; part: ExamPaperPart; points: number; showPoints: boolean; countPoints: boolean };
+/** How tall Word's single spacing is, over the letters: a `line` of 1. */
+const WORD_SINGLE = 1.15;
 /** The room at each side of a cell's words, in millimetres (docxPackage's cell margins). */
 const CELL_SIDE_MM = 1.5;
 /** The room under a table of the free writing, as the paper leaves it (`--q-gap`). */
@@ -160,6 +164,11 @@ const runsWidth = (runs: readonly DocxRun[], size: number) => runs.reduce((sum, 
   return sum + lineWidth([{ text, pt }]) * MM_PER_PT * (style.bold ? 1.08 : 1) * (style.font ? 1.15 : 1);
 }, 0);
 const run = (text: string, style: DocxRunStyle = {}): DocxRun => ({ text, ...style, ...(ARABIC.test(text) ? { rtl: true } : {}) });
+
+/** What an exercise's title is drawn on, as Word writes it. */
+const titleBox = ({ titleBox: box }: ExamPaperPart): Pick<DocxParagraph, 'shading' | 'lines'> => ({
+  ...(box?.shading ? { shading: box.shading.toUpperCase() } : {}), ...(box?.lines ? { lines: box.lines } : {}),
+});
 
 class PaperExport {
   private readonly writer = new DocxWriter();
@@ -256,13 +265,23 @@ class PaperExport {
     return `(${PAPER_LABELS[language].points(formatPoints(value, language))})`;
   }
 
+  /** A paper numbered as typed (`numberStyle: 'plain'`): how tall its lines are, over their letters, and the room under a question, in points; both as PAPER_CSS sets them. */
+  private get plain() { return this.paper.header.numberStyle === 'plain'; }
+  private get tightness() { return { compact: PLAIN_TIGHT.line, normal: 1.5, airy: 1.7 }[this.paper.header.spacing ?? 'normal']; }
+  private get gap() { return { compact: 1.4, normal: 1.4, airy: 17 }[this.paper.header.spacing ?? 'normal']; }
+
+  /** An exercise's name there: underlined, on no band. */
+  private plainTitle(words: string, points: string, context: Context, box: ReturnType<typeof titleBox>) {
+    return this.paragraph([run(words, { bold: true, underline: 'single', size: context.size }), ...(points ? [run(` ${points}`, { bold: true, size: context.size })] : [])], context, { keepNext: true, before: 5.7, after: 1.4, ...box });
+  }
+
   /** Lines to write on: dotted, or ruled for a Seyès ruling (told: Word draws its lines, not its squares). The key's words on the first. */
   private lines(count: number, ruling: ExamPaperRuling | undefined, context: Context, first?: DocxRun[], keep = false): DocxParagraph[] {
     if (count <= 0) return [];
     const seyes = ruling === 'seyes' || ruling === 'seyes_large';
     if (seyes) this.note('seyes', context.near);
     return Array.from({ length: count }, (_, index) => this.paragraph(index === 0 && first ? first : [], context, {
-      exact: ruling === 'seyes_large' ? SEYES_LARGE_MM : LINE_MM, ruled: seyes ? 'single' : 'dotted', after: 0,
+      exact: ruling === 'seyes_large' ? SEYES_LARGE_MM : seyes || !this.plain ? LINE_MM : PLAIN_LINE_MM, ruled: seyes ? 'single' : 'dotted', after: 0,
       answer: ruling ?? 'dotted', ...(keep && index < count - 1 ? { keepNext: true } : {}),
     }));
   }
@@ -657,6 +676,12 @@ class PaperExport {
       ...(question.mediaPlace === 'after' ? media() : []),
       ...Array.from({ length: question.spaceAfter ?? 0 }, () => this.paragraph([], context, { exact: LINE_MM, after: 0 })),
     ];
+    // As tight as the paper prints it: Word's own room under each paragraph would take pages the writing did not.
+    if (this.plain) {
+      blocks.forEach((block, at) => {
+        if (block.kind === 'p') blocks[at] = { ...block, before: block.tabs ? block.before : 0, after: at === blocks.length - 1 ? this.gap : 0, ...(block.exact || block.line ? {} : { line: this.tightness / WORD_SINGLE }) };
+      });
+    }
     const first = blocks[0];
     if (question.pageBreak && first?.kind === 'p') first.pageBreakBefore = true;
     // A sub-question is set in under its head, as on the paper.
@@ -675,12 +700,12 @@ class PaperExport {
     const answers = this.key && question.type === 'fill_blank' ? blankAnswers(question) : [];
     const points = this.pointed && mark.showPoints ? run(` ${this.points(mark.points, context.language)}`, { bold: true, size: context.size, points: mark.countPoints }) : null;
     const named = mark.letter || mark.number === undefined ? null : exerciseHeading(this.paper, mark.part, question, mark.number, context.language);
-    const underlined = this.paper.header.kind === 'continuous' && !mark.letter && !named;
+    const underlined = this.paper.header.kind === 'continuous' && !mark.letter && !named && !this.plain;
     // A head without a title: its name or number and its points, its sub-questions right under it.
     if (mark.untitled) return [this.paragraph([run(named ?? `${mark.number}.`, { bold: true, size: context.size, ...(named ? { underline: 'single' as const } : {}) }), ...(points ? [points] : [])], context, { keepNext: true, before: 4 })];
     // « Exercice 2 : » on a line of its own, underlined, its question kept under it.
     const name = named ? [this.paragraph([run(named, { bold: true, underline: 'single', size: context.size })], context, { keepNext: true, before: 4 })] : [];
-    const label = named ? '' : mark.letter ? `${mark.letter}) ` : mark.number !== undefined && namedNumber(question.prompt) === null ? `${mark.number}. ` : '';
+    const label = named ? '' : mark.letter ? `${mark.letter}) ` : mark.number !== undefined && namedNumber(question.prompt) === null ? `${mark.number}${this.plain ? ')' : '.'} ` : '';
     const lead = label ? [run(label, { bold: true, size: context.size })] : [];
     if (!question.prompt.trim()) return [...name, this.paragraph([...lead, run(LONG_DOTS, { size: context.size }), ...(points ? [points] : [])], context, { keepNext: true })];
     let from = 0;
@@ -688,7 +713,7 @@ class PaperExport {
     const printed = lines.map((line, index) => {
       const lineFrom = from;
       from += line.length + 1;
-      const base: DocxRunStyle = { size: context.size, ...(index === 0 ? { bold: true, ...(underlined ? { underline: 'single' as const } : {}) } : {}) };
+      const base: DocxRunStyle = { size: context.size, ...(index === 0 && !this.plain ? { bold: true, ...(underlined ? { underline: 'single' as const } : {}) } : {}) };
       const runs: DocxRun[] = [];
       if (question.type === 'mark') {
         // Each word to mark prints plain; on the key, marked in green: underlined, or circled (a double line here).
@@ -727,6 +752,11 @@ class PaperExport {
     const paragraphs = printed.map(({ runs, index }) => this.paragraph(index === 0 ? [...lead, ...runs, ...(points ? [points] : [])] : runs, context, {
       ...(index === 0 ? { keepNext: true, ...(named ? {} : { before: 4 }) } : { indent: 7.6 }),
     }));
+    // The first line to answer on, from its last word to the end of that line: a tab dots fill, as teachers draw it and as the import reads it.
+    if (printsBeside(question, this.key)) {
+      const last = paragraphs.length - 1;
+      paragraphs[last] = { ...paragraphs[last], runs: [...paragraphs[last].runs, run(' \t', { size: context.size })], before: besideRoom(this.paper.header) / MM_PER_PT, tabs: [{ at: this.width, kind: 'end', leader: 'dot' }] };
+    }
     // Its picture, where it stands between two of them.
     const under = pictureUnder(question);
     if (question.perLine && (question.type === 'fill_blank' || question.type === 'mark') && paragraphs.length > 2) {
@@ -783,9 +813,9 @@ class PaperExport {
         }];
       }
       case 'short_answer':
-        return [...this.lines(question.lines, question.ruling, context, first), ...(question.lines === 0 ? keyLine(labels.answer) : [])];
+        return [...this.lines(linesUnder(question, this.key), question.ruling, context, first), ...(question.lines === 0 ? keyLine(labels.answer) : [])];
       case 'writing':
-        return [...this.lines(question.lines, question.ruling, context), ...keyLine(labels.criteria)];
+        return [...this.lines(linesUnder(question, this.key), question.ruling, context), ...keyLine(labels.criteria)];
       case 'fill_blank':
       case 'mark':
         return [];
@@ -1049,10 +1079,12 @@ class PaperExport {
       const repeats = classTest && paper.parts.length === 1 && [header.component, header.subject].some((line) => same(line, title));
       if (classTest) {
         if (title && !repeats) {
-          blocks.push(this.paragraph([run(title, { bold: true, underline: 'single', size: 13 * scale }), ...(this.pointed ? [run(` ${this.points(total, partLang)}`, { bold: true, size: 13 * scale })] : [])], partContext, { align: 'center', keepNext: true, before: 6 }));
+          if (this.plain) { blocks.push(this.plainTitle(title, this.pointed ? this.points(total, partLang) : '', partContext, titleBox(part))); }
+          else blocks.push(this.paragraph([run(title, { bold: true, underline: 'single', size: 13 * scale }), ...(this.pointed ? [run(` ${this.points(total, partLang)}`, { bold: true, size: 13 * scale })] : [])], partContext, { align: 'center', keepNext: true, before: 6, ...titleBox(part) }));
         }
       } else if (!headThemselves(this.paper.parts)) {
-        blocks.push(this.paragraph([run(`${partNumeral(part, index, headLang)}${title || DOTS} ${this.points(total, headLang)}`, { bold: true, size: 11.5 * scale })], { ...partContext, language: headLang, rtl: languageDirection(headLang) === 'rtl' }, { shading: GREY, keepNext: true, before: 6 }));
+        if (this.plain) { blocks.push(this.plainTitle(`${partNumeral(part, index, headLang)}${title || DOTS}`, this.points(total, headLang), { ...partContext, language: headLang, rtl: languageDirection(headLang) === 'rtl' }, titleBox(part))); }
+        else blocks.push(this.paragraph([run(`${partNumeral(part, index, headLang)}${title || DOTS} ${this.points(total, headLang)}`, { bold: true, size: 11.5 * scale })], { ...partContext, language: headLang, rtl: languageDirection(headLang) === 'rtl' }, { shading: GREY, keepNext: true, before: 6, ...titleBox(part) }));
       }
       let countGroup = false;
       part.questions.forEach((question, at) => {

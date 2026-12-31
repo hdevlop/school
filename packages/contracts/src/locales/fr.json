@@ -9782,6 +9782,7 @@
       "numberStyle": "Avant chaque question",
       "numberStyleExercise": "Exercice 1 :",
       "numberStyleCircle": "Un numéro",
+      "numberStylePlain": "1) comme écrit",
       "scoring": "Les {{total}} points de l’examen",
       "scoringPaper": "Toute la copie",
       "scoringPart": "La première partie"
@@ -9878,6 +9879,7 @@
       "transformAnswer": "Réponse (corrigé)",
       "transformHint": "La copie imprime le mot donné et des pointillés pour la réponse.",
       "exampleFirst": "La première ligne est l’exemple (imprimé rempli)",
+      "linesBeside": "La réponse commence sur la ligne de la question",
       "addRow": "ligne",
       "removeRow": "Retirer la ligne",
       "table": "Tableau (en-têtes, puis lignes)",
