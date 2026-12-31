@@ -24,8 +24,15 @@ describe('spreadPoints', () => {
     }
   });
 
+  it('goes by quarters where they are what gives each its share: all alike, or no half point for each', () => {
+    expect(spreadPoints(1, 4)).toEqual([0.25, 0.25, 0.25, 0.25]);
+    expect(spreadPoints(3, 4)).toEqual([0.75, 0.75, 0.75, 0.75]);
+    expect(spreadPoints(1, 3)).toEqual([0.25, 0.25, 0.5]);
+    expect(spreadPoints(2.25, 2)).toEqual([1, 1.25]);
+  });
+
   it('refuses rather than giving a question nothing, and a part without questions', () => {
-    expect(spreadPoints(1, 3)).toBeNull();
+    expect(spreadPoints(0.5, 3)).toBeNull();
     expect(spreadPoints(10, 0)).toBeNull();
     // Nor more than a question may carry: the paper could not be saved.
     expect(spreadPoints(200, 2)).toEqual([100, 100]);
@@ -48,7 +55,7 @@ describe('spreadPartPoints', () => {
   it('leaves the paper alone when it cannot: no target, no question, too few points', () => {
     expect(spreadPartPoints(paper(0, 3), 'p')).toBeNull();
     expect(spreadPartPoints(paper(10, 0), 'p')).toBeNull();
-    expect(spreadPartPoints(paper(1, 3), 'p')).toBeNull();
+    expect(spreadPartPoints(paper(0.5, 3), 'p')).toBeNull();
     expect(spreadPartPoints(paper(10, 3), 'other')).toBeNull();
   });
 });

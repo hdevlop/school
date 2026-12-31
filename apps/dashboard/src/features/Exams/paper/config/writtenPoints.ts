@@ -1,4 +1,4 @@
-import { EXAM_PAPER_LIMITS } from '@sms/contracts';
+import { isPointStep, EXAM_PAPER_LIMITS } from '@sms/contracts';
 
 /** The marks a paper's own words give: « (2 pts) », « …… /5 », « (4 ن) ». */
 
@@ -11,7 +11,7 @@ const UNIT = '(?:pts?|points?|p|ن|نقط(?:ة|تان|ات)?|نقاط)';
 const BRACKETED_POINTS = new RegExp(`[(（\\[]\\s*(?:(?:sur|\\/)\\s*${AMOUNT}\\s*${UNIT}?|${AMOUNT}\\s*${UNIT})\\s*\\.?\\s*[)）\\]]`, 'giu');
 /** Points that end a line without brackets: « …… /5 », « : 2 pts ». « place 3 points » is not marks: the whole word needs to stand apart. */
 const TRAILING_POINTS = new RegExp(`(?:\\/\\s*${AMOUNT}|(?<=\\s)${AMOUNT}\\s*pts?|(?<=[:\\t.…–—]\\s*|\\s{2,})${AMOUNT}\\s*(?:points?|نقط(?:ة|تان|ات)?|نقاط))\\s*\\.?\\s*$`, 'iu');
-/** A number written as `written` was: « 6,5 », « 6.5 », « ٦٫٥ ». A new half takes the mark of its words' language. */
+/** A number written as `written` was: « 6,5 », « 6.5 », « ٦٫٥ ». A new fraction takes the mark of its words' language. */
 export function amountLike(written: string, value: number, words: string) {
   const text = String(value);
   if (/[٠-٩]/u.test(written)) return text.replace('.', written.includes(',') ? ',' : '٫').replace(/\d/gu, (digit) => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
@@ -43,7 +43,7 @@ export function writtenPoints(text: string): { start: number; end: number; text:
   const mark = [...text.matchAll(BRACKETED_POINTS)].at(-1) ?? TRAILING_POINTS.exec(text);
   if (!mark || (mark[0].startsWith('/') && divides(text.slice(0, mark.index)))) return null;
   const value = digitsOf(mark.slice(1).find((amount) => amount !== undefined) ?? '');
-  if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) return null;
+  if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && isPointStep(value))) return null;
   return { start: mark.index, end: mark.index + mark[0].length, text: mark[0].trim(), value };
 }
 

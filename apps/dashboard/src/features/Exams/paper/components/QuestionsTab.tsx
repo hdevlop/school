@@ -20,9 +20,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, ArrowDown, ChevronDown, Copy, GripVertical, Plus, Scale, Trash2 } from 'lucide-react';
 import { cn, Input, SimpleTooltip } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBER_STYLE_VALUES, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
+import { roundPoints, EXAM_PAPER_LIMITS, EXAM_PAPER_NUMBER_STYLE_VALUES, EXAM_PAPER_NUMBERING_VALUES, EXAM_PAPER_SCORING_VALUES, writingPoints, type ExamPaper, type ExamPaperNumbering, type ExamPaperNumberStyle, type ExamPaperPart, type ExamPaperScoring, type ExamQuestionType } from '@sms/contracts';
 import {
-  findQuestion, formatPoints, isMathSubject, moveQuestion, movePart, partLanguage, partScore, questionNames, roundHalf, sectionScores, showsPoints, TEXT_FOLD, type QuestionIssue,
+  findQuestion, formatPoints, isMathSubject, moveQuestion, movePart, partLanguage, partScore, questionNames, sectionScores, showsPoints, TEXT_FOLD, type QuestionIssue,
 } from '../config/examPaperModel';
 import { paperImageCount, paperItemPictureCount } from '../config/paperImage';
 import { fieldDirection, NumberField } from './paperFields';
@@ -166,8 +166,8 @@ function PartCardBody({ paper, part, index, issues, openQuestionId, focusQuestio
   const points = partScore(paper, part);
   // A sub-question's letter after its head's number: « 3a ».
   const names = useMemo(() => questionNames(paper), [paper]);
-  const planned = roundHalf(part.planned);
-  const difference = planned > 0 ? roundHalf(points - planned) : 0;
+  const planned = roundPoints(part.planned);
+  const difference = planned > 0 ? roundPoints(points - planned) : 0;
   const [choosing, setChoosing] = useState(false);
 
   return (

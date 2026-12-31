@@ -7717,7 +7717,7 @@
     "allowanceMinutesInvalid": "Introduce entre 1 y 240 minutos.",
     "cycleHoursOrder": "Indica las dos horas, la salida después de la llegada.",
     "excusedStaffOnly": "Una ausencia justificada solo se registra para el personal.",
-    "examPaperHalfPoints": "Los puntos van de medio en medio",
+    "examPaperPointStep": "Los puntos van de cuarto en cuarto",
     "examPaperFreeText": "Revise el texto libre y su posición en la hoja.",
     "examPaperDuplicateId": "El examen repite un identificador",
     "examPaperWritingStep": "Un valor de interlineado o sangría es más fino de lo que guarda el examen",
@@ -9672,8 +9672,8 @@
       "addPart": "Añadir una parte",
       "plannedHint": "Puntos previstos para esta parte. Vacío, la parte vale la suma de sus preguntas (en gris).",
       "spread": "Repartir",
-      "spreadHint": "Repartir los {{planned}} p previstos entre las {{count}} preguntas, por medios puntos",
-      "cannotSpread": "No se pueden repartir {{planned}} p entre {{count}} preguntas: cada una necesita al menos ½ p.",
+      "spreadHint": "Repartir los {{planned}} p previstos entre las {{count}} preguntas, a partes iguales según permitan los medios y los cuartos de punto",
+      "cannotSpread": "No se pueden repartir {{planned}} p entre {{count}} preguntas: cada una necesita al menos ¼ p.",
       "otherTypes": "Otros modelos",
       "numbering": "Numeración de las preguntas",
       "numberingPaper": "De 1 al final",
@@ -10524,7 +10524,7 @@
       "targetHint": "Vacío: se imprime el total de las preguntas.",
       "refused": {
         "number": "Escriba un número, como 1,5.",
-        "half": "Los puntos van de medio en medio.",
+        "step": "Los puntos van de cuarto en cuarto.",
         "max": "{{max}} puntos como máximo.",
         "zero": "Más de 0, o nada.",
         "required": "Estos puntos están escritos en el texto: cambie el número."
@@ -10593,7 +10593,7 @@
       "refused": {
         "tooLong": "Demasiado largo para una pregunta: elige menos texto.",
         "tooMany": "Más respuestas u operaciones de las que caben en una pregunta (como máximo {{max}}).",
-        "points": "Elige una puntuación de 0,5 a {{max}} en incrementos de 0,5.",
+        "points": "Elige una puntuación de 0,25 a {{max}} en incrementos de 0,25.",
         "formatting": "Un estilo se aplica a más de {{max}} fragmentos. Selecciona menos texto.",
         "answerMarks": "Incluye al menos dos opciones y marca como máximo una respuesta correcta con *."
       },
@@ -10900,9 +10900,9 @@
       "combineHint": "Cada parte tiene su nota. Reunidas, sus puntos se suman y se comparan con los {{total}} puntos del examen.",
       "question": "Pregunta {{number}}",
       "rounded": "redondeado",
-      "roundedHint": "Los puntos redondeados van al medio punto más cercano que mantiene el total.",
+      "roundedHint": "Los puntos redondeados van al medio o cuarto de punto más cercano que mantiene el total.",
       "total": "Total",
-      "misses": "El total queda en {{points}} de {{total}}: una pregunta no baja de medio punto y los puntos de las consignas no cambian.",
+      "misses": "El total queda en {{points}} de {{total}}: una pregunta no baja de un cuarto de punto y los puntos de las consignas no cambian.",
       "keep": "Reunir sin cambiar los puntos"
     },
     "languages": {

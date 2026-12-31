@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ListChecks, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
+import { EXAM_PAPER_POINT_STEP, roundPoints, EXAM_PAPER_LIMITS, type ExamPaper, type ExamPaperQuestion, type ExamQuestionType } from '@sms/contracts';
 import { formatPoints, paperPoints, questionNumbers } from '../config/examPaperModel';
 import {
   CONVERT_TYPES, convertWriting, guessConvertType, proposeQuestion, readsAs, readsType,
@@ -144,8 +144,8 @@ function ConvertContent({ source, as = 'short_answer', paper, logo, ministry, on
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <label className="flex items-center gap-2">
               <span className="font-semibold">{t('examPaper.convert.points')}</span>
-              <NumberField className="h-8 w-16 px-1 text-center tabular-nums" value={proposal.question.points} step={0.5} min={0.5} max={EXAM_PAPER_LIMITS.points}
-                onValue={(value) => { const half = Math.round(value * 2) / 2; if (half > 0) setPoints(half); }} />
+              <NumberField className="h-8 w-16 px-1 text-center tabular-nums" value={proposal.question.points} step={0.5} min={EXAM_PAPER_POINT_STEP} max={EXAM_PAPER_LIMITS.points}
+                onValue={(value) => { const marks = roundPoints(value); if (marks > 0) setPoints(marks); }} />
             </label>
             {next && (
               <span className={cn('tabular-nums', paperPoints(next) !== paperPoints(paper) && 'font-medium text-amber-700 dark:text-amber-300')}>

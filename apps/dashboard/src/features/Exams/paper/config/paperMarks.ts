@@ -1,7 +1,7 @@
-import { EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeTextBlock } from '@sms/contracts';
+import { isPointStep, roundPoints, EXAM_PAPER_LIMITS, freeTextFits, type ExamPaper, type FreeTextBlock } from '@sms/contracts';
 import { exerciseNumber, framedHeading } from './exerciseNames';
 import {
-  findQuestion, groupPoints, groupTarget, isSubQuestion, partScore, pointsMissing, scoredPoints, scoreSections, scoresParts, questionLetters, roundHalf, subQuestionsOf, updatePart, updateQuestion,
+  findQuestion, groupPoints, groupTarget, isSubQuestion, partScore, pointsMissing, scoredPoints, scoreSections, scoresParts, questionLetters, subQuestionsOf, updatePart, updateQuestion,
 } from './examPaperModel';
 import { withWritingBlock } from './paperFreeText';
 import { cellWriting, withCellWriting } from './tableWriting';
@@ -19,7 +19,7 @@ export type MarkTarget =
   | { kind: 'writing'; blockId: string; paragraph: number }
   | { kind: 'framed'; blockId: string };
 
-export type MarkRefusal = 'number' | 'half' | 'max' | 'zero' | 'required';
+export type MarkRefusal = 'number' | 'step' | 'max' | 'zero' | 'required';
 
 export type PaperMark = {
   /** Null: still to give, or for a target, none set. */
@@ -42,7 +42,7 @@ export function readMark(text: string, mark: Pick<PaperMark, 'max' | 'zero' | 'r
   if (!typed) return mark.required ? { refused: 'required' } : { value: null };
   if (!NUMBER.test(typed)) return { refused: 'number' };
   const value = digitsOf(typed);
-  if (!Number.isInteger(value * 2)) return { refused: 'half' };
+  if (!isPointStep(value)) return { refused: 'step' };
   if (value > mark.max) return { refused: 'max' };
   if (value === 0 && !mark.zero) return { refused: 'zero' };
   return { value };
@@ -82,7 +82,7 @@ export function markAt(paper: ExamPaper, target: MarkTarget): PaperMark | null {
   }
   if (target.kind === 'part') {
     const part = paper.parts.find(({ id }) => id === target.partId);
-    return part ? { value: part.planned > 0 ? roundHalf(part.planned) : null, max: totalPoints, zero: false, required: false, sum: partScore(paper, part) } : null;
+    return part ? { value: part.planned > 0 ? roundPoints(part.planned) : null, max: totalPoints, zero: false, required: false, sum: partScore(paper, part) } : null;
   }
   if (target.kind === 'framed') {
     const found = framedMark(paper, target.blockId);
@@ -138,7 +138,7 @@ export function writtenMarkAt(paper: ExamPaper, at: { blockId: string; start: nu
   return mark && at.start >= base + mark.start && at.start <= base + mark.end ? { kind: 'writing', blockId: at.blockId, paragraph } : null;
 }
 
-/** Each question whose marks another total changes, before and after, and whether its share had to be rounded to a half point. */
+/** Each question whose marks another total changes, before and after, and whether its share had to be rounded. */
 export function rescaledMarks(before: ExamPaper, after: ExamPaper, total: number) {
   const now = new Map(after.parts.flatMap((part) => part.questions.map((question) => [question.id, question.points] as const)));
   const scored = scoresParts(before) ? scoreSections(before)[0] : before.parts;
@@ -146,6 +146,6 @@ export function rescaledMarks(before: ExamPaper, after: ExamPaper, total: number
     .map((question) => ({ partIndex: before.parts.indexOf(part), questionId: question.id, before: question.points, after: now.get(question.id) ?? question.points })));
   const changed = rows.filter((row) => row.before !== row.after);
   const from = rows.reduce((sum, row) => sum + row.before, 0);
-  const to = roundHalf(total - (scoredPoints(before) - from));
+  const to = roundPoints(total - (scoredPoints(before) - from));
   return changed.map((row) => ({ ...row, rounded: total > 0 && from > 0 && Math.abs(row.before * (to / from) - row.after) > 1e-9 }));
 }

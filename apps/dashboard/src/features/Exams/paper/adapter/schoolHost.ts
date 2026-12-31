@@ -1,4 +1,4 @@
-import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES } from '@sms/contracts';
+import { isPointStep, EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES } from '@sms/contracts';
 import type { EditorDocument, EditorHost, Json, PayloadProblem } from 'najm-editor';
 import { newPaperId } from '@/features/Exams/paper/config/examPaperModel';
 import { copiedWords } from './copied';
@@ -106,8 +106,8 @@ export const schoolHost: EditorHost = {
     },
   },
   annotations: {
-    [SCHOOL_TYPES.points]: (value) => (typeof value === 'number' && value >= 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2)
-      ? [] : [{ path: '', message: `must be half points, at most ${EXAM_PAPER_LIMITS.points}` }]),
+    [SCHOOL_TYPES.points]: (value) => (typeof value === 'number' && value >= 0 && value <= EXAM_PAPER_LIMITS.points && isPointStep(value)
+      ? [] : [{ path: '', message: `must be quarter points, at most ${EXAM_PAPER_LIMITS.points}` }]),
     // The paragraph's words give its marks: they are not drawn a second time.
     [SCHOOL_TYPES.written]: (value) => (value === true ? [] : [{ path: '', message: 'must be true' }]),
   },

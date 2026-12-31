@@ -4,10 +4,10 @@ import { useRef } from 'react';
 import { PenLine, Trash2, X } from 'lucide-react';
 import { Checkbox, cn, NButton, Popover, PopoverAnchor, PopoverContent, SegmentedControl, SimpleTooltip } from 'najm-kit';
 import {
-  EXAM_PAPER_CHART_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_PAPER_SUB_LABEL_VALUES, EXAM_QUESTION_TYPE_VALUES,
+  roundPoints, EXAM_PAPER_CHART_VALUES, EXAM_PAPER_LIMITS, EXAM_PAPER_MARK_VALUES, EXAM_PAPER_MATCH_VALUES, EXAM_PAPER_RULING_VALUES, EXAM_PAPER_SUB_LABEL_VALUES, EXAM_QUESTION_TYPE_VALUES,
   type ExamPaperChart, type ExamPaperMark, type ExamPaperMatch, type ExamPaperQuestion, type ExamPaperRuling, type ExamPaperSubLabels, type ExamQuestionType,
 } from '@sms/contracts';
-import { changeQuestionType, roundHalf } from '../config/examPaperModel';
+import { changeQuestionType } from '../config/examPaperModel';
 import { takesBeside } from '../config/linesBeside';
 import { withSeveralCorrect } from '../config/paperEdits';
 import { Field, NumberField, SelectField } from './paperFields';
@@ -102,7 +102,7 @@ function Settings({ question, onChange, subLabels, target }: Props) {
       <PerLineChoice question={question} onChange={set} />
       {target && (
         <Field label={t('examPaper.marks.exerciseTarget')} hint={<span className="text-xs text-muted-foreground">{t('examPaper.marks.sum', { points: target.sum })}</span>}>
-          {(id) => <NumberField id={id} value={target.value} step={0.5} max={EXAM_PAPER_LIMITS.points} blankZero placeholder={String(target.sum)} onValue={(value) => target.onChange(roundHalf(value))} />}
+          {(id) => <NumberField id={id} value={target.value} step={0.5} max={EXAM_PAPER_LIMITS.points} blankZero placeholder={String(target.sum)} onValue={(value) => target.onChange(roundPoints(value))} />}
         </Field>
       )}
       {question.type === 'mcq' && (

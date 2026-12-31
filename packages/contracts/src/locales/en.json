@@ -8424,7 +8424,7 @@
     "allowanceMinutesInvalid": "Enter between 1 and 240 minutes.",
     "cycleHoursOrder": "Set both times, the departure after the arrival.",
     "excusedStaffOnly": "An excused absence is recorded for staff only.",
-    "examPaperHalfPoints": "Points go in steps of half a point",
+    "examPaperPointStep": "Points go in steps of a quarter of a point",
     "examPaperFreeText": "Check the free text and its position in the paper.",
     "examPaperDuplicateId": "The paper repeats an identifier",
     "examPaperWritingStep": "A spacing or indent value is finer than the paper keeps",
@@ -10379,8 +10379,8 @@
       "addPart": "Add a part",
       "plannedHint": "Points wanted for this part. Left empty, the part is worth the sum of its questions (in grey).",
       "spread": "Spread",
-      "spreadHint": "Share the {{planned}} planned points among the {{count}} questions, in half points",
-      "cannotSpread": "Cannot spread {{planned}} p among {{count}} questions: each question needs at least ½ p.",
+      "spreadHint": "Share the {{planned}} planned points among the {{count}} questions, as evenly as half and quarter points allow",
+      "cannotSpread": "Cannot spread {{planned}} p among {{count}} questions: each question needs at least ¼ p.",
       "otherTypes": "Other templates",
       "numbering": "Question numbers",
       "numberingPaper": "1 to the end",
@@ -11231,7 +11231,7 @@
       "targetHint": "Empty: the questions' total is printed.",
       "refused": {
         "number": "Type a number, such as 1.5.",
-        "half": "Points go in steps of half a point.",
+        "step": "Points go in steps of a quarter of a point.",
         "max": "{{max}} points at most.",
         "zero": "More than 0, or nothing.",
         "required": "These points are written in the text: change the number."
@@ -11300,7 +11300,7 @@
       "refused": {
         "tooLong": "Too long for one question: choose fewer words.",
         "tooMany": "More answers or operations than one question holds (at most {{max}}).",
-        "points": "Choose a score from 0.5 to {{max}} in steps of 0.5.",
+        "points": "Choose a score from 0.25 to {{max}} in steps of 0.25.",
         "formatting": "A style applies to more than {{max}} separate passages. Select less text.",
         "answerMarks": "Include at least two choices and mark at most one correct answer with *."
       },
@@ -11607,9 +11607,9 @@
       "combineHint": "Each part has its own score. Combined, their points add up and are compared with the exam's {{total}} points.",
       "question": "Question {{number}}",
       "rounded": "rounded",
-      "roundedHint": "Rounded points go to the nearest half point that keeps the total.",
+      "roundedHint": "Rounded points go to the nearest half or quarter point that keeps the total.",
       "total": "Total",
-      "misses": "The total stays at {{points}} out of {{total}}: a question never goes under half a point, and the instructions' points do not change.",
+      "misses": "The total stays at {{points}} out of {{total}}: a question never goes under a quarter of a point, and the instructions' points do not change.",
       "keep": "Combine without changing the points"
     },
     "languages": {

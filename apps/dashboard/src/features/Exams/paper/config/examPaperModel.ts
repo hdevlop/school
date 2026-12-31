@@ -1,5 +1,6 @@
 import { paperCorrection } from './correctionSheet';
 import {
+  roundPoints,
   freeTextFits,
   EXAM_PAPER_LIMITS,
   EXAM_PAPER_REVIEW_VALUES,
@@ -230,20 +231,18 @@ export const openedPaper = (paper: ExamPaper) => (isPaperBlank(paper) ? clearedP
 // Points, numbers and words
 // ---------------------------------------------------------------------------
 
-/** Rounded to the half point, so 0.1 + 0.2 never shows as 0.30000000000000004. */
-export const roundHalf = (value: number) => Math.round(value * 2) / 2;
-const sum = (values: number[]) => roundHalf(values.reduce((total, value) => total + (Number.isFinite(value) ? value : 0), 0));
+const sum = (values: number[]) => roundPoints(values.reduce((total, value) => total + (Number.isFinite(value) ? value : 0), 0));
 
 /** A part's guided questions' points; `partTotal` adds the instructions in its free writing. */
 export const partPoints = (part: ExamPaperPart) => sum(part.questions.map((question) => question.points));
 /** A part's marks: its questions' and its free-writing instructions', each counted once. */
-export const partTotal = (paper: ExamPaper, part: ExamPaperPart) => roundHalf(partPoints(part) + writingPoints(paper.freeBlocks, part.id));
+export const partTotal = (paper: ExamPaper, part: ExamPaperPart) => roundPoints(partPoints(part) + writingPoints(paper.freeBlocks, part.id));
 /** The paper's marks: every question's and every free-writing instruction's, each counted once. */
-export const paperPoints = (paper: ExamPaper) => roundHalf(sum(paper.parts.map(partPoints)) + writingPoints(paper.freeBlocks));
+export const paperPoints = (paper: ExamPaper) => roundPoints(sum(paper.parts.map(partPoints)) + writingPoints(paper.freeBlocks));
 /** The part whose writing a block is: the opening writing goes with the first. */
 const blocksOf = (paper: ExamPaper, part: ExamPaperPart) => (paper.freeBlocks ?? []).filter((block) => block.partId === part.id || (block.partId === null && part === paper.parts[0]));
 /** A part's marks as they print: `partTotal`, and those printed on its exercises left as written, on a paper with questions of the editor's. */
-export const partScore = (paper: ExamPaper, part: ExamPaperPart) => roundHalf(partTotal(paper, part) + (questionCount(paper) ? writtenMarks(blocksOf(paper, part)) : 0));
+export const partScore = (paper: ExamPaper, part: ExamPaperPart) => roundPoints(partTotal(paper, part) + (questionCount(paper) ? writtenMarks(blocksOf(paper, part)) : 0));
 /**
  * The parts that make one score together, where each has its own: a part, or
  * the exercises that are parts and follow one another. « Exercice 1 » to
@@ -325,8 +324,8 @@ export const scoresOf = (paper: ExamPaper) => scoreSections(paper).map((section)
 export const scoresParts = (paper: ExamPaper) => paper.header.scoring === 'part' && scoreSections(paper).length > 1;
 /** What the exam's total marks are compared with: the first part's score when each part has its own, else the paper's. */
 export function scoredPoints(paper: ExamPaper) {
-  if (scoresParts(paper)) return roundHalf(sectionScore(paper, scoreSections(paper)[0]) + writingPoints(paper.freeBlocks, null));
-  return roundHalf(paperPoints(paper) + sum(paper.parts.map((part) => partScore(paper, part) - partTotal(paper, part))));
+  if (scoresParts(paper)) return roundPoints(sectionScore(paper, scoreSections(paper)[0]) + writingPoints(paper.freeBlocks, null));
+  return roundPoints(paperPoints(paper) + sum(paper.parts.map((part) => partScore(paper, part) - partTotal(paper, part))));
 }
 /**
  * Each part's score, when a paper of parts numbered on their own does not add
@@ -339,7 +338,7 @@ export function separateScores(paper: ExamPaper): number[] | null {
   // Exercises that begin again at 1 say it by themselves.
   if (sections.length < 2 || (paper.header.numbering !== 'part' && !sections.some((section) => section.length > 1))) return null;
   const scores = scoresOf(paper);
-  return scores.every((score) => score > 0) && sum(scores) !== roundHalf(paper.header.totalPoints) ? scores : null;
+  return scores.every((score) => score > 0) && sum(scores) !== roundPoints(paper.header.totalPoints) ? scores : null;
 }
 /** A part's own score and what it is out of: `scale` null where nothing says it. `exercises`: that of several parts, from this one on. */
 export type SectionScore = { part: ExamPaperPart; index: number; score: number; scale: number | null; exercises?: true };
@@ -362,18 +361,19 @@ export function sectionScores(paper: ExamPaper): SectionScore[] | null {
     const written = scoreBoxTotals(over)[0];
     return {
       part, index, score: at ? sectionScore(paper, section) : scoredPoints(paper),
-      scale: at ? (planned > 0 ? roundHalf(planned) : written ?? null) : roundHalf(paper.header.totalPoints), ...(several ? { exercises: true as const } : {}),
+      scale: at ? (planned > 0 ? roundPoints(planned) : written ?? null) : roundPoints(paper.header.totalPoints), ...(several ? { exercises: true as const } : {}),
     };
   });
 }
 export const questionCount = (paper: ExamPaper) => paper.parts.reduce((total, part) => total + part.questions.length, 0);
 
 /**
- * The paper's points brought to another total, on half points: a template
- * written out of 40 for an exam marked out of 20 or 10. The total's half
- * points are shared out by each question's weight, so the questions add up to
- * it exactly. Every question keeps a half point at least: with more questions
- * than half points the total is passed, and the checker says so. A part whose
+ * The paper's points brought to another total: a template
+ * written out of 40 for an exam marked out of 20 or 10. The total is
+ * shared out by each question's weight, on half points or, where they do not
+ * do (`unitsIn`), on quarters, so the questions add up to it exactly. Every
+ * question keeps a quarter at least: with more questions than quarters the
+ * total is passed, and the checker says so. A part whose
  * planned points matched its questions keeps matching them. Points the
  * teacher gave free-writing instructions stay as they are: the questions
  * share what the total leaves. All of it or none: where a question or a part
@@ -414,10 +414,10 @@ function scaledPaper(paper: ExamPaper, total: number): ExamPaper {
       // An exercise's own target follows its questions, as the part's does.
       const scaled = { ...priced, questions: priced.questions.map((question, at) => {
         const target = groupTarget(part, at);
-        return target === null ? question : { ...question, planned: target === groupPoints(part, at) ? groupPoints(priced, at) : roundHalf(target * (total / before)) };
+        return target === null ? question : { ...question, planned: target === groupPoints(part, at) ? groupPoints(priced, at) : roundPoints(target * (total / before)) };
       }) };
       const planned = part.planned > 0
-        ? (part.planned === partScore(paper, part) ? roundHalf(partScore(paper, part) + partPoints(scaled) - partPoints(part)) : roundHalf(part.planned * (total / before)))
+        ? (part.planned === partScore(paper, part) ? roundPoints(partScore(paper, part) + partPoints(scaled) - partPoints(part)) : roundPoints(part.planned * (total / before)))
         : part.planned;
       return { ...scaled, planned };
     }),
@@ -452,14 +452,25 @@ function withScoresWritten(before: ExamPaper, after: ExamPaper): ExamPaper {
   return freeBlocks ? { ...after, freeBlocks } : after;
 }
 
+/**
+ * How a total is cut to be shared: 2 a point, or 4. The one that gives every
+ * share exactly (3 between 4 is 0.75 each), else half points, as marks mostly
+ * go, while there is one for each; else quarters.
+ */
+function unitsIn(total: number, shares: readonly number[]) {
+  const whole = (value: number) => Math.abs(value - Math.round(value)) < 1e-9;
+  return [2, 4].find((units) => shares.every((share) => whole(share * units))) ?? (whole(total * 2) && total * 2 >= shares.length ? 2 : 4);
+}
+
 /** Each question's points once the paper's are brought to `total`; null when there is nothing to bring. */
 function scaledPoints(paper: ExamPaper, total: number): Map<string, number> | null {
   const from = sum(paper.parts.map(partPoints));
-  const fixed = roundHalf(scoredPoints(paper) - from);
-  const to = roundHalf(total - fixed);
+  const fixed = roundPoints(scoredPoints(paper) - from);
+  const to = roundPoints(total - fixed);
   if (!(from > 0) || !(to > 0) || from === to) return null;
   const weighted = paper.parts.flatMap((part) => part.questions).filter((question) => question.points > 0);
-  const units = Math.round(to * 2);
+  const cut = unitsIn(to, weighted.map((question) => (question.points / from) * to));
+  const units = Math.round(to * cut);
   const shares = weighted.map((question) => {
     const ideal = (question.points / from) * units;
     return { id: question.id, ideal, units: Math.max(1, Math.floor(ideal)) };
@@ -473,7 +484,7 @@ function scaledPoints(paper: ExamPaper, total: number): Map<string, number> | nu
       if (byRemainder[index].units > 1) { byRemainder[index].units--; left++; }
     }
   }
-  return new Map(shares.map((share) => [share.id, share.units / 2]));
+  return new Map(shares.map((share) => [share.id, share.units / cut]));
 }
 
 /**
@@ -576,7 +587,7 @@ export function questionNames(paper: ExamPaper) {
 export function groupPoints(part: ExamPaperPart, index: number) {
   const question = part.questions[index];
   if (!question) return 0;
-  return roundHalf(subQuestionsOf(part, index).reduce((total, sub) => total + sub.points, question.points));
+  return roundPoints(subQuestionsOf(part, index).reduce((total, sub) => total + sub.points, question.points));
 }
 
 /** Whether a question's marks are still to give: 0, unless it is worth nothing on purpose. */
@@ -587,7 +598,7 @@ export const pointsMissing = (question: Pick<ExamPaperQuestion, 'points' | 'ungr
 /** What an exercise's sub-questions should add up to, when its head says so (`planned`), as a part's does; null where nothing is said. */
 export function groupTarget(part: ExamPaperPart, index: number): number | null {
   const planned = part.questions[index]?.planned ?? 0;
-  return planned > 0 && !isSubQuestion(part, index) && subQuestionsOf(part, index).length ? roundHalf(planned) : null;
+  return planned > 0 && !isSubQuestion(part, index) && subQuestionsOf(part, index).length ? roundPoints(planned) : null;
 }
 
 /** The marks printed beside a question's number: a head's target, else what its questions add up to; its own otherwise. Null where none prints: still to give. */
@@ -600,7 +611,7 @@ export function shownPoints(part: ExamPaperPart, index: number): number | null {
 
 /** "1,5" on a French paper, "1.5" on an Arabic one. */
 export function formatPoints(value: number, language: ExamPaperLanguage) {
-  const text = String(roundHalf(value));
+  const text = String(roundPoints(value));
   return language === 'fr' ? text.replace('.', ',') : text;
 }
 
@@ -1255,7 +1266,7 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
   const scored = count > 0 || writingPoints(paper.freeBlocks) > 0;
   // The questions' points add up to the exam's total marks, which the paper prints (« / 100 »): also on a
   // class test that prints no points per question, once its questions have some.
-  if ((pointed || points > 0) && scored && points !== roundHalf(paper.header.totalPoints)) issues.push({ kind: 'total', points, expected: paper.header.totalPoints });
+  if ((pointed || points > 0) && scored && points !== roundPoints(paper.header.totalPoints)) issues.push({ kind: 'total', points, expected: paper.header.totalPoints });
   for (const block of paper.freeBlocks ?? []) {
     if (block.kind !== 'text') continue;
     for (const { index } of (block.layout ?? []).filter((item) => item.pointsWritten && !item.points)) {
@@ -1265,7 +1276,7 @@ export function paperIssues(paper: ExamPaper): PaperIssue[] {
   }
   const numbers = questionNumbers(paper);
   paper.parts.forEach((part, index) => {
-    const planned = roundHalf(part.planned);
+    const planned = roundPoints(part.planned);
     const actual = partScore(paper, part);
     if (pointed && planned > 0 && actual !== planned) issues.push({ kind: 'part', partId: part.id, title: part.title, index, points: actual, planned });
     for (const [at, question] of part.questions.entries()) {
@@ -1354,17 +1365,19 @@ const mapPart = (paper: ExamPaper, partId: string, change: (part: ExamPaperPart)
   withParts(paper, paper.parts.map((part) => (part.id === partId ? change(part) : part)));
 
 /**
- * A total shared evenly among questions on half points, adding up to it
- * exactly: 10 among 3 is 3, 3.5, 3.5. The half points left over go to the last
- * questions, one each. Null when there are no questions, fewer half points
- * than questions (a question would get nothing), or more than they may carry.
+ * A total shared evenly among questions, adding up to it exactly: 1 among 4 is
+ * 0.25 each, 10 among 3 is 3, 3.5, 3.5 (`unitsIn`). What is left over goes to
+ * the last questions, one step each. Null when there are no questions, fewer
+ * quarters than questions (a question would get nothing), or more than they may carry.
  */
 export function spreadPoints(total: number, count: number): number[] | null {
-  const units = Math.round(total * 2);
-  if (count <= 0 || units < count || total > count * EXAM_PAPER_LIMITS.points) return null;
+  if (count <= 0) return null;
+  const cut = unitsIn(total, Array.from({ length: count }, () => total / count));
+  const units = Math.round(total * cut);
+  if (units < count || total > count * EXAM_PAPER_LIMITS.points) return null;
   const base = Math.floor(units / count);
   const extra = units - base * count;
-  return Array.from({ length: count }, (_, index) => (base + (index >= count - extra ? 1 : 0)) / 2);
+  return Array.from({ length: count }, (_, index) => (base + (index >= count - extra ? 1 : 0)) / cut);
 }
 
 /** The part's planned points shared among its questions (`spreadPoints`), or null when they cannot be. */
@@ -1372,7 +1385,7 @@ export function spreadPartPoints(paper: ExamPaper, partId: string): ExamPaper | 
   const part = paper.parts.find((item) => item.id === partId);
   if (!part || !(part.planned > 0)) return null;
   // What its instructions were given stays theirs; the questions share the rest.
-  const points = spreadPoints(roundHalf(part.planned - writingPoints(paper.freeBlocks, part.id)), part.questions.length);
+  const points = spreadPoints(roundPoints(part.planned - writingPoints(paper.freeBlocks, part.id)), part.questions.length);
   if (!points) return null;
   return mapPart(paper, partId, (current) => ({
     ...current,
@@ -1397,10 +1410,10 @@ export function nextQuestionPoints(left?: number): number {
 export function pointsLeft(paper: ExamPaper, partId: string | null): number | undefined {
   if (!showsPoints(paper)) return undefined;
   const part = paper.parts.find((item) => item.id === partId);
-  if (part && part.planned > 0) return roundHalf(part.planned - partScore(paper, part));
+  if (part && part.planned > 0) return roundPoints(part.planned - partScore(paper, part));
   // A part with a score of its own, and no plan: the exam's total says nothing of it.
   if (scoresParts(paper) && part && !scoreSections(paper)[0].includes(part)) return undefined;
-  return roundHalf(paper.header.totalPoints - scoredPoints(paper));
+  return roundPoints(paper.header.totalPoints - scoredPoints(paper));
 }
 
 /** The types only a mathematics paper uses: operations to set out, a figure, a bar chart, a problem. */

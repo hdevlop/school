@@ -127,7 +127,8 @@ describe('a mark as it is typed', () => {
     expect(readMark('', own)).toEqual({ value: null });
     expect(readMark('0', own)).toEqual({ value: 0 });
     for (const typed of ['1,', ',', 'x', '1,5,2', '-1']) expect(readMark(typed, own)).toEqual({ refused: 'number' });
-    expect(readMark('0,25', own)).toEqual({ refused: 'half' });
+    for (const typed of ['0,25', '0.25', '٠٫٢٥']) expect(readMark(typed, own)).toEqual({ value: 0.25 });
+    expect(readMark('0,3', own)).toEqual({ refused: 'step' });
     expect(readMark('100,5', own)).toEqual({ refused: 'max' });
     expect(readMark('0', { ...own, zero: false })).toEqual({ refused: 'zero' });
     expect(readMark('', { ...own, required: true })).toEqual({ refused: 'required' });

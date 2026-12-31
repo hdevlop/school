@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SIZE_VALUES, WRITING_LIMITS, graphemeBounds,
+  isPointStep, EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_SIZE_VALUES, WRITING_LIMITS, graphemeBounds,
   type ExamPaperTextStyle, type FreeImageBlock, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
   type WritingFont, type WritingHighlight, type WritingLayout, type WritingRun, type WritingScript, type WritingStyle,
 } from '@sms/contracts';
@@ -65,7 +65,7 @@ export function pointsMark(paragraph: string, from = 0): TypedPoints | undefined
   const mark = [...paragraph.matchAll(TYPED_POINTS)].findLast((item) => item.index >= from);
   if (!mark) return undefined;
   const value = Number(mark[1].replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660)).replace(/[,٫]/, '.'));
-  if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && Number.isInteger(value * 2))) return undefined;
+  if (!(value > 0 && value <= EXAM_PAPER_LIMITS.points && isPointStep(value))) return undefined;
   let start = mark.index;
   let end = start + mark[0].length;
   if (/\s/u.test(paragraph[start - 1] ?? '')) start--;

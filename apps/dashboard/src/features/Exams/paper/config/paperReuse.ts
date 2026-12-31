@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, tablePictureCount,
+  roundPoints, EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, tablePictureCount,
   type ExamBankExercise, type ExamBankSelection, type ExamPaper, type ExamPaperHeader, type ExamPaperPart, type FreeBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { copySavedContent, groupStart, isPaperBlank, newPaperId, scalePaperPoints, scalingLimit, scoredPoints, withoutSub, type PointsLimit } from './examPaperModel';
@@ -301,6 +301,6 @@ export function applySavedTemplate(current: ExamPaper, template: ExamPaper, tota
   const next: ExamPaper = { ...rest, language: template.language, header: { ...own, ...(template.header.scoring ? { scoring: template.header.scoring } : {}) }, ...copySavedContent(template) };
   const from = template.header.totalPoints;
   if (!(from > 0) || !(total > 0) || from === total) return { paper: next, pointsKept: null };
-  const share = Math.round(scoredPoints(next) * (total / from) * 2) / 2;
+  const share = roundPoints(scoredPoints(next) * (total / from));
   return { paper: scalePaperPoints(next, share), pointsKept: scalingLimit(next, share) };
 }

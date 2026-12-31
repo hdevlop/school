@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { cn, toast } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, WRITING_FONT_VALUES, WRITING_LIMITS, type WritingFont, type WritingHighlight, type WritingLayout, type WritingStyle } from '@sms/contracts';
+import { EXAM_PAPER_POINT_STEP, roundPoints, EXAM_PAPER_LIMITS, EXAM_PAPER_TEXT_STYLES, WRITING_FONT_VALUES, WRITING_LIMITS, type WritingFont, type WritingHighlight, type WritingLayout, type WritingStyle } from '@sms/contracts';
 import { WRITING_PT_STEPS } from '../config/writingFormat';
 import { WRITING_FONTS, localFontMissing } from '../config/writingFonts';
 import { HIGHLIGHT_CSS, WRITING_HIGHLIGHTS, WRITING_TEXT_COLORS } from '../config/writingColors';
@@ -72,12 +72,12 @@ export function PointsTools({ target, writing, compact }: { target?: Target | nu
   return (
     <div role="group" aria-label={t('examPaper.marks.label')} className="flex items-center gap-0.5">
       {!compact && <span className={label}>{t('examPaper.marks.label')}</span>}
-      <Tool keepFocus label={t('examPaper.marks.fewer')} disabled={points <= 0.5} onClick={() => target.format?.({ points: points - 0.5 })}>
+      <Tool keepFocus label={t('examPaper.marks.fewer')} disabled={points <= EXAM_PAPER_POINT_STEP} onClick={() => target.format?.({ points: Math.max(EXAM_PAPER_POINT_STEP, points - 0.5) })}>
         <Minus className="size-4" aria-hidden />
       </Tool>
       <NumberField className={cn('px-1 text-center tabular-nums', compact ? 'h-7 w-12' : 'h-8 w-14')} aria-label={t('examPaper.marks.value')} value={points} step={0.5}
-        min={0.5} max={EXAM_PAPER_LIMITS.points} onValue={(value) => { const half = Math.round(value * 2) / 2; if (half > 0) target.format?.({ points: half }); }} />
-      <Tool keepFocus label={t('examPaper.marks.more')} disabled={points >= EXAM_PAPER_LIMITS.points} onClick={() => target.format?.({ points: points + 0.5 })}>
+        min={EXAM_PAPER_POINT_STEP} max={EXAM_PAPER_LIMITS.points} onValue={(value) => { const marks = roundPoints(value); if (marks > 0) target.format?.({ points: marks }); }} />
+      <Tool keepFocus label={t('examPaper.marks.more')} disabled={points >= EXAM_PAPER_LIMITS.points} onClick={() => target.format?.({ points: Math.min(EXAM_PAPER_LIMITS.points, points + 0.5) })}>
         <Plus className="size-4" aria-hidden />
       </Tool>
       <Tool keepFocus label={t('examPaper.marks.remove')} onClick={() => target.format?.({ points: null })}>

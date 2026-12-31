@@ -92,8 +92,8 @@ describe('points on an instruction', () => {
     expect(pointsLeft(planned, planned.parts[0].id)).toBe(2);
   });
 
-  test('are half points, above 0, at most 100', () => {
-    for (const points of [0.5, 1, 2.5, 100]) expect(freeTextFits([text(['A'], { layout: [{ index: 0, points }] })])).toBe(true);
+  test('are quarter points, above 0, at most 100', () => {
+    for (const points of [0.25, 0.5, 1, 2.5, 100]) expect(freeTextFits([text(['A'], { layout: [{ index: 0, points }] })])).toBe(true);
     for (const points of [0, -1, 0.3, 101]) expect(freeTextFits([text(['A'], { layout: [{ index: 0, points }] })])).toBe(false);
   });
 
@@ -129,8 +129,9 @@ describe('points on an instruction', () => {
     expect(value('أكمل الجدول (2 ن)')).toBe(2);
     expect(value('أكمل (١٫٥ نقطة)')).toBe(1.5);
     expect(value('a (1 pt) puis b (3 pts)')).toBe(3);
-    // Not points: a quarter, nothing, a number in brackets, a page.
-    for (const paragraph of ['Complète (0,25 pt)', 'Complète (0 pt)', 'Calcule (3 + 4)', 'Voir (p. 12)']) expect(value(paragraph)).toBeUndefined();
+    expect(value('Complète (0,25 pt)')).toBe(0.25);
+    // Not points: finer than a quarter, nothing, a number in brackets, a page.
+    for (const paragraph of ['Complète (0,3 pt)', 'Complète (0 pt)', 'Calcule (3 + 4)', 'Voir (p. 12)']) expect(value(paragraph)).toBeUndefined();
     expect(formatWriting(text(['(1 pt) Complète.']), at(3), { typedPoints: true }).paragraphs).toEqual(['(1 pt) Complète.']);
   });
 });

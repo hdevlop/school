@@ -1,8 +1,8 @@
 import {
-  EXAM_PAPER_IMPORT_LIMITS, EXAM_PAPER_LIMITS, FREE_IMAGE_MM, examPaperPictureMark, examPaperShowsPoints, paperItemPictureCount, paperPictureCount,
+  roundPoints, EXAM_PAPER_IMPORT_LIMITS, EXAM_PAPER_LIMITS, FREE_IMAGE_MM, examPaperPictureMark, examPaperShowsPoints, paperItemPictureCount, paperPictureCount,
   type ExamPaper, type ExamPaperImport, type ExamPaperPart, type ExamPaperQuestion, type ExamPaperReview, type FreeBlock, type FreeImageBlock, type FreeImageCrop, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { createPart, newPaperId, paperPoints, questionCount, roundHalf, withoutSub } from './examPaperModel';
+import { createPart, newPaperId, paperPoints, questionCount, withoutSub } from './examPaperModel';
 import { asked, beginsAt, drawingOf, drawingRow, holdsSlots, leftPictures, overDrawing, slotsOf, withoutFrame, withoutShape, withoutStrangers, withSlots, withTableParts, type Asked } from './convertDrawings';
 import { exerciseIn, headedBy, isHeading, withExercise, withoutMarks } from './convertExercise';
 import { EXERCISE_NAME, exerciseNumber, withExercisesNamed } from './exerciseNames';
@@ -503,7 +503,7 @@ function withShares(paper: ExamPaper, { pieces }: ConvertWriting, items: Convert
     let at = 0;
     under.forEach((item, step) => { next[index + step] = { ...item, questions: item.questions.map(() => questions[at++]) }; });
   });
-  const rest = shared(next.flatMap((item) => item.questions), roundHalf(paper.header.totalPoints - paperPoints(paper) - total(next)), true);
+  const rest = shared(next.flatMap((item) => item.questions), roundPoints(paper.header.totalPoints - paperPoints(paper) - total(next)), true);
   let at = 0;
   return next.map((item) => ({ ...item, questions: item.questions.map(() => rest[at++]) }));
 }
@@ -531,7 +531,7 @@ function numberedLine(paper: ExamPaper, piece: ConvertPiece, questions: ExamPape
   if (!number && !named && paragraphStyle(block, piece.paragraph).list !== 'number') return null;
   const source = convertSource(paper, { partId: block.partId, beforeQuestionId: block.beforeQuestionId, id: block.id, start: piece.start + (number?.text.length ?? 0), end: piece.start + end });
   if (!source) return null;
-  const points = roundHalf(questions.reduce((sum, question) => sum + question.points, 0)) || 1;
+  const points = roundPoints(questions.reduce((sum, question) => sum + question.points, 0)) || 1;
   const { question, refused } = proposeQuestion(source, 'short_answer', { recognise: false, points });
   return refused ? null : { ...question, lines: 0 };
 }

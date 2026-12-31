@@ -125,8 +125,9 @@ describe('the points of a paper read', () => {
     expect(outcome.spread).toEqual({ points: 6, count: 2 });
   });
 
-  it('gives 1 each when nothing is left to share, and says nothing of it', () => {
-    const outcome = withImportedPaper(withTotal(1), unpriced(3));
+  it('shares quarters when there is no half point for each; gives 1 each when nothing is left to share, and says nothing of it', () => {
+    expect(points(withImportedPaper(withTotal(1), unpriced(3)))).toEqual([0.25, 0.25, 0.5]);
+    const outcome = withImportedPaper(withTotal(0.5), unpriced(3));
     expect(points(outcome)).toEqual([1, 1, 1]);
     expect(outcome.spread).toBeNull();
     expect(withImportedPaper(withTotal(10), { text: null, parts: [{ title: '', questions: [read()] }] }).spread).toBeNull();

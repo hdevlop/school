@@ -302,8 +302,8 @@ describe('the model’s answer', () => {
     expect(one({ check: 'cropped' }).review).toBeNull();
   });
 
-  it('reads anything unexpected safely: an unknown type as a short answer, points in half points, lines within the paper’s', () => {
-    expect(one({ type: 'essay', points: 1.3, answerLines: 99, instruction: 12 })).toMatchObject({ type: 'short_answer', points: 1.5, lines: EXAM_PAPER_LIMITS.lines, mark: 'underline', prompt: '' });
+  it('reads anything unexpected safely: an unknown type as a short answer, points in quarter points, lines within the paper’s', () => {
+    expect(one({ type: 'essay', points: 1.3, answerLines: 99, instruction: 12 })).toMatchObject({ type: 'short_answer', points: 1.25, lines: EXAM_PAPER_LIMITS.lines, mark: 'underline', prompt: '' });
     expect(one({ points: -3, answerLines: -1 })).toMatchObject({ points: 0, lines: 0 });
     // No points printed: 0, for the builder to share the exam's.
     expect(one({ points: 'two' }).points).toBe(0);

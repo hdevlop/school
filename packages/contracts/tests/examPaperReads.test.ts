@@ -6,7 +6,7 @@ const marked = { parts: [{ questions: [{ review: 'marked' }] }] } as any;
 
 describe('what a page must read to write over a paper', () => {
   it('names the pieces in the order they came', () => {
-    expect(EXAM_PAPER_PIECE_VALUES).toEqual(['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup', 'paragraphBox', 'plainLook', 'linesBeside', 'titleBox']);
+    expect(EXAM_PAPER_PIECE_VALUES).toEqual(['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup', 'paragraphBox', 'plainLook', 'linesBeside', 'titleBox', 'quarterPoints']);
     const grouped = { parts: [{ scoreGroup: 0, questions: [] }] } as any;
     expect(readsPapers(2, [grouped])).toBe(false);
     expect(readsPapers(EXAM_PAPER_READS, [grouped])).toBe(true);
@@ -26,6 +26,18 @@ describe('what a page must read to write over a paper', () => {
       expect(readsPapers(EXAM_PAPER_READS, [newer])).toBe(true);
     }
     expect(examPaperNeeds({ ...plain, header: { numberStyle: 'exercise' } })).toBe(1);
+  });
+  it('is more for a mark that is no half point, wherever the paper says one', () => {
+    const [question, part, writing] = [{ points: 1 }, { planned: 2, questions: [] }, { kind: 'text', layout: [{ index: 0, points: 0.5 }] }];
+    expect(examPaperNeeds({ header: { totalPoints: 10, finalScale: 10 }, parts: [{ ...part, questions: [question, { points: 0.5, planned: 1.5 }] }], freeBlocks: [writing] } as any)).toBe(2);
+    for (const newer of [
+      { parts: [{ ...part, questions: [{ points: 0.25 }] }] }, { parts: [{ ...part, questions: [{ points: 1, planned: 1.75 }] }] }, { parts: [{ ...part, planned: 2.25 }] },
+      { ...plain, freeBlocks: [{ ...writing, layout: [{ index: 0, points: 0.75 }] }] }, { ...plain, header: { totalPoints: 9.75, finalScale: 10 } },
+    ] as any[]) {
+      expect(examPaperNeeds(newer)).toBe(6);
+      expect(readsPapers(5, [newer])).toBe(false);
+      expect(readsPapers(EXAM_PAPER_READS, [newer])).toBe(true);
+    }
   });
   it('is what every build does, until the paper has a newer piece', () => {
     expect([null, undefined, plain, marked].map(examPaperNeeds)).toEqual([1, 1, 1, 2]);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  isPointStep,
   EXAM_PAPER_BOLD_LIMIT,
   WRITING_FONT_VALUES, WRITING_HIGHLIGHT_VALUES, WRITING_LIMITS, WRITING_SCRIPT_VALUES, WRITING_TAB_KIND_VALUES, WRITING_TAB_LEADER_VALUES, FREE_IMAGE_CROP_MAX, FREE_CELL_LINES, FREE_CELL_PICTURE, FREE_IMAGE_CROPPED_MIN, FREE_TABLE_BORDER_VALUES, FREE_TABLE_BOX_VALUES, FREE_TABLE_PADDING_MAX, FREE_TABLE_SIZE,
   EXAM_PAPER_FIGURE_AXIS_VALUES,
@@ -54,10 +55,10 @@ const tableLine = z.object({ width: z.number().min(FREE_TABLE_LINE.min).max(FREE
 /** A cell's own line at a side; null: none there. */
 const cellLine = tableLine.nullable().optional();
 const cellRoom = z.number().min(0).max(FREE_CELL_ROOM_MAX);
-/** Points go in steps of half a point. */
-const halfPoints = (max: number) => z.number().min(0).max(max).refine(
-  (value) => Number.isInteger(value * 2),
-  { message: 'validationMessages.examPaperHalfPoints' },
+/** Points go in steps of a quarter of a point. */
+const paperPoints = (max: number) => z.number().min(0).max(max).refine(
+  isPointStep,
+  { message: 'validationMessages.examPaperPointStep' },
 );
 /** Bold, italic or underlined runs of a text up to `max` long: offsets into it. */
 const runs = (max: number) => {
@@ -103,9 +104,9 @@ export const examPaperQuestionDto = z.object({
   id,
   type: z.enum(EXAM_QUESTION_TYPE_VALUES),
   prompt: text(limits.prompt),
-  points: halfPoints(limits.points),
+  points: paperPoints(limits.points),
   ungraded: z.boolean().optional(),
-  planned: halfPoints(limits.points).optional(),
+  planned: paperPoints(limits.points).optional(),
   // A choice's picture, a matching row's on either side: added with picture answers, none on a paper saved before.
   choices: z.array(z.object({ id, text: text(limits.choiceText), picture: itemPicture }).strict())
     .max(limits.choices)
@@ -225,7 +226,7 @@ export const examPaperPartDto = z.object({
   scoreGroup: z.number().int().nonnegative().safe().optional(),
   title: text(limits.partTitle),
   titleBox: z.object(paragraphBox).strict().refine((box) => box.shading !== undefined || box.lines !== undefined).optional(),
-  planned: halfPoints(limits.totalPoints),
+  planned: paperPoints(limits.totalPoints),
   questions: z.array(examPaperQuestionDto),
 }).strict();
 
@@ -285,7 +286,7 @@ export const examPaperFreeBlocksDto = z.array(z.discriminatedUnion('kind', [z.ob
   beforeQuestionId: id.nullable(),
   runs: z.array(writingRun).max(limits.freeRuns).optional(),
   layout: z.array(paragraphLayout.extend({
-    points: halfPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperHalfPoints' }).optional(),
+    points: paperPoints(limits.points).refine((value) => value > 0, { message: 'validationMessages.examPaperPointStep' }).optional(),
     pointsWritten: z.literal(true).optional(),
     pageBreak: z.literal(true).optional(),
     keepNext: z.literal(true).optional(),
@@ -391,8 +392,8 @@ export const examPaperDto = z.object({
     duration: text(limits.headerField),
     direction: text(limits.headerField),
     school: text(limits.headerField),
-    totalPoints: halfPoints(limits.totalPoints),
-    finalScale: halfPoints(limits.finalScale),
+    totalPoints: paperPoints(limits.totalPoints),
+    finalScale: paperPoints(limits.finalScale),
     showPoints: z.boolean().default(true),
     showLetterhead: z.boolean().optional(),
     coefficient: text(limits.headerField).optional(),

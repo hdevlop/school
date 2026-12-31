@@ -1,5 +1,5 @@
 import {
-  EXAM_PAPER_LIMITS, examPaperShowsPoints, freeImageMaxWidth,
+  EXAM_PAPER_POINT_STEP, EXAM_PAPER_LIMITS, examPaperShowsPoints, freeImageMaxWidth,
   type ExamPaper, type ExamPaperPart, type ExamPaperQuestion, type FreeBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { createPart, hasBlank, newPaperId, questionCount, spreadPoints, withoutSub } from './examPaperModel';
@@ -65,7 +65,7 @@ export type WrittenQuestion = {
   /** Whether it takes all its words, or its instruction alone: what follows stays on the paper under it. */
   whole: boolean;
   points: number;
-  /** Read beside it, its share of its exercise's, or a new question's usual one: to check, as is a share half points cannot give exactly. */
+  /** Read beside it, its share of its exercise's, or a new question's usual one: to check, as is a share quarter points cannot give exactly. */
   pointsFrom: 'written' | 'shared' | 'usual';
   /** The marks written beside it, if any. */
   written?: number;
@@ -537,7 +537,7 @@ function exerciseHomes(exercises: Iterable<WrittenExercise>, on: (key: string) =
  * what its question or its exercise has, else 1. A question carries what its
  * sub-questions left out were worth; marks written on another question left
  * out are still on the paper, so its exercise's others do not share them.
- * An exercise worth fewer half points than it has questions (1 among 3) gives
+ * An exercise worth fewer quarters than it has questions (0,5 among 3) gives
  * them to its last ones, the others none: never more than it is worth.
  */
 function sharedPoints(questions: Draft[], homes: Map<string, WrittenExercise>, taken: (key: string) => boolean) {
@@ -574,8 +574,8 @@ function sharedPoints(questions: Draft[], homes: Map<string, WrittenExercise>, t
   for (const [key, { waiting, given }] of groups) {
     const planned = key ? homes.get(key)?.planned : undefined;
     if (!planned || share(planned - given, waiting)) continue;
-    const halves = Math.round((planned - given) * 2);
-    if (halves > 0 && halves < waiting.length) waiting.forEach((question, index) => points.set(question.key, { points: index >= waiting.length - halves ? 0.5 : 0, pointsFrom: 'usual' }));
+    const quarters = Math.round((planned - given) / EXAM_PAPER_POINT_STEP);
+    if (quarters > 0 && quarters < waiting.length) waiting.forEach((question, index) => points.set(question.key, { points: index >= waiting.length - quarters ? EXAM_PAPER_POINT_STEP : 0, pointsFrom: 'usual' }));
   }
   for (const { key } of questions) if (taken(key) && !points.has(key)) points.set(key, { points: 1, pointsFrom: 'usual' });
   return points;

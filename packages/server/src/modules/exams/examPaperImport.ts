@@ -1,4 +1,5 @@
 import {
+  roundPoints,
   EXAM_PAPER_LIMITS as limits,
   EXAM_PAPER_MARK_VALUES,
   EXAM_PAPER_REVIEW_VALUES,
@@ -646,8 +647,8 @@ function readQuestion(raw: unknown): ImportedQuestion {
     // Coloured, not joined by a line: the two columns print in a table, as the paper has them.
     match: type === 'matching' && COLOURING.test(words(q.instruction, limits.prompt)) ? 'color' : 'line',
     underline: type === 'fill_blank' ? itemLabels(prompt) : [],
-    // In half points, as the paper counts them; 0 when none is printed.
-    points: clamp(Math.round(number(q.points, 0) * 2) / 2, 0, limits.points),
+    // In quarter points, as the paper counts them; 0 when none is printed.
+    points: clamp(roundPoints(number(q.points, 0)), 0, limits.points),
     ...body,
     chart: type === 'chart' && q.draws === true ? 'draw' : 'read',
     picture: shape ? null : pictureOf(q.picture),
@@ -735,7 +736,7 @@ export function withWordMarks(paper: ExamPaperImport, text: string | undefined):
 /**
  * The model's answer as the builder takes it: unknown types read as short
  * answers, each form made the editor's question, texts and lists cut to the
- * paper's limits, points in half points, parts without a question left out,
+ * paper's limits, points in quarter points, parts without a question left out,
  * and no more questions than a paper holds. `text`, a Word file's, gives
  * back the pictures the model left beside words (withWordMarks).
  */

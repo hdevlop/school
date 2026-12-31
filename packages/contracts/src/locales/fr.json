@@ -7818,7 +7818,7 @@
     "allowanceMinutesInvalid": "Saisissez entre 1 et 240 minutes.",
     "cycleHoursOrder": "Indiquez les deux heures, le départ après l’arrivée.",
     "excusedStaffOnly": "Une absence justifiée ne s’enregistre que pour le personnel.",
-    "examPaperHalfPoints": "Les points vont par demi-point",
+    "examPaperPointStep": "Les points vont par quart de point",
     "examPaperFreeText": "Vérifiez le texte libre et sa position dans la copie.",
     "examPaperDuplicateId": "La copie répète un identifiant",
     "examPaperWritingStep": "Une valeur d’interligne ou de retrait est plus fine que ce que la copie garde",
@@ -9773,8 +9773,8 @@
       "addPart": "Ajouter une partie",
       "plannedHint": "Points voulus pour cette partie. Vide, la partie vaut la somme de ses questions (en gris).",
       "spread": "Répartir",
-      "spreadHint": "Partager les {{planned}} p prévus entre les {{count}} questions, par demi-points",
-      "cannotSpread": "Impossible de répartir {{planned}} p entre {{count}} questions : chaque question doit avoir au moins ½ p.",
+      "spreadHint": "Partager les {{planned}} p prévus entre les {{count}} questions, à parts égales autant que les demi-points et les quarts le permettent",
+      "cannotSpread": "Impossible de répartir {{planned}} p entre {{count}} questions : chaque question doit avoir au moins ¼ p.",
       "otherTypes": "Autres modèles",
       "numbering": "Numérotation des questions",
       "numberingPaper": "De 1 à la fin",
@@ -10625,7 +10625,7 @@
       "targetHint": "Vide : le total des questions s’imprime.",
       "refused": {
         "number": "Écrivez un nombre, comme 1,5.",
-        "half": "Les points vont par demi-point.",
+        "step": "Les points vont par quart de point.",
         "max": "{{max}} points au plus.",
         "zero": "Plus que 0, ou rien.",
         "required": "Ces points sont écrits dans le texte : changez le nombre."
@@ -10694,7 +10694,7 @@
       "refused": {
         "tooLong": "Trop long pour une question : choisissez moins de texte.",
         "tooMany": "Plus de réponses ou d’opérations qu’une question n’en contient (au plus {{max}}).",
-        "points": "Choisissez une note entre 0,5 et {{max}} par pas de 0,5.",
+        "points": "Choisissez une note entre 0,25 et {{max}} par pas de 0,25.",
         "formatting": "La mise en forme dépasse la limite de {{max}} passages par style. Sélectionnez moins de texte.",
         "answerMarks": "Prévoyez au moins deux choix et marquez au plus une bonne réponse avec *."
       },
@@ -11001,9 +11001,9 @@
       "combineHint": "Les parties ont chacune leur note. Réunies, leurs points s’ajoutent et se comparent aux {{total}} points de l’examen.",
       "question": "Question {{number}}",
       "rounded": "arrondi",
-      "roundedHint": "Les points arrondis vont au demi-point le plus proche qui garde le total.",
+      "roundedHint": "Les points arrondis vont au demi-point ou au quart de point le plus proche qui garde le total.",
       "total": "Total",
-      "misses": "Le total reste à {{points}} sur {{total}} : une question ne descend pas sous un demi-point, et les points des consignes ne changent pas.",
+      "misses": "Le total reste à {{points}} sur {{total}} : une question ne descend pas sous un quart de point, et les points des consignes ne changent pas.",
       "keep": "Réunir sans changer les points"
     },
     "languages": {

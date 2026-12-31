@@ -37,6 +37,7 @@ export const PIECES: Record<ExamPaperPiece, ExamPaper> = {
   }),
   linesBeside: paper([question('a', 'short_answer', 'Pourquoi pleut-il ?', 2, { linesBeside: true })]),
   titleBox: paper([], { parts: [{ ...paper([question('a', 'short_answer', 'Cite deux fleuves.', 2)]).parts[0], titleBox: { lines: { top: { width: 1, color: 'bfbfbf', space: 6 } } } }] }),
+  quarterPoints: paper([question('a', 'short_answer', 'Cite deux mers.', 0.25)]),
   plainLook: PLAIN,
 };
 

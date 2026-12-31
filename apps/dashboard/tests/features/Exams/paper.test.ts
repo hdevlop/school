@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, type ExamPaper, type ExamPaperQuestion, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_QUESTION_TYPE_VALUES, isPointStep, type ExamPaper, type ExamPaperQuestion, type FreeTextBlock } from '@sms/contracts';
 import { examPaperStatus, withExamScale } from '@sms/contracts';
 import {
   addPartAfter, addQuestion, changeQuestionType, checkGroups, ensurePart, openedPaper, copySavedExercise, copySavedQuestion, createPart, createQuestion, duplicateQuestion, durationLabel, emptyPaper, exerciseTextClash, formatPoints, isPaperBlank,
@@ -20,7 +20,7 @@ function paperOf(...parts: Array<Array<string>>): ExamPaper {
 }
 
 describe('the exam builder model', () => {
-  it('numbers questions across the whole paper and adds points by the half point', () => {
+  it('numbers questions across the whole paper and adds points by the quarter point', () => {
     const paper = paperOf(['a', 'b'], ['c']);
     paper.parts[1].questions[0].points = 1.5;
     expect([...questionNumbers(paper).values()]).toEqual([1, 2, 3]);
@@ -232,12 +232,12 @@ describe('the CE6 templates', () => {
       expect(paperIssues(paper)).toEqual([]);
     });
 
-    it(`${template}: out of 10, every question keeps a half point, and a total passed is flagged`, () => {
+    it(`${template}: out of 10, every question keeps a mark and the total is exact`, () => {
       const paper = applyTemplate(withExamScale(base, 10), template);
       const points = paper.parts.flatMap((part) => part.questions.map((question) => question.points));
-      expect(points.every((value) => value >= 0.5 && Number.isInteger(value * 2))).toBe(true);
-      expect(paperPoints(paper)).toBe(Math.max(10, points.length / 2));
-      expect(paperIssues(paper).map((issue) => issue.kind)).toEqual(paperPoints(paper) > 10 ? ['total'] : []);
+      expect(points.every((value) => value > 0 && isPointStep(value))).toBe(true);
+      expect(paperPoints(paper)).toBe(10);
+      expect(paperIssues(paper)).toEqual([]);
     });
   }
 

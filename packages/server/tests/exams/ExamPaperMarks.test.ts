@@ -21,10 +21,11 @@ describe('several right answers', () => {
 });
 
 describe('marks', () => {
-  it('keep an exercise’s target and a zero meant, in half points', () => {
+  it('keep an exercise’s target and a zero meant, in quarter points', () => {
     expect(keeps({ planned: 4.5 }).data?.planned).toBe(4.5);
     expect(keeps({ points: 0, ungraded: true }).data).toMatchObject({ points: 0, ungraded: true });
-    for (const planned of [0.25, -1, 101]) expect(keeps({ planned }).success).toBe(false);
+    expect(keeps({ points: 0.25, planned: 0.75 }).data).toMatchObject({ points: 0.25, planned: 0.75 });
+    for (const planned of [0.3, -1, 101]) expect(keeps({ planned }).success).toBe(false);
   });
   it('keep those an instruction’s own words give, or no longer do', () => {
     const block = (layout: Record<string, unknown>) => examPaperFreeBlocksDto.safeParse([{ id: 'w', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Calcule (2 pts)'], layout: [{ index: 0, ...layout }] }]);

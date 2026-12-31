@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ListChecks, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, type ExamPaper } from '@sms/contracts';
+import { roundPoints, EXAM_PAPER_LIMITS, type ExamPaper } from '@sms/contracts';
 import { documentBlockId } from '../adapter/schoolHost';
 import { formatPoints, paperPoints, questionNames, scoredPoints } from '../config/examPaperModel';
 import { sheetWidthPx } from '../config/paperPage';
@@ -161,7 +161,7 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
             <label className="flex items-center gap-1.5 text-xs">
               <span>{t('examPaper.convert.points')}</span>
               <NumberField className="h-8 w-14 px-1 text-center" value={given} step={0.5} min={0} max={EXAM_PAPER_LIMITS.points}
-                onValue={(value) => { const points = Math.round(value * 2) / 2; if (points !== given) change(item.key, { points, typed: true }); }} />
+                onValue={(value) => { const points = roundPoints(value); if (points !== given) change(item.key, { points, typed: true }); }} />
               {hint && <span className="text-muted-foreground">{t(`examPaper.exercises.points.${hint}`)}</span>}
             </label>
             {under && (

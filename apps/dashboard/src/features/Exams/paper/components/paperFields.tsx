@@ -2,6 +2,7 @@
 
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from 'najm-kit';
+import { isPointStep } from '@sms/contracts';
 import { usePartTranslation } from './partLanguage';
 import { typedDirection } from '../config/examPaperModel';
 import { digitsOf } from '../config/writtenPoints';
@@ -45,7 +46,7 @@ export function AreaField(props: ComponentProps<typeof Textarea>) {
 /**
  * A number typed freely: "1," or "" stay on screen while typing, and the
  * value changes as soon as what is typed reads as a number, in Arabic digits
- * too. Marks go by halves: « 1,3 » is no mark, and is never told. Left empty,
+ * too. Marks (`step` 0.5) move by halves and are typed to the quarter: « 1,3 » is no mark, and is never told. Left empty,
  * it falls back to the minimum.
  */
 export function NumberField({ value, onValue, step = 1, min = 0, max, blankZero = false, ...props }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'type'> & {
@@ -61,7 +62,7 @@ export function NumberField({ value, onValue, step = 1, min = 0, max, blankZero 
   const clamp = (next: number) => Math.max(min, max !== undefined ? Math.min(max, next) : next);
   const read = (typed: string) => {
     const next = typed.trim() ? digitsOf(typed.trim()) : NaN;
-    return Number.isFinite(next) && (step !== 0.5 || Number.isInteger(next * 2)) ? next : null;
+    return Number.isFinite(next) && (step !== 0.5 || isPointStep(next)) ? next : null;
   };
   return (
     <Input

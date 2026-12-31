@@ -480,7 +480,7 @@ export interface ExamPaperQuestion {
    * Optional: none on a paper saved before.
    */
   looks?: ExamPaperLook[];
-  /** In steps of 0.5. 0 is a mark still to give, unless `ungraded` says it is meant. */
+  /** In steps of a quarter (`isPointStep`). 0 is a mark still to give, unless `ungraded` says it is meant. */
   points: number;
   /** Worth nothing on purpose: an example, a warm-up. Read only while `points` is 0. Optional: absent, 0 is still to give. */
   ungraded?: boolean;
@@ -960,7 +960,7 @@ export interface WritingLayout {
   lines?: { top?: WritingLine; bottom?: WritingLine };
   /**
    * The paragraph is an instruction worth marks without being a guided
-   * question: half points, more than 0, at most `EXAM_PAPER_LIMITS.points`.
+   * question: quarter points, more than 0, at most `EXAM_PAPER_LIMITS.points`.
    * Counted once in the paper's total and printed beside it when the paper
    * shows points. Text such as « (2 pts) » typed in it stays text.
    */
@@ -1293,6 +1293,13 @@ export const correctChoicesFit = ({ choices, correctChoiceId, correctChoiceIds }
   correctChoiceIds === undefined || (correctChoiceId === null && new Set(correctChoiceIds).size === correctChoiceIds.length
     && correctChoiceIds.every((id) => choices.some((choice) => choice.id === id)));
 
+/** The smallest step of a mark: a quarter of a point, « 0,25 ». */
+export const EXAM_PAPER_POINT_STEP = 0.25;
+/** Rounded to the quarter point, so 0.1 + 0.2 never shows as 0.30000000000000004. */
+export const roundPoints = (value: number) => Math.round(value / EXAM_PAPER_POINT_STEP) * EXAM_PAPER_POINT_STEP;
+/** Whether a mark goes in quarter points. */
+export const isPointStep = (value: number) => Number.isInteger(value / EXAM_PAPER_POINT_STEP);
+
 /** The marks given to free-writing paragraphs: in one part's gaps (`null` before the parts), or on the whole paper. */
 export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?: string | null) {
   let total = 0;
@@ -1300,7 +1307,7 @@ export function writingPoints(blocks: readonly FreeBlock[] | undefined, partId?:
     if (block.kind !== 'text' || (partId !== undefined && block.partId !== partId)) continue;
     for (const item of block.layout ?? []) total += item.points ?? 0;
   }
-  return Math.round(total * 2) / 2;
+  return roundPoints(total);
 }
 
 /** Keep the repeated header and a body row together even in narrow columns. A table of one column frames a text, as wide as the page. */
@@ -1355,7 +1362,7 @@ export function freeTextFits(blocks: readonly FreeContent[]) {
     if (runs > EXAM_PAPER_LIMITS.freeRuns) return false;
     if (!formattingFits(block.paragraphs, block.runs, block.layout)) return false;
     if (block.layout?.some(({ points }) => points !== undefined
-      && !(points > 0 && points <= EXAM_PAPER_LIMITS.points && Number.isInteger(points * 2)))) return false;
+      && !(points > 0 && points <= EXAM_PAPER_LIMITS.points && isPointStep(points)))) return false;
     characters += block.paragraphs.length - 1;
     for (const paragraph of block.paragraphs) {
       characters += paragraph.length;

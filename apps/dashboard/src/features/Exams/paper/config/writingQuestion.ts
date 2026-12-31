@@ -1,9 +1,9 @@
 import {
-  EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, EXAM_PAPER_LOOK_LIMITS, freeTextFits, tidyLook, type ExamPaper, type ExamPaperBold, type ExamPaperImage, type ExamPaperQuestion, type ExamPaperTextStyle,
+  isPointStep, roundPoints, EXAM_PAPER_BOLD_LIMIT, EXAM_PAPER_LIMITS, EXAM_PAPER_LOOK_LIMITS, freeTextFits, tidyLook, type ExamPaper, type ExamPaperBold, type ExamPaperImage, type ExamPaperQuestion, type ExamPaperTextStyle,
   type FreeBlock, type FreeLinesBlock, type FreeTextBlock, type WritingRun,
   type ExamQuestionType,
 } from '@sms/contracts';
-import { correctChoicesAmong, createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount, roundHalf } from './examPaperModel';
+import { correctChoicesAmong, createPart, createQuestion, DEFAULT_LINES, hasBlank, isSubQuestion, newPaperId, questionCount } from './examPaperModel';
 import { readCalculation } from './paperCalc';
 import { writingAt, writingRequestFits, withoutOnce, type FreeSelection } from './paperFreeText';
 import { withWritingLook } from './questionLooks';
@@ -213,7 +213,7 @@ export function convertSource(paper: ExamPaper, at: FreeSelection): ConvertSourc
   const area = !value.slice(end).trim() && next?.kind === 'lines' ? next : undefined;
   return {
     at: { ...at, id: block.id, start, end }, block, value, start, end, text: value.slice(start, end),
-    points: points ? roundHalf(points) : undefined, pageBreak, laterBreak, area,
+    points: points ? roundPoints(points) : undefined, pageBreak, laterBreak, area,
   };
 }
 
@@ -671,7 +671,7 @@ export function proposeQuestion(source: ConvertSource, type: ExamQuestionType, o
   const limits = EXAM_PAPER_LIMITS;
   let refused: ConvertProposal['refused'];
   if (choices.length < 2 && choices.some((choice) => choice.correct)) refused = { reason: 'answerMarks' };
-  else if (!(points > 0 && points <= limits.points && Number.isInteger(points * 2))) refused = { reason: 'points', max: limits.points };
+  else if (!(points > 0 && points <= limits.points && isPointStep(points))) refused = { reason: 'points', max: limits.points };
   else if (look.length > EXAM_PAPER_LOOK_LIMITS.runs || Object.values(styled).some((ranges) => ranges.length > EXAM_PAPER_BOLD_LIMIT)) refused = { reason: 'formatting', max: EXAM_PAPER_BOLD_LIMIT };
   else if (question.prompt.length > limits.prompt || question.choices.some((choice) => choice.text.length > limits.choiceText)
     || question.pairs.some((pair) => pair.left.length > limits.pairText)) refused = { reason: 'tooLong' };

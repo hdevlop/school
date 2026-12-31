@@ -1,4 +1,5 @@
 import {
+  roundPoints,
   EXAM_PAPER_IMPORT_LIMITS,
   EXAM_PAPER_LIMITS,
   type ExamPaper,
@@ -7,7 +8,7 @@ import {
   type ExamPaperImportMedia,
   type ExamPaperQuestion,
 } from '@sms/contracts';
-import { correctChoicesAmong, createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, roundHalf, spreadPoints, subQuestionsOf } from './examPaperModel';
+import { correctChoicesAmong, createPart, createQuestion, DEFAULT_LINES, LINED_TYPES, newPaperId, paperPoints, questionCount, spreadPoints, subQuestionsOf } from './examPaperModel';
 import { withExercisesNamed } from './exerciseNames';
 import { paperImageCount, paperImageData, paperItemPictureCount } from './paperImage';
 import { takesPerLine } from './paperLayout';
@@ -90,8 +91,8 @@ export interface ImportOutcome {
 
 /**
  * Points for the questions the paper printed none for (0 as read): what the
- * exam's total leaves after the paper's own and the printed ones, shared in
- * half points (`spreadPoints`); 1 each when nothing is left to share.
+ * exam's total leaves after the paper's own and the printed ones, shared
+ * evenly (`spreadPoints`); 1 each when nothing is left to share.
  */
 export function withPoints(questions: ExamPaperQuestion[], left: number, heads: ReadonlySet<string> = new Set()): { questions: ExamPaperQuestion[]; spread: ImportOutcome['spread'] } {
   // A head over sub-questions takes none: its points are theirs.
@@ -141,7 +142,7 @@ export function withImportedPaper(paper: ExamPaper, read: ExamPaperImport): Impo
   const imported = added.flatMap((part) => part.questions);
   const printed = imported.reduce((sum, question) => sum + (question.points > 0 ? question.points : 0), 0);
   const heads = new Set(added.flatMap((part) => part.questions.filter((_, index) => subQuestionsOf(part, index).length > 0).map((question) => question.id)));
-  const priced = withPoints(imported, roundHalf(paper.header.totalPoints - paperPoints({ ...paper, parts: kept }) - printed), heads);
+  const priced = withPoints(imported, roundPoints(paper.header.totalPoints - paperPoints({ ...paper, parts: kept }) - printed), heads);
   let at = 0;
   const sharedParts = added.map((part) => ({ ...part, questions: part.questions.map(() => priced.questions[at++]) }));
   const takesText = Boolean(read.text) && !paper.text.body.trim();

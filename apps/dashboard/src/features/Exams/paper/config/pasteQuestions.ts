@@ -1,5 +1,5 @@
-import type { ExamPaperQuestion } from '@sms/contracts';
-import { correctChoicesAmong, createQuestion, hasBlank, newPaperId, roundHalf } from './examPaperModel';
+import { roundPoints, type ExamPaperQuestion } from '@sms/contracts';
+import { correctChoicesAmong, createQuestion, hasBlank, newPaperId } from './examPaperModel';
 import { isMathLine } from './paperMath';
 
 /**
@@ -64,7 +64,7 @@ export type PastedPaper = {
 function takePoints(text: string): { text: string; points: number | null } {
   const match = text.match(POINTS);
   if (!match) return { text, points: null };
-  const points = roundHalf(Number(match[1].replace(',', '.')));
+  const points = roundPoints(Number(match[1].replace(',', '.')));
   return { text: text.slice(0, match.index).trimEnd(), points: Number.isFinite(points) ? points : null };
 }
 
