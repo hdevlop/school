@@ -50,7 +50,54 @@ const drag = (it, name, type, bytes, drop = true) => it.page.evaluate(({ name, t
 }, { name, type, bytes: [...bytes], drop });
 const none = async (it, what) => assert.equal(await it.dialog.count(), 0, `${what}: a window is open`);
 
+/** The notice has its line over the paper: one line where there is room for it, and nothing of the page under it. */
+async function apart(it, lines = 1) {
+  const [line, desk] = await it.page.evaluate(() => ['[data-word-opened]', '.ne-desk'].map((each) => { const { top, bottom, height } = document.querySelector(each).getBoundingClientRect(); return { top, bottom, height }; }));
+  assert.ok(line.bottom <= desk.top + 1, `the notice ends at ${line.bottom}, the paper begins at ${desk.top}`);
+  assert.ok(line.height <= 16 + lines * 24, `the notice is ${line.height} high`);
+}
+
 const checks = {
+  'an instruction that speaks of a name stays on the paper': async (app) => {
+    for (const [lang, line, next] of [['fr', 'Souligne le nom : le chat dort.', '2) Souligne le verbe.'], ['ar', 'استخرج الاسم : ذهب أحمد إلى المدرسة.', '2) رتب الكلمات.']]) {
+      const school = server({ papers: { to: blank(lang) } });
+      const it = await start(app, school, { lang });
+      await choose(it, docx(p(line, { rtl: lang === 'ar' }), p(next, { rtl: lang === 'ar' })));
+      await notice(it).waitFor();
+      await it.saved(() => words(school.papers.to).startsWith(line));
+      assert.equal(aside(school.papers.to), '');
+      assert.ok((await sheet(it).innerText()).includes(line));
+      await it.shot(`word-first-instruction-${lang}`);
+      await it.close();
+    }
+  },
+  'the school’s name over the fields goes with them': async (app) => {
+    const school = server({ papers: { to: blank() } });
+    const it = await start(app, school);
+    await choose(it, docx(p('École Al Amal'), p('Nom : ………………    Classe : CE6'), p('Exercice 1 : Calcule 3 × 4.')));
+    await act(it, 'restore').waitFor();
+    await it.saved(() => words(school.papers.to) === 'Exercice 1 : Calcule 3 × 4.' && aside(school.papers.to).includes('École Al Amal'));
+    await act(it, 'restore').click();
+    await it.saved(() => words(school.papers.to).startsWith('École Al Amal') && school.papers.to.header.showLetterhead === false);
+    await it.close();
+  },
+  'nothing of the work before comes back with a reading text': async (app) => {
+    const before = mine();
+    before.text = { none: false, title: 'Le loup', body: 'Ce passage appartient au travail précédent.' };
+    const school = server({ papers: { to: before } });
+    const it = await start(app, school);
+    await choose(it);
+    await act(it, 'back').waitFor();
+    await it.saved(() => words(school.papers.to).includes('Exercice 1'));
+    assert.deepEqual(school.papers.to.text, { none: true, title: '', body: '' });
+    await it.page.reload();
+    await sheet(it).waitFor();
+    await it.page.locator('.ne-ribbon').getByRole('tab', { name: it.t.ribbon.insert, exact: true }).click();
+    await it.page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: it.t.toolbar.addText, exact: true }).click();
+    await it.saved(() => school.papers.to.text.none === false);
+    assert.ok(!JSON.stringify(school.papers.to).includes('travail précédent') && !(await sheet(it).innerText()).includes('travail précédent'));
+    await it.close();
+  },
   'a file opens at once, and is written in': async (app) => {
     const school = server({ papers: { to: blank() } });
     const it = await start(app, school);
@@ -68,6 +115,7 @@ const checks = {
     const shown = await sheet(it).innerText();
     assert.ok(shown.includes('École Test') && !shown.includes('Les Oliviers'), shown.slice(0, 200));
     await fits(it, 'the notice');
+    await apart(it);
     await it.shot('word-first-opened');
     // Written in at once: the caret waits before its first words.
     await it.page.keyboard.type('Bonjour. ');
@@ -109,6 +157,7 @@ const checks = {
     assert.ok(!words(school.papers.to).includes('Mon texte') && !school.papers.to.parts.length);
     assert.equal(school.versions.to[0].reason, 'import');
     assert.ok(words(school.versions.to[0].paper).includes('Mon texte à moi.'));
+    await apart(it);
     await it.shot('word-first-replaced');
     await act(it, 'back').click();
     await it.saved(() => words(school.papers.to).includes('Mon texte à moi.') && school.papers.to.parts.length === 1);
@@ -129,6 +178,23 @@ const checks = {
     await it.page.keyboard.press('Control+z');
     await notice(it).waitFor({ state: 'detached' });
     await it.saved(() => !words(school.papers.to) && !school.papers.to.wordHeader);
+    // Written in since, the paper has nothing of the file, and nothing says it has.
+    await sheet(it).click({ position: { x: 300, y: 500 } });
+    await it.page.keyboard.type('Ma phrase.');
+    await it.saved(() => words(school.papers.to).includes('Ma phrase.'));
+    assert.equal(await notice(it).count(), 0);
+    await it.shot('word-first-undone');
+    await it.close();
+  },
+  'done again after an undo, a correction warns again': async (app) => {
+    const school = server({ papers: { to: blank() } });
+    const it = await start(app, school);
+    await choose(it, KEY, 'controle corrigé.docx');
+    await notice(it).waitFor();
+    await it.page.keyboard.press('Control+z');
+    await notice(it).waitFor({ state: 'detached' });
+    await it.page.keyboard.press('Control+y');
+    await notice(it).getByRole('alert').waitFor();
     await it.close();
   },
   'the notice leaves by itself, never while it is read': async (app) => {
@@ -154,6 +220,7 @@ const checks = {
     await it.page.clock.runFor(120_000);
     assert.equal(await notice(it).count(), 1);
     await it.saved(() => /corrig/i.test(words(school.papers.to)));
+    await apart(it);
     await it.shot('word-first-correction');
     await notice(it).getByRole('button', { name: it.t.export.close, exact: true }).click();
     assert.equal(await notice(it).count(), 0);
@@ -165,6 +232,7 @@ const checks = {
     await choose(it, UNSURE);
     await act(it, 'replaceTop').waitFor();
     await it.saved(() => words(school.papers.to).startsWith('Classe : CE2'));
+    await apart(it);
     await it.shot('word-first-unsure');
     await act(it, 'replaceTop').click();
     await it.saved(() => !words(school.papers.to).includes('Classe : CE2') && aside(school.papers.to).includes('Classe : CE2'));
@@ -252,6 +320,7 @@ const checks = {
       await notice(it).waitFor();
       await it.saved(() => words(school.papers.to).includes(found) && aside(school.papers.to));
       await fits(it, `the notice, ${lang}`);
+      await apart(it, 3);
       await it.shot(`word-first-phone-${lang}`);
       await act(it, 'options').count();
       await notice(it).getByRole('button', { name: it.t.file.options, exact: true }).click();

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { ExamPaper } from '@sms/contracts';
 import { clearedPaper, emptyPaper, isPaperBlank } from '@/features/Exams/paper/config/examPaperModel';
 import { hasOwnHeader, isSchoolHeader, openWord, withOriginalHeader, withSchoolHeader, wordHeaderLines, type WordFile } from '@/features/Exams/paper/config/wordOpen';
+import { asksPupils, isHeaderLine } from '@/features/Exams/paper/config/headerLines';
 import type { WordItem } from '@/features/Exams/paper/config/paperWordImport';
 
 /** Invented files, shaped as the school's: their header in a table or in lines, then the exercises. */
@@ -35,7 +36,85 @@ describe('what is surely the school’s header', () => {
   });
 });
 
+describe('a line at the top of a file', () => {
+  it('is a header’s only when all of it is', () => {
+    for (const line of [
+      'Nom : ……………… Classe : CE6', 'Nom et prénom : Classe : Date :', 'Nom et prénom \t  │  Classe \t', 'NOTE  \t  / 10', 'École Al Amal', 'École Al Amal – Niveau CE6', 'Classe : CE 2',
+      'Royaume du Maroc', 'Ministère de l’éducation nationale, du préscolaire et des sports', 'Année scolaire : 2026/2027', 'Contrôle n° 2 de mathématiques', 'Nom de l’école : Al Amal', 'Professeur : M. Alaoui',
+      'الاسم : ……………', 'الإسم الكامل:....', 'مدرسة عين السبع', 'الامتحان الموحد المحلي على صعيد المؤسسة', 'في مادة النشاط العلمي', '2026 - 2027', 'عناصر الإجابة وسلم التنقيط',
+    ]) expect([line, isHeaderLine(line)]).toEqual([line, true]);
+  });
+
+  it('is the exam’s when it asks, tells or may', () => {
+    const asks = [
+      'Souligne le nom : le chat dort.', 'Souligner le nom : le chat dort', 'Trie les noms : chat, courir', 'Encercle le nom : chat', 'Classe les mots : chat, lion', 'Classe : les mots suivants', 'Note les résultats : ……',
+      'Recopie ton nom : ……', 'À l’école, Nadia joue avec Karim.', 'Comment s’appelle ton école ?', '1) Nom : ……', 'Le nom : ……',
+      'استخرج الاسم : ذهب أحمد إلى المدرسة.', 'أَكْمِلِ الاسم : ......', 'ضع خطا تحت الاسم : ......', 'حددي الاسم : ......',
+    ];
+    for (const line of asks) expect([line, asksPupils(line)]).toEqual([line, true]);
+    // A name already there, or a word of a lesson: no one says, so it stays.
+    for (const line of [...asks, 'Nom : chat, table', 'Nom : …… Verbe : ……', 'الاسم : ذهب أحمد', 'École, maison, jardin']) expect([line, isHeaderLine(line)]).toEqual([line, false]);
+  });
+});
+
 describe('a Word file opened', () => {
+  it('never takes an instruction for a field, wherever it stands', () => {
+    for (const line of ['Souligne le nom : le chat dort.', 'استخرج الاسم : ذهب أحمد إلى المدرسة.', 'Classe : les mots suivants.']) {
+      for (const top of [[], [text('École Al Amal', 'Nom : ……  Classe : CE6')], HEADER.slice(0, 1)]) {
+        const { paper } = open(blank(), word([...top, text(line, '2) Écris.')]));
+        expect(written(paper)).toStartWith(line);
+        expect(wordHeaderLines(paper).join(' ')).not.toContain(line);
+        // Nor when the teacher asks for the school's header again.
+        expect(written(withSchoolHeader(withOriginalHeader(paper, ids()) ?? paper, ids()))).toContain(line);
+      }
+      // In a box, or in Word's own page header.
+      expect(written(open(blank(), word([table(['Nom : ……', line]), ...BODY])).paper)).toContain(line);
+      const over = open(blank(), word(BODY, { heading: { items: [text('Nom : ……  Classe : ……', line)], notes: [] } }));
+      expect([written(over.paper).includes(line), over.header]).toEqual([true, 'unsure']);
+    }
+  });
+
+  it('keeps a lesson’s table that only looks like a header’s', () => {
+    const { paper, header } = open(blank(), word([table(['Nom :', 'Verbe :', 'Classe :'], ['', '', '']), ...BODY]));
+    expect([written(paper).startsWith('Nom :'), header, paper.wordHeader]).toEqual([true, 'unsure', undefined]);
+  });
+
+  it('takes the school’s name with the fields under it, and the exam’s between them', () => {
+    for (const top of [['École Al Amal', 'Nom : ………………\tClasse : CE6'], ['École Al Amal', '', 'Contrôle n° 2 de mathématiques', 'Nom : ……  Classe : CE6'], ['مدرسة الأمل', 'الاسم : ……  القسم : ……']]) {
+      const { paper, header } = open(blank(), word([text(...top, 'Exercice 1 : Calcule 3 × 4.')]));
+      expect([header, written(paper)]).toEqual(['school', 'Exercice 1 : Calcule 3 × 4.']);
+      expect(wordHeaderLines(paper)).toHaveLength(top.filter(Boolean).length);
+      expect(written(withOriginalHeader(paper, ids())!)).toStartWith(top[0]);
+    }
+    // Alone, or over a text, it is no header.
+    expect(written(open(blank(), word([text('École Al Amal', 'Exercice 1 : Calcule.')])).paper)).toStartWith('École Al Amal');
+  });
+
+  it('leaves no word of the work before, hidden or not', () => {
+    const before: ExamPaper = { ...open(blank(), word([text('Mon travail.')])).paper, text: { none: false, title: 'Le loup', body: 'Ce passage appartient au travail précédent.', source: 'Un auteur' } };
+    for (const old of [before, { ...before, text: { ...before.text, none: true } }]) {
+      const { paper } = open(old, word([...HEADER, ...BODY]));
+      expect(paper.text).toEqual({ none: true, title: '', body: '' });
+      expect(JSON.stringify(paper)).not.toMatch(/travail|Le loup|Un auteur/u);
+    }
+  });
+
+  it('says once that it is a correction when its own header says it', () => {
+    const count = (paper: ExamPaper) => written(paper).split('عناصر الإجابة وسلم التنقيط').length - 1;
+    const top = table(['شعار', 'الامتحان الموحد المحلي\nعناصر الإجابة وسلم التنقيط', 'السنة الدراسية : 2026/2027'], ['الاسم : ……', '', 'القسم : ……']);
+    for (const body of [BODY, [table(['5 + 3', '8 - 2']), ...BODY]]) {
+      const { paper } = open(blank('ar'), word([top, ...body]));
+      expect(count(paper)).toBe(1);
+      const back = withOriginalHeader(paper, ids())!;
+      expect(count(back)).toBe(1);
+      expect(written(back)).toContain('Exercice 1');
+      expect(count(withSchoolHeader(back, ids()))).toBe(1);
+      // Changed by the teacher, it is theirs.
+      const mine = { ...paper, freeBlocks: paper.freeBlocks!.map((block, at) => (at === 0 && block.kind === 'text' ? { ...block, runs: [] } : block)) };
+      expect(count(withOriginalHeader(mine, ids())!)).toBe(2);
+    }
+  });
+
   it('is the paper at once, under the school’s header, its own kept aside', () => {
     const { paper, header, correction, notes } = open(blank(), word([...HEADER, ...BODY]));
     expect([header, correction, notes]).toEqual(['school', null, []]);

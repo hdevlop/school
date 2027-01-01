@@ -504,6 +504,24 @@ export function DocumentPanel({
     observer.observe(body);
     return () => observer.disconnect();
   }, []);
+  // A notice has a line of its own over the paper, which makes room for it; closed, what is read stays where it is.
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const noticed = Boolean(file.notice) && !sheetOnly;
+  useLayoutEffect(() => {
+    const line = noticeRef.current;
+    const desk = root.current?.querySelector<HTMLElement>('.ne-desk');
+    if (!noticed || !line || !desk) return;
+    const fit = () => { desk.style.marginTop = `${line.offsetHeight}px`; };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(line);
+    return () => {
+      observer.disconnect();
+      const height = Number.parseFloat(desk.style.marginTop) || 0;
+      desk.style.marginTop = '';
+      desk.scrollTop = Math.max(0, desk.scrollTop - height);
+    };
+  }, [noticed]);
   const asideWidth = aside && !sheetOnly ? (aside.wide ? ASIDE_PX.wide : large ? ASIDE_PX.large : ASIDE_PX.normal) : 0;
 
   const keyCount = useMemo(() => paperKeyCount(paper), [paper]);
@@ -619,9 +637,7 @@ export function DocumentPanel({
         </div>
       )}
       {file.notice && !sheetOnly && (
-        <div className="pointer-events-none absolute inset-x-2 z-30 flex justify-center" style={{ top: room.top + 6, ...(!foot && { insetInlineEnd: asideWidth + 14 }) }}>
-          <div className="pointer-events-auto w-full max-w-2xl">{file.notice}</div>
-        </div>
+        <div ref={noticeRef} className="absolute start-0 end-0 z-20" style={{ top: room.top, ...(!foot && { insetInlineEnd: asideWidth }) }}>{file.notice}</div>
       )}
       {dropping && (
         <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center rounded-xl bg-primary/10 outline-2 -outline-offset-4 outline-dashed outline-primary">

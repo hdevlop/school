@@ -26,12 +26,13 @@ type Props = {
   onClose: () => void;
 };
 
-const LINK = 'rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary';
+const LINK = 'shrink-0 whitespace-nowrap rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary';
 
 /**
- * What was done with a Word file just opened, over the top of the paper: the
- * teacher writes on without answering it. It leaves by itself, unless it is
- * being read, or warns of something.
+ * What was done with a Word file just opened: one line over the paper, never
+ * on it, which the teacher need not answer. It says the one thing that
+ * matters most, and the rest is in Options. It leaves by itself, unless it
+ * is being read, or warns of something.
  */
 export function WordOpenedNotice({ correction, header, changed, onRestore, onReplaceTop, onBack, onOptions, onClose }: Props) {
   const { t } = useTranslation();
@@ -44,24 +45,20 @@ export function WordOpenedNotice({ correction, header, changed, onRestore, onRep
     return () => clearTimeout(timer);
   }, [stays, onClose]);
   const Icon = warns ? AlertTriangle : CheckCircle2;
+  const said = header === 'unsure' ? 'unsure' : changed ? 'changed' : onBack ? 'kept' : header;
   return (
     <div data-word-opened="" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false); }}
-      className={cn('flex items-start gap-2.5 rounded-lg border bg-card px-3 py-2 text-sm shadow-md', correction ? 'border-destructive/60' : warns && 'border-amber-400')}>
-      <Icon className={cn('mt-0.5 size-4 shrink-0', correction ? 'text-destructive' : warns ? 'text-amber-600 dark:text-amber-400' : 'text-green-600')} aria-hidden />
-      <div className="grid min-w-0 flex-1 gap-1">
-        {correction && <p role="alert" className="font-semibold text-destructive">{t('examPaper.word.opened.correction')}</p>}
-        <p role="status">
-          {t('examPaper.word.opened.done')} · {t(`examPaper.word.opened.${header}`)}
-          {changed && <> · {t('examPaper.word.opened.changed')}</>}
-          {onBack && <> · {t('examPaper.word.opened.kept')}</>}
-        </p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
-          {onRestore && <button type="button" className={LINK} onClick={onRestore}>{t('examPaper.word.opened.restore')}</button>}
-          {onReplaceTop && <button type="button" className={LINK} onClick={onReplaceTop}>{t('examPaper.word.opened.replaceTop')}</button>}
-          {onBack && <button type="button" className={LINK} onClick={onBack}>{t('examPaper.word.opened.back')}</button>}
-          <button type="button" className={LINK} onClick={onOptions}>{t(changed ? 'examPaper.word.opened.details' : 'examPaper.file.options')}</button>
-        </p>
+      className={cn('flex min-h-9 items-center gap-2 border-b px-3 py-1 text-xs sm:text-sm',
+        correction ? 'border-destructive/40 bg-red-50 dark:bg-red-950/40' : warns ? 'border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40' : 'bg-card')}>
+      <Icon className={cn('size-4 shrink-0', correction ? 'text-destructive' : warns ? 'text-amber-600 dark:text-amber-400' : 'text-green-600')} aria-hidden />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4">
+        {correction ? <p role="alert" className="font-semibold text-destructive">{t('examPaper.word.opened.correction')}</p>
+          : <p role="status">{t('examPaper.word.opened.done')} · {t(`examPaper.word.opened.${said}`)}</p>}
+        {onBack && <button type="button" className={LINK} onClick={onBack}>{t('examPaper.word.opened.back')}</button>}
+        {onReplaceTop ? <button type="button" className={LINK} onClick={onReplaceTop}>{t('examPaper.word.opened.replaceTop')}</button>
+          : onRestore && <button type="button" className={cn(LINK, onBack && 'max-lg:hidden')} onClick={onRestore}>{t('examPaper.word.opened.restore')}</button>}
+        <button type="button" className={LINK} onClick={onOptions}>{t(changed ? 'examPaper.word.opened.details' : 'examPaper.file.options')}</button>
       </div>
       <button type="button" onClick={onClose} aria-label={t('examPaper.export.close')} title={t('examPaper.export.close')}
         className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">

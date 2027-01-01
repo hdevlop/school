@@ -218,12 +218,13 @@ export function withoutScoring(paper: ExamPaper): ExamPaper {
 /**
  * A paper with nothing on it: no reading text, no part, its header kept. The
  * builder starts from it (a new paper, one saved before anything was written
- * in it, the blank template); what the teacher then adds shows at once.
+ * in it, the blank template); what the teacher then adds shows at once. The
+ * words of a reading text go with it: one added later starts empty.
  */
 export function clearedPaper(paper: ExamPaper): ExamPaper {
   // The header of the Word file that was there goes with it.
   const { wordHeader: _header, ...rest } = withoutScoring(paper);
-  return { ...rest, ...(paper.freeBlocks && { freeBlocks: [] }), text: { ...paper.text, none: true }, parts: [] };
+  return { ...rest, ...(paper.freeBlocks && { freeBlocks: [] }), text: { none: true, title: '', body: '' }, parts: [] };
 }
 
 /** A paper as the builder opens it: one with nothing written in it yet starts cleared, as a new one does. */

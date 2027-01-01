@@ -1,5 +1,7 @@
 import type { ExamPaper, ExamPaperLanguage, ExamPaperQuestion, FreeBlock } from '@sms/contracts';
+import { alike } from '../adapter/alike';
 import type { WordItem } from './paperWordImport';
+import { freeValue, sliceWriting } from './writingFormat';
 
 /**
  * A teacher's correction is often a Word file of its own: the exam again,
@@ -69,6 +71,24 @@ export function underCorrectionLabel(items: WordItem[], label: string | null): W
   if (!label || !items.length || labelOf(items)) return items;
   const words = { paragraphs: [label], runs: [{ start: 0, end: label.length, bold: true as const }] };
   return [{ kind: 'text', fragment: { ...words, layout: [{ index: 0, align: 'center', direction: /[\u0600-\u06ff]/u.test(label) ? 'rtl' : 'ltr' }] } }, ...items];
+}
+
+/**
+ * The writing without the heading `underCorrectionLabel` put over it, when
+ * the header that has it comes back: it is said once. Only as it was made: one
+ * the teacher wrote, or changed, stays.
+ */
+export function withoutAddedLabel(block: FreeBlock | undefined, header: readonly FreeBlock[]): { block: FreeBlock | null } | null {
+  if (block?.kind !== 'text') return null;
+  const label = header.reduce<string | null>((found, each) => found ?? labelIn(each), null);
+  if (!label || block.paragraphs[0] !== label) return null;
+  const made = underCorrectionLabel([{ kind: 'text', fragment: { paragraphs: [''] } }], label)[0];
+  if (made.kind !== 'text') return null;
+  const runs = (block.runs ?? []).filter((run) => run.start < label.length);
+  const look = (block.layout ?? []).filter((item) => item.index === 0);
+  const plain = runs.length === 1 && runs[0].start === 0 && runs[0].end >= label.length && Object.keys(runs[0]).sort().join() === 'bold,end,start';
+  if (!plain || !alike(look, made.fragment.layout)) return null;
+  return { block: block.paragraphs.length > 1 ? sliceWriting(block, label.length + 1, freeValue(block).length) : null };
 }
 
 const read = new WeakMap<FreeBlock | ExamPaperQuestion, string | null>();

@@ -1,9 +1,10 @@
 import { EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, type ExamPaper, type ExamPaperLanguage, type FreeBlock } from '@sms/contracts';
 import { opensInEditor } from '../adapter/opensInEditor';
-import { paperCorrection, underCorrectionLabel, wordCorrection } from './correctionSheet';
+import { paperCorrection, underCorrectionLabel, withoutAddedLabel, wordCorrection } from './correctionSheet';
 import type { DocxGap, DocxNote, DocxPage } from './docxWriting';
 import { clearedPaper, isPaperBlank } from './examPaperModel';
 import { mirrorTable } from './freeTable';
+import { asksPupils, isHeaderLine, mayBeTitle } from './headerLines';
 import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { fillDocxGaps, hasWordContent, placeBlocks, placeWordItems, withWordPage, wordHeaderOf, type WordItem } from './paperWordImport';
@@ -47,18 +48,21 @@ const PUPIL = /(?<!\p{L})(nom|pr[ée]nom)s?(?!\p{L})|ال[اإ]سم|اسم ال�
 const ABOUT = /(?<!\p{L})(classe|niveau|ann[ée]e scolaire|mati[eè]re|date|dur[ée]e|note|semestre|coefficient)(?!\p{L})|القسم|المستوى|السنة الدراسية|المادة|التاريخ|المدة|مدة الإنجاز|النقطة|الأسدس|الدورة|المعامل/iu;
 /** What the pupils do is never a header, whatever stands beside it. */
 const ASKED = /(?<!\p{L})(exercice|activit[ée]|consigne|question)s?(?!\p{L})|(?<!\p{L})(التمرين|تمرين|نشاط|السؤال|الأسئلة|تعليمات)(?!\p{L})|^\s*\d+\s*[).]\s*\p{L}/imu;
-/** A header's line names things; a longer one says something. */
-const LINE = 160;
 
 /**
  * Whether what opens a file is surely the school's header: at least two of
  * what one holds (the institution, the pupil, the class and the exam, a
- * logo), or the pupil's name alone, and nothing for the pupils to do.
+ * logo), or the pupil's name alone, and no line that could be anything else.
+ * A table may have its title beside its fields; a line of text is fields.
  */
 export function isSchoolHeader(cut: readonly WordItem[]): boolean {
   const lines = cut.flatMap(textsOf).flatMap((text) => text.split('\n'));
   const words = lines.join('\n');
-  if (ASKED.test(words) || lines.some((line) => line.replace(/[\s.…_]+/gu, ' ').length > LINE)) return false;
+  const named = (line: string) => !/\p{L}/u.test(line) || isHeaderLine(line);
+  if (ASKED.test(words) || !cut.every((item) => {
+    const own = textsOf(item).flatMap((text) => text.split('\n')).filter((line) => /\p{L}/u.test(line));
+    return item.kind === 'table' ? own.every((line) => named(line) || mayBeTitle(line)) && (!own.length || own.some(named)) : own.every(named);
+  })) return false;
   const pictured = cut.some((item) => item.kind === 'image' || (item.kind === 'table' && item.pictures?.length));
   const pupil = PUPIL.test(words);
   const found = [INSTITUTION.test(words), pupil, ABOUT.test(words), pictured].filter(Boolean).length;
@@ -155,11 +159,14 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
   const headed = new Set((heading?.items ?? []).flatMap(textsOf).flatMap(wordsIn));
   const unheld = word.notes.filter((note) => note.kind === 'header' && note.near !== base.header.page?.header && wordsIn(note.near).some((each) => !headed.has(each)));
   const running: WordItem[] = unheld.map(({ near }) => ({ kind: 'text', fragment: { paragraphs: [near] } }));
+  // Word's own page header, over the writing: one that asks something of the pupils stays on their copy.
+  const over = [...(heading?.items ?? []), ...running];
+  const asked = over.flatMap(textsOf).some(asksPupils);
 
   const open = (replaced: boolean): WordOpened | { refused: 'empty' | 'tooLong' | 'unreadable' } => {
     const sure = replaced && top && hasWordContent(top.items) && (top.printed || isSchoolHeader(top.cut)) ? top : null;
-    const cut = replaced ? [...(heading?.items ?? []), ...running, ...(sure && !sure.printed ? sure.cut : [])] : [];
-    const taken = replaced ? sure?.items ?? word.items : [...(heading?.items ?? []), ...running, ...word.items];
+    const cut = replaced ? [...(asked ? [] : over), ...(sure && !sure.printed ? sure.cut : [])] : [];
+    const taken = replaced ? [...(asked ? over : []), ...(sure?.items ?? word.items)] : [...over, ...word.items];
     const filled = (items: readonly WordItem[]) => fillDocxGaps(items, gaps);
     const shown: ExamPaper = { ...base, header: { ...base.header, showLetterhead: replaced || !(heading || top) } };
     const { items, notes: lost } = withinRoom(clearedPaper(base), filled(underCorrectionLabel(taken, correction)));
@@ -175,7 +182,7 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
     const told = word.notes.filter((note) => note.kind !== 'answerKey' && note.kind !== 'headerLike' && !(note.kind === 'header')
       && !(note.kind === 'footer' && note.near === next.header.page?.footer) && !(note.kind === 'pageLayout' && next.header.page?.orientation === 'landscape')
       && !(fold(note.near) && lines.some((line) => line.includes(fold(note.near)))));
-    return { paper: next, focus: opening(next) ?? placed.focus, header: next.header.showLetterhead === false ? 'original' : top && !sure ? 'unsure' : 'school', notes: [...told, ...lost], correction };
+    return { paper: next, focus: opening(next) ?? placed.focus, header: next.header.showLetterhead === false ? 'original' : asked || (top && !sure) ? 'unsure' : 'school', notes: [...told, ...lost], correction };
   };
   return open(aside);
 }
@@ -184,7 +191,10 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
 export function withOriginalHeader(paper: ExamPaper, newId: () => string): ExamPaper | null {
   const { wordHeader, ...rest } = paper;
   if (!wordHeader?.length) return null;
-  const base: ExamPaper = { ...rest, header: { ...rest.header, showLetterhead: false } };
+  const top = writingAt(rest, null, null)[0];
+  const said = withoutAddedLabel(top, wordHeader);
+  const base: ExamPaper = { ...rest, header: { ...rest.header, showLetterhead: false },
+    ...(said && { freeBlocks: rest.freeBlocks!.flatMap((block) => (block !== top ? [block] : said.block ? [said.block] : [])) }) };
   const first = writingAt(base, null, null)[0];
   const placed = placeBlocks(base, wordHeader.map((block) => ({ ...block, ...TOP, id: newId() })), TOP,
     first ? { ...TOP, beforeBlockId: first.id, start: 0, end: 0 } : null, newId);

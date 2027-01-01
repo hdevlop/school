@@ -3,6 +3,7 @@ import {
   type ExamPaper, type FreeBlock, type FreeCellPicture, type FreeImageBlock, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
+import { asksPupils, isHeaderLine, isInstitutionLine } from './headerLines';
 import { headerSignature } from './printedHeader';
 import { clearedPaper, DEFAULT_IMAGE_WIDTH, isPaperBlank } from './examPaperModel';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
@@ -333,25 +334,29 @@ const HEADER_FRAME = 300;
  * from the top, short tables and lines holding such words, with a logo,
  * blank lines or other short tables among them (the title and subject a
  * header often opens with, as the paper's own Word export writes it), up to
- * the last of them and the blank lines after. A title line or an instruction
- * ends it. `header`: what is left out, to show, and `cut`, its own items;
+ * the last of them and the blank lines after. A title line that opens the file,
+ * and an instruction anywhere, end it. `header`: what is left out, to show, and `cut`, its own items;
  * `null` when the file opens with no header.
  */
 export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem[]; header: string[]; cut: WordItem[] } | null {
-  type Unit = { item: number; paragraph?: number; text: string; header: boolean; blank: boolean; short?: boolean };
+  type Unit = { item: number; paragraph?: number; text: string; header: boolean; blank: boolean; short?: boolean; institution?: boolean };
   const units: Unit[] = [];
   scan: for (const [index, item] of items.entries()) {
     if (item.kind === 'text') {
       for (const [paragraph, words] of item.fragment.paragraphs.entries()) {
         const text = words.replace(DOCX_GAP_PATTERN, '').trim();
-        units.push({ item: index, paragraph, text, header: HEADER_WORDS.test(text), blank: !text });
+        const header = HEADER_WORDS.test(text) && !asksPupils(text);
+        // The school's name on a line of its own opens a header, and the exam's may follow it: they go with the fields under them.
+        const short = !header && (isInstitutionLine(text) || (units.some((unit) => unit.header || unit.institution) && isHeaderLine(text)));
+        units.push({ item: index, paragraph, text, header, blank: !text, short, institution: short && isInstitutionLine(text) });
         if (units.length >= HEADER_REACH) break scan;
       }
     } else {
       const text = item.kind === 'table' ? item.rows.map((row) => row.join(' ')).join(' ').replace(/\s+/gu, ' ').trim() : '';
       // A frame (one column) is read as the text it holds: a title in one ends the header.
       const frame = item.kind === 'table' && item.align.length === 1;
-      const short = item.kind === 'table' && item.rows.length <= HEADER_TABLE_ROWS && (!frame || text.length <= HEADER_FRAME);
+      // One that asks something of the pupils is theirs, whatever else it holds.
+      const short = item.kind === 'table' && item.rows.length <= HEADER_TABLE_ROWS && (!frame || text.length <= HEADER_FRAME) && !item.rows.flat().some(asksPupils);
       const header = short && HEADER_WORDS.test(text);
       const pictured = item.kind === 'image' || (item.kind === 'table' && !text && Boolean(item.pictures));
       units.push({ item: index, text, header, blank: pictured, short: short && !frame });

@@ -778,17 +778,17 @@ After F10, add a summary of changes to text, images, questions and marks between
 | Holds something the paper cannot draw | The rest opens. The notice says so, with the details in **Options**. |
 | Cannot be read | The paper does not change, and the reason is told. |
 
-**How a header is recognised.** At least two of these: the institution, the pupil’s name, the class or the exam, a logo. A line with the pupil’s name alone is enough. Nothing that gives an exercise or an instruction, and no long sentence, is ever taken for a header.
+**How a header is recognised.** At least two of these: the institution, the pupil’s name, the class or the exam, a logo. A line with the pupil’s name alone is enough. A line of text leaves the paper only when all of it is a header’s own things, a field with only room to write after the pupil’s name. « Souligne le nom : le chat dort. » is an instruction and stays, as does any line in doubt, in a table and in Word’s own page header too (`config/headerLines.ts`). The school’s name on a line of its own goes with the fields under it. The exam’s title alone over those fields does not: both then stay on the paper.
 
-**The notice** above the paper says what was done and offers **Restaurer l’en-tête original**, **Options** and ×. It leaves by itself after 12 seconds, unless it is being read or warns of something. Undoing the opening removes it.
+**The notice** has one line of its own above the paper and covers nothing of it. It says the one thing that matters most and offers **Restaurer l’en-tête original**, **Options** and ×. It leaves by itself after 12 seconds, unless it is being read or warns of something. Undoing the opening removes it for good; doing it again brings it back.
 
-**A paper with work in it.** The file opens as a fresh copy of the same paper. The earlier work is kept whole as a version, and **Revenir à mon travail** brings it back. It does not create a second exam: teachers may not create exams by default, and pupils’ families see the list.
+**A paper with work in it.** The file opens as a fresh copy of the same paper. The earlier work is kept whole as a version, and **Revenir à mon travail** brings it back. None of it stays in the new paper, a hidden reading text included. It does not create a second exam: teachers may not create exams by default, and pupils’ families see the list.
 
 **Menus.** **Fichier** has seven entries: Nouveau, Ouvrir un document Word, Enregistrer sous, Exporter vers Word, Exporter en PDF, Imprimer, Options. **Options** holds the header, Word’s page, what changed, and the less used commands (Infos, Modèles, Historique des versions, the answer key, Raccourcis). AI is in **Évaluation › Assistant IA** only: convert the writing, or read a PDF or photos. **Nouveau** and **Enregistrer sous** make another exam for who may create one, and use templates for others.
 
 **Limits.** Margins stay the paper’s on an upright page; Word’s are one click away in **Options**. A PDF cannot be opened as a document. While `EXAM_PAPER_NEW_EDITING` is off, the file keeps its own header in place of School’s, as the kept header is a newer piece. Teacher Files already kept Word’s header and did not change.
 
-**Where it is.** `config/wordOpen.ts`, `components/WordOpenedNotice.tsx`, `components/PaperOptionsDialog.tsx`, `components/SaveAsDialog.tsx`, `hooks/usePaperCopy.ts`, and the `wordHeader` piece of the paper (reads 7). Checks: `wordOpen.test.ts`, `ExamPaperWordHeader.test.ts` and `scripts/test-exam-word-first.mjs`. Chrome only: no real phone and no teacher yet.
+**Where it is.** `config/wordOpen.ts`, `components/WordOpenedNotice.tsx`, `components/PaperOptionsDialog.tsx`, `components/SaveAsDialog.tsx`, `hooks/usePaperCopy.ts`, and the `wordHeader` piece of the paper (reads 7). Checks: `wordOpen.test.ts`, `ExamPaperWordHeader.test.ts` and `scripts/test-exam-word-first.mjs`. The owner’s review of 1 January (two instructions set aside, an old reading text coming back, two headers, the correction’s label twice, the notice back after an undo) is corrected and in them. Chrome only: no real phone and no teacher yet.
 
 ## SVT. Owner walkthrough with the original Word paper
 

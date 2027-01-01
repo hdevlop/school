@@ -35,7 +35,7 @@ import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
 import { convertWriting as writingToConvert } from '../config/paperConvert';
 import { DOCX_GAPS, DOCX_LIMITS, DocxRefused, pictureSize, pictureTooLarge, readExamDocx, type DocxGap, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
 import { paperCorrection, wordCorrection } from '../config/correctionSheet';
-import { openWord, withOriginalHeader, withSchoolHeader, type WordFile, type WordOpened } from '../config/wordOpen';
+import { hasOwnHeader, openWord, withOriginalHeader, withSchoolHeader, type WordFile, type WordOpened } from '../config/wordOpen';
 import { hasWordContent, placeWordItems, resolveDocxPictures, withWordPage, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
@@ -829,7 +829,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     }
   };
   // Fichier › Ouvrir: the file is the paper at once, as Word opens it. Work already here is kept as a version, and one click away.
-  const [opened, setOpened] = useState<{ file: WordFile; before: ExamPaper; replaced: boolean; result: WordOpened; told: boolean } | null>(null);
+  const [opened, setOpened] = useState<{ file: WordFile; before: ExamPaper; replaced: boolean; result: WordOpened; told: boolean; undone?: boolean } | null>(null);
   const openDocument = async (file: File) => {
     if (isPdf(file)) {
       toast.info(t(canReadPaper ? 'examPaper.word.pdf' : 'examPaper.paste.problems.off'), canReadPaper ? { action: { label: t('examPaper.assessmentTab.aiRead'), onClick: () => setDialog('import') } } : undefined);
@@ -852,8 +852,10 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (result.correction === null) notify(t('examPaper.word.opened.done'), undo);
     else toast.warning(t('examPaper.word.opened.correction'), { duration: Infinity });
   };
-  // What was opened taken back (Ctrl+Z): nothing is left to say of it.
-  const stillOpened = useMemo(() => opened !== null && !alike(written, opened.before), [opened, written]);
+  // What was opened taken back (Ctrl+Z): nothing is left to say of it, whatever is written next. Done again, it is said again.
+  const undone = useMemo(() => opened !== null && (opened.undone ? !alike(written, opened.result.paper) : alike(written, opened.before)), [opened, written]);
+  if (opened && undone !== Boolean(opened.undone)) setOpened({ ...opened, undone });
+  const stillOpened = opened !== null && !undone;
   const closeOpened = useCallback(() => setOpened((current) => current && { ...current, told: false }), []);
   const originalHeader = () => {
     const next = withOriginalHeader(editor.latest(), newPaperId);
@@ -1793,7 +1795,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     onOptions: () => setDialog('options'),
     notice: canEdit && opened?.told && stillOpened ? (
       <WordOpenedNotice correction={opened.result.correction !== null} header={opened.result.header} changed={opened.result.notes.length > 0}
-        onRestore={written.wordHeader?.length ? originalHeader : undefined} onReplaceTop={opened.result.header === 'unsure' ? schoolHeader : undefined}
+        onRestore={written.wordHeader?.length ? originalHeader : undefined} onReplaceTop={opened.result.header === 'unsure' && hasOwnHeader(written) ? schoolHeader : undefined}
         onBack={opened.replaced ? backToWork : undefined} onOptions={() => setDialog('options')} onClose={closeOpened} />
     ) : null,
     onPublish: canPublish ? () => setDialog('publish') : undefined,
