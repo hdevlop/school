@@ -16,6 +16,7 @@ export const LETTERHEAD_CSS = `/* The letterhead: the Ministry's emblem, what th
 .exam-paper .pill{display:inline-block;white-space:nowrap;border:1pt solid #1f2937;border-radius:999px;padding:0.6mm 4mm;font-size:9.5pt;font-weight:700;background:#f3f4f6}
 .exam-paper .lh-title h2{margin:0.5mm 0 0;font-size:17pt;line-height:1.2;font-weight:700;letter-spacing:0.2pt}
 .exam-paper .lh-title h3{margin:0;font-size:12.5pt;font-weight:700;color:#374151}
+.exam-paper .official{display:flex;flex-direction:column;font-size:13pt;line-height:1.5;font-weight:700}
 .exam-paper .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:1.2mm 2mm;margin-top:0.5mm}
 .exam-paper .chips span{font-size:8.5pt;border-radius:1.2mm;background:#f3f4f6;padding:0.3mm 2.2mm;color:#1f2937}`;
 

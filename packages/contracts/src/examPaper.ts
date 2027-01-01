@@ -1,5 +1,6 @@
 import type { ExamPaperBold } from './examPaperBold';
-import { foldSubjectName } from './subjectNames';
+import { toAppClassName } from './classNames';
+import { arabicSubjectName, foldSubjectName } from './subjectNames';
 
 /**
  * An exam's paper (la copie · ورقة الامتحان): the reading text, parts and
@@ -696,6 +697,8 @@ export interface ExamPaperHeader {
   showLetterhead?: boolean;
   /** The subject's coefficient, as printed: « 2 ». Optional: none on a paper saved before, and none printed when empty. */
   coefficient?: string;
+  /** The official title of a certificate's exam, a line each, in place of the class test's. From the exam, never typed: see `officialTitle`. */
+  officialTitle?: string[];
   /** Optional: absent means across the paper. */
   numbering?: ExamPaperNumbering;
   /** Optional: absent means a circle, as before. */
@@ -771,6 +774,31 @@ export interface ExamPaperFacts {
   control: ExamPaperControl | null;
   /** Made from Planning: a class test, whatever a template says. */
   planned: boolean;
+  /** The certificate's exam Planning places it in, local or June; left out, none. */
+  certificate?: 'local' | 'final' | null;
+}
+
+/** The levels that end with a certificate: how the official title names each, and its June exam. */
+const CERTIFICATE_LEVELS = {
+  CE6: { level: 'السنة السادسة من التعليم الابتدائي', final: 'الامتحان الموحد الإقليمي لنيل شهادة الدروس الابتدائية' },
+  '3AC': { level: 'السنة الثالثة من التعليم الثانوي الإعدادي', final: 'الامتحان الموحد الجهوي لنيل شهادة السلك الإعدادي' },
+} as const;
+
+/**
+ * What heads a certificate's exam, a line each: the exam, its subject, the
+ * level and the school year. Always in Arabic, whatever the paper is written
+ * in, as the ministry's own and the convocations are. Null for any other.
+ */
+export function officialTitle({ certificate, className, subject, date }: Pick<ExamPaperFacts, 'certificate' | 'className' | 'subject' | 'date'>): string[] | null {
+  const level = Object.entries(CERTIFICATE_LEVELS).find(([name]) => name === toAppClassName(className ?? ''))?.[1];
+  if (!certificate || !level) return null;
+  const [year, month] = date.split('-').map(Number), start = month >= 9 ? year : year - 1;
+  return [
+    certificate === 'final' ? level.final : 'الامتحان الموحد المحلي على صعيد المؤسسة',
+    ...(subject ? [`في مادة ${arabicSubjectName(subject)}`] : []),
+    level.level,
+    ...(start ? [`${start} - ${start + 1}`] : []),
+  ];
 }
 
 /** A Contrôle as a class test prints it: its semester and its number there. */
@@ -819,8 +847,11 @@ export function withExamFacts(paper: ExamPaper, facts: ExamPaperFacts): ExamPape
   const kind = facts.planned ? 'continuous' : paper.header.kind;
   const classTest = kind === 'continuous';
   const subject = facts.subject ? ((paper.language === 'ar' && facts.subject.nameAr?.trim()) || facts.subject.name) : paper.header.subject;
+  const { officialTitle: _before, ...own } = paper.header;
+  const official = classTest ? officialTitle(facts) : null;
   const header: ExamPaperHeader = {
-    ...paper.header,
+    ...own,
+    ...(official ? { officialTitle: official } : {}),
     kind,
     subject,
     // A class test's component (Expression orale, الإملاء) is its exam's name; one named after its
@@ -1454,6 +1485,7 @@ export const examPaperFacts = (exam: ExamPaperState['exam']): ExamPaperFacts => 
   totalMarks: exam.totalMarks,
   control: exam.control,
   planned: exam.planned,
+  certificate: exam.certificate,
 });
 
 /** What the exam builder opens with. */
@@ -1471,6 +1503,8 @@ export interface ExamPaperState {
     control: ExamPaperControl | null;
     /** Planning's Contrôles its class sits in its subject, numbered for that class: what its teacher may choose when `control` is null. */
     controls: ExamPaperControl[];
+    /** The certificate's exam Planning places it in, local or June: its paper prints the official title. */
+    certificate?: 'local' | 'final' | null;
     subject: { id: string; name: string; nameAr: string | null } | null;
     class: { id: string; name: string } | null;
     teacher: { id: string; name: string } | null;

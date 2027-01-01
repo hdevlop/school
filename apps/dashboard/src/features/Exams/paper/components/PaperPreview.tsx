@@ -1083,8 +1083,13 @@ function PaperHeader({ header, labels, language, logo, ministry }: HeaderProps) 
           {!classTest && header.direction.trim() && <span className="lh-note" dir="auto">{labels.direction} : {header.direction}</span>}
         </div>
         <div className="lh-title">
-          <span className="pill" dir="auto">{classTest && header.level.trim() ? `${line} – ${header.level.trim()}` : line}</span>
-          <h2 dir="auto">{header.subject.trim() || DOTS}</h2>
+          {/* A certificate's exam prints its official title, as the ministry writes it; any other, its kind and its subject. */}
+          {header.officialTitle?.length
+            ? <div className="official">{header.officialTitle.map((each, index) => <span key={index} dir="auto">{each}</span>)}</div>
+            : <>
+              <span className="pill" dir="auto">{classTest && header.level.trim() ? `${line} – ${header.level.trim()}` : line}</span>
+              <h2 dir="auto">{header.subject.trim() || DOTS}</h2>
+            </>}
           {classTest && header.component.trim() && <h3 dir="auto">{header.component}</h3>}
           {chips.some((chip) => chip?.trim()) && (
             <div className="chips">{chips.filter((chip) => chip?.trim()).map((chip, index) => <span key={index} dir="auto">{chip}</span>)}</div>

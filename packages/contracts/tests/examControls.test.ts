@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  certificateExam, classControlNumber, controlFirstDays, examControlChoices, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
+  certificateExam, certificateExamOn, classControlNumber, controlFirstDays, examControlChoices, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
   type ExamControl,
 } from '../src/examControls';
 import { controlLabel, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperFacts } from '../src/examPaper';
@@ -224,6 +224,33 @@ describe('a Planning exam\'s paper', () => {
     expect(withExamFacts(paper, { ...planned, title: 'francais ' }).header.component).toBe('');
     expect(withExamFacts(paper, { ...planned, title: 'الفرنسية', subject: { name: 'Français', nameAr: 'الفرنسية' } }).header.component).toBe('');
     expect(withExamFacts(paper, { ...planned, title: 'Dictée' }).header.component).toBe('Dictée');
+  });
+});
+
+describe("the official title of a certificate's exam", () => {
+  const paper = { title: '', language: 'fr', header: { kind: 'continuous', subject: '', level: '', session: '', duration: '', component: '', direction: '', school: '', totalPoints: 10, finalScale: 10, showPoints: true }, parts: [] } as unknown as ExamPaper;
+  const facts: ExamPaperFacts = { title: 'Éveil scientifique', subject: { name: 'Éveil scientifique', nameAr: 'النشاط العلمي' }, className: 'CE6', date: '2027-01-18', duration: 60, totalMarks: 10, control: null, planned: true, certificate: 'local' };
+  const titled = (change: Partial<ExamPaperFacts>, from = paper) => withExamFacts(from, { ...facts, ...change }).header.officialTitle;
+
+  it('is read from Planning: the local or June exam the class sits that day', () => {
+    const controls = [saved({ id: 'c' }), saved({ id: 'l', classIds: ['ce6'], dateFrom: '2027-01-18', dateTo: '2027-01-19', local: true }), saved({ id: 'f', classIds: ['ce6'], dateFrom: '2027-06-25', dateTo: '2027-06-26', final: true })];
+    const on = (classId: string | null, date: string) => certificateExamOn(controls, { classId, subjectId: 'x', date });
+    expect([on('ce6', '2027-01-19'), on('ce6', '2027-06-25'), on('ce6', '2027-01-20'), on('cp', '2027-01-18'), on(null, '2027-01-18'), on('cp', '2026-11-10')]).toEqual(['local', 'final', null, null, null, null]);
+  });
+
+  it('names the exam, its subject, the level and the school year, in Arabic on a French paper too', () => {
+    expect(titled({})).toEqual(['الامتحان الموحد المحلي على صعيد المؤسسة', 'في مادة النشاط العلمي', 'السنة السادسة من التعليم الابتدائي', '2026 - 2027']);
+    // The ministry's name for a subject School holds in French only; the class as Massar names it.
+    expect(titled({ className: '3APIC', certificate: 'final', date: '2027-06-23', subject: { name: 'Mathématiques', nameAr: null } }))
+      .toEqual(['الامتحان الموحد الجهوي لنيل شهادة السلك الإعدادي', 'في مادة الرياضيات', 'السنة الثالثة من التعليم الثانوي الإعدادي', '2026 - 2027']);
+    expect(titled({ certificate: 'final', date: '2027-06-25' })?.[0]).toBe('الامتحان الموحد الإقليمي لنيل شهادة الدروس الابتدائية');
+  });
+
+  it('leaves with the exam: one moved to a Contrôle, another level or an assessment has none', () => {
+    const before = withExamFacts(paper, facts);
+    expect(titled({ certificate: null, control: { term: 1, number: 2 } }, before)).toBeUndefined();
+    expect(titled({ className: 'CM2' }, before)).toBeUndefined();
+    expect('officialTitle' in withExamFacts(before, { ...facts, certificate: undefined }).header).toBe(false);
   });
 });
 

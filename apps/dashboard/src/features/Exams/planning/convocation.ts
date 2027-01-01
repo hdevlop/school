@@ -1,4 +1,4 @@
-import { foldSubjectName, type ExamPlanningEntry } from '@sms/contracts';
+import { arabicSubjectName, foldSubjectName, type ExamPlanningEntry } from '@sms/contracts';
 import { LETTERHEAD_CSS, MINISTRY_EMBLEM, paperFontFaces } from '@/features/Exams/paper/config/paperLetterhead';
 import { FINAL_EXAMS, type Candidate, type CandidateLevel } from '@/features/Students/config/candidateList';
 import { escapePrintHtml, safePrintImageUrl } from '@/shared/schoolPrintDocument';
@@ -24,26 +24,10 @@ const AFTERNOON = '12:00';
 const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 
-/** The ministry's names, for subjects School holds in French only. */
-const ARABIC_SUBJECTS: ReadonlyArray<[arabic: string, ...names: string[]]> = [
-  ['اللغة العربية', 'العربية', 'arabe', 'langue arabe'],
-  ['اللغة الفرنسية', 'français', 'langue française'],
-  ['اللغة الإنجليزية', 'anglais', 'langue anglaise'],
-  ['الرياضيات', 'mathématiques', 'maths', 'math'],
-  ['العلوم الفيزيائية', 'physique-chimie', 'physique chimie', 'sciences physiques', 'pc'],
-  ['علوم الحياة والأرض', 'sciences de la vie et de la terre', 'svt'],
-  ['النشاط العلمي', 'éveil scientifique', 'activité scientifique', 'activités scientifiques'],
-  ['الاجتماعيات', 'histoire-géographie', 'histoire géographie', 'histoire-géo'],
-  ['التربية الإسلامية', 'éducation islamique'],
-  ['المعلوميات', 'informatique'],
-];
-
 /** A subject as the Arabic page names it: School's Arabic name, the ministry's, or as Planning has it. */
 export function convocationSubject(name: string, subjects: ConvocationOptions['subjects'] = []) {
   const key = foldSubjectName(name);
-  return subjects.find(subject => foldSubjectName(subject.name) === key)?.nameAr?.trim()
-    || ARABIC_SUBJECTS.find(([, ...names]) => names.some(other => foldSubjectName(other) === key))?.[0]
-    || name.trim();
+  return arabicSubjectName({ name, nameAr: subjects.find(subject => foldSubjectName(subject.name) === key)?.nameAr });
 }
 
 /** The exams the page cannot place: no day yet, or no start or end time. */

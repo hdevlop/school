@@ -664,8 +664,8 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
     tell('marks', 'scoring', said, scale0 === scale1 ? {} : { before: scale0, after: scale1 });
   }
   if (differs.some((key) => ['page', 'textSize', 'spacing', 'numbering', 'numberStyle'].includes(key))) tell('page', 'layout', said);
-  const details = differs.filter((key) => ['kind', 'subject', 'component', 'level', 'session', 'duration', 'direction', 'school', 'coefficient', 'showLetterhead'].includes(key));
-  const named = (head: Record<string, unknown>, title: string) => [title, ...details.flatMap((key) => (key !== 'kind' && typeof head[key] === 'string' ? [head[key]] : []))].filter(Boolean).join(' · ');
+  const details = differs.filter((key) => ['kind', 'subject', 'component', 'level', 'session', 'duration', 'direction', 'school', 'coefficient', 'officialTitle', 'showLetterhead'].includes(key));
+  const named = (head: Record<string, unknown>, title: string) => [title, ...details.flatMap((key) => (key === 'officialTitle' ? [head[key]].flat() : key !== 'kind' && typeof head[key] === 'string' ? [head[key]] : []))].filter(Boolean).join(' · ');
   if (details.length || before.paper.title !== after.paper.title) {
     const [title0, title1] = before.paper.title === after.paper.title ? ['', ''] : [before.paper.title, after.paper.title];
     tell('page', 'header', said, { before: named(heads[0], title0), after: named(heads[1], title1) });

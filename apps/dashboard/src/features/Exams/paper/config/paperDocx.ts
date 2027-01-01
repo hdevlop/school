@@ -328,8 +328,12 @@ class PaperExport {
       ];
     };
     const middle: DocxBlock[] = [
-      this.paragraph([run(classTest && header.level.trim() ? `${line} – ${header.level.trim()}` : line, { bold: true, size: 9.5 })], context, { align: 'center' }),
-      this.paragraph([run(header.subject.trim() || DOTS, { bold: true, size: 17 })], context, { align: 'center', after: 0 }),
+      ...(header.officialTitle?.length
+        ? header.officialTitle.map((each) => this.paragraph([run(each, { bold: true, size: 13 })], { ...context, rtl: startsRtl(each, false) }, { align: 'center', after: 0 }))
+        : [
+          this.paragraph([run(classTest && header.level.trim() ? `${line} – ${header.level.trim()}` : line, { bold: true, size: 9.5 })], context, { align: 'center' }),
+          this.paragraph([run(header.subject.trim() || DOTS, { bold: true, size: 17 })], context, { align: 'center', after: 0 }),
+        ]),
       ...(classTest && header.component.trim() ? [this.paragraph([run(header.component, { bold: true, size: 12.5 })], context, { align: 'center' })] : []),
       ...(chips.length ? [this.paragraph([run(chips.join('   ·   '), { size: 8.5 })], context, { align: 'center' })] : []),
     ];

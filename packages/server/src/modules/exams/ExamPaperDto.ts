@@ -397,6 +397,7 @@ export const examPaperDto = z.object({
     showPoints: z.boolean().default(true),
     showLetterhead: z.boolean().optional(),
     coefficient: text(limits.headerField).optional(),
+    officialTitle: z.array(text(limits.headerField)).max(4).optional(),
     numbering: z.enum(EXAM_PAPER_NUMBERING_VALUES).optional(),
     numberStyle: z.enum(EXAM_PAPER_NUMBER_STYLE_VALUES).optional(),
     scoring: z.enum(EXAM_PAPER_SCORING_VALUES).optional(),

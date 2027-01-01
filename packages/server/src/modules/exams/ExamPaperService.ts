@@ -1,4 +1,4 @@
-import { examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, readsPapers, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamPaperVersion, type TestPart, type ExamStatus } from '@sms/contracts';
+import { certificateExamOn, examControlChoices, examControlOf, examDaysOf, examPaperStatus, examPaperStatusOn, examStatusOn, TEST_PART_LIMITS, readsPapers, withExamFacts, yearExamControls, type ExamPaper, type ExamPaperFacts, type ExamPaperRevision, type ExamPaperState, type ExamPaperVersion, type TestPart, type ExamStatus } from '@sms/contracts';
 import { getBusinessDateOnly } from '../../shared/businessDate';
 import { Err, I18n, Service, Transaction } from '../../najm';
 import { env } from '../../env';
@@ -68,6 +68,7 @@ export class ExamPaperService {
       totalMarks: Number(exam.totalMarks),
       control,
       planned: Boolean(exam.planningEntryId),
+      certificate: certificateExamOn(yearControls, placed),
     };
     return { exam, targets, source, subjectNameAr, facts, controls };
   }
@@ -91,6 +92,7 @@ export class ExamPaperService {
         planned: Boolean(exam.planningEntryId),
         control: facts.control,
         controls,
+        certificate: facts.certificate,
         subject: exam.subject?.id ? { id: exam.subject.id, name: exam.subject.name, nameAr: subjectNameAr } : null,
         class: exam.class?.id ? { id: exam.class.id, name: exam.class.name } : null,
         teacher: exam.teacher?.id ? { id: exam.teacher.id, name: exam.teacher.name } : null,

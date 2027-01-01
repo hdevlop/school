@@ -121,6 +121,14 @@ export function examControlOf(controls: readonly ExamControl[], exam: { classId:
   return number > 0 ? { term: control.term, number } : null;
 }
 
+/** The certificate's exam, local or June, an exam is sat in: the one of its class and subject whose days hold its date. */
+export function certificateExamOn(controls: readonly ExamControl[], exam: { classId: string | null; subjectId: string | null; date: string }) {
+  const day = exam.date.slice(0, 10);
+  const control = controls.find(other => certificateExam(other) && other.classIds.includes(exam.classId ?? '') && controlTests(other, exam.subjectId)
+    && other.dateFrom <= day && day <= other.dateTo);
+  return control ? certificateExam(control) : null;
+}
+
 /** The days each class has a planned exam of each subject: class id → subject id → days. */
 export type ExamDays = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>;
 

@@ -81,7 +81,8 @@ export function usePaperHeaderFields({ header, language, control, controls, onHe
     <FormProvider {...form}>
       {classTest && typedSession != null ? (
         <FormInput name="session" type="text" formLabel={t('examPaper.header.paperLine')} placeholder={typedSession} icon={ClipboardCheck} />
-      ) : classTest ? (
+      ) : classTest && header.officialTitle?.length ? null : classTest ? (
+        // A certificate's exam is in no Contrôle: its paper prints its official title, which Planning gives.
         <LockedField locked={Boolean(control)}>
           <FormInput name="session" type="select" formLabel={t('examPaper.header.control')} placeholder={t('examPaper.header.controlPlaceholder')} icon={ClipboardCheck}
             items={controlOptions(language, control, controls, header.session)} disabled={Boolean(control)} />

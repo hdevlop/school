@@ -37,6 +37,16 @@ describe('the header of the paper’s own Word copy', () => {
     expect(found!.header.join(' ')).not.toContain('6B');
   });
 
+  it('prints a certificate’s exam under its official title, known to the word as well', () => {
+    const paper = written('fr', true, LINE);
+    const title = ['الامتحان الموحد المحلي على صعيد المؤسسة', 'في مادة النشاط العلمي', 'السنة السادسة من التعليم الابتدائي', '2026 - 2027'];
+    const { found } = headerOf(fileOf({ ...paper, header: { ...paper.header, officialTitle: title } }));
+    expect(found?.printed).toBe(true);
+    for (const line of title) expect(found!.header.join('\n')).toContain(line);
+    expect(found!.header.join(' ')).not.toContain('Sciences');
+    expect(words(found!.items)).toEqual([LINE]);
+  });
+
   it('is never taken from a copy printed without one: the line is only likely a header, to ask about', () => {
     const { items, found } = headerOf(fileOf(written('fr', false, LINE, 'Calcule.')));
     expect(words(items)).toEqual([LINE, 'Calcule.']);

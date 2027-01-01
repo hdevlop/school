@@ -260,10 +260,10 @@ const LOOK = ['showLetterhead', 'numbering', 'numberStyle', 'textSize', 'spacing
 /**
  * The paper as a template: its look, its page and, with `content`, all it
  * holds. What belongs to this exam alone (its name, school, class, session,
- * supervision, coefficient) stays behind.
+ * supervision, coefficient, official title) stays behind.
  */
 export function paperTemplate(paper: ExamPaper, content: boolean): ExamPaper {
-  const { coefficient: _coefficient, ...header } = structuredClone(paper.header);
+  const { coefficient: _coefficient, officialTitle: _official, ...header } = structuredClone(paper.header);
   const look: ExamPaper = {
     version: 1, title: '', language: paper.language,
     header: { ...header, subject: '', level: '', session: '', direction: '', school: '' },
