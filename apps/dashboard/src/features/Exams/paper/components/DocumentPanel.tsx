@@ -7,11 +7,11 @@ import {
 } from 'lucide-react';
 import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
-import { EXAM_PAPER_LIMITS, FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper, type ExamPaperQuestion, type ExamQuestionType, type FreeLinesRuling } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, EXAM_PAPER_POINT_STEP, FREE_LINES, FREE_LINES_RULING_VALUES, type ExamPaper, type ExamPaperQuestion, type ExamQuestionType, type FreeLinesRuling } from '@sms/contracts';
 import type { ExtensionTool, NDocumentEditorProps } from 'najm-editor/react';
 import { ASSESSMENT_TAB, type SchoolBlockTools } from '../adapter/schoolExtensions';
 import { BLOCK_ID, paperBlockId, SCHOOL_TYPES } from '../adapter/schoolHost';
-import { findQuestion, formatPoints, moveQuestionBy, paperKeyCount, scoredPoints, sectionScores, showsPoints } from '../config/examPaperModel';
+import { findQuestion, formatPoints, moveQuestionBy, nextStep, paperKeyCount, scoredPoints, sectionScores, showsPoints } from '../config/examPaperModel';
 import { moveFreeLines } from '../config/freeLines';
 import { EDITOR_COLORS, EDITOR_FIT, EDITOR_FOCUS, EDITOR_NARROW, EDITOR_NARROW_PX, FOCUS_SHEET, FOCUS_TOOLS } from '../config/editorLook';
 import { pageSetup } from '../config/paperPage';
@@ -229,8 +229,13 @@ export function DocumentPanel({
         flushSync(() => act.current.onChoose(questionId));
         // Asked with no number: its fields, where one is typed.
         if (!asked) { act.current.question?.onEdit(); return; }
-        const unit = step ?? 1;
-        act.current.question?.onChange({ [key]: Math.round(asked.value / unit) * unit }, { undoable: !asked.typed });
+        const question = findQuestion(latest(), questionId)?.question;
+        if (!question) return;
+        const now = question[key];
+        // Marks are stepped to the next half (`nextStep`), and typed to the quarter.
+        const unit = key === 'points' ? EXAM_PAPER_POINT_STEP : 1;
+        const value = asked.typed || asked.value === now ? Math.round(asked.value / unit) * unit : Math.min(Math.max(max, now), Math.max(Math.min(least(question), now), nextStep(now, step ?? 1, asked.value > now)));
+        act.current.question?.onChange({ [key]: value }, { undoable: !asked.typed });
       },
     });
     const canMove = (delta: -1 | 1): ExtensionTool['enabled'] => (state) => { const id = chosen(state); return Boolean(id && moveQuestionBy(latest(), id, delta) !== latest()); };

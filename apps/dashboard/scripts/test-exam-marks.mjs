@@ -202,9 +202,9 @@ const CHECKS = [
     await it.field.fill('1,');
     await page.keyboard.press('Enter');
     assert.equal(await it.control.getByRole('alert').innerText(), t.marks.refused.number);
-    await it.field.fill('0,25');
+    await it.field.fill('0,3');
     await page.keyboard.press('Enter');
-    assert.equal(await it.control.getByRole('alert').innerText(), t.marks.refused.half);
+    assert.equal(await it.control.getByRole('alert').innerText(), t.marks.refused.step);
     assert.equal(it.points('f1'), 3);
     await it.shot('mark-refused');
     await put(it, 'ask:f2', 'Exercice');
@@ -374,9 +374,9 @@ const CHECKS = [
     await page.keyboard.press('Enter');
     assert.equal(await field.getAttribute('aria-invalid'), 'true');
     assert.equal(it.points('f1'), 3);
-    await field.fill('٢٫٥');
+    await field.fill('٢٫٢٥');
     await page.keyboard.press('Enter');
-    await it.until(() => it.points('f1') === 2.5);
+    await it.until(() => it.points('f1') === 2.25);
     await page.keyboard.press('Control+z');
     await it.until(() => it.points('f1') === 3);
     await it.close();

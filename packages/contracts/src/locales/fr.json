@@ -10757,12 +10757,14 @@
       "showPointsHint": "Les points écrits dans le texte passent aux questions. Sans cette option, la copie ne les montre plus.",
       "points": {
         "shared": "part du total",
+        "uneven": "part inégale, à vérifier",
         "usual": "à vérifier",
         "subs": "dans ses sous-questions"
       },
       "instruction": "Consigne seule",
       "instructionHint": "La suite reste écrite sous la question, avec sa mise en forme.",
       "look": "Les questions et les titres prennent les polices, tailles et couleurs de la copie. Le gras, l’italique et le souligné des questions restent. Ce qui n’est pas coché ne change pas.",
+      "uneven": "Le fichier ne donne pas la note de chaque question d’un exercice : School a partagé son total en parts inégales (« à vérifier »). Comparez avec votre corrigé.",
       "refused": {
         "parts": "Une copie contient au plus {{max}} parties : décochez des exercices.",
         "questions": "Une copie contient au plus {{max}} questions : décochez-en.",

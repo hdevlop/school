@@ -10656,12 +10656,14 @@
       "showPointsHint": "Los puntos escritos en el texto pasan a las preguntas. Sin esta opción, el examen ya no los muestra.",
       "points": {
         "shared": "parte del total",
+        "uneven": "parte desigual, por comprobar",
         "usual": "por comprobar",
         "subs": "en sus subpreguntas"
       },
       "instruction": "Solo la consigna",
       "instructionHint": "El resto sigue escrito debajo de la pregunta, con su formato.",
       "look": "Las preguntas y los títulos toman las fuentes, tamaños y colores del examen. La negrita, la cursiva y el subrayado de las preguntas se quedan. Lo que no está marcado no cambia.",
+      "uneven": "El archivo no da los puntos de cada pregunta de un ejercicio: School repartió su total de forma desigual («por comprobar»). Compáralo con tu corrección.",
       "refused": {
         "parts": "Un examen tiene como máximo {{max}} partes: desmarca ejercicios.",
         "questions": "Un examen tiene como máximo {{max}} preguntas: desmarca algunas.",

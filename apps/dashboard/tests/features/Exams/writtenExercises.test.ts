@@ -325,7 +325,7 @@ describe('an exercise worth quarter points a question', () => {
   // Two exercises, so that each stays a part of its own.
   const other = ['Exercice 2 (2 pts)', '1) Écris la date.'];
   const asked = (points: string, count: number) => read([`Exercice 1 (${points})   [0,25 × ${count}]`, ...Array.from({ length: count }, (_, index) => `${index + 1}) Nomme l’organe ${'ABCD'[index]}.`), ...other]);
-  it.each([['1 pt', 3, [0.25, 0.25, 0.5], 'shared'], ['0,5 pt', 2, [0.25, 0.25], 'shared'], ['1 pt', 4, [0.25, 0.25, 0.25, 0.25], 'shared'], ['0,5 pt', 3, [0, 0.25, 0.25], 'usual']])('shares exactly what it is worth, never more: %s for %i', (points, count, shares, from) => {
+  it.each([['1 pt', 3, [0.25, 0.25, 0.5], 'uneven'], ['0,5 pt', 2, [0.25, 0.25], 'shared'], ['1 pt', 4, [0.25, 0.25, 0.25, 0.25], 'shared'], ['0,5 pt', 3, [0, 0.25, 0.25], 'usual']])('shares exactly what it is worth, never more: %s for %i', (points, count, shares, from) => {
     const reading = asked(points as string, count as number);
     const own = questionsOf(reading).slice(0, count as number);
     expect(own.map((question) => question.points)).toEqual(shares as number[]);

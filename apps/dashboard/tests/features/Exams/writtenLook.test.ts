@@ -7,7 +7,8 @@ import { nativeCss } from '@/features/Exams/paper/adapter/nativePrompts';
 import { schoolPageStyle } from '@/features/Exams/paper/adapter/schoolExtensions';
 import { PaperPreview } from '@/features/Exams/paper/components/PaperPreview';
 import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
-import { createPart, createQuestion, emptyPaper, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
+import { createPart, createQuestion, emptyPaper, nextStep, questionNumbers } from '@/features/Exams/paper/config/examPaperModel';
+import { writtenFont } from '@/features/Exams/paper/config/writtenFont';
 import { linesUnder, printsBeside, withoutWrittenLook } from '@/features/Exams/paper/config/linesBeside';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
 import { initialChoices, readWrittenExercises, withWrittenExercises, type WrittenResult } from '@/features/Exams/paper/config/writtenExercises';
@@ -93,6 +94,45 @@ describe('the look as written', () => {
   });
 });
 
+it('runs a row to answer in from right to left in Word when it is set so, though it has no letters', () => {
+  const row = '① ………… ② …………';
+  const rows = (direction?: 'rtl' | 'ltr', words = row) => paragraphOf(documentXml(written([words], {}, { layout: [{ index: 0, ...(direction ? { direction } : {}) }] })), words.slice(0, 3)).includes('<w:rtl/>');
+  expect([rows('rtl'), rows('ltr'), rows(), rows('rtl', '12 + 5 = ……')]).toEqual([true, false, false, false]);
+});
+
+describe('the font of a recognised paper’s words', () => {
+  const arial = (header: Partial<ExamPaper['header']> = {}) => {
+    const words = WORDS.slice(0, 3);
+    return recognised(written(words, header, { runs: [{ start: 0, end: words.join('\n').length, font: 'arial' }], layout: [dots(1), dots(2)] }));
+  };
+
+  it('is its numbers’, its titles’ and its marks’ too, on the sheet and in Word', () => {
+    expect(writtenFont(arial())).toBe('arial');
+    expect(html(arial())).toMatch(/<section class="part" style="font-family:Arial/u);
+    expect((schoolPageStyle(arial()) as Record<string, string>)['--ne-font']).toStartWith('Arial');
+    for (const words of ['Exercice 1', 'Pourquoi']) {
+      const paragraph = paragraphOf(documentXml(arial()), words);
+      expect(paragraph.split('<w:r>').slice(1).filter((run) => !run.includes('w:cs="Arial"'))).toEqual([]);
+    }
+  });
+
+  it('is the paper’s own for one in School’s look, and where few words have another', () => {
+    expect(writtenFont(arial({ numberStyle: 'circle' }))).toBeUndefined();
+    expect(writtenFont(recognised(written(WORDS, {}, { runs: [{ start: 20, end: 26, font: 'arial' }] })))).toBeUndefined();
+  });
+});
+
+it('keeps a question’s marks before its dots when its Word copy is imported: written there, and counted', () => {
+  const read = readDocxWriting(paperDocx(recognised(written(WORDS)), { key: false, pictures: new Map(), title: 'T' }).bytes);
+  const lines = read.items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs.map((words, index) => ({ words, ...item.fragment.layout?.find((each) => each.index === index) })) : []));
+  const beside = lines.find(({ words }) => words.includes('Pourquoi'))!;
+  expect(beside.words).toMatch(/Pourquoi \? \(1p\)\s*\t$/u);
+  expect([beside.points, beside.pointsWritten]).toEqual([1, true]);
+  // With no dots after them, they are the paragraph's own, printed at its end.
+  const without = lines.find(({ words }) => words.includes('Cite un gaz'))!;
+  expect([without.words.includes('(1p)'), without.points, without.pointsWritten]).toEqual([false, 1, undefined]);
+});
+
 describe('the line and the colour round an exercise’s heading', () => {
   const top = { width: 1, color: 'bfbfbf', space: 6 };
   const paper = recognised(written(['Exercice 1 (1 pt)', '1) Pourquoi ? (1 pt)', 'Exercice 2 (1 pt)', '1) Comment ? (1 pt)'], {}, { layout: [{ index: 0, shading: 'dde7f3' }, { index: 2, lines: { top } }] }));
@@ -132,4 +172,10 @@ describe('a line begun beside the words', () => {
     for (const over of [{ lines: 0 }, { prompt: '' }, { ruling: 'seyes' }, { type: 'mcq' }, { image: picture }, { prompt: 'Calcule :\n12 + 5 =' }] as Partial<ExamPaperQuestion>[]) expect(printsBeside(question(over), false)).toBe(false);
     for (const over of [{ image: picture, mediaPlace: 'after' }, { image: picture, prompt: 'Observe.\nPourquoi ?', pictureLine: 0 }] as Partial<ExamPaperQuestion>[]) expect(printsBeside(question(over), false)).toBe(true);
   });
+});
+
+it('steps marks to the next half point, up and down, whatever quarter they are at', () => {
+  const from = (value: number) => [nextStep(value, 0.5, true), nextStep(value, 0.5, false)];
+  expect([0.25, 0.5, 0.75, 1].map(from)).toEqual([[0.5, 0], [1, 0], [1, 0.5], [1.5, 0.5]]);
+  expect([nextStep(3, 1, true), nextStep(1.3, 0.1, true), nextStep(1.3, 0.1, false), nextStep(42, 5, false)]).toEqual([4, 1.4, 1.2, 40]);
 });

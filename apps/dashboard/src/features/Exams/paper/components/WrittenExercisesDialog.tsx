@@ -162,7 +162,7 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
               <span>{t('examPaper.convert.points')}</span>
               <NumberField className="h-8 w-14 px-1 text-center" value={given} step={0.5} min={0} max={EXAM_PAPER_LIMITS.points}
                 onValue={(value) => { const points = roundPoints(value); if (points !== given) change(item.key, { points, typed: true }); }} />
-              {hint && <span className="text-muted-foreground">{t(`examPaper.exercises.points.${hint}`)}</span>}
+              {hint && <span className={hint === 'uneven' ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}>{t(`examPaper.exercises.points.${hint}`)}</span>}
             </label>
             {under && (
               <label className="flex cursor-pointer items-center gap-1.5 text-xs" title={t('examPaper.exercises.instructionHint')}>
@@ -237,6 +237,7 @@ function WrittenExercisesContent({ paper, logo, ministry, onClose, onApply, only
             <section className="space-y-1.5 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold"><AlertTriangle className="size-4 shrink-0" aria-hidden />{t('examPaper.convert.changes')}</h3>
               <ul className="list-disc space-y-1 ps-5 text-sm">
+                {reading.items.some((item) => item.kind === 'question' && choices[item.key].on && scores.get(item.key)?.pointsFrom === 'uneven') && <li data-uneven-points>{t('examPaper.exercises.uneven')}</li>}
                 <li>{t('examPaper.exercises.look')}</li>
                 {notes.breaks > 0 && <li>{t('examPaper.convert.note.laterBreak')}</li>}
                 {notes.linear.map((text) => <li key={text} dir="auto">{t('examPaper.convert.note.linearMath', { text })}</li>)}

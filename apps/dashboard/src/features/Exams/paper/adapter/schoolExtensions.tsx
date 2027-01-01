@@ -9,6 +9,8 @@ import { PaperBlock, type LiveBlock } from '@/features/Exams/paper/components/Pa
 import { formatPoints, languageInPart, partLanguage, showsPoints } from '@/features/Exams/paper/config/examPaperModel';
 import { PAPER_LABELS } from '@/features/Exams/paper/config/paperLabels';
 import { pageSetup, type PageFrame } from '@/features/Exams/paper/config/paperPage';
+import { WRITING_FONTS } from '@/features/Exams/paper/config/writingFonts';
+import { writtenFont } from '@/features/Exams/paper/config/writtenFont';
 import { BLOCK } from '@/features/Exams/paper/config/paperPages';
 import { askId } from './nativeWords';
 import { BLOCK_ID, SCHOOL_TYPES, schoolHost } from './schoolHost';
@@ -101,9 +103,11 @@ const TIGHT_GAP = { '--ne-gap': '0.5mm' };
  * Arabic) at the paper's text size, its line height at its spacing. Set on
  * the editor or its pages (`style`), as najm-editor's `--ne-*` reads them.
  */
-export function schoolPageStyle({ language, header }: Pick<ExamPaper, 'language' | 'header'>): CSSProperties {
+export function schoolPageStyle(paper: ExamPaper): CSSProperties {
+  const { language, header } = paper;
+  const written = writtenFont(paper);
   const size = (language === 'ar' ? 12.5 : 11.5) * EXAM_PAPER_TEXT_SCALE[header.textSize ?? 'normal'];
-  return { '--ne-font': 'var(--paper-font, serif)', '--ne-size': `${Math.round(size * 1000) / 1000}pt`, '--ne-line-height': String(LINE_HEIGHT[header.spacing ?? 'normal']), ...(header.spacing === 'compact' ? TIGHT_GAP : {}) } as CSSProperties;
+  return { '--ne-font': written ? WRITING_FONTS[written].stack : 'var(--paper-font, serif)', '--ne-size': `${Math.round(size * 1000) / 1000}pt`, '--ne-line-height': String(LINE_HEIGHT[header.spacing ?? 'normal']), ...(header.spacing === 'compact' ? TIGHT_GAP : {}) } as CSSProperties;
 }
 
 /** What each School block is called in the editor (`examPaper.editorBlocks`), in the language of its own words. */

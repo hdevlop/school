@@ -1342,17 +1342,26 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     const said = await panel.getByRole('button').evaluateAll((all) => all.map((item) => item.getAttribute('aria-label')));
     assert.equal(new Set(said).size, said.length, 'no tool twice');
     const place = await number(it.t.question.points).boundingBox();
-    // Typed, with a comma; what the paper cannot hold goes to the nearest half. One step to undo.
+    // An arrow goes to the next half, not past it.
+    const stepped = async (typed, key, to) => {
+      await number(it.t.question.points).fill(typed);
+      await it.until(() => it.questions()[7].points === Number(typed.replace(',', '.')));
+      await number(it.t.question.points).press(key);
+      await it.until(() => it.questions()[7].points === to, `${typed} ${key}`);
+    };
+    for (const [typed, key, to] of [['0,25', 'ArrowUp', 0.5], ['0,75', 'ArrowDown', 0.5], ['1', 'ArrowUp', 1.5]]) await stepped(typed, key, to);
+    await number(it.t.question.points).blur();
+    // Typed, with a comma; what the paper cannot hold goes to the nearest quarter. One step to undo.
     const before = it.questions()[7].points;
     await number(it.t.question.points).click();
     await it.page.keyboard.type('12,5');
     await it.until(() => it.questions()[7].points === 12.5);
     await number(it.t.question.points).fill('2,3');
-    await it.until(() => it.questions()[7].points === 2.5);
+    await it.until(() => it.questions()[7].points === 2.25);
     // Then another question at once: it stays with the one it was typed for.
     await it.choose('Que vois-tu');
     await it.page.waitForTimeout(200);
-    assert.deepEqual([it.questions()[7].points, it.questions()[6].points], [2.5, 1]);
+    assert.deepEqual([it.questions()[7].points, it.questions()[6].points], [2.25, 1]);
     // A question with other tools has its points in the same place.
     assert.equal((await number(it.t.question.points).boundingBox()).x, place.x);
     assert.ok(!(await names()).includes(tab.content), 'nothing to add to it');
@@ -2079,7 +2088,8 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.turn();
     await it.until(() => it.paper().parts.length === 1);
     assert.deepEqual(it.questions().map((each) => [each.prompt, each.points]), [['Cite deux fruits.', 2], ['Écris ton nom.', 1]]);
-    await it.block('Cite deux fruits').waitFor();
+    // Written with no room to answer in, it is given none: its words alone show.
+    await it.sheet.getByText('Cite deux fruits').first().waitFor();
     // Undone once, the writing; twice, the paper before it.
     await it.page.keyboard.press('Control+z');
     await it.until(() => !it.paper().parts.length && it.paper().freeBlocks.length === 1);

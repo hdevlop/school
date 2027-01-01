@@ -1755,6 +1755,8 @@ class DocumentReader {
     const mark = pointsMark(wordsOf(paragraph), from);
     if (!mark) return;
     layout.points = mark.value;
+    // Before the dots a tab draws to the end of the line, they stay where they are written: at its end, the dots would have no room left.
+    if (/^\s*\t\s*$/u.test(wordsOf(paragraph).slice(mark.end))) { layout.pointsWritten = true; return; }
     let start = 0;
     paragraph.pieces = pieces.map((piece) => {
       const own = start;

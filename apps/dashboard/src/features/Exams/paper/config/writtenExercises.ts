@@ -66,7 +66,7 @@ export type WrittenQuestion = {
   whole: boolean;
   points: number;
   /** Read beside it, its share of its exercise's, or a new question's usual one: to check, as is a share quarter points cannot give exactly. */
-  pointsFrom: 'written' | 'shared' | 'usual';
+  pointsFrom: 'written' | 'shared' | 'uneven' | 'usual';
   /** The marks written beside it, if any. */
   written?: number;
   /** It stands between a question the paper has and its sub-questions: it becomes one of them. */
@@ -544,7 +544,7 @@ function sharedPoints(questions: Draft[], homes: Map<string, WrittenExercise>, t
   const points = new Map<string, { points: number; pointsFrom: WrittenQuestion['pointsFrom'] }>();
   const share = (total: number, waiting: Draft[]) => {
     const parts = waiting.length ? spreadPoints(total, waiting.length) : null;
-    if (parts) waiting.forEach((question, index) => points.set(question.key, { points: parts[index], pointsFrom: 'shared' }));
+    if (parts) waiting.forEach((question, index) => points.set(question.key, { points: parts[index], pointsFrom: parts.every((part) => part === parts[0]) ? 'shared' : 'uneven' }));
     return Boolean(parts);
   };
   const groups = new Map<string | null, { waiting: Draft[]; given: number }>();

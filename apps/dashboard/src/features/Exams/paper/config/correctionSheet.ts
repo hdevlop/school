@@ -1,4 +1,4 @@
-import type { ExamPaper, ExamPaperLanguage, FreeBlock } from '@sms/contracts';
+import type { ExamPaper, ExamPaperLanguage, ExamPaperQuestion, FreeBlock } from '@sms/contracts';
 import type { WordItem } from './paperWordImport';
 
 /**
@@ -28,6 +28,16 @@ const LABEL = new RegExp([
 export const correctionLabel = (line: string) => {
   const text = line.replace(/\s+/gu, ' ').trim();
   return text && text.length <= HEADING_LENGTH && LABEL.test(text) ? text : null;
+};
+/**
+ * The same in a question's words, which speak of correcting more often (« Le
+ * maître a corrigé les cahiers »): there it opens the line, or follows what
+ * sets a heading apart (« Exercice 1 – Corrigé : … »), however long the line.
+ */
+const questionLabel = (line: string) => {
+  const text = line.replace(/\s+/gu, ' ').trim();
+  const found = LABEL.exec(text);
+  return found && /(?:^|[:–—\-(|])[\s\p{P}]*$/u.test(text.slice(0, found.index)) ? text.slice(0, HEADING_LENGTH) : null;
 };
 /** « ce6_mahali4_tasshih.docx », « Corrigé contrôle 2.docx »: teachers name the file so. */
 const FILE_NAME = /tas+?h?h?i+h|corrig[ée](?!\p{L})|(?<!\p{L})correction(?!\p{L})|تصحيح|عناصر.?ال[إا]جابة|answer.?key/iu;
@@ -61,13 +71,32 @@ export function underCorrectionLabel(items: WordItem[], label: string | null): W
   return [{ kind: 'text', fragment: { ...words, layout: [{ index: 0, align: 'center', direction: /[\u0600-\u06ff]/u.test(label) ? 'rtl' : 'ltr' }] } }, ...items];
 }
 
-const read = new WeakMap<FreeBlock, string | null>();
-/** Where a paper says it is a correction, and in which words. A paper typed over is read again only where it changed. */
-export function paperCorrection(paper: ExamPaper): { block: FreeBlock; label: string } | null {
+const read = new WeakMap<FreeBlock | ExamPaperQuestion, string | null>();
+const labelOnce = <T extends FreeBlock | ExamPaperQuestion>(item: T, find: (item: T) => string | null) => {
+  if (!read.has(item)) read.set(item, find(item));
+  return read.get(item) ?? null;
+};
+const labelAsked = ({ prompt }: ExamPaperQuestion) => { for (const line of prompt.split(/[\n\u2028]/u)) { const label = questionLabel(line); if (label) return label; } return null; };
+
+/** Where a paper says it is a correction: in its writing (`blockId`), in a question's words (`questionId`), or in an exercise's title. */
+export type CorrectionPlace = { partId: string | null; beforeQuestionId: string | null; blockId?: string; questionId?: string };
+/**
+ * Where, and in which words. Its exercises recognised, the heading may be an
+ * exercise's title or a question's words, and says it all the same. A paper
+ * typed over is read again only where it changed.
+ */
+export function paperCorrection(paper: ExamPaper): (CorrectionPlace & { label: string }) | null {
   for (const block of paper.freeBlocks ?? []) {
-    if (!read.has(block)) read.set(block, labelIn(block));
-    const label = read.get(block);
-    if (label) return { block, label };
+    const label = labelOnce(block, labelIn);
+    if (label) return { label, partId: block.partId, beforeQuestionId: block.beforeQuestionId, blockId: block.id };
+  }
+  for (const part of paper.parts) {
+    const title = correctionLabel(part.title);
+    if (title) return { label: title, partId: part.id, beforeQuestionId: null };
+    for (const question of part.questions) {
+      const label = labelOnce(question, labelAsked);
+      if (label) return { label, partId: part.id, beforeQuestionId: null, questionId: question.id };
+    }
   }
   return null;
 }

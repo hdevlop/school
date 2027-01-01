@@ -30,7 +30,9 @@ import {
   withCell, withChoice, withCorrectChoice, withPair, withPrompt, withSentence, withStyleToggled, withTruth,
 } from '../config/paperEdits';
 import { textStylesAt } from '../config/paperBold';
+import { WRITING_FONTS } from '../config/writingFonts';
 import { paragraphBoxOf } from '../config/writingLayout';
+import { writtenFont } from '../config/writtenFont';
 import { Chart, Figure, MathText, Operations, ShapeFigure } from './PaperMath';
 import { EDITABLE_CSS, EditableText, fieldKey, FigureOnPaper, OpenedText, PaperEditing, pickTableCell, QuestionFields, TableOnPaper, usePaperEdit, useTableCell, type FieldRow, type FieldStyling, type PaperEdit } from './PaperEditing';
 import { ChartOnPaper, MATH_ON_PAPER_CSS, OperationsOnPaper } from './MathOnPaper';
@@ -1171,6 +1173,10 @@ const BLOCK_CSS = `
 .najm-editor .ne-page .ne-flow>:last-child,.najm-editor .ne-page .ne-flow>.ne-extension:last-child>.exam-paper.alone :is(.q,.free-lines),.najm-editor .ne-page .ne-flow>.ne-text:last-child>[data-paragraph]:last-child{margin-bottom:0!important}
 /* No place to write above the header, nor between it and the reading text: they stand first (schoolHost's FIXED). */
 .najm-editor .ne-gap:has(+.ne-extension :is([data-block="header"],[data-block="text"])){display:none}
+/* A tab stands in its line as a letter does: hidden overflow put its foot on the baseline, and made every dotted line 2 mm taller than Word's. Its dots stay on the baseline. */
+.najm-editor .ne-tab{overflow:visible}
+.najm-editor .ne-tab[data-leader=dot]{background-position:0 calc(100% - .5lh + .35em - .2em)}
+.najm-editor .ne-tab[data-leader=underscore]{background-position:0 calc(100% - .5lh + .35em - .15em)}
 /* The editor's tables as the paper's free tables: their words' size, a row at least 9 mm tall. */
 .najm-editor .ne-table table{font-size:10.5pt}
 .najm-editor .ne-table:not([data-placed],[data-look]) :is(td,th){height:9mm}
@@ -1292,6 +1298,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
   const pointed = showsPoints(paper);
   const setup = pageSetup(header);
   const letters = questionLetters(paper);
+  const written = writtenFont(paper);
   const context: Context = { labels, showKey, language, classTest, editing: Boolean(edit) };
   // Points read in the language of what they follow: "3p" under a French question, "3 ن" under an Arabic one.
   const points = (value: number, inLanguage: ExamPaper['language'] = language) => PAPER_LABELS[inLanguage].points(formatPoints(value, inLanguage));
@@ -1412,7 +1419,7 @@ function PaperBody({ paper, numbers, activeQuestionId, showKey, logo, ministry, 
                 : titleToType && <h4 className="topic" dir="auto" data-block={BLOCK.part(part.id)} data-screen-only="">{titled(<span className="ph">{placeholders?.part}</span>)}</h4>)
               : !headThemselves(paper.parts) && <h4 dir="auto" style={paragraphBoxOf(part.titleBox ?? {})} data-block={BLOCK.part(part.id)}>{partNumeral(part, index, headLang)}{titled(title || DOTS)} <span data-part-points="">({points(partTotal, headLang)})</span></h4>;
             return (
-              <section key={part.id} className="part" dir={languageDirection(partLang)} lang={partLang}>
+              <section key={part.id} className="part" style={written && { fontFamily: WRITING_FONTS[written].stack }} dir={languageDirection(partLang)} lang={partLang}>
                 {headed && heading}
                 {shown.map(({ question, at, range, before }) => {
                   if (!range) return <Fragment key={question.id}>{before}</Fragment>;

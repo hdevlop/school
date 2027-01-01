@@ -4,7 +4,7 @@ import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from 'najm-kit';
 import { isPointStep } from '@sms/contracts';
 import { usePartTranslation } from './partLanguage';
-import { typedDirection } from '../config/examPaperModel';
+import { nextStep, typedDirection } from '../config/examPaperModel';
 import { digitsOf } from '../config/writtenPoints';
 
 /**
@@ -82,7 +82,7 @@ export function NumberField({ value, onValue, step = 1, min = 0, max, blankZero 
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
         setDraft(null);
-        onValue(clamp(Math.round((value + (event.key === 'ArrowUp' ? step : -step)) / step) * step));
+        onValue(clamp(nextStep(value, step, event.key === 'ArrowUp')));
       }}
       onBlur={(event) => {
         props.onBlur?.(event);

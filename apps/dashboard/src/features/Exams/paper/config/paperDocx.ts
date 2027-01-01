@@ -27,6 +27,7 @@ import { mathPieces } from './paperMath';
 import { printedSigns } from './paperCalc';
 import { writingPieces } from './writingFormat';
 import { WRITING_FONTS } from './writingFonts';
+import { writtenFont } from './writtenFont';
 import { MM_PER_PT, WORD_COMPACT, indentsOf } from './writingLayout';
 import { leftToRight, mathExpressions, mathTokens, type MathPart, type MathToken } from './writingMath';
 
@@ -165,6 +166,8 @@ const runsWidth = (runs: readonly DocxRun[], size: number) => runs.reduce((sum, 
 }, 0);
 const run = (text: string, style: DocxRunStyle = {}): DocxRun => ({ text, ...style, ...(ARABIC.test(text) ? { rtl: true } : {}) });
 
+/** Letters, or a calculation: what gives a line its own direction. One set right to left without any, « ① …… ② …… », runs that way in Word too. */
+const WORDED = /[\p{L}+×÷=*−]/u;
 /** What an exercise's title is drawn on, as Word writes it. */
 const titleBox = ({ titleBox: box }: ExamPaperPart): Pick<DocxParagraph, 'shading' | 'lines'> => ({
   ...(box?.shading ? { shading: box.shading.toUpperCase() } : {}), ...(box?.lines ? { lines: box.lines } : {}),
@@ -173,6 +176,8 @@ const titleBox = ({ titleBox: box }: ExamPaperPart): Pick<DocxParagraph, 'shadin
 class PaperExport {
   private readonly writer = new DocxWriter();
   readonly notes: ExportNote[] = [];
+  /** The font of words that say none, under School's header (`writtenFont`); undefined: the paper's own. */
+  private own?: string;
   private readonly placed = new Map<string, number>();
   private readonly paper: ExamPaper;
   private readonly key: boolean;
@@ -258,7 +263,8 @@ class PaperExport {
   private keyWords = (question: ExamPaperQuestion, at: string, context: Context): DocxRun[] => this.words(question, at, { color: KEY_COLOR, bold: true, size: context.size }, 'none');
 
   private paragraph(runs: DocxRun[], context: Context, extra: Partial<DocxParagraph> = {}): DocxParagraph {
-    return { kind: 'p', runs, rtl: context.rtl, ...extra };
+    const { own } = this;
+    return { kind: 'p', runs: own ? runs.map((item) => ('text' in item && !item.font ? { ...item, font: own } : item)) : runs, rtl: context.rtl, ...extra };
   }
 
   private points(value: number, language: ExamPaperLanguage) {
@@ -272,7 +278,7 @@ class PaperExport {
 
   /** An exercise's name there: underlined, on no band. */
   private plainTitle(words: string, points: string, context: Context, box: ReturnType<typeof titleBox>) {
-    return this.paragraph([run(words, { bold: true, underline: 'single', size: context.size }), ...(points ? [run(` ${points}`, { bold: true, size: context.size })] : [])], context, { keepNext: true, before: 5.7, after: 1.4, ...box });
+    return this.paragraph([run(words, { bold: true, underline: 'single', size: context.size }), ...(points ? [run(` ${points}`, { bold: true, size: context.size })] : [])], context, { keepNext: true, before: 5.7, after: 1.4, line: this.tightness / WORD_SINGLE, ...box });
   }
 
   /** Lines to write on: dotted, or ruled for a Seyès ruling (told: Word draws its lines, not its squares). The key's words on the first. */
@@ -519,7 +525,7 @@ class PaperExport {
       if (layout.list === 'bullet' && !this.bullets) this.bullets = this.writer.list(true);
       const scale = layout.title ? TITLE_SCALE : 1;
       const rtl = layout.direction ? layout.direction === 'rtl' : startsRtl(paragraph, context.rtl);
-      const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title || cell?.bold), rtl);
+      const runs = this.writingRuns(block, paragraph, start, context.size * scale, Boolean(layout.title || cell?.bold), rtl, layout.direction === 'rtl');
       const indents = indentsOf(layout);
       if (layout.points && !layout.pointsWritten && this.pointed) runs.push(run(` ${this.points(layout.points, context.language)}`, { size: context.size, bold: true, points: true }));
       return this.paragraph(runs, { ...context, rtl }, {
@@ -545,8 +551,8 @@ class PaperExport {
     });
   }
 
-  /** A paragraph's words in their formatting, each of its mathematical expressions as one of Word's equations. */
-  private writingRuns(block: FreeTextBlock, paragraph: string, start: number, size: number, title: boolean, rtl: boolean): DocxRun[] {
+  /** A paragraph's words in their formatting, each of its mathematical expressions as one of Word's equations. `set`: the teacher chose its direction. */
+  private writingRuns(block: FreeTextBlock, paragraph: string, start: number, size: number, title: boolean, rtl: boolean, set: boolean): DocxRun[] {
     const pieces = writingPieces(block, { start, end: start + paragraph.length });
     const styleAt = (at: number): DocxRunStyle => {
       const piece = pieces.find((item) => item.start <= start + at && start + at < item.end);
@@ -555,7 +561,7 @@ class PaperExport {
         size, ...(title ? { bold: true } : {}), ...inLook(piece, size),
       };
     };
-    const arabic = rtl && ARABIC.test(paragraph);
+    const arabic = rtl && (ARABIC.test(paragraph) || (set && !WORDED.test(paragraph)));
     /** Signs, numbers or Latin words in a line of Arabic take their sides from it, as on the paper; room to write in has none. */
     const follows = (words: string) => arabic && !ARABIC.test(words) && !/^[\s.…_]*$/u.test(words);
     // The characters `from` to `to`, a run for each formatting.
@@ -755,7 +761,7 @@ class PaperExport {
     // The first line to answer on, from its last word to the end of that line: a tab dots fill, as teachers draw it and as the import reads it.
     if (printsBeside(question, this.key)) {
       const last = paragraphs.length - 1;
-      paragraphs[last] = { ...paragraphs[last], runs: [...paragraphs[last].runs, run(' \t', { size: context.size })], before: besideRoom(this.paper.header) / MM_PER_PT, tabs: [{ at: this.width, kind: 'end', leader: 'dot' }] };
+      paragraphs[last] = { ...paragraphs[last], runs: [...paragraphs[last].runs, run(' \t', { size: context.size, ...(this.own ? { font: this.own } : {}) })], before: besideRoom(this.paper.header) / MM_PER_PT, tabs: [{ at: this.width, kind: 'end', leader: 'dot' }] };
     }
     // Its picture, where it stands between two of them.
     const under = pictureUnder(question);
@@ -1065,6 +1071,8 @@ class PaperExport {
     const numbers = questionNumbers(paper);
     const letters = questionLetters(paper);
     const printed = header.showLetterhead === false ? [] : this.header(context);
+    const written = writtenFont(paper);
+    this.own = written && WRITING_FONTS[written].word;
     const blocks: DocxBlock[] = [...printed, ...this.readingText(context), ...this.free(null, null, context)];
     const same = (a: string, b: string) => {
       const bare = (text: string) => text.normalize('NFKD').replace(/\p{M}|ـ/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();

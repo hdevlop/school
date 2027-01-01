@@ -11363,12 +11363,14 @@
       "showPointsHint": "The points written in the text go to the questions. Without this, the paper no longer shows them.",
       "points": {
         "shared": "share of the total",
+        "uneven": "uneven share, to check",
         "usual": "to check",
         "subs": "in its sub-questions"
       },
       "instruction": "Instruction only",
       "instructionHint": "The rest stays written under the question, with its formatting.",
       "look": "Questions and titles take the paper’s fonts, sizes and colours. Bold, italics and underlining in questions stay. What is not ticked does not change.",
+      "uneven": "The file does not give each question’s marks in an exercise: School shared its total unevenly (“to check”). Compare with your correction.",
       "refused": {
         "parts": "A paper holds at most {{max}} parts: untick some exercises.",
         "questions": "A paper holds at most {{max}} questions: untick some.",

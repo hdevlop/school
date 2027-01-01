@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { fits, gap, header, open, paperOf, run, server } from './exam-builder-page.mjs';
+import { fits, gap, header, open, paperOf, question, run, server } from './exam-builder-page.mjs';
 import { initialChoices, readWrittenExercises, withWrittenExercises } from '../src/features/Exams/paper/config/writtenExercises.ts';
 
 const folder = process.argv[2];
@@ -102,6 +102,15 @@ async function testCorrection(app) {
   await submit(it);
   await it.saved(() => school.papers.to.freeBlocks.length);
   assert.deepEqual(wordsOf(school.papers.to).filter((words) => words.trim()), [label, 'Le diazote']);
+  await askedFirst(it, label);
+  await it.close();
+  // Its exercises recognised, « Corrigé » is an exercise's title: it says it all the same.
+  const titled = await start(app, server({ papers: { to: paperOf({ parts: [{ id: 'p', title: 'Exercice 1 – Corrigé', planned: 1, questions: [{ ...question, prompt: 'Calcule 2 × 7. Réponse = 14' }] }] }) } }), 'to');
+  await askedFirst(titled, 'Exercice 1 – Corrigé');
+  await titled.close();
+}
+/** The pupils' copy of a correction, printed or in Word, is made only once the teacher said yes. */
+async function askedFirst(it, label) {
   await printMenu(it, it.t.menu.print);
   const told = it.t.publish.issues.correction.replace('{{text}}', `\u2068${label}\u2069`);
   await it.dialog.getByText(told).waitFor();
@@ -115,7 +124,6 @@ async function testCorrection(app) {
   await it.page.waitForTimeout(300);
   assert.deepEqual(await it.page.evaluate(() => window.asked), [it.t.export.correctionConfirm]);
   assert.equal(await it.page.locator('[data-sonner-toast]', { hasText: it.t.export.preparing }).count(), 0);
-  await it.close();
 }
 
 /** The running header or footer of the file's pages is told before the import, by its words, and kept with Word's page. */
@@ -280,6 +288,9 @@ async function printedPages(app, it, what) {
   return printed;
 }
 
+/** Pictures on the paper, wherever they are kept: one that goes missing leaves room, and would pass for a page saved. */
+const picturesOf = (paper) => JSON.stringify(paper).split('"data:image/').length - 1;
+
 /** Its exercises recognised, a paper takes no more pages than the writing did; nor does its Word copy, imported again. */
 async function sameRecognised(app, paper, pages, what) {
   const reading = readWrittenExercises(paper);
@@ -288,11 +299,17 @@ async function sameRecognised(app, paper, pages, what) {
   const school = server({ papers: { from: made, to: paperOf({}, 20, paper.language) } });
   const from = await start(app, school, 'from');
   const recognised = await printedPages(app, from, `${what}, recognised`);
+  assert.equal(picturesOf(made), picturesOf(paper), `${what}: its pictures, recognised`);
   const file = await exported(from);
   await from.close();
   const to = await start(app, school, 'to');
   await choose(to, 'copie.docx', file);
+  // Printed without the school's header, the file's own may look like one: kept.
+  const own = to.dialog.locator('input[value=wordHeader]');
+  await Promise.race([own.waitFor().catch(() => {}), to.saved(() => school.papers.to.freeBlocks.length).catch(() => {})]);
+  if (await own.count()) { await own.check(); await submit(to); }
   await to.saved(() => school.papers.to.freeBlocks.length);
+  assert.equal(picturesOf(school.papers.to), picturesOf(paper), `${what}: its pictures, in its copy`);
   const copied = await printedPages(app, to, `${what}, its copy`);
   await to.close();
   console.log(`${what}: written ${pages}, recognised ${recognised.length}, its Word copy ${copied.length}`);
@@ -300,16 +317,24 @@ async function sameRecognised(app, paper, pages, what) {
 }
 
 /** The preview's pages are the print's, words and all, whichever header is kept. */
-async function samePages(app, name, buffer, language, wordHeader) {
-  const what = `${name}, ${wordHeader ? 'Word' : 'school'} header`;
+async function samePages(app, name, buffer, language, wordHeader, { pictures = 0, wordPage = false } = {}) {
+  const what = `${name}, ${wordHeader ? 'Word' : 'school'} header${wordPage ? ', Word page' : ''}`;
   const school = server({ papers: { to: paperOf({}, 20, language) } });
   const it = await start(app, school, 'to');
   await choose(it, name, buffer);
   const radio = it.dialog.locator('input[value=wordHeader]');
-  // The paper's own copy goes straight in: there is no preview to compare.
   await Promise.race([radio.waitFor(), it.saved(() => school.papers.to.freeBlocks.length)]);
-  if (!(await radio.count())) { await it.close(); return 0; }
+  // A file with no header goes straight in: no choice, so no preview to compare, but its pages are kept all the same.
+  if (!(await radio.count())) {
+    const straight = `${name}, no header`;
+    assert.ok(picturesOf(school.papers.to) >= pictures, `${straight}: its pictures`);
+    const printed = await printedPages(app, it, straight);
+    await it.close();
+    await sameRecognised(app, school.papers.to, printed.length, straight);
+    return printed.length;
+  }
   if (wordHeader) await radio.check();
+  if (wordPage) await it.dialog.getByLabel(it.t.word.pageTake).check();
   const badge = it.dialog.locator('[data-word-pages]');
   await badge.waitFor();
   // Laid out again until its fonts and pictures are in: settled once it says the same twice.
@@ -324,6 +349,7 @@ async function samePages(app, name, buffer, language, wordHeader) {
   await it.shot(`pages-${name}-${wordHeader ? 'word' : 'school'}`);
   await submit(it);
   await it.saved(() => school.papers.to.freeBlocks.length);
+  assert.ok(picturesOf(school.papers.to) >= pictures, `${what}: its pictures`);
   const printed = await printedPages(app, it, what);
   console.log(`${what}: preview ${preview.length}, print ${printed.length}`);
   assert.deepEqual(preview, printed, what);
@@ -342,7 +368,7 @@ async function testPages(app) {
 }
 
 /** An exam as teachers type one in Word: its exercises, pictures with a row to answer under them, dots to the end of the line, three pages of it. All invented. */
-function wordExam() {
+function wordExam(headed = true) {
   const words = (value) => `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
   const line = (inside, props = '') => `<w:p><w:pPr>${props}<w:spacing w:before="40" w:after="60" w:line="276" w:lineRule="auto"/></w:pPr>${inside}</w:p>`;
   const bold = (value, props = '') => line(`<w:r><w:rPr><w:b/><w:u w:val="single"/></w:rPr><w:t>${value}</w:t></w:r>`, `<w:keepNext/>${props}`);
@@ -364,11 +390,13 @@ function wordExam() {
   return Buffer.from(zipSync({
     '[Content_Types].xml': strToU8('<Types/>'),
     'word/_rels/document.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>'),
-    'word/media/image1.png': new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+hc2rNAAAAABJRU5ErkJggg==', 'base64')),
-    'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:tbl><w:tr>${cell('Contrôle local')}${cell('Nom et prénom : ……………')}</w:tr></w:tbl>${page(true, 1)}${page(false, 4)}${page(false, 8)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567"/></w:sectPr></w:body></w:document>`),
+    'word/media/image1.png': new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAJYAAAAqCAAAAAB0Yv0wAAAARklEQVR42u3WIREAMAwDwPpXVi8zMdY62AI+MOhRLnUmPfnfFRYWVgIrCbMdFhZWBMucYmFheRBYWFgeBBYWlgeBhYX1oLv0+em3v8akYgAAAABJRU5ErkJggg==', 'base64')),
+    'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${headed ? `<w:tbl><w:tr>${cell('Contrôle local')}${cell('Nom et prénom : ……………')}</w:tr></w:tbl>` : ''}${page(true, 1)}${page(false, 4)}${page(false, 8)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567"/></w:sectPr></w:body></w:document>`),
   }));
 }
-const testExam = async (app) => { assert.equal(await samePages(app, 'examen.docx', wordExam(), 'fr', false), 3); };
+const testExam = async (app) => { assert.equal(await samePages(app, 'examen.docx', wordExam(), 'fr', false, { pictures: 5 }), 3); };
+/** And with no header of its own: nothing is asked, its pages are kept all the same. */
+const testExamBare = async (app) => { assert.equal(await samePages(app, 'sans-en-tete.docx', wordExam(false), 'fr', false, { pictures: 5 }), 3); };
 
 /** Pages filled a little more each, to the last millimetre and past it: each is one sheet of paper. */
 async function testFilled(app) {
@@ -384,11 +412,13 @@ async function testFilled(app) {
 }
 
 const files = folder ? readdirSync(folder).filter((name) => name.endsWith('.docx') && !name.startsWith('~')) : [];
-const testFile = (name) => async (app) => {
+const testFile = (name) => async function testFile(app) {
   const language = /[\u0600-\u06ff]|^ar/u.test(name) ? 'ar' : 'fr';
-  for (const word of [false, true]) await samePages(app, name, readFileSync(join(folder, name)), language, word);
+  const pages = [];
+  for (const [word, wordPage] of [[false, false], [true, false], [false, true], [true, true]]) pages.push(await samePages(app, name, readFileSync(join(folder, name)), language, word, { wordPage }));
+  assert.ok(pages.every((count) => count === pages[0]), `${name}: ${pages} pages, with each header, then on Word's page`);
 };
 
-const groups = [[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], [testExam, testFilled], ...files.map((name) => [testFile(name)])];
+const groups = [[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], [testExam, testExamBare, testFilled], ...files.map((name) => [testFile(name)])];
 // ONLY=testExam runs the checks of that name alone, while they are worked on.
 await run(process.env.ONLY ? groups.map((tests) => tests.filter((test) => test.name.includes(process.env.ONLY))) : groups);

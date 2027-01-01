@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { FreeBlock } from '@sms/contracts';
 import { correctionLabel, paperCorrection, underCorrectionLabel, wordCorrection } from '@/features/Exams/paper/config/correctionSheet';
-import { emptyPaper, paperIssues } from '@/features/Exams/paper/config/examPaperModel';
+import { createPart, createQuestion, emptyPaper, paperIssues } from '@/features/Exams/paper/config/examPaperModel';
 import { withoutWordHeader, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
 
 const text = (...paragraphs: string[]): WordItem => ({ kind: 'text', fragment: { paragraphs } });
@@ -43,5 +43,16 @@ describe('a teacher’s correction', () => {
     expect(told({ ...header })).toMatchObject({ text: 'عناصر الإجابة وسلم التنقيط' });
     expect(told({ kind: 'text', paragraphs: ['Exercice 1'] })).toBeUndefined();
     expect(paperCorrection(emptyPaper())).toBeNull();
+  });
+  it('is told still once its heading is an exercise’s title or a question’s words', () => {
+    const made = (title: string, ...prompts: string[]) => {
+      return { ...emptyPaper(), parts: [{ ...createPart(title, 0, prompts.map((prompt, index) => createQuestion('short_answer', { id: `q${index}`, prompt }))), id: 'part' }] };
+    };
+    const told = (...of: Parameters<typeof made>) => paperIssues(made(...of)).find((issue) => issue.kind === 'correction');
+    expect(told('Exercice 1 – Corrigé', 'Calcule 2 × 7. Réponse = 14')).toEqual({ kind: 'correction', partId: 'part', beforeQuestionId: null, text: 'Exercice 1 – Corrigé' });
+    expect(told('التمرين 1 – عناصر الإجابة', 'احسب')).toMatchObject({ partId: 'part' });
+    expect(told('Exercice 1', 'Calcule', 'Corrigé : 28')).toMatchObject({ partId: 'part', questionId: 'q1', text: 'Corrigé : 28' });
+    expect(told('Exercice 1', `Exercice 2 – Corrigé : ${'calcule puis écris ta réponse. '.repeat(5)}`)).toMatchObject({ questionId: 'q0' });
+    for (const prompt of ['Le maître a corrigé les cahiers.', 'Corrige les phrases.', 'Lis la correction de Karim.', 'Mets au passé composé : il corrige.']) expect([prompt, told('Exercice 1', prompt)]).toEqual([prompt, undefined]);
   });
 });

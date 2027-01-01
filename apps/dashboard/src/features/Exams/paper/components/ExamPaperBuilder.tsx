@@ -1143,10 +1143,11 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     }
     if (issue.kind === 'total') { openQuestion(null); setPanel('details'); return; }
     if (issue.kind === 'group') { openQuestion(issue.questionId, { focus: true }); return; }
-    if (issue.kind === 'mark' || issue.kind === 'correction') {
+    if (issue.kind === 'correction' && issue.questionId) { openQuestion(issue.questionId, { focus: true }); return; }
+    if (issue.kind === 'mark' || (issue.kind === 'correction' && issue.blockId)) {
       openQuestion(null);
       const start = issue.kind === 'mark' ? issue.start : 0;
-      const at = { partId: issue.partId, beforeQuestionId: issue.beforeQuestionId, id: issue.blockId, start, end: start };
+      const at = { partId: issue.partId, beforeQuestionId: issue.beforeQuestionId, id: issue.blockId!, start, end: start };
       if (inDocument) onSheet.current?.goTo(at); else setWritingFocus(at);
       return;
     }

@@ -1,4 +1,4 @@
-import { paperCorrection } from './correctionSheet';
+import { paperCorrection, type CorrectionPlace } from './correctionSheet';
 import {
   roundPoints,
   freeTextFits,
@@ -450,6 +450,13 @@ function withScoresWritten(before: ExamPaper, after: ExamPaper): ExamPaper {
     });
   });
   return freeBlocks ? { ...after, freeBlocks } : after;
+}
+
+/** The next whole step above a value, or below it: 0,25 goes up to 0,5 by halves, never past it. */
+export function nextStep(value: number, step: number, up: boolean) {
+  const steps = value / step;
+  const next = up ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
+  return Math.round(next * step * 1e6) / 1e6;
 }
 
 /**
@@ -1189,7 +1196,7 @@ export function paperKeyCount(paper: Pick<ExamPaper, 'parts'>): { keyed: number;
 
 export type PaperIssue =
   /** The paper is a correction, by its heading: its answers would be printed for the pupils. */
-  | { kind: 'correction'; partId: string | null; beforeQuestionId: string | null; blockId: string; text: string }
+  | ({ kind: 'correction'; text: string } & CorrectionPlace)
   | { kind: 'text' }
   | { kind: 'empty' }
   | { kind: 'total'; points: number; expected: number }
@@ -1255,7 +1262,7 @@ export const paperTakesText = (header: Pick<ExamPaperHeader, 'subject' | 'compon
 export function paperIssues(paper: ExamPaper): PaperIssue[] {
   const issues: PaperIssue[] = [];
   const correction = paperCorrection(paper);
-  if (correction) issues.push({ kind: 'correction', partId: correction.block.partId, beforeQuestionId: correction.block.beforeQuestionId, blockId: correction.block.id, text: correction.label });
+  if (correction) { const { label, ...place } = correction; issues.push({ kind: 'correction', ...place, text: label }); }
   // A missing reading text is a problem only on a paper that is set with one.
   if (!paper.text.none && !paper.text.body.trim() && paperTakesText(paper.header)) issues.push({ kind: 'text' });
   const count = questionCount(paper);

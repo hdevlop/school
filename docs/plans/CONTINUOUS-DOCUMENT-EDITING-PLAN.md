@@ -503,12 +503,12 @@ Use the existing points fields, `config/scoreBox.ts` and scoring helpers. Clicki
 | An exercise framed by a table | The marks in its heading were already counted. Clicking them changes the number there. |
 | Marks hidden for pupils | Still counted. Marks the teacher wrote in the text are the teacher's words, and still print. |
 | Parts with a score each | Told apart in the ribbon, the title, **Plan** and **À vérifier**: « Français 20/20 · النشاط العلمي 10/10 ». The first part is out of the exam's total. Another is out of its planned points, or of the score box written over it. |
-| **Ajuster à 20**, one score for all parts | Shows each question before and after, which marks are rounded to a half point, and the total reached. Nothing changes until it is confirmed. Parts can also be put together with their marks unchanged. The total itself stays the exam's own. |
+| **Ajuster à 20**, one score for all parts | Shows each question before and after, which marks are rounded, and the total reached. Nothing changes until it is confirmed. Parts can also be put together with their marks unchanged. The total itself stays the exam's own. |
 | Several right answers | A multiple choice can keep several. « Je coche les bonnes réponses » and its Arabic forms start that way from the first tick, so one answer is never chosen for the teacher. A paper brought in or converted with one answer marked for such a question keeps none, and the question is flagged. The key and the Word file show them all, and the pupils' copy none. |
 
 **What is stored.** Optional fields of version 1, checked again by the server: `ungraded`, `planned` and `correctChoiceIds` on a question, `pointsWritten` on a paragraph. A paper without them reads and saves as before. A build older than this one does not know them, so going back to one loses what they say.
 
-**Limits.** Marks go by half points. A 0 typed in a question's own form leaves the mark to give: one meant is typed on the paper or in **Plan**. The ribbon's points box belongs to najm-editor and does not read Arabic digits. Adjusting to the total changes the questions' marks, not those written in instructions, and the window says so when the total cannot be reached. Marks in an ordinary table's cell stay text, except in the heading of a framed exercise.
+**Limits.** Marks go by quarter points since 31 December 2026, at the owner's request (`isPointStep`); the buttons and arrows still move by halves. Shares are as even as they can be, and keep to half points where quarters bring nothing (`unitsIn`). A 0 typed in a question's own form leaves the mark to give: one meant is typed on the paper or in **Plan**. The ribbon's points box belongs to najm-editor and does not read Arabic digits. Adjusting to the total changes the questions' marks, not those written in instructions, and the window says so when the total cannot be reached. Marks in an ordinary table's cell stay text, except in the heading of a framed exercise.
 
 **Where it is.** `config/paperMarks.ts`, `config/writtenPoints.ts`, `components/markOnSheet.ts`, `components/MarkControl.tsx`, `components/RescaleDialog.tsx`, `components/useSectionLine.ts`, and the scoring rules in `config/examPaperModel.ts`. Checks: `paperMarks.test.ts`, `ExamPaperMarks.test.ts` and `scripts/test-exam-marks.mjs`, which follows the list above on a synthetic paper with the marks of the [SVT paper](#svt-owner-walkthrough-with-the-original-word-paper), at a computer's and a phone's size. Chrome only, no real phone, no teacher yet. The real SVT file has not been tried.
 
@@ -572,6 +572,26 @@ Keep the current local Word reader and preview. Extend [WordImportDialog.tsx](..
 - Taking exercises out of their frames removes the frames. F6's automatic suggestions still leave framed exercises alone: only **Reconnaître** and **Repérer les exercices** read them.
 - « La malnutrition est due… » stays a sentence under exercise 4, whose three points are on its checkboxes.
 - **To fix in najm-editor:** when a question goes to the next page with a tall picture or table under it, the heading of its part stays behind, alone at the foot of the page. `dealPages` carries one heading over, not two in a row. Seen on the owner's CM2 paper, exercise 5.
+
+**Corrected 31 December 2026, after the owner's review of four of their own files** (two CE6 papers, the correction of one, a CE6 paper and an Éveil paper of three pages each). Recognition used to redraw a paper in School's look, which took five pages for three and lost its dotted lines.
+
+| Point | What it does |
+| --- | --- |
+| The look written in Word | A recognised paper keeps its numbers « 1) », its exercises' names underlined on no band, its light instructions, and the line or the colour round a heading. « 1) comme écrit » is also one of the paper's number styles. |
+| Dotted lines | The first line to answer on begins after the question's last word, as a tab draws it in Word, and the lines after it are counted. |
+| Pages | A tight file makes a tight paper: three pages stay three on import, after recognition, in print and in the Word copy imported again, with School's header or Word's. A picture and the row under it stay on one page. A page never prints on two sheets. |
+| Marks | Quarter points are read, shared and printed. A question no longer gets 0 because half points ran out. |
+| A correction | A Word file that is itself a correction is told so, and is not printed as the pupils' copy without asking. |
+| A paper the editor cannot open | Is never saved. |
+
+**After the owner's second review, the same day.**
+
+- A correction is still told as one once « Corrigé » is an exercise's title or opens a question's words: printing the pupils' copy and its Word file ask first (`paperCorrection`).
+- ↑ and ↓ take marks to the next half point, never past it, in the fields and on the ribbon (`nextStep`).
+- A line with a dotted tab is as tall as its line spacing says. It was 2 mm taller, which sent the pupils' paper to a fourth page on Word's own page settings. Corrected in School's styles (`BLOCK_CSS`, `.ne-tab`); it belongs in najm-editor at its next release.
+- Marks the file does not give for each question, and that School can only share unevenly (1 point among 3), say « part inégale, à vérifier » in the review, with a line to compare them with the correction. School does not read the separate correction file.
+
+**Limits.** An ordinary picture has no « keep with the next paragraph » in najm-editor: on another paper, a picture at the foot of a page may still be parted from the row under it. Exercise titles and numbers take the font most of the file's words are in; a file that mixes fonts evenly keeps the paper's own. Pages were counted in School and in Word itself (three for each of the four files, as the originals) under a test header, not under a school's own. Checks: `writtenLook.test.ts`, and `testExam` and `testFilled` in `scripts/test-exam-word-import.mjs` on invented papers; the same script takes a folder of private files.
 
 **Where it is.** `config/docxWriting.ts`, `config/writtenExercises.ts`, `config/exerciseNames.ts`, `scoreSections` in `config/examPaperModel.ts`, `components/ScoringChoice.tsx` and `components/WrittenExercisesDialog.tsx`. Checks: `wordFramedPaper.test.ts` on an invented paper (`tests/features/Exams/word/framedPaper.ts`), and `scripts/test-exam-word-open.mjs`: both choices, editing and arrows before and after, print, Word copy, both undos, reopening, a cancelled import, two refused files, a picture that cannot be read, and a phone's size in French and Arabic. The four private W7 originals pass `test-exam-word-files.mjs` with the final code, and the SVT paper was taken through both choices again. Chrome only, no real phone, no teacher yet.
 
