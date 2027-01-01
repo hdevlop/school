@@ -5,7 +5,7 @@ import { boldWords, patchText } from './paperBold';
 import { withWritingBlock, writingAt, writingRequestFits } from './paperFreeText';
 import { BLOCK } from './paperPages';
 import { partTexts, readingText, type PaperText, type TextPlace } from './paperTexts';
-import { freeValue, replaceWriting, writingState } from './writingFormat';
+import { freeValue, replaceWriting, styleAt } from './writingFormat';
 
 /**
  * Find and replace on an exam's paper, as Word's: every text the teacher
@@ -268,7 +268,7 @@ function writingField(block: FreeTextBlock, cell?: Pick<FindField, 'key' | 'plac
         done += 1;
         if (field.slice(span.start, span.end) === inserted) continue;
         // The new words take the formatting of the first one they replace, as Word's do.
-        next = replaceWriting(next, span, inserted, writingState(next, { start: span.start, end: span.start + 1 }).style);
+        next = replaceWriting(next, span, inserted, styleAt(next, field, span.start));
       }
       if (next === block) return { paper, done };
       const written = withWritingBlock(paper, next);
@@ -349,7 +349,10 @@ export function replaceInPaper(paper: ExamPaper, matches: readonly FindMatch[], 
   const words = inserted.replace(/[\r\n\t\0\u2028\u2029]+/gu, ' ');
   const fields = new Map(findFields(paper, scope).map((field) => [field.key, field]));
   const groups = new Map<string, FindMatch[]>();
-  for (const match of matches) groups.set(match.key, [...(groups.get(match.key) ?? []), match]);
+  for (const match of matches) {
+    const group = groups.get(match.key);
+    if (group) group.push(match); else groups.set(match.key, [match]);
+  }
   let next = paper;
   let replaced = 0;
   for (const [key, group] of groups) {

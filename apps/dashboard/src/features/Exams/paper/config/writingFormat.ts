@@ -199,6 +199,9 @@ export function writingPieces(block: FreeTextBlock, { start, end }: TextRange) {
   return pieces;
 }
 
+/** How one character of a block's text looks; a line's end has no look. Reads nothing else, for a change made in thousands of places. */
+export const styleAt = (block: FreeTextBlock, text: string, at: number): WritingStyle => (/[\n\u2028]/u.test(text[at] ?? '\n') ? {} : inline(block.runs?.find((run) => run.start <= at && run.end > at)));
+
 export function writingState(block: FreeTextBlock, range: TextRange): WritingState {
   const text = freeValue(block);
   const { start, end } = range;
