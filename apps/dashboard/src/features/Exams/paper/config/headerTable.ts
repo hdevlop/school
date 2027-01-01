@@ -1,13 +1,15 @@
 import type { FreeTableBlock } from '@sms/contracts';
 import { DOCX_GAP_PATTERN, DOCX_GAPS } from './docxWriting';
-import { asksPupils, isExamWork, isFieldValue, isHeaderLine, isLetterhead, isOpenLabel, mayBeLesson, mayBeTitle, tellsDuration } from './headerLines';
+import { asksPupils, isExamWork, isFieldValue, isHeaderLine, isLetterhead, isOpenLabel, isYear, mayBeLesson, mayBeTitle, repeatsField, tellsDuration } from './headerLines';
 
 /**
  * Which rows of a table at the top of a Word file are a header's. Each row is
  * read for itself: an exam may begin in the same table as « Nom : …… », and a
  * table of the exam's may have « Nom » over a column. In doubt the table is
  * the exam's, whole: a header seen twice is put right in a moment, a question
- * that is not there is not seen.
+ * that is not there is not seen. A picture is a logo where one stands:
+ * beside the school's name, or at the head of a header that asks nothing. Any
+ * other is to look at, and the exam's.
  */
 
 type Table = Pick<FreeTableBlock, 'rows' | 'merges' | 'pictures'>;
@@ -16,8 +18,13 @@ const ROWS = { usual: 4, full: 8 };
 
 /** The lines that say something. */
 export const linesIn = (text: string) => text.split(/[\n\u2028]/u).map((line) => line.replace(DOCX_GAP_PATTERN, '')).filter((line) => /[\p{L}\p{N}]/u.test(line));
-/** Whether there is a calculation, an equation or a figure to work on in it. */
-export const holdsWork = (text: string) => text.includes(DOCX_GAPS.equation) || text.split(/[\n\u2028]/u).some(isExamWork);
+/** A drawing of Word's the paper cannot show. */
+export const isDrawn = (text: string) => text.includes(DOCX_GAPS.shapes) || text.includes(DOCX_GAPS.object);
+/** Whether there is a calculation, an equation, a chart or a figure to work on in it. A year is one unless it ends what a header says: « Contrôle n° 2 », « 2026 » under it. */
+export const holdsWork = (text: string) => {
+  const lines = linesIn(text), years = lines.filter(isYear).length;
+  return text.includes(DOCX_GAPS.equation) || text.includes(DOCX_GAPS.chart) || text.split(/[\n\u2028]/u).some(isExamWork) || years > 1 || (years === 1 && lines.length === 1);
+};
 
 const isHeaders = (line: string) => isHeaderLine(line) && !mayBeLesson(line);
 /** A cell that only names what goes in it: « Nom », « Classe : ». */
@@ -48,38 +55,37 @@ function readRow(cells: readonly string[], letterhead: boolean): Row {
 const isFilledUnder = ({ rows }: Pick<Table, 'rows'>, row: number) => rows[row].some((cell, column) => {
   if (!isOpen(cell)) return false;
   const under = rows.slice(row + 1).map((cells) => cells[column] ?? '').find((words) => linesIn(words).length || holdsWork(words));
-  return under !== undefined && !holdsWork(under) && !linesIn(under).some((line) => isHeaders(line) || asksPupils(line));
+  if (under === undefined) return false;
+  return /^[\p{N}\s]+$/u.test(under) || (!holdsWork(under) && !linesIn(under).some((line) => isHeaders(line) || asksPupils(line)));
 });
 
-const readRows = ({ rows }: Pick<Table, 'rows'>) => {
+const readRows = ({ rows, pictures = [] }: Table, top: boolean) => {
   const letterhead = rows.flat().flatMap(linesIn).some((line) => isLetterhead(line));
   const read = rows.map((cells) => readRow(cells, letterhead));
-  // A title alone between the school's name or the exam's and the fields is the header's.
+  const named = read.findIndex((row) => row !== 'blank');
+  const shows = (row: number) => pictures.some((picture) => picture.row === row) || rows[row].some((cell) => isDrawn(cell) && !linesIn(cell).some(isHeaders));
   return read.map((row, index): Row => {
     const lines = rows[index].flatMap(linesIn);
+    if (shows(index) && (row === 'asked' || !(lines.some(isLetterhead) || (top && index <= named && !read.includes('asked'))))) return row === 'asked' || row === 'exam' ? 'exam' : 'unsure';
+    // A title alone between the school's name or the exam's and the fields is the header's.
     return row === 'words' && letterhead && lines.length === 1 && mayBeTitle(lines[0]) && read[index - 1] === 'header' && read[index + 1] === 'header' ? 'header' : row;
   });
 };
 
-/** How many rows, from the first, are a header's: all of them, those before the exam's own, or none. */
-export function headerRows(table: Table): number {
-  const { rows, merges = [], pictures = [] } = table;
-  const read = readRows(table);
-  const named = read.findIndex((row) => row !== 'blank');
-  // Pictures alone under the fields are no logo.
-  const stops = read.findIndex((row, index) => row === 'exam' || row === 'words' || row === 'unsure' || (row === 'blank' && index > named && pictures.some((picture) => picture.row === index)));
+/** How many rows, from the first, are a header's: all of them, those before the exam's own, or none. `top`: nothing but the school's name stands over it. */
+export function headerRows(table: Table, top = true): number {
+  const { rows, merges = [] } = table;
+  const read = readRows(table, top);
+  const stops = read.findIndex((row) => row === 'exam' || row === 'words' || row === 'unsure');
   const count = stops < 0 ? rows.length : stops;
   const taken = read.slice(0, count);
   if (!taken.some((row) => row === 'header' || row === 'asked')) return 0;
   const blank = taken.filter((row) => row === 'blank').length;
   if (count > (blank ? ROWS.usual : ROWS.full)) return 0;
-  if (taken.some((_row, index) => isFilledUnder(table, index))) return 0;
+  if (taken.some((_row, index) => isFilledUnder(table, index)) || repeatsField(rows.slice(0, count).flat().flatMap(linesIn).filter(isHeaders))) return 0;
   // Empty rows under « Nom », « Prénom » are to fill in.
   if (blank > 1 && rows.slice(0, count).some((cells) => cells.some(isOpen))) return 0;
   // The exam's own rows go on from a question or a calculation that can be read without those over it.
   if (count < rows.length && (read[count] !== 'exam' || taken.includes('asked') || merges.some((merge) => merge.row < count && merge.row + merge.rows > count))) return 0;
   return count;
 }
-
-/** Whether a table holds something of the exam's, whoever asks for its header to go. */
-export const isExamTable = (table: Table) => readRows(table).some((row) => row === 'exam' || row === 'words') || table.rows.some((_row, index) => isFilledUnder(table, index));

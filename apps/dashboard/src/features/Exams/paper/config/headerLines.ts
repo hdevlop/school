@@ -58,8 +58,13 @@ const fieldAt = (line: string, at: number) => match(ABOUT, line, at) || match(PU
 /** A date, and a year: with what the marks are out of (« …… / 20 »), the only figures alone in a header. */
 const DATE = /(?<!\d)(?:\d{1,2}\s*[-–/.]\s*\d{1,2}\s*[-–/.]\s*(?:19|20)\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2})(?!\d)/gu;
 const SCHOOL_YEAR = /(?<!\d)((?:19|20)\d{2})\s*[-–—/]\s*((?:19|20)\d{2})(?!\d)/gu;
-const ONE_YEAR = /^\D*(?:19|20)\d{2}\D*$/u;
+/** A date to fill: « …… / …… / 2026 ». */
+const OPEN_DATE = /^\s*(?:[.…_]+\s*\/\s*){2}(?:(?:19|20)\d{2}|[.…_]+)\s*$/u;
+/** Room to write in. */
+const WRITING_ROOM = /\.{2,}|[…_]/u;
 const OUT_OF = /^[\s:.…_-]*\/\s*\d{1,3}\s*$|^\s*\d{1,3}\s*\/[\s.…_-]*$/u;
+/** A year and nothing else. */
+export const isYear = (words: string) => /^\s*(?:19|20)\d{2}\s*$/u.test(words);
 /** An operation between figures or places for them, a comparison, a list of figures. */
 const CALCULATION = new RegExp([
   String.raw`[=≠≤≥±√<>]`,
@@ -68,49 +73,87 @@ const CALCULATION = new RegExp([
 ].join('|'), 'u');
 /**
  * Whether a line is something to work on, whatever words are beside it:
- * « 3 + 4 = …… », « 245 + 17 », « 12 ; 15 ; 18 », or figures alone, which a
- * header has only as a year or the marks.
+ * « 3 + 4 = …… », « 245 + 17 », « 12 ; 15 ; 18 », or figures with no word to
+ * say what they are (« 1944 : …… »): a header has only a date, a year and the
+ * marks so, and no room to write after them. Whether a year by itself is one
+ * is for what stands around it to say (`isYear`).
  */
 export function isExamWork(words: string): boolean {
   const line = words.replace(/\u00a0/gu, ' ').replace(DATE, ' ')
     .replace(SCHOOL_YEAR, (years, from, to) => (Number(to) === Number(from) + 1 ? ' ' : years)).trim();
-  return CALCULATION.test(line) || (!/\p{L}/u.test(line) && /\p{N}/u.test(line) && !OUT_OF.test(line) && !ONE_YEAR.test(line));
+  if (CALCULATION.test(line)) return true;
+  if (/\p{L}/u.test(words) || !/\p{N}/u.test(words) || OUT_OF.test(words) || OPEN_DATE.test(words) || isYear(words)) return false;
+  return /\p{N}/u.test(line) || WRITING_ROOM.test(line);
 }
 
-/** Whether a line is made of a header's things alone, one after the other. */
-function isFields(line: string): boolean {
+/** A field of a header and what it is filled with, empty when that is left to write. */
+export type HeaderField = { name: string; value: string };
+const plain = (words: string) => words.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/gu, ' ').trim();
+
+/** The fields of a line made of a header's things alone, one after the other; null for any other line. */
+function readFields(line: string): HeaderField[] | null {
+  const fields: HeaderField[] = [];
   let at = pastRoom(line, 0);
-  if (at === line.length) return false;
+  if (at === line.length) return null;
   while (at < line.length) {
     // « Nom de l'école » is no pupil's: it is looked for first.
     const about = match(ABOUT, line, at), pupil = about ? 0 : match(PUPIL, line, at);
     if (pupil) {
-      let next = pastRoom(line, at + pupil);
-      if (!fieldAt(line, next)) next = pastRoom(line, next + (PERSON.exec(line.slice(next))?.[0].length ?? 0));
-      if (next < line.length && !fieldAt(line, next) && !/^\d+\s*$/u.test(line.slice(next))) return false;
+      let next = pastRoom(line, at + pupil), person = '';
+      if (!fieldAt(line, next)) {
+        person = PERSON.exec(line.slice(next))?.[0] ?? '';
+        next = pastRoom(line, next + person.length);
+      }
+      if (next < line.length && !fieldAt(line, next) && !/^\d+\s*$/u.test(line.slice(next))) return null;
+      fields.push({ name: plain(line.slice(at, at + pupil)), value: plain(person) });
       at = next;
       continue;
     }
     const named = about ? 0 : match(INSTITUTION, line, at) || match(EXAM, line, at) || match(SUBJECT, line, at) || match(YEARS, line, at);
     const number = about || named ? 0 : /^\d+(?![\p{L}\d])/u.exec(line.slice(at))?.[0].length ?? 0;
     // « École, maison, jardin » is a list of words.
-    if ((!about && !named && !number) || (named && /^\s*[,;]/u.test(line.slice(at + named)))) return false;
+    if ((!about && !named && !number) || (named && /^\s*[,;]/u.test(line.slice(at + named)))) return null;
     const from = at + (about || named || number);
-    if (about && ((PLAIN_WORD.test(line.slice(at, from)) && !SET_OFF.test(line.slice(from)) && !fieldAt(line, pastRoom(line, from))) || OF_LESSON.test(line.slice(from).replace(/^[\s:]+/u, '')))) return false;
+    if (about && ((PLAIN_WORD.test(line.slice(at, from)) && !SET_OFF.test(line.slice(from)) && !fieldAt(line, pastRoom(line, from))) || OF_LESSON.test(line.slice(from).replace(/^[\s:]+/u, '')))) return null;
     // A figure stands by itself: what goes on after it is not a header's.
-    if (number && from < line.length && pastRoom(line, from) < line.length && !match(ROOM_HERE, line, from) && !fieldAt(line, pastRoom(line, from))) return false;
+    if (number && from < line.length && pastRoom(line, from) < line.length && !match(ROOM_HERE, line, from) && !fieldAt(line, pastRoom(line, from))) return null;
     const colon = /^\s*:?\s*/u.exec(line.slice(from))![0].length;
     let end = from + colon;
     while (end < line.length && !match(about ? ROOM_HERE : NAME_ENDS, line, end) && !(/[\s|,/(]/u.test(line[end - 1]) && fieldAt(line, end))) end++;
     const value = line.slice(from + colon, end).trim();
-    if (value.length > (about ? VALUE.about : VALUE.named)) return false;
-    if (about && !/^date/iu.test(line.slice(at)) && OPENS_ON.test(value)) return false;
+    if (value.length > (about ? VALUE.about : VALUE.named)) return null;
+    // « Année 1944 : …… » asks what goes with it.
+    if (/\p{N}\s*:$/u.test(value) && WRITING_ROOM.test(line.slice(end))) return null;
+    if (about && !/^date/iu.test(line.slice(at)) && OPENS_ON.test(value)) return null;
     // « Classe : chat, lion » has words to sort.
-    if (about && /[,،;]\s*\p{L}/u.test(value) && !match(SUBJECT, value, 0)) return false;
+    if (about && /[,،;]\s*\p{L}/u.test(value) && !match(SUBJECT, value, 0)) return null;
+    if (about) fields.push({ name: plain(line.slice(at, from)), value: WRITING_ROOM.test(value) ? '' : plain(value) });
     at = pastRoom(line, end);
   }
-  return true;
+  return fields;
 }
+
+const isFields = (line: string) => readFields(line) !== null;
+/** The fields a header's line names: « Nom : …… Classe : CE6 ». */
+export const fieldsOf = (words: string): HeaderField[] => readFields(words.replace(/\u00a0/gu, ' ').trim()) ?? [];
+
+/** What a header may ask for more than once. */
+const MANY = /^(?:signature|appreciation|la note|notes?|التوقيع|النقطة)$/u;
+/**
+ * A header names each of its fields once. Where one comes again with
+ * something else in it (« Nom : Ali », then « Nom : Sara »), or is left to
+ * write twice, they are what the exam is about. `filled`: the first was left
+ * to write and is the pupil's, the next one's are the exam's.
+ */
+export function namedAgain(before: readonly HeaderField[], next: readonly HeaderField[]): 'filled' | 'both' | null {
+  const again = next.flatMap((field) => before.filter((one) => one.name === field.name && !MANY.test(one.name) && (one.value !== field.value || !field.value)).map((one) => ({ one, field })));
+  return again.length ? (again.some(({ one, field }) => !one.value && field.value) ? 'filled' : 'both') : null;
+}
+/** The same among lines that go together. */
+export const repeatsField = (lines: readonly string[]) => {
+  const fields = lines.flatMap(fieldsOf);
+  return fields.some((field, index) => namedAgain(fields.slice(0, index), [field]) !== null);
+};
 
 /** « le nom », « الاسم » where a sentence speaks of it, rather than where a field opens. */
 function speaksOfName(line: string) {

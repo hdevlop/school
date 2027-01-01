@@ -774,14 +774,18 @@ After F10, add a summary of changes to text, images, questions and marks between
 | Opens with the school’s header | School’s header is used. The file’s own is kept aside with the paper and can be put back at any time, after a reload too. |
 | Opens with little of one: the class, the school’s name, the exam’s title | The same. A paper never has two headers (the owner’s rule, 1 January 2027). |
 | Asks something inside its header | The header goes, and what it asks stays at the top of the paper. |
-| Has its first questions in the header’s own table | The header’s rows go, the questions stay as they were drawn. |
-| Opens with a table no one can be sure of (« Nom », « Âge » over names and figures) | The table stays, whole. |
+| Has its first questions in the header’s own table, or a figure beside an instruction | The header’s rows go, the questions and the figure stay as they were drawn. |
+| Opens with a table no one can be sure of (« Nom », « Âge » over names and figures, several pupils and their classes) | The table stays, whole. |
 | Is written in Arabic, or in French | The paper and School’s header are in that language. A file in both keeps the paper’s language. |
 | Is a correction | It opens, still says « Corrigé », and the notice warns until it is closed. Printing it for the pupils asks first, as before. |
 | Holds something the paper cannot draw | The rest opens. The notice says so, with the details in **Options**. |
 | Cannot be read | The paper does not change, and the reason is told. |
 
-**How a header is recognised.** From the top, line by line and row by row in a table, as long as all of it is a header’s own things: the school and who it answers to, the pupil’s fields with only room to write, the class, the year, the subject, the exam’s name, a logo. The first line or row that is anything else ends it: an instruction, a calculation, figures, an equation. A table with words that are neither a header’s nor clearly a question stays whole, as a header seen twice is put right in a moment and a missing question is not seen. « Souligne le nom : le chat dort. », « Nom : chat, table » and « Classe grammaticale : …… » are the exam’s and stay (`config/headerLines.ts`, `config/headerTable.ts`, `openingHeader`).
+**How a header is recognised.** From the top, line by line and row by row in a table, as long as all of it is a header’s own things: the school and who it answers to, the pupil’s fields with only room to write, the class, the school year, the subject, the exam’s name, a logo. The first line or row that is anything else ends it. Three rules, rather than a list of exceptions:
+
+1. **What may be the exam’s stays.** An instruction, a calculation, an equation, a chart, figures, a year or a date with room to write after it. A field that comes again with something else in it (« Nom : Ali », then « Nom : Sara »). A picture, unless it is where a logo stands: over the header, in its first row, or beside the school’s name, in a header that asks nothing. A table no one can part stays whole, as a header seen twice is put right in a moment and a missing question is not seen.
+2. **There is one answer.** Opening a file, inserting one and going from one header to the other all ask `openingHeader` (`config/wordHeader.ts`, over `headerLines.ts` and `headerTable.ts`). Once a header is kept aside, none is looked for under it.
+3. **What the teacher changed is theirs.** An instruction taken out of the header is on the paper as writing. When the original header comes back, that instruction is in it again only if nobody touched it; changed, moved or deleted, the header comes back without it.
 
 **The notice** has one line of its own above the paper and covers nothing of it. It says the one thing that matters most and offers **Restaurer l’en-tête original**, **Options** and ×. It leaves by itself after 12 seconds, unless it is being read or warns of something. Undoing the opening removes it for good; doing it again brings it back.
 
@@ -791,7 +795,7 @@ After F10, add a summary of changes to text, images, questions and marks between
 
 **Limits.** Margins stay the paper’s on an upright page; Word’s are one click away in **Options**. A PDF cannot be opened as a document. While `EXAM_PAPER_NEW_EDITING` is off, the file keeps its own header in place of School’s, as the kept header is a newer piece. Teacher Files already kept Word’s header and did not change.
 
-**Where it is.** `config/wordOpen.ts`, `components/WordOpenedNotice.tsx`, `components/PaperOptionsDialog.tsx`, `components/SaveAsDialog.tsx`, `hooks/usePaperCopy.ts`, and the `wordHeader` piece of the paper (reads 7). Checks: `wordOpen.test.ts`, `ExamPaperWordHeader.test.ts` and `scripts/test-exam-word-first.mjs`. The owner’s review of 1 January (two instructions set aside, an old reading text coming back, two headers, the correction’s label twice, the notice back after an undo) is corrected and in them, and so is the next one of the same day (questions in the header’s table, a table of names and ages, a calculation right under the subject). Chrome only: no real phone and no teacher yet.
+**Where it is.** `config/wordOpen.ts`, `components/WordOpenedNotice.tsx`, `components/PaperOptionsDialog.tsx`, `components/SaveAsDialog.tsx`, `hooks/usePaperCopy.ts`, and the `wordHeader` piece of the paper (reads 7). Checks: `wordOpen.test.ts`, `ExamPaperWordHeader.test.ts` and `scripts/test-exam-word-first.mjs`. The owner’s review of 1 January (two instructions set aside, an old reading text coming back, two headers, the correction’s label twice, the notice back after an undo) is corrected and in them, and so are the next two of the same day (questions in the header’s table, a table of names and ages, a calculation right under the subject; then a figure beside an instruction, years to write about, several pupils, words lost when the school’s header is asked for again, an instruction printed twice). Chrome only: no real phone and no teacher yet.
 
 ## SVT. Owner walkthrough with the original Word paper
 

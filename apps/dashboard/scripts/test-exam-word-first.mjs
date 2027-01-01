@@ -14,6 +14,15 @@ const p = (text, { bold = false, rtl = false } = {}) => `<w:p>${rtl ? '<w:pPr><w
 const tbl = (rows, { rtl = false } = {}) => `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((side) => `<w:${side} w:val="single" w:sz="4" w:color="000000"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${rows[0].map(() => '<w:gridCol w:w="4500"/>').join('')}</w:tblGrid>${rows.map((cells) => `<w:tr>${cells.map((cell) => `<w:tc>${p(cell, { rtl })}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
 const docx = (...body) => Buffer.from(zipSync({ 'word/document.xml': strToU8(`<w:document ${W}><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>`) }));
 
+/** A file with a small picture, `PICTURE`, in its writing. */
+const PICTURE = '<w:r><w:drawing><wp:inline><wp:extent cx="900000" cy="900000"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="900000" cy="900000"/></a:xfrm></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+const SQUARE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC', 'base64');
+const pictured = (...body) => Buffer.from(zipSync({
+  'word/document.xml': strToU8(`<w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>`),
+  'word/_rels/document.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>'),
+  'word/media/image1.png': new Uint8Array(SQUARE),
+}));
+
 const TOP = tbl([['Groupe scolaire Les Oliviers', 'Année scolaire : 2026/2027'], ['Nom et prénom : ……………', 'Classe : CE2']]);
 const EXERCISES = [p('Exercice 1 : Calcule', { bold: true }), p('12 + 5 = ……'), tbl([['5 + 3', '8 - 2'], ['……', '……']]), p('Exercice 2 : Écris une phrase.', { bold: true }), p('…………………………')];
 const FILE = docx(TOP, p('Contrôle de mathématiques', { bold: true }), ...EXERCISES);
@@ -269,6 +278,60 @@ const checks = {
       } else assert.equal(aside(school.papers.to), '');
       await it.close();
     }
+  },
+  'nothing of the exam’s goes from one header to the other: a figure, years, pupils, words to sort': async (app) => {
+    const fields = ['Nom : …………', 'Classe : CE6'];
+    const figure = tbl([fields, ['Observe la figure.', 'Note : …… / 20']]).replace('Observe la figure.</w:t></w:r>', (words) => `${words}${PICTURE}`);
+    for (const [name, lang, file, pupils, gone] of [
+      ['figure', 'fr', pictured(figure, p('Combien de triangles vois-tu ?')), ['Observe la figure.', 'Note : …… / 20', 'Combien de triangles vois-tu ?'], 'Classe : CE6'],
+      ['years', 'fr', docx(p('École Al Amal'), p('Nom : ……… Classe : CE6'), p('Histoire'), p('1944 : ………………'), p('1956 : ………………'), p('Quel événement correspond à chaque année ?')), ['1944 : ………………', '1956 : ………………', 'Quel événement correspond à chaque année ?'], 'Histoire'],
+      ['years-ar', 'ar', docx(...['الاسم : …… القسم : ……', 'التاريخ', '1944 : ……………', '1956 : ……………', 'ما الحدث المرتبط بكل سنة ؟'].map((line) => p(line, { rtl: true }))), ['1944 : ……………', '1956 : ……………', 'ما الحدث المرتبط بكل سنة ؟'], 'التاريخ'],
+      ['pupils', 'fr', docx(tbl([['Nom : Ali', 'Classe : CE6'], ['Nom : Sara', 'Classe : CE5']]), p('Qui est en CE5 ?')), ['Nom : Ali', 'Classe : CE6', 'Nom : Sara', 'Classe : CE5', 'Qui est en CE5 ?'], null],
+      ['lesson', 'fr', docx(p('École Al Amal'), p('Nom : …… Classe : CE6'), p('Classe : chat, lion, table'), p('Écris les animaux dans la première colonne.')), ['Classe : chat, lion, table', 'Écris les animaux dans la première colonne.'], 'École Al Amal'],
+    ]) {
+      const school = server({ papers: { to: blank(lang) } });
+      const it = await start(app, school, { lang });
+      const kept = () => words(school.papers.to) === pupils.join('\n') && school.papers.to.header.showLetterhead !== false;
+      const figures = () => school.papers.to.freeBlocks.flatMap((block) => block.pictures ?? []).length;
+      await choose(it, file);
+      await it.saved(kept);
+      await it.shot(`word-first-exam-${name}`);
+      assert.equal(figures(), name === 'figure' ? 1 : 0);
+      if (gone) {
+        assert.ok(aside(school.papers.to).includes(gone), `${name}: the header is not kept aside`);
+        // Under the school's header there is nothing more to take away; over its own, the same goes again.
+        await fileMenu(it, it.t.file.options);
+        assert.equal(await it.dialog.getByRole('button', { name: it.t.file.useSchoolHeader, exact: true }).count(), 0, name);
+        await it.dialog.getByRole('button', { name: it.t.word.opened.restore, exact: true }).click();
+        await it.saved(() => words(school.papers.to).includes(gone) && words(school.papers.to).endsWith(pupils.join('\n')));
+        await fileMenu(it, it.t.file.options);
+        await it.dialog.getByRole('button', { name: it.t.file.useSchoolHeader, exact: true }).click();
+        await it.saved(() => kept() && aside(school.papers.to).includes(gone));
+        assert.equal(figures(), name === 'figure' ? 1 : 0);
+      } else assert.equal(aside(school.papers.to), '');
+      await it.close();
+    }
+  },
+  'an instruction changed by the teacher is the only one once the original header is back': async (app) => {
+    const ask = 'Réponds sur la feuille.', mine = 'Écris dans le cahier.', question = 'Exercice 1. Quelle est la capitale du Maroc ?';
+    const school = server({ papers: { to: blank() } });
+    const it = await start(app, school);
+    await choose(it, docx(tbl([['Nom : …………', 'Classe : CE6'], [ask, 'Note : …… / 20']]), p(question)));
+    await it.saved(() => words(school.papers.to) === `${ask}\n${question}`);
+    await sheet(it).getByText(ask, { exact: true }).click();
+    await it.page.keyboard.press('Home');
+    await it.page.keyboard.press('Shift+End');
+    await it.page.keyboard.type(mine);
+    await it.saved(() => words(school.papers.to) === `${mine}\n${question}`);
+    await it.page.reload();
+    await sheet(it).waitFor();
+    await fileMenu(it, it.t.file.options);
+    await it.dialog.getByRole('button', { name: it.t.word.opened.restore, exact: true }).click();
+    await it.saved(() => words(school.papers.to).includes('Nom : ') && words(school.papers.to).endsWith(`${mine}\n${question}`));
+    const shown = await sheet(it).innerText();
+    assert.ok(!shown.includes(ask) && shown.split(mine).length === 2 && shown.includes('Note : ……'), shown);
+    await it.shot('word-first-instruction-changed');
+    await it.close();
   },
   'dropped on the paper, and a file that is none': async (app) => {
     const school = server({ papers: { to: blank() }, ai: { parts: [] } });

@@ -6,7 +6,8 @@ import { docxWritingFrom, groupDocxNotes, readDocxWriting, type DocxItem, type P
 import { clearedPaper, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { cellPictures, editTable, mergeCells, mirrorTable, splitCell, withCellPictures } from '@/features/Exams/paper/config/freeTable';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
-import { hasWordContent, placeWordItems, resolveDocxPictures, withoutWordHeader, withoutWordPictures, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { hasWordContent, placeWordItems, resolveDocxPictures, withoutWordPictures, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { openingHeader } from '@/features/Exams/paper/config/wordHeader';
 import { PICTURE, pictures as exported } from './word/papers';
 
 /**
@@ -348,12 +349,14 @@ describe('a layout on the paper', () => {
     expect(hasWordContent(withoutWordPictures([...items, { kind: 'text', fragment: { paragraphs: ['x'] } }]))).toBe(true);
   });
 
-  it('a logo in the school’s header goes with it; a framed title ends it', () => {
-    const header: WordItem = { kind: 'table', rows: [['', 'Nom :']], align: ['left', 'left'], header: false, rightToLeft: false, pictures: [{ row: 0, column: 0, src: PICTURE, width: 30, ratio: 1 }] };
+  it('a logo in the school’s header goes with it, and the exam’s name in a frame; one under the fields stays', () => {
+    const header = (words: string): WordItem => ({ kind: 'table', rows: [['', words]], align: ['left', 'left'], header: false, rightToLeft: false, pictures: [{ row: 0, column: 0, src: PICTURE, width: 30, ratio: 1 }] });
     const frame = (text: string): WordItem => ({ kind: 'table', rows: [[text]], align: ['center'], header: false, rightToLeft: false, layout: true });
     const rest: WordItem = { kind: 'text', fragment: { paragraphs: ['Exercice 1'] } };
-    expect(withoutWordHeader([header, frame('Contrôle de mathématiques'), rest])?.items).toEqual([frame('Contrôle de mathématiques'), rest]);
-    expect(withoutWordHeader([frame('Lis le texte avec attention.'), header, rest])).toBeNull();
+    expect(openingHeader([header('École Al Amal\nNom :'), frame('Contrôle de mathématiques'), rest])?.items).toEqual([rest]);
+    expect(openingHeader([header('Nom :'), rest])?.items).toEqual([rest]);
+    expect(openingHeader([{ kind: 'text', fragment: { paragraphs: ['Classe : CE2'] } }, header('Nom :'), rest])?.items).toEqual([header('Nom :'), rest]);
+    expect(openingHeader([frame('Lis le texte avec attention.'), header('École Al Amal\nNom :'), rest])).toBeNull();
   });
 });
 
@@ -384,7 +387,7 @@ describe('a cell’s pictures on the paper', () => {
     const { bytes } = paperDocx(paper, { key: false, pictures: exported, title: 'Images' });
     const back = readDocxWriting(bytes);
     const { items } = await resolveDocxPictures(back, async () => ({ src: PICTURE, ratio: 2 }));
-    const found = withoutWordHeader(items)!.items.find((item) => item.kind === 'table')!;
+    const found = openingHeader(items)!.items.find((item) => item.kind === 'table')!;
     expect(found).toMatchObject({ rows: table().rows });
     expect(found.pictures?.map(({ row, column, below }) => [row, column, Boolean(below)])).toEqual([[0, 1, false], [1, 0, false], [1, 2, false]]);
     expect(cellPictures(found, { row: 0, column: 1 })[0].width).toBeCloseTo(30, 0);

@@ -11,7 +11,8 @@ import { underCorrectionLabel, wordCorrection } from '../config/correctionSheet'
 import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxPage } from '../config/docxWriting';
 import type { FreeSelection } from '../config/paperFreeText';
 import { sheetWidthPx } from '../config/paperPage';
-import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordPictures, withWordPage, wordCaret, wordHeaderOf, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordPictures, withWordPage, wordCaret, type WordItem, type WordPlacement } from '../config/paperWordImport';
+import { wordHeaderOf } from '../config/wordHeader';
 
 const DOCX_GAP_KINDS = Object.keys(DOCX_GAPS) as DocxGap[];
 import { framedExercises, readWrittenExercises } from '../config/writtenExercises';

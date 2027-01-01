@@ -4,7 +4,8 @@ import type { ExamPaper, ExamPaperLanguage, FreeTextBlock } from '@sms/contracts
 import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
 import { createPart, createQuestion, emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { paperDocx, type ExportPicture } from '@/features/Exams/paper/config/paperDocx';
-import { withoutWordHeader, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { openingHeader } from '@/features/Exams/paper/config/wordHeader';
 import { replaceWriting } from '@/features/Exams/paper/config/writingFormat';
 import { readEquation } from '@/features/Exams/paper/config/equation';
 import { mathTokens } from '@/features/Exams/paper/config/writingMath';
@@ -199,7 +200,7 @@ describe('a paper exported then imported does not print its header twice', () =>
       paper.parts = [createPart('Lecture', 0, [createQuestion('short_answer', { prompt, lines: 1 })])];
       const { items } = await readDocxWriting(paperDocx(paper, { key: false, pictures, title: 'Contrôle' }).bytes);
       // No picture in this file: its items are the import's as they are.
-      const cut = withoutWordHeader(items as WordItem[])!;
+      const cut = openingHeader(items as WordItem[])!;
       expect(cut).not.toBeNull();
       const kept = JSON.stringify(cut.items);
       expect(kept).not.toContain(subject);

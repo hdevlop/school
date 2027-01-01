@@ -2,14 +2,11 @@ import {
   EXAM_PAPER_LIMITS, FREE_IMAGE_MM, FREE_IMAGE_WRAP_MAX, freeTextFits, paperItemPictureCount, paperPictureCount, tablePictureCount,
   type ExamPaper, type FreeBlock, type FreeCellPicture, type FreeImageBlock, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
-import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
-import { asksPupils, isExamWork, isHeaderLine, isInstitutionLine } from './headerLines';
-import { isExamTable } from './headerTable';
-import { headerSignature } from './printedHeader';
+import { DOCX_GAPS, DOCX_GAP_PATTERN, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
 import { clearedPaper, DEFAULT_IMAGE_WIDTH, isPaperBlank } from './examPaperModel';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
-import { cellPictureWidth, cellRoom, editTable, mirrorTable } from './freeTable';
+import { cellPictureWidth, cellRoom, mirrorTable } from './freeTable';
 import { cellFormat, cellText, withCellWriting } from './tableWriting';
 import { writtenTight } from './writtenTight';
 import { openBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
@@ -277,7 +274,7 @@ export const withoutWordPictures = (items: readonly WordItem[]): WordItem[] => i
 
 const GAPS = { id: 'gaps', partId: null, beforeQuestionId: null };
 /** A block's words and formatting alone. */
-function fragmentOf(block: FreeTextBlock): WritingFragment {
+export function fragmentOf(block: FreeTextBlock): WritingFragment {
   const fragment: WritingFragment = { paragraphs: block.paragraphs };
   if (block.runs?.length) fragment.runs = block.runs;
   if (block.layout?.length) fragment.layout = block.layout;
@@ -298,21 +295,24 @@ export const hasDocxGaps = (items: readonly WordItem[]) => items.some((item) => 
  */
 export function fillDocxGaps(items: readonly WordItem[], labels: Record<DocxGap, string> | null): WordItem[] {
   const word = (character: string) => (labels ? labels[GAP_KINDS.get(character) ?? 'object'] : '');
-  const filled = (block: FreeTextBlock) => [...freeValue(block).matchAll(DOCX_GAP_PATTERN)].reverse()
-    .reduce((next, match) => replaceWriting(next, { start: match.index, end: match.index + 1 }, word(match[0])), block);
-  return items.map((item) => {
-    if (item.kind === 'table') {
-      return item.rows.reduce((table, cells, row) => cells.reduce((next, words, column) => (
-        words.search(DOCX_GAP_PATTERN) < 0 ? next : withCellWriting(next, { row, column }, filled(cellText(GAPS, words, cellFormat(next, { row, column }))))
-      ), table), item);
-    }
-    if (item.kind !== 'text') return item;
-    const before: FreeTextBlock = { ...GAPS, kind: 'text', ...item.fragment };
-    const block = filled(before);
-    if (block === before) return item;
-    return { kind: 'text', fragment: fragmentOf(block) };
-  });
+  return withEachWriting(items, (block) => [...freeValue(block).matchAll(DOCX_GAP_PATTERN)].reverse()
+    .reduce((next, match) => replaceWriting(next, { start: match.index, end: match.index + 1 }, word(match[0])), block));
 }
+
+/** The items with each of their texts changed, a table's cells too; one `change` gives back as it is stays as it was. */
+export const withEachWriting = (items: readonly WordItem[], change: (block: FreeTextBlock) => FreeTextBlock): WordItem[] => items.map((item) => {
+  if (item.kind === 'table') {
+    return item.rows.reduce((table, cells, row) => cells.reduce((next, words, column) => {
+      const before = cellText(GAPS, words, cellFormat(next, { row, column }));
+      const after = change(before);
+      return after === before ? next : withCellWriting(next, { row, column }, after);
+    }, table), item);
+  }
+  if (item.kind !== 'text') return item;
+  const before: FreeTextBlock = { ...GAPS, kind: 'text', ...item.fragment };
+  const block = change(before);
+  return block === before ? item : { kind: 'text', fragment: fragmentOf(block) };
+});
 
 /**
  * Whether the file, as the teacher chose to take it, still holds anything:
@@ -321,120 +321,3 @@ export function fillDocxGaps(items: readonly WordItem[], labels: Record<DocxGap,
  */
 export const hasWordContent = (items: readonly WordItem[]) => items.some((item) => item.kind !== 'text'
   || item.fragment.paragraphs.some((paragraph) => paragraph.trim()));
-
-/** A table this short at the top can be the school's header; a longer one is the exam's. */
-const HEADER_TABLE_ROWS = 4;
-/** How many tables, pictures and lines from the top a header is looked for in. */
-const HEADER_REACH = 8;
-/** A text in a frame longer than this is the exam's, whatever words it holds. */
-const HEADER_FRAME = 300;
-
-/**
- * The file without the school's header that opens it (the kingdom, the
- * school, « Nom : », « الاسم : »…), which the paper prints its own way:
- * from the top, short tables and lines holding such words, with a logo,
- * blank lines or other short tables among them (the title and subject a
- * header often opens with, as the paper's own Word export writes it), up to
- * the last of them and the blank lines after. A title line that opens the file,
- * and an instruction anywhere, end it. `header`: what is left out, to show, and `cut`, its own items;
- * `null` when the file opens with no header.
- */
-export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem[]; header: string[]; cut: WordItem[] } | null {
-  type Unit = { item: number; paragraph?: number; text: string; header: boolean; blank: boolean; short?: boolean; institution?: boolean };
-  const units: Unit[] = [];
-  scan: for (const [index, item] of items.entries()) {
-    if (item.kind === 'text') {
-      for (const [paragraph, words] of item.fragment.paragraphs.entries()) {
-        const text = words.replace(DOCX_GAP_PATTERN, '').trim();
-        const header = HEADER_WORDS.test(text) && !asksPupils(text) && !isExamWork(text);
-        // The school's name on a line of its own opens a header, and the exam's may follow it: they go with the fields under them.
-        const short = !header && (isInstitutionLine(text) || (units.some((unit) => unit.header || unit.institution) && isHeaderLine(text)));
-        units.push({ item: index, paragraph, text, header, blank: !text, short, institution: short && isInstitutionLine(text) });
-        if (units.length >= HEADER_REACH) break scan;
-      }
-    } else {
-      const text = item.kind === 'table' ? item.rows.map((row) => row.join(' ')).join(' ').replace(/\s+/gu, ' ').trim() : '';
-      // A frame (one column) is read as the text it holds: a title in one ends the header.
-      const frame = item.kind === 'table' && item.align.length === 1;
-      // One that asks something of the pupils, or gives them something to work on, is theirs, whatever else it holds.
-      const short = item.kind === 'table' && item.rows.length <= HEADER_TABLE_ROWS && (!frame || text.length <= HEADER_FRAME) && !item.rows.flat().some(asksPupils) && !isExamTable(item);
-      const header = short && HEADER_WORDS.test(text);
-      const pictured = item.kind === 'image' || (item.kind === 'table' && !text && Boolean(item.pictures));
-      units.push({ item: index, text, header, blank: pictured, short: short && !frame });
-    }
-    if (units.length >= HEADER_REACH) break;
-  }
-  // A short table goes with a header after it: the title and subject a header often opens with, set apart.
-  const end = units.findIndex((unit) => !unit.header && !unit.blank && !unit.short);
-  const within = end < 0 ? units : units.slice(0, end);
-  const last = within.findLastIndex((unit) => unit.header);
-  if (last < 0) return null;
-  let cut = last + 1;
-  while (cut < within.length && within[cut].blank && within[cut].paragraph !== undefined) cut += 1;
-  const header = within.slice(0, cut).filter((unit) => !unit.blank).map((unit) => unit.text);
-  // Where the kept file begins: an item whole, or a text's paragraph after the header's lines.
-  const after = (unit: Unit) => {
-    const item = items[unit.item];
-    return unit.paragraph !== undefined && item.kind === 'text' && unit.paragraph + 1 < item.fragment.paragraphs.length
-      ? { item: unit.item, paragraph: unit.paragraph + 1 } : { item: unit.item + 1, paragraph: undefined };
-  };
-  const from = cut < units.length ? units[cut] : after(units[cut - 1]);
-  return { ...partedAt(items, from), header };
-}
-
-/** Some of a table's rows, as they were; no merge may join them to the others. */
-function tableRows<T extends Extract<WordItem, { kind: 'table' }>>(table: T, from: number, to: number): T {
-  let block: FreeTableBlock = { ...table, id: 'header', partId: null, beforeQuestionId: null };
-  for (let row = table.rows.length - 1; row >= 0; row--) if (row < from || row >= to) block = editTable(block, { id: 'header', row, column: 0 }, 'deleteRow');
-  const { id: _id, partId: _part, beforeQuestionId: _before, ...rows } = block;
-  return { ...rows, header: table.header && from === 0, rightToLeft: table.rightToLeft, ...(table.layout && { layout: table.layout }) } as T;
-}
-
-/** The items on both sides of a place: an item, a paragraph of a text, or a row of a table. */
-export function partedAt(items: readonly WordItem[], from: { item: number; paragraph?: number; row?: number }): { items: WordItem[]; cut: WordItem[] } {
-  const rest = items.slice(from.item);
-  const taken = items.slice(0, from.item);
-  if (from.row && rest[0]?.kind === 'table') {
-    const table = rest[0];
-    rest[0] = tableRows(table, from.row, table.rows.length);
-    taken.push(tableRows(table, 0, from.row));
-  }
-  if (from.paragraph && rest[0]?.kind === 'text') {
-    const { fragment } = rest[0];
-    const block: FreeTextBlock = { id: 'header', kind: 'text', partId: null, beforeQuestionId: null, ...fragment };
-    const start = fragment.paragraphs.slice(0, from.paragraph).reduce((sum, paragraph) => sum + paragraph.length + 1, 0);
-    const kept = sliceWriting(block, start, freeValue(block).length);
-    rest[0] = { kind: 'text', fragment: fragmentOf(kept) };
-    taken.push({ kind: 'text', fragment: fragmentOf(sliceWriting(block, 0, start - 1)) });
-  }
-  return { items: rest, cut: taken };
-}
-
-/**
- * The header a file opens with, to leave out. `printed`: it is, to the word,
- * the one the paper wrote in its own copy, so nothing of the teacher's goes
- * with it; what follows it stays, whatever it looks like. Any other is only
- * likely one: to show and ask about, never to leave out unasked.
- */
-export function wordHeaderOf(items: readonly WordItem[], signature?: string): { items: WordItem[]; header: string[]; cut: WordItem[]; printed: boolean } | null {
-  const printed = printedHeaderOf(items, signature);
-  if (printed) return printed;
-  const likely = withoutWordHeader(items);
-  return likely && { ...likely, printed: false };
-}
-
-/** The header the paper wrote in its own copy, to the word. */
-export function printedHeaderOf(items: readonly WordItem[], signature?: string): { items: WordItem[]; header: string[]; cut: WordItem[]; printed: boolean } | null {
-  if (signature) {
-    const texts: string[] = [];
-    let pictures = 0;
-    for (const [index, item] of items.slice(0, HEADER_REACH).entries()) {
-      if (item.kind === 'text') texts.push(...item.fragment.paragraphs);
-      else if (item.kind === 'table') { texts.push(...item.rows.flat()); pictures += item.pictures?.length ?? 0; }
-      else break;
-      if (item.kind !== 'table' || headerSignature(texts, pictures) !== signature) continue;
-      return { items: items.slice(index + 1), cut: items.slice(0, index + 1), header: texts.map((text) => text.replace(/\s+/gu, ' ').trim()).filter(Boolean), printed: true };
-    }
-  }
-  return null;
-}

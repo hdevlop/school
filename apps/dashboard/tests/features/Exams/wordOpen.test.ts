@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import type { ExamPaper } from '@sms/contracts';
 import { clearedPaper, emptyPaper, isPaperBlank } from '@/features/Exams/paper/config/examPaperModel';
-import { hasOwnHeader, openingHeader, openWord, withOriginalHeader, withSchoolHeader, wordHeaderLines, type WordFile } from '@/features/Exams/paper/config/wordOpen';
+import { hasOwnHeader, openWord, withOriginalHeader, withSchoolHeader, wordHeaderLines, type WordFile } from '@/features/Exams/paper/config/wordOpen';
 import { asksPupils, isHeaderLine } from '@/features/Exams/paper/config/headerLines';
 import type { WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { openingHeader, wordHeaderOf } from '@/features/Exams/paper/config/wordHeader';
+import { freeValue } from '@/features/Exams/paper/config/writingFormat';
 
 /** Invented files, shaped as the school's: their header in a table or in lines, then the exercises. */
 const text = (...paragraphs: string[]): WordItem => ({ kind: 'text', fragment: { paragraphs } });
@@ -112,10 +114,10 @@ describe('the exam in the header’s place', () => {
   });
 
   it('stays when a calculation or figures come right after the header', () => {
-    for (const line of ['3 + 4 = ……', '245 + 17', '12 - 5', '7 × 8 = ……', '…… + …… = 10', '12 ; 15 ; 18', '12   15   18', '3/4', '٣ + ٤ = ……', '5 < 8', '2025', 'Mathématiques : 3 + 4 = ……', 'Note : 12 + 5 = ……', 'Classe : chat, lion, table', '\uE000']) {
+    for (const line of ['3 + 4 = ……', '245 + 17', '12 - 5', '7 × 8 = ……', '…… + …… = 10', '12 ; 15 ; 18', '12   15   18', '3/4', '٣ + ٤ = ……', '5 < 8', '2025', '1944 : ……………', '1944 : …… 1956 : ……', '18/11/1955 : ……………', '1912/1956', 'Année 1944 : ……', 'Mathématiques : 3 + 4 = ……', 'Note : 12 + 5 = ……', 'Classe : chat, lion, table', '\uE000']) {
       const shown = line === '\uE000' ? '[équation]' : line;
-      if (line !== '2025') expect([line, seen(text('École Al Amal', 'Nom : ……… Classe : CE6', 'Mathématiques', line, '2) Calcule 7 × 8.'))]).toEqual([line, [shown, '2) Calcule 7 × 8.']]);
-      if (line !== '2025') expect([line, seen(table(FIELDS), table([line, 'chat']), ...BODY).slice(0, 2)]).toEqual([line, [shown, 'chat']]);
+      expect([line, seen(text('École Al Amal', 'Nom : ……… Classe : CE6', 'Mathématiques', line, '2) Calcule 7 × 8.'))]).toEqual([line, [shown, '2) Calcule 7 × 8.']]);
+      expect([line, seen(table(FIELDS), table([line, 'chat']), ...BODY).slice(0, 2)]).toEqual([line, [shown, 'chat']]);
     }
   });
 
@@ -151,6 +153,127 @@ describe('the exam in the header’s place', () => {
       [['Nom', '……………'], ['Prénom', '……………'], ['Classe', 'CE2']], [['Nom et prénom :', ''], ['Classe :', 'CE2'], ['Date :', '12/05/2026']], [['École Al Amal', 'Contrôle n° 1'], ['Mme Alaoui', '2026/2027']],
       [['Nom et prénom', 'Classe', 'N°'], ['', '', '']], [['Évaluation de français'], ['Lecture et compréhension'], ['Nom : ……']],
     ]) expect(seen(table(...rows), ...BODY)[0]).toBe('Exercice 1 : Calcule');
+  });
+});
+
+describe('what may be the exam’s', () => {
+  const picture = (row: number, column: number) => ({ row, column, src: 'data:image/png;base64,AA==', width: 20, ratio: 1 });
+  const pictured = (item: WordItem, ...places: [number, number][]) => ({ ...item, pictures: places.map(([row, column]) => picture(row, column)) }) as WordItem;
+  const image = { kind: 'image', src: 'data:image/png;base64,AA==', width: 30, ratio: 1, align: 'center' } as WordItem;
+  const pictures = (paper: ExamPaper) => (paper.freeBlocks ?? []).reduce((sum, block) => sum + (block.kind === 'image' ? 1 : block.kind === 'table' ? block.pictures?.length ?? 0 : 0), 0);
+  const FIELDS = ['Nom : …………', 'Classe : CE6'];
+  /** Opened, then from one header to the other: nothing of the exam's goes at any time. */
+  const through = (items: WordItem[], check: (paper: ExamPaper) => void) => {
+    const { paper } = open(blank(), word(items));
+    const back = withOriginalHeader(paper, ids());
+    for (const each of [paper, withSchoolHeader(paper, ids()), ...(back ? [withSchoolHeader(back, ids())] : [])]) check(each);
+    return paper;
+  };
+
+  it('is a picture beside an instruction, or where no logo stands', () => {
+    const question = text('Combien de triangles vois-tu ?');
+    const paper = through([pictured(table(FIELDS, ['Observe la figure.', 'Note : …… / 20']), [1, 0]), question], (each) => {
+      expect([pictures(each), written(each)]).toEqual([1, 'Observe la figure.\nNote : …… / 20\nCombien de triangles vois-tu ?']);
+    });
+    expect(wordHeaderLines(paper)).toEqual(['Nom : ………… Classe : CE6']);
+    for (const items of [
+      [pictured(table(FIELDS, ['', 'Note : …… / 20']), [1, 0]), question], [pictured(table(FIELDS, ['', '']), [1, 1]), question], [pictured(table(FIELDS, ['Note : …… / 20', '']), [1, 1]), question], [text('Classe : CE6'), pictured(table(['Nom : ……', '']), [0, 1]), question],
+      [text('École Al Amal', 'Nom : ……'), image, text('Géographie', 'Que montre la carte ?')], [table(FIELDS), image, text('Géographie', 'Que montre la carte ?')],
+      [pictured(table([...FIELDS, ''], ['Observe la figure.', '', 'Note : …… / 20']), [0, 2]), question], [pictured(table(['', ''], ['École Al Amal', 'Observe la figure.']), [0, 0]), question],
+      [image, table(['Nom : ……', 'Observe la figure.']), question],
+      [table(FIELDS), pictured(table(['', '']), [0, 0]), text('Géographie', 'Que montre la carte ?')],
+    ]) through(items, (each) => expect(pictures(each)).toBe(1));
+    // A drawing or a chart of Word's is as much to look at.
+    for (const gap of ['\uE001', '\uE002']) through([table(FIELDS, [`Observe :\n${gap}`, 'Note : …… / 20']), question], (each) => expect(written(each)).toContain(gap === '\uE001' ? '[graphique]' : '[dessin]'));
+  });
+
+  it('is no logo: the school’s goes with its header', () => {
+    for (const items of [
+      [pictured(table(['École Al Amal', '', 'Année scolaire : 2026/2027'], ['Nom : ……', '', 'Classe : ……']), [0, 1])], [pictured(table(['', ''], FIELDS), [0, 0])],
+      // With « Nom » alone under it or beside it, as the school's own files have it.
+      [image, table(FIELDS)], [pictured(table(['', ...FIELDS]), [0, 0])], [pictured(table(['', '']), [0, 1]), text('Nom : ……  Classe : ……')],
+      [image, text('École Al Amal', 'Nom : ……')], [text('École Al Amal'), image, text('Nom : ……  Classe : ……')],
+    ]) through([...items, ...BODY], (each) => expect([pictures(each), written(each).startsWith('Exercice 1')]).toEqual([0, true]));
+  });
+
+  it('is a year or a date to write about', () => {
+    for (const [top, years, question] of [
+      [['École Al Amal', 'Nom : ……… Classe : CE6', 'Histoire'], ['1944 : ………………', '1956 : ………………'], 'Quel événement correspond à chaque année ?'],
+      [['الاسم : …… القسم : ……', 'التاريخ'], ['1944 : ……………', '1956 : ……………'], 'ما الحدث المرتبط بكل سنة ؟'],
+      [['Nom : ……… Classe : CE6'], ['Année : 1944', 'Année : 1956'], 'Que s’est-il passé ?'],
+    ] as const) {
+      through([text(...top, ...years, question)], (each) => expect(written(each)).toBe([...years, question].join('\n')));
+      through([table(...years.map((year) => [year])), text(question)], (each) => expect(written(each)).toBe([...years, question].join('\n')));
+    }
+    // A year under what the header says is the header's.
+    through([table(['Contrôle n° 2\n2026', 'Nom : ……']), ...BODY], (each) => expect(written(each)).toStartWith('Exercice 1'));
+  });
+
+  it('is a field that comes again: several pupils, several classes', () => {
+    const question = 'Qui est en CE5 ?';
+    for (const rows of [
+      [['Nom : Ali', 'Classe : CE6'], ['Nom : Sara', 'Classe : CE5']], [['Nom : Ali', 'Nom : Sara'], ['Classe : CE6', 'Classe : CE5']], [['Nom : Ali', 'Classe : ……'], ['Nom : Sara', 'Classe : ……']],
+      [['Classe', 'CE5'], ['Classe', 'CE6']], [['الاسم : علي', 'القسم : الخامس'], ['الاسم : سارة', 'القسم : السادس']],
+    ]) {
+      through([table(...rows), text(question)], (each) => expect(written(each)).toBe([...rows.flat(), question].join('\n')));
+      // Under the header, the header alone goes; in lines as in a table.
+      through([text('École Al Amal', 'Nom : …… Classe : ……'), table(...rows), text(question)], (each) => expect(written(each)).toBe([...rows.flat(), question].join('\n')));
+    }
+    const lines = ['Nom : Ali  Classe : CE6', 'Nom : Sara  Classe : CE5'];
+    for (const top of [['École Al Amal'], ['École Al Amal', 'Nom : ……  Classe : CE6'], []]) through([text(...top, ...lines, question)], (each) => expect(written(each)).toBe([...lines, question].join('\n')));
+  });
+
+  it('is found the same whichever header is asked for, or for a file put into a paper', () => {
+    const lesson = ['Classe : chat, lion, table', 'Écris les animaux dans la première colonne et les objets dans la deuxième.'];
+    const items = [text('École Al Amal', 'Nom : …… Classe : CE6', ...lesson)];
+    through(items, (each) => {
+      expect(written(each)).toBe(lesson.join('\n'));
+      expect(hasOwnHeader(each)).toBe(false);
+    });
+    expect(wordHeaderOf(items)!.items).toEqual([text(...lesson)]);
+    // What is left at the top once a header is gone is not one more.
+    const pupil = ['Nom : Ali  Classe : CE5', 'Dans quelle classe est Ali ?'];
+    through([text('École Al Amal', 'Nom : ……  Classe : CE6', ...pupil)], (each) => expect(written(each)).toBe(pupil.join('\n')));
+  });
+});
+
+describe('the original header over what the teacher changed', () => {
+  const ask = 'Réponds sur la feuille.';
+  const question = 'Exercice 1. Quelle est la capitale du Maroc ?';
+  const edited = (paper: ExamPaper, ...paragraphs: string[]): ExamPaper => ({ ...paper, freeBlocks: paper.freeBlocks!.map((block, index) => (index || block.kind !== 'text' ? block : { id: block.id, kind: 'text', partId: null, beforeQuestionId: null, paragraphs })) });
+  const files = [
+    word([table(['Nom : …………', 'Classe : CE6'], [ask, 'Note : …… / 20']), text(question)]),
+    word([table(['Nom : …………', `Classe : CE6\n${ask}`]), text(question)]),
+    word([text(question)], { heading: { items: [table(['Nom : …………', 'Classe : CE6'], [ask, ''])], notes: [] } }),
+    word([text(question)], { heading: { items: [text('École Al Amal', ask, 'Nom : ……')], notes: [] } }),
+  ];
+
+  it('asks once, as the teacher left it: changed, moved or taken away', () => {
+    for (const file of files) {
+      const { paper } = open(blank(), file);
+      expect(written(paper)).toBe(`${ask}\n${question}`);
+      for (const lines of [['Écris dans le cahier.', question], [question], [question, ask], ['Bonne chance à tous.', ask, question]]) {
+        const mine = edited(paper, ...lines);
+        const back = withOriginalHeader(mine, ids())!;
+        expect(written(back)).toEndWith(lines.join('\n'));
+        expect(written(back).split(ask)).toHaveLength(lines.includes(ask) ? 2 : 1);
+        expect(written(back)).toContain('Nom : ……');
+        expect(written(withSchoolHeader(back, ids()))).toBe(written(mine));
+      }
+      // Only put in bold, it is the teacher's all the same.
+      const bold: ExamPaper = { ...paper, freeBlocks: paper.freeBlocks!.map((block, index) => (index || block.kind !== 'text' ? block : { ...block, runs: [{ start: 0, end: ask.length, bold: true }] })) };
+      const shown = withOriginalHeader(bold, ids())!;
+      expect(written(shown).split(ask)).toHaveLength(2);
+      expect(shown.freeBlocks!.some((block) => block.kind === 'text' && block.runs?.some((run) => run.bold && freeValue(block).slice(run.start, run.end) === ask))).toBe(true);
+      // Untouched, the header is as it was in Word.
+      expect(written(withOriginalHeader(paper, ids())!).split(ask)).toHaveLength(2);
+      expect(written(withOriginalHeader(paper, ids())!)).toEndWith(`\n${question}`);
+    }
+  });
+
+  it('keeps the rest of it as it was, and no empty row', () => {
+    const { paper } = open(blank(), files[2]);
+    expect(withOriginalHeader(edited(paper, question), ids())!.freeBlocks![0]).toMatchObject({ kind: 'table', rows: [['Nom : …………', 'Classe : CE6']] });
   });
 });
 

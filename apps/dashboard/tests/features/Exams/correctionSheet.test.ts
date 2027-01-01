@@ -2,7 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import type { FreeBlock } from '@sms/contracts';
 import { correctionLabel, paperCorrection, underCorrectionLabel, wordCorrection } from '@/features/Exams/paper/config/correctionSheet';
 import { createPart, createQuestion, emptyPaper, paperIssues } from '@/features/Exams/paper/config/examPaperModel';
-import { withoutWordHeader, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { openingHeader } from '@/features/Exams/paper/config/wordHeader';
 
 const text = (...paragraphs: string[]): WordItem => ({ kind: 'text', fragment: { paragraphs } });
 const header: WordItem = { kind: 'table', rows: [['', 'الامتحان الموحد المحلي\nفي مادة النشاط العلمي\nعناصر الإجابة وسلم التنقيط', '']], align: ['left', 'center', 'right'], header: false, rightToLeft: true };
@@ -31,7 +32,7 @@ describe('a teacher’s correction', () => {
     expect(label).toBe('عناصر الإجابة وسلم التنقيط');
     // The file's own header kept: the heading is in it already.
     expect(underCorrectionLabel(file.items, label)).toBe(file.items);
-    const left = withoutWordHeader(file.items)!.items;
+    const left = openingHeader(file.items)!.items;
     const kept = underCorrectionLabel(left, label);
     expect(kept).toHaveLength(left.length + 1);
     expect(kept[0]).toMatchObject({ kind: 'text', fragment: { paragraphs: [label!], layout: [{ align: 'center', direction: 'rtl' }] } });

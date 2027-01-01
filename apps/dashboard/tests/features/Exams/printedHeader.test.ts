@@ -4,7 +4,8 @@ import type { ExamPaper, ExamPaperLanguage, FreeBlock } from '@sms/contracts';
 import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
 import { emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
-import { wordHeaderOf, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { wordHeaderOf } from '@/features/Exams/paper/config/wordHeader';
 
 const LINE = 'Classe : 6B — Groupe B — Durée 45 min';
 const written = (language: ExamPaperLanguage, showLetterhead: boolean, ...paragraphs: string[]): ExamPaper => {
@@ -47,11 +48,11 @@ describe('the header of the paper’s own Word copy', () => {
     expect(words(found!.items)).toEqual([LINE]);
   });
 
-  it('is never taken from a copy printed without one: the line is only likely a header, to ask about', () => {
+  it('is never taken from a copy printed without one: a line that may be the exam’s stays', () => {
     const { items, found } = headerOf(fileOf(written('fr', false, LINE, 'Calcule.')));
     expect(words(items)).toEqual([LINE, 'Calcule.']);
-    expect(found?.printed).toBe(false);
-    expect(found?.header).toEqual([LINE]);
+    expect(found).toBeNull();
+    expect(headerOf(fileOf(written('fr', false, 'Nom : …… Classe : 6B', 'Calcule.'))).found).toMatchObject({ printed: false, header: ['Nom : …… Classe : 6B'] });
   });
 
   it('is only a likely one once a teacher wrote in it in Word', () => {

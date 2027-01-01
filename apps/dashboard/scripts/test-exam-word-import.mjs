@@ -33,9 +33,10 @@ const submit = (it) => it.dialog.getByRole('button', { name: new RegExp(`^(${it.
 /** What each page says, spaces apart: the same words on the same page. */
 const said = (pages) => pages.evaluateAll((all) => all.map((page) => page.textContent.replace(/\s+/gu, '')));
 
-/** A copy printed without the school's header, whose first line looks like one: never dropped unasked. */
+/** A copy printed without the school's header, that opens with one of its own: told before it goes. A line under it that may be the exam's stays. */
 async function testLikely(app) {
-  const school = server({ papers: { from: paperOf({ header: { ...header(20), showLetterhead: false }, freeBlocks: [text('w', [LINE, 'Calcule.'])] }), to: paperOf({}) } });
+  const fields = 'Nom : …… Classe : 6B';
+  const school = server({ papers: { from: paperOf({ header: { ...header(20), showLetterhead: false }, freeBlocks: [text('w', [fields, LINE, 'Calcule.'])] }), to: paperOf({}) } });
   const from = await start(app, school, 'from');
   const file = await exported(from);
   await from.close();
@@ -43,16 +44,18 @@ async function testLikely(app) {
   await choose(it, 'copie.docx', file);
   const lines = it.dialog.locator('[data-word-header-lines] li');
   await lines.first().waitFor();
-  assert.deepEqual(await lines.allInnerTexts(), [LINE]);
+  assert.deepEqual(await lines.allInnerTexts(), [fields]);
+  await it.dialog.locator('.ne-page', { hasText: LINE }).first().waitFor();
+  assert.equal(await it.dialog.locator('.ne-page', { hasText: fields }).count(), 0);
   await it.dialog.locator('[data-word-pages]').waitFor();
   await fits(it, 'the header choice');
   await it.shot('likely-header');
   await it.dialog.locator('input[value=wordHeader]').check();
   assert.equal(await lines.count(), 0);
-  await it.dialog.locator('.ne-page', { hasText: LINE }).first().waitFor();
+  await it.dialog.locator('.ne-page', { hasText: fields }).first().waitFor();
   await submit(it);
   await it.saved(() => school.papers.to.freeBlocks.length);
-  assert.deepEqual(wordsOf(school.papers.to), [LINE, 'Calcule.']);
+  assert.deepEqual(wordsOf(school.papers.to), [fields, LINE, 'Calcule.']);
   await it.close();
   // On a phone, the whole page fits the preview's width.
   const phone = await start(app, server({ papers: { to: paperOf({}) } }), 'to', { width: 390, height: 844, touch: true });

@@ -1,15 +1,16 @@
 import { EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, type ExamPaper, type ExamPaperLanguage, type FreeBlock } from '@sms/contracts';
 import { opensInEditor } from '../adapter/opensInEditor';
-import { correctionLabel, paperCorrection, underCorrectionLabel, withoutAddedLabel, wordCorrection } from './correctionSheet';
-import { DOCX_GAP_PATTERN, type DocxGap, type DocxNote, type DocxPage } from './docxWriting';
+import { paperCorrection, underCorrectionLabel, withoutAddedLabel, wordCorrection } from './correctionSheet';
+import { type DocxGap, type DocxNote, type DocxPage } from './docxWriting';
 import { clearedPaper, isPaperBlank } from './examPaperModel';
-import { mirrorTable } from './freeTable';
-import { asksPupils, isExamWork, isHeaderKnown, isHeaderLine, mayBeLesson } from './headerLines';
-import { headerRows, holdsWork, linesIn } from './headerTable';
+import { editTable } from './freeTable';
+import { asksPupils, isExamWork } from './headerLines';
+import { linesIn } from './headerTable';
 import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
-import { fillDocxGaps, hasWordContent, partedAt, placeBlocks, placeWordItems, printedHeaderOf, withWordPage, wordHeaderOf, type WordItem } from './paperWordImport';
-import { freeValue, sliceWriting } from './writingFormat';
+import { fillDocxGaps, hasWordContent, placeBlocks, placeWordItems, withEachWriting, withWordPage, type WordItem } from './paperWordImport';
+import { openingHeader, printedHeaderOf } from './wordHeader';
+import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
 
 /**
  * A Word file opened as Word opens it: its writing on the paper at once, with
@@ -45,52 +46,8 @@ export type WordOpened = {
 };
 
 const TOP = { partId: null, beforeQuestionId: null };
-/** How far from the top a header may go, in lines and tables. */
-const REACH = 40;
 /** What the pupils are asked, or given to work on, in a file's header: it stays on their copy. */
 const askedIn = (items: readonly WordItem[]) => items.flatMap(textsOf).flatMap(linesIn).filter((line) => asksPupils(line) || isExamWork(line)).map((line) => line.trim());
-
-/**
- * The header a file opens with, whole: the school, the pupil's fields, the
- * exam's name, its tables and its logo, up to the last of them. Every line and
- * every row of it is known for what it is (`headerLines.ts`,
- * `headerTable.ts`); the first one that is not ends it, in a table too. Null when the file opens with the exam itself.
- */
-export function openingHeader(items: readonly WordItem[]): { items: WordItem[]; header: string[]; cut: WordItem[] } | null {
-  const header: string[] = [];
-  let pending: string[] = [];
-  type Place = { item: number; paragraph?: number; row?: number };
-  let end: Place | null = null;
-  let known = false, count = 0;
-  const take = (lines: string[], next: Place) => {
-    header.push(...pending, ...lines);
-    pending = [];
-    known ||= lines.some((line) => isHeaderKnown(line) && !asksPupils(line));
-    end = next;
-  };
-  scan: for (const [index, item] of items.entries()) {
-    if (++count > REACH) break;
-    if (item.kind === 'image') continue;
-    if (item.kind === 'text') {
-      for (const [paragraph, text] of item.fragment.paragraphs.entries()) {
-        if (holdsWork(text)) break scan;
-        const lines = linesIn(text);
-        const next = paragraph + 1 < item.fragment.paragraphs.length ? { item: index, paragraph: paragraph + 1 } : { item: index + 1 };
-        if (!lines.length) { if (!text.replace(DOCX_GAP_PATTERN, '').trim() && end && !pending.length) end = next; continue; }
-        if (++count > REACH || !lines.every((line) => isHeaderLine(line) && !mayBeLesson(line))) break scan;
-        // That it is a correction is for the exam to say, unless more of the header follows.
-        if (lines.every((line) => correctionLabel(line) !== null)) pending.push(...lines); else take(lines, next);
-      }
-      continue;
-    }
-    if (item.kind !== 'table') break;
-    if (item.pictures?.length && !item.rows.flat().some((cell) => linesIn(cell).length || holdsWork(cell))) continue;
-    const rows = headerRows(item);
-    if (rows) take(item.rows.slice(0, rows).flat().flatMap(linesIn), rows < item.rows.length ? { item: index, row: rows } : { item: index + 1 });
-    if (rows < item.rows.length) break;
-  }
-  return known && end ? { ...partedAt(items, end), header } : null;
-}
 
 /** The paper a file is opened on: one written before gives its look and page away with its content, as a new one. */
 function freshPaper(paper: ExamPaper): ExamPaper {
@@ -210,24 +167,54 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
   return open(aside);
 }
 
-/** The writing without what was taken out of the header for the pupils, when that header comes back: it is asked once. */
-function withoutAsked(block: FreeBlock | null | undefined, asked: readonly string[]): FreeBlock | null | undefined {
-  if (!asked.length || block?.kind !== 'text' || !asked.every((line, index) => block.paragraphs[index] === line)) return block;
-  return block.paragraphs.length > asked.length ? sliceWriting(block, asked.join('\n').length + 1, freeValue(block).length) : null;
+/**
+ * The header kept aside without what it asks the pupils: that is on their
+ * copy, as the teacher has left it there since. A row with nothing else in it goes.
+ */
+function withoutAsked(blocks: readonly FreeBlock[], asked: readonly string[]): FreeBlock[] {
+  const changed = withEachWriting(itemsOf(blocks), (block) => {
+    let at = 0;
+    const found = freeValue(block).split(/(?<=[\n\u2028])/u).map((line) => ({ start: at, end: at += line.length, said: linesIn(line)[0]?.trim() })).filter(({ said }) => said !== undefined && asked.includes(said));
+    return found.reverse().reduce((next, { start, end }) => {
+      const length = freeValue(next).length;
+      // The last line goes with the break before it.
+      return replaceWriting(next, end === length && start ? { start: start - 1, end } : { start, end }, '');
+    }, block);
+  });
+  return blocks.flatMap((block, index): FreeBlock[] => {
+    const item = changed[index];
+    if (item.kind === 'text') return block.kind !== 'text' || hasWordContent([item]) || !hasWordContent(itemsOf([block])) ? [{ ...block, ...item.fragment } as FreeBlock] : [];
+    if (item.kind !== 'table' || block.kind !== 'table') return [block];
+    const { rightToLeft: _direction, layout: _layout, ...rows } = item;
+    const emptied = rows.rows.flatMap((cells, row) => (cells.join('').trim() || !block.rows[row].join('').trim() || rows.pictures?.some((picture) => picture.row === row) ? [] : [row]));
+    const table: FreeBlock = { ...block, ...rows };
+    return emptied.length === rows.rows.length ? [] : [emptied.reduceRight((next, row) => editTable(next, { id: next.id, row, column: 0 }, 'deleteRow'), table)];
+  });
 }
 
-/** The file's header put back at the top, in place of the school's. Null when there is none, or no room left for it. */
+/**
+ * The file's header put back at the top, in place of the school's. What it
+ * asks the pupils is asked once: in the header again when their copy still
+ * has it as it was, else where and as the teacher left it. Null when there is
+ * no header, or no room left for it.
+ */
 export function withOriginalHeader(paper: ExamPaper, newId: () => string): ExamPaper | null {
   const { wordHeader, ...rest } = paper;
   if (!wordHeader?.length) return null;
   const top = writingAt(rest, null, null)[0];
   const said = withoutAddedLabel(top, wordHeader);
   const unlabelled = said ? said.block : top;
-  const bare = withoutAsked(unlabelled, askedIn(itemsOf(wordHeader)));
+  const asked = askedIn(itemsOf(wordHeader));
+  // Taken out of the header it was plain writing: any formatting of it is the teacher's too.
+  const untouched = unlabelled?.kind === 'text' && asked.every((line, index) => unlabelled.paragraphs[index] === line)
+    && !unlabelled.runs?.some((run) => run.start < asked.join('\n').length) && !unlabelled.layout?.some(({ index }) => index < asked.length);
+  const bare = !asked.length || !untouched ? unlabelled
+    : unlabelled.paragraphs.length > asked.length ? sliceWriting(unlabelled, asked.join('\n').length + 1, freeValue(unlabelled).length) : null;
+  const header = asked.length && !untouched ? withoutAsked(wordHeader, asked) : wordHeader;
   const base: ExamPaper = { ...rest, header: { ...rest.header, showLetterhead: false },
     ...(bare !== top && { freeBlocks: rest.freeBlocks!.flatMap((block) => (block !== top ? [block] : bare ? [bare] : [])) }) };
   const first = writingAt(base, null, null)[0];
-  const placed = placeBlocks(base, wordHeader.map((block) => ({ ...block, ...TOP, id: newId() })), TOP,
+  const placed = placeBlocks(base, header.map((block) => ({ ...block, ...TOP, id: newId() })), TOP,
     first ? { ...TOP, beforeBlockId: first.id, start: 0, end: 0 } : null, newId);
   if (placed.outcome !== 'placed' || paperPictureCount(placed.paper) > EXAM_PAPER_LIMITS.images || paperItemPictureCount(placed.paper) > EXAM_PAPER_LIMITS.itemPictures) return null;
   return opensInEditor(placed.paper) ? placed.paper : null;
@@ -239,31 +226,16 @@ const itemsOf = (blocks: readonly FreeBlock[]) => blocks.map((block): WordItem =
   if (rest.kind === 'text') { const { kind: _kind, ...fragment } = rest; return { kind: 'text', fragment }; }
   return rest.kind === 'table' ? { ...rest, rightToLeft: false } : rest;
 });
-const mirrored = (items: readonly WordItem[]) => items.map((item) => (item.kind === 'table' ? { ...item, ...mirrorTable(item) } : item));
 
 /**
- * The header the writing opens with. On an Arabic paper a Word table's columns
- * were turned to run its way: read both ways, as « Nom et prénom » says it is
- * the pupil's where it comes first.
- */
-function writtenHeader(blocks: readonly FreeBlock[]) {
-  const items = itemsOf(blocks);
-  // Asked for by the teacher, one that only looks like a header is taken too.
-  const found = openingHeader(items) ?? wordHeaderOf(items);
-  if (found) return found;
-  const turned = wordHeaderOf(mirrored(items));
-  return turned && { ...turned, items: mirrored(turned.items), cut: mirrored(turned.cut) };
-}
-
-/**
- * The school's header again. What opens the writing and looks like a header
- * goes aside, with what already is; a correction still says it is one. The
- * paper as it is now is read, so nothing typed since is lost.
+ * The school's header again. The header the writing opens with, found as in a
+ * file just opened, goes aside; a correction still says it is one. The paper as
+ * it is now is read, so nothing typed since is lost.
  */
 export function withSchoolHeader(paper: ExamPaper, newId: () => string): ExamPaper {
   const shown: ExamPaper = { ...paper, header: { ...paper.header, showLetterhead: true } };
   const blocks = writingAt(paper, null, null);
-  const found = writtenHeader(blocks);
+  const found = hasOwnHeader(paper) ? openingHeader(itemsOf(blocks)) : null;
   const rest = (paper.freeBlocks ?? []).filter((block) => !blocks.includes(block));
   if (!found || (!hasWordContent(found.items) && !rest.length && !paper.parts.length)) return shown;
   const made = (items: readonly WordItem[], ids: (index: number) => string) => items.map((item, index): FreeBlock => {
@@ -276,14 +248,17 @@ export function withSchoolHeader(paper: ExamPaper, newId: () => string): ExamPap
   const correction = paperCorrection(paper);
   const asked = askedIn(found.cut);
   const kept = [...(asked.length ? made([{ kind: 'text', fragment: { paragraphs: asked } }], newId) : []), ...made(found.items, (index) => blocks[blocks.length - found.items.length + index].id)];
-  const next: ExamPaper = { ...shown, freeBlocks: [...kept, ...rest], wordHeader: [...(paper.wordHeader ?? []), ...made(found.cut, newId)] };
+  const next: ExamPaper = { ...shown, freeBlocks: [...kept, ...rest], wordHeader: made(found.cut, newId) };
   if (!correction || paperCorrection(next)) return next;
   const [label] = made(underCorrectionLabel(itemsOf(kept), correction.label), newId);
   return { ...next, freeBlocks: [label, ...kept, ...rest] };
 }
 
-/** Whether the writing opens with what looks like a header of its own, that the school's could take the place of. */
-export const hasOwnHeader = (paper: ExamPaper) => Boolean(writtenHeader(writingAt(paper, null, null)));
+/**
+ * Whether the writing opens with a header of its own, that the school's could
+ * take the place of. Once one is kept aside, what is under it is the exam's.
+ */
+export const hasOwnHeader = (paper: ExamPaper) => !paper.wordHeader?.length && openingHeader(itemsOf(writingAt(paper, null, null))) !== null;
 
 /** The lines of the header kept aside, to show. */
 export const wordHeaderLines = ({ wordHeader }: ExamPaper) => (wordHeader ?? []).flatMap((block) => (block.kind === 'text' ? block.paragraphs
