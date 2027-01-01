@@ -295,7 +295,7 @@ export function applySavedTemplate(current: ExamPaper, template: ExamPaper, tota
     duration: facts.duration.trim() ? facts.duration : template.header.duration,
   };
   if (isLookOnly(template)) return { paper: { ...current, header }, pointsKept: null };
-  const { freeBlocks: _blocks, ...rest } = current;
+  const { freeBlocks: _blocks, wordHeader: _wordHeader, ...rest } = current;
   // What the exam's total is for is said of the parts, so it comes with them.
   const { scoring: _scoring, ...own } = header;
   const next: ExamPaper = { ...rest, language: template.language, header: { ...own, ...(template.header.scoring ? { scoring: template.header.scoring } : {}) }, ...copySavedContent(template) };

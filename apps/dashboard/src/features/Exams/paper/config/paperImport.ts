@@ -222,10 +222,10 @@ export async function importFiles(files: readonly File[]): Promise<ExamPaperImpo
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const isDocx = (file: { name: string; type: string }) => file.type === DOCX || /\.docx$/iu.test(file.name);
-const isPdf = (file: { type: string }) => file.type === 'application/pdf';
+export const isPdf = (file: { type: string }) => file.type === 'application/pdf';
 /** A PDF or a Word file is the whole paper; photos are its pages. */
 export const isWholePaper = (file: { name: string; type: string }) => isDocx(file) || isPdf(file);
-/** What the import's file input offers: a PDF, photos of the pages or a Word file. */
+/** What an import into a folder takes: a Word file, a PDF or photos of the pages. */
 export const IMPORT_ACCEPT = `${IMPORT_FILE_ACCEPT},.docx,${DOCX}`;
 
 /** The files once the chosen ones are added: one PDF or Word file alone, or photos of the pages. */

@@ -4,7 +4,7 @@
 // SHOTS=<folder> also writes what the screens look like.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fits, gap, open, paperOf, run, server } from './exam-builder-page.mjs';
+import { fits, gap, open, openWordFile, paperOf, run, server } from './exam-builder-page.mjs';
 
 const grid = (rows, rest = {}) => ({ id: 'grid', kind: 'table', ...gap, rows, align: rows[0].map(() => 'center'), header: true, ...rest });
 const text = (id, paragraphs) => ({ id, kind: 'text', ...gap, paragraphs });
@@ -148,12 +148,9 @@ async function testArabic(app) {
   // To Word and back on another paper, the cells as they were.
   await it.page.getByRole('button', { name: it.t.preview.print, exact: true }).first().click();
   const [download] = await Promise.all([it.page.waitForEvent('download'), it.page.getByRole('menuitem', { name: it.t.export.word }).click()]);
-  const file = { name: 'copie.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: readFileSync(await download.path()) };
+  const file = readFileSync(await download.path());
   const back = await open(app, school, 'id=other&lang=ar', { device: it.context });
-  await back.page.getByRole('button', { name: back.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([back.page.waitForEvent('filechooser'), back.page.getByRole('menuitem').first().click()]);
-  await chooser.setFiles(file);
-  await back.dialog.getByRole('button', { name: new RegExp(`^(${back.t.word.submit}|${back.t.word.submitSimplified})`) }).click();
+  await openWordFile(back, 'copie.docx', file);
   const returned = () => tableOf(school.papers.other);
   await back.saved(() => returned()?.rows[1]?.[1] === 'احسب الناتج 3/4 + x^2');
   assert.deepEqual(returned().formats, tableOf(paper()).formats);

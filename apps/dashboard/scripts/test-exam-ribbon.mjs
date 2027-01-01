@@ -174,7 +174,7 @@ async function testTabs(source, mode) {
   assert.deepEqual(await it.selection(), ['Lis', true]);
   await it.tab('home').click();
   await it.strip('ribbon.file').click();
-  await page.getByRole('menuitem', { name: 'examPaper.paste.menu' }).waitFor();
+  await page.getByRole('menuitem', { name: 'examPaper.word.menu' }).waitFor();
   assert.equal(await it.tab('home').getAttribute('aria-selected'), 'true');
   await it.press('Escape');
   await page.getByRole('menu').waitFor({ state: 'detached' });
@@ -367,9 +367,9 @@ async function testSaveAndReading(source, mode) {
   assert.equal(await page.locator('a[href="/exams"]').count(), 1);
   await it.log();
   await page.getByRole('button', { name: 'examPaper.ribbon.file' }).click();
-  await page.getByRole('menuitem', { name: 'examPaper.paste.menu' }).click();
+  await page.getByRole('menuitem', { name: 'examPaper.word.menu' }).click();
   await page.getByRole('button', { name: 'examPaper.actions.publish' }).click();
-  assert.deepEqual(await it.log(), ['import', 'publish']);
+  assert.deepEqual(await it.log(), ['open', 'publish']);
   assert.deepEqual(it.errors, []);
   await it.context.close();
 

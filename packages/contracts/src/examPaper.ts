@@ -1379,6 +1379,12 @@ export function paperRequestFits(paper: object) {
 
 export interface ExamPaper {
   freeBlocks?: FreeBlock[];
+  /**
+   * The header a Word file opened with, when the school's takes its place on
+   * the paper: kept aside, never shown nor printed, for the teacher to put
+   * back. Each block stands before everything.
+   */
+  wordHeader?: FreeBlock[];
   version: 1;
   title: string;
   language: ExamPaperLanguage;

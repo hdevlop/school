@@ -71,16 +71,14 @@ async function selecting(app) {
   return summary(times);
 }
 
-/** From the file chosen to its preview on the screen. */
+/** From the file chosen to its words on the paper. */
 async function importing(app) {
   const times = [];
   for (let turn = 0; turn < 8; turn++) {
     const it = await open(app, server(), 'id=c', VIEW);
-    await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-    const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
     const started = performance.now();
-    await chooser.setFiles(DOCX);
-    await it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) }).waitFor();
+    await openWordFile(it, 'copie.docx', readFileSync(DOCX));
+    await it.page.locator('.exam-pages .free-table').first().waitFor();
     if (turn) times.push(performance.now() - started);
     await it.close();
   }
@@ -97,7 +95,7 @@ try {
       'open the long table': await openings(app, 'table'),
       'a letter in a table of 100 rows': await typing(app),
       'a selection step over 120 blocks': await selecting(app),
-      'a Word file to its preview': await importing(app),
+      'a Word file to the paper': await importing(app),
     },
     environment: { browser: `Chrome ${browser.version()}, headless`, viewport: `${VIEW.width} × ${VIEW.height}`, fonts: 'the app’s own are not served: the system’s stand in', system: `${platform()} ${release()} ${arch()}`, processor: `${cpus()[0].model.trim()} × ${cpus().length}`, memoryGB: Math.round(totalmem() / 2 ** 30), bun: Bun.version },
   };

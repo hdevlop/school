@@ -1,6 +1,6 @@
 # Continuous document editing for exams and assessments
 
-**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7, F8 and F9 built 30 December, F10 and F12b built 31 December. Only [F11](#f11-compare-and-repair-ai-suggestions-selectively), which is optional, is left.** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6, F7, F8, F9, F10 and F12b, the steps below describe remaining work. The owner can try each delivery directly in the editor.
+**Proposed 29 December 2026, reviewed against the code the same day · F1, F2, F10a, F3, F12a, F4b, F4c and F4d built, F4a decided and F3 opened to teachers the same day, F5, F6, F7, F8 and F9 built 30 December, F10 and F12b built 31 December, [F13](#f13-open-a-word-file-as-word-does) built 1 January 2027 at the owner’s request. Only [F11](#f11-compare-and-repair-ai-suggestions-selectively), which is optional, is left.** This is the active work order for making the current School editor feel like writing in Word. Except for F1, F2, F10a, F4a, F3, F12a, F4b, F4c, F4d, F5, F6, F7, F8, F9, F10 and F12b, the steps below describe remaining work. The owner can try each delivery directly in the editor.
 
 A teacher should be able to open a paper, click in a sentence, correct it, move down into the next exercise, paste a paragraph and print. They can do the entire task without opening question settings, choosing a type or using AI. If they want marks, a correction key or reusable questions, they can add them to what they already wrote.
 
@@ -44,6 +44,7 @@ The rows are in the order to build. Step names stay fixed because other document
 | [F10](#f10-protect-existing-papers-and-roll-out-gradually) | **Built 2026-12-31.** Reopen older papers and recover safely | F10a ships before F3. Run compatibility checks from F1. Gate F4d. Complete rollout here. |
 | [F11](#f11-compare-and-repair-ai-suggestions-selectively) | Compare AI suggestions and correct one exercise at a time | Optional after F9 and F10 |
 | [F12b](#f12b-compare-versions) | **Built 2026-12-31.** See what changed between versions | After F10, independent of AI |
+| [F13](#f13-open-a-word-file-as-word-does) | **Built 2027-01-01.** Open a Word file at once, with no window and no AI | After F9 |
 
 **Ship the keyboard improvement first.** F1 and each family in F2 can reach existing papers independently. Run the applicable F10 checks at every delivery. If F4d is built, hold its wider rollout until the full F10 recovery exercise passes.
 
@@ -540,6 +541,8 @@ Reuse `config/paperReuse.ts`, the question bank and the existing insertion comma
 
 ## F9. Open Word files as editable documents
 
+> Since [F13](#f13-open-a-word-file-as-word-does), a file opened from **Fichier** or dropped on the paper shows no window. The window described here is for **Insertion › Texte d’un fichier Word**, which puts a file’s text into the paper being written.
+
 Keep the current local Word reader and preview. Extend [WordImportDialog.tsx](../../apps/dashboard/src/features/Exams/paper/components/WordImportDialog.tsx), `config/docxWriting.ts`, `config/paperImportWord.ts` and `config/paperDocx.ts`. Keep shared Word operations in `najm-editor/docx` where they already exist.
 
 1. **Open locally.** Show the paper with the available Word or School header choices and clear warnings for unsupported layout. Default to editable content. Ask before replacing a populated paper. Preview and cancellation must leave the draft unchanged.
@@ -759,6 +762,33 @@ After F10, add a summary of changes to text, images, questions and marks between
 **Limits.** The preview does not point at the changes. A line rewritten more than by half is told as one removed and one added. Changes of look are told, not described. A drawing that changed is told, not shown. The preview has the exam’s present name and marks, even where **Modifications** tells they changed.
 
 **Where it is.** `config/paperChanges.ts`, `components/PaperChanges.tsx`, `components/PaperVersionsDialog.tsx`. Checks: `paperChanges.test.ts` and the `F12b` checks of `scripts/test-exam-document.mjs`. Chrome only: no real phone and no teacher yet.
+
+## F13. Open a Word file as Word does
+
+**Asked by the owner on 1 January 2027.** The editor behaves like Word first; school tools are there when the teacher wants them. The short way is: open, edit, print.
+
+**Opening.** **Fichier › Ouvrir un document Word** (Ctrl+O), a file dropped on the paper, or a Word file sent from a folder. The paper is there at once, to write in: no window, no AI, no recognition, no question. The caret waits before the first words.
+
+| The file | What happens |
+| --- | --- |
+| Opens with the school’s header | School’s header is used. The file’s own is kept aside with the paper and can be put back at any time, after a reload too. |
+| Opens with what may be a header | It stays on the paper under School’s. **Retirer l’en-tête original** sets it aside. |
+| Is written in Arabic, or in French | The paper and School’s header are in that language. A file in both keeps the paper’s language. |
+| Is a correction | It opens, still says « Corrigé », and the notice warns until it is closed. Printing it for the pupils asks first, as before. |
+| Holds something the paper cannot draw | The rest opens. The notice says so, with the details in **Options**. |
+| Cannot be read | The paper does not change, and the reason is told. |
+
+**How a header is recognised.** At least two of these: the institution, the pupil’s name, the class or the exam, a logo. A line with the pupil’s name alone is enough. Nothing that gives an exercise or an instruction, and no long sentence, is ever taken for a header.
+
+**The notice** above the paper says what was done and offers **Restaurer l’en-tête original**, **Options** and ×. It leaves by itself after 12 seconds, unless it is being read or warns of something. Undoing the opening removes it.
+
+**A paper with work in it.** The file opens as a fresh copy of the same paper. The earlier work is kept whole as a version, and **Revenir à mon travail** brings it back. It does not create a second exam: teachers may not create exams by default, and pupils’ families see the list.
+
+**Menus.** **Fichier** has seven entries: Nouveau, Ouvrir un document Word, Enregistrer sous, Exporter vers Word, Exporter en PDF, Imprimer, Options. **Options** holds the header, Word’s page, what changed, and the less used commands (Infos, Modèles, Historique des versions, the answer key, Raccourcis). AI is in **Évaluation › Assistant IA** only: convert the writing, or read a PDF or photos. **Nouveau** and **Enregistrer sous** make another exam for who may create one, and use templates for others.
+
+**Limits.** Margins stay the paper’s on an upright page; Word’s are one click away in **Options**. A PDF cannot be opened as a document. While `EXAM_PAPER_NEW_EDITING` is off, the file keeps its own header in place of School’s, as the kept header is a newer piece. Teacher Files already kept Word’s header and did not change.
+
+**Where it is.** `config/wordOpen.ts`, `components/WordOpenedNotice.tsx`, `components/PaperOptionsDialog.tsx`, `components/SaveAsDialog.tsx`, `hooks/usePaperCopy.ts`, and the `wordHeader` piece of the paper (reads 7). Checks: `wordOpen.test.ts`, `ExamPaperWordHeader.test.ts` and `scripts/test-exam-word-first.mjs`. Chrome only: no real phone and no teacher yet.
 
 ## SVT. Owner walkthrough with the original Word paper
 

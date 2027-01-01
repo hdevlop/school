@@ -18,6 +18,14 @@ const lines = (...paragraphs: string[]): ExamPaper => ({ ...copy(PIECES.marked),
 
 const papers = { ...Object.fromEntries(Object.entries(BASELINE).map(([name, { paper }]) => [name, paper])), newer: NEWER, answered: ANSWERED };
 
+it('the Word header kept aside is told by its name, with its words', () => {
+  const kept = (...paragraphs: string[]) => ({ ...lines('Un.'), wordHeader: [text('head', paragraphs)] });
+  expect(told(paperChanges(lines('Un.'), kept('École Les Oliviers')))).toEqual([['wordHeader', '', 'École Les Oliviers']]);
+  expect(told(paperChanges(kept('École Les Oliviers'), kept('École Atlas')))).toEqual([['wordHeader', 'École Les Oliviers', 'École Atlas']]);
+  // Its ids are made again each time a file is opened: no change.
+  expect(paperChanges(kept('École Atlas'), { ...kept('École Atlas'), wordHeader: [text('again', ['École Atlas'])] })).toEqual([]);
+});
+
 describe('nothing that differs is left out', () => {
   it('the same paper has no change', () => {
     for (const paper of Object.values(papers)) expect(paperChanges(paper, copy(paper))).toEqual([]);

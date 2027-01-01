@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { examPaperPieces } from '@sms/contracts';
 import { BASELINE } from '../tests/features/Exams/baseline/papers.ts';
 import { ANSWERED, NEWER, PIECES, SECRETS } from '../tests/features/Exams/rollout/papers.ts';
-import { browser, build, editorStyles, open, server, styles } from './exam-builder-page.mjs';
+import { browser, build, editorStyles, open, option, server, styles } from './exam-builder-page.mjs';
 
 const plain = PIECES.planned && { ...PIECES.planned, parts: [{ ...PIECES.planned.parts[0], questions: [{ ...PIECES.planned.parts[0].questions[1], sub: undefined, id: 'a', prompt: 'Cite deux fruits.' }] }] };
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -278,9 +278,8 @@ const CHECKS = [
     school.keepNow('it');
     school.saveElsewhere(['it'], () => copy(plain));
     const it = await start(app, plain, '', { school });
-    const { page, t } = it;
-    await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
-    await page.getByRole('menuitem', { name: t.versions.title, exact: true }).click();
+    const { t } = it;
+    await option(it, t.versions.title);
     await it.dialog.getByRole('button', { name: t.versions.restore, exact: true }).click();
     await it.saved(() => pieces(it.paper()).length === pieces(NEWER).length);
     await it.typeAt('Lis chaque consigne.', ' Relis.');

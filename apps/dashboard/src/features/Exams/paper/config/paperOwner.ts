@@ -17,6 +17,7 @@ export const PAPER_OWNERS = {
     icon: 'exams',
     /** Changing the record in the builder's first tab. */
     update: 'update:exams',
+    create: 'create:exams',
     paperPath: (id: string) => `/exams/${id}/paper`,
     getPaper: examApi.getExamPaperApi,
     savePaper: examApi.saveExamPaperApi,
@@ -32,6 +33,7 @@ export const PAPER_OWNERS = {
     navigation: 'navigation.assessments',
     icon: 'assessments',
     update: 'update:assessments',
+    create: 'create:assessments',
     paperPath: (id: string) => `/assessments/${id}/paper`,
     getPaper: assessmentApi.getAssessmentPaperApi,
     savePaper: assessmentApi.saveAssessmentPaperApi,
@@ -43,7 +45,7 @@ export const PAPER_OWNERS = {
     saveFailed: 'examPaper.assessmentSaveFailed',
   },
 } as const satisfies Record<PaperOwner, {
-  list: string; navigation: string; icon: 'exams' | 'assessments'; update: string; paperPath: (id: string) => string;
+  list: string; navigation: string; icon: 'exams' | 'assessments'; update: string; create: string; paperPath: (id: string) => string;
   getPaper: (id: string) => Promise<unknown>; savePaper: (input: { id: string; paper: unknown; revision: ExamPaperRevision }) => Promise<unknown>;
   publishPaper: (id: string, revision: ExamPaperRevision) => Promise<unknown>;
   getVersions: (id: string) => Promise<{ data: ExamPaperVersion[] }>; getVersion: (id: string, versionId: string) => Promise<{ data: ExamPaper }>;

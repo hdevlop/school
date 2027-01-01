@@ -63,6 +63,12 @@ export type PaperEditBar = {
   onRecognise: () => void;
   /** The writing read by the AI and proposed as questions; absent where the AI cannot read. */
   onAiConvert?: () => void;
+  /** A PDF or photos read by the AI; absent where it cannot read. */
+  onAiRead?: () => void;
+  /** A Word file's writing put into this paper, where the teacher chooses. */
+  onInsertWord?: () => void;
+  /** Goes to the next thing to check, or says there is none. */
+  onCheck?: () => void;
   /** Given while the paper has no reading text. */
   onAddText?: () => void;
   /** A sub-question a), b)… after the chosen question's last one: its types to choose. */
@@ -105,7 +111,8 @@ export type PreviewPanelProps = {
   showKey: boolean;
   onShowKeyChange: (show: boolean) => void;
   onSelectQuestion: (questionId: string) => void;
-  onPrint: (kind: PrintKind) => void;
+  /** `pdf`: to be saved as a file from the browser's print window. */
+  onPrint: (kind: PrintKind, pdf?: boolean) => void;
   /** The paper as a Word file to edit: the pupils' copy, and the answer key where `exportKey`. */
   onExport?: (kind: PrintKind) => void;
   exportKey?: boolean;

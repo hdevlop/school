@@ -334,10 +334,10 @@ const HEADER_FRAME = 300;
  * blank lines or other short tables among them (the title and subject a
  * header often opens with, as the paper's own Word export writes it), up to
  * the last of them and the blank lines after. A title line or an instruction
- * ends it. `header`: what is left out, to show;
+ * ends it. `header`: what is left out, to show, and `cut`, its own items;
  * `null` when the file opens with no header.
  */
-export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem[]; header: string[] } | null {
+export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem[]; header: string[]; cut: WordItem[] } | null {
   type Unit = { item: number; paragraph?: number; text: string; header: boolean; blank: boolean; short?: boolean };
   const units: Unit[] = [];
   scan: for (const [index, item] of items.entries()) {
@@ -374,14 +374,16 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
   };
   const from = cut < units.length ? units[cut] : after(units[cut - 1]);
   const rest = items.slice(from.item);
+  const taken = items.slice(0, from.item);
   if (from.paragraph && rest[0]?.kind === 'text') {
     const { fragment } = rest[0];
     const block: FreeTextBlock = { id: 'header', kind: 'text', partId: null, beforeQuestionId: null, ...fragment };
     const start = fragment.paragraphs.slice(0, from.paragraph).reduce((sum, paragraph) => sum + paragraph.length + 1, 0);
     const kept = sliceWriting(block, start, freeValue(block).length);
     rest[0] = { kind: 'text', fragment: fragmentOf(kept) };
+    taken.push({ kind: 'text', fragment: fragmentOf(sliceWriting(block, 0, start - 1)) });
   }
-  return { items: rest, header };
+  return { items: rest, header, cut: taken };
 }
 
 /**
@@ -390,7 +392,7 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
  * with it; what follows it stays, whatever it looks like. Any other is only
  * likely one: to show and ask about, never to leave out unasked.
  */
-export function wordHeaderOf(items: readonly WordItem[], signature?: string): { items: WordItem[]; header: string[]; printed: boolean } | null {
+export function wordHeaderOf(items: readonly WordItem[], signature?: string): { items: WordItem[]; header: string[]; cut: WordItem[]; printed: boolean } | null {
   if (signature) {
     const texts: string[] = [];
     let pictures = 0;
@@ -399,15 +401,9 @@ export function wordHeaderOf(items: readonly WordItem[], signature?: string): { 
       else if (item.kind === 'table') { texts.push(...item.rows.flat()); pictures += item.pictures?.length ?? 0; }
       else break;
       if (item.kind !== 'table' || headerSignature(texts, pictures) !== signature) continue;
-      return { items: items.slice(index + 1), header: texts.map((text) => text.replace(/\s+/gu, ' ').trim()).filter(Boolean), printed: true };
+      return { items: items.slice(index + 1), cut: items.slice(0, index + 1), header: texts.map((text) => text.replace(/\s+/gu, ' ').trim()).filter(Boolean), printed: true };
     }
   }
   const likely = withoutWordHeader(items);
   return likely && { ...likely, printed: false };
 }
-
-/** What a file may have and still come in as it is: lines like the school's header, asked about apart (`wordHeaderOf`), and other fonts. The words of its pages' running header and footer are told first. */
-const SMALL_NOTES = new Set<DocxNote['kind']>(['headerLike', 'fonts']);
-/** Whether the paper holds the whole file, with nothing left out, redrawn or put elsewhere to tell. */
-export const isWholeWord = (items: readonly WordItem[], notes: readonly DocxNote[]) =>
-  hasWordContent(items) && !hasDocxGaps(items) && notes.every((note) => SMALL_NOTES.has(note.kind));

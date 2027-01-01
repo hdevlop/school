@@ -9698,8 +9698,7 @@
   },
   "examPaper": {
     "word": {
-      "open": "Import a Word file (.docx), without AI",
-      "menu": "Word file (.docx)",
+      "menu": "Open a Word document",
       "title": "Import a Word file",
       "local": "Read on this device, without AI: nothing is sent until the paper is saved.",
       "place": "Where to put the text",
@@ -9798,7 +9797,24 @@
       "pageTake": "Apply Word’s page",
       "pageTakeHint": "The preview shows the result; the whole paper follows these settings.",
       "pageClamped": "adjusted to the paper’s limits",
-      "doneAi": "“{{action}}” can turn it into questions."
+      "insert": "Text from a Word file",
+      "opening": "Opening the Word document…",
+      "drop": "Drop the Word document to open it",
+      "pdf": "A PDF does not open as a document to edit. The AI can read the questions in it.",
+      "backDone": "Your earlier work is back. The Word document stays in the version history.",
+      "opened": {
+        "done": "Word document imported",
+        "school": "School header applied",
+        "unsure": "School header added; the top of the document stays below it",
+        "original": "Original header kept",
+        "changed": "some items have changed",
+        "kept": "your earlier work is kept in the history",
+        "correction": "This document is an answer key: do not print it for the pupils.",
+        "restore": "Restore the original header",
+        "replaceTop": "Remove the original header",
+        "back": "Return to my work",
+        "details": "See the details"
+      }
     },
     "grid": {
       "label": "Table",
@@ -10101,6 +10117,7 @@
         "scoring": "Scoring",
         "scoreGroups": "Exercises scored together",
         "header": "Header",
+        "wordHeader": "Original Word header",
         "layout": "Page, text size or numbers",
         "language": "Language",
         "other": "Other settings"
@@ -10187,7 +10204,15 @@
         "type": "This question’s words say where to answer: type the text directly in it.",
         "room": "The question has no room left for this text."
       },
-      "sections": "Scores of the parts: {{scores}}"
+      "sections": "Scores of the parts: {{scores}}",
+      "check": "Check",
+      "nothingToCheck": "Nothing to check: everything is in order.",
+      "assistant": "AI assistant",
+      "aiConvert": "Convert to questions",
+      "aiRead": "Read a PDF",
+      "aiReadHint": "Read a PDF or photos with AI",
+      "convert": "Turn the selection into a question",
+      "convertShort": "Turn into question"
     },
     "questionTab": {
       "content": "Content",
@@ -10849,12 +10874,11 @@
       "anywayKey": "Print the answer key anyway"
     },
     "paste": {
-      "open": "Import a paper: Word, PDF or photos",
-      "title": "Import a paper",
-      "description": "A Word file comes in as it is, without AI. A PDF or photos are read by the AI, to check before saving.",
+      "title": "Read a PDF or photos with AI",
+      "description": "The AI reads the paper and adds its questions to yours. Check them before printing. A Word document opens without AI, from File › Open.",
       "drop": "Drop the files here, or click to choose",
-      "kinds": "PDF, Word (.docx) or photos of the pages (PNG, JPEG, WebP)",
-      "limits": "One PDF or Word file, or up to 6 photos in page order · 8 MB at most",
+      "kinds": "PDF or photos of the pages (PNG, JPEG, WebP)",
+      "limits": "One PDF, or up to 6 photos in page order · 8 MB at most",
       "addPages": "Add more pages",
       "replace": "Choose another file",
       "chosen": "Chosen files",
@@ -10880,8 +10904,7 @@
         "tooOften": "Too many papers read in the last hour. Try again later.",
         "off": "Reading papers with AI is not set up on this server.",
         "failed": "The AI could not read this paper. Try again in a moment."
-      },
-      "menu": "Import a paper…"
+      }
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -10949,8 +10972,10 @@
         "move": "Arrows of the open question, or the outline",
         "ribbon": "Arrow at the end of the ribbon",
         "close": "Touch elsewhere on the paper",
-        "help": "Review tab, or the ⋯ menu on a phone"
-      }
+        "help": "Review tab, or the ⋯ menu on a phone",
+        "openWord": "File › Open a Word document"
+      },
+      "openWord": "Open a Word document"
     },
     "toast": {
       "questionDeleted": "Question {{number}} deleted",
@@ -11250,7 +11275,7 @@
       "correctionConfirm": "This paper is a correction: its answers will show on the pupils’ paper. Continue anyway?",
       "pdfHint": "In the print window, choose “Save as PDF”.",
       "pdfFailed": "The PDF could not be created.",
-      "word": "Export to Word (.docx)",
+      "word": "Export to Word",
       "key": "Export the answer key to Word",
       "keySuffix": "answer key",
       "preparing": "Preparing the Word file…",
@@ -11554,7 +11579,7 @@
       "asAssessment": "Create as an assessment",
       "minutes": "{{count}} min",
       "written": "A paper is already written",
-      "writtenHint": "A paper is already written for this exam. The imported one is added to it, and nothing is erased unless you agree.",
+      "writtenHint": "A paper is already written for this exam. A Word document will open in its place: it stays in the history and you can return to it in one click. A PDF or photos will be added to it.",
       "submit": "Import and open"
     },
     "aiConvert": {
@@ -11617,6 +11642,31 @@
     "languages": {
       "fr": "French",
       "ar": "Arabic"
+    },
+    "file": {
+      "new": "New",
+      "saveAs": "Save as",
+      "asTemplate": "as a template",
+      "print": "Print",
+      "options": "Options",
+      "optionsHint": "The paper’s header and the less common commands",
+      "header": "Header",
+      "headerSchool": "The paper has the school’s header. The Word document’s own is kept here:",
+      "headerOriginal": "The paper has the Word document’s header, without the school’s.",
+      "headerBoth": "The top of the document looks like a header and prints below the school’s.",
+      "useSchoolHeader": "Use the school’s header only",
+      "headerNoRoom": "The paper has no room left for the original header.",
+      "headerRestored": "Original header restored.",
+      "headerApplied": "School header applied.",
+      "pageApplied": "Word page applied.",
+      "changes": "What changed from the Word file",
+      "name": "Name",
+      "saveAsHint": {
+        "exams": "Creates another exam with the same class, subject and day. This one does not change.",
+        "assessments": "Creates another assessment with the same class, subject and day. This one does not change."
+      },
+      "saveAsConfirm": "Save",
+      "saveAsFailed": "The copy could not be saved."
     }
   },
   "connection": {

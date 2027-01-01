@@ -14,7 +14,7 @@ const STANDINS = [
   [/(^|\/)(ExamForm|AssessmentForm)$/, 'export default () => null;'],
   [/(^|\/)useExams$/, 'export const useExams = () => ({});'],
   [/(^|\/)useAssessments$/, 'export const useAssessments = () => ({});'],
-  [/(^|\/)useViewerRole$/, 'const can = () => !new URLSearchParams(location.search).has("read"); export const useViewerRole = () => ({ can });'],
+  [/(^|\/)useViewerRole$/, 'const asked = new URLSearchParams(location.search); const can = (permission) => !asked.has("read") && !(asked.has("teacher") && permission.startsWith("create:")); export const useViewerRole = () => ({ can });'],
   [/(^|\/)useSchoolPrintOptions$/, 'const school = { name: "École Test", logo: null, contact: [] }; export const useSchoolPrintBranding = () => ({ school, isSettingsLoading: false });'],
   [/(^|\/)hooks\/useYearScopedQuery$/, `import { useQuery } from '@tanstack/react-query';
     const scope = { accountScope: new URLSearchParams(location.search).get('account') ?? 'x', academicYear: '2026', ready: true };
@@ -30,7 +30,7 @@ const STANDINS = [
     };
     export const api = { get: (url, options) => send('GET', url, undefined, options?.params), post: (url, data) => send('POST', url, data ?? {}), put: (url, data) => send('PUT', url, data), delete: (url) => send('DELETE', url) };`],
   [/^next\/link$/, 'import { createElement } from "react"; export default (props) => createElement("a", props);'],
-  [/^next\/navigation$/, 'const router = { push() {}, replace() {}, back() {} }; export const useRouter = () => router; export const usePathname = () => "/"; export const useSearchParams = () => new URLSearchParams();'],
+  [/^next\/navigation$/, 'const router = { push(to) { (window.pushed ??= []).push(to); }, replace() {}, back() {} }; export const useRouter = () => router; export const usePathname = () => "/"; export const useSearchParams = () => new URLSearchParams();'],
 ];
 const standins = {
   name: 'stand-ins',
@@ -90,6 +90,7 @@ export const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_C
 export function server({ papers: more = {}, published = {}, bank = [], marks: totalMarks = 20, ai = null, spelling = null, linked = [], newEditing = true } = {}) {
   const papers = { ...start(), ...more };
   const uses = [];
+  const created = [];
   // Each paper's earlier versions, the last first: what a save replaced when it said why, and what was kept by hand (PaperVersionService.ts).
   const versions = {};
   const keep = (id, reason) => { if (papers[id]) (versions[id] ??= []).unshift({ id: `v${Object.values(versions).flat().length + 1}`, reason, published: false, savedAt: saves[id], author: 'Enseignant Test', paper: withExamFacts(structuredClone(papers[id]), examPaperFacts(state(id).exam)) }); };
@@ -153,6 +154,11 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
       else if (versionId) return held.some((each) => each.id === versionId) ? { data: structuredClone(held.find((each) => each.id === versionId).paper) } : null;
       return { data: (versions[id] ?? []).map(({ paper: _paper, ...version }) => version) };
     }
+    // « Enregistrer sous »: the exam read, and another made from it.
+    if ((resource === 'exams' || resource === 'assessments') && !action) {
+      if (method === 'GET') return { data: { ...state(id).exam, class: { id: 'C1' }, section: { id: 'A' } } };
+      if (method === 'POST') { created.push({ resource, ...body }); papers[`new${created.length}`] = null; return { data: { id: `new${created.length}` } }; }
+    }
     if (action === 'paper') {
       const copy = structuredClone(body?.paper ?? papers[id]);
       if (method !== 'GET') sent.push({ method, id });
@@ -171,7 +177,7 @@ export function server({ papers: more = {}, published = {}, bank = [], marks: to
     return { data: bank.map(summary).filter((item) => (kind ? item.kind === kind : item.kind !== 'template')) };
   };
   return {
-    papers, published, saves, versions, bank, uses, sent,
+    papers, published, saves, versions, bank, uses, sent, created,
     /** The papers are said to need more than this page reads: a later build wrote them. */
     needMore: (on) => { later = on ? 1000 : 0; },
     /** Saved from another page, on these papers alone. */
@@ -243,6 +249,36 @@ export async function open(app, school, query, { width = 1366, height = 820, tou
   };
   return it;
 }
+
+const WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const choosing = async (it, press, name, buffer) => {
+  const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), press()]);
+  await chooser.setFiles({ name, mimeType: WORD, buffer });
+};
+/** An entry of Fichier, by its words: its shortcut may stand after them. */
+export const fileEntry = async (it, entry) => {
+  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
+  return it.page.getByRole('menuitem', { name: new RegExp(`^${entry}`) });
+};
+/** Fichier › Ouvrir un document Word: on the paper at once. */
+export const openWordFile = async (it, name, buffer) => { const entry = await fileEntry(it, it.t.word.menu); await choosing(it, () => entry.click(), name, buffer); };
+/** One of Fichier › Options' commands. */
+export const option = async (it, entry) => { await (await fileEntry(it, it.t.file.options)).click(); await it.dialog.getByRole('button', { name: entry, exact: true }).click(); };
+/** Insertion › Texte d'un fichier Word: its window, its preview open. */
+export const insertWordFile = async (it, name, buffer) => {
+  const { page, t } = it;
+  let tool = page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.word.insert, exact: true });
+  if (await page.locator('.ne-dock').count()) {
+    await page.locator('.ne-dock .ne-tab-list').selectOption({ label: t.ribbon.insert });
+    tool = page.locator('.ne-dock, .ne-drawer').getByRole('button', { name: t.word.insert, exact: true }).filter({ visible: true }).first();
+    if (!await tool.count()) await page.locator('.ne-dock .ne-more').click();
+  } else {
+    await page.locator('.ne-ribbon').getByRole('tab', { name: t.ribbon.insert, exact: true }).click();
+    // A narrow window folds the tab's last groups.
+    for (const folded of await page.locator('.ne-ribbon .ne-panel .ne-group[data-folded] > button').all()) { if (await tool.count()) break; await folded.click(); }
+  }
+  await choosing(it, () => tool.click(), name, buffer);
+};
 
 /** Nothing leaves the screen: neither the page nor its dialog. */
 export const fits = (it, what) => it.page.evaluate(() => ({ page: document.documentElement.scrollWidth - innerWidth, dialog: [...document.querySelectorAll('[role=dialog]')].map((box) => { const { left, right, top, bottom } = box.getBoundingClientRect(); return Math.min(left, innerWidth - right, top, innerHeight - bottom); }) }))

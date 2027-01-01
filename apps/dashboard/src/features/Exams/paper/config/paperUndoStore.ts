@@ -40,25 +40,29 @@ function unpackImages(step: ExamPaper, images: Record<string, string> | undefine
   return mapImages(step, (src) => (src.startsWith(IMAGE_REF) ? images?.[src] ?? null : src));
 }
 
+const mapBlocks = (blocks: readonly FreeBlock[], change: (src: string) => string | null) => blocks.flatMap((block): FreeBlock[] => {
+  if (block.kind === 'image') {
+    const src = change(block.src);
+    return src === null ? [] : [{ ...block, src }];
+  }
+  if (block.kind !== 'table' || !block.pictures) return [block];
+  const pictures = block.pictures.flatMap((picture) => { const src = change(picture.src); return src === null ? [] : [{ ...picture, src }]; });
+  const { pictures: _had, ...table } = block;
+  return [pictures.length ? { ...table, pictures } : table];
+});
+
 /**
  * The paper with each picture changed, a question's, its choices' and
  * matching rows', and the free writing's: null drops it. A paper without pictures is returned as it is.
  */
 function mapImages(paper: ExamPaper, change: (src: string) => string | null): ExamPaper {
-  const written = paper.freeBlocks?.some((block) => block.kind === 'image' || (block.kind === 'table' && block.pictures?.length));
-  if (!written && !paper.parts?.some((part) => part.questions?.some((question) => question.image || questionItemPictures(question).length))) return paper;
+  const pictured = (blocks: readonly FreeBlock[] | undefined) => blocks?.some((block) => block.kind === 'image' || (block.kind === 'table' && block.pictures?.length));
+  const written = pictured(paper.freeBlocks), aside = pictured(paper.wordHeader);
+  if (!written && !aside && !paper.parts?.some((part) => part.questions?.some((question) => question.image || questionItemPictures(question).length))) return paper;
   return {
     ...paper,
-    ...(written && { freeBlocks: paper.freeBlocks!.flatMap((block): FreeBlock[] => {
-      if (block.kind === 'image') {
-        const src = change(block.src);
-        return src === null ? [] : [{ ...block, src }];
-      }
-      if (block.kind !== 'table' || !block.pictures) return [block];
-      const pictures = block.pictures.flatMap((picture) => { const src = change(picture.src); return src === null ? [] : [{ ...picture, src }]; });
-      const { pictures: _had, ...table } = block;
-      return [pictures.length ? { ...table, pictures } : table];
-    }) }),
+    ...(written && { freeBlocks: mapBlocks(paper.freeBlocks!, change) }),
+    ...(aside && { wordHeader: mapBlocks(paper.wordHeader!, change) }),
     parts: paper.parts.map((part) => ({
       ...part,
       questions: part.questions.map((question) => mapItemPictures(mapQuestionImage(question, change), change)),

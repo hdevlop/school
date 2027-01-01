@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { strToU8, zipSync } from 'fflate';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { BASELINE } from '../tests/features/Exams/baseline/papers.ts';
-import { browser, build, fits, gap, open, paperOf, PIXEL, question, server, styles } from './exam-builder-page.mjs';
+import { browser, build, fits, gap, insertWordFile, open, openWordFile, option, paperOf, PIXEL, question, server, styles } from './exam-builder-page.mjs';
 
 const css = `${await styles()}\n${readFileSync(createRequire(import.meta.url).resolve('najm-editor/styles.css'), 'utf8')}`;
 const app = { css, source: await build(process.env.MODE ?? 'production') };
@@ -160,7 +160,6 @@ const papers = () => ({
   }),
 });
 
-const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const edited = (language) => readFileSync(new URL(`../tests/features/Exams/word/${language}-word.docx`, import.meta.url));
 /** A Word file of these lines, its page set by `section`. */
 const wordOf = (lines, section = '') => Buffer.from(zipSync({
@@ -180,7 +179,7 @@ const READ = { text: { title: '', body: 'Le chat dort.' }, parts: [{ title: 'Com
 /** A paper as it reads: its ids named by where they come first, so that two papers made apart compare. */
 const read = (paper) => {
   const ids = new Map();
-  for (const item of [...paper.parts, ...paper.parts.flatMap((part) => part.questions), ...paper.freeBlocks]) ids.set(item.id, `#${ids.size}`);
+  for (const item of [...paper.parts, ...paper.parts.flatMap((part) => part.questions), ...paper.freeBlocks, ...paper.wordHeader ?? []]) ids.set(item.id, `#${ids.size}`);
   return JSON.parse(JSON.stringify(paper, (key, value) => (['id', 'partId', 'beforeQuestionId'].includes(key) ? ids.get(value) ?? value : value)));
 };
 
@@ -209,12 +208,11 @@ async function start(query, options) {
   await page.waitForTimeout(200);
   return Object.assign(it, {
     school, sheet,
-    /** Fichier › its import, a Word file given: read on this device, its preview open; `direct`: a whole file on a blank paper has none. */
+    /** A Word file put into the paper from Insertion, its preview open; `direct`: opened from Fichier, on the paper at once. */
     word: async (name, buffer, { direct = false } = {}) => {
-      await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: t.word.menu, exact: true }).click()]);
-      await chooser.setFiles({ name, mimeType: DOCX, buffer });
-      if (!direct) await it.dialog.locator('.ne-page').first().waitFor();
+      if (direct) { await openWordFile(it, name, buffer); return; }
+      await insertWordFile(it, name, buffer);
+      await it.dialog.locator('.ne-page').first().waitFor();
     },
     /** The exercises proposed, turned into questions. */
     turn: () => it.dialog.getByRole('button', { name: t.exercises.confirm, exact: true }).click(),
@@ -252,6 +250,13 @@ async function start(query, options) {
     chooseId: async (id, tap = false) => {
       const asked = sheet.locator(`[data-block="ask:${id}"]`);
       if (await asked.count()) await numberOf(it, asked, tap); else await sheet.locator(`[data-question=${id}] .num`).first()[tap ? 'tap' : 'click']();
+    },
+    /** Évaluation › Assistant IA › Convertir en questions, its group folded where the window is narrow. */
+    ai: async () => {
+      await it.tab(t.ribbon.assessment);
+      const tool = page.locator('.ne-ribbon .ne-panel').getByRole('button', { name: t.aiConvert.action, exact: true });
+      if (!await tool.count()) await page.locator('.ne-ribbon .ne-panel .ne-group[data-folded] > button', { hasText: t.assessmentTab.assistant }).click();
+      await tool.click();
     },
     tab: (name) => page.locator('.ne-ribbon').getByRole('tab', { name, exact: true }).click(),
     tool: (name) => page.locator('.ne-ribbon .ne-panel').getByRole('button', { name, exact: true }).click(),
@@ -1990,11 +1995,13 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   }],
   ['a Word file changed in Word gives the paper it gives on the builder’s own sheet, drawn whole, in one step', 'id=blank', async (it) => {
     await sameWord(it, 'fr', 'blank');
-    // The teacher is taken to the end of what came in, where writing goes on.
-    await it.page.waitForFunction(() => { const [box, view] = [document.activeElement, document.querySelector('.ne-desk')].map((item) => item.getBoundingClientRect()); return document.querySelector('.ne-desk').scrollTop > 200 && box.top >= view.top && box.bottom <= view.bottom; });
+    // As in Word, the file is shown from its top, the caret before its first words.
+    assert.ok(await it.page.evaluate(() => document.querySelector('.ne-desk').scrollTop) < 200);
     // Each page has the paper's border, 5 mm from its edges.
     const edges = await it.page.evaluate(() => [...document.querySelectorAll('.ne-edge')].map((page) => { const [own, frame] = [page, page.querySelector('.exam-page-frame')].map((item) => item.getBoundingClientRect()); return [frame.left - own.left, own.right - frame.right, frame.top - own.top, own.bottom - frame.bottom].map((px) => Math.round((px * 25.4) / 96)); }));
-    assert.deepEqual(edges, [[5, 5, 5, 5], [5, 5, 5, 5]]);
+    // The file lies on its side and starts a page of its own, as in Word.
+    assert.equal(it.paper().header.page.orientation, 'landscape');
+    assert.deepEqual(edges, [[5, 5, 5, 5], [5, 5, 5, 5], [5, 5, 5, 5]]);
     await it.shot('word');
     await it.page.keyboard.type('Suite. ');
     await it.until(() => JSON.stringify(it.paper().freeBlocks).includes('Suite. '), 'writing goes on');
@@ -2081,7 +2088,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.word('essai.docx', wordOf(['1) Cite deux fruits. (2 pts)', '2) Écris ton nom.']), { direct: true });
     await it.until(() => it.paper().freeBlocks.length === 1);
     assert.equal(await it.dialog.count(), 0);
-    await it.tab(it.t.ribbon.insert);
+    await it.tab(it.t.ribbon.assessment);
     await it.tool(it.t.exercises.action);
     await it.dialog.locator('li[data-written]').first().waitFor();
     await it.shot('recognised');
@@ -2097,7 +2104,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.until(() => !it.paper().freeBlocks.length);
   }],
   ['exercises typed on the sheet are read from the ribbon; with none, it says so', 'id=blank', async (it) => {
-    await it.tab(it.t.ribbon.insert);
+    await it.tab(it.t.ribbon.assessment);
     await it.tool(it.t.exercises.action);
     await it.page.getByText(it.t.exercises.none).waitFor();
     await it.sheet.click({ position: { x: 300, y: 500 } });
@@ -2114,8 +2121,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     await it.page.keyboard.type('Que fait le chat ?');
     await it.page.keyboard.press('Enter');
     await it.page.keyboard.type('Bon courage !');
-    await it.tab(it.t.ribbon.insert);
-    await it.tool(it.t.aiConvert.action);
+    await it.ai();
     await it.dialog.locator('li[data-converted]').first().waitFor();
     await it.dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
     await it.dialog.waitFor({ state: 'detached' });
@@ -2127,8 +2133,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   }, { ai: true }],
   ['a conversion is previewed on the pages it prints: a click on a question shows it, and the copy printed has the same pages', 'id=drawing', async (it) => {
     const { page, dialog } = it;
-    await it.tab(it.t.ribbon.insert);
-    await it.tool(it.t.aiConvert.action);
+    await it.ai();
     const rows = dialog.locator('li[data-converted]');
     const preview = dialog.locator('[data-convert-preview]');
     await preview.locator('.ne-page .q').nth(1).waitFor();
@@ -2175,8 +2180,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
       for (let tries = 0; tries < 50 && (await heads()).join() !== wanted.join(); tries++) await page.waitForTimeout(100);
       assert.deepEqual(await heads(), wanted);
     };
-    await it.tab(it.t.ribbon.insert);
-    await it.tool(it.t.aiConvert.action);
+    await it.ai();
     await dialog.locator('[data-convert-preview] .num.name').first().waitFor();
     await dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
@@ -2218,8 +2222,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
       await it.chosen();
       await it.tab(it.t.ribbon.assessment);
     };
-    await it.tab(it.t.ribbon.insert);
-    await it.tool(it.t.aiConvert.action);
+    await it.ai();
     await dialog.locator('li[data-converted]').first().waitFor();
     await dialog.getByRole('button', { name: it.t.aiConvert.confirm, exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
@@ -2295,8 +2298,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   ['groups with scores of their own: the teacher says whether they stay apart or make one, and may change it in the plan', 'id=scores', async (it) => {
     const { page, dialog } = it;
     const marks = () => it.questions().map((question) => question.points);
-    await it.tab(it.t.ribbon.insert);
-    await it.tool(it.t.aiConvert.action);
+    await it.ai();
     const asked = dialog.locator('fieldset[data-scoring]');
     await asked.waitFor();
     assert.equal(await asked.getAttribute('data-scoring'), 'part');
@@ -2342,8 +2344,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
     .map(([prompt, points]) => ({ ...READ.parts[0].questions[0], prompt, points, expected: '', lines: 1 })) }] } }],
   ['a group left as written is still a part of its own, and its exercises stay numbered in order as they move', 'id=scores', async (it) => {
     const { dialog } = it;
-    await it.tab(it.t.ribbon.insert);
-    await it.tool(it.t.aiConvert.action);
+    await it.ai();
     const items = dialog.locator('li[data-converted]');
     await items.first().waitFor();
     for (const at of [2, 3]) await items.nth(at).locator('input').uncheck();
@@ -2873,10 +2874,7 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   ['Ctrl+P prints the pupils’ copy alone, the key only from its own entry', 'id=old', async (it) => {
     await it.sheet.locator('[data-block="header"]').first().click();
     const pupil = await printed(it, () => it.page.keyboard.press('Control+p'));
-    const key = await printed(it, async () => {
-      await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-      await it.page.getByRole('menuitem', { name: it.t.menu.printKey, exact: true }).click();
-    });
+    const key = await printed(it, () => option(it, it.t.menu.printKey));
     for (const copy of [pupil, key]) assert.ok(copy.includes('exam-page-frame'), 'the border is printed');
     for (const secret of BASELINE.old.secrets) { assert.ok(!pupil.includes(secret), secret); assert.ok(key.includes(secret), secret); }
   }],
@@ -3182,16 +3180,14 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   ['F12a words typed just before a template are in the copy kept', 'id=words', async (it) => {
     const { page, school, t } = it;
     await typeOn(it, ' avant');
-    await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
-    await page.getByRole('menuitem', { name: t.templates.open, exact: true }).click();
+    await option(it, t.templates.open);
     await it.dialog.waitFor();
     // Typed again behind it, as fast as a hand is: the autosave has not left yet.
     school.refuseSaves(true);
     await page.keyboard.press('Escape');
     await typeOn(it, ' et encore');
     await page.waitForTimeout(700);
-    await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
-    await page.getByRole('menuitem', { name: t.templates.open, exact: true }).click();
+    await option(it, t.templates.open);
     await it.dialog.getByRole('button', { name: new RegExp(t.templates.blank) }).first().click();
     school.refuseSaves(false);
     await page.keyboard.press('Control+s');
@@ -3456,10 +3452,9 @@ await it.until(() => /Complète la _+/u.test(it.questions()[5].prompt) && JSON.s
   }],
 ];
 
-/** Fichier › Historique des versions. */
+/** Fichier › Options › Historique des versions. */
 async function history(it) {
-  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-  await it.page.getByRole('menuitem', { name: it.t.versions.title, exact: true }).click();
+  await option(it, it.t.versions.title);
   await versionsDialog(it).waitFor();
 }
 const versionsDialog = (it) => it.page.getByRole('dialog', { name: it.t.versions.title, exact: true });
@@ -3485,19 +3480,15 @@ const notSaved = (it) => it.page.getByRole('button', { name: it.t.save.conflict,
 /** Longer than any wait of the autosave's. */
 const pastAutosave = (it) => it.page.waitForTimeout(3600);
 
-/** A file imported at the end of a paper on both sheets: the same paper, and all its words on najm-editor's. */
+/** A file opened on both sheets: the same paper, and all its words on najm-editor's. */
 async function sameWord(it, language, id) {
   const { width, height } = it.page.viewportSize();
   const school = server({ papers: papers() });
   const own = await open(app, school, `id=${id}&lang=${language}`, { width, height, touch: width < 600 });
-  await own.page.getByRole('button', { name: own.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([own.page.waitForEvent('filechooser'), own.page.getByRole('menuitem').first().click()]);
-  await chooser.setFiles({ name: 'a.docx', mimeType: DOCX, buffer: edited(language) });
-  await own.dialog.getByRole('button', { name: new RegExp(`^(${own.t.word.submit}|${own.t.word.submitSimplified})`) }).click();
+  await openWordFile(own, 'a.docx', edited(language));
   await own.saved(() => school.papers[id].freeBlocks.length >= 7);
   await own.close();
-  await it.word(`${language}.docx`, edited(language));
-  await it.submit();
+  await it.word(`${language}.docx`, edited(language), { direct: true });
   await it.until(() => it.paper().freeBlocks.length >= 7);
   assert.deepEqual(read(it.paper()), read(school.papers[id]));
   const kinds = it.paper().freeBlocks.map((block) => block.kind);

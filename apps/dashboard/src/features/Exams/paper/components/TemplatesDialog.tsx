@@ -57,6 +57,8 @@ function SaveTemplate({ paper, suggestedTitle, context, onDone }: { paper: ExamP
 }
 
 type TemplatesProps = {
+  /** Opened to keep this paper as a template. */
+  saving?: boolean;
   onClose: () => void;
   onTemplate: (template: ExamPaperTemplate) => void;
   /** The paper as it is now, for a template of it. */
@@ -80,9 +82,9 @@ export function TemplatesDialog({ open, ...props }: TemplatesProps & { open: boo
   );
 }
 
-function TemplatesContent({ onClose, onTemplate, paper, suggestedTitle, context, onSaved }: TemplatesProps) {
+function TemplatesContent({ saving = false, onClose, onTemplate, paper, suggestedTitle, context, onSaved }: TemplatesProps) {
   const { t } = useTranslation();
-  const [view, setView] = useState<'offered' | 'saved' | 'save'>('offered');
+  const [view, setView] = useState<'offered' | 'saved' | 'save'>(saving ? 'save' : 'offered');
   const choose = (template: ExamPaperTemplate) => { onClose(); onTemplate(template); };
   return (
     <DialogContent className="flex h-[90dvh] max-w-3xl flex-col gap-4 overflow-hidden">

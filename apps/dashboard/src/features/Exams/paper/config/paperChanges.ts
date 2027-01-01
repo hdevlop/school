@@ -3,6 +3,7 @@ import { alike } from '../adapter/alike';
 import { formatPoints, isSubQuestion, LINED_TYPES, normalizePaper, partScore, pointsMissing, questionNames, scoredPoints, scoreSections, scoresOf, scoresParts } from './examPaperModel';
 import { partTexts, type PaperText, type QuestionTextField } from './paperTexts';
 import { pictureUnder } from './pictureLine';
+import { wordHeaderLines } from './wordOpen';
 
 /**
  * What changed between two copies of a paper (F12b), the older first, in words
@@ -20,7 +21,7 @@ export type ChangeWhat =
   | 'linesAdded' | 'linesRemoved' | 'linesChanged' | 'look'
   | 'pictureAdded' | 'pictureRemoved' | 'pictureMoved' | 'pictureReplaced' | 'pictureChanged'
   | 'total' | 'points' | 'planned' | 'scoring' | 'scoreGroups'
-  | 'header' | 'layout' | 'language' | 'other';
+  | 'header' | 'wordHeader' | 'layout' | 'language' | 'other';
 
 /** Where a change is. `part`: its part, from 0, on a paper of several. */
 export type ChangePlace =
@@ -668,6 +669,12 @@ export function paperChanges(earlier: ExamPaper, later: ExamPaper): PaperChange[
   if (details.length || before.paper.title !== after.paper.title) {
     const [title0, title1] = before.paper.title === after.paper.title ? ['', ''] : [before.paper.title, after.paper.title];
     tell('page', 'header', said, { before: named(heads[0], title0), after: named(heads[1], title1) });
+  }
+  // The Word file's own header, kept aside: on no page, but what « Restaurer l'en-tête original » would put back.
+  const aside = [before.paper, after.paper].map((paper) => (paper.wordHeader ?? []).map(body));
+  if (!alike(aside[0], aside[1])) {
+    const [aside0, aside1] = [before.paper, after.paper].map((paper) => wordHeaderLines(paper).join('\n'));
+    tell('page', 'wordHeader', said, aside0 === aside1 ? {} : { before: aside0, after: aside1 });
   }
   if (!list.length && !(alike(unnamed(before.paper), unnamed(after.paper)) && alike(pointedAt(before), pointedAt(after)))) tell('page', 'other', said);
   return list;

@@ -413,6 +413,8 @@ export const examPaperDto = z.object({
   }).strict(),
   text: examPaperTextDto,
   freeBlocks: examPaperFreeBlocksDto.optional(),
+  // A Word file's own header, kept aside: it stands before everything, like the writing it came from.
+  wordHeader: examPaperFreeBlocksDto.refine((blocks) => blocks.length > 0 && freeBlocksPlaced(blocks, []), { message: 'validationMessages.examPaperFreeText' }).optional(),
   parts: z.array(examPaperPartDto)
     .max(limits.parts)
     .refine(unique, { message: 'validationMessages.examPaperDuplicateId' })
@@ -426,7 +428,7 @@ export const examPaperDto = z.object({
       message: 'validationMessages.examPaperTooManyImages',
     }),
 }).strict().refine(({ freeBlocks, parts }) => !freeBlocks || freeBlocksPlaced(freeBlocks, parts), { message: 'validationMessages.examPaperFreeText' })
-  .refine((paper) => !paper.freeBlocks?.length || paperRequestFits(paper), { message: 'validationMessages.examPaperFreeText' })
+  .refine((paper) => !(paper.freeBlocks?.length || paper.wordHeader) || paperRequestFits(paper), { message: 'validationMessages.examPaperFreeText' })
   .refine((paper) => paperPictureCount(paper) <= limits.images, { message: 'validationMessages.examPaperTooManyImages' })
   // The small ones together: answer choices', matching rows' and tables'.
   .refine(({ parts, freeBlocks }) => paperItemPictureCount({ parts, freeBlocks }) <= limits.itemPictures, { message: 'validationMessages.examPaperTooManyImages' });

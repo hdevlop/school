@@ -8991,8 +8991,7 @@
   },
   "examPaper": {
     "word": {
-      "open": "Importar un archivo Word (.docx), sin IA",
-      "menu": "Archivo Word (.docx)",
+      "menu": "Abrir un documento de Word",
       "title": "Importar un archivo Word",
       "local": "Se lee en este dispositivo, sin IA: no se envía nada hasta guardar la hoja.",
       "place": "Dónde colocar el texto",
@@ -9091,7 +9090,24 @@
       "pageTake": "Aplicar la página de Word",
       "pageTakeHint": "La vista previa muestra el resultado; toda la hoja sigue estos ajustes.",
       "pageClamped": "ajustados a los límites de la hoja",
-      "doneAi": "«{{action}}» puede convertirlo en preguntas."
+      "insert": "Texto de un archivo Word",
+      "opening": "Abriendo el documento de Word…",
+      "drop": "Suelte el documento de Word para abrirlo",
+      "pdf": "Un PDF no se abre como un documento para modificar. La IA puede leer sus preguntas.",
+      "backDone": "Su trabajo anterior ha vuelto. El documento de Word queda en el historial de versiones.",
+      "opened": {
+        "done": "Documento de Word importado",
+        "school": "Encabezado del centro aplicado",
+        "unsure": "Encabezado del centro añadido; la parte superior del documento queda debajo",
+        "original": "Encabezado original conservado",
+        "changed": "algunos elementos han cambiado",
+        "kept": "su trabajo anterior queda en el historial",
+        "correction": "Este documento es un solucionario: no lo imprima para los alumnos.",
+        "restore": "Restaurar el encabezado original",
+        "replaceTop": "Quitar el encabezado original",
+        "back": "Volver a mi trabajo",
+        "details": "Ver los detalles"
+      }
     },
     "grid": {
       "label": "Tabla",
@@ -9394,6 +9410,7 @@
         "scoring": "Calificación",
         "scoreGroups": "Ejercicios calificados juntos",
         "header": "Encabezado",
+        "wordHeader": "Encabezado original de Word",
         "layout": "Página, tamaño del texto o números",
         "language": "Idioma",
         "other": "Otros ajustes"
@@ -9480,7 +9497,15 @@
         "type": "Las palabras de esta pregunta indican dónde responder: escriba el texto directamente en ella.",
         "room": "La pregunta no tiene más espacio para este texto."
       },
-      "sections": "Notas de las partes: {{scores}}"
+      "sections": "Notas de las partes: {{scores}}",
+      "check": "Revisar",
+      "nothingToCheck": "Nada que revisar: todo está en orden.",
+      "assistant": "Asistente de IA",
+      "aiConvert": "Convertir en preguntas",
+      "aiRead": "Leer un PDF",
+      "aiReadHint": "Leer un PDF o fotos con la IA",
+      "convert": "Convertir la selección en pregunta",
+      "convertShort": "Convertir en pregunta"
     },
     "questionTab": {
       "content": "Contenido",
@@ -10142,12 +10167,11 @@
       "anywayKey": "Imprimir la corrección de todos modos"
     },
     "paste": {
-      "open": "Importar un examen: Word, PDF o fotos",
-      "title": "Importar un examen",
-      "description": "Un archivo Word llega tal cual, sin IA. Un PDF o fotos los lee la IA; compruébelo antes de guardar.",
+      "title": "Leer un PDF o fotos con la IA",
+      "description": "La IA lee el examen y añade sus preguntas al suyo. Revíselas antes de imprimir. Un documento de Word se abre sin IA, desde Archivo › Abrir.",
       "drop": "Suelta los archivos aquí, o haz clic para elegir",
-      "kinds": "PDF, Word (.docx) o fotos de las páginas (PNG, JPEG, WebP)",
-      "limits": "Un PDF o archivo Word, o hasta 6 fotos en orden de página · 8 MB como máximo",
+      "kinds": "PDF o fotos de las páginas (PNG, JPEG, WebP)",
+      "limits": "Un PDF, o hasta 6 fotos en el orden de las páginas · 8 MB como máximo",
       "addPages": "Añadir más páginas",
       "replace": "Elegir otro archivo",
       "chosen": "Archivos elegidos",
@@ -10173,8 +10197,7 @@
         "tooOften": "Demasiados exámenes leídos en la última hora. Inténtalo más tarde.",
         "off": "La lectura de exámenes con IA no está configurada en este servidor.",
         "failed": "La IA no pudo leer este examen. Inténtalo de nuevo en un momento."
-      },
-      "menu": "Importar un examen…"
+      }
     },
     "shortcuts": {
       "title": "Atajos de teclado",
@@ -10242,8 +10265,10 @@
         "move": "Flechas de la pregunta abierta, o el esquema",
         "ribbon": "Flecha al final de la cinta",
         "close": "Toca otra parte del examen",
-        "help": "Pestaña Revisar, o menú ⋯ en el teléfono"
-      }
+        "help": "Pestaña Revisar, o menú ⋯ en el teléfono",
+        "openWord": "Archivo › Abrir un documento de Word"
+      },
+      "openWord": "Abrir un documento de Word"
     },
     "toast": {
       "questionDeleted": "Pregunta {{number}} eliminada",
@@ -10543,7 +10568,7 @@
       "correctionConfirm": "Este examen es una corrección: sus respuestas se verán en la hoja de los alumnos. ¿Continuar de todos modos?",
       "pdfHint": "En la ventana de impresión, elija «Guardar como PDF».",
       "pdfFailed": "No se pudo crear el PDF.",
-      "word": "Exportar a Word (.docx)",
+      "word": "Exportar a Word",
       "key": "Exportar las respuestas a Word",
       "keySuffix": "respuestas",
       "preparing": "Preparando el archivo Word…",
@@ -10847,7 +10872,7 @@
       "asAssessment": "Crear como evaluación",
       "minutes": "{{count}} min",
       "written": "Ya hay un examen escrito",
-      "writtenHint": "Ya hay un examen escrito. El importado se añadirá y nada se borrará sin su acuerdo.",
+      "writtenHint": "Ya hay un examen escrito. Un documento de Word se abrirá en su lugar: el anterior queda en el historial y podrá volver a él con un clic. Un PDF o fotos se añadirán a él.",
       "submit": "Importar y abrir"
     },
     "aiConvert": {
@@ -10910,6 +10935,31 @@
     "languages": {
       "fr": "Francés",
       "ar": "Árabe"
+    },
+    "file": {
+      "new": "Nuevo",
+      "saveAs": "Guardar como",
+      "asTemplate": "como plantilla",
+      "print": "Imprimir",
+      "options": "Opciones",
+      "optionsHint": "El encabezado del examen y las órdenes menos habituales",
+      "header": "Encabezado",
+      "headerSchool": "El examen lleva el encabezado del centro. El del documento de Word se guarda aquí:",
+      "headerOriginal": "El examen lleva el encabezado del documento de Word, sin el del centro.",
+      "headerBoth": "La parte superior del documento parece un encabezado y se imprime debajo del encabezado del centro.",
+      "useSchoolHeader": "Usar solo el encabezado del centro",
+      "headerNoRoom": "El examen ya no tiene espacio para el encabezado original.",
+      "headerRestored": "Encabezado original restaurado.",
+      "headerApplied": "Encabezado del centro aplicado.",
+      "pageApplied": "Página de Word aplicada.",
+      "changes": "Lo que ha cambiado respecto al archivo Word",
+      "name": "Nombre",
+      "saveAsHint": {
+        "exams": "Crea otro examen con la misma clase, la misma asignatura y el mismo día. Este no cambia.",
+        "assessments": "Crea otra evaluación con la misma clase, la misma asignatura y el mismo día. Esta no cambia."
+      },
+      "saveAsConfirm": "Guardar",
+      "saveAsFailed": "No se pudo guardar la copia."
     }
   },
   "connection": {

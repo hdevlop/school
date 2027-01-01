@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { fits, gap, header, open, paperOf, question, run, server } from './exam-builder-page.mjs';
+import { fits, gap, header, open, openWordFile, paperOf, question, run, server } from './exam-builder-page.mjs';
 
 const text = (id, paragraphs, more = {}) => ({ id, kind: 'text', ...gap, paragraphs, ...more });
 const grid = { id: 'grid', kind: 'table', ...gap, rows: [['Mot', 'Sens'], ['', '']], align: ['left', 'left'], header: true };
@@ -147,9 +147,7 @@ async function testWord(app) {
   const buffer = Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`) }));
   const school = server();
   const it = await open(app, school, 'id=c');
-  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
-  await chooser.setFiles({ name: 'essai.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer });
+  await openWordFile(it, 'essai.docx', buffer);
   await it.saved(() => school.papers.c.freeBlocks.length === 1);
   await it.page.getByRole('tab', { name: it.t.ribbon.insert, exact: true }).click();
   await it.page.getByRole('button', { name: new RegExp(`^${it.t.exercises.action}`) }).first().click();

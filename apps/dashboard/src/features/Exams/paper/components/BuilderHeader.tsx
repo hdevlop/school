@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowLeft, Check, Clock, ListOrdered, LoaderCircle, Scale } from 'lucide-react';
 import { cn, NBadge, SimpleTooltip } from 'najm-kit';
@@ -26,9 +26,18 @@ export type PaperFile = {
   onTemplates?: () => void;
   /** Opens the paper's earlier versions; a writer's. */
   onVersions?: () => void;
-  /** The one import: every kind of file, or a Word file alone when the AI cannot read (`importLabel` says which); a writer's. */
-  onImport?: () => void;
-  importLabel?: string;
+  /** A new exam or assessment, or a template to start this paper from; a writer's. */
+  onNew?: () => void;
+  /** A Word file chosen, then opened as Word opens it; a writer's. */
+  onOpenWord?: () => void;
+  /** One dropped on the paper. */
+  onDropFile?: (file: File) => void;
+  /** The paper under another name; `asTemplate`: kept as a template, this account making no exam of its own. */
+  onSaveAs?: () => void;
+  asTemplate?: boolean;
+  onOptions?: () => void;
+  /** What was done with the Word file just opened, over the paper. */
+  notice?: ReactNode;
   /** Absent for whoever may not publish. */
   onPublish?: () => void;
 };

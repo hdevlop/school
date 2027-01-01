@@ -155,7 +155,7 @@ function Fixture() {
         file={{
           owner: asked.has('assessment') ? 'assessments' : 'exams', examLabel: 'Mathématiques · CM1 - A, B', status: 'draft',
           save: { status: editor.status, at: editor.savedAt, retry: () => void editor.flush() },
-          ...(reading ? {} : { onDetails: note('details'), onTemplates: note('templates'), onImport: note('import'), onPublish: note('publish') }),
+          ...(reading ? {} : { onDetails: note('details'), onTemplates: note('templates'), onOpenWord: note('open'), onPublish: note('publish') }),
         }}
         edit={reading ? undefined : edit} />
     </div>

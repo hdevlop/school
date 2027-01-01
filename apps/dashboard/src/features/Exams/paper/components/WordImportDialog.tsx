@@ -8,20 +8,22 @@ import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaper } from '@sms/contracts';
 import { opensInEditor } from '../adapter/opensInEditor';
 import { underCorrectionLabel, wordCorrection } from '../config/correctionSheet';
-import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxNote, type DocxNoteKind, type DocxPage } from '../config/docxWriting';
+import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxPage } from '../config/docxWriting';
 import type { FreeSelection } from '../config/paperFreeText';
-import { sheetWidthPx, type PageFrame } from '../config/paperPage';
+import { sheetWidthPx } from '../config/paperPage';
 import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordPictures, withWordPage, wordCaret, wordHeaderOf, type WordItem, type WordPlacement } from '../config/paperWordImport';
 
 const DOCX_GAP_KINDS = Object.keys(DOCX_GAPS) as DocxGap[];
 import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
+import type { WordFile } from '../config/wordOpen';
 import { inCm } from './PageSetup';
+import { RUNNING, WordNotes } from './WordNotes';
 
 // Loaded with the first file read: najm-editor's pages, the ones that print.
 const PaperPages = dynamic(() => import('./PaperDocument').then((module) => module.PaperPages), { ssr: false });
 
 /** A Word file read on this device, its pictures prepared, waiting for the teacher to place it. */
-export type WordRead = { heading?: { items: WordItem[]; notes: DocxNote[] }; name: string; items: WordItem[]; notes: DocxNote[]; caret: FreeSelection | null; page?: DocxPage; frame?: PageFrame; headerSignature?: string };
+export type WordRead = WordFile & { caret: FreeSelection | null };
 
 type Props = {
   word: WordRead | null;
@@ -38,21 +40,16 @@ type Props = {
 
 let previewIds = 0;
 const previewId = () => `word-preview-${++previewIds}`;
-const SHOWN_PLACES = 3;
 const MARGIN_ORDER = ['top', 'bottom', 'left', 'right'] as const;
-/** Told of the whole file, not of a place in it. */
-const PLACELESS = new Set<DocxNoteKind>(['header', 'footer', 'pageLayout', 'fonts']);
-/** Told by their words, whole. */
-const RUNNING = new Set<DocxNoteKind>(['header', 'footer']);
-
-/**
- * The Word file before it is imported: where it goes, what changes or is left
- * out and where, and the paper as it would be. Cancelling changes nothing.
- */
 /** The preview's largest zoom, and the box's padding around the page. */
 const PREVIEW_ZOOM = 0.55;
 const PREVIEW_PADDING_PX = 26;
 
+/**
+ * A Word file put into the paper being written (Insertion): where it goes, what
+ * changes or is left out and where, and the paper as it would be. Cancelling
+ * changes nothing. A file opened as a paper of its own asks nothing (wordOpen).
+ */
 export function WordImportDialog({ word, ...props }: Props) {
   return (
     <Dialog open={Boolean(word)} onOpenChange={(open) => { if (!open) props.onClose(); }}>
@@ -298,24 +295,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
               <h3 className="flex items-center gap-1.5 text-sm font-semibold">
                 <AlertTriangle className="size-4 shrink-0" aria-hidden />{t('examPaper.word.changes')}
               </h3>
-              <ul className="space-y-2 text-sm">
-                {notes.map((note) => (
-                  <li key={note.kind}>
-                    <span className="font-medium">{t(`examPaper.word.note.${note.kind}`)}{note.count > 1 && note.kind !== 'fonts' && !RUNNING.has(note.kind) ? ` (${note.count})` : ''}</span>
-                    {/* The fonts the paper prints in instead, named, and the words of the pages' header or footer, whole; the page's own layout has no place in it. */}
-                    {RUNNING.has(note.kind) && note.near.map((words) => <p key={words} className="mt-0.5 break-words text-xs opacity-90" dir="auto">« {words} »</p>)}
-                    {note.kind === 'fonts' && <p className="mt-0.5 text-xs opacity-90" dir="auto">{note.near.join(', ')}</p>}
-                    {!PLACELESS.has(note.kind) && (
-                      <ul className="mt-0.5 space-y-0.5 text-xs opacity-90">
-                        {note.near.slice(0, SHOWN_PLACES).map((near) => (
-                          <li key={near} dir="auto">{near ? t('examPaper.word.near', { text: near }) : t('examPaper.word.atStart')}</li>
-                        ))}
-                        {note.near.length > SHOWN_PLACES && <li>{t('examPaper.word.more', { count: note.near.length - SHOWN_PLACES })}</li>}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <WordNotes notes={notes} />
             </section>
           )}
         </div>

@@ -5,7 +5,7 @@ import { AlertCircle, FileUp, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, NButton, NFileTypeIcon, cn } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import type { ExamPaperImport, ExamPaperImportRequest, ExamPaperLanguage } from '@sms/contracts';
-import { IMPORT_ACCEPT, importFiles, isDocx, isWholePaper, withChosenFiles, type ImportStep } from '../config/paperImport';
+import { IMPORT_FILE_ACCEPT, importFiles, isDocx, isWholePaper, withChosenFiles, type ImportStep } from '../config/paperImport';
 import { keepImportPages, withCutPictures } from '../config/paperImportPictures';
 import { ImportProgress, readProblem } from './ImportProgress';
 
@@ -15,7 +15,7 @@ type Props = {
   language: ExamPaperLanguage;
   read: (body: ExamPaperImportRequest) => Promise<ExamPaperImport>;
   onRead: (read: ExamPaperImport) => void;
-  /** A Word file, imported as it is on this device: chosen here, it leaves this dialog at once. */
+  /** A Word file, opened as it is on this device: put here, it leaves this dialog at once. */
   onWord: (file: File) => void;
   /** A PDF or photos already chosen, from a folder: read at once. */
   given?: readonly File[] | null;
@@ -55,10 +55,9 @@ function ChosenFile({ file, page, disabled, onRemove }: { file: File; page: numb
 }
 
 /**
- * The paper's one import. A Word file comes in as it is, without AI; the
- * teacher may then have its writing turned into questions (AiConvertDialog).
- * A PDF and photos hold no writing to bring in: the AI reads them, and what
- * it read is added as one change to undo.
+ * Assistant IA › a PDF or photos, which hold no writing to bring in: the AI
+ * reads them, and what it read is added as one change to undo. A Word file put
+ * here all the same is opened as it is, without AI.
  */
 export function ImportPaperDialog({ open, onClose, language, read, onRead, onWord, given }: Props) {
   const { t } = useTranslation();
@@ -143,7 +142,7 @@ export function ImportPaperDialog({ open, onClose, language, read, onRead, onWor
         {!files.length ? t('examPaper.paste.drop') : photos ? t('examPaper.paste.addPages') : t('examPaper.paste.replace')}
       </span>
       {!files.length && <span id={hintId} className="text-xs text-muted-foreground">{t('examPaper.paste.kinds')}<br />{t('examPaper.paste.limits')}</span>}
-      <input type="file" multiple accept={IMPORT_ACCEPT} disabled={reading} className="sr-only" aria-describedby={hintId} aria-label={t('examPaper.paste.drop')}
+      <input type="file" multiple accept={IMPORT_FILE_ACCEPT} disabled={reading} className="sr-only" aria-describedby={hintId} aria-label={t('examPaper.paste.drop')}
         onChange={(event) => { const chosen = [...(event.target.files ?? [])]; event.target.value = ''; choose(chosen); }} />
     </label>
   );

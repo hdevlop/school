@@ -7,11 +7,10 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { fits, gap, header, open, paperOf, question, run, server } from './exam-builder-page.mjs';
+import { fits, gap, header, insertWordFile, open, openWordFile, paperOf, question, run, server } from './exam-builder-page.mjs';
 import { initialChoices, readWrittenExercises, withWrittenExercises } from '../src/features/Exams/paper/config/writtenExercises.ts';
 
 const folder = process.argv[2];
-const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const LINE = 'Classe : 6B — Groupe B — Durée 45 min';
 const text = (id, paragraphs) => ({ id, kind: 'text', ...gap, paragraphs });
 const wordsOf = (paper) => paper.freeBlocks.flatMap((block) => block.paragraphs ?? []);
@@ -28,11 +27,8 @@ const exported = async (it) => {
   const [download] = await Promise.all([it.page.waitForEvent('download'), printMenu(it, it.t.export.word)]);
   return readFileSync(await download.path());
 };
-const choose = async (it, name, buffer) => {
-  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem', { name: it.t.word.menu, exact: true }).click()]);
-  await chooser.setFiles({ name, mimeType: TYPE, buffer });
-};
+/** From Insertion, its window open; `openWordFile`: from Fichier, on the paper at once. */
+const choose = insertWordFile;
 const submit = (it) => it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) }).click();
 /** What each page says, spaces apart: the same words on the same page. */
 const said = (pages) => pages.evaluateAll((all) => all.map((page) => page.textContent.replace(/\s+/gu, '')));
@@ -77,7 +73,7 @@ async function testOwn(app) {
   const file = await exported(from);
   await from.close();
   const it = await start(app, school, 'to');
-  await choose(it, 'copie.docx', file);
+  await openWordFile(it, 'copie.docx', file);
   await it.saved(() => school.papers.to.freeBlocks.length);
   assert.equal(await it.dialog.count(), 0);
   assert.deepEqual(wordsOf(school.papers.to), [LINE, 'Calcule.']);
@@ -213,7 +209,7 @@ async function testSpacing(app) {
   };
   const school = server({ papers: { to: paperOf({}), again: paperOf({}) } });
   const it = await start(app, school, 'to');
-  await choose(it, 'mise-en-page.docx', word);
+  await openWordFile(it, 'mise-en-page.docx', word);
   await it.saved(() => school.papers.to.freeBlocks.length);
   assert.deepEqual(kept(school.papers.to), layout);
   await it.page.locator('.ne-sheet', { hasText: 'Suspendu :' }).first().waitFor();
@@ -229,7 +225,7 @@ async function testSpacing(app) {
   const file = await exported(it);
   await it.close();
   const again = await start(app, school, 'again');
-  await choose(again, 'copie.docx', file);
+  await openWordFile(again, 'copie.docx', file);
   await again.saved(() => school.papers.again.freeBlocks.length);
   assert.deepEqual(kept(school.papers.again), layout);
   await again.close();
@@ -303,12 +299,14 @@ async function sameRecognised(app, paper, pages, what) {
   const file = await exported(from);
   await from.close();
   const to = await start(app, school, 'to');
-  await choose(to, 'copie.docx', file);
-  // Printed without the school's header, the file's own may look like one: kept.
-  const own = to.dialog.locator('input[value=wordHeader]');
-  await Promise.race([own.waitFor().catch(() => {}), to.saved(() => school.papers.to.freeBlocks.length).catch(() => {})]);
-  if (await own.count()) { await own.check(); await submit(to); }
+  await openWordFile(to, 'copie.docx', file);
   await to.saved(() => school.papers.to.freeBlocks.length);
+  // Printed without the school's header, the file's own was taken for one: put back.
+  const restore = to.page.locator('[data-word-opened]').getByRole('button', { name: to.t.word.opened.restore, exact: true });
+  if (made.header.showLetterhead === false && await restore.count()) {
+    await restore.click();
+    await to.saved(() => school.papers.to.header.showLetterhead === false);
+  }
   assert.equal(picturesOf(school.papers.to), picturesOf(paper), `${what}: its pictures, in its copy`);
   const copied = await printedPages(app, to, `${what}, its copy`);
   await to.close();
@@ -322,21 +320,12 @@ async function samePages(app, name, buffer, language, wordHeader, { pictures = 0
   const school = server({ papers: { to: paperOf({}, 20, language) } });
   const it = await start(app, school, 'to');
   await choose(it, name, buffer);
-  const radio = it.dialog.locator('input[value=wordHeader]');
-  await Promise.race([radio.waitFor(), it.saved(() => school.papers.to.freeBlocks.length)]);
-  // A file with no header goes straight in: no choice, so no preview to compare, but its pages are kept all the same.
-  if (!(await radio.count())) {
-    const straight = `${name}, no header`;
-    assert.ok(picturesOf(school.papers.to) >= pictures, `${straight}: its pictures`);
-    const printed = await printedPages(app, it, straight);
-    await it.close();
-    await sameRecognised(app, school.papers.to, printed.length, straight);
-    return printed.length;
-  }
-  if (wordHeader) await radio.check();
-  if (wordPage) await it.dialog.getByLabel(it.t.word.pageTake).check();
   const badge = it.dialog.locator('[data-word-pages]');
   await badge.waitFor();
+  const radio = it.dialog.locator('input[value=wordHeader]');
+  // A file with no header leaves nothing to choose.
+  if (wordHeader && await radio.count()) await radio.check();
+  if (wordPage) await it.dialog.getByLabel(it.t.word.pageTake).check();
   // Laid out again until its fonts and pictures are in: settled once it says the same twice.
   let before; let preview;
   for (let tries = 0; tries < 30; tries++) {
@@ -353,6 +342,22 @@ async function samePages(app, name, buffer, language, wordHeader, { pictures = 0
   const printed = await printedPages(app, it, what);
   console.log(`${what}: preview ${preview.length}, print ${printed.length}`);
   assert.deepEqual(preview, printed, what);
+  await it.close();
+  if (wordHeader) await sameRecognised(app, school.papers.to, printed.length, what);
+  return printed.length;
+}
+
+/** The file opened as teachers open it: how many pages it prints, its pictures with it, and no more once recognised. */
+async function openedPages(app, name, buffer, language, { pictures = 0 } = {}) {
+  const what = `${name}, opened`;
+  const school = server({ papers: { to: paperOf({}, 20, language) } });
+  const it = await start(app, school, 'to');
+  await openWordFile(it, name, buffer);
+  await it.saved(() => school.papers.to.freeBlocks.length);
+  assert.equal(await it.dialog.count(), 0, what);
+  assert.ok(picturesOf(school.papers.to) >= pictures, `${what}: its pictures`);
+  const printed = await printedPages(app, it, what);
+  console.log(`${what}: print ${printed.length}`);
   await it.close();
   await sameRecognised(app, school.papers.to, printed.length, what);
   return printed.length;
@@ -394,9 +399,12 @@ function wordExam(headed = true) {
     'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${headed ? `<w:tbl><w:tr>${cell('Contrôle local')}${cell('Nom et prénom : ……………')}</w:tr></w:tbl>` : ''}${page(true, 1)}${page(false, 4)}${page(false, 8)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567"/></w:sectPr></w:body></w:document>`),
   }));
 }
-const testExam = async (app) => { assert.equal(await samePages(app, 'examen.docx', wordExam(), 'fr', false, { pictures: 5 }), 3); };
-/** And with no header of its own: nothing is asked, its pages are kept all the same. */
-const testExamBare = async (app) => { assert.equal(await samePages(app, 'sans-en-tete.docx', wordExam(false), 'fr', false, { pictures: 5 }), 3); };
+const testExam = async (app) => {
+  assert.equal(await samePages(app, 'examen.docx', wordExam(), 'fr', false, { pictures: 5 }), 3);
+  assert.equal(await openedPages(app, 'examen.docx', wordExam(), 'fr', { pictures: 5 }), 3);
+};
+/** And with no header of its own: its pages are kept all the same. */
+const testExamBare = async (app) => { assert.equal(await openedPages(app, 'sans-en-tete.docx', wordExam(false), 'fr', { pictures: 5 }), 3); };
 
 /** Pages filled a little more each, to the last millimetre and past it: each is one sheet of paper. */
 async function testFilled(app) {
@@ -414,7 +422,7 @@ async function testFilled(app) {
 const files = folder ? readdirSync(folder).filter((name) => name.endsWith('.docx') && !name.startsWith('~')) : [];
 const testFile = (name) => async function testFile(app) {
   const language = /[\u0600-\u06ff]|^ar/u.test(name) ? 'ar' : 'fr';
-  const pages = [];
+  const pages = [await openedPages(app, name, readFileSync(join(folder, name)), language)];
   for (const [word, wordPage] of [[false, false], [true, false], [false, true], [true, true]]) pages.push(await samePages(app, name, readFileSync(join(folder, name)), language, word, { wordPage }));
   assert.ok(pages.every((count) => count === pages[0]), `${name}: ${pages} pages, with each header, then on Word's page`);
 };

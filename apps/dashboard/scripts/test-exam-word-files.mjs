@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { browser, build, open, paperOf, server, styles } from './exam-builder-page.mjs';
+import { browser, build, open, openWordFile, paperOf, server, styles } from './exam-builder-page.mjs';
 
 const [source, output] = process.argv.slice(2);
 const init = () => {
@@ -22,25 +22,22 @@ async function check(app, id, original = false) {
   const it = await open(app, school, 'document&id=blank&lang=' + language, { ready: '.ne-sheet .ne-extension', init });
   const { page, t, dialog } = it;
   try {
-    await page.getByRole('button', { name: t.ribbon.file, exact: true }).click();
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: t.word.menu, exact: true }).click()]);
-    await chooser.setFiles(join(source, id + '.docx'));
-    if (id !== 'control') {
-      const radio = dialog.locator('input[value=wordHeader]');
-      await radio.waitFor();
-      await dialog.locator('.ne-page').first().waitFor();
-      if (original) await radio.check();
-      assert.equal(await dialog.locator('.ne-page .paper-head').count(), original ? 0 : 1);
-      await dialog.getByRole('button', { name: new RegExp('^(' + t.word.submit + '|' + t.word.submitSimplified + ')') }).click();
-    }
+    await openWordFile(it, id + '.docx', readFileSync(join(source, id + '.docx')));
     await it.saved(() => school.papers.blank.freeBlocks.length);
+    assert.equal(await dialog.count(), 0);
+    const restore = page.locator('[data-word-opened]').getByRole('button', { name: t.word.opened.restore, exact: true });
+    assert.equal(await restore.count(), id === 'control' ? 0 : 1);
+    if (original) {
+      await restore.click();
+      await it.saved(() => school.papers.blank.header.showLetterhead === false);
+    }
     const saved = school.papers.blank;
     assert.equal(saved.header.showLetterhead !== false, !original);
     if (original) {
       assert.equal(saved.freeBlocks[0].kind, 'table');
       assert.ok(saved.freeBlocks[0].pictures?.length, 'the logo must survive');
       await page.keyboard.press('Control+z');
-      await it.saved(() => !school.papers.blank.freeBlocks.length && school.papers.blank.header.showLetterhead !== false);
+      await it.saved(() => school.papers.blank.wordHeader && school.papers.blank.header.showLetterhead !== false);
       await page.keyboard.press('Control+y');
       await it.saved(() => school.papers.blank.header.showLetterhead === false);
     }

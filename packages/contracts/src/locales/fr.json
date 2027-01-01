@@ -9092,8 +9092,7 @@
   },
   "examPaper": {
     "word": {
-      "open": "Importer un fichier Word (.docx), sans IA",
-      "menu": "Fichier Word (.docx)",
+      "menu": "Ouvrir un document Word",
       "title": "Importer un fichier Word",
       "local": "Lu sur cet appareil, sans IA : rien n’est envoyé avant l’enregistrement de la copie.",
       "place": "Où placer le texte",
@@ -9192,7 +9191,24 @@
       "pageTake": "Appliquer la page de Word",
       "pageTakeHint": "L’aperçu montre le résultat ; toute la copie suit ces réglages.",
       "pageClamped": "ajustées aux limites de la copie",
-      "doneAi": "« {{action}} » peut en faire des questions."
+      "insert": "Texte d’un fichier Word",
+      "opening": "Ouverture du document Word…",
+      "drop": "Déposez le document Word pour l’ouvrir",
+      "pdf": "Un PDF ne s’ouvre pas comme un document à modifier. L’IA peut en lire les questions.",
+      "backDone": "Votre travail précédent est revenu. Le document Word reste dans l’historique des versions.",
+      "opened": {
+        "done": "Document Word importé",
+        "school": "En-tête de l’établissement appliqué",
+        "unsure": "En-tête de l’établissement ajouté ; le haut du document est resté dessous",
+        "original": "En-tête d’origine conservé",
+        "changed": "quelques éléments ont changé",
+        "kept": "votre travail précédent est gardé dans l’historique",
+        "correction": "Ce document est un corrigé : ne l’imprimez pas pour les élèves.",
+        "restore": "Restaurer l’en-tête original",
+        "replaceTop": "Retirer l’en-tête original",
+        "back": "Revenir à mon travail",
+        "details": "Voir les détails"
+      }
     },
     "grid": {
       "label": "Tableau",
@@ -9495,6 +9511,7 @@
         "scoring": "Notation",
         "scoreGroups": "Exercices notés ensemble",
         "header": "En-tête",
+        "wordHeader": "En-tête Word d’origine",
         "layout": "Page, taille du texte ou numéros",
         "language": "Langue",
         "other": "Autres réglages"
@@ -9581,7 +9598,15 @@
         "type": "Les mots de cette question indiquent où répondre : tapez ce texte directement dedans.",
         "room": "La question n’a plus assez de place pour ce texte."
       },
-      "sections": "Notes des parties : {{scores}}"
+      "sections": "Notes des parties : {{scores}}",
+      "check": "Vérifier",
+      "nothingToCheck": "Rien à vérifier : tout est en ordre.",
+      "assistant": "Assistant IA",
+      "aiConvert": "Convertir en questions",
+      "aiRead": "Lire un PDF",
+      "aiReadHint": "Lire un PDF ou des photos avec l’IA",
+      "convert": "Transformer la sélection en question",
+      "convertShort": "Transformer en question"
     },
     "questionTab": {
       "content": "Contenu",
@@ -10243,12 +10268,11 @@
       "anywayKey": "Imprimer le corrigé quand même"
     },
     "paste": {
-      "open": "Importer un sujet : Word, PDF ou photos",
-      "title": "Importer un sujet",
-      "description": "Un fichier Word arrive tel quel, sans IA. Un PDF ou des photos sont lus par l’IA, à vérifier avant d’enregistrer.",
+      "title": "Lire un PDF ou des photos avec l’IA",
+      "description": "L’IA lit le sujet et ajoute ses questions à la copie. Vérifiez-les avant d’imprimer. Un document Word s’ouvre sans IA, avec Fichier › Ouvrir.",
       "drop": "Déposez les fichiers ici, ou cliquez pour choisir",
-      "kinds": "PDF, Word (.docx) ou photos des pages (PNG, JPEG, WebP)",
-      "limits": "Un PDF ou un fichier Word, ou jusqu’à 6 photos dans l’ordre des pages · 8 Mo au plus",
+      "kinds": "PDF ou photos des pages (PNG, JPEG, WebP)",
+      "limits": "Un PDF, ou jusqu’à 6 photos dans l’ordre des pages · 8 Mo au plus",
       "addPages": "Ajouter des pages",
       "replace": "Choisir un autre fichier",
       "chosen": "Fichiers choisis",
@@ -10274,8 +10298,7 @@
         "tooOften": "Trop de sujets lus durant la dernière heure. Réessayez plus tard.",
         "off": "La lecture des épreuves par l’IA n’est pas configurée sur ce serveur.",
         "failed": "L’IA n’a pas pu lire cette épreuve. Réessayez dans un instant."
-      },
-      "menu": "Importer un sujet…"
+      }
     },
     "shortcuts": {
       "title": "Raccourcis clavier",
@@ -10343,8 +10366,10 @@
         "move": "Flèches de la question ouverte, ou le plan",
         "ribbon": "Flèche au bout du ruban",
         "close": "Toucher ailleurs sur la copie",
-        "help": "Onglet Révision, ou menu ⋯ sur téléphone"
-      }
+        "help": "Onglet Révision, ou menu ⋯ sur téléphone",
+        "openWord": "Fichier › Ouvrir un document Word"
+      },
+      "openWord": "Ouvrir un document Word"
     },
     "toast": {
       "questionDeleted": "Question {{number}} supprimée",
@@ -10644,7 +10669,7 @@
       "correctionConfirm": "Cette copie est un corrigé : ses réponses seront visibles sur la copie des élèves. Continuer quand même ?",
       "pdfHint": "Dans la fenêtre d’impression, choisissez « Enregistrer au format PDF ».",
       "pdfFailed": "Le PDF n’a pas pu être créé.",
-      "word": "Exporter en Word (.docx)",
+      "word": "Exporter vers Word",
       "key": "Exporter le corrigé en Word",
       "keySuffix": "corrigé",
       "preparing": "Préparation du fichier Word…",
@@ -10948,7 +10973,7 @@
       "asAssessment": "Créer comme évaluation",
       "minutes": "{{count}} min",
       "written": "Une copie est déjà écrite",
-      "writtenHint": "Une copie est déjà écrite pour cet examen. Le sujet importé s’y ajoutera et rien ne sera effacé sans votre accord.",
+      "writtenHint": "Une copie est déjà écrite pour cet examen. Un document Word s’ouvrira à sa place : elle restera dans l’historique et vous pourrez y revenir d’un clic. Un PDF ou des photos s’y ajouteront.",
       "submit": "Importer et ouvrir"
     },
     "aiConvert": {
@@ -11011,6 +11036,31 @@
     "languages": {
       "fr": "Français",
       "ar": "Arabe"
+    },
+    "file": {
+      "new": "Nouveau",
+      "saveAs": "Enregistrer sous",
+      "asTemplate": "comme modèle",
+      "print": "Imprimer",
+      "options": "Options",
+      "optionsHint": "L’en-tête de la copie et les commandes moins courantes",
+      "header": "En-tête",
+      "headerSchool": "La copie porte l’en-tête de l’établissement. Celui du document Word est gardé ici :",
+      "headerOriginal": "La copie porte l’en-tête du document Word, sans celui de l’établissement.",
+      "headerBoth": "Le haut du document ressemble à un en-tête et s’imprime sous celui de l’établissement.",
+      "useSchoolHeader": "Utiliser l’en-tête de l’établissement seul",
+      "headerNoRoom": "La copie n’a plus assez de place pour l’en-tête original.",
+      "headerRestored": "En-tête original restauré.",
+      "headerApplied": "En-tête de l’établissement appliqué.",
+      "pageApplied": "Page de Word appliquée.",
+      "changes": "Ce qui a changé par rapport au fichier Word",
+      "name": "Nom",
+      "saveAsHint": {
+        "exams": "Crée un autre examen, avec la même classe, la même matière et le même jour. Celui-ci ne change pas.",
+        "assessments": "Crée une autre évaluation, avec la même classe, la même matière et le même jour. Celle-ci ne change pas."
+      },
+      "saveAsConfirm": "Enregistrer",
+      "saveAsFailed": "La copie n’a pas pu être enregistrée."
     }
   },
   "connection": {

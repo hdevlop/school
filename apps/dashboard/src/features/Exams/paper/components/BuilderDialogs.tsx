@@ -179,7 +179,7 @@ type Shortcut = { action: string; keys: string; /** What a paper opened to read 
 /** Every shortcut of the paper, by what it is for; each has a way without a keyboard, said under it. */
 const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
   { group: 'paper', items: [
-    { action: 'save', keys: 'Ctrl S' }, { action: 'print', keys: 'Ctrl P', read: true }, { action: 'undo', keys: 'Ctrl Z' }, { action: 'redo', keys: 'Ctrl Y' },
+    { action: 'openWord', keys: 'Ctrl O' }, { action: 'save', keys: 'Ctrl S' }, { action: 'print', keys: 'Ctrl P', read: true }, { action: 'undo', keys: 'Ctrl Z' }, { action: 'redo', keys: 'Ctrl Y' },
     { action: 'find', keys: 'Ctrl F', read: true }, { action: 'replace', keys: 'Ctrl H' }, { action: 'nextFound', keys: 'F3 / Shift F3', read: true }, { action: 'spelling', keys: 'F7' },
   ] },
   { group: 'writing', items: [

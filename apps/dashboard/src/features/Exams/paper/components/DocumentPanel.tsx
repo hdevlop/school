@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  Braces, CornerDownRight, Eye, Library, SearchCheck, Table2, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FileText, FileUp, History, ImagePlus, Info, Keyboard, LayoutTemplate, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Unlink, Highlighter, Settings2, Sparkles,
+  Braces, CornerDownRight, Eye, Library, SearchCheck, Table2, ArrowDown, ArrowUp, BookmarkPlus, BookOpenText, Calculator, Scissors, ChevronDown, Copy, FileCheck2, FileDown, FilePlus2, FileText, FolderOpen, ImagePlus, Info, LayoutTemplate, SaveAll, ScanText, SlidersHorizontal, Upload, ListChecks, ListTree, NotebookPen, PenLine, SpellCheck2, SquareCheckBig, Plus, Link2, Ellipsis, Grid2x2, Grid3x3, Printer, Rows3, Search, Send, Shapes, Sigma, Square, Trash2, Unlink, Highlighter, Settings2, Sparkles,
 } from 'lucide-react';
 import { cn, NButton, SimpleTooltip, useMediaQuery } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
@@ -86,6 +86,12 @@ type Props = Omit<PreviewPanelProps, 'numbers' | 'onSelectQuestion' | 'onPages' 
   onTextClose?: () => void;
 };
 
+/** A file the paper opens, or says why it does not: a Word document or a PDF. A picture goes where it is dropped. */
+const DOCUMENT = /\.(docx?|docm|dotx|pdf)$/iu;
+const DOCUMENT_TYPE = /pdf|msword|officedocument\.wordprocessingml|ms-word/iu;
+/** Told by their kind alone while they are over the page: their names come with the drop. */
+const bringsDocument = ({ dataTransfer }: DragEvent) => [...dataTransfer.items].some(({ kind, type }) => kind === 'file' && (!type || DOCUMENT_TYPE.test(type)));
+
 const capital = (words: string) => words.charAt(0).toLocaleUpperCase() + words.slice(1);
 
 /**
@@ -96,7 +102,7 @@ const capital = (words: string) => words.charAt(0).toLocaleUpperCase() + words.s
 const GROUPS = ['settings', 'content', 'answers', 'illustration', 'arrange', 'question'] as const;
 type QuestionGroup = (typeof GROUPS)[number];
 /** The same tab with no question chosen (`examPaper.assessmentTab`): what makes the paper an assessment, each command once. */
-const PAPER_GROUPS = ['structure', 'answers', 'marks', 'correction', 'reuse'] as const;
+const PAPER_GROUPS = ['structure', 'answers', 'marks', 'correction', 'assistant', 'reuse'] as const;
 const FOOT_GROUPS: readonly QuestionGroup[] = ['content', ...GROUPS.filter((group) => group !== 'content')];
 /** Where the question's own tools (sheetTools) go: a row more is its content, unless it is said here. */
 const OWN_GROUPS: Record<string, QuestionGroup> = {
@@ -144,7 +150,7 @@ const DRAWN_MATH = '.ne-frac, .ne-root, sup, sub';
  * they stand by the paper's own fields, and set in the builder's panel.
  */
 export function DocumentPanel({
-  documentId, newEditing, editor, describe, handle, paper, paperRef, find, onFindKey, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, clipboard, onPrint, onExport, exportKey, onPages, logo, ministry, onShortcuts, summary, file, edit, aside, textTools, onTextClose,
+  documentId, newEditing, editor, describe, handle, paper, paperRef, find, onFindKey, activeQuestionId, showKey, onShowKeyChange, onSelectQuestion, onChoose, question, writing, clipboard, onPrint, onExport, exportKey, onPages, logo, ministry, summary, file, edit, aside, textTools, onTextClose,
 }: Props) {
   const { t } = useTranslation();
   const root = useRef<HTMLElement>(null);
@@ -182,12 +188,13 @@ export function DocumentPanel({
   const sectionLine = useSectionLine();
   const sections = sectionScores(paper);
   const [sectionWords, sectionShort] = sections ? [sectionLine(sections, paper), sections.map((section) => sectionMarks(section, paper.language)).join(' · ')] : [null, null];
-  const issuesLeft = Boolean(edit?.review);
   const hasTemplates = Boolean(file.onTemplates);
   const { foot } = room;
   const planOpen = edit?.panel === 'plan';
   const { frame } = pageSetup(paper.header);
   const readsWriting = Boolean(edit?.onAiConvert);
+  // A Word document held over the paper, about to be opened.
+  const [dropping, setDropping] = useState(false);
   const toolNames = useSheetToolNames();
   const kind = question?.question.type;
   const toReview = question?.question.review !== undefined;
@@ -322,7 +329,13 @@ export function DocumentPanel({
     // Only a class test may leave its points out.
     const show = onTab('showPoints', words('showPoints'), Eye, () => act.current.edit?.onShowPoints?.(), { pressed: () => pointsShown, enabled: () => paperKind === 'continuous' });
     const expected = onTab('expected', words('expected'), PenLine, (_editor, state) => act.current.edit?.onExpected(chosen(state)));
-    const next = onTab('next', words('next'), SearchCheck, () => act.current.edit?.review?.onNext(), { enabled: () => issuesLeft });
+    const next = onTab('next', words('next'), SearchCheck, () => act.current.edit?.onCheck?.(), { caption: words('check') });
+    // The AI, asked for by name and nowhere else.
+    const assistant = readsWriting ? [
+      onTab('aiConvert', t('examPaper.aiConvert.action'), Sparkles, () => act.current.edit?.onAiConvert?.(), { caption: words('aiConvert') }),
+      onTab('aiRead', words('aiReadHint'), ScanText, () => act.current.edit?.onAiRead?.(), { caption: words('aiRead') }),
+    ] : [];
+    const converts = onTab('convert', words('convert'), SquareCheckBig, () => act.current.writing?.onConvert(), { caption: words('convertShort'), enabled: ({ selection }) => inWriting(selection) || overWords(selection) });
     const templates = hasTemplates ? [onTab('templates', t('examPaper.templates.open'), LayoutTemplate, () => act.current.file.onTemplates?.())] : [];
     const bank = onTab('bank', words('bank'), Library, () => act.current.edit?.onBank());
     const paperGroups: Record<(typeof PAPER_GROUPS)[number], ExtensionTool[]> = {
@@ -335,6 +348,7 @@ export function DocumentPanel({
         }),
         sub,
         recognise,
+        converts,
         onTab('include', words('include'), CornerDownRight, () => act.current.writing?.onInclude(), { caption: words('includeShort'), enabled: ({ selection }) => inWriting(selection) }),
       ],
       answers: [
@@ -353,8 +367,9 @@ export function DocumentPanel({
       correction: [
         onTab('key', t('examPaper.preview.answerKey'), FileCheck2, () => act.current.onShowKeyChange(!act.current.showKey), { pressed: () => showKey }),
         expected,
-        { ...next, caption: t('examPaper.review.badge') },
+        next,
       ],
+      assistant,
       reuse: [
         ...templates,
         bank,
@@ -365,7 +380,7 @@ export function DocumentPanel({
       ? [
         exercise, onTab('question', t('examPaper.toolbar.question'), Plus, () => act.current.edit?.onInsert()), sub, recognise,
         // Where the kind has its own tool for its answer, that one.
-        ...(own.some(({ name }) => name === 'examPaper.onPaper.expected') ? [] : [expected]), next, totals, show, ...templates, bank,
+        ...(own.some(({ name }) => name === 'examPaper.onPaper.expected') ? [] : [expected]), next, totals, show, ...templates, bank, ...assistant,
       ].map((tool) => ({ ...tool, group: words('paper') }))
       : PAPER_GROUPS.flatMap((group) => paperGroups[group].map((tool) => ({ ...tool, group: group === 'answers' ? t('examPaper.questionTab.answers') : words(group) })));
     const writingTab = foot ? 'insert' : 'home';
@@ -393,8 +408,7 @@ export function DocumentPanel({
           { ...insert('plan', t('examPaper.panel.plan'), ListTree, () => act.current.edit?.onPlan()), pressed: () => planOpen },
         ),
         { ...insert('equation', t('examPaper.math.equation'), Sigma, () => act.current.writing?.onEquation(), ({ selection }) => Boolean(selection && !('anchor' in selection) && !('blockId' in selection && isAsked(selection.blockId)))), shortcut: 'Alt+=' },
-        ...(readsWriting ? [insert('aiConvert', t('examPaper.aiConvert.action'), Sparkles, () => act.current.edit?.onAiConvert?.())] : []),
-        insert('recognise', t('examPaper.exercises.action'), ListChecks, () => act.current.edit?.onRecognise?.()),
+        insert('wordFile', t('examPaper.word.insert'), FileText, () => act.current.edit?.onInsertWord?.()),
         ...(foot ? FOOT_GROUPS : GROUPS).flatMap((group) => groups[group].map((tool) => ({ ...tool, group: t(`examPaper.questionTab.${group}`) }))),
         ...assessment,
       ],
@@ -416,7 +430,7 @@ export function DocumentPanel({
         { ...onLines(linesTab.area, 'remove', t('examPaper.answer.remove'), Trash2), icon: danger, caption: t('examPaper.ribbon.remove') },
       ],
     };
-  }, [detaching, foot, frame, hasTemplates, issuesLeft, kind, latest, paperKind, paperLanguage, planOpen, pointsShown, readsWriting, scored, sectionShort, sectionWords, settingsButton, settingsName, showKey, t, toReview, toolNames, total]);
+  }, [detaching, foot, frame, hasTemplates, kind, latest, paperKind, paperLanguage, planOpen, pointsShown, readsWriting, scored, sectionShort, sectionWords, settingsButton, settingsName, showKey, t, toReview, toolNames, total]);
 
   const assessmentTabs = useMemo(() => [{ id: ASSESSMENT_TAB.id, label: t('examPaper.ribbon.assessment') }], [t]);
 
@@ -497,12 +511,6 @@ export function DocumentPanel({
   const keyMissing = showKey && keyCount.keyed < keyCount.total && (keyCount.partial > 0
     ? t('examPaper.preview.keyMissingPartial', { keyed: keyCount.keyed, partial: keyCount.partial, total: keyCount.total })
     : t('examPaper.preview.keyMissing', { keyed: keyCount.keyed, total: keyCount.total }));
-  const printing = [
-    { key: 'print', label: t('examPaper.menu.print'), icon: <FileText className="size-4" aria-hidden />, keys: 'Ctrl+P', run: () => onPrint('pupil') },
-    { key: 'printKey', label: t('examPaper.menu.printKey'), icon: <FileCheck2 className="size-4" aria-hidden />, run: () => onPrint('key') },
-    onExport ? { key: 'word', label: t('examPaper.export.word'), icon: <FileDown className="size-4" aria-hidden />, run: () => onExport('pupil') } : null,
-    onExport && exportKey ? { key: 'wordKey', label: t('examPaper.export.key'), icon: <FileDown className="size-4" aria-hidden />, run: () => onExport('key') } : null,
-  ];
   const keyTool = <Tool label={t('examPaper.preview.answerKey')} pressed={showKey} onClick={() => onShowKeyChange(!showKey)}><FileCheck2 className="size-4" aria-hidden /></Tool>;
   const badge = <span className="flex shrink-0 max-lg:hidden"><PaperStatusBadge status={file.status} /></span>;
   // Written on, the sheet has nothing at its foot: the zoom is in Affichage, what is left to check beside the title. Read, there is no ribbon.
@@ -520,6 +528,23 @@ export function DocumentPanel({
       } : undefined}
       // 0.4.0 has no hook for a host's search. Route the existing Home, Review and phone
       // controls by their shortcuts so they search question fields as well as writing.
+      onDragOverCapture={file.onDropFile ? (event) => {
+        if (!bringsDocument(event)) return;
+        // Taken, or the browser would leave the page to open the file.
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = 'copy';
+        setDropping(true);
+      } : undefined}
+      onDragLeaveCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}
+      onDropCapture={file.onDropFile ? (event) => {
+        setDropping(false);
+        const dropped = [...event.dataTransfer.files].find((each) => DOCUMENT.test(each.name));
+        if (!dropped) return;
+        event.preventDefault();
+        event.stopPropagation();
+        file.onDropFile?.(dropped);
+      } : undefined}
       onClickCapture={(event) => {
         if (!(event.target instanceof Element)) return;
         const button = event.target.closest<HTMLButtonElement>('.ne-toolbar button[aria-keyshortcuts]');
@@ -593,6 +618,16 @@ export function DocumentPanel({
           {find.node}
         </div>
       )}
+      {file.notice && !sheetOnly && (
+        <div className="pointer-events-none absolute inset-x-2 z-30 flex justify-center" style={{ top: room.top + 6, ...(!foot && { insetInlineEnd: asideWidth + 14 }) }}>
+          <div className="pointer-events-auto w-full max-w-2xl">{file.notice}</div>
+        </div>
+      )}
+      {dropping && (
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center rounded-xl bg-primary/10 outline-2 -outline-offset-4 outline-dashed outline-primary">
+          <p role="status" className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg"><Upload className="size-4" aria-hidden />{t('examPaper.word.drop')}</p>
+        </div>
+      )}
       {proposing && !find.node && !sheetOnly && !changing && found.suggestions.length > 0 && (
         <div className="absolute inset-x-2 z-40 max-h-[60%] overflow-auto sm:inset-x-auto sm:w-88"
           style={{ top: room.top + 6, ...(!foot && { insetInlineEnd: asideWidth + 14, maxWidth: `calc(100% - ${asideWidth + 22}px)` }) }}>
@@ -618,12 +653,13 @@ export function DocumentPanel({
             file: {
               label: t('examPaper.ribbon.file'), print: false,
               actions: [
-                file.onImport ? { key: 'import', label: file.importLabel ?? t('examPaper.paste.menu'), icon: <FileUp className="size-4" aria-hidden />, run: file.onImport } : null,
-                edit?.onAiConvert ? { key: 'aiConvert', label: t('examPaper.aiConvert.action'), icon: <Sparkles className="size-4" aria-hidden />, run: edit.onAiConvert } : null,
-                file.onTemplates ? { key: 'templates', label: t('examPaper.templates.open'), icon: <LayoutTemplate className="size-4" aria-hidden />, run: file.onTemplates } : null,
-                file.onVersions ? { key: 'versions', label: t('examPaper.versions.title'), icon: <History className="size-4" aria-hidden />, run: file.onVersions } : null,
-                ...printing,
-                { key: 'shortcuts', label: t('examPaper.menu.shortcuts'), icon: <Keyboard className="size-4" aria-hidden />, run: onShortcuts },
+                file.onNew ? { key: 'new', label: t('examPaper.file.new'), icon: <FilePlus2 className="size-4" aria-hidden />, run: file.onNew } : null,
+                file.onOpenWord ? { key: 'open', label: t('examPaper.word.menu'), icon: <FolderOpen className="size-4" aria-hidden />, keys: 'Ctrl+O', run: file.onOpenWord } : null,
+                file.onSaveAs ? { key: 'saveAs', label: t('examPaper.file.saveAs'), icon: <SaveAll className="size-4" aria-hidden />, detail: file.asTemplate ? t('examPaper.file.asTemplate') : undefined, run: file.onSaveAs } : null,
+                onExport ? { key: 'word', label: t('examPaper.export.word'), icon: <FileDown className="size-4" aria-hidden />, run: () => onExport('pupil') } : null,
+                { key: 'pdf', label: t('examPaper.export.pdf'), icon: <FileText className="size-4" aria-hidden />, run: () => onPrint('pupil', true) },
+                { key: 'print', label: t('examPaper.file.print'), icon: <Printer className="size-4" aria-hidden />, keys: 'Ctrl+P', run: () => onPrint('pupil') },
+                file.onOptions ? { key: 'options', label: t('examPaper.file.options'), icon: <SlidersHorizontal className="size-4" aria-hidden />, run: file.onOptions } : null,
               ],
             },
             checks: edit?.onSpellcheck ? [{ key: 'spelling', label: t('examPaper.spelling.open'), icon: <SpellCheck2 className="size-4" aria-hidden />, keys: 'F7', run: edit.onSpellcheck }] : undefined,
@@ -643,13 +679,6 @@ export function DocumentPanel({
                 {badge}
                 {foot && keyTool}
                 {foot && edit && <Tool label={t('examPaper.panel.plan')} pressed={edit.panel === 'plan'} onClick={edit.onPlan}><ListTree className="size-4" aria-hidden /></Tool>}
-                {edit?.onAiConvert && (
-                  // On every tab, the first thing to do with a paper just imported: its name whole where there is room, its sign alone on a phone.
-                  <button type="button" className={cn(TOOL, 'flex! items-center gap-1.5 px-2!')} aria-label={t('examPaper.aiConvert.action')} title={`${t('examPaper.aiConvert.action')} — ${t('examPaper.aiConvert.hint')}`} onClick={edit.onAiConvert}>
-                    <Sparkles className="size-4 text-primary" aria-hidden />
-                    {!foot && <><span aria-hidden className="2xl:hidden">{t('examPaper.aiConvert.short')}</span><span aria-hidden className="max-2xl:hidden">{t('examPaper.aiConvert.action')}</span></>}
-                  </button>
-                )}
                 {!foot && (
                   <StripMenu align="end" trigger={(
                     <button type="button" className={cn(TOOL, 'flex! items-center gap-1.5 px-2!')} aria-label={t('examPaper.preview.print')}>

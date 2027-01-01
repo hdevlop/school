@@ -221,7 +221,9 @@ export function withoutScoring(paper: ExamPaper): ExamPaper {
  * in it, the blank template); what the teacher then adds shows at once.
  */
 export function clearedPaper(paper: ExamPaper): ExamPaper {
-  return { ...withoutScoring(paper), ...(paper.freeBlocks && { freeBlocks: [] }), text: { ...paper.text, none: true }, parts: [] };
+  // The header of the Word file that was there goes with it.
+  const { wordHeader: _header, ...rest } = withoutScoring(paper);
+  return { ...rest, ...(paper.freeBlocks && { freeBlocks: [] }), text: { ...paper.text, none: true }, parts: [] };
 }
 
 /** A paper as the builder opens it: one with nothing written in it yet starts cleared, as a new one does. */

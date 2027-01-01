@@ -7,9 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { FRAMED, framedPaper } from '../tests/features/Exams/word/framedPaper.ts';
-import { browser, build, editorStyles, fits, gap, header, open, paperOf, PIXEL, question, server, styles } from './exam-builder-page.mjs';
+import { browser, build, editorStyles, fits, gap, header, insertWordFile, open, openWordFile, paperOf, PIXEL, question, server, styles } from './exam-builder-page.mjs';
 
-const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const FILE = Buffer.from(framedPaper());
 const init = () => {
   if (window === window.top) return;
@@ -26,11 +25,9 @@ const wordsOf = (paper) => [...paper.freeBlocks.flatMap((block) => block.paragra
 /** What leaves the page besides reads: with no AI anywhere, the paper's own saves alone. */
 const sent = (it) => { const calls = []; it.page.on('request', (request) => { if (request.method() !== 'GET') calls.push(`${request.method()} ${new URL(request.url()).pathname}`); }); return calls; };
 
-async function choose(it, buffer = FILE, name = 'evaluation.docx') {
-  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem', { name: it.t.word.menu, exact: true }).click()]);
-  await chooser.setFiles({ name, mimeType: TYPE, buffer });
-}
+/** Opened from Fichier, on the paper at once; put into the paper from Insertion, its window first. */
+const opened = (it, buffer = FILE, name = 'evaluation.docx') => openWordFile(it, name, buffer);
+const choose = (it, buffer = FILE, name = 'evaluation.docx') => insertWordFile(it, name, buffer);
 const pagesShown = async (it) => { const pages = it.dialog.locator('[data-word-pages]'); await pages.waitFor(); await it.page.waitForTimeout(300); return Number(await pages.getAttribute('data-word-pages')); };
 const submit = (it) => it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) }).click();
 const closed = (it) => it.dialog.waitFor({ state: 'detached' });
@@ -132,14 +129,9 @@ const checks = {
     const it = await start(app, school, 'to');
     const calls = sent(it);
     const to = () => school.papers.to;
-    await choose(it);
-    assert.equal(await pagesShown(it), 2);
-    // The document is what a teacher gets unless they ask for more; nothing is saved while it is only shown.
-    assert.ok(await it.dialog.locator('input[value=keepDocument]').isChecked());
-    await fits(it, 'the import');
-    await it.shot('word-open-import');
-    assert.deepEqual([calls, to().freeBlocks], [[], []]);
-    await submit(it);
+    await opened(it);
+    await it.page.locator('[data-word-opened]').waitFor();
+    assert.equal(await it.dialog.count(), 0);
     await it.saved(() => to().freeBlocks.length);
     assert.deepEqual(to().parts.flatMap((part) => part.questions), []);
     holds(wordsOf(to()), 'the import');
@@ -244,7 +236,7 @@ const checks = {
     await closed(it);
     await untouched('cancelled');
     for (const [name, bytes, said] of [['texte.docx', Buffer.from('bonjour'), it.t.word.refused.notDocx], ['coupe.docx', FILE.subarray(0, FILE.length - 400), null]]) {
-      await choose(it, bytes, name);
+      await opened(it, bytes, name);
       const toast = said ? it.page.getByText(said).first() : it.page.getByText(new RegExp(`^(${Object.values(it.t.word.refused).map((each) => each.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`)).last();
       await toast.waitFor();
       assert.equal(await it.dialog.count(), 0);
@@ -261,15 +253,14 @@ const checks = {
     await it.close();
   },
 
-  /** A picture the browser cannot read is told before the import, and the rest of the file still comes. */
+  /** A picture the browser cannot read is told over the paper, with the details in Options, and the rest of the file is there. */
   'a picture that cannot be read': async (app) => {
     const school = server({ papers: { to: blank() } });
     const it = await start(app, school, 'to');
-    await choose(it, Buffer.from(framedPaper({ picture: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]) })));
-    await it.dialog.locator('section[aria-live]').filter({ hasText: new RegExp(`${it.t.word.note.picture}|${it.t.word.note.pictureFormat}`.replace(/[()]/g, '\\$&')) }).waitFor();
-    assert.deepEqual(school.papers.to.freeBlocks, []);
+    await opened(it, Buffer.from(framedPaper({ picture: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]) })));
+    await it.page.locator('[data-word-opened]').getByRole('button', { name: it.t.word.opened.details, exact: true }).click();
+    await it.dialog.locator('[data-word-notes]').filter({ hasText: new RegExp(`${it.t.word.note.picture}|${it.t.word.note.pictureFormat}`.replace(/[()]/g, '\\$&')) }).waitFor();
     await it.shot('word-open-picture');
-    await submit(it);
     await it.saved(() => school.papers.to.freeBlocks.length);
     holds(wordsOf(school.papers.to), 'the import without its pictures');
     await it.close();

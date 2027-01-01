@@ -3,7 +3,7 @@
 // SHOTS=<folder>: the screens. PART=1/2 and PART=2/2: half of the checks each, to run side by side.
 import assert from 'node:assert/strict';
 import { strToU8, zipSync } from 'fflate';
-import { browser, build, editorStyles, fits, gap, open, paperOf, question, server, styles } from './exam-builder-page.mjs';
+import { browser, build, editorStyles, fits, gap, open, openWordFile, paperOf, question, server, styles } from './exam-builder-page.mjs';
 
 const text = (id, paragraphs, more = {}) => ({ id, kind: 'text', ...gap, paragraphs, ...more });
 const grid = { id: 'grid', kind: 'table', ...gap, rows: [['Mot', 'Sens'], ['', '']], align: ['left', 'left'], header: true };
@@ -258,9 +258,7 @@ const CHECKS = [
     const it = await start(app, paperOf({}, 10));
     const body = [...SAY.fr.one, ...SAY.fr.two].map((words) => `<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`).join('');
     const buffer = Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`) }));
-    await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-    const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem', { name: it.t.word.menu, exact: true }).click()]);
-    await chooser.setFiles({ name: 'essai.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer });
+    await openWordFile(it, 'essai.docx', buffer);
     await it.count(2);
     await it.saved(() => it.paper().freeBlocks.length > 0);
     assert.equal(it.paper().parts.length, 0);

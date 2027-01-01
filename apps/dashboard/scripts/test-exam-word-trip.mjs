@@ -4,44 +4,37 @@
 // SHOTS=<folder> also writes what the screens look like.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fits, gap, open, paperOf, run, server } from './exam-builder-page.mjs';
+import { fileEntry, fits, gap, open, openWordFile, paperOf, run, server } from './exam-builder-page.mjs';
 
-const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const edited = (language) => readFileSync(new URL(`../tests/features/Exams/word/${language}-word.docx`, import.meta.url));
 const text = (id, paragraphs, rest = {}) => ({ id, kind: 'text', ...gap, paragraphs, ...rest });
-const choose = async (it, name, buffer) => {
-  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
-  await chooser.setFiles({ name, mimeType: TYPE, buffer });
-  await it.dialog.locator('.ne-page').first().waitFor();
-};
-const submit = (it) => it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) });
 
 /** The owner's check: the file a teacher changed in Word, its changes, warnings, order and the paper's own answers. */
 async function testEdited(app) {
   for (const [language, width, height, touch] of [['fr', 1366, 820, false], ['ar', 1366, 820, false], ['ar', 360, 640, true]]) {
     const school = server();
     const it = await open(app, school, `id=c&lang=${language}`, { width, height, touch });
-    await choose(it, `${language}-word.docx`, edited(language));
+    await openWordFile(it, `${language}-word.docx`, edited(language));
+    await it.saved(() => school.papers.c.freeBlocks.length >= 7).catch(async () => assert.fail(`${language}: ${JSON.stringify(school.papers.c.freeBlocks.map((block) => block.kind))} ${await it.page.locator('[data-sonner-toast]').allInnerTexts()}`));
+    assert.equal(school.papers.c.language, language);
     const say = language === 'fr'
       ? { changed: 'Lis puis calcule au crayon.', cell: '9 × 4', row: 'quinze', sum: 'Somme', maths: 'Calcule 3/4 + (x+1)/5 − x^3 en mots.' }
       : { changed: 'اقرأ ثم احسب بقلم الرصاص.', cell: '9 × 4', row: 'خمسة عشر', sum: 'المجموع', maths: 'احسب 3/4 + (x+1)/5 − x^3 في دفترك.' };
-    // What the paper cannot draw is told with its place; nothing about formatting inside the header left out.
-    const told = it.dialog.locator('section[aria-live]');
+    // What the paper cannot draw is told with its place, in Options; nothing about formatting inside the header left out.
+    await (await fileEntry(it, it.t.file.options)).click();
+    const told = it.dialog.locator('[data-word-notes]');
     assert.match(await told.innerText(), new RegExp(say.sum));
     assert.ok((await told.innerText()).includes(it.t.word.note.equation));
     assert.ok(!(await told.innerText()).includes(it.t.word.note.answerKey));
     await fits(it, `import ${language} ${width}`);
     await it.shot(`import-${language}-${width}`);
-    await submit(it).click();
+    await it.page.keyboard.press('Escape');
     await it.dialog.waitFor({ state: 'detached' });
-    await it.saved(() => school.papers.c.freeBlocks.length >= 7).catch(async () => assert.fail(`${language}: ${JSON.stringify(school.papers.c.freeBlocks.map((block) => block.kind))} ${await it.page.locator('[data-sonner-toast]').allInnerTexts()}`));
     const blocks = school.papers.c.freeBlocks;
     assert.deepEqual(blocks.slice(0, 7).map((block) => block.kind), ['text', 'table', 'image', 'text', 'lines', 'text', 'lines']);
     assert.equal(blocks[0].paragraphs[1], say.changed);
     assert.equal(blocks[0].paragraphs[2], say.maths);
     assert.equal(blocks[0].layout.find((item) => item.index === 1).points, 2);
-    // An Arabic paper lays the columns from the right, and this one is French: the table is as Word showed it.
     assert.ok(blocks[1].rows[2].includes(say.cell) && blocks[1].rows[3].includes(say.row), JSON.stringify(blocks[1].rows));
     assert.equal(blocks[1].merges.length, 3);
     assert.equal(blocks[4].count, 5);
@@ -65,8 +58,8 @@ async function testKey(app) {
   const key = readFileSync(await download.path());
   await it.close();
   const other = await open(app, school, 'id=c');
-  await choose(other, 'corrige.docx', key);
-  await other.dialog.getByText(other.t.word.note.answerKey).waitFor();
+  await openWordFile(other, 'corrige.docx', key);
+  await other.page.locator('[data-sonner-toast]', { hasText: other.t.word.opened.correction }).waitFor();
   await other.shot('import-key');
   await other.close();
 }

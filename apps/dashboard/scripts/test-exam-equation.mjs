@@ -4,7 +4,7 @@
 // SHOTS=<folder> also writes what the screens look like.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fits, gap, open, paperOf, run, server } from './exam-builder-page.mjs';
+import { fits, gap, open, openWordFile, paperOf, run, server } from './exam-builder-page.mjs';
 
 const LINE = 'احسب (x+1)/2 + x^2 ثم علّل.';
 const CHANGED = 'احسب (x+1)/5 + x^(n+3) ثم علّل.';
@@ -102,14 +102,11 @@ async function testArabic(app) {
   // To Word and back, on another paper: the same mathematics, to change again.
   await it.page.getByRole('button', { name: it.t.preview.print, exact: true }).first().click();
   const [download] = await Promise.all([it.page.waitForEvent('download'), it.page.getByRole('menuitem', { name: it.t.export.word }).click()]);
-  const file = { name: 'copie.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: readFileSync(await download.path()) };
+  const file = readFileSync(await download.path());
   await it.close();
 
   const back = await open(app, school, 'id=c&lang=ar');
-  await back.page.getByRole('button', { name: back.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([back.page.waitForEvent('filechooser'), back.page.getByRole('menuitem').first().click()]);
-  await chooser.setFiles(file);
-  await back.dialog.getByRole('button', { name: new RegExp(`^(${back.t.word.submit}|${back.t.word.submitSimplified})`) }).click();
+  await openWordFile(back, 'copie.docx', file);
   // The file marks a paragraph's points, so they come back as points and not as words at its end.
   await says(back, () => school.papers.c, CHANGED);
   assert.equal(school.papers.c.freeBlocks.find((item) => item.paragraphs?.includes(CHANGED)).layout.find((item) => item.points)?.points, 2);

@@ -6,9 +6,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { strToU8, zipSync } from 'fflate';
-import { fits, gap, open, paperOf, PIXEL, run, server } from './exam-builder-page.mjs';
+import { fileEntry, fits, gap, open, openWordFile, paperOf, PIXEL, run, server } from './exam-builder-page.mjs';
 
-const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const PNG = Buffer.from(PIXEL.split(',')[1], 'base64');
 const MM = 36000;
 
@@ -60,30 +59,22 @@ function wordFile(language) {
   }));
 }
 
-const submit = (it) => it.dialog.getByRole('button', { name: new RegExp(`^(${it.t.word.submit}|${it.t.word.submitSimplified})`) }).click();
-/** `direct`: a whole file on a blank paper, which goes in without a preview. */
-const choose = async (it, name, buffer, { direct = false } = {}) => {
-  await it.page.getByRole('button', { name: it.t.ribbon.file, exact: true }).click();
-  const [chooser] = await Promise.all([it.page.waitForEvent('filechooser'), it.page.getByRole('menuitem').first().click()]);
-  await chooser.setFiles({ name, mimeType: TYPE, buffer });
-  if (!direct) await it.dialog.locator('.ne-page').first().waitFor();
-};
-
 async function testImport(app) {
   for (const [language, width, height, touch] of [['fr', 1366, 820, false], ['ar', 1366, 820, false], ['ar', 360, 640, true]]) {
     const say = SAY[language];
-    // Not a blank one: that opens in its subject's language, here French.
+    // Work already there, which the file takes the place of.
     const school = server({ papers: { c: paperOf({ freeBlocks: [{ id: 'own', kind: 'text', ...gap, paragraphs: ['—'] }] }, 20, language) } });
     const it = await open(app, school, `id=c&lang=${language}`, { width, height, touch });
-    await choose(it, `${language}.docx`, wordFile(language));
-    const told = await it.dialog.locator('section[aria-live]').innerText();
+    await openWordFile(it, `${language}.docx`, wordFile(language));
+    await it.saved(() => school.papers.c.freeBlocks.length >= 7);
+    await (await fileEntry(it, it.t.file.options)).click();
+    const told = await it.dialog.locator('[data-word-notes]').innerText();
     for (const kind of ['nestedTable', 'boxTable', 'floatingBeside', 'columnsTable']) assert.ok(told.includes(it.t.word.note[kind]), `${language}: ${kind} is not told: ${told}`);
     assert.ok(!told.includes(it.t.word.note.floatingPicture), told);
     await fits(it, `import ${language} ${width}`);
     await it.shot(`layout-import-${language}-${width}`);
-    await submit(it);
+    await it.page.keyboard.press('Escape');
     await it.dialog.waitFor({ state: 'detached' });
-    await it.saved(() => school.papers.c.freeBlocks.length >= 8);
     const blocks = school.papers.c.freeBlocks;
     const [exercise, story, steps, pairs, columns] = blocks.filter((block) => block.kind === 'table');
     // An Arabic paper lays its columns from the right, as Word showed them.
@@ -166,7 +157,7 @@ async function testCellPicture(app) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: t.export.word }).click()]);
   const again = server();
   const other = await open(app, again, 'id=c');
-  await choose(other, 'copie.docx', readFileSync(await download.path()), { direct: true });
+  await openWordFile(other, 'copie.docx', readFileSync(await download.path()));
   await other.saved(() => tableOf(again));
   assert.deepEqual(tableOf(again).rows, tableOf(school).rows);
   assert.deepEqual(tableOf(again).pictures.map(({ row, column, below }) => [row, column, Boolean(below)]), [[1, 1, true], [2, 0, false]]);

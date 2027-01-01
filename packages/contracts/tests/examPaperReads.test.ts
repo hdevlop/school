@@ -6,7 +6,7 @@ const marked = { parts: [{ questions: [{ review: 'marked' }] }] } as any;
 
 describe('what a page must read to write over a paper', () => {
   it('names the pieces in the order they came', () => {
-    expect(EXAM_PAPER_PIECE_VALUES).toEqual(['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup', 'paragraphBox', 'plainLook', 'linesBeside', 'titleBox', 'quarterPoints']);
+    expect(EXAM_PAPER_PIECE_VALUES).toEqual(['pointsWritten', 'pictureLine', 'correctChoiceIds', 'ungraded', 'planned', 'marked', 'scoreGroup', 'paragraphBox', 'plainLook', 'linesBeside', 'titleBox', 'quarterPoints', 'wordHeader']);
     const grouped = { parts: [{ scoreGroup: 0, questions: [] }] } as any;
     expect(readsPapers(2, [grouped])).toBe(false);
     expect(readsPapers(EXAM_PAPER_READS, [grouped])).toBe(true);
@@ -38,6 +38,12 @@ describe('what a page must read to write over a paper', () => {
       expect(readsPapers(5, [newer])).toBe(false);
       expect(readsPapers(EXAM_PAPER_READS, [newer])).toBe(true);
     }
+  });
+  it('is more for a Word file’s own header kept aside, which a page from before would lose', () => {
+    const newer = { ...plain, wordHeader: [{ kind: 'text', paragraphs: ['École'] }] } as any;
+    expect(examPaperNeeds(newer)).toBe(7);
+    expect(readsPapers(6, [newer])).toBe(false);
+    expect(readsPapers(EXAM_PAPER_READS, [newer])).toBe(true);
   });
   it('is what every build does, until the paper has a newer piece', () => {
     expect([null, undefined, plain, marked].map(examPaperNeeds)).toEqual([1, 1, 1, 2]);

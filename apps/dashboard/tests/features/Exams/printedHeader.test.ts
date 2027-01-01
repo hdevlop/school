@@ -4,7 +4,7 @@ import type { ExamPaper, ExamPaperLanguage, FreeBlock } from '@sms/contracts';
 import { readDocxWriting } from '@/features/Exams/paper/config/docxWriting';
 import { emptyPaper } from '@/features/Exams/paper/config/examPaperModel';
 import { paperDocx } from '@/features/Exams/paper/config/paperDocx';
-import { isWholeWord, wordHeaderOf, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
+import { wordHeaderOf, type WordItem } from '@/features/Exams/paper/config/paperWordImport';
 
 const LINE = 'Classe : 6B — Groupe B — Durée 45 min';
 const written = (language: ExamPaperLanguage, showLetterhead: boolean, ...paragraphs: string[]): ExamPaper => {
@@ -86,18 +86,18 @@ describe('the running header and footer of a Word file’s pages', () => {
   const words = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const page = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>';
   const read = (bytes: Uint8Array) => {
-    const { items, notes } = readDocxWriting(bytes);
+    const { notes } = readDocxWriting(bytes);
     const told = (kind: string) => notes.filter((note) => note.kind === kind).map((note) => note.near);
-    return { whole: isWholeWord(items as WordItem[], notes), headers: told('header'), footers: told('footer') };
+    return { headers: told('header'), footers: told('footer') };
   };
 
-  it('is told by its words, each once, so that the file is not taken without asking', () => {
-    expect(read(file(words('Contrôle n°2 — 45 min'), words('Contrôle n°2 — 45 min'), words('Première page')))).toEqual({ whole: false, headers: ['Contrôle n°2 — 45 min', 'Première page'], footers: [] });
-    expect(read(footed(words('Bon travail — page ') + page))).toEqual({ whole: false, headers: [], footers: ['Bon travail'] });
+  it('is told by its words, each once', () => {
+    expect(read(file(words('Contrôle n°2 — 45 min'), words('Contrôle n°2 — 45 min'), words('Première page')))).toEqual({ headers: ['Contrôle n°2 — 45 min', 'Première page'], footers: [] });
+    expect(read(footed(words('Bon travail — page ') + page))).toEqual({ headers: [], footers: ['Bon travail'] });
   });
 
-  it('asks nothing when it is empty, or only numbers the pages', () => {
-    const none = { whole: true, headers: [], footers: [] };
+  it('tells nothing when it is empty, or only numbers the pages', () => {
+    const none = { headers: [], footers: [] };
     expect(read(file())).toEqual(none);
     expect(read(file('', words('Page ') + page))).toEqual(none);
     expect(read(footed(words('Page ') + page))).toEqual(none);

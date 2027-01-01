@@ -939,7 +939,7 @@ const CHECKS = [
     const none = await shown();
     assert.deepEqual(none.names.slice(1), [a.structure, t.questionTab.answers, a.marks, a.correction, a.reuse]);
     assert.equal(new Set(none.tools).size, none.tools.length, none.tools.join());
-    for (const name of [a.exercise, t.toolbar.question, t.ribbon.addSub, t.exercises.action, a.include, t.answer.label, a.boxes, a.table, a.diagramHint, t.marks.add, a.showPoints, t.preview.answerKey, a.expected, a.next, t.templates.open, a.bank, a.keep]) assert.ok(none.tools.includes(name), name);
+    for (const name of [a.exercise, t.toolbar.question, t.ribbon.addSub, t.exercises.action, a.include, t.answer.label, a.boxes, a.table, a.diagramHint, t.marks.add, a.showPoints, t.preview.answerKey, a.expected, a.next, a.convert, t.templates.open, a.bank, a.keep]) assert.ok(none.tools.includes(name), name);
     // The question's own first, then the paper's in one group; no second tab for it.
     await it.words('n').first().click();
     await it.sheet.locator('[data-question=n].is-active').waitFor();

@@ -268,6 +268,9 @@ const CHECKS = [
     await page.keyboard.press('Control+z');
     await it.until(() => block().paragraphs[1] === 'Calcule 3 + 4. (2 pts)' && block().layout[0].points === 2);
     // An exercise a table frames has its marks in its heading already.
+    // The undo leaves the caret in the mark, whose field may open over the line below.
+    await put(it, 'free:w', 'Bon');
+    await it.control.waitFor({ state: 'detached' });
     await put(it, 'free:framed', '(3 po');
     await it.control.waitFor();
     await it.field.fill('4');

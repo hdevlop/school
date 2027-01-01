@@ -38,13 +38,14 @@ export const PIECES: Record<ExamPaperPiece, ExamPaper> = {
   linesBeside: paper([question('a', 'short_answer', 'Pourquoi pleut-il ?', 2, { linesBeside: true })]),
   titleBox: paper([], { parts: [{ ...paper([question('a', 'short_answer', 'Cite deux fleuves.', 2)]).parts[0], titleBox: { lines: { top: { width: 1, color: 'bfbfbf', space: 6 } } } }] }),
   quarterPoints: paper([question('a', 'short_answer', 'Cite deux mers.', 0.25)]),
+  wordHeader: paper([question('a', 'short_answer', 'Cite deux lacs.', 1)], { wordHeader: [{ id: 'entete', kind: 'text', partId: null, beforeQuestionId: null, paragraphs: ['Groupe scolaire', 'Nom : ……'] }] }),
   plainLook: PLAIN,
 };
 
 /** All of them on one paper. */
 const combined = paper(Object.entries(PIECES).flatMap(([piece, { parts }]) => parts.flatMap((part) => part.questions.map((each) => ({ ...each, id: `${piece}-${each.id}` })))),
   { freeBlocks: [...PIECES.pointsWritten.freeBlocks!, ...PIECES.paragraphBox.freeBlocks!.map((block) => ({ ...block, id: 'domaine' }))] });
-export const NEWER = { ...combined, header: PLAIN.header, parts: combined.parts.map((part) => ({ ...part, scoreGroup: 0, titleBox: PIECES.titleBox.parts[0].titleBox })) };
+export const NEWER = { ...combined, wordHeader: PIECES.wordHeader.wordHeader, header: PLAIN.header, parts: combined.parts.map((part) => ({ ...part, scoreGroup: 0, titleBox: PIECES.titleBox.parts[0].titleBox })) };
 
 /** What only whoever corrects may read, for each kind of question; null where the answer is an order, a link or a tick, not words. */
 const ANSWERS: Record<ExamQuestionType, Partial<ExamPaperQuestion> | null> = {
