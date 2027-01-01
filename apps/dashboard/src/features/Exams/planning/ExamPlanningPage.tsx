@@ -25,6 +25,7 @@ import { useExamPlanning } from './useExamPlanning';
 import { useExamControls } from './useExamControls';
 import { ExamControlDialog } from './ExamControlDialog';
 import { ControlPicker } from './ControlPicker';
+import { examOpening } from './examOpening';
 import { LocalExamPrintDialog } from './LocalExamPrintDialog';
 import { useDialog } from '@/shared/useDialog';
 import { periodControls, examPlanningControlNumbers, teacherControls, examPlanningEntries, examPlanningRecords, mayPlanEntry, plannableInClass, planningTextLanguage, printedSubjectChoices, printedSubjectKey, updatePlanningMonthDraft, type ExamPlanningDrafts, type PlanningEntrySelection } from './examPlanningModel';
@@ -267,8 +268,10 @@ function PlanningContent() {
   };
   const discard = () => { setDrafts({}); setSelected(null); };
   // The school opens a Contrôle (its week and classes); on a phone beside the class, beside the Contrôle otherwise.
+  // With CE6 or 3AC picked, + opens that class's local and June exams too.
+  const addControlLabel = t(examOpening(classes, { classId: classId || null, control: null }).certificate ? 'examPlanning.controls.addExam' : 'examPlanning.controls.add');
   const addControlButton = canManageControls && viewer.can('create:exam-controls') && <NButton type="button" size="icon"
-    aria-label={t('examPlanning.controls.add')} title={t('examPlanning.controls.add')} disabled={examControls.isLoading || dirty || saving}
+    aria-label={addControlLabel} title={addControlLabel} disabled={examControls.isLoading || dirty || saving}
     onClick={() => setControlDialog({ control: null })}><Plus className="size-4" aria-hidden="true" /></NButton>;
   const removeControl = (control: ExamControl) => confirmDelete({
     title: t('common.delete'), warningText: t('examPlanning.controls.deleteWarning'), cancelText: t('common.cancel'),
@@ -348,7 +351,7 @@ function PlanningContent() {
               {canManage && planningSubjects.missing.length > 0 && <p className={styles.alert} role="status">{t('examPlanning.subjects.missing', { count: planningSubjects.missing.length })} {canAddSubjects && <button type="button" className="font-medium text-primary underline underline-offset-2" disabled={dirty || saving} onClick={() => setMissingOpen(true)}>{t('examPlanning.subjects.addThem')}</button>}</p>}
               {noControl ? <NEmptyState icon={FEATURE_ICONS.assessmentPlanning} surface="panel" title={t('examPlanning.noControlTitle')}
                 description={canManageControls ? undefined : t('examPlanning.noControlDescription')}
-                action={canManageControls && viewer.can('create:exam-controls') ? <NButton type="button" leftIcon={<Plus className="size-4" />} onClick={() => setControlDialog({ control: null })}>{t('examPlanning.controls.add')}</NButton> : undefined} />
+                action={canManageControls && viewer.can('create:exam-controls') ? <NButton type="button" leftIcon={<Plus className="size-4" />} onClick={() => setControlDialog({ control: null })}>{addControlLabel}</NButton> : undefined} />
                 : !shownClasses.length ? <NEmptyState icon={FEATURE_ICONS.assessmentPlanning} surface="panel" title={t('examPlanning.noClasses')} description={canManage ? t('examPlanning.chooseClasses') : undefined} />
                 : <TabsContent value={view} className="mt-0 min-w-0">
                   {view === 'preview' ? invalidDraft ? <p role="alert" className={styles.alert}>{t('examPlanning.invalidDraft')}</p>
@@ -396,7 +399,7 @@ function PlanningContent() {
       {selectedEntry && selectedClass && selectedMonth && <PlanningEntryEditor bare key={selectedClass.id + ':' + selectedMonth + ':' + selectedEntry.id} entry={selectedEntry} subjects={editorSubjects} taken={takenNames} dateRange={activeControl ? range : undefined} scheduleLocked={teacherPlanner} locked={selectedLocked} className={toOfficialClassName(selectedClass.name)} month={selectedMonth} disabled={saving} dirty={dirty} valid={!invalidDraft} onChange={updateEntry} onCancel={discard} onSave={() => { void saveDrafts(); }} />}
     </NSheet>}
     {canManage && canAddSubjects && <PlanningMissingSubjects open={missingOpen} onOpenChange={setMissingOpen} state={planningSubjects} />}
-    {canManageControls && <ExamControlDialog open={!!controlDialog} control={controlDialog?.control ?? null} classes={classes} saving={examControls.isChanging}
+    {canManageControls && <ExamControlDialog open={!!controlDialog} control={controlDialog?.control ?? null} classId={classId || null} classes={classes} saving={examControls.isChanging}
       canDelete={viewer.can('delete:exam-controls')} onChange={examControls.change} onClose={() => setControlDialog(null)}
       onSaved={(input, saved) => {
         // The Contrôle just saved is the one picked; a removed one gives way to the default.

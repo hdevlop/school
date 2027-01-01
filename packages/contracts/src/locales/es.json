@@ -7871,24 +7871,29 @@
     },
     "controls": {
       "add": "Abrir un control",
+      "addExam": "Abrir un examen",
       "edit": "Editar el control",
+      "editExam": "Editar el examen",
+      "kind": "Tipo de examen",
       "week": "Semana",
+      "days": "Fechas",
       "noCycle": "Sin ciclo",
       "tickAll": "Marcar todas",
       "untickAll": "Desmarcar todas",
       "saved": "Control guardado",
+      "savedExam": "Examen guardado",
       "deleted": "Control eliminado",
       "saveFailed": "No se pudo guardar el control. Inténtelo de nuevo.",
       "deleteWarning": "¿Eliminar este control? Sus exámenes y notas siguen en la Planificación y en Exámenes."
     },
     "finalExam": {
       "name": "Examen provincial / regional",
-      "help": "El examen de junio: provincial para CE6, regional para 3AC. No cuenta como control en Massar.",
+      "provincial": "Examen provincial",
+      "regional": "Examen regional",
       "printHelp": "Una convocatoria por alumno. El número y el centro de examen quedan en blanco para escribirlos. Cada lista incluye toda la clase, con firmas."
     },
     "localExam": {
       "name": "Examen local",
-      "help": "Para 3AC y CE6. No cuenta como control en Massar.",
       "convocations": "Convocatorias",
       "students": "Alumnos",
       "allStudents": "Todos los alumnos ({{count}})",

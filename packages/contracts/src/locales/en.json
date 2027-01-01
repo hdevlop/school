@@ -8578,24 +8578,29 @@
     },
     "controls": {
       "add": "Open a Contrôle",
+      "addExam": "Open an exam",
       "edit": "Edit Contrôle",
+      "editExam": "Edit exam",
+      "kind": "Exam type",
       "week": "Week",
+      "days": "Dates",
       "noCycle": "No cycle",
       "tickAll": "Tick all",
       "untickAll": "Untick all",
       "saved": "Contrôle saved",
+      "savedExam": "Exam saved",
       "deleted": "Contrôle removed",
       "saveFailed": "The Contrôle could not be saved. Try again.",
       "deleteWarning": "Remove this Contrôle? Its exams and their marks stay in Planning and Exams."
     },
     "finalExam": {
       "name": "Provincial / regional exam",
-      "help": "The June exam: provincial for CE6, regional for 3AC. It is not counted as a Contrôle in Massar.",
+      "provincial": "Provincial exam",
+      "regional": "Regional exam",
       "printHelp": "Convocations have one page per student. The exam number and the exam centre are left blank to write in. Each list holds the whole class, with signatures."
     },
     "localExam": {
       "name": "Local exam",
-      "help": "For 3AC and CE6. It is not counted as a Contrôle in Massar.",
       "convocations": "Convocations",
       "students": "Students",
       "allStudents": "All students ({{count}})",

@@ -7972,24 +7972,29 @@
     },
     "controls": {
       "add": "Ouvrir un contrôle",
+      "addExam": "Ouvrir un examen",
       "edit": "Modifier le contrôle",
+      "editExam": "Modifier l’examen",
+      "kind": "Type d’examen",
       "week": "Semaine",
+      "days": "Dates",
       "noCycle": "Sans cycle",
       "tickAll": "Tout cocher",
       "untickAll": "Tout décocher",
       "saved": "Contrôle enregistré",
+      "savedExam": "Examen enregistré",
       "deleted": "Contrôle supprimé",
       "saveFailed": "Impossible d’enregistrer le contrôle. Réessayez.",
       "deleteWarning": "Supprimer ce contrôle ? Ses examens et leurs notes restent dans le Planning et les Examens."
     },
     "finalExam": {
       "name": "Examen provincial / régional",
-      "help": "L’examen de juin : provincial pour le CE6, régional pour la 3AC. Il ne compte pas comme un contrôle dans Massar.",
+      "provincial": "Examen provincial",
+      "regional": "Examen régional",
       "printHelp": "Une convocation par élève. Le numéro et le centre d’examen restent à écrire. Chaque liste contient toute la classe, avec signatures."
     },
     "localExam": {
       "name": "Examen local",
-      "help": "Pour la 3AC et le CE6. Il ne compte pas comme un contrôle dans Massar.",
       "convocations": "Convocations",
       "students": "Élèves",
       "allStudents": "Tous les élèves ({{count}})",

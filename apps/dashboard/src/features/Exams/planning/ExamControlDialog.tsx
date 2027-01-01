@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
-import { Checkbox, cn, DateRangeInput, NButton, NDialog } from 'najm-kit';
+import { cn, DateRangeInput, NButton, NDialog, SegmentedControl } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { toast } from 'sonner';
 import { certificateExam, compareClassNames, toOfficialClassName, type ExamControl, type ExamControlInput, type ExamPlanningClass } from '@sms/contracts';
-import { sitsLocalExam } from '@/features/Students/config/candidateList';
 import type { ExamControlChange } from './useExamControls';
+import { examOpening, finalExamKey } from './examOpening';
 import { planningClassGroups } from './examPlanningModel';
 
 /**
@@ -17,14 +17,17 @@ import { planningClassGroups } from './examPlanningModel';
  * numbered in date order (`classControlNumber`). A Contrôle saved earlier for a
  * few subjects keeps them. The classes offered are the planner's own among
  * those Planning shows; the server checks the same (ExamPlanningValidator).
- * The local exam is opened here too, for the levels that sit it: ticked, it is
- * planned the same way but is no Contrôle, so Massar's fards never count it.
- * So is the June exam, provincial for CE6 and regional for 3AC.
+ * With a class of CE6 or 3AC picked in Planning, its local exam is opened here
+ * too, and its June exam (provincial for CE6, regional for 3AC): for that level
+ * alone, so each has its own days (`examOpening`). They are planned the same
+ * way but are no Contrôle, so Massar's fards never count them.
  */
-export function ExamControlDialog({ open, control, classes, saving, canDelete, onChange, onSaved, onClose }: {
+export function ExamControlDialog({ open, control, classId, classes, saving, canDelete, onChange, onSaved, onClose }: {
   open: boolean;
   /** The Contrôle changed, or null to open a new one. */
   control: ExamControl | null;
+  /** The class Planning shows, which a new exam is opened for; null for all of them. */
+  classId: string | null;
   classes: readonly ExamPlanningClass[];
   saving: boolean;
   canDelete: boolean;
@@ -34,26 +37,33 @@ export function ExamControlDialog({ open, control, classes, saving, canDelete, o
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { certificate } = examOpening(classes, { classId, control });
+  // Its class is named where a local or June exam may be opened, or is changed: only that class's level sits it.
+  const named = control ? (certificateExam(control) ? control.classIds : []) : certificate && classId ? [classId] : [];
+  const title = t(control ? (named.length ? 'examPlanning.controls.editExam' : 'examPlanning.controls.edit') : certificate ? 'examPlanning.controls.addExam' : 'examPlanning.controls.add');
+  const names = classes.filter(cls => named.includes(cls.id)).map(cls => toOfficialClassName(cls.name)).sort(compareClassNames);
   return <NDialog open={open} onOpenChange={next => { if (!next && !saving) onClose(); }} size="md" showButtons={false}
-    title={t(control ? 'examPlanning.controls.edit' : 'examPlanning.controls.add')}>
-    {open && <ControlForm key={control?.id ?? 'new'} control={control} classes={classes} saving={saving} canDelete={canDelete} onChange={onChange} onSaved={onSaved} onClose={onClose} />}
+    title={names.length ? `${title} · ${names.join(', ')}` : title}>
+    {open && <ControlForm key={control?.id ?? 'new'} control={control} classId={classId} classes={classes} saving={saving} canDelete={canDelete} onChange={onChange} onSaved={onSaved} onClose={onClose} />}
   </NDialog>;
 }
 
-function ControlForm({ control, classes, saving, canDelete, onChange, onSaved, onClose }: Omit<Parameters<typeof ExamControlDialog>[0], 'open'>) {
+function ControlForm({ control, classId, classes, saving, canDelete, onChange, onSaved, onClose }: Omit<Parameters<typeof ExamControlDialog>[0], 'open'>) {
   const { t, language } = useTranslation();
   const [week, setWeek] = useState({ from: control?.dateFrom ?? '', to: control?.dateTo ?? '' });
-  const [classIds, setClassIds] = useState<string[]>(control?.classIds ?? []);
   const [certificate, setCertificate] = useState(control ? certificateExam(control) : null);
   const [confirming, setConfirming] = useState(false);
   const sorted = [...classes].sort((a, b) => compareClassNames(a.name, b.name));
   // Only the classes Planning shows sit Contrôles: one hidden there (the maternelle's, say) is not offered.
   const offered = sorted.filter(cls => cls.visible);
-  const localClassIds = offered.filter(cls => sitsLocalExam(cls.name)).map(cls => cls.id);
-  const groups = planningClassGroups(certificate ? offered.filter(cls => localClassIds.includes(cls.id)) : offered, language);
-  // The local and June exams start with every class that sits them ticked; an ordinary Contrôle's classes are picked again.
-  const changeCertificate = (kind: typeof certificate) => { setCertificate(kind); setClassIds(kind ? localClassIds : []); };
+  // A class the exam already holds counts even when hidden since.
+  const opening = examOpening(sorted.filter(cls => cls.visible || control?.classIds.includes(cls.id)), { classId, control });
+  const [classIds, setClassIds] = useState<string[]>(opening.controlClassIds);
+  // A Contrôle's classes are always picked; a local or June exam is its level's, so there is nothing to pick.
+  const groups = planningClassGroups(!certificate ? offered : opening.pickCertificateClasses ? sorted.filter(cls => opening.sitting.includes(cls.id)) : [], language);
+  const changeCertificate = (kind: typeof certificate) => { setCertificate(kind); setClassIds(kind ? opening.certificateClassIds : opening.controlClassIds); };
   const className = (id: string) => toOfficialClassName(sorted.find(cls => cls.id === id)?.name ?? '');
+  const daysLabel = certificate ? 'examPlanning.controls.days' : 'examPlanning.controls.week';
   const valid = !!week.from && !!week.to && week.from <= week.to && classIds.length > 0;
   const failed = (failure: unknown) => toast.error(failure instanceof Error && failure.message ? failure.message : t('examPlanning.controls.saveFailed'));
 
@@ -61,7 +71,7 @@ function ControlForm({ control, classes, saving, canDelete, onChange, onSaved, o
     const input: ExamControlInput = { dateFrom: week.from, dateTo: week.to, classIds, subjectIds: control?.subjectIds ?? [], local: certificate === 'local', final: certificate === 'final' };
     try {
       const saved = await onChange(control ? { id: control.id, update: input } : { create: input });
-      toast.success(t('examPlanning.controls.saved'));
+      toast.success(t(certificate ? 'examPlanning.controls.savedExam' : 'examPlanning.controls.saved'));
       onSaved(input, saved);
       onClose();
     } catch (failure) { failed(failure); }
@@ -77,18 +87,21 @@ function ControlForm({ control, classes, saving, canDelete, onChange, onSaved, o
   };
 
   return <form className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); if (valid) void submit(); }}>
+    {(opening.certificate || certificate) && <SegmentedControl<'control' | 'local' | 'final'> ariaLabel={t('examPlanning.controls.kind')} disabled={saving}
+      className="flex h-auto w-full p-0.5 [&_button]:h-auto [&_button]:min-h-9 [&_button]:flex-1 [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-xs sm:[&_button]:text-sm"
+      value={certificate ?? 'control'} onChange={kind => changeCertificate(kind === 'control' ? null : kind)}
+      options={[
+        { value: 'control', label: t('examPlanning.control') },
+        { value: 'local', label: t('examPlanning.localExam.name') },
+        { value: 'final', label: t(finalExamKey(opening.level)) },
+      ]} />}
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium">{t('examPlanning.controls.week')}</span>
-      <DateRangeInput ariaLabel={t('examPlanning.controls.week')} className="w-full" value={week}
+      <span className="text-sm font-medium">{t(daysLabel)}</span>
+      <DateRangeInput ariaLabel={t(daysLabel)} className="w-full" value={week}
         onChange={({ from, to }) => setWeek({ from: from ?? '', to: to ?? '' })} />
     </div>
-    {(localClassIds.length > 0 || certificate) && <div className="flex flex-col gap-2">
-      {(['local', 'final'] as const).map(kind => <label key={kind} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
-        <Checkbox className="mt-0.5" checked={certificate === kind} disabled={saving} onCheckedChange={checked => changeCertificate(checked === true ? kind : null)} />
-        <span className="flex flex-col gap-0.5"><span className="text-sm font-medium">{t(`examPlanning.${kind}Exam.name`)}</span>
-          <span className="text-xs text-muted-foreground">{t(`examPlanning.${kind}Exam.help`)}</span></span>
-      </label>)}
-    </div>}
+    {/* A level of several sections sits it together: they are named, since the title says only the class picked. */}
+    {certificate && !control && classIds.length > 1 && <p className="text-xs text-muted-foreground">{classIds.map(className).join(', ')}</p>}
     {groups.map(group => {
       const ticked = group.classIds.filter(id => classIds.includes(id)).length;
       const all = ticked === group.classIds.length;
