@@ -19,7 +19,6 @@ const EXERCISES = [p('Exercice 1 : Calcule', { bold: true }), p('12 + 5 = ……
 const FILE = docx(TOP, p('Contrôle de mathématiques', { bold: true }), ...EXERCISES);
 const ARABIC = docx(tbl([['مجموعة مدارس الزيتون', 'السنة الدراسية : 2026/2027'], ['الاسم : ……………', 'المستوى : الثالث']], { rtl: true }), p('التمرين الأول : احسب', { rtl: true, bold: true }), p('اكتب جملة عن المدرسة.', { rtl: true }));
 const KEY = docx(TOP, p('CORRIGÉ', { bold: true }), ...EXERCISES);
-const UNSURE = docx(tbl([['Classe : CE2']]), ...EXERCISES);
 
 const blank = (language = 'fr') => paperOf({ header: { ...header(20), kind: 'continuous', numbering: undefined } }, 20, language);
 const mine = () => paperOf({ freeBlocks: [{ id: 'own', kind: 'text', ...gap, paragraphs: ['Mon texte à moi.'] }], parts: [{ id: 'part', title: 'Partie', planned: 0, questions: [question] }] });
@@ -226,16 +225,26 @@ const checks = {
     assert.equal(await notice(it).count(), 0);
     await it.close();
   },
-  'a top that only may be a header stays, and can be taken away': async (app) => {
+  'one header on the paper, whatever the file’s own is': async (app) => {
+    for (const file of [docx(tbl([['Classe : CE2']]), ...EXERCISES), docx(p('Contrôle de mathématiques', { bold: true }), p('Nom : ……………… Classe : ……'), ...EXERCISES)]) {
+      const school = server({ papers: { to: blank() } });
+      const it = await start(app, school);
+      await choose(it, file);
+      await act(it, 'restore').waitFor();
+      await it.saved(() => words(school.papers.to).startsWith('Exercice 1') && aside(school.papers.to).includes('Classe'));
+      await it.shot('word-first-one-header');
+      await act(it, 'restore').click();
+      await it.saved(() => words(school.papers.to).includes('Classe : ') && school.papers.to.header.showLetterhead === false);
+      await it.close();
+    }
+    // What its table asks the pupils stays on their copy, asked once.
     const school = server({ papers: { to: blank() } });
     const it = await start(app, school);
-    await choose(it, UNSURE);
-    await act(it, 'replaceTop').waitFor();
-    await it.saved(() => words(school.papers.to).startsWith('Classe : CE2'));
-    await apart(it);
-    await it.shot('word-first-unsure');
-    await act(it, 'replaceTop').click();
-    await it.saved(() => !words(school.papers.to).includes('Classe : CE2') && aside(school.papers.to).includes('Classe : CE2'));
+    await choose(it, docx(tbl([['Nom : ……………', 'Classe : CE2'], ['Réponds sur la feuille.', 'Note : …… / 20']]), ...EXERCISES));
+    await act(it, 'restore').waitFor();
+    await it.saved(() => words(school.papers.to).startsWith('Réponds sur la feuille.\nExercice 1'));
+    await act(it, 'restore').click();
+    await it.saved(() => words(school.papers.to).includes('Nom : ') && words(school.papers.to).split('Réponds sur la feuille.').length === 2);
     await it.close();
   },
   'dropped on the paper, and a file that is none': async (app) => {

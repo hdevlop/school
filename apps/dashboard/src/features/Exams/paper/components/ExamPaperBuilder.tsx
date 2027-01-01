@@ -35,7 +35,7 @@ import { clearPaperFiles, filesForPaper } from '../../import/pendingImport';
 import { convertWriting as writingToConvert } from '../config/paperConvert';
 import { DOCX_GAPS, DOCX_LIMITS, DocxRefused, pictureSize, pictureTooLarge, readExamDocx, type DocxGap, type DocxPage, type DocxPicture, type DocxWriting } from '../config/docxWriting';
 import { paperCorrection, wordCorrection } from '../config/correctionSheet';
-import { hasOwnHeader, openWord, withOriginalHeader, withSchoolHeader, type WordFile, type WordOpened } from '../config/wordOpen';
+import { openWord, withOriginalHeader, withSchoolHeader, type WordFile, type WordOpened } from '../config/wordOpen';
 import { hasWordContent, placeWordItems, resolveDocxPictures, withWordPage, type CellPictureSize, type WordItem, type WordPlacement } from '../config/paperWordImport';
 import { forgetImportPages } from '../config/paperImportPictures';
 import type { ExportNote } from '../config/paperDocx';
@@ -1795,7 +1795,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     onOptions: () => setDialog('options'),
     notice: canEdit && opened?.told && stillOpened ? (
       <WordOpenedNotice correction={opened.result.correction !== null} header={opened.result.header} changed={opened.result.notes.length > 0}
-        onRestore={written.wordHeader?.length ? originalHeader : undefined} onReplaceTop={opened.result.header === 'unsure' && hasOwnHeader(written) ? schoolHeader : undefined}
+        onRestore={written.wordHeader?.length ? originalHeader : undefined}
         onBack={opened.replaced ? backToWork : undefined} onOptions={() => setDialog('options')} onClose={closeOpened} />
     ) : null,
     onPublish: canPublish ? () => setDialog('publish') : undefined,

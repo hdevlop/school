@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { ExamPaper } from '@sms/contracts';
 import { clearedPaper, emptyPaper, isPaperBlank } from '@/features/Exams/paper/config/examPaperModel';
-import { hasOwnHeader, isSchoolHeader, openWord, withOriginalHeader, withSchoolHeader, wordHeaderLines, type WordFile } from '@/features/Exams/paper/config/wordOpen';
+import { hasOwnHeader, openingHeader, openWord, withOriginalHeader, withSchoolHeader, wordHeaderLines, type WordFile } from '@/features/Exams/paper/config/wordOpen';
 import { asksPupils, isHeaderLine } from '@/features/Exams/paper/config/headerLines';
 import type { WordItem } from '@/features/Exams/paper/config/paperWordImport';
 
@@ -22,17 +22,36 @@ const open = (paper: ExamPaper, file: WordFile, aside?: boolean) => {
 };
 const written = (paper: ExamPaper) => (paper.freeBlocks ?? []).flatMap((block) => (block.kind === 'text' ? block.paragraphs : block.kind === 'table' ? block.rows.flat() : [])).join('\n');
 
-describe('what is surely the school’s header', () => {
-  it('names the institution, the pupil or the class, two of them at least', () => {
-    expect(isSchoolHeader(HEADER)).toBe(true);
-    expect(isSchoolHeader([table(['مدرسة الزيتون', 'المستوى : الثالث'], ['الاسم : ……', 'التاريخ : ……'])])).toBe(true);
-    expect(isSchoolHeader([text('Nom : ………… Prénom : …………')])).toBe(true);
-    expect(isSchoolHeader([text('Groupe scolaire')])).toBe(false);
+describe('the header a file opens with', () => {
+  const cut = (...items: WordItem[]) => openingHeader([...items, ...BODY])?.cut.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.flat() : [])).filter(Boolean) ?? null;
+
+  it('is taken whole: the school, the fields, the exam’s name over or under them', () => {
+    for (const lines of [
+      ['Contrôle de mathématiques', 'Nom : ……………… Classe : ……'],
+      ['Nom : ……………… Classe : ……', 'Contrôle de mathématiques'],
+      ['École Al Amal', 'Mathématiques', 'Nom : ……', 'Évaluation n° 2'],
+      ['Royaume du Maroc', 'Ministère de l’éducation nationale', 'Académie régionale Casablanca-Settat', 'Direction provinciale Anfa', 'École Al Amal', 'Année scolaire : 2026/2027', 'Matière : Mathématiques', 'Niveau : CE6', 'Durée : 1h', 'Date : ……', 'Nom : ……', 'Prénom : ……', 'Note : …… / 20'],
+      ['مدرسة الأمل', 'فرض في مادة الرياضيات', 'الاسم : ……  القسم : ……'],
+      ['Classe : CE2'], ['Nom : Karim Alaoui   Classe : CE6'], ['École Al Amal'], ['Évaluation de SVT – CM1'],
+    ]) {
+      expect(cut(text(...lines))).toEqual(lines);
+      expect(cut(...lines.map((line) => text(line)))).toEqual(lines);
+    }
+    expect(cut(table(['Classe : CE2']))).toEqual(['Classe : CE2']);
+    // Its title under it too: nothing of the header is left.
+    expect(openingHeader([...HEADER, ...BODY])!.items).toEqual(BODY);
   });
 
-  it('asks nothing of the pupils, and tells no story', () => {
-    expect(isSchoolHeader([text('Nom : ……', 'Exercice 1 : Calcule')])).toBe(false);
-    expect(isSchoolHeader([text('École primaire, classe de CE2', `À l’école, Nadia ${'raconte sa journée '.repeat(12)}`)])).toBe(false);
+  it('is not the exam, nor a lesson that has its words', () => {
+    for (const line of ['Groupe scolaire', 'École buissonnière', 'Nom : chat, table', 'Classe grammaticale : ……', 'Niveau de langue : ……', 'Matière vivante : ……', 'Cycle de l’eau', 'Histoire d’un loup', 'Le chat dort', 'CORRIGÉ', 'المادة العضوية : ……']) {
+      expect([line, cut(text(line))]).toEqual([line, null]);
+      // Under a header either.
+      if (line !== 'Groupe scolaire') expect([line, cut(text('Nom : ……  Classe : ……', line))]).toEqual([line, ['Nom : ……  Classe : ……']]);
+    }
+    // Alone, nothing says these are a header.
+    for (const line of ['Unité 2 : Les fractions', 'Date : ……', 'Mathématiques']) expect([line, cut(text(line))]).toEqual([line, null]);
+    expect(cut(table(['Nom', 'Prénom'], ['', ''], ['', ''], ['', ''], ['', '']))).toBeNull();
+    expect(cut(table(['Nom :', 'Verbe :', 'Classe :'], ['', '', '']))).toBeNull();
   });
 });
 
@@ -67,16 +86,21 @@ describe('a Word file opened', () => {
         // Nor when the teacher asks for the school's header again.
         expect(written(withSchoolHeader(withOriginalHeader(paper, ids()) ?? paper, ids()))).toContain(line);
       }
-      // In a box, or in Word's own page header.
-      expect(written(open(blank(), word([table(['Nom : ……', line]), ...BODY])).paper)).toContain(line);
-      const over = open(blank(), word(BODY, { heading: { items: [text('Nom : ……  Classe : ……', line)], notes: [] } }));
-      expect([written(over.paper).includes(line), over.header]).toEqual([true, 'unsure']);
+      // Inside the header’s table, or in Word’s own page header: the header goes, what it asks stays, and is asked once.
+      for (const file of [word([table(['Nom : ……', line]), ...BODY]), word(BODY, { heading: { items: [text('Nom : ……  Classe : ……', line)], notes: [] } })]) {
+        const { paper } = open(blank(), file);
+        expect(written(paper)).toStartWith(`${line}\nExercice 1`);
+        expect(written(paper)).not.toContain('Nom :');
+        const back = withOriginalHeader(paper, ids())!;
+        expect(written(back).split(line)).toHaveLength(2);
+        expect(written(withSchoolHeader(back, ids()))).toBe(written(paper));
+      }
     }
   });
 
   it('keeps a lesson’s table that only looks like a header’s', () => {
     const { paper, header } = open(blank(), word([table(['Nom :', 'Verbe :', 'Classe :'], ['', '', '']), ...BODY]));
-    expect([written(paper).startsWith('Nom :'), header, paper.wordHeader]).toEqual([true, 'unsure', undefined]);
+    expect([written(paper).startsWith('Nom :'), header, paper.wordHeader]).toEqual([true, 'school', undefined]);
   });
 
   it('takes the school’s name with the fields under it, and the exam’s between them', () => {
@@ -86,8 +110,6 @@ describe('a Word file opened', () => {
       expect(wordHeaderLines(paper)).toHaveLength(top.filter(Boolean).length);
       expect(written(withOriginalHeader(paper, ids())!)).toStartWith(top[0]);
     }
-    // Alone, or over a text, it is no header.
-    expect(written(open(blank(), word([text('École Al Amal', 'Exercice 1 : Calcule.')])).paper)).toStartWith('École Al Amal');
   });
 
   it('leaves no word of the work before, hidden or not', () => {
@@ -158,16 +180,14 @@ describe('a Word file opened', () => {
     expect(written(withOriginalHeader(typed, ids())!)).toContain('Une ligne de plus.');
   });
 
-  it('keeps on the paper a top that only may be a header, and says so', () => {
-    const { paper, header } = open(blank(), word([table(['Classe : CE2']), ...BODY]));
-    expect(header).toBe('unsure');
-    expect(paper.header.showLetterhead).not.toBe(false);
-    expect(paper.wordHeader).toBeUndefined();
-    expect(written(paper)).toStartWith('Classe : CE2');
-    // The teacher says it is one: it goes aside, and comes back.
-    const taken = withSchoolHeader(paper, ids());
-    expect(written(taken)).not.toContain('Classe : CE2');
-    expect(written(withOriginalHeader(taken, ids())!)).toStartWith('Classe : CE2');
+  it('leaves one header on the paper, the school’s, however little the file’s own is', () => {
+    for (const top of [table(['Classe : CE2']), text('Contrôle de mathématiques', 'Nom : ……'), text('École Al Amal')]) {
+      const { paper, header } = open(blank(), word([top, ...BODY]));
+      expect([header, written(paper).startsWith('Exercice 1'), paper.header.showLetterhead !== false]).toEqual(['school', true, true]);
+      const back = withOriginalHeader(paper, ids())!;
+      expect([written(back).startsWith('Exercice 1'), back.header.showLetterhead]).toEqual([false, false]);
+      expect(written(withSchoolHeader(back, ids()))).toBe(written(paper));
+    }
   });
 
   it('leaves the file’s header on the paper, alone, where none can be kept aside', () => {

@@ -772,13 +772,14 @@ After F10, add a summary of changes to text, images, questions and marks between
 | The file | What happens |
 | --- | --- |
 | Opens with the school’s header | School’s header is used. The file’s own is kept aside with the paper and can be put back at any time, after a reload too. |
-| Opens with what may be a header | It stays on the paper under School’s. **Retirer l’en-tête original** sets it aside. |
+| Opens with little of one: the class, the school’s name, the exam’s title | The same. A paper never has two headers (the owner’s rule, 1 January 2027). |
+| Asks something inside its header | The header goes, and what it asks stays at the top of the paper. |
 | Is written in Arabic, or in French | The paper and School’s header are in that language. A file in both keeps the paper’s language. |
 | Is a correction | It opens, still says « Corrigé », and the notice warns until it is closed. Printing it for the pupils asks first, as before. |
 | Holds something the paper cannot draw | The rest opens. The notice says so, with the details in **Options**. |
 | Cannot be read | The paper does not change, and the reason is told. |
 
-**How a header is recognised.** At least two of these: the institution, the pupil’s name, the class or the exam, a logo. A line with the pupil’s name alone is enough. A line of text leaves the paper only when all of it is a header’s own things, a field with only room to write after the pupil’s name. « Souligne le nom : le chat dort. » is an instruction and stays, as does any line in doubt, in a table and in Word’s own page header too (`config/headerLines.ts`). The school’s name on a line of its own goes with the fields under it. The exam’s title alone over those fields does not: both then stay on the paper.
+**How a header is recognised.** From the top, line by line and table by table, as long as all of it is a header’s own things: the school and who it answers to, the pupil’s fields with only room to write, the class, the year, the subject, the exam’s name, a logo. The first line that is anything else ends it. « Souligne le nom : le chat dort. », « Nom : chat, table » and « Classe grammaticale : …… » are the exam’s and stay (`config/headerLines.ts`, `openingHeader`).
 
 **The notice** has one line of its own above the paper and covers nothing of it. It says the one thing that matters most and offers **Restaurer l’en-tête original**, **Options** and ×. It leaves by itself after 12 seconds, unless it is being read or warns of something. Undoing the opening removes it for good; doing it again brings it back.
 

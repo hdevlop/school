@@ -378,6 +378,11 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
       ? { item: unit.item, paragraph: unit.paragraph + 1 } : { item: unit.item + 1, paragraph: undefined };
   };
   const from = cut < units.length ? units[cut] : after(units[cut - 1]);
+  return { ...partedAt(items, from), header };
+}
+
+/** The items on both sides of a place: an item, or a paragraph of a text. */
+export function partedAt(items: readonly WordItem[], from: { item: number; paragraph?: number }): { items: WordItem[]; cut: WordItem[] } {
   const rest = items.slice(from.item);
   const taken = items.slice(0, from.item);
   if (from.paragraph && rest[0]?.kind === 'text') {
@@ -388,7 +393,7 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
     rest[0] = { kind: 'text', fragment: fragmentOf(kept) };
     taken.push({ kind: 'text', fragment: fragmentOf(sliceWriting(block, 0, start - 1)) });
   }
-  return { items: rest, header, cut: taken };
+  return { items: rest, cut: taken };
 }
 
 /**
@@ -398,6 +403,14 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
  * likely one: to show and ask about, never to leave out unasked.
  */
 export function wordHeaderOf(items: readonly WordItem[], signature?: string): { items: WordItem[]; header: string[]; cut: WordItem[]; printed: boolean } | null {
+  const printed = printedHeaderOf(items, signature);
+  if (printed) return printed;
+  const likely = withoutWordHeader(items);
+  return likely && { ...likely, printed: false };
+}
+
+/** The header the paper wrote in its own copy, to the word. */
+export function printedHeaderOf(items: readonly WordItem[], signature?: string): { items: WordItem[]; header: string[]; cut: WordItem[]; printed: boolean } | null {
   if (signature) {
     const texts: string[] = [];
     let pictures = 0;
@@ -409,6 +422,5 @@ export function wordHeaderOf(items: readonly WordItem[], signature?: string): { 
       return { items: items.slice(index + 1), cut: items.slice(0, index + 1), header: texts.map((text) => text.replace(/\s+/gu, ' ').trim()).filter(Boolean), printed: true };
     }
   }
-  const likely = withoutWordHeader(items);
-  return likely && { ...likely, printed: false };
+  return null;
 }

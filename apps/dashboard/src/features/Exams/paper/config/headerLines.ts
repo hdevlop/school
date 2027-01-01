@@ -10,13 +10,17 @@ import { correctionLabel } from './correctionSheet';
 /** Where a line goes on to something else: a bar, a tab, dots to write on, wide room. */
 const ROOM = String.raw`[|│\t]|[.…_]{2,}|…|\s{2,}|\s[–—-]\s`;
 const ROOM_HERE = new RegExp(`(?:${ROOM})`, 'uy');
+/** The same in a name, which a dash goes on with: « Évaluation de SVT – CM1 ». */
+const NAME_ENDS = new RegExp(String.raw`(?:[|│\t]|[.…_]{2,}|…|\s{2,})`, 'uy');
 const END = String.raw`(?!\p{L})`;
 /** What the pupil fills: only room to write follows. */
 const PUPIL = new RegExp(String.raw`(?:(?:noms?|pr[ée]noms?)(?:\s*(?:et|&|/)\s*(?:noms?|pr[ée]noms?))?(?:\s+(?:de l['’][ée]l[èe]ve|du candidat|complet))?|n\s*[°º]\s*(?:d['’]\s*(?:examen|ordre)|de table)|num[ée]ro(?:\s+d['’]\s*(?:examen|ordre))?|code massar|[ée]l[èe]ve|ال[اإ]سم(?:\s+(?:الكامل|الشخصي|العائلي))?(?:\s*و\s*(?:النسب|اللقب))?|اسم التلميذ(?:ة|\s*\(ة\))?(?:\s*و\s*نسبه(?:ا)?)?|النسب|رقم الامتحان|الرقم الترتيبي|رقم مسار)${END}`, 'iuy');
 /** What the exam is: a short word or a number follows. */
-const ABOUT = new RegExp(String.raw`(?:nom de (?:l['’](?:[ée]cole|[ée]tablissement|enseignante?)|(?:la |du )?(?:ma[iî]tresse|ma[iî]tre|professeur))|classe|niveau|ann[ée]e(?: scolaire)?|mati[eè]re|discipline|date|dur[ée]e|notes?|semestre|trimestre|session|coefficient|coeff?\.?|groupe|section|professeur|prof\.?|enseignante?|unit[ée]|p[ée]riode|bar[eè]me|total|signature|appr[ée]ciation|observations?|cycle|القسم|المستوى|السنة(?: الدراسية)?|الموسم الدراسي|(?:ال|في )?مادة|التاريخ|المدة|مدة الإنجاز|النقطة|الأسدس|الدورة|المعامل|الأستاذة?|الفوج|الوحدة|التوقيع|ملاحظات?)${END}`, 'iuy');
+const ABOUT = new RegExp(String.raw`(?:nom de (?:l['’](?:[ée]cole|[ée]tablissement|enseignante?)|(?:la |du )?(?:ma[iî]tresse|ma[iî]tre|professeur))|classe|niveau|ann[ée]e(?: scolaire)?|mati[eè]re|discipline|date|dur[ée]e|notes?|semestre|trimestre|session|coefficient|coeff?\.?|groupe|section|professeur|prof\.?|enseignante?|unit[ée](?=\s*:?\s*\d)|p[ée]riode|bar[eè]me|la note|signature|appr[ée]ciation|cycle|القسم|المستوى|السنة(?: الدراسية)?|الموسم الدراسي|(?:ال|في )?مادة|التاريخ|المدة|مدة الإنجاز|النقطة|الأسدس|الدورة|المعامل|الأستاذة?|الفوج|الوحدة|التوقيع)${END}`, 'iuy');
 const INSTITUTION = new RegExp(String.raw`(?:royaume|minist[eè]re|acad[ée]mie|direction|d[ée]l[ée]gation|[ée]cole|groupe scolaire|[ée]tablissement|coll[eè]ge|lyc[ée]e|institution|(?:ال)?مملكة|(?:ال)?وزارة|(?:ال)?أكاديمية|(?:ال)?مديرية|(?:ال)?نيابة|(?:ال)?مدرسة|(?:ال)?مؤسسة|(?:ال)?مجموعة(?: ال)?\s*مدارس|(?:ال)?ثانوية|(?:ال)?إعدادية)${END}`, 'iuy');
-const TITLE = new RegExp(String.raw`(?:contr[ôo]le|[ée]valuation|examen|[ée]preuve|devoir|test|interrogation|composition|(?:ال)?امتحان|(?:ال)?فرض|(?:ال)?مراقبة|(?:ال)?تقويم|(?:ال)?اختبار|math[ée]matiques|maths?|fran[çc]ais|arabe|anglais|[ée]veil(?: scientifique)?|sciences?|svt|physique|chimie|histoire|g[ée]ographie|informatique|technologie|[ée]ducation|(?:ال)?رياضيات|(?:ال)?لغة|(?:ال)?نشاط العلمي|(?:ال)?تربية|(?:ال)?علوم|(?:ال)?اجتماعيات)${END}`, 'iuy');
+/** The exam's own name, over its exercises. */
+const EXAM = new RegExp(String.raw`(?:contr[ôo]le|[ée]valuation|examen|[ée]preuve|devoir|test|interrogation|(?:ال)?امتحان|(?:ال)?فرض|(?:ال)?مراقبة|(?:ال)?تقويم|(?:ال)?اختبار)s?${END}`, 'iuy');
+const SUBJECT = new RegExp(String.raw`(?:math[ée]matiques|maths?|fran[çc]ais|arabe|anglais|[ée]veil(?: scientifique)?|sciences?|svt|physique|chimie|histoire|g[ée]ographie|informatique|technologie|[ée]ducation|(?:ال)?رياضيات|(?:ال)?لغة|(?:ال)?نشاط العلمي|(?:ال)?تربية|(?:ال)?علوم|(?:ال)?اجتماعيات)${END}`, 'iuy');
 const YEARS = /\d{4}\s*[-–/]\s*\d{4}/uy;
 
 const DETERMINER = String.raw`(?:les?|la|l['’]|ces?(?!\s*\d)|cette|cet|chaque|chacun|une?|des|tous|toutes|ton|ta|tes|dans|chez|selon|par)`;
@@ -40,6 +44,13 @@ function pastRoom(line: string, at: number) {
 const match = (pattern: RegExp, line: string, at: number) => { pattern.lastIndex = at; return pattern.exec(line)?.[0].length ?? 0; };
 const OPENS_ON = new RegExp(String.raw`^${DETERMINER}(?!\p{L})`, 'iu');
 const PARTED = new RegExp(`${ROOM}|[:;,/]`, 'u');
+/** Words of a lesson as much as fields: only with their colon, a number or room after them. « Matière vivante », « Cycle de l'eau » are neither. */
+const PLAIN_WORD = /^(?:mati[eè]re|discipline|notes?|section|p[ée]riode|cycle|groupe|المادة|النقطة|المدة|الوحدة|الفوج)$/iu;
+const SET_OFF = /^(?:\s*(?:$|[:|│\t/\d]|[.…_])|\s{2,})/u;
+/** A lesson's own words in place of a class or a group: « Classe grammaticale », « Niveau de langue ». */
+const OF_LESSON = /^(?:grammatica|nomina|verba|du nom|de langue)/iu;
+/** « Karim Alaoui » written beforehand, unlike « chat, table ». */
+const PERSON = /^\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,3}(?=\s*(?:$|[|│\t.…_]|\s{2,}))/u;
 /** How long what follows a field's name may be, and what stands by itself. */
 const VALUE = { about: 40, named: 90 };
 const fieldAt = (line: string, at: number) => match(ABOUT, line, at) || match(PUPIL, line, at);
@@ -52,19 +63,21 @@ function isFields(line: string): boolean {
     // « Nom de l'école » is no pupil's: it is looked for first.
     const about = match(ABOUT, line, at), pupil = about ? 0 : match(PUPIL, line, at);
     if (pupil) {
-      const next = pastRoom(line, at + pupil);
+      let next = pastRoom(line, at + pupil);
+      if (!fieldAt(line, next)) next = pastRoom(line, next + (PERSON.exec(line.slice(next))?.[0].length ?? 0));
       if (next < line.length && !fieldAt(line, next) && !/^\d+\s*$/u.test(line.slice(next))) return false;
       at = next;
       continue;
     }
-    const named = about ? 0 : match(INSTITUTION, line, at) || match(TITLE, line, at) || match(YEARS, line, at);
+    const named = about ? 0 : match(INSTITUTION, line, at) || match(EXAM, line, at) || match(SUBJECT, line, at) || match(YEARS, line, at);
     const number = about || named ? 0 : /^\d+(?![\p{L}\d])/u.exec(line.slice(at))?.[0].length ?? 0;
     // « École, maison, jardin » is a list of words.
     if ((!about && !named && !number) || (named && /^\s*[,;]/u.test(line.slice(at + named)))) return false;
     const from = at + (about || named || number);
+    if (about && ((PLAIN_WORD.test(line.slice(at, from)) && !SET_OFF.test(line.slice(from)) && !fieldAt(line, pastRoom(line, from))) || OF_LESSON.test(line.slice(from).replace(/^[\s:]+/u, '')))) return false;
     const colon = /^\s*:?\s*/u.exec(line.slice(from))![0].length;
     let end = from + colon;
-    while (end < line.length && !match(ROOM_HERE, line, end) && !(/[\s|,/(]/u.test(line[end - 1]) && fieldAt(line, end))) end++;
+    while (end < line.length && !match(about ? ROOM_HERE : NAME_ENDS, line, end) && !(/[\s|,/(]/u.test(line[end - 1]) && fieldAt(line, end))) end++;
     const value = line.slice(from + colon, end).trim();
     if (value.length > (about ? VALUE.about : VALUE.named)) return false;
     if (about && !/^date/iu.test(line.slice(at)) && OPENS_ON.test(value)) return false;
@@ -91,7 +104,7 @@ export function asksPupils(words: string): boolean {
   return words.split(/[\n\u2028]/u).some((each) => {
     const line = each.replace(/\u00a0/gu, ' ').trim();
     if (!/\p{L}/u.test(line) || correctionLabel(line)) return false;
-    return /[?؟!]/u.test(line) || VERBS.test(plainArabic(line)) || /^\d+\s*[).-]\s*\p{L}/u.test(line)
+    return (/[?؟!]/u.test(line) && !/^\P{L}*(?:bonne chance|bon courage|bon travail|بالتوفيق|حظ سعيد)\P{L}*$/iu.test(line)) || VERBS.test(plainArabic(line)) || /^\d+\s*[).-]\s*\p{L}/u.test(line)
       || (/\p{L}\s*\.$/u.test(line) && (line.match(/\p{L}+/gu)?.length ?? 0) >= 4) || speaksOfName(line);
   });
 }
@@ -103,6 +116,22 @@ export const isHeaderLine = (words: string) => {
 };
 /** Whether it opens with the school or who it answers to: « École Al Amal », « مدرسة الأمل ». */
 export const isInstitutionLine = (words: string) => match(INSTITUTION, words.trim(), 0) > 0 && isHeaderLine(words);
+
+/** What a header is known by: without one of these, fields and names alone are the exam's (« Date : …… », « Unité 2 »). */
+const KNOWN_BY = /(?<!\p{L})(?:(?:pr[ée])?noms?|[ée]l[èe]ve|classe|niveau|ann[ée]e scolaire|notes?|n\s*[°º] d['’]examen|contr[ôo]les?|[ée]valuations?|examens?|[ée]preuves?|devoirs?|tests?|interrogations?|royaume|minist[eè]re|acad[ée]mie|direction|d[ée]l[ée]gation|ال[اإ]سم|اسم التلميذ|النسب|رقم الامتحان|القسم|المستوى|السنة|النقطة|(?:ال)?امتحان|(?:ال)?فرض|(?:ال)?مراقبة|(?:ال)?تقويم|(?:ال)?اختبار|(?:ال)?مملكة|(?:ال)?وزارة|(?:ال)?أكاديمية|(?:ال)?مديرية)(?!\p{L})/iu;
+/** A school by its name: « École Al Amal », unlike « École buissonnière ». */
+const SCHOOL_NAME = /^(?:[ée]cole|groupe scolaire|[ée]tablissement|coll[eè]ge|lyc[ée]e|institution)\s+(?:priv[ée]e?\s+|primaire\s+)?\p{Lu}|^(?:ال)?(?:مدرسة|مؤسسة|مجموعة|ثانوية|إعدادية)\s+\p{L}/u;
+export const isHeaderKnown = (words: string) => KNOWN_BY.test(words) || SCHOOL_NAME.test(words.trim().replace(/^\p{L}/u, (first) => first.toLowerCase()).replace(/^groupe Scolaire/u, 'groupe scolaire'));
+/**
+ * Whether a line of text, all of it a header's words, may be the exam's all
+ * the same: a subject that goes on (« Histoire d'un loup »), a school that is
+ * no one's (« École buissonnière »).
+ */
+export const mayBeLesson = (words: string) => {
+  const line = words.trim();
+  const subject = match(SUBJECT, line, 0);
+  return subject ? !/^\s*(?:$|[–—-]|\d|\(|(?:cp|ce|cm)\s?\d?(?!\p{L}))/iu.test(line.slice(subject)) : match(INSTITUTION, line, 0) > 0 && !isHeaderKnown(line);
+};
 
 /** The words of a lesson, in a table that is no header though it has « Nom » over a column. */
 const LESSON = /(?<!\p{L})(?:verbes?|adjectifs?|d[ée]terminants?|pronoms?|adverbes?|articles?|phrases?|sujet|compl[ée]ments?|singulier|pluriel|masculin|f[ée]minin|(?:ال)?فعل|(?:ال)?فاعل|(?:ال)?حرف|(?:ال)?جملة|(?:ال)?صفة|(?:ال)?مفرد|(?:ال)?جمع|(?:ال)?مذكر|(?:ال)?مؤنث)(?!\p{L})/iu;

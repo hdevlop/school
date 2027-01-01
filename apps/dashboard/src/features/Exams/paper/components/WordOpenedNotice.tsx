@@ -12,14 +12,12 @@ const STAYS_MS = { usual: 12_000, replaced: 30_000 };
 type Props = {
   /** The file is a correction: its answers would reach the pupils. */
   correction: boolean;
-  /** The school's header is on the paper, the top of the file was kept under it as it may be one, or the file's own stands alone. */
+  /** The one header of the paper: the school's, or the file's own where it cannot be kept aside. */
   header: WordOpened['header'];
   /** Some of the file is otherwise on the paper. */
   changed: boolean;
   /** The file's own header put back; absent when none is kept aside. */
   onRestore?: () => void;
-  /** The top of the file replaced by the school's header. */
-  onReplaceTop?: () => void;
   /** The work the file took the place of, put back. */
   onBack?: () => void;
   onOptions: () => void;
@@ -34,10 +32,10 @@ const LINK = 'shrink-0 whitespace-nowrap rounded font-medium text-primary underl
  * matters most, and the rest is in Options. It leaves by itself, unless it
  * is being read, or warns of something.
  */
-export function WordOpenedNotice({ correction, header, changed, onRestore, onReplaceTop, onBack, onOptions, onClose }: Props) {
+export function WordOpenedNotice({ correction, header, changed, onRestore, onBack, onOptions, onClose }: Props) {
   const { t } = useTranslation();
   const [held, setHeld] = useState(false);
-  const warns = correction || changed || header === 'unsure';
+  const warns = correction || changed;
   const stays = warns || held ? null : onBack ? STAYS_MS.replaced : STAYS_MS.usual;
   useEffect(() => {
     if (stays === null) return;
@@ -45,7 +43,7 @@ export function WordOpenedNotice({ correction, header, changed, onRestore, onRep
     return () => clearTimeout(timer);
   }, [stays, onClose]);
   const Icon = warns ? AlertTriangle : CheckCircle2;
-  const said = header === 'unsure' ? 'unsure' : changed ? 'changed' : onBack ? 'kept' : header;
+  const said = changed ? 'changed' : onBack ? 'kept' : header;
   return (
     <div data-word-opened="" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false); }}
@@ -56,8 +54,7 @@ export function WordOpenedNotice({ correction, header, changed, onRestore, onRep
         {correction ? <p role="alert" className="font-semibold text-destructive">{t('examPaper.word.opened.correction')}</p>
           : <p role="status">{t('examPaper.word.opened.done')} · {t(`examPaper.word.opened.${said}`)}</p>}
         {onBack && <button type="button" className={LINK} onClick={onBack}>{t('examPaper.word.opened.back')}</button>}
-        {onReplaceTop ? <button type="button" className={LINK} onClick={onReplaceTop}>{t('examPaper.word.opened.replaceTop')}</button>
-          : onRestore && <button type="button" className={cn(LINK, onBack && 'max-lg:hidden')} onClick={onRestore}>{t('examPaper.word.opened.restore')}</button>}
+        {onRestore && <button type="button" className={cn(LINK, onBack && 'max-lg:hidden')} onClick={onRestore}>{t('examPaper.word.opened.restore')}</button>}
         <button type="button" className={LINK} onClick={onOptions}>{t(changed ? 'examPaper.word.opened.details' : 'examPaper.file.options')}</button>
       </div>
       <button type="button" onClick={onClose} aria-label={t('examPaper.export.close')} title={t('examPaper.export.close')}
