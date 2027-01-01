@@ -315,7 +315,7 @@ export class ExamRepository {
    */
   async getControlInputs() {
     const [stored, plans, planned] = [
-      await this.db.select({ id: examControls.id, term: examControls.term, dateFrom: examControls.dateFrom, dateTo: examControls.dateTo, classIds: examControls.classIds, subjectIds: examControls.subjectIds, local: examControls.local })
+      await this.db.select({ id: examControls.id, term: examControls.term, dateFrom: examControls.dateFrom, dateTo: examControls.dateTo, classIds: examControls.classIds, subjectIds: examControls.subjectIds, local: examControls.local, final: examControls.final })
         .from(examControls).where(eq(examControls.academicYearId, this.year.id)),
       await this.db.select({ classId: examPlanning.classId, months: examPlanning.months }).from(examPlanning).where(eq(examPlanning.academicYearId, this.year.id)),
       await this.db.select({ classId: teacherAssignments.classId, subjectId: teacherAssignments.subjectId, date: exams.date })

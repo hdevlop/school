@@ -41,6 +41,15 @@ describe('the convocations', () => {
     expect(html).toContain('<dt>رقم الامتحان:</dt><dd>2</dd>');
     for (const text of ['حمديفي عادل', 'F170', 'الامتحان الموحد على صعيد المؤسسة', 'Examen normalisé local', 'Session : Janvier 2027', 'الاثنين<br><bdi dir="ltr">2027/01/18', 'الثلاثاء<br><bdi dir="ltr">2027/01/19']) expect(html).toContain(text);
   });
+  it('names each level’s June exam and leaves its number and centre to write in', () => {
+    const june = [exam('Mathématiques', '2027-06-14', '08:30', '10:30')];
+    const print = (final: '3AC' | 'CE6') => buildConvocations([{ number: 7, code: 'F170', fullName: 'ا ب' }], june, { ...options, final });
+    for (const text of ['الامتحان الموحد الجهوي', 'Examen normalisé régional', 'Session : Juin 2027', '<dt>رقم الامتحان:</dt><dd><span class="blank"></span></dd>']) expect(print('3AC')).toContain(text);
+    for (const text of ['الامتحان الموحد الإقليمي', 'Examen normalisé provincial']) expect(print('CE6')).toContain(text);
+    expect(print('CE6')).not.toContain('Examen normalisé local');
+    for (const level of ['3AC', 'CE6'] as const) expect(print(level)).toContain('<dt>مركز الامتحان:</dt><dd><span class="blank"></span></dd>');
+    expect(html).not.toContain('مركز الامتحان');
+  });
   it('opens with the ministry on the right and the school on the left', () => {
     const [ministry, title, logo] = ['/images/massar/ministry.png', 'الامتحان الموحد على صعيد', '/uploads/logo.png'].map(text => html.indexOf(text));
     expect(ministry).toBeGreaterThan(0); expect(title).toBeGreaterThan(ministry); expect(logo).toBeGreaterThan(title);

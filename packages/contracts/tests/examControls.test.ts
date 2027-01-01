@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  classControlNumber, controlFirstDays, examControlChoices, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
+  certificateExam, classControlNumber, controlFirstDays, examControlChoices, examControlOf, controlNumbers, derivedExamControls, examControlProblem, examDaysOf, massarControlFor, massarControlsOfYear, mergedMassarControls, monthEndOf, yearExamControls,
   type ExamControl,
 } from '../src/examControls';
 import { controlLabel, subjectPaperLanguage, withExamFacts, type ExamPaper, type ExamPaperFacts } from '../src/examPaper';
@@ -241,6 +241,16 @@ describe('the local exam', () => {
       expect(examControlOf(controls, { classId: 'cp', subjectId: 'maths', date: local.dateFrom }, days)).toBeNull();
       expect(examControlChoices(controls, { classId: 'cp', subjectId: 'maths' })).toEqual([{ term: 1, number: 1 }, { term: 1, number: 2 }]);
     }
+  });
+
+  it('leaves the June exam out of the numbers too, in its own semester', () => {
+    const spring = saved({ id: 'mar', dateFrom: '2027-03-08', dateTo: '2027-03-12' });
+    const june = saved({ id: 'june', dateFrom: '2027-06-14', dateTo: '2027-06-15', final: true }), late = saved({ id: 'late', dateFrom: '2027-06-21', dateTo: '2027-06-22' });
+    const controls = [spring, june, late];
+    expect(controlNumbers(controls, june)).toEqual([]);
+    expect(classControlNumber(controls, late, 'cp')).toBe(2);
+    expect(massarControlsOfYear(controls, [])).toEqual(massarControlsOfYear([spring, late], []));
+    expect([june, january, spring].map(certificateExam)).toEqual(['final', 'local', null]);
   });
 
   it('shares no day with a Contrôle of the same class', () => {

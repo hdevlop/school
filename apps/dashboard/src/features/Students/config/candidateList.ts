@@ -6,6 +6,12 @@ import { isStudentDisabled } from './studentActivity';
 /** The levels that sit the local exam, and the certificate it counts for. */
 const CERTIFICATES = { '3AC': 'لنيل شهادة السلك الإعدادي', CE6: 'لنيل شهادة الدروس الابتدائية' } as const;
 export type CandidateLevel = keyof typeof CERTIFICATES;
+/** The June exam of each level: the region's for 3AC, the province's for CE6. */
+export const FINAL_EXAMS: Record<CandidateLevel, { ar: string; fr: string }> = {
+  '3AC': { ar: 'الامتحان الموحد الجهوي', fr: 'Examen normalisé régional' },
+  CE6: { ar: 'الامتحان الموحد الإقليمي', fr: 'Examen normalisé provincial' },
+};
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي', 'يونيو', 'يوليوز', 'غشت', 'شتنبر', 'أكتوبر', 'نونبر', 'دجنبر'];
 export const CANDIDATE_LEVELS = Object.keys(CERTIFICATES) as CandidateLevel[];
 
 /** The level a class sits the local exam at, by its name in School or in Massar; none when it does not. */
@@ -38,6 +44,8 @@ export type CandidateListOptions = {
   level: CandidateLevel;
   /** One copy for each, headed with their name and subjects; none prints the list once, for nobody in particular. */
   teachers?: readonly ListTeacher[];
+  /** The June exam's first day; left out, the list is the local exam's. */
+  finalFrom?: string;
   letterhead: MassarLetterhead | null;
   schoolName: string;
   schoolLogo?: string | null;
@@ -84,8 +92,9 @@ export function examCandidates(students: readonly CandidateStudent[], level: str
 export const candidatesToCheck = (candidates: readonly Candidate[]) =>
   candidates.filter(candidate => !candidate.split || !candidate.birthDate);
 
-/** The local exam is held in January, in the school year's second calendar year. */
-export function candidateSession(academicYear: string) {
+/** The June exam's session is its own month; the local exam is held in January, in the school year's second calendar year. */
+export function candidateSession(academicYear: string, finalFrom?: string) {
+  if (finalFrom) return `${MONTHS[Number(finalFrom.slice(5, 7)) - 1]} ${finalFrom.slice(0, 4)}`;
   const start = Number(/^\d{4}/.exec(academicYear)?.[0]);
   return start ? `يناير ${start + 1}` : '';
 }
@@ -108,8 +117,9 @@ export function buildCandidateList(candidates: readonly Candidate[], options: Ca
   const official = toOfficialClassName(code);
   const level = letterhead?.levels.find(item => item.code === official)?.label || toArabicClassName(code);
   const schoolName = letterhead?.schoolName || options.schoolName;
-  const session = candidateSession(options.academicYear);
-  const title = 'لائحة المرشحين للامتحان الموحد المحلي';
+  const session = candidateSession(options.academicYear, options.finalFrom);
+  // « ل » takes the place of the article's alif: الامتحان → للامتحان.
+  const title = `لائحة المرشحين ${options.finalFrom ? FINAL_EXAMS[code].ar.replace(/^ال/, 'لل') : 'للامتحان الموحد المحلي'}`;
   const fact = (label: string, value?: string | null, ltr = false) => {
     const shown = words(value).join(' ');
     return `<div><dt>${label}:</dt><dd>${shown ? `<bdi${ltr ? ' dir="ltr"' : ''}>${e(shown)}</bdi>` : '<span class="blank"></span>'}</dd></div>`;

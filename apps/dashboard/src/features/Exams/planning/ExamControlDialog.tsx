@@ -5,7 +5,7 @@ import { Check, Trash2 } from 'lucide-react';
 import { Checkbox, cn, DateRangeInput, NButton, NDialog } from 'najm-kit';
 import { useTranslation } from 'najm-i18n/react';
 import { toast } from 'sonner';
-import { compareClassNames, toOfficialClassName, type ExamControl, type ExamControlInput, type ExamPlanningClass } from '@sms/contracts';
+import { certificateExam, compareClassNames, toOfficialClassName, type ExamControl, type ExamControlInput, type ExamPlanningClass } from '@sms/contracts';
 import { sitsLocalExam } from '@/features/Students/config/candidateList';
 import type { ExamControlChange } from './useExamControls';
 import { planningClassGroups } from './examPlanningModel';
@@ -19,6 +19,7 @@ import { planningClassGroups } from './examPlanningModel';
  * those Planning shows; the server checks the same (ExamPlanningValidator).
  * The local exam is opened here too, for the levels that sit it: ticked, it is
  * planned the same way but is no Contrôle, so Massar's fards never count it.
+ * So is the June exam, provincial for CE6 and regional for 3AC.
  */
 export function ExamControlDialog({ open, control, classes, saving, canDelete, onChange, onSaved, onClose }: {
   open: boolean;
@@ -43,21 +44,21 @@ function ControlForm({ control, classes, saving, canDelete, onChange, onSaved, o
   const { t, language } = useTranslation();
   const [week, setWeek] = useState({ from: control?.dateFrom ?? '', to: control?.dateTo ?? '' });
   const [classIds, setClassIds] = useState<string[]>(control?.classIds ?? []);
-  const [local, setLocal] = useState(control?.local ?? false);
+  const [certificate, setCertificate] = useState(control ? certificateExam(control) : null);
   const [confirming, setConfirming] = useState(false);
   const sorted = [...classes].sort((a, b) => compareClassNames(a.name, b.name));
   // Only the classes Planning shows sit Contrôles: one hidden there (the maternelle's, say) is not offered.
   const offered = sorted.filter(cls => cls.visible);
   const localClassIds = offered.filter(cls => sitsLocalExam(cls.name)).map(cls => cls.id);
-  const groups = planningClassGroups(local ? offered.filter(cls => localClassIds.includes(cls.id)) : offered, language);
-  // The local exam starts with every class that sits it ticked; an ordinary Contrôle's classes are picked again.
-  const changeLocal = (on: boolean) => { setLocal(on); setClassIds(on ? localClassIds : []); };
+  const groups = planningClassGroups(certificate ? offered.filter(cls => localClassIds.includes(cls.id)) : offered, language);
+  // The local and June exams start with every class that sits them ticked; an ordinary Contrôle's classes are picked again.
+  const changeCertificate = (kind: typeof certificate) => { setCertificate(kind); setClassIds(kind ? localClassIds : []); };
   const className = (id: string) => toOfficialClassName(sorted.find(cls => cls.id === id)?.name ?? '');
   const valid = !!week.from && !!week.to && week.from <= week.to && classIds.length > 0;
   const failed = (failure: unknown) => toast.error(failure instanceof Error && failure.message ? failure.message : t('examPlanning.controls.saveFailed'));
 
   const submit = async () => {
-    const input: ExamControlInput = { dateFrom: week.from, dateTo: week.to, classIds, subjectIds: control?.subjectIds ?? [], local };
+    const input: ExamControlInput = { dateFrom: week.from, dateTo: week.to, classIds, subjectIds: control?.subjectIds ?? [], local: certificate === 'local', final: certificate === 'final' };
     try {
       const saved = await onChange(control ? { id: control.id, update: input } : { create: input });
       toast.success(t('examPlanning.controls.saved'));
@@ -81,11 +82,13 @@ function ControlForm({ control, classes, saving, canDelete, onChange, onSaved, o
       <DateRangeInput ariaLabel={t('examPlanning.controls.week')} className="w-full" value={week}
         onChange={({ from, to }) => setWeek({ from: from ?? '', to: to ?? '' })} />
     </div>
-    {(localClassIds.length > 0 || local) && <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
-      <Checkbox className="mt-0.5" checked={local} disabled={saving} onCheckedChange={checked => changeLocal(checked === true)} />
-      <span className="flex flex-col gap-0.5"><span className="text-sm font-medium">{t('examPlanning.localExam.name')}</span>
-        <span className="text-xs text-muted-foreground">{t('examPlanning.localExam.help')}</span></span>
-    </label>}
+    {(localClassIds.length > 0 || certificate) && <div className="flex flex-col gap-2">
+      {(['local', 'final'] as const).map(kind => <label key={kind} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+        <Checkbox className="mt-0.5" checked={certificate === kind} disabled={saving} onCheckedChange={checked => changeCertificate(checked === true ? kind : null)} />
+        <span className="flex flex-col gap-0.5"><span className="text-sm font-medium">{t(`examPlanning.${kind}Exam.name`)}</span>
+          <span className="text-xs text-muted-foreground">{t(`examPlanning.${kind}Exam.help`)}</span></span>
+      </label>)}
+    </div>}
     {groups.map(group => {
       const ticked = group.classIds.filter(id => classIds.includes(id)).length;
       const all = ticked === group.classIds.length;

@@ -1,9 +1,9 @@
 import { foldSubjectName, type ExamPlanningEntry } from '@sms/contracts';
 import { LETTERHEAD_CSS, MINISTRY_EMBLEM, paperFontFaces } from '@/features/Exams/paper/config/paperLetterhead';
-import type { Candidate } from '@/features/Students/config/candidateList';
+import { FINAL_EXAMS, type Candidate, type CandidateLevel } from '@/features/Students/config/candidateList';
 import { escapePrintHtml, safePrintImageUrl } from '@/shared/schoolPrintDocument';
 
-/** A student called to the local exam, with their row in the candidates' list. */
+/** A student called to the exam, with their row in the candidates' list. */
 export type CalledCandidate = Pick<Candidate, 'code' | 'fullName'> & { number: number };
 
 type TimedEntry = Pick<ExamPlanningEntry, 'date' | 'subject'> & { startTime: string; endTime: string };
@@ -13,6 +13,8 @@ export type ConvocationOptions = {
   schoolName: string;
   schoolLogo?: string | null;
   assetOrigin: string;
+  /** The level, for its June exam; left out, the local exam. */
+  final?: CandidateLevel;
   /** The Arabic name School gives a subject, when it has one. */
   subjects?: ReadonlyArray<{ name: string; nameAr?: string | null }>;
 };
@@ -59,14 +61,17 @@ export function convocationDays(entries: readonly ExamPlanningEntry[]): Convocat
 }
 
 /**
- * الاستدعاء: one A4 page per student with their exam number and the local
- * exam's timetable, under the exam papers' own header. Always in Arabic, as
- * the school hands it out.
+ * الاستدعاء: one A4 page per student with their exam number and the exam's
+ * timetable, under the exam papers' own header. Always in Arabic, as the
+ * school hands it out. The June exam is numbered outside the school, so that
+ * number is left to write in, never the row in the school's own list. So is
+ * its exam centre: the directorate may send the pupils to another school.
  */
 export function buildConvocations(candidates: readonly CalledCandidate[], entries: readonly ExamPlanningEntry[], options: ConvocationOptions): string {
   const e = escapePrintHtml;
   const logo = safePrintImageUrl(options.schoolLogo, options.assetOrigin);
   const days = convocationDays(entries);
+  const exam = options.final ? FINAL_EXAMS[options.final] : { ar: 'الامتحان الموحد على صعيد المؤسسة', fr: 'Examen normalisé local' };
   const session = days.length ? `Session : ${MONTHS[Number(days[0].date.slice(5, 7)) - 1]} ${days[0].date.slice(0, 4)}` : '';
   const cells = (entry?: TimedEntry) => entry
     ? `<td class="subject"><bdi>${e(convocationSubject(entry.subject, options.subjects))}</bdi></td><td><bdi dir="ltr">${e(entry.startTime)}</bdi></td><td><bdi dir="ltr">${e(entry.endTime)}</bdi></td>`
@@ -78,7 +83,7 @@ export function buildConvocations(candidates: readonly CalledCandidate[], entrie
   }).join('');
   const header = `<header class="lh">
 <div class="lh-side"><img class="ministry" src="${e(safePrintImageUrl(MINISTRY_EMBLEM, options.assetOrigin))}" alt=""></div>
-<div class="lh-title"><h2>الامتحان الموحد على صعيد المؤسسة</h2><h3 dir="ltr">Examen normalisé local</h3>${session ? `<span class="pill" dir="ltr">${session}</span>` : ''}</div>
+<div class="lh-title"><h2>${exam.ar}</h2><h3 dir="ltr">${exam.fr}</h3>${session ? `<span class="pill" dir="ltr">${session}</span>` : ''}</div>
 <div class="lh-side">${logo ? `<img class="school-logo" src="${e(logo)}" alt="">` : `<span class="lh-note school">${e(options.schoolName)}</span>`}</div>
 </header>`;
   const table = `<table><colgroup><col style="width:16%"><col style="width:22%"><col style="width:10%"><col style="width:10%"><col style="width:22%"><col style="width:10%"><col style="width:10%"></colgroup>
@@ -87,9 +92,9 @@ export function buildConvocations(candidates: readonly CalledCandidate[], entrie
 <tr><th>من</th><th>إلى</th><th>من</th><th>إلى</th></tr></thead>${rows}</table>`;
   const pages = candidates.map(candidate => `<main class="exam-paper">${header}
 <dl class="student"><div><dt>اسم التلميذ الكامل:</dt><dd><bdi>${e(candidate.fullName)}</bdi></dd></div><div><dt>رقم التلميذ:</dt><dd><bdi dir="ltr">${e(candidate.code)}</bdi></dd></div>
-<div><dt>رقم الامتحان:</dt><dd>${candidate.number}</dd></div></dl>
+<div><dt>رقم الامتحان:</dt><dd>${options.final ? '<span class="blank"></span>' : candidate.number}</dd></div>${options.final ? '<div><dt>مركز الامتحان:</dt><dd><span class="blank"></span></dd></div>' : ''}</dl>
 ${table}</main>`).join('');
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Examen normalisé local</title><style>
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${exam.fr}</title><style>
 ${paperFontFaces(options.assetOrigin)}
 ${LETTERHEAD_CSS}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -98,6 +103,7 @@ html{color-scheme:light}body{margin:0;background:#fff}
 .exam-paper+.exam-paper{break-before:page}
 .student{display:grid;grid-template-columns:3fr 2fr;gap:3mm 8mm;margin:8mm 0;font-size:13pt}
 .student div{display:flex;gap:2mm;min-width:0}.student dt{font-weight:700;white-space:nowrap}.student dd{margin:0;min-width:0}
+.student .blank{display:block;width:32mm;height:1.1em;border-bottom:.9pt dotted #374151}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 th,td{border:.75pt solid #1f2937;padding:1mm 1.2mm;text-align:center;vertical-align:middle;line-height:1.3;overflow-wrap:anywhere}
 thead th{height:9mm;background:#dbe7f5;font-weight:700}td{height:15mm}th.day{background:#f1f6fc}td.subject{font-weight:700}

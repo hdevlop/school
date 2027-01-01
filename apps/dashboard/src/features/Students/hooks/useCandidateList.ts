@@ -8,19 +8,20 @@ import { printSchoolDocument } from '@/shared/schoolPrintDocument';
 import { buildCandidateList, CANDIDATE_LEVELS, candidatesToCheck, examCandidates, type Candidate, type CandidateLevel, type ListTeacher } from '../config/candidateList';
 
 /**
- * Prints a level's candidates, once or a copy for each teacher given, and says
+ * Prints a level's candidates for the local exam, or for the June one when its
+ * first day is given, once or a copy for each teacher given, and says
  * which rows to check. Throws when the list cannot be prepared.
  */
 export function usePrintCandidateList(academicYear?: string | null) {
   const { t } = useTranslation();
   const { school } = useSchoolPrintBranding('ar');
-  return useCallback(async (level: CandidateLevel, candidates: readonly Candidate[], teachers?: readonly ListTeacher[]) => {
+  return useCallback(async (level: CandidateLevel, candidates: readonly Candidate[], teachers?: readonly ListTeacher[], finalFrom?: string) => {
     if (!academicYear) return;
     const letterhead = await withAcademicYear(academicYear, getMassarLetterheadApi);
     const unsure = candidatesToCheck(candidates);
     if (unsure.length) toast.warning(t('students.candidateList.check', { names: unsure.map(item => item.fullName).join('، ') }), { duration: 15_000 });
     await printSchoolDocument(buildCandidateList(candidates, {
-      level, teachers, letterhead, schoolName: school.name, schoolLogo: school.logo, academicYear, assetOrigin: window.location.origin,
+      level, teachers, finalFrom, letterhead, schoolName: school.name, schoolLogo: school.logo, academicYear, assetOrigin: window.location.origin,
     }));
   }, [academicYear, school, t]);
 }

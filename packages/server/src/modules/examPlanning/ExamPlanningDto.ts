@@ -19,7 +19,9 @@ export const examControlDto = z.object({
   subjectIds: z.array(z.string().min(1).max(100)).max(100).transform(ids => [...new Set(ids)]),
   /** The local exam rather than a Contrôle; left out, a change keeps what was saved. */
   local: z.boolean().optional(),
-}).strict();
+  /** The June exam, provincial or regional; left out, the same. */
+  final: z.boolean().optional(),
+}).strict().refine(value => !(value.local && value.final), 'An exam is local or final, not both');
 export const examControlParam = z.object({ id: z.string().min(1).max(100) });
 /** Several Contrôles opened together: a week's fards of several subjects, or a class's fards copied to others. */
 export const examControlsDto = z.object({ controls: z.array(examControlDto).min(1).max(300) }).strict();

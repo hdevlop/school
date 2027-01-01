@@ -84,6 +84,12 @@ describe('candidate list document', () => {
     expect(buildCandidateList(candidates, options)).not.toContain('الأستاذ(ة)');
     expect(candidateRowHeight(33, true) * 33).toBeLessThanOrEqual(205);
   });
+  it('titles the June exam by level, with its own month', () => {
+    const june = buildCandidateList([], { ...options, finalFrom: '2027-06-14' });
+    for (const text of ['لائحة المرشحين للامتحان الموحد الجهوي', 'دورة: يونيو 2027']) expect(june).toContain(text);
+    expect(buildCandidateList([], { ...options, level: 'CE6', finalFrom: '2027-06-28' })).toContain('لائحة المرشحين للامتحان الموحد الإقليمي');
+    expect(buildCandidateList([], options)).toContain('لائحة المرشحين للامتحان الموحد المحلي');
+  });
   it('names the primary certificate for CE6', () => {
     const html = buildCandidateList([], { ...options, level: 'CE6' });
     expect(html).toContain('لنيل شهادة الدروس الابتدائية');

@@ -46,6 +46,8 @@ describe('Contrôles', () => {
     // The local exam is marked; a page that does not send the mark leaves the saved one as it is.
     expect(examControlDto.parse({ ...valid, local: true }).local).toBe(true);
     expect(examControlDto.parse(valid).local).toBeUndefined();
+    expect(examControlDto.parse({ ...valid, local: false, final: true }).final).toBe(true);
+    expect(examControlDto.safeParse({ ...valid, local: true, final: true }).success).toBe(false);
     for (const wrong of [{ massarExam: 2 }, { classIds: [] }, { subjectIds: undefined }, { dateFrom: '07/12/2026' }, { extra: true }]) {
       expect(examControlDto.safeParse({ ...valid, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
     }
@@ -56,6 +58,8 @@ describe('the local exam', () => {
   it('is added to an existing school with every saved Contrôle still one', () => {
     const migration = readFileSync(new URL('../../src/database/migrations/0176_local_exam.sql', import.meta.url), 'utf8');
     expect(migration).toContain('"local_exam" boolean DEFAULT false NOT NULL');
+    const june = readFileSync(new URL('../../src/database/migrations/0180_final_exam.sql', import.meta.url), 'utf8');
+    expect(june).toContain('"final_exam" boolean DEFAULT false NOT NULL');
   });
 
   it('gives the supervisor who plans it the letterhead its candidate list opens with', () => {
@@ -68,7 +72,7 @@ describe('the local exam', () => {
   // Each of these numbers the Contrôles: one that lost the mark would count the local exam as a Massar fard.
   it('is read with its mark wherever Contrôles are read', () => {
     for (const file of ['examPlanning/ExamPlanningRepository', 'exams/ExamRepository', 'massar/MassarRepository', 'massar/MassarGradeRepository']) {
-      expect(readFileSync(new URL(`../../src/modules/${file}.ts`, import.meta.url), 'utf8'), file).toContain('local: examControls.local');
+      expect(readFileSync(new URL(`../../src/modules/${file}.ts`, import.meta.url), 'utf8'), file).toContain('local: examControls.local, final: examControls.final');
     }
   });
 });

@@ -1,4 +1,4 @@
-import { classControlNumber, controlNumbers, examPlanningMonths, examPlanningSemester, foldSubjectName, resolveClassPlanningSubject, type ExamControl, type ExamPlanningClass, type ExamPlanningEntry, type PlanningSubjectCatalog } from '@sms/contracts';
+import { certificateExam, classControlNumber, controlNumbers, examPlanningMonths, examPlanningSemester, foldSubjectName, resolveClassPlanningSubject, type ExamControl, type ExamPlanningClass, type ExamPlanningEntry, type PlanningSubjectCatalog } from '@sms/contracts';
 import type { PlanningAssessment } from '@/features/Assessments/planning/planningModel';
 
 export type PlanningDateRange = { from: string; to: string };
@@ -183,14 +183,14 @@ export function controlDayCount(control: Pick<ExamControl, 'dateFrom' | 'dateTo'
 /**
  * The Contrôles the school's Planning picks its period from: those a class
  * sits (every class's for "all classes"), one per set of days, in date order;
- * the local exam stays its own.
+ * the local exam and the June one each stay their own.
  */
 export function periodControls(controls: readonly ExamControl[], classId: string | null) {
   const seen = new Set<string>();
   return [...controls].sort((a, b) => a.dateFrom.localeCompare(b.dateFrom) || a.dateTo.localeCompare(b.dateTo) || a.id.localeCompare(b.id))
     .filter(control => {
       if (classId && !control.derived && !control.classIds.includes(classId)) return false;
-      const key = `${control.dateFrom}:${control.dateTo}:${control.local ? 'local' : ''}`;
+      const key = `${control.dateFrom}:${control.dateTo}:${certificateExam(control) ?? ''}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

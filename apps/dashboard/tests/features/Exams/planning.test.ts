@@ -200,6 +200,8 @@ describe('the period Planning shows', () => {
   it('keeps the local exam apart from a Contrôle of other classes on the same days', () => {
     const days = [at('cp', '2027-01-18', '2027-01-19', ['cp']), { ...at('local', '2027-01-18', '2027-01-19', ['3ac']), local: true }];
     expect(periodControls(days, null).map(control => control.id)).toEqual(['cp', 'local']);
+    const june = { ...at('june', '2027-01-18', '2027-01-19', ['ce6']), final: true };
+    expect(periodControls([...days, june], null).map(control => control.id)).toEqual(['cp', 'june', 'local']);
   });
 
   it('opens on the Contrôle under way, else the next, else the last', () => {

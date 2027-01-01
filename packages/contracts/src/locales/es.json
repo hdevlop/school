@@ -7699,6 +7699,7 @@
     "behaviorTimeIsRequired": "La hora de la conducta es obligatoria",
     "schoolEmailRequired": "El correo de la escuela es obligatorio",
     "schoolAddressRequired": "La dirección de la escuela es obligatoria",
+    "examControlKind": "Un examen es local o final (provincial / regional), no ambos",
     "examPlanningMonth": "Mes, fechas o identificadores de examen duplicados no válidos",
     "examPlanningJsonLimit": "El archivo JSON supera los 5 MB",
     "atMostThreePhoneNumbers": "Introduce como máximo tres números de teléfono",
@@ -7879,6 +7880,11 @@
       "deleted": "Control eliminado",
       "saveFailed": "No se pudo guardar el control. Inténtelo de nuevo.",
       "deleteWarning": "¿Eliminar este control? Sus exámenes y notas siguen en la Planificación y en Exámenes."
+    },
+    "finalExam": {
+      "name": "Examen provincial / regional",
+      "help": "El examen de junio: provincial para CE6, regional para 3AC. No cuenta como control en Massar.",
+      "printHelp": "Una convocatoria por alumno. El número y el centro de examen quedan en blanco para escribirlos. Cada lista incluye toda la clase, con firmas."
     },
     "localExam": {
       "name": "Examen local",

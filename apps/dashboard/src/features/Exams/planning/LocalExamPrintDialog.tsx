@@ -20,13 +20,16 @@ import { examTeachers } from './examTeachers';
 const EVERYONE = '__all__';
 
 /**
- * What the local exam prints, class by class: a convocation per student, the
+ * What the local exam or the June one prints, class by class: a convocation per student, the
  * candidates' list, and a copy of that list for each teacher of its subjects.
- * A student's exam number is their row in the list. An exam with no time has
+ * A student's local exam number is their row in the list; the June one is the
+ * academy's, left to write in. An exam with no time has
  * no place on a convocation, so it is asked for first; the lists need none.
  */
-export function LocalExamPrintDialog({ open, classes, entriesFor, subjects, onClose }: {
+export function LocalExamPrintDialog({ open, final, classes, entriesFor, subjects, onClose }: {
   open: boolean;
+  /** The June exam and its first day; null for the local exam. */
+  final: { dateFrom: string } | null;
   classes: readonly ExamPlanningClass[];
   entriesFor: (cls: ExamPlanningClass) => ExamPlanningEntry[];
   subjects: ConvocationOptions['subjects'];
@@ -49,7 +52,7 @@ export function LocalExamPrintDialog({ open, classes, entriesFor, subjects, onCl
   };
 
   return <NDialog open={open} onOpenChange={next => { if (!next) onClose(); }} size="md" showButtons={false}
-    title={t('examPlanning.localExam.print')} description={t('examPlanning.localExam.printHelp')}>
+    title={t('examPlanning.localExam.print')} description={t(final ? 'examPlanning.finalExam.printHelp' : 'examPlanning.localExam.printHelp')}>
     {students.isLoading || exams.isLoading ? <NLoadingState surface="panel" label={t('common.loading')} />
       : hasFailedToLoad(students.error, students.data) || hasFailedToLoad(exams.error, exams.data) ? <NErrorState surface="panel" />
         : <div className="flex flex-col gap-4">
@@ -75,7 +78,7 @@ export function LocalExamPrintDialog({ open, classes, entriesFor, subjects, onCl
                     onChange={value => setPicked(current => ({ ...current, [cls.id]: String(value) }))} />
                   <NButton {...button('convocations')} disabled={!!problem || !called.length || printing !== null} leftIcon={<Printer className="size-4" />}
                     onClick={() => start('convocations', () => printSchoolDocument(buildConvocations(called, entries, {
-                      schoolName: school.name, schoolLogo: school.logo, assetOrigin: window.location.origin, subjects,
+                      schoolName: school.name, schoolLogo: school.logo, assetOrigin: window.location.origin, subjects, final: final ? level : undefined,
                     })))}>{t('examPlanning.localExam.convocations')}</NButton>
                 </div>
                 {problem && <p className="text-xs text-destructive" role="alert">{problem}</p>}
@@ -83,9 +86,9 @@ export function LocalExamPrintDialog({ open, classes, entriesFor, subjects, onCl
               {level && <div className="flex flex-col gap-1.5 border-t pt-3">
                 <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
                   <NButton {...button('list')} variant="outline" disabled={!candidates.length || printing !== null} leftIcon={<ClipboardPen className="size-4" />}
-                    onClick={() => start('list', () => printList(level, candidates))}>{t('examPlanning.localExam.list')}</NButton>
+                    onClick={() => start('list', () => printList(level, candidates, undefined, final?.dateFrom))}>{t('examPlanning.localExam.list')}</NButton>
                   <NButton {...button('teachers')} variant="outline" disabled={!candidates.length || !teachers.length || printing !== null} leftIcon={<Users className="size-4" />}
-                    onClick={() => start('teachers', () => printList(level, candidates, teachers))}>{t('examPlanning.localExam.teacherLists', { count: teachers.length })}</NButton>
+                    onClick={() => start('teachers', () => printList(level, candidates, teachers, final?.dateFrom))}>{t('examPlanning.localExam.teacherLists', { count: teachers.length })}</NButton>
                 </div>
                 {unnamed.length > 0 && <p className="text-xs text-muted-foreground" role="status">{t('examPlanning.localExam.noTeacher', { subjects: unnamed.join('، ') })}</p>}
               </div>}

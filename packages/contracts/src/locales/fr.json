@@ -7800,6 +7800,7 @@
     "behaviorTimeIsRequired": "L'heure du comportement est obligatoire",
     "schoolEmailRequired": "L’adresse e-mail de l’école est obligatoire",
     "schoolAddressRequired": "L’adresse de l’école est obligatoire",
+    "examControlKind": "Un examen est local ou final (provincial / régional), pas les deux",
     "examPlanningMonth": "Mois, dates ou identifiants d’examen en double invalides",
     "examPlanningJsonLimit": "Le fichier JSON dépasse 5 Mo",
     "atMostThreePhoneNumbers": "Saisissez au plus trois numéros de téléphone",
@@ -7980,6 +7981,11 @@
       "deleted": "Contrôle supprimé",
       "saveFailed": "Impossible d’enregistrer le contrôle. Réessayez.",
       "deleteWarning": "Supprimer ce contrôle ? Ses examens et leurs notes restent dans le Planning et les Examens."
+    },
+    "finalExam": {
+      "name": "Examen provincial / régional",
+      "help": "L’examen de juin : provincial pour le CE6, régional pour la 3AC. Il ne compte pas comme un contrôle dans Massar.",
+      "printHelp": "Une convocation par élève. Le numéro et le centre d’examen restent à écrire. Chaque liste contient toute la classe, avec signatures."
     },
     "localExam": {
       "name": "Examen local",

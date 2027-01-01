@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useTranslation } from 'najm-i18n/react';
 import { useNThemeBrandingSlot } from 'najm-theme/react';
 import { toast } from 'sonner';
-import { compareClassNames, controlNumbers, foldSubjectName, toOfficialClassName, type ExamControl, type ExamPlanningClass, type ExamPlanningEntry } from '@sms/contracts';
+import { certificateExam, compareClassNames, controlNumbers, foldSubjectName, toOfficialClassName, type ExamControl, type ExamPlanningClass, type ExamPlanningEntry } from '@sms/contracts';
 import { isDateOnly } from '@sms/contracts/academic-years';
 import { schoolApp } from '@/najm.config';
 import { useViewerRole } from '@/features/Users/hooks/useViewerRole';
@@ -103,7 +103,8 @@ function PlanningContent() {
     const numbers = controlNumbers(examControls.controls ?? [], item, classId ? [classId] : teacherPlanner ? classes.map(cls => cls.id) : undefined);
     const day = (value: string) => narrow ? displayDate(value, { day: '2-digit', month: '2-digit' }) : displayDate(value);
     const days = item.dateFrom === item.dateTo ? day(item.dateFrom) : `${day(item.dateFrom)} – ${day(item.dateTo)}`;
-    return `${item.local ? t('examPlanning.localExam.name') : t('massar.flow.controlNumber', { exam: numbers.join(' / ') })} · ${days}`;
+    const certificate = certificateExam(item);
+    return `${certificate ? t(`examPlanning.${certificate}Exam.name`) : t('massar.flow.controlNumber', { exam: numbers.join(' / ') })} · ${days}`;
   };
   const noControl = !examControls.isLoading && !activeControl;
   // No Contrôle: nothing is shown (an empty span), and the page asks for one.
@@ -111,9 +112,9 @@ function PlanningContent() {
   const entriesFor = (cls: ExamPlanningClass) => examPlanningEntries(cls, range, drafts);
   const monthEntriesFor = (cls: ExamPlanningClass, month: string) => drafts[cls.id]?.[month] ?? cls.months[month] ?? [];
   const shownClasses = visibleClasses.filter(cls => !classId || cls.id === classId);
-  // The local exam's convocations and lists number the whole class, so only for who reads every student of it:
+  // The local and June exams' convocations and lists number the whole class, so only for who reads every student of it:
   // the school-wide roles, and the class's supervisor.
-  const calledClasses = activeControl?.local && (viewer.isSchoolWide || isSupervisor) && viewer.can('read:students')
+  const calledClasses = activeControl && certificateExam(activeControl) && (viewer.isSchoolWide || isSupervisor) && viewer.can('read:students')
     ? shownClasses.filter(cls => activeControl.classIds.includes(cls.id)) : [];
   const allowedIn = (cls: ExamPlanningClass) => plannableInClass(planningSubjects.plannable, cls.id);
   const canChange = (cls: ExamPlanningClass, entry: ExamPlanningEntry) => mayPlanEntry(allowedIn(cls), planningSubjects.catalog, entry.subject, cls.name);
@@ -155,7 +156,8 @@ function PlanningContent() {
   const outputDisabled = !records.length || dirty || !!error || isLoading || isSettingsLoading || !!settingsError || isPrinting || saving;
   const semesters = [...new Set(records.map(record => record.planning?.semester))];
   // The Contrôle these exams are, numbered the way Massar opens them.
-  const control = activeControl?.local ? t('examPlanning.localExam.name') : examPlanningControlNumbers(examControls.controls, records)
+  const certificate = activeControl ? certificateExam(activeControl) : null;
+  const control = certificate ? t(`examPlanning.${certificate}Exam.name`) : examPlanningControlNumbers(examControls.controls, records)
     .map(exam => t('massar.flow.controlNumber', { exam })).join(' / ');
   const documentOptions: PlanningDocumentOptions = {
     title: t('examPlanning.documentTitle'), schoolName: settings?.schoolName || schoolApp.appName,
@@ -398,10 +400,10 @@ function PlanningContent() {
       canDelete={viewer.can('delete:exam-controls')} onChange={examControls.change} onClose={() => setControlDialog(null)}
       onSaved={(input, saved) => {
         // The Contrôle just saved is the one picked; a removed one gives way to the default.
-        const found = input && Array.isArray(saved) ? (saved as ExamControl[]).find(item => item.dateFrom === input.dateFrom && item.dateTo === input.dateTo && !!item.local === !!input.local && input.classIds.every(id => item.classIds.includes(id))) : undefined;
+        const found = input && Array.isArray(saved) ? (saved as ExamControl[]).find(item => item.dateFrom === input.dateFrom && item.dateTo === input.dateTo && certificateExam(item) === certificateExam(input) && input.classIds.every(id => item.classIds.includes(id))) : undefined;
         setControl(found?.id ?? null); setSelected(null);
       }} />}
-    <LocalExamPrintDialog open={localPrintOpen} classes={calledClasses} entriesFor={entriesFor} subjects={planningSubjects.catalog?.subjects} onClose={() => setLocalPrintOpen(false)} />
+    <LocalExamPrintDialog open={localPrintOpen} final={activeControl?.final ? { dateFrom: activeControl.dateFrom } : null} classes={calledClasses} entriesFor={entriesFor} subjects={planningSubjects.catalog?.subjects} onClose={() => setLocalPrintOpen(false)} />
     {canManage && planningJson.dialog}
     {canManage && <PlanningClassSettings classes={classes} selection={classSettings} saving={saving} onChange={setClassSettings} onClose={() => setClassSettings(null)} onSave={saveClasses} />}
   </div>;

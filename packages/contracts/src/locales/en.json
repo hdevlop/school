@@ -8406,6 +8406,7 @@
     "behaviorTimeIsRequired": "Behavior time is required",
     "schoolEmailRequired": "School email is required",
     "schoolAddressRequired": "School address is required",
+    "examControlKind": "An exam is local or final, not both",
     "examPlanningMonth": "Invalid month, dates or duplicate entry IDs",
     "examPlanningJsonLimit": "JSON file exceeds 5 MB",
     "atMostThreePhoneNumbers": "Enter at most three phone numbers",
@@ -8586,6 +8587,11 @@
       "deleted": "Contrôle removed",
       "saveFailed": "The Contrôle could not be saved. Try again.",
       "deleteWarning": "Remove this Contrôle? Its exams and their marks stay in Planning and Exams."
+    },
+    "finalExam": {
+      "name": "Provincial / regional exam",
+      "help": "The June exam: provincial for CE6, regional for 3AC. It is not counted as a Contrôle in Massar.",
+      "printHelp": "Convocations have one page per student. The exam number and the exam centre are left blank to write in. Each list holds the whole class, with signatures."
     },
     "localExam": {
       "name": "Local exam",
