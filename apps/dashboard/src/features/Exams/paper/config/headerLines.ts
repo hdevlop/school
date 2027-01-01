@@ -14,9 +14,9 @@ const ROOM_HERE = new RegExp(`(?:${ROOM})`, 'uy');
 const NAME_ENDS = new RegExp(String.raw`(?:[|│\t]|[.…_]{2,}|…|\s{2,})`, 'uy');
 const END = String.raw`(?!\p{L})`;
 /** What the pupil fills: only room to write follows. */
-const PUPIL = new RegExp(String.raw`(?:(?:noms?|pr[ée]noms?)(?:\s*(?:et|&|/)\s*(?:noms?|pr[ée]noms?))?(?:\s+(?:de l['’][ée]l[èe]ve|du candidat|complet))?|n\s*[°º]\s*(?:d['’]\s*(?:examen|ordre)|de table)|num[ée]ro(?:\s+d['’]\s*(?:examen|ordre))?|code massar|[ée]l[èe]ve|ال[اإ]سم(?:\s+(?:الكامل|الشخصي|العائلي))?(?:\s*و\s*(?:النسب|اللقب))?|اسم التلميذ(?:ة|\s*\(ة\))?(?:\s*و\s*نسبه(?:ا)?)?|النسب|رقم الامتحان|الرقم الترتيبي|رقم مسار)${END}`, 'iuy');
+const PUPIL = new RegExp(String.raw`(?:(?:noms?|pr[ée]noms?)(?:\s*(?:et|&|/)\s*(?:noms?|pr[ée]noms?))?(?:\s+(?:de l['’][ée]l[èe]ve|du candidat|complet))?|n\s*[°º]\s*(?:d['’]\s*(?:examen|ordre)|de table)|num[ée]ro(?:\s+d['’]\s*(?:examen|ordre))?|code massar|[ée]l[èe]ve|ال[اإ]سم(?:\s+(?:الكامل|الشخصي|العائلي))?(?:\s*و\s*(?:النسب|اللقب))?|اسم التلميذ(?:ة|\s*\(ة\))?(?:\s*و\s*نسبه(?:ا)?)?|النسب|رقم الامتحان|الرقم الترتيبي|رقم مسار|n\s*[°º](?=\s*(?:$|[:|│\t…]|[.…_]{2,})))${END}`, 'iuy');
 /** What the exam is: a short word or a number follows. */
-const ABOUT = new RegExp(String.raw`(?:nom de (?:l['’](?:[ée]cole|[ée]tablissement|enseignante?)|(?:la |du )?(?:ma[iî]tresse|ma[iî]tre|professeur))|classe|niveau|ann[ée]e(?: scolaire)?|mati[eè]re|discipline|date|dur[ée]e|notes?|semestre|trimestre|session|coefficient|coeff?\.?|groupe|section|professeur|prof\.?|enseignante?|unit[ée](?=\s*:?\s*\d)|p[ée]riode|bar[eè]me|la note|signature|appr[ée]ciation|cycle|القسم|المستوى|السنة(?: الدراسية)?|الموسم الدراسي|(?:ال|في )?مادة|التاريخ|المدة|مدة الإنجاز|النقطة|الأسدس|الدورة|المعامل|الأستاذة?|الفوج|الوحدة|التوقيع)${END}`, 'iuy');
+const ABOUT = new RegExp(String.raw`(?:nom de (?:l['’](?:[ée]cole|[ée]tablissement|enseignante?)|(?:la |du )?(?:ma[iî]tresse|ma[iî]tre|professeur))|classe|niveau|ann[ée]e(?: scolaire)?|mati[eè]re|discipline|date|dur[ée]e|notes?|semestre|trimestre|session|coefficient|coeff?\.?|groupe(?!\s+scolaire)|section|professeur|prof\.?|enseignante?|unit[ée](?=\s*:?\s*\d)|p[ée]riode|bar[eè]me|la note|signature|appr[ée]ciation|cycle|القسم|المستوى|السنة(?: الدراسية)?|الموسم الدراسي|(?:ال|في )?مادة|التاريخ|المدة|مدة الإنجاز|النقطة|الأسدس|الدورة|المعامل|الأستاذة?|الفوج|الوحدة|التوقيع)${END}`, 'iuy');
 const INSTITUTION = new RegExp(String.raw`(?:royaume|minist[eè]re|acad[ée]mie|direction|d[ée]l[ée]gation|[ée]cole|groupe scolaire|[ée]tablissement|coll[eè]ge|lyc[ée]e|institution|(?:ال)?مملكة|(?:ال)?وزارة|(?:ال)?أكاديمية|(?:ال)?مديرية|(?:ال)?نيابة|(?:ال)?مدرسة|(?:ال)?مؤسسة|(?:ال)?مجموعة(?: ال)?\s*مدارس|(?:ال)?ثانوية|(?:ال)?إعدادية)${END}`, 'iuy');
 /** The exam's own name, over its exercises. */
 const EXAM = new RegExp(String.raw`(?:contr[ôo]le|[ée]valuation|examen|[ée]preuve|devoir|test|interrogation|(?:ال)?امتحان|(?:ال)?فرض|(?:ال)?مراقبة|(?:ال)?تقويم|(?:ال)?اختبار)s?${END}`, 'iuy');
@@ -55,6 +55,28 @@ const PERSON = /^\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,3}(?=\s*(?:$|[|
 const VALUE = { about: 40, named: 90 };
 const fieldAt = (line: string, at: number) => match(ABOUT, line, at) || match(PUPIL, line, at);
 
+/** A date, and a year: with what the marks are out of (« …… / 20 »), the only figures alone in a header. */
+const DATE = /(?<!\d)(?:\d{1,2}\s*[-–/.]\s*\d{1,2}\s*[-–/.]\s*(?:19|20)\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2})(?!\d)/gu;
+const SCHOOL_YEAR = /(?<!\d)((?:19|20)\d{2})\s*[-–—/]\s*((?:19|20)\d{2})(?!\d)/gu;
+const ONE_YEAR = /^\D*(?:19|20)\d{2}\D*$/u;
+const OUT_OF = /^[\s:.…_-]*\/\s*\d{1,3}\s*$|^\s*\d{1,3}\s*\/[\s.…_-]*$/u;
+/** An operation between figures or places for them, a comparison, a list of figures. */
+const CALCULATION = new RegExp([
+  String.raw`[=≠≤≥±√<>]`,
+  String.raw`(?:[\p{N})…_□]|\.{2,})\s*[+×÷*−]\s*(?:[\p{N}(…_□]|\.{2,}|$)`,
+  String.raw`\p{N}\s*[-–—]\s*(?!(?:19|20)\d{2}(?!\d))\p{N}|\p{N}\s*[xX]\s*\p{N}|\p{N}\s*[;؛]\s*\p{N}|\p{N}\s*[,،]\s+\p{N}`,
+].join('|'), 'u');
+/**
+ * Whether a line is something to work on, whatever words are beside it:
+ * « 3 + 4 = …… », « 245 + 17 », « 12 ; 15 ; 18 », or figures alone, which a
+ * header has only as a year or the marks.
+ */
+export function isExamWork(words: string): boolean {
+  const line = words.replace(/\u00a0/gu, ' ').replace(DATE, ' ')
+    .replace(SCHOOL_YEAR, (years, from, to) => (Number(to) === Number(from) + 1 ? ' ' : years)).trim();
+  return CALCULATION.test(line) || (!/\p{L}/u.test(line) && /\p{N}/u.test(line) && !OUT_OF.test(line) && !ONE_YEAR.test(line));
+}
+
 /** Whether a line is made of a header's things alone, one after the other. */
 function isFields(line: string): boolean {
   let at = pastRoom(line, 0);
@@ -75,12 +97,16 @@ function isFields(line: string): boolean {
     if ((!about && !named && !number) || (named && /^\s*[,;]/u.test(line.slice(at + named)))) return false;
     const from = at + (about || named || number);
     if (about && ((PLAIN_WORD.test(line.slice(at, from)) && !SET_OFF.test(line.slice(from)) && !fieldAt(line, pastRoom(line, from))) || OF_LESSON.test(line.slice(from).replace(/^[\s:]+/u, '')))) return false;
+    // A figure stands by itself: what goes on after it is not a header's.
+    if (number && from < line.length && pastRoom(line, from) < line.length && !match(ROOM_HERE, line, from) && !fieldAt(line, pastRoom(line, from))) return false;
     const colon = /^\s*:?\s*/u.exec(line.slice(from))![0].length;
     let end = from + colon;
     while (end < line.length && !match(about ? ROOM_HERE : NAME_ENDS, line, end) && !(/[\s|,/(]/u.test(line[end - 1]) && fieldAt(line, end))) end++;
     const value = line.slice(from + colon, end).trim();
     if (value.length > (about ? VALUE.about : VALUE.named)) return false;
     if (about && !/^date/iu.test(line.slice(at)) && OPENS_ON.test(value)) return false;
+    // « Classe : chat, lion » has words to sort.
+    if (about && /[,،;]\s*\p{L}/u.test(value) && !match(SUBJECT, value, 0)) return false;
     at = pastRoom(line, end);
   }
   return true;
@@ -112,10 +138,30 @@ export function asksPupils(words: string): boolean {
 /** Whether a line is a header's through and through: its fields, the school, the exam's name. */
 export const isHeaderLine = (words: string) => {
   const line = words.replace(/\u00a0/gu, ' ').trim();
-  return correctionLabel(line) !== null || (isFields(line) && !asksPupils(line));
+  return correctionLabel(line) !== null || (!isExamWork(line) && isFields(line) && !asksPupils(line));
 };
 /** Whether it opens with the school or who it answers to: « École Al Amal », « مدرسة الأمل ». */
 export const isInstitutionLine = (words: string) => match(INSTITUTION, words.trim(), 0) > 0 && isHeaderLine(words);
+
+/** Whether it is of what stands over the fields: the school, the exam's name, its subject, the school year. */
+export const isLetterhead = (words: string) => {
+  const line = words.trim();
+  return (/^(?:ann[ée]e scolaire|السنة الدراسية|الموسم الدراسي)/iu.test(line) || [INSTITUTION, EXAM, SUBJECT, YEARS].some((pattern) => match(pattern, line, 0) > 0)) && isHeaderLine(words);
+};
+/** Whether it names a field and leaves what goes in it to another cell: « Nom », « Classe : ». */
+export const isOpenLabel = (words: string) => {
+  const line = words.trim();
+  const field = fieldAt(line, 0);
+  return field > 0 && /^\s*:?\s*$/u.test(line.slice(field));
+};
+/** What a header's field is filled with in a cell beside it: a class, a date, the teacher. Never a pupil's name, which a lesson's table has too. */
+export const isFieldValue = (words: string) => {
+  const line = words.replace(/\u00a0/gu, ' ').trim();
+  return /^(?:cp|ce\s?\d|cm\s?\d|\d\s*(?:[èe]me|e|ac|bac))(?:\s?(?:[A-Z]|\/?\s?\d))?$/iu.test(line) || (/\d/u.test(line) && !line.replace(DATE, '').trim())
+    || /^(?:mme|mlle|mr?\.?|prof\.?|الأستاذة?)\s+\p{L}[\p{L}'’.-]*(?:\s+\p{L}[\p{L}'’.-]*)?$/iu.test(line);
+};
+/** « 45 دقيقة », « Une heure : 60 min »: how long the exam is, however the rest is written. */
+export const tellsDuration = (words: string) => words.trim().length <= VALUE.about && /\p{N}\s*(?:min(?:utes?)?|h(?:eures?)?|دقيقة|دقائق|ساعة)(?!\p{L})/iu.test(words);
 
 /** What a header is known by: without one of these, fields and names alone are the exam's (« Date : …… », « Unité 2 »). */
 const KNOWN_BY = /(?<!\p{L})(?:(?:pr[ée])?noms?|[ée]l[èe]ve|classe|niveau|ann[ée]e scolaire|notes?|n\s*[°º] d['’]examen|contr[ôo]les?|[ée]valuations?|examens?|[ée]preuves?|devoirs?|tests?|interrogations?|royaume|minist[eè]re|acad[ée]mie|direction|d[ée]l[ée]gation|ال[اإ]سم|اسم التلميذ|النسب|رقم الامتحان|القسم|المستوى|السنة|النقطة|(?:ال)?امتحان|(?:ال)?فرض|(?:ال)?مراقبة|(?:ال)?تقويم|(?:ال)?اختبار|(?:ال)?مملكة|(?:ال)?وزارة|(?:ال)?أكاديمية|(?:ال)?مديرية)(?!\p{L})/iu;
@@ -137,5 +183,5 @@ export const mayBeLesson = (words: string) => {
 const LESSON = /(?<!\p{L})(?:verbes?|adjectifs?|d[ée]terminants?|pronoms?|adverbes?|articles?|phrases?|sujet|compl[ée]ments?|singulier|pluriel|masculin|f[ée]minin|(?:ال)?فعل|(?:ال)?فاعل|(?:ال)?حرف|(?:ال)?جملة|(?:ال)?صفة|(?:ال)?مفرد|(?:ال)?جمع|(?:ال)?مذكر|(?:ال)?مؤنث)(?!\p{L})/iu;
 /** In a header's table, a short line that says nothing else may be its title: it stands with the fields around it. */
 const TITLE_LENGTH = 90;
-export const mayBeTitle = (words: string) => words.trim().length <= TITLE_LENGTH && !asksPupils(words) && !LESSON.test(words)
+export const mayBeTitle = (words: string) => words.trim().length <= TITLE_LENGTH && !asksPupils(words) && !isExamWork(words) && !LESSON.test(words) && !/[,،;؛]|^\P{L}*\p{Ll}/u.test(words)
   && !/(?<!\p{L})(?:(?:pr[ée])?noms?|ال[اإ]سم|النسب)(?!\p{L})/iu.test(words);

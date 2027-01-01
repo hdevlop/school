@@ -9104,13 +9104,11 @@
       "opened": {
         "done": "Documento de Word importado",
         "school": "Encabezado del centro aplicado",
-        "unsure": "Encabezado del centro añadido; la parte superior del documento queda debajo",
         "original": "Encabezado original conservado",
         "changed": "algunos elementos han cambiado",
         "kept": "su trabajo anterior queda en el historial",
         "correction": "Este documento es un solucionario: no lo imprima para los alumnos.",
         "restore": "Restaurar el encabezado original",
-        "replaceTop": "Quitar el encabezado original",
         "back": "Volver a mi trabajo",
         "details": "Ver los detalles"
       }

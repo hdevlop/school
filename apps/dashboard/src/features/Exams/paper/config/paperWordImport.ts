@@ -3,12 +3,13 @@ import {
   type ExamPaper, type FreeBlock, type FreeCellPicture, type FreeImageBlock, type FreeImageCrop, type FreeLinesBlock, type FreeTableBlock, type FreeTextBlock,
 } from '@sms/contracts';
 import { DOCX_GAPS, DOCX_GAP_PATTERN, HEADER_WORDS, type DocxGap, type DocxItem, type DocxNote, type DocxPage, type DocxPicture, type DocxWriting } from './docxWriting';
-import { asksPupils, isHeaderLine, isInstitutionLine } from './headerLines';
+import { asksPupils, isExamWork, isHeaderLine, isInstitutionLine } from './headerLines';
+import { isExamTable } from './headerTable';
 import { headerSignature } from './printedHeader';
 import { clearedPaper, DEFAULT_IMAGE_WIDTH, isPaperBlank } from './examPaperModel';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { clampRatio, shownShare, sizeImage } from './freeImage';
-import { cellPictureWidth, cellRoom, mirrorTable } from './freeTable';
+import { cellPictureWidth, cellRoom, editTable, mirrorTable } from './freeTable';
 import { cellFormat, cellText, withCellWriting } from './tableWriting';
 import { writtenTight } from './writtenTight';
 import { openBlocks, withWritingBlock, writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
@@ -345,7 +346,7 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
     if (item.kind === 'text') {
       for (const [paragraph, words] of item.fragment.paragraphs.entries()) {
         const text = words.replace(DOCX_GAP_PATTERN, '').trim();
-        const header = HEADER_WORDS.test(text) && !asksPupils(text);
+        const header = HEADER_WORDS.test(text) && !asksPupils(text) && !isExamWork(text);
         // The school's name on a line of its own opens a header, and the exam's may follow it: they go with the fields under them.
         const short = !header && (isInstitutionLine(text) || (units.some((unit) => unit.header || unit.institution) && isHeaderLine(text)));
         units.push({ item: index, paragraph, text, header, blank: !text, short, institution: short && isInstitutionLine(text) });
@@ -355,8 +356,8 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
       const text = item.kind === 'table' ? item.rows.map((row) => row.join(' ')).join(' ').replace(/\s+/gu, ' ').trim() : '';
       // A frame (one column) is read as the text it holds: a title in one ends the header.
       const frame = item.kind === 'table' && item.align.length === 1;
-      // One that asks something of the pupils is theirs, whatever else it holds.
-      const short = item.kind === 'table' && item.rows.length <= HEADER_TABLE_ROWS && (!frame || text.length <= HEADER_FRAME) && !item.rows.flat().some(asksPupils);
+      // One that asks something of the pupils, or gives them something to work on, is theirs, whatever else it holds.
+      const short = item.kind === 'table' && item.rows.length <= HEADER_TABLE_ROWS && (!frame || text.length <= HEADER_FRAME) && !item.rows.flat().some(asksPupils) && !isExamTable(item);
       const header = short && HEADER_WORDS.test(text);
       const pictured = item.kind === 'image' || (item.kind === 'table' && !text && Boolean(item.pictures));
       units.push({ item: index, text, header, blank: pictured, short: short && !frame });
@@ -381,10 +382,23 @@ export function withoutWordHeader(items: readonly WordItem[]): { items: WordItem
   return { ...partedAt(items, from), header };
 }
 
-/** The items on both sides of a place: an item, or a paragraph of a text. */
-export function partedAt(items: readonly WordItem[], from: { item: number; paragraph?: number }): { items: WordItem[]; cut: WordItem[] } {
+/** Some of a table's rows, as they were; no merge may join them to the others. */
+function tableRows<T extends Extract<WordItem, { kind: 'table' }>>(table: T, from: number, to: number): T {
+  let block: FreeTableBlock = { ...table, id: 'header', partId: null, beforeQuestionId: null };
+  for (let row = table.rows.length - 1; row >= 0; row--) if (row < from || row >= to) block = editTable(block, { id: 'header', row, column: 0 }, 'deleteRow');
+  const { id: _id, partId: _part, beforeQuestionId: _before, ...rows } = block;
+  return { ...rows, header: table.header && from === 0, rightToLeft: table.rightToLeft, ...(table.layout && { layout: table.layout }) } as T;
+}
+
+/** The items on both sides of a place: an item, a paragraph of a text, or a row of a table. */
+export function partedAt(items: readonly WordItem[], from: { item: number; paragraph?: number; row?: number }): { items: WordItem[]; cut: WordItem[] } {
   const rest = items.slice(from.item);
   const taken = items.slice(0, from.item);
+  if (from.row && rest[0]?.kind === 'table') {
+    const table = rest[0];
+    rest[0] = tableRows(table, from.row, table.rows.length);
+    taken.push(tableRows(table, 0, from.row));
+  }
   if (from.paragraph && rest[0]?.kind === 'text') {
     const { fragment } = rest[0];
     const block: FreeTextBlock = { id: 'header', kind: 'text', partId: null, beforeQuestionId: null, ...fragment };

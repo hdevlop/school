@@ -9811,13 +9811,11 @@
       "opened": {
         "done": "Word document imported",
         "school": "School header applied",
-        "unsure": "School header added; the top of the document stays below it",
         "original": "Original header kept",
         "changed": "some items have changed",
         "kept": "your earlier work is kept in the history",
         "correction": "This document is an answer key: do not print it for the pupils.",
         "restore": "Restore the original header",
-        "replaceTop": "Remove the original header",
         "back": "Return to my work",
         "details": "See the details"
       }

@@ -9205,13 +9205,11 @@
       "opened": {
         "done": "Document Word importé",
         "school": "En-tête de l’établissement appliqué",
-        "unsure": "En-tête de l’établissement ajouté ; le haut du document est resté dessous",
         "original": "En-tête d’origine conservé",
         "changed": "quelques éléments ont changé",
         "kept": "votre travail précédent est gardé dans l’historique",
         "correction": "Ce document est un corrigé : ne l’imprimez pas pour les élèves.",
         "restore": "Restaurer l’en-tête original",
-        "replaceTop": "Retirer l’en-tête original",
         "back": "Revenir à mon travail",
         "details": "Voir les détails"
       }

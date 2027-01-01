@@ -247,6 +247,29 @@ const checks = {
     await it.saved(() => words(school.papers.to).includes('Nom : ') && words(school.papers.to).split('Réponds sur la feuille.').length === 2);
     await it.close();
   },
+  'no question leaves with the header, in its table or right under it': async (app) => {
+    const fields = ['Nom : …………', 'Classe : CE6'];
+    for (const [name, file, pupils, gone] of [
+      ['sums', docx(tbl([fields, ['1) 20 + 5 = ……', '2) 7 × 4 = ……']]), p('3) Écris les deux résultats en lettres.')), ['1) 20 + 5 = ……', '2) 7 × 4 = ……', '3) Écris les deux résultats en lettres.'], 'Classe : CE6'],
+      ['ages', docx(tbl([['Nom', 'Âge'], ['Ali', '11'], ['Sara', '12']]), p('Qui est le plus âgé ? Justifie ta réponse.')), ['Nom', 'Âge', 'Ali', '11', 'Sara', '12', 'Qui est le plus âgé ? Justifie ta réponse.'], null],
+      ['calcule', docx(tbl([fields, ['1) Calcule :', '245 + 17 = …………']]), p('2) Décompose le résultat.')), ['1) Calcule :', '245 + 17 = …………', '2) Décompose le résultat.'], 'Classe : CE6'],
+      ['top', docx(p('École Al Amal'), p('Nom : ……… Classe : CE6'), p('Mathématiques'), p('3 + 4 = ……'), p('2) Calcule 7 × 8.')), ['3 + 4 = ……', '2) Calcule 7 × 8.'], 'École Al Amal'],
+    ]) {
+      const school = server({ papers: { to: blank() } });
+      const it = await start(app, school);
+      await choose(it, file);
+      await it.saved(() => words(school.papers.to) === pupils.join('\n') && school.papers.to.header.showLetterhead !== false);
+      const shown = (await sheet(it).innerText()).replace(/\s+/gu, ' ');
+      for (const line of pupils) assert.ok(shown.includes(line), `${name}: « ${line} » is not on the sheet`);
+      await it.shot(`word-first-kept-${name}`);
+      if (gone) {
+        assert.ok(aside(school.papers.to).includes(gone));
+        await act(it, 'restore').click();
+        await it.saved(() => words(school.papers.to).includes(gone) && words(school.papers.to).endsWith(pupils.join('\n')) && school.papers.to.header.showLetterhead === false);
+      } else assert.equal(aside(school.papers.to), '');
+      await it.close();
+    }
+  },
   'dropped on the paper, and a file that is none': async (app) => {
     const school = server({ papers: { to: blank() }, ai: { parts: [] } });
     const it = await start(app, school);

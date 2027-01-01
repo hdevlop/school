@@ -4,7 +4,8 @@ import { correctionLabel, paperCorrection, underCorrectionLabel, withoutAddedLab
 import { DOCX_GAP_PATTERN, type DocxGap, type DocxNote, type DocxPage } from './docxWriting';
 import { clearedPaper, isPaperBlank } from './examPaperModel';
 import { mirrorTable } from './freeTable';
-import { asksPupils, isHeaderKnown, isHeaderLine, mayBeLesson, mayBeTitle } from './headerLines';
+import { asksPupils, isExamWork, isHeaderKnown, isHeaderLine, mayBeLesson } from './headerLines';
+import { headerRows, holdsWork, linesIn } from './headerTable';
 import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { fillDocxGaps, hasWordContent, partedAt, placeBlocks, placeWordItems, printedHeaderOf, withWordPage, wordHeaderOf, type WordItem } from './paperWordImport';
@@ -44,25 +45,24 @@ export type WordOpened = {
 };
 
 const TOP = { partId: null, beforeQuestionId: null };
-/** How far from the top a header may go, in lines and tables, and a header's tables: a long one only without an empty row, as one to fill in has. */
+/** How far from the top a header may go, in lines and tables. */
 const REACH = 40;
-const ROWS = { usual: 4, full: 8 };
-const linesIn = (text: string) => text.split(/[\n\u2028]/u).map((line) => line.replace(DOCX_GAP_PATTERN, '')).filter((line) => /[\p{L}\p{N}]/u.test(line));
-/** What the pupils are asked in a file's header: it stays on their copy. */
-const askedIn = (items: readonly WordItem[]) => items.flatMap(textsOf).flatMap(linesIn).filter(asksPupils).map((line) => line.trim());
+/** What the pupils are asked, or given to work on, in a file's header: it stays on their copy. */
+const askedIn = (items: readonly WordItem[]) => items.flatMap(textsOf).flatMap(linesIn).filter((line) => asksPupils(line) || isExamWork(line)).map((line) => line.trim());
 
 /**
  * The header a file opens with, whole: the school, the pupil's fields, the
- * exam's name, its tables and its logo, up to the last of them. Every line of
- * it is known for what it is (`headerLines.ts`); the first one that is not
- * ends it. Null when the file opens with the exam itself.
+ * exam's name, its tables and its logo, up to the last of them. Every line and
+ * every row of it is known for what it is (`headerLines.ts`,
+ * `headerTable.ts`); the first one that is not ends it, in a table too. Null when the file opens with the exam itself.
  */
 export function openingHeader(items: readonly WordItem[]): { items: WordItem[]; header: string[]; cut: WordItem[] } | null {
   const header: string[] = [];
   let pending: string[] = [];
-  let end: { item: number; paragraph?: number } | null = null;
+  type Place = { item: number; paragraph?: number; row?: number };
+  let end: Place | null = null;
   let known = false, count = 0;
-  const take = (lines: string[], next: { item: number; paragraph?: number }) => {
+  const take = (lines: string[], next: Place) => {
     header.push(...pending, ...lines);
     pending = [];
     known ||= lines.some((line) => isHeaderKnown(line) && !asksPupils(line));
@@ -73,6 +73,7 @@ export function openingHeader(items: readonly WordItem[]): { items: WordItem[]; 
     if (item.kind === 'image') continue;
     if (item.kind === 'text') {
       for (const [paragraph, text] of item.fragment.paragraphs.entries()) {
+        if (holdsWork(text)) break scan;
         const lines = linesIn(text);
         const next = paragraph + 1 < item.fragment.paragraphs.length ? { item: index, paragraph: paragraph + 1 } : { item: index + 1 };
         if (!lines.length) { if (!text.replace(DOCX_GAP_PATTERN, '').trim() && end && !pending.length) end = next; continue; }
@@ -83,12 +84,10 @@ export function openingHeader(items: readonly WordItem[]): { items: WordItem[]; 
       continue;
     }
     if (item.kind !== 'table') break;
-    const lines = item.rows.flat().flatMap(linesIn);
-    if (!lines.length && item.pictures?.length) continue;
-    const own = lines.filter((line) => !asksPupils(line) && /\p{L}/u.test(line));
-    const full = item.rows.every((row) => row.some((cell) => cell.trim()));
-    if (item.rows.length > (full ? ROWS.full : ROWS.usual) || !own.some(isHeaderLine) || !own.every((line) => isHeaderLine(line) || mayBeTitle(line))) break;
-    take(lines, { item: index + 1 });
+    if (item.pictures?.length && !item.rows.flat().some((cell) => linesIn(cell).length || holdsWork(cell))) continue;
+    const rows = headerRows(item);
+    if (rows) take(item.rows.slice(0, rows).flat().flatMap(linesIn), rows < item.rows.length ? { item: index, row: rows } : { item: index + 1 });
+    if (rows < item.rows.length) break;
   }
   return known && end ? { ...partedAt(items, end), header } : null;
 }

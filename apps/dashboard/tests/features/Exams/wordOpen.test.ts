@@ -76,6 +76,84 @@ describe('a line at the top of a file', () => {
   });
 });
 
+describe('the exam in the header’s place', () => {
+  const FIELDS = ['Nom : …………', 'Classe : CE6'];
+  const question = 'Qui est le plus âgé ? Justifie ta réponse.';
+  /** Opened, its header put back and taken away again: what the pupils read each time. */
+  const seen = (...items: WordItem[]) => {
+    const { paper } = open(blank(), word(items));
+    const back = withOriginalHeader(paper, ids());
+    const again = withSchoolHeader(back ?? paper, ids());
+    expect(written(again)).toBe(written(paper));
+    if (back) for (const item of items) for (const words of item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.flat() : []) expect(written(back)).toContain(words.replace('\uE000', gaps.equation));
+    return written(paper).split('\n').filter(Boolean);
+  };
+
+  it('stays when its first questions are in the header’s table', () => {
+    const sums = ['1) 20 + 5 = ……', '2) 7 × 4 = ……'];
+    expect(seen(table(FIELDS, sums), text('3) Écris les deux résultats en lettres.'))).toEqual([...sums, '3) Écris les deux résultats en lettres.']);
+    expect(seen(table(FIELDS, ['1) Calcule :', '245 + 17 = …………']), text('2) Décompose le résultat.'))).toEqual(['1) Calcule :', '245 + 17 = …………', '2) Décompose le résultat.']);
+    expect(seen(table(FIELDS, ['Calcule', '12 : 4'], ['Pose', '3,5 × 2']), ...BODY).slice(0, 4)).toEqual(['Calcule', '12 : 4', 'Pose', '3,5 × 2']);
+  });
+
+  it('stays when it is a table with « Nom » over what it says', () => {
+    for (const rows of [
+      [['Nom', 'Âge'], ['Ali', '11'], ['Sara', '12']], [['Nom :', 'Âge :'], ['Ali', '11']], [['Nom', 'Classe', 'Note'], ['Ali', 'CE6', '12'], ['Sara', 'CE5', '14']],
+      [['Nom', 'Ali'], ['Classe', 'CE6'], ['Âge', '11']], [['Classe', 'Élèves'], ['CE5', '24'], ['CE6', '27']], [['Nom', 'École'], ['Ali', 'École Al Amal']],
+      [['Nom', 'Prénom'], ['', ''], ['', '']], [['الاسم', 'العمر'], ['علي', '11'], ['سارة', '12']], [['Date', 'Température'], ['12/05/2026', '21']], [['Classe', 'Maîtresse'], ['CE5', 'Mme Alaoui'], ['CE6', 'M. Idrissi']], [['Date', 'Classe'], ['12/05/2026', 'CE5'], ['13/05/2026', 'CE6']],
+    ]) {
+      expect(seen(table(...rows), text(question))).toEqual([...rows.flat().filter(Boolean), question]);
+      // Under the school's name too: the header alone goes.
+      expect(seen(text('École Al Amal', 'Nom : ……  Classe : ……'), table(...rows), text(question))).toEqual([...rows.flat().filter(Boolean), question]);
+      // Nor does it go when the teacher asks for the school's header.
+      const { paper } = open(blank(), word([table(...rows), text(question)]));
+      expect(written(withSchoolHeader(paper, ids()))).toBe(written(paper));
+    }
+  });
+
+  it('stays when a calculation or figures come right after the header', () => {
+    for (const line of ['3 + 4 = ……', '245 + 17', '12 - 5', '7 × 8 = ……', '…… + …… = 10', '12 ; 15 ; 18', '12   15   18', '3/4', '٣ + ٤ = ……', '5 < 8', '2025', 'Mathématiques : 3 + 4 = ……', 'Note : 12 + 5 = ……', 'Classe : chat, lion, table', '\uE000']) {
+      const shown = line === '\uE000' ? '[équation]' : line;
+      if (line !== '2025') expect([line, seen(text('École Al Amal', 'Nom : ……… Classe : CE6', 'Mathématiques', line, '2) Calcule 7 × 8.'))]).toEqual([line, [shown, '2) Calcule 7 × 8.']]);
+      if (line !== '2025') expect([line, seen(table(FIELDS), table([line, 'chat']), ...BODY).slice(0, 2)]).toEqual([line, [shown, 'chat']]);
+    }
+  });
+
+  it('keeps whole a table no one can part', () => {
+    for (const rows of [
+      [FIELDS, ['Le chat', 'le chien']], [['Nom : ……', '1) Calcule :'], ['Classe : ……', '245 + 17 = ……']], [['Nom : ……', 'Souligne les verbes :', 'Il mange']], [['Nom : ……', '12'], ['Classe : ……', '15']],
+    ]) expect(seen(table(...rows), ...BODY).slice(0, rows.flat().length)).toEqual(rows.flat());
+    // Cells joined over the header and the exam.
+    const joined = { ...table(['Nom : ……', 'Classe : ……'], ['', '12 + 5 = ……']), merges: [{ row: 0, column: 0, rows: 2, columns: 1 }] } as WordItem;
+    expect(seen(joined, ...BODY).slice(0, 3)).toEqual(['Nom : ……', 'Classe : ……', '12 + 5 = ……']);
+    // Pictures alone under the fields are to look at.
+    const picture = { row: 1, column: 0, src: 'data:image/png;base64,AA==', width: 20, ratio: 1 };
+    expect(openingHeader([{ ...table(FIELDS, ['', '']), pictures: [picture] } as WordItem, ...BODY])).toBeNull();
+  });
+
+  it('keeps its rows as they were drawn when the header’s go', () => {
+    const drawn = { ...table(FIELDS, ['1) 20 + 5 = ……', '2) 7 × 4 = ……'], ['3) 9 × 9 = ……', '']), header: true, widths: [60, 40], heights: [10, 20, 30],
+      merges: [{ row: 2, column: 0, rows: 1, columns: 2 }], shading: [{ row: 0, column: 0, color: 'eeeeee' }, { row: 1, column: 1, color: 'ffff00' }],
+      formats: [{ row: 1, column: 0, runs: [{ start: 0, end: 2, bold: true }] }], pictures: [{ row: 1, column: 1, src: 'data:image/png;base64,AA==', width: 20, ratio: 1 }] } as unknown as WordItem;
+    const { items, cut } = openingHeader([drawn, ...BODY])!;
+    expect(items[0]).toMatchObject({ rows: [['1) 20 + 5 = ……', '2) 7 × 4 = ……'], ['3) 9 × 9 = ……', '']], header: false, widths: [60, 40], heights: [20, 30],
+      merges: [{ row: 1, column: 0, rows: 1, columns: 2 }], shading: [{ row: 0, column: 1, color: 'ffff00' }], formats: [{ row: 0, column: 0 }], pictures: [{ row: 0, column: 1 }] });
+    expect(cut).toHaveLength(1);
+    expect(cut[0]).toMatchObject({ rows: [FIELDS], header: true, heights: [10], shading: [{ row: 0, column: 0, color: 'eeeeee' }] });
+    expect(JSON.stringify(cut)).not.toContain('base64');
+  });
+
+  it('lets a whole header go all the same, its title in a cell of its own', () => {
+    for (const rows of [
+      [['Groupe scolaire Atlas', 'Les fractions', 'Année scolaire : 2026/2027'], ['Nom : ……', 'Classe : ……', 'Note : …… / 20']], [['مدة الإنجا ز :45 دقيقة', '', 'الاسم : ......']],
+      [['Nom et prénom', 'Classe', 'Note'], ['', '', '']], [['Nom et prénom : ……\nClasse : ……', 'Note\n....... / 10']], [['المستوى الثالث\nالاسم : ......', 'الأنشطة الداعمة\nاللغة العربية\nالصرف والتحويل']],
+      [['Contrôle n° 1 - 2026/2027', 'Durée : 1h30', 'Date : 12/05/2026'], FIELDS.concat('/ 20')],
+      [['Nom', '……………'], ['Prénom', '……………'], ['Classe', 'CE2']], [['Nom et prénom :', ''], ['Classe :', 'CE2'], ['Date :', '12/05/2026']], [['École Al Amal', 'Contrôle n° 1'], ['Mme Alaoui', '2026/2027']],
+      [['Nom et prénom', 'Classe', 'N°'], ['', '', '']], [['Évaluation de français'], ['Lecture et compréhension'], ['Nom : ……']],
+    ]) expect(seen(table(...rows), ...BODY)[0]).toBe('Exercice 1 : Calcule');
+  });
+});
+
 describe('a Word file opened', () => {
   it('never takes an instruction for a field, wherever it stands', () => {
     for (const line of ['Souligne le nom : le chat dort.', 'استخرج الاسم : ذهب أحمد إلى المدرسة.', 'Classe : les mots suivants.']) {
