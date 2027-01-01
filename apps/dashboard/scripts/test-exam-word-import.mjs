@@ -482,7 +482,9 @@ async function testMarks(app) {
     ['two', file([fields, ['Exercice 1. Calcule 7 + 5.', 'Note : …… / 10'], ['Exercice 2. Calcule 13 + 5.', 'Note : …… / 10']]), ['Exercice 1. Calcule 7 + 5.', 'Note : …… / 10', 'Exercice 2. Calcule 13 + 5.', 'Note : …… / 10'], 0],
     ['four', file([fields, ['1) Complète.', 'Note : …… / 4']], p('Le Maroc.') + p('Note : …… / 16')), ['1) Complète.', 'Note : …… / 4', 'Le Maroc.', 'Note : …… / 16'], 0],
     ['bare', file([fields, ['1) Calcule 3 × 4.', '…… / 10']], p('2) Écris.')), ['1) Calcule 3 × 4.', '…… / 10', '2) Écris.'], 1],
-    ['whole', file([fields, ['1) Calcule 3 × 4.', '…… / ٢٠']], p('2) Écris.')), ['1) Calcule 3 × 4.', '2) Écris.'], 0],
+    ['whole', file([fields, ['1) Calcule 3 × 4.', 'Note : …… / ٢٠']], p('2) Écris.')), ['1) Calcule 3 × 4.', '2) Écris.'], 0],
+    ['fraction', file([fields, ['1) Écris un demi en vingtièmes.', '…… / 20']], p('2) Justifie.')), ['1) Écris un demi en vingtièmes.', '…… / 20', '2) Justifie.'], 0],
+    ['siblings', file([fields, ['Exercice 1. Calcule 2 + 6.', 'Note : …… / 20'], ['Exercice 2. Calcule 3 + 6.', 'Note : …… / 10'], ['Exercice 3. Calcule 4 + 6.', 'Note : …… / 10']]), ['Exercice 1. Calcule 2 + 6.', 'Note : …… / 20', 'Exercice 2. Calcule 3 + 6.', 'Note : …… / 10', 'Exercice 3. Calcule 4 + 6.', 'Note : …… / 10'], 1],
     ['only', file([fields, ['Calcule le produit de 3 et 5.', 'Note : …… / 20']]), ['Calcule le produit de 3 et 5.'], 0],
   ]) {
     const school = server({ marks: 20, papers: { to: paperOf({ header: header(20), freeBlocks: [text('own', ['Mon brouillon.'])] }, 20) } });

@@ -18,7 +18,9 @@ const holdsEquation = (text: string) => text.includes(DOCX_GAPS.equation) || tex
  * from one header to the other: what is the exam's once is never a header's
  * the next time.
  */
-export type WordHeader = { items: WordItem[]; header: string[]; cut: WordItem[] };
+export type WordHeader = { items: WordItem[]; header: string[]; cut: WordItem[]; beside?: Beside };
+/** A table of the exam's, and the one of the header's with the mark that stood beside its first question, in the last of its rows. */
+export type Beside = { own: WordItem; cut: WordItem };
 
 /** How far from the top a header may go, in lines and tables. */
 const REACH = 40;
@@ -92,10 +94,10 @@ function headerIn(items: readonly WordItem[], expected: number, strict: boolean)
   }
   const header = steps.flatMap(({ lines }) => lines);
   if (!header.some((line) => isHeaderKnown(line) && !asksPupils(line))) return null;
-  const { items: rest, cut } = withoutMark(partedAt(items, steps.at(-1)!.end, whole), whole);
+  const { items: rest, cut, beside } = withoutMark(partedAt(items, steps.at(-1)!.end, whole), whole);
   // Over a header that asks « Observe la figure », no one can say it is a logo: the picture stays.
   const stays = (item: WordItem) => header.some(asksPupils) && (item.kind === 'image' || (item.kind === 'table' && Boolean(item.pictures?.length) && !item.rows.flat().some((cell) => linesIn(cell).length)));
-  return { items: [...cut.filter(stays), ...rest], cut: cut.filter((item) => !stays(item)), header };
+  return { items: [...cut.filter(stays), ...rest], cut: cut.filter((item) => !stays(item)), header, ...(beside && { beside }) };
 }
 
 const linesOf = (items: readonly WordItem[]) => items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.flat() : [])).flatMap(linesIn);
@@ -125,7 +127,7 @@ const emptied = (table: WordTable, holds: (row: number, column: number) => boole
  * mark of the whole exam (`whole`) beside the first of them is the header's
  * still: the paper prints its own, and two would not always agree.
  */
-function partTable(table: WordTable, own: (row: number) => boolean, whole: WrittenMark<WordItem> | null): { own: WordTable; cut: WordTable | null } {
+function partTable(table: WordTable, own: (row: number) => boolean, whole: WrittenMark<WordItem> | null): { own: WordTable; cut: WordTable | null; apart: boolean } {
   const first = table.rows.findIndex((_cells, row) => own(row));
   const merges = table.merges ?? [];
   const cells = whole?.item === table ? whole.cells : [];
@@ -146,16 +148,17 @@ function partTable(table: WordTable, own: (row: number) => boolean, whole: Writt
       }
     }
   }
-  return { own: kept, cut };
+  return { own: kept, cut, apart };
 }
 
+type Parted = { items: WordItem[]; cut: WordItem[]; beside?: Beside };
 /** What is under a header, without the mark of the whole exam beside the first thing asked, in a table of its own. */
-function withoutMark({ items, cut }: { items: WordItem[]; cut: WordItem[] }, whole: WrittenMark<WordItem> | null): { items: WordItem[]; cut: WordItem[] } {
+function withoutMark({ items, cut, beside }: Parted, whole: WrittenMark<WordItem> | null): Parted {
   const at = items.findIndex((item) => item.kind !== 'text' || item.fragment.paragraphs.some((text) => text.trim()));
   const table = items[at];
-  if (table?.kind !== 'table' || whole?.item !== table) return { items, cut };
+  if (table?.kind !== 'table' || whole?.item !== table) return { items, cut, beside };
   const parts = partTable(table, () => true, whole);
-  return parts.cut ? { items: items.toSpliced(at, 1, parts.own), cut: [...cut, parts.cut] } : { items, cut };
+  return parts.cut ? { items: items.toSpliced(at, 1, parts.own), cut: [...cut, parts.cut], beside: { own: parts.own, cut: parts.cut } } : { items, cut };
 }
 
 const sliced = (fragment: WritingFragment, from: number, to: number): WordItem => {
@@ -170,8 +173,9 @@ const sliced = (fragment: WritingFragment, from: number, to: number): WordItem =
  * all that is no header's, as it was drawn, with its pictures. `below`: what
  * the pages hold, whose marks say with its own what each is for.
  */
-export function headingParts(items: readonly WordItem[], below: readonly WordItem[], expected: number): { items: WordItem[]; cut: WordItem[] } {
+export function headingParts(items: readonly WordItem[], below: readonly WordItem[], expected: number): Parted {
   const own: WordItem[] = [], cut: WordItem[] = [];
+  let beside: Beside | undefined;
   const lines = linesOf(items);
   const named = lines.some(isLetterhead), asks = lines.some(asksPupils);
   const marks = marksIn([...items, ...below]);
@@ -208,12 +212,13 @@ export function headingParts(items: readonly WordItem[], below: readonly WordIte
     const parts = partTable(item, (row) => rows[row], whole);
     own.push(parts.own);
     if (parts.cut) cut.push(parts.cut);
+    if (parts.cut && parts.apart) beside = { own: parts.own, cut: parts.cut };
   }
   // Instructions alone are on the pupils' copy by `askedOf`, and in the header as they were should it come back.
   const onlyAsked = own.every((item) => (item.kind === 'text' ? item.fragment.paragraphs.every((text) => !isDrawn(text))
     : item.kind === 'table' && !item.pictures?.length && item.rows.every((cells) => cells.filter((cell) => cell.trim()).length < 2)));
   if (onlyAsked && linesOf(askedOf(own)).length === linesOf(own).length) return { items: [], cut: [...items] };
-  return { items: own, cut };
+  return { items: own, cut, ...(beside && { beside }) };
 }
 
 /** What the lines of a header ask the pupils, or give them to work on, as it is written there: it is on their copy too. */
@@ -248,20 +253,22 @@ const withoutUsualSize = (block: FreeTextBlock): FreeTextBlock => {
 export const wordScale = (heading: readonly WordItem[], items: readonly WordItem[], expected: number): number | null => readMarks(marksIn([...heading, ...items]), expected).total;
 
 /** The items on both sides of a place: an item, a paragraph of a text, or a row of a table. */
-function partedAt(items: readonly WordItem[], from: { item: number; paragraph?: number; row?: number }, whole: WrittenMark<WordItem> | null): { items: WordItem[]; cut: WordItem[] } {
+function partedAt(items: readonly WordItem[], from: { item: number; paragraph?: number; row?: number }, whole: WrittenMark<WordItem> | null): Parted {
   const rest = items.slice(from.item);
   const taken = items.slice(0, from.item);
+  let beside: Beside | undefined;
   if (from.row && rest[0]?.kind === 'table') {
-    const { own, cut } = partTable(rest[0], (row) => row >= from.row!, whole);
+    const { own, cut, apart } = partTable(rest[0], (row) => row >= from.row!, whole);
     rest[0] = own;
     if (cut) taken.push(cut);
+    if (cut && apart) beside = { own, cut };
   }
   if (from.paragraph && rest[0]?.kind === 'text') {
     const { fragment } = rest[0];
     rest[0] = sliced(fragment, from.paragraph, fragment.paragraphs.length);
     taken.push(sliced(fragment, 0, from.paragraph));
   }
-  return { items: rest, cut: taken };
+  return { items: rest, cut: taken, ...(beside && { beside }) };
 }
 
 /**

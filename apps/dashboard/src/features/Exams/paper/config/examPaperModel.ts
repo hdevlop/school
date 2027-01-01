@@ -1280,9 +1280,9 @@ function writtenScales(paper: ExamPaper): PaperIssue[] {
   const placeOf = (block: FreeBlock) => order.get(block.partId === null ? null : `${block.partId}:${block.beforeQuestionId ?? ''}`) ?? places.length;
   const top = paper.freeBlocks.filter((block) => placeOf(block) === 0);
   // Under the title of a part, or among its questions, the exam has begun.
-  const marks = [...marksIn(top), ...marksIn(paper.freeBlocks.filter((block) => !top.includes(block)).toSorted((one, other) => placeOf(one) - placeOf(other)), true)];
+  const marks = marksIn([...top, ...paper.freeBlocks.filter((block) => placeOf(block) !== 0).toSorted((one, other) => placeOf(one) - placeOf(other))], top.length);
   const { total, added } = readMarks(marks, expected);
-  const told = marks.filter((mark) => !mark.faint);
+  const told = marks.filter((mark) => !mark.faint && !mark.answer);
   if (roundPoints(told.reduce((sum, mark) => sum + mark.value, 0)) === expected) return [];
   const wrong = added ? told.slice(0, 1) : told.filter((mark, index) => mark.value > expected || (index === 0 && mark.value < expected && mark.value === total && isExamScale(mark.value)));
   return wrong.map((mark) => ({

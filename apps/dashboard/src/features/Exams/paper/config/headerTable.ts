@@ -31,6 +31,9 @@ const isHeaders = (line: string) => isHeaderLine(line) && !mayBeLesson(line);
 /** A cell that only names what goes in it: « Nom », « Classe : ». */
 const isOpen = (cell: string) => { const lines = linesIn(cell); return lines.length === 1 && isOpenLabel(lines[0]); };
 
+const ANSWER_ROOM = /[.…_]{3,}|…|[□☐❑]/u;
+const isQuestion = (line: string) => asksPupils(line) && /^\s*(?:\d{1,2}|[٠-٩]{1,2}|[a-h])\s*[).-]\s*\p{L}/iu.test(line);
+
 /**
  * `header`: fields, the school or the exam's name, and nothing else; `asked`:
  * these with an instruction in a cell of its own; `exam`: a question or a
@@ -43,6 +46,8 @@ function readRow(cells: readonly string[], letterhead: boolean): Row {
   const all = cells.map(linesIn);
   const lines = all.flat();
   if (lines.some((line) => exerciseNumber(line) !== null)) return 'exam';
+  // « 1) Écris la capitale du Maroc. » beside an empty cell, « Réponds. » beside « ………… »: room for the answer, which would go with the header.
+  if (cells.length > 1 && lines.some(asksPupils) && (lines.some((line) => isQuestion(line)) || cells.some((cell, column) => !all[column].length && ANSWER_ROOM.test(cell)))) return 'exam';
   if (!lines.length) return 'blank';
   const asks = lines.some(asksPupils);
   if (!lines.some((line) => (/\p{L}/u.test(line) || isLetterhead(line)) && isHeaderLine(line) && !asksPupils(line))) return asks ? 'exam' : 'words';

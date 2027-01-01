@@ -17,6 +17,10 @@ describe('a Word file’s own header kept aside, on save', () => {
     expect(examPaperDto.parse(paper())).not.toHaveProperty('wordHeader');
   });
 
+  it('may have the name of the table on the paper that its mark stood in', () => {
+    expect(examPaperDto.parse(paper([{ ...header[0], id: 'w' }]))).toMatchObject({ wordHeader: [{ id: 'w' }], freeBlocks: [{ id: 'w' }] });
+  });
+
   it('is refused empty, or standing in an exercise it is no part of', () => {
     expect(takes()).toBe(true);
     expect(takes([])).toBe(false);

@@ -349,7 +349,7 @@ describe('what each mark is for', () => {
 
   it('is the exam’s where it stands alone, or the others make it up', () => {
     const QUESTION = '1) Calcule 3 × 4.';
-    for (const row of [[QUESTION, 'Note : …… / 20'], [QUESTION, '…… / 20'], [QUESTION, 'Note\n…… / 20'], [QUESTION, 'Note\n……\n20'], [QUESTION, 'Note sur 20'], [QUESTION, 'النقطة : …… / ٢٠'], [QUESTION, 'النقطة : ۲۰ / ……'], [QUESTION, 'Note :', '…… / 20'], [QUESTION, 'Note : …… / 20', 'النقطة : …… / ٢٠']]) {
+    for (const row of [[QUESTION, 'Note : …… / 20'], [QUESTION, 'Note\n…… / 20'], [QUESTION, 'Note\n……\n20'], [QUESTION, 'Note sur 20'], [QUESTION, 'النقطة : …… / ٢٠'], [QUESTION, 'النقطة : ۲۰ / ……'], [QUESTION, 'Note :', '…… / 20'], [QUESTION, 'Note : …… / 20', 'النقطة : …… / ٢٠']]) {
       const top = row.length > 2 ? [...FIELDS, ''] : FIELDS;
       for (const items of [[table(top, row), text('2) Écris.')], [table(top), table(row), text('2) Écris.')], [table(top, row)]]) {
         for (const total of [10, 20]) {
@@ -372,13 +372,110 @@ describe('what each mark is for', () => {
   it('stays where it may be either, and a fraction is no mark', () => {
     const lone = through(20, [table(FIELDS, ['1) Calcule 3 + 4.', 'Note : …… / 10']), text('2) Écris.')]);
     expect([marks(lone.paper).length, lone.scale, lone.warned]).toEqual([1, 10, ['10']]);
-    const nested = [table(FIELDS, ['1) Calcule 3 + 4.', 'Note : …… / 10'], ['2) Écris.', 'Note : …… / 4'], ['3) Lis.', 'Note : …… / 6'])];
-    for (const total of [10, 20]) { const { paper, scale, warned } = through(total, nested); expect([marks(paper).length, scale, warned]).toEqual([3, total, []]); }
     const fraction = through(20, [table(FIELDS, ['Complète la fraction 1/2 =', '…… / 10']), text('2) Écris.')]);
     expect([written(fraction.paper), fraction.scale, fraction.warned]).toEqual(['Complète la fraction 1/2 =\n…… / 10\n2) Écris.', null, []]);
     // Two papers in one file, each with its header: the first says what the exam is out of; a page further down has its own.
     const pair = through(20, [table([...FIELDS, 'Note : …… / 10']), text('1) Écris.'), table(['الاسم : ……', 'القسم : ……', 'النقطة : …… / 10']), text('اكتب.')]);
     expect([pair.scale, pair.warned]).toEqual([10, []]);
+  });
+
+  it('stays beside a question where it may be room for the answer', () => {
+    const under = (row: string[], total = 10, more = text('2) Justifie ta réponse.')) => through(total, [table(FIELDS, row), more]);
+    for (const ask of ['1) Écris un demi en vingtièmes.', 'Écris trois quarts en vingtièmes.', 'Donne le dénominateur.', '١) اكتب نصفًا على شكل كسر مقامه عشرون.', 'Écris 1/2 autrement : fraction'] ) {
+      for (const room of ['…… / 20', '…… / ٢٠']) for (const total of [10, 20]) {
+        const { paper, scale, warned, back } = under([ask, room], total);
+        expect([ask, paper.freeBlocks![0], scale, warned]).toEqual([ask, expect.objectContaining({ rows: [[ask, room]] }), null, []]);
+        expect([ask, told(back!)]).toEqual([ask, []]);
+      }
+    }
+    // Under its question, and one about a mark.
+    const over = through(10, [table(FIELDS, ['Écris un demi en vingtièmes.', ''], ['…… / 20', '']), text('2) Écris.')]);
+    expect([marks(over.paper), over.warned]).toEqual([['…… / 20'], []]);
+    expect(marks(under(['1) Ali a 15 bonnes réponses. Quelle est sa note ?', 'Note : …… / 20']).paper)).toEqual(['Note : …… / 20']);
+    // Nothing says which: it stays, and the other number is told.
+    for (const total of [10, 20]) { const { paper, scale, warned } = under(['1) Calcule 3 × 4.', '…… / 20'], total); expect([marks(paper), scale, warned]).toEqual([['…… / 20'], 20, total === 20 ? [] : ['20']]); }
+    // An empty cell, or dots, beside a question go with it.
+    for (const [ask, room] of [['1) Écris la capitale du Maroc.', ''], ['Écris la capitale du Maroc.', '…………']]) {
+      expect(under([ask, room]).paper.freeBlocks![0]).toMatchObject({ rows: [[ask, room]] });
+      expect(through(10, [table(FIELDS, [ask, room])]).paper.freeBlocks![0]).toMatchObject({ rows: [[ask, room]] });
+    }
+  });
+
+  it('counts with those numbered as it is, not under them', () => {
+    const ask = ['Calcule 2 + 6.', 'Calcule 3 + 6.', 'Calcule 4 + 6.'];
+    const names: ((index: number) => string)[] = [(index) => `Exercice ${index}. `, (index) => `${index}) `, (index) => `Activité ${index} : `, (index) => `تمرين ${index} : `, (index) => `Partie ${index} : `, (index) => `${'ABC'[index - 1]}) `];
+    const sheets: ((rows: string[][]) => WordItem[])[] = [
+      (rows) => [table(FIELDS, ...rows), text('Justifie tes réponses.')],
+      (rows) => [table(FIELDS), table(...rows), text('Justifie tes réponses.')],
+      (rows) => [table(FIELDS), text(...rows.flat())],
+      (rows) => [table(FIELDS), text(...rows.map(([words, mark]) => `${words}   ${mark}`))],
+    ];
+    for (const name of names) for (const sheet of sheets) for (const values of [[20, 10, 10], [10, 5, 5], [8, 8], [10, 4, 6], [20, 5]]) for (const total of [10, 20]) {
+      const rows = values.map((value, index) => [name(index + 1) + ask[index], `Note : …… / ${value}`]);
+      const sum = values.reduce((all, value) => all + value, 0);
+      const { paper, scale, warned } = through(total, sheet(rows));
+      const own = sum < total ? null : sum;
+      expect([rows, marks(paper).length, scale, warned]).toEqual([rows, values.length, own, sum > total ? [`+${sum}`] : []]);
+    }
+    // Side by side, each under its own name.
+    const beside = through(10, [table(FIELDS), table(['Exercice 1', 'Exercice 2'], ['Note : …… / 10', 'Note : …… / 10']), text('Écris.')]);
+    expect([beside.scale, beside.warned]).toEqual([20, ['+20']]);
+  });
+
+  it('is in its exercise where it is numbered under it', () => {
+    const rows = [['Exercice 1. Calcule.', 'Note : …… / 10'], ['a) 3 + 4', 'Note : …… / 4'], ['b) 3 + 5', 'Note : …… / 6'], ['Exercice 2. Écris.', 'Note : …… / 10'], ['a) Le nom.', 'Note : …… / 5'], ['b) Le verbe.', 'Note : …… / 5']];
+    expect([20, 10].map((total) => { const { paper, scale, warned } = through(total, [table(FIELDS, ...rows)]); return [marks(paper).length, scale, warned]; })).toEqual([[6, 20, []], [6, 20, ['+20']]]);
+    const parts = [['Partie I : Lecture', 'Note : …… / 12'], ['Exercice 1. Lis.', 'Note : …… / 4'], ['Exercice 2. Écris.', 'Note : …… / 8'], ['Partie II : Langue', 'Note : …… / 8'], ['Exercice 3. Souligne.', 'Note : …… / 8']];
+    expect([20, 10].map((total) => { const { paper, scale, warned } = through(total, [table(FIELDS, ...parts)]); return [marks(paper).length, scale, warned]; })).toEqual([[5, 20, []], [5, 20, ['+20']]]);
+    // Exercise 1 has its own beside the exam's.
+    const whole = through(10, [table(FIELDS, ['Exercice 1 (8 pts) : Calcule.', 'Note : …… / 20'], ['Exercice 2 (12 pts) : Écris.', ''])]);
+    expect([whole.scale, marks(whole.paper)]).toEqual([20, []]);
+    // It has none, and the others say nothing of it: the mark may be its own, and stays.
+    for (const others of [['Exercice 2 (10 pts) : Écris.', 'Exercice 3 (10 pts) : Lis.'], ['Exercice 2 (5 pts) : Écris.']]) {
+      const own = through(10, [table(FIELDS, ['Exercice 1. Calcule.', 'Note : …… / 20'], ...others.map((words) => [words, '']))]);
+      expect([marks(own.paper), own.scale, own.warned]).toEqual([['Note : …… / 20'], 20, ['20']]);
+    }
+  });
+
+  it('is read at once on a long paper', () => {
+    // 80 exercises out of 7, each with seven questions out of 1: 640 marks.
+    const rows = Array.from({ length: 640 }, (_, index) => (index % 8 ? [`${'abcdefg'[index % 8 - 1]}) Calcule.`, 'Note : …… / 1'] : [`Exercice ${index / 8 + 1}. Calcule.`, 'Note : …… / 7']));
+    for (const blocks of [[{ ...table(...rows), id: 't' }], [{ kind: 'text', id: 't', paragraphs: rows.flat() }], rows.map((cells, index) => ({ kind: 'text', id: `t${index}`, paragraphs: cells }))]) {
+      const paper = { ...out(20), freeBlocks: blocks.map((block) => ({ ...block, partId: null, beforeQuestionId: null })) } as unknown as ExamPaper;
+      const began = performance.now();
+      const [issue] = told(paper);
+      expect(issue).toBe('+560');
+      expect(performance.now() - began).toBeLessThan(150);
+    }
+  });
+
+  it('goes back to the very table and cell it came from', () => {
+    const MARK = 'Note : …… / 20';
+    const grid = [['1) Écris la capitale du Maroc.', ''], ['2) Écris la capitale de la France.', '']];
+    for (const items of [
+      [table(FIELDS, ['', MARK]), text(''), table(...grid), text('Écris une réponse par case.')],
+      [table(FIELDS, ['', MARK]), table(...grid)],
+      [table(FIELDS, ['', MARK], ...grid)],
+      [table([...FIELDS, MARK]), table(...grid)],
+      [table(FIELDS), table(['', MARK]), table(...grid)],
+    ]) {
+      const { paper, back } = through(10, items);
+      expect(marks(paper)).toEqual([]);
+      const tables = back!.freeBlocks!.filter((block) => block.kind === 'table');
+      expect(tables.at(-1)).toMatchObject({ rows: grid });
+      expect(written(back!).split(MARK)).toHaveLength(2);
+    }
+    // Its table taken away or written anew since: it is in the header, as it was there.
+    const { paper } = through(10, [table(FIELDS, [grid[0][0], MARK], grid[1])]);
+    const [own] = paper.freeBlocks!;
+    expect(paper.wordHeader!.at(-1)!.id).toBe(own.id);
+    const other = { ...paper, freeBlocks: [{ ...own, id: 'mine' }] } as ExamPaper;
+    const apart = withOriginalHeader(other, ids())!.freeBlocks!;
+    expect(apart.slice(-2)).toMatchObject([{ rows: [FIELDS, ['', MARK]] }, { rows: grid.map(([ask]) => [ask]) }]);
+    expect(new Set(apart.map(({ id }) => id)).size).toBe(apart.length);
+    // Another table put over it, or text: it is still its own that takes it.
+    const moved = { ...paper, freeBlocks: [{ ...own, id: 'mine', rows: [[''], ['']] }, own] } as ExamPaper;
+    expect(withOriginalHeader(moved, ids())!.freeBlocks!.slice(-2)).toMatchObject([{ rows: [[''], ['']] }, { rows: [[grid[0][0], MARK], grid[1]] }]);
   });
 
   it('is a part’s own in the writing over its questions', () => {

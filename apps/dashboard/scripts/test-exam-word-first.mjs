@@ -359,19 +359,21 @@ const checks = {
     const fields = ['Nom : …………', 'Classe : CE6'];
     const two = docx(tbl([fields, ['Exercice 1. Calcule 7 + 5.', 'Note : …… / 10'], ['Exercice 2. Calcule 13 + 5.', 'Note : …… / 10']]), p('Justifie tes réponses.'));
     const four = docx(tbl([fields, ['1) Complète.', 'Note : …… / 4']]), p('Le Maroc se situe en …… .'), p('2) Écris une phrase.'), p('Note : …… / 16'));
-    for (const [name, file, kept] of [['two', two, [10, 10]], ['four', four, [4, 16]]]) {
-      for (const marks of [20, 10]) {
+    const exercises = (...values) => docx(tbl([fields, ...values.map((value, index) => [`Exercice ${index + 1}. Calcule ${index + 2} + 6.`, `Note : …… / ${value}`])]), p('Justifie tes réponses.'));
+    for (const [name, file, kept, scales = [20, 10]] of [['two', two, [10, 10]], ['four', four, [4, 16]], ['halves', exercises(10, 5, 5), [10, 5, 5], [10]], ['siblings', exercises(20, 10, 10), [20, 10, 10], [10]], ['over', exercises(8, 8), [8, 8], [10]]]) {
+      const sum = String(kept.reduce((all, value) => all + value, 0));
+      for (const marks of scales) {
         const school = server({ marks, papers: { to: paperOf({ header: { ...header(marks), kind: 'continuous', numbering: undefined } }, marks, 'fr') } });
         const it = await start(app, school);
         await choose(it, file);
         await notice(it).waitFor();
         await apart(it);
         await it.saved(() => [...words(school.papers.to).matchAll(/\/ (\d+)/gu)].map(([, mark]) => Number(mark)).join() === kept.join());
-        const other = notice(it).getByText(it.t.word.opened.scale.replace('{{file}}', '20').replace('{{exam}}', '10'));
+        const other = notice(it).getByText(it.t.word.opened.scale.replace('{{file}}', sum).replace('{{exam}}', '10'));
         if (marks === 10) {
           await other.waitFor();
           await it.page.getByRole('button', { name: new RegExp(`^${it.t.question.toCheck.replace('{{count}}', '[0-9]+')}`, 'u') }).first().hover();
-          await it.page.getByText(it.t.publish.issues.scaleAdded.replace('{{written}}', '20').replace('{{expected}}', '10')).first().waitFor();
+          await it.page.getByText(it.t.publish.issues.scaleAdded.replace('{{written}}', sum).replace('{{expected}}', '10')).first().waitFor();
         } else assert.equal(await other.count(), 0, name);
         await it.shot(`word-first-marks-${name}-${marks}`);
         await it.close();
@@ -379,7 +381,6 @@ const checks = {
     }
     const row = '<w:p><w:r><w:t>Note</w:t><w:br/><w:t>…… / 20</w:t></w:r></w:p>';
     for (const [name, lang, file, question] of [
-      ['bare', 'fr', docx(tbl([fields, ['1) Calcule 3 × 4.', '…… / 20']]), p('2) Écris.')), '1) Calcule 3 × 4.'],
       ['split', 'fr', docx(tbl([fields, ['1) Calcule 3 × 4.', 'Note']]).replace(p('Note'), row), p('2) Écris.')), '1) Calcule 3 × 4.'],
       ['only', 'fr', docx(tbl([fields, ['Calcule le produit de 3 et 5.', 'Note : …… / 20']])), 'Calcule le produit de 3 et 5.'],
       ['arabic', 'ar', docx(tbl([['الاسم : ……', 'القسم : ……'], ['١) احسب ٧ + ٥', 'النقطة : …… / ٢٠']], { rtl: true }), p('اكتب النتيجة بالحروف.', { rtl: true })), '١) احسب ٧ + ٥'],
@@ -395,6 +396,33 @@ const checks = {
       await act(it, 'restore').click();
       await it.saved(() => (school.papers.to.freeBlocks ?? []).some((block) => block.rows?.some((cells) => cells.includes(question) && cells.some((cell) => /20|٢٠/u.test(cell)))));
       await it.shot(`word-first-marks-${name}-back`);
+      await it.close();
+    }
+  },
+  'room for an answer stays beside its question, and the exam’s mark goes back to its own table': async (app) => {
+    const rowsOf = (paper) => (paper.freeBlocks ?? []).flatMap((block) => (block.rows ?? []).map((cells) => cells.map((cell) => cell.trim()).join('|')));
+    const toCheck = (it) => it.page.getByRole('button', { name: new RegExp(`^${it.t.question.toCheck.replace('{{count}}', '[0-9]+')}`, 'u') });
+    const fields = ['Nom : …………', 'Classe : CE6'];
+    const grid = ['1) Écris la capitale du Maroc.|', '2) Écris la capitale de la France.|'];
+    for (const [name, file, kept, back] of [
+      ['fraction', docx(tbl([fields, ['1) Écris un demi en vingtièmes.', '…… / 20']]), p('2) Justifie ta réponse.')), ['1) Écris un demi en vingtièmes.|…… / 20'], [fields.join('|'), '1) Écris un demi en vingtièmes.|…… / 20']],
+      ['separate', docx(tbl([fields, ['', 'Note : …… / 20']]), p(''), tbl(grid.map((row) => row.split('|'))), p('Écris une réponse par case.')), grid, [fields.join('|'), '|Note : …… / 20', ...grid]],
+    ]) {
+      const school = server({ marks: 10, papers: { to: paperOf({ header: { ...header(10), kind: 'continuous', numbering: undefined } }, 10, 'fr') } });
+      const it = await start(app, school);
+      await choose(it, file);
+      await notice(it).waitFor();
+      await apart(it);
+      await it.saved(() => rowsOf(school.papers.to).join() === kept.join());
+      if (name === 'fraction') assert.equal(await toCheck(it).count(), 0, 'an answer space is told as a mark');
+      await it.shot(`word-first-answer-${name}`);
+      // Saved and opened again, Word's header goes back as it was.
+      await it.page.reload();
+      await it.page.locator('.ne-sheet').first().waitFor();
+      await fileMenu(it, it.t.file.options);
+      await it.dialog.getByRole('button', { name: it.t.word.opened.restore, exact: true }).click();
+      await it.saved(() => rowsOf(school.papers.to).join() === back.join());
+      await it.shot(`word-first-answer-${name}-back`);
       await it.close();
     }
   },

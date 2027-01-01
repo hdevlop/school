@@ -9,7 +9,7 @@ import { linesIn } from './headerTable';
 import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { fillDocxGaps, hasWordContent, placeBlocks, placeWordItems, withEachWriting, withWordPage, type WordItem } from './paperWordImport';
-import { askedOf, headingParts, openingHeader, printedHeaderOf, wordScale } from './wordHeader';
+import { askedOf, headingParts, openingHeader, printedHeaderOf, wordScale, type Beside } from './wordHeader';
 import { cellFormat, cellText, withCellWriting } from './tableWriting';
 import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
 
@@ -114,6 +114,17 @@ const textsOf = (item: WordItem): readonly string[] => (item.kind === 'text' ? i
 
 const fold = (text: string) => text.replace(/…$/u, '').replace(/[|\s]+/gu, ' ').trim();
 
+/**
+ * The header's table with the mark that stood beside a question takes the
+ * name (`id`) of the table it came from: that alone says where it goes back.
+ * No other table kept aside has the name of one on the paper.
+ */
+const nameBeside = (aside: FreeBlock[], writing: readonly FreeBlock[], { own, cut }: Beside): FreeBlock[] => {
+  const says = (item: WordItem | FreeBlock) => (item.kind === 'table' ? item.rows.flat().map((cell) => cell.trim()).sort().join('\n') : null);
+  const from = writing.find((block) => says(block) === says(own)), last = aside.findLastIndex((block) => says(block) === says(cut));
+  return from && last >= 0 ? aside.with(last, { ...aside[last], id: from.id }) : aside;
+};
+
 /** Blocks kept apart from the writing, as the paper holds them: made where they would stand. */
 function asideBlocks(paper: ExamPaper, cut: readonly WordItem[], newId: () => string): FreeBlock[] | null {
   const placed = placeWordItems(clearedPaper(paper), cut, 'replace', null, newId);
@@ -154,7 +165,9 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
     const placed = placeWordItems(shown, items, isPaperBlank(paper) ? 'end' : 'replace', null, newId, null, undefined, word.frame);
     if (placed.outcome !== 'placed') return { refused: 'tooLong' };
     const blocks = cut.length ? asideBlocks(base, filled(cut), newId) : null;
-    const next = blocks ? { ...placed.paper, wordHeader: blocks } : placed.paper;
+    const beside = parts.beside ?? (sure && !printed && 'beside' in sure ? sure.beside : undefined);
+    const [own, mark] = beside ? filled([beside.own, beside.cut]) : [];
+    const next = blocks ? { ...placed.paper, wordHeader: beside ? nameBeside(blocks, writingAt(placed.paper, null, null), { own, cut: mark }) : blocks } : placed.paper;
     // No room to keep the file's header apart: it stays where it was written.
     if (cut.length && (!blocks || !writingRequestFits(next))) return open(false);
     if (!opensInEditor(next)) return { refused: 'unreadable' };
@@ -195,11 +208,13 @@ function withoutAsked(blocks: readonly FreeBlock[], asked: readonly string[]): F
 /**
  * The mark of the whole exam, kept aside in rows of its own because it stood
  * beside the first thing asked, put back there: in its cell, with the column
- * that went with it. Left in the header where the teacher has written in that
- * cell or changed the columns since.
+ * that went with it. Only in the table it came from, which has its name
+ * (`nameBeside`); left in the header where that is gone, or the teacher has
+ * written in that cell or changed the columns since.
  */
-function markBeside(header: readonly FreeBlock[], table: FreeBlock | undefined): { header: readonly FreeBlock[]; table: FreeTableBlock | null } {
-  const last = header.at(-1);
+function markBeside(header: readonly FreeBlock[], writing: readonly FreeBlock[]): { header: readonly FreeBlock[]; table: FreeTableBlock | null } {
+  const at = header.findIndex(({ id }) => writing.some((block) => block.id === id));
+  const last = header[at], table = writing.find((block) => block.id === last?.id);
   const left = { header, table: null };
   if (last?.kind !== 'table' || table?.kind !== 'table') return left;
   const filled = (row: number) => last.rows[row].flatMap((words, column) => (words.trim() ? [{ row, column }] : []));
@@ -217,7 +232,7 @@ function markBeside(header: readonly FreeBlock[], table: FreeBlock | undefined):
   const sized = gone && last.widths ? { ...wider, widths: last.widths } : wider;
   const marked = cells.reduce((next, { row, column }) => withCellWriting(next, { row: row - from, column }, cellText({ id: last.id, ...TOP }, last.rows[row][column], cellFormat(last, { row, column }))), sized);
   const over = from ? [Array.from({ length: count }).reduce<FreeTableBlock>((next) => editTable(next, { id: next.id, row: from, column: 0 }, 'deleteRow'), last)] : [];
-  return { header: [...header.slice(0, -1), ...over], table: marked };
+  return { header: [...header.slice(0, at), ...over, ...header.slice(at + 1)], table: marked };
 }
 
 /** How writing looks, in one order whoever wrote it down. */
@@ -244,8 +259,7 @@ export function withOriginalHeader(paper: ExamPaper, newId: () => string): ExamP
   const bare = !untouched ? unlabelled
     : unlabelled.paragraphs.length > said.paragraphs.length ? sliceWriting(unlabelled, end + 1, freeValue(unlabelled).length) : null;
   const kept = said && !untouched ? withoutAsked(wordHeader, said.paragraphs.flatMap(linesIn).map((line) => line.trim())) : wordHeader;
-  const under = bare === null ? writingAt(rest, null, null)[1] : bare;
-  const { header, table } = markBeside(kept, under);
+  const { header, table } = markBeside(kept, writingAt(rest, null, null));
   const base: ExamPaper = { ...rest, header: { ...rest.header, showLetterhead: false },
     ...(bare !== top && { freeBlocks: rest.freeBlocks!.flatMap((block) => (block !== top ? [block] : bare ? [bare] : [])) }) };
   if (table) base.freeBlocks = base.freeBlocks!.map((block) => (block.id === table.id ? table : block));
@@ -283,7 +297,10 @@ export function withSchoolHeader(paper: ExamPaper, newId: () => string): ExamPap
   });
   const correction = paperCorrection(paper);
   const kept = [...made(askedOf(found.cut), newId), ...made(found.items, (index) => blocks[blocks.length - found.items.length + index].id)];
-  const next: ExamPaper = { ...shown, freeBlocks: [...kept, ...rest], wordHeader: made(found.cut, newId) };
+  const cut = made(found.cut, newId), at = found.beside ? found.items.indexOf(found.beside.own) : -1;
+  // Its mark stood beside a question: it says whose table that is, to go back there.
+  const aside = at >= 0 ? cut.with(found.cut.indexOf(found.beside!.cut), { ...cut[found.cut.indexOf(found.beside!.cut)], id: blocks[blocks.length - found.items.length + at].id }) : cut;
+  const next: ExamPaper = { ...shown, freeBlocks: [...kept, ...rest], wordHeader: aside };
   if (!correction || paperCorrection(next)) return next;
   const [label] = made(underCorrectionLabel(itemsOf(kept), correction.label), newId);
   return { ...next, freeBlocks: [label, ...kept, ...rest] };
