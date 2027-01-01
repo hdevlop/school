@@ -24,7 +24,7 @@ import {
 import { exerciseNumber, namedNumber, numberAfter, writtenMarks } from './exerciseNames';
 import { hasMarkedParagraph, hasWriting, leaveWriting, splitWriting, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { freeValue } from './writingFormat';
-import { bareScaleOf, fieldsOf, isExamScale, namesMark, scaleOf } from './headerLines';
+import { isExamScale, marksIn, readMarks } from './examMarks';
 import { cellId } from './tableWriting';
 import { hasWrongResult } from './paperCalc';
 import { chartValue, figureShapes } from './paperMath';
@@ -1211,7 +1211,7 @@ export type PaperIssue =
   /** An instruction whose marks are those written in its words, which give none any more. */
   | { kind: 'mark'; partId: string | null; beforeQuestionId: string | null; blockId: string; start: number; text: string }
   /** A mark left to write in the paper's own words, out of another number than the exam's: the pupils would read two. */
-  | { kind: 'scale'; partId: string | null; beforeQuestionId: string | null; blockId: string; start: number; text: string; written: number; expected: number }
+  | { kind: 'scale'; partId: string | null; beforeQuestionId: string | null; blockId: string; start: number; text: string; written: number; expected: number; /** What the exercises' marks add up to, and no one of them. */ added?: true }
   | { kind: 'question'; partId: string; questionId: string; number: number; issues: QuestionIssue[] }
   /** A question the answer key answers in part only: `answered` of its `rows`. */
   | { kind: 'key'; partId: string; questionId: string; number: number; answered: number; rows: number };
@@ -1265,41 +1265,30 @@ export const paperTakesText = (header: Pick<ExamPaperHeader, 'subject' | 'compon
   return LANGUAGE_PAPER.test(names) && !WITHOUT_TEXT.test(names);
 };
 
-/** How many blocks the top of a paper is: a header's own table, and what is over or under it. */
-const TOP_BLOCKS = 2;
 /**
- * The exam's mark the paper's writing leaves to fill (« Note : …… / 20 »),
- * when it is not out of the exam's total. Those of its parts and exercises,
- * smaller or adding up to the total, are not that mark.
+ * The marks the paper's writing leaves to fill (« Note : …… / 20 ») that
+ * cannot go with the exam's total: one out of another number for the whole
+ * exam, one exercise out of more than it, or exercises that add up to another
+ * exam. Read as where a Word file is opened (`examMarks.ts`).
  */
 function writtenScales(paper: ExamPaper): PaperIssue[] {
   // Parts marked apart each have their own.
-  if (scoresParts(paper)) return [];
+  if (!paper.freeBlocks?.length || scoresParts(paper)) return [];
   const expected = roundPoints(paper.header.totalPoints);
-  const found = (paper.freeBlocks ?? []).flatMap((block) => {
-    const { partId, beforeQuestionId } = block;
-    const marksIn = (text: string, blockId: string, labelled = false) => {
-      const lines = text.split(/[\n\u2028]/u);
-      const named = labelled || namesMark(text);
-      let at = 0;
-      return lines.flatMap((line) => {
-        const start = at;
-        at += line.length + 1;
-        const written = scaleOf(line) ?? (named ? bareScaleOf(line) : null);
-        return written ? [{ kind: 'scale' as const, partId, beforeQuestionId, blockId, start, text: line.trim(), written, expected }] : [];
-      });
-    };
-    if (block.kind === 'text') return marksIn(freeValue(block), block.id);
-    if (block.kind !== 'table') return [];
-    // « …… / 20 » in a table that says « Note » or « Nom » in another cell.
-    const named = namesMark(block.rows.flat().join('\n')) || block.rows.flat().some((cell) => fieldsOf(cell).length > 0);
-    return block.rows.flatMap((cells, row) => cells.flatMap((cell, column) => marksIn(cell, cellId(block.id, { row, column }), named)));
-  });
-  if (roundPoints(found.reduce((sum, { written }) => sum + written, 0)) === expected) return [];
-  // No part is out of more than the exam. Out of less, only the mark at the top is the exam's: a part further down has its own.
-  const top = (paper.freeBlocks ?? []).filter((block) => block.partId === null && block.beforeQuestionId === null).slice(0, TOP_BLOCKS).map(({ id }) => id);
-  return found.filter((issue, index) => issue.written > expected
-    || (issue.written < expected && index === 0 && isExamScale(issue.written) && top.some((id) => issue.blockId === id || issue.blockId.startsWith(`${id}:`))));
+  const places = [null, ...paper.parts.flatMap((part) => [...part.questions.map((question) => `${part.id}:${question.id}`), `${part.id}:`])];
+  const order = new Map(places.map((place, index) => [place, index]));
+  const placeOf = (block: FreeBlock) => order.get(block.partId === null ? null : `${block.partId}:${block.beforeQuestionId ?? ''}`) ?? places.length;
+  const top = paper.freeBlocks.filter((block) => placeOf(block) === 0);
+  // Under the title of a part, or among its questions, the exam has begun.
+  const marks = [...marksIn(top), ...marksIn(paper.freeBlocks.filter((block) => !top.includes(block)).toSorted((one, other) => placeOf(one) - placeOf(other)), true)];
+  const { total, added } = readMarks(marks, expected);
+  const told = marks.filter((mark) => !mark.faint);
+  if (roundPoints(told.reduce((sum, mark) => sum + mark.value, 0)) === expected) return [];
+  const wrong = added ? told.slice(0, 1) : told.filter((mark, index) => mark.value > expected || (index === 0 && mark.value < expected && mark.value === total && isExamScale(mark.value)));
+  return wrong.map((mark) => ({
+    kind: 'scale', partId: mark.item.partId, beforeQuestionId: mark.item.beforeQuestionId, blockId: mark.cells.length ? cellId(mark.item.id, mark.cells[0]) : mark.item.id,
+    start: mark.start, text: mark.text, written: added ? total! : mark.value, expected, ...(added && { added: true }),
+  }));
 }
 
 /** Everything the builder warns about, in the order of the paper. */

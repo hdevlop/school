@@ -32,7 +32,7 @@ describe('a teacher’s correction', () => {
     expect(label).toBe('عناصر الإجابة وسلم التنقيط');
     // The file's own header kept: the heading is in it already.
     expect(underCorrectionLabel(file.items, label)).toBe(file.items);
-    const left = openingHeader(file.items)!.items;
+    const left = openingHeader(file.items, 20)!.items;
     const kept = underCorrectionLabel(left, label);
     expect(kept).toHaveLength(left.length + 1);
     expect(kept[0]).toMatchObject({ kind: 'text', fragment: { paragraphs: [label!], layout: [{ align: 'center', direction: 'rtl' }] } });

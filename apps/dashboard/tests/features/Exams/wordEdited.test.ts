@@ -26,7 +26,7 @@ async function imported(read: DocxWriting, language: 'fr' | 'ar') {
   const { items, notes } = await resolveDocxPictures(read, async () => ({ src: PICTURE, ratio: 2 }));
   const blank = { ...emptyPaper({ header: { ...wordPaper(language).header, page: undefined } }), language, parts: [] };
   let id = 0;
-  const placed = placeWordItems(blank, openingHeader(items)!.items, 'replace', null, () => `n${id++}`, read.page ?? null);
+  const placed = placeWordItems(blank, openingHeader(items, 20)!.items, 'replace', null, () => `n${id++}`, read.page ?? null);
   if (placed.outcome !== 'placed') throw new Error(placed.outcome);
   return { paper: placed.paper, notes };
 }

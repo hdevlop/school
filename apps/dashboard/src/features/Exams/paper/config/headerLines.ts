@@ -7,6 +7,18 @@ import { correctionLabel } from './correctionSheet';
  * dort. » names a noun, and is the exam's.
  */
 
+/** « Note », « …… » and « 20 » one over the other, as a mark is often drawn, on one line: « …… / 20 ». Each character keeps its place. */
+export const unstacked = (words: string) => words.replace(/(?<=(?<!\p{L})(?:notes?|(?:ال)?نقطة)[^\p{L}\d٠-٩۰-۹/]*[.…_—–-]{2,}\s*)\n(?=\s*(?:10|20|30|40|50|60|100|[١٢٣٤٥٦۱۲۳۴۵۶][٠۰]|[١۱][٠۰]{2})\s*(?:\n|$))/giu, '/');
+
+const DIGITS = '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹';
+/**
+ * A line with its figures as they are read here, each character in its place:
+ * « ٢٠ » is 20, « Note sur 20 » is « Note / 20 », and what only says which way
+ * the words run says nothing.
+ */
+export const usualFigures = (words: string) => unstacked(words).replace(/[\u00a0\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/[٠-٩۰-۹]/gu, (digit) => String(DIGITS.indexOf(digit) % 10)).replace(/[\u2044\u2215\uFF0F]/gu, '/')
+  .replace(/(?<=(?<!\p{L})(?:notes?|(?:ال)?نقطة)[^\p{L}\d/]*)(?:sur|على|من)(?=\s*(?:10|20|30|40|50|60|100)(?!\s*[\p{L}\d]))/giu, (word) => '/'.padEnd(word.length));
+
 /** Where a line goes on to something else: a bar, a tab, dots to write on, wide room. */
 const ROOM = String.raw`[|│\t]|[.…_]{2,}|…|\s{2,}|\s[–—-]\s`;
 const ROOM_HERE = new RegExp(`(?:${ROOM})`, 'uy');
@@ -77,7 +89,7 @@ const SCHOOL_YEAR = /(?<!\d)((?:19|20)\d{2})\s*[-–—/]\s*((?:19|20)\d{2})(?!\
 const OPEN_DATE = /^\s*(?:[.…_]+\s*\/\s*){2}(?:(?:19|20)\d{2}|[.…_]+)\s*$/u;
 /** Room to write in. */
 const WRITING_ROOM = /\.{2,}|[…_]/u;
-const OUT_OF = /^[\s:.…_-]*\/\s*\d{1,3}\s*$|^\s*\d{1,3}\s*\/[\s.…_-]*$/u;
+const OUT_OF = /^[\s:.…_-]*\/\s*\d{1,3}(?:[.,]\d{1,2})?\s*$|^\s*\d{1,3}(?:[.,]\d{1,2})?\s*\/[\s.…_-]*$/u;
 /** The first year a Word file of this kind could be written in: what is dated before is what an exam speaks of. */
 const FIRST_FILE = 2007;
 const HIJRI = { from: 1428, to: 1500 };
@@ -91,7 +103,7 @@ function isPast(words: string) {
 /** The fields a date or a year goes in; a school year is the exam's, however old the file. */
 const DATED = /^(?:date|ann[ée]e(?!\s+scolaire)|session|التاريخ|السنة(?!\s+الدراسية)|الدورة)/iu;
 /** A year an exam may be of, and nothing else. */
-export const isYear = (words: string) => /^\s*20\d{2}\s*$/u.test(words) && !isPast(words);
+export const isYear = (said: string) => { const words = usualFigures(said); return /^\s*20\d{2}\s*$/u.test(words) && !isPast(words); };
 /** An operation between figures or places for them, a comparison, a list of figures. */
 const CALCULATION = new RegExp([
   String.raw`[=≠≤≥±√<>]`,
@@ -105,9 +117,10 @@ const CALCULATION = new RegExp([
  * marks so, and no room to write after them. Whether a year by itself is one
  * is for what stands around it to say (`isYear`).
  */
-export function isExamWork(words: string): boolean {
+export function isExamWork(said: string): boolean {
+  const words = usualFigures(said);
   if (!/\p{L}/u.test(words) && !OUT_OF.test(words) && /(?:19|20)\d{2}|\d\s*[-–/.]\s*\d+\s*[-–/.]\s*\d/u.test(words) && isPast(words)) return true;
-  const line = words.replace(/\u00a0/gu, ' ').replace(DATE, ' ')
+  const line = words.replace(DATE, ' ')
     .replace(SCHOOL_YEAR, (years, from, to) => (Number(to) === Number(from) + 1 ? ' ' : years)).trim();
   if (CALCULATION.test(line)) return true;
   if (/\p{L}/u.test(words) || !/\p{N}/u.test(words) || OUT_OF.test(words) || OPEN_DATE.test(words) || isYear(words)) return false;
@@ -165,10 +178,12 @@ function readFields(line: string): HeaderField[] | null {
 
 const isFields = (line: string) => readFields(line) !== null;
 /** The fields a header's line names: « Nom : …… Classe : CE6 ». */
-export const fieldsOf = (words: string): HeaderField[] => readFields(words.replace(/\u00a0/gu, ' ').trim()) ?? [];
+export const fieldsOf = (words: string): HeaderField[] => readFields(usualFigures(words).trim()) ?? [];
 
 /** What a header may ask for more than once. */
 const MANY = /^(?:signature|appreciation|la note|notes?|التوقيع|النقطة)$/u;
+/** Whether a field is the pupil's mark. */
+export const isMarkField = (name: string) => /^(?:la note|notes?|(?:ال)?نقطة)$/u.test(name);
 /**
  * A header names each of its fields once. Where one comes again with
  * something else in it (« Nom : Ali », then « Nom : Sara »), or is left to
@@ -200,8 +215,8 @@ function speaksOfName(line: string) {
  * is one, and stays on their copy.
  */
 export function asksPupils(words: string): boolean {
-  return words.split(/[\n\u2028]/u).some((each) => {
-    const line = each.replace(/\u00a0/gu, ' ').trim();
+  return usualFigures(words).split(/[\n\u2028]/u).some((each) => {
+    const line = each.trim();
     if (!/\p{L}/u.test(line) || correctionLabel(line)) return false;
     return (/[?؟!]/u.test(line) && !/^\P{L}*(?:bonne chance|bon courage|bon travail|بالتوفيق|حظ سعيد)\P{L}*$/iu.test(line)) || VERBS.test(plainArabic(line)) || /^\d+\s*[).-]\s*\p{L}/u.test(line)
       || (/\p{L}\s*\.$/u.test(line) && (line.match(/\p{L}+/gu)?.length ?? 0) >= 4) || speaksOfName(line);
@@ -210,43 +225,31 @@ export function asksPupils(words: string): boolean {
 
 /** Whether a line is a header's through and through: its fields, the school, the exam's name. */
 export const isHeaderLine = (words: string) => {
-  const line = words.replace(/\u00a0/gu, ' ').trim();
+  const line = usualFigures(words).trim();
   return correctionLabel(line) !== null || (!isExamWork(line) && isFields(line) && !asksPupils(line));
 };
 /** Whether it opens as the exam's name does, with words of its own: over the fields, « Évaluation sur les volcans » is its title. */
 export const mayNameExam = (words: string) => {
-  const line = words.replace(/\u00a0/gu, ' ').trim();
+  const line = usualFigures(words).trim();
   return match(EXAM, line, 0) > 0 && line.length <= VALUE.named && !isExamWork(line) && !asksPupils(line) && !isFields(line);
 };
-/** What a pupil's mark is written out of: 20 in « Note : …… / 20 », never in « Note : 15/20 ». */
-export const scaleOf = (words: string): number | null => {
-  const found = /(?<!\p{L})(?:notes?|(?:ال)?نقطة)(?!\p{L})[^\p{L}\d/]*(?:\/\s*(\d{1,3})(?![\d/])|(\d{1,3})\s*\/(?!\s*\d))/iu.exec(words.replace(/\u00a0/gu, ' '));
-  const scale = Number(found?.[1] ?? found?.[2]);
-  return scale > 0 ? scale : null;
-};
-/** The same written with no word, as a header may have it: « …… / 20 ». */
-export const bareScaleOf = (words: string): number | null => (OUT_OF.test(words) ? Number(/\d{1,3}/u.exec(words)![0]) || null : null);
-/** What a mark is out of for a whole exam; « …… / 4 » is rather an exercise's. */
-export const isExamScale = (scale: number) => [10, 20, 30, 40, 50, 60, 100].includes(scale);
-/** Whether a header's words have « Note », its number maybe in another line or cell. */
-export const namesMark = (words: string) => /(?<!\p{L})(?:notes?|(?:ال)?نقطة)(?!\p{L})/iu.test(words);
 /** Whether it opens with the school or who it answers to: « École Al Amal », « مدرسة الأمل ». */
 export const isInstitutionLine = (words: string) => match(INSTITUTION, words.trim(), 0) > 0 && isHeaderLine(words);
 
 /** Whether it is of what stands over the fields: the school, the exam's name, its subject, the school year. */
 export const isLetterhead = (words: string) => {
-  const line = words.trim();
+  const line = usualFigures(words).trim();
   return (/^(?:ann[ée]e scolaire|السنة الدراسية|الموسم الدراسي)/iu.test(line) || [INSTITUTION, EXAM, SUBJECT, YEARS].some((pattern) => match(pattern, line, 0) > 0)) && isHeaderLine(words);
 };
 /** Whether it names a field and leaves what goes in it to another cell: « Nom », « Classe : ». */
 export const isOpenLabel = (words: string) => {
-  const line = words.trim();
+  const line = usualFigures(words).trim();
   const field = fieldAt(line, 0);
   return field > 0 && /^\s*:?\s*$/u.test(line.slice(field));
 };
 /** What a header's field is filled with in a cell beside it: a class, a date, the teacher. Never a pupil's name, which a lesson's table has too. */
 export const isFieldValue = (words: string) => {
-  const line = words.replace(/\u00a0/gu, ' ').trim();
+  const line = usualFigures(words).trim();
   return /^(?:cp|ce\s?\d|cm\s?\d|\d\s*(?:[èe]me|e|ac|bac))(?:\s?(?:[A-Z]|\/?\s?\d))?$/iu.test(line) || (/\d/u.test(line) && !line.replace(DATE, '').trim() && !isPast(line))
     || /^(?:mme|mlle|mr?\.?|prof\.?|الأستاذة?)\s+\p{L}[\p{L}'’.-]*(?:\s+\p{L}[\p{L}'’.-]*)?$/iu.test(line);
 };

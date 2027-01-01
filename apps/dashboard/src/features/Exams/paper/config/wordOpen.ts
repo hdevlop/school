@@ -1,14 +1,16 @@
-import { EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, type ExamPaper, type ExamPaperLanguage, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, type ExamPaper, type ExamPaperLanguage, type FreeBlock, type FreeTableBlock, type FreeTextBlock } from '@sms/contracts';
 import { opensInEditor } from '../adapter/opensInEditor';
 import { paperCorrection, underCorrectionLabel, withoutAddedLabel, wordCorrection } from './correctionSheet';
 import { type DocxGap, type DocxNote, type DocxPage } from './docxWriting';
 import { clearedPaper, isPaperBlank } from './examPaperModel';
-import { editTable } from './freeTable';
+import { marksIn } from './examMarks';
+import { editTable, mergeAt, mirrorTable } from './freeTable';
 import { linesIn } from './headerTable';
 import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { fillDocxGaps, hasWordContent, placeBlocks, placeWordItems, withEachWriting, withWordPage, type WordItem } from './paperWordImport';
 import { askedOf, headingParts, openingHeader, printedHeaderOf, wordScale } from './wordHeader';
+import { cellFormat, cellText, withCellWriting } from './tableWriting';
 import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
 
 /**
@@ -132,14 +134,14 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
   const base = openedPage({ ...freshPaper(paper), language }, word);
   const heading = word.heading && hasWordContent(word.heading.items) ? word.heading : undefined;
   const printed = printedHeaderOf(word.items, word.headerSignature);
-  const top = printed ?? openingHeader(word.items);
+  const top = printed ?? openingHeader(word.items, paper.header.totalPoints);
   // The words of a page header no line of the paper can hold: kept with the header, never lost.
   const wordsIn = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
   const headed = new Set((heading?.items ?? []).flatMap(textsOf).flatMap(wordsIn));
   const unheld = word.notes.filter((note) => note.kind === 'header' && note.near !== base.header.page?.header && wordsIn(note.near).some((each) => !headed.has(each)));
   const running: WordItem[] = unheld.map(({ near }) => ({ kind: 'text', fragment: { paragraphs: [near] } }));
-  const parts = headingParts(heading?.items ?? []);
-  const scale = printed ? null : wordScale([...(heading?.items ?? []), ...(top?.cut ?? [])], word.items);
+  const parts = headingParts(heading?.items ?? [], word.items, paper.header.totalPoints);
+  const scale = printed ? null : wordScale(heading?.items ?? [], word.items, paper.header.totalPoints);
 
   const open = (replaced: boolean): WordOpened | { refused: 'empty' | 'tooLong' | 'unreadable' } => {
     const sure = replaced && top && hasWordContent(top.items) ? top : null;
@@ -190,6 +192,34 @@ function withoutAsked(blocks: readonly FreeBlock[], asked: readonly string[]): F
   });
 }
 
+/**
+ * The mark of the whole exam, kept aside in rows of its own because it stood
+ * beside the first thing asked, put back there: in its cell, with the column
+ * that went with it. Left in the header where the teacher has written in that
+ * cell or changed the columns since.
+ */
+function markBeside(header: readonly FreeBlock[], table: FreeBlock | undefined): { header: readonly FreeBlock[]; table: FreeTableBlock | null } {
+  const last = header.at(-1);
+  const left = { header, table: null };
+  if (last?.kind !== 'table' || table?.kind !== 'table') return left;
+  const filled = (row: number) => last.rows[row].flatMap((words, column) => (words.trim() ? [{ row, column }] : []));
+  // « Note » may stand over its « …… / 20 ».
+  const count = [2, 1].find((rows) => rows <= last.rows.length && marksIn([{ ...last, rows: last.rows.slice(-rows) }])[0]?.cells.length === last.rows.slice(-rows).flat().filter((words) => words.trim()).length);
+  if (!count) return left;
+  const from = last.rows.length - count;
+  const cells = Array.from({ length: count }, (_, index) => filled(from + index)).flat();
+  const gone = last.align.length - table.align.length;
+  const columns = [...new Set(cells.map(({ column }) => column))].sort((one, other) => one - other);
+  if (table.rows.length < count || (gone !== 0 && gone !== columns.length)) return left;
+  const wider = gone === 0 ? table : columns.reduce((next, column) => (column ? editTable(next, { id: next.id, row: 0, column: column - 1 }, 'column')
+    : mirrorTable(editTable(mirrorTable(next), { id: next.id, row: 0, column: next.align.length - 1 }, 'column'))), table);
+  if (wider.align.length !== last.align.length || cells.some(({ row, column }) => wider.rows[row - from][column].trim() || mergeAt(wider, row - from, column))) return left;
+  const sized = gone && last.widths ? { ...wider, widths: last.widths } : wider;
+  const marked = cells.reduce((next, { row, column }) => withCellWriting(next, { row: row - from, column }, cellText({ id: last.id, ...TOP }, last.rows[row][column], cellFormat(last, { row, column }))), sized);
+  const over = from ? [Array.from({ length: count }).reduce<FreeTableBlock>((next) => editTable(next, { id: next.id, row: from, column: 0 }, 'deleteRow'), last)] : [];
+  return { header: [...header.slice(0, -1), ...over], table: marked };
+}
+
 /** How writing looks, in one order whoever wrote it down. */
 const looks = ({ runs = [], layout = [] }: Pick<FreeTextBlock, 'runs' | 'layout'>) => JSON.stringify([runs, layout].map((all) => all.map((each) => Object.entries(each).sort(([one], [other]) => (one < other ? -1 : 1)))));
 
@@ -213,9 +243,12 @@ export function withOriginalHeader(paper: ExamPaper, newId: () => string): ExamP
     && looks(sliceWriting(unlabelled, 0, end)) === looks(said);
   const bare = !untouched ? unlabelled
     : unlabelled.paragraphs.length > said.paragraphs.length ? sliceWriting(unlabelled, end + 1, freeValue(unlabelled).length) : null;
-  const header = said && !untouched ? withoutAsked(wordHeader, said.paragraphs.flatMap(linesIn).map((line) => line.trim())) : wordHeader;
+  const kept = said && !untouched ? withoutAsked(wordHeader, said.paragraphs.flatMap(linesIn).map((line) => line.trim())) : wordHeader;
+  const under = bare === null ? writingAt(rest, null, null)[1] : bare;
+  const { header, table } = markBeside(kept, under);
   const base: ExamPaper = { ...rest, header: { ...rest.header, showLetterhead: false },
     ...(bare !== top && { freeBlocks: rest.freeBlocks!.flatMap((block) => (block !== top ? [block] : bare ? [bare] : [])) }) };
+  if (table) base.freeBlocks = base.freeBlocks!.map((block) => (block.id === table.id ? table : block));
   const first = writingAt(base, null, null)[0];
   const placed = placeBlocks(base, header.map((block) => ({ ...block, ...TOP, id: newId() })), TOP,
     first ? { ...TOP, beforeBlockId: first.id, start: 0, end: 0 } : null, newId);
@@ -238,7 +271,7 @@ const itemsOf = (blocks: readonly FreeBlock[]) => blocks.map((block): WordItem =
 export function withSchoolHeader(paper: ExamPaper, newId: () => string): ExamPaper {
   const shown: ExamPaper = { ...paper, header: { ...paper.header, showLetterhead: true } };
   const blocks = writingAt(paper, null, null);
-  const found = hasOwnHeader(paper) ? openingHeader(itemsOf(blocks)) : null;
+  const found = hasOwnHeader(paper) ? openingHeader(itemsOf(blocks), paper.header.totalPoints) : null;
   const rest = (paper.freeBlocks ?? []).filter((block) => !blocks.includes(block));
   if (!found || (!hasWordContent(found.items) && !rest.length && !paper.parts.length)) return shown;
   const made = (items: readonly WordItem[], ids: (index: number) => string) => items.map((item, index): FreeBlock => {
@@ -260,7 +293,7 @@ export function withSchoolHeader(paper: ExamPaper, newId: () => string): ExamPap
  * Whether the writing opens with a header of its own, that the school's could
  * take the place of. Once one is kept aside, what is under it is the exam's.
  */
-export const hasOwnHeader = (paper: ExamPaper) => !paper.wordHeader?.length && openingHeader(itemsOf(writingAt(paper, null, null))) !== null;
+export const hasOwnHeader = (paper: ExamPaper) => !paper.wordHeader?.length && openingHeader(itemsOf(writingAt(paper, null, null)), paper.header.totalPoints) !== null;
 
 /** The lines of the header kept aside, to show. */
 export const wordHeaderLines = ({ wordHeader }: ExamPaper) => (wordHeader ?? []).flatMap((block) => (block.kind === 'text' ? block.paragraphs

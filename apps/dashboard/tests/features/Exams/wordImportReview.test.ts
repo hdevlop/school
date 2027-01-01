@@ -137,7 +137,7 @@ describe('the school header a Word exam opens with', () => {
 
   it('leaves out a short header table, the exam kept whole', () => {
     const exam = [table([['', 'المراقبة المستمرة 2', 'المستوى الثالث\nالإسم الكامل:....\nالنسب :....']]), text('1- أصنف الأفعال :'), table([['أ', 'ب'], ['', '']])];
-    const cut = openingHeader(exam)!;
+    const cut = openingHeader(exam, 20)!;
     expect(cut.items).toEqual(exam.slice(1));
     expect(cut.header).toEqual(['المراقبة المستمرة 2', 'المستوى الثالث', 'الإسم الكامل:....', 'النسب :....']);
   });
@@ -147,23 +147,23 @@ describe('the school header a Word exam opens with', () => {
       paragraphs: ['Royaume du Maroc', 'Nom et prénom : ……', '', 'Exercice 1', 'Calcule.'],
       runs: [{ start: 37, end: 47, bold: true }], layout: [{ index: 3, align: 'center' }],
     } }];
-    const cut = openingHeader(exam)!;
+    const cut = openingHeader(exam, 20)!;
     expect(cut.header).toEqual(['Royaume du Maroc', 'Nom et prénom : ……']);
     expect(cut.items).toEqual([{ kind: 'text', fragment: { paragraphs: ['Exercice 1', 'Calcule.'], runs: [{ start: 0, end: 10, bold: true }], layout: [{ index: 0, align: 'center' }] } }]);
   });
 
   it('keeps a file that opens with its first exercise; its name over the fields is the header’s', () => {
-    expect(openingHeader([text('Contrôle de mathématiques', 'Nom : ……'), text('Exercice 1')])!.items).toEqual([text('Exercice 1')]);
-    expect(openingHeader([text('1- أتمم الآيات')])).toBeNull();
+    expect(openingHeader([text('Contrôle de mathématiques', 'Nom : ……'), text('Exercice 1')], 20)!.items).toEqual([text('Exercice 1')]);
+    expect(openingHeader([text('1- أتمم الآيات')], 20)).toBeNull();
     // A long table is the exam's, even with a name to write in it.
-    expect(openingHeader([table([['Nom :'], ['1'], ['2'], ['3'], ['4']])])).toBeNull();
+    expect(openingHeader([table([['Nom :'], ['1'], ['2'], ['3'], ['4']])], 20)).toBeNull();
   });
 
   it('knows the pupil’s line without its colon, and no sentence that speaks of a name', () => {
     for (const line of ['Nom et prénom', 'Nom et prénom    |  Classe NOTE    / 10', 'Nom et prénom    │  Classe NOTE     / 10', 'Nom et prénom ……………… Classe ………', 'Nom et prénom Classe', 'الاسم والنسب', 'الاسم الكامل ……… القسم ………', 'الاسم الكامل  │  القسم']) {
-      expect(openingHeader([text(line), text('Exercice 1')])?.header).toEqual([line]);
+      expect(openingHeader([text(line), text('Exercice 1')], 20)?.header).toEqual([line]);
     }
-    for (const line of ['Nom et prénom de l’auteur du texte', 'Écris ton nom et prénom', 'Complète : nom et prénom', 'الاسم الكامل للكاتب', 'أكتب الاسم والنسب', 'Nom et prénom classés par ordre']) expect(openingHeader([text(line), text('Exercice 1')])).toBeNull();
+    for (const line of ['Nom et prénom de l’auteur du texte', 'Écris ton nom et prénom', 'Complète : nom et prénom', 'الاسم الكامل للكاتب', 'أكتب الاسم والنسب', 'Nom et prénom classés par ordre']) expect(openingHeader([text(line), text('Exercice 1')], 20)).toBeNull();
   });
 });
 

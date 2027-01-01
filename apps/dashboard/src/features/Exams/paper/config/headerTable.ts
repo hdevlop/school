@@ -1,6 +1,7 @@
 import type { FreeTableBlock } from '@sms/contracts';
 import { DOCX_GAP_PATTERN, DOCX_GAPS } from './docxWriting';
-import { asksPupils, isExamWork, isFieldValue, isHeaderLine, isLetterhead, isOpenLabel, isYear, mayBeLesson, mayBeTitle, repeatsField, tellsDuration } from './headerLines';
+import { exerciseNumber } from './exerciseNames';
+import { asksPupils, fieldsOf, isExamWork, isFieldValue, isHeaderLine, isLetterhead, isMarkField, isOpenLabel, isYear, mayBeLesson, mayBeTitle, repeatsField, tellsDuration, unstacked } from './headerLines';
 
 /**
  * Which rows of a table at the top of a Word file are a header's. Each row is
@@ -17,13 +18,13 @@ type Table = Pick<FreeTableBlock, 'rows' | 'merges' | 'pictures'>;
 const ROWS = { usual: 4, full: 8 };
 
 /** The lines that say something. */
-export const linesIn = (text: string) => text.split(/[\n\u2028]/u).map((line) => line.replace(DOCX_GAP_PATTERN, '')).filter((line) => /[\p{L}\p{N}]/u.test(line));
+export const linesIn = (text: string) => unstacked(text).split(/[\n\u2028]/u).map((line) => line.replace(DOCX_GAP_PATTERN, '')).filter((line) => /[\p{L}\p{N}]/u.test(line));
 /** A drawing of Word's the paper cannot show. */
 export const isDrawn = (text: string) => text.includes(DOCX_GAPS.shapes) || text.includes(DOCX_GAPS.object);
 /** Whether there is a calculation, an equation, a chart or a figure to work on in it. A year is one unless it ends what a header says: « Contrôle n° 2 », « 2026 » under it. */
 export const holdsWork = (text: string) => {
   const lines = linesIn(text), years = lines.filter(isYear).length;
-  return text.includes(DOCX_GAPS.equation) || text.includes(DOCX_GAPS.chart) || text.split(/[\n\u2028]/u).some(isExamWork) || years > 1 || (years === 1 && lines.length === 1);
+  return text.includes(DOCX_GAPS.equation) || text.includes(DOCX_GAPS.chart) || unstacked(text).split(/[\n\u2028]/u).some(isExamWork) || years > 1 || (years === 1 && lines.length === 1);
 };
 
 const isHeaders = (line: string) => isHeaderLine(line) && !mayBeLesson(line);
@@ -41,6 +42,7 @@ function readRow(cells: readonly string[], letterhead: boolean): Row {
   if (cells.some(holdsWork)) return 'exam';
   const all = cells.map(linesIn);
   const lines = all.flat();
+  if (lines.some((line) => exerciseNumber(line) !== null)) return 'exam';
   if (!lines.length) return 'blank';
   const asks = lines.some(asksPupils);
   if (!lines.some((line) => (/\p{L}/u.test(line) || isLetterhead(line)) && isHeaderLine(line) && !asksPupils(line))) return asks ? 'exam' : 'words';
@@ -60,10 +62,26 @@ const isFilledUnder = ({ rows }: Pick<Table, 'rows'>, row: number) => rows[row].
   return /^[\p{N}\s]+$/u.test(under) || (!holdsWork(under) && !linesIn(under).some((line) => isHeaders(line) || asksPupils(line)));
 });
 
-/** What each row is. `top`: nothing but the school's name stands over the table. */
-export const readRows = ({ rows, pictures = [] }: Table, top: boolean) => {
+/** How a header is read in a table. */
+export type HeaderReading = {
+  /** Nothing but the school's name stands over the table. */
+  top?: boolean;
+  /** Whether a row has an exercise's own mark (`examMarks.ts`). */
+  marksExercise?: (row: number) => boolean;
+  /** An instruction is the exam itself: there is nothing else to work on. */
+  strict?: boolean;
+};
+
+/** What each row is. */
+export const readRows = ({ rows, pictures = [] }: Table, { top = true, marksExercise, strict = false }: HeaderReading = {}) => {
   const letterhead = rows.flat().flatMap(linesIn).some((line) => isLetterhead(line));
-  const read = rows.map((cells) => readRow(cells, letterhead));
+  const first = rows.map((cells) => readRow(cells, letterhead));
+  const marksAlone = (row: number) => first[row] === 'header' && Boolean(marksExercise?.(row)) && !rows[row].flatMap(linesIn).some((line) => fieldsOf(line).some(({ name }) => !isMarkField(name)));
+  // An instruction with a mark of its own is an exercise, and so is such a mark by itself, unless more of the header is under it.
+  const read = first.map((row, index): Row => {
+    if (first.some((next, at) => at > index && next === 'header' && !marksAlone(at))) return row;
+    return (row === 'asked' ? strict || marksExercise?.(index) : marksAlone(index)) ? 'exam' : row;
+  });
   const named = read.findIndex((row) => row !== 'blank');
   const shows = (row: number) => pictures.some((picture) => picture.row === row) || rows[row].some((cell) => isDrawn(cell) && !linesIn(cell).some(isHeaders));
   return read.map((row, index): Row => {
@@ -74,12 +92,14 @@ export const readRows = ({ rows, pictures = [] }: Table, top: boolean) => {
   });
 };
 
-/** How many rows, from the first, are a header's: all of them, those before the exam's own, or none. `top`: nothing but the school's name stands over it. */
-export function headerRows(table: Table, top = true): number {
+/** How many rows, from the first, are a header's: all of them, those before the exam's own, or none. */
+export function headerRows(table: Table, reading: HeaderReading = {}): number {
   const { rows, merges = [] } = table;
-  const read = readRows(table, top);
+  const read = readRows(table, reading);
   const stops = read.findIndex((row) => row === 'exam' || row === 'words' || row === 'unsure' || row === 'pictured');
-  const count = stops < 0 ? rows.length : stops;
+  // An instruction over the exam's own rows goes with them.
+  const asked = read.indexOf('asked');
+  const count = stops < 0 ? rows.length : asked > 0 && asked < stops && read[stops] === 'exam' && !read.slice(asked, stops).includes('header') ? asked : stops;
   const taken = read.slice(0, count);
   if (!taken.some((row) => row === 'header' || row === 'asked')) return 0;
   const blank = taken.filter((row) => row === 'blank').length;
@@ -88,6 +108,6 @@ export function headerRows(table: Table, top = true): number {
   // Empty rows under « Nom », « Prénom » are to fill in.
   if (blank > 1 && rows.slice(0, count).some((cells) => cells.some(isOpen))) return 0;
   // The exam's own rows go on from a question or a calculation that can be read without those over it.
-  if (count < rows.length && (read[count] !== 'exam' || taken.includes('asked') || merges.some((merge) => merge.row < count && merge.row + merge.rows > count))) return 0;
+  if (count < rows.length && ((read[count] !== 'exam' && read[count] !== 'asked') || taken.includes('asked') || merges.some((merge) => merge.row < count && merge.row + merge.rows > count))) return 0;
   return count;
 }

@@ -78,7 +78,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const chosen: WordPlacement = blank ? 'end' : placement;
   const [withoutPictures, setWithoutPictures] = useState(false);
   // The school's header that opens the file: the paper prints its own, so it is left out unless the teacher keeps it.
-  const header = useMemo(() => wordHeaderOf(word.items, word.headerSignature), [word.items, word.headerSignature]);
+  const header = useMemo(() => wordHeaderOf(word.items, paper.header.totalPoints, word.headerSignature), [word.items, word.headerSignature, paper.header.totalPoints]);
   const [skipHeader, setSkipHeader] = useState(true);
   const wholePaper = blank || chosen === 'replace';
   const heading = word.heading && hasWordContent(word.heading.items) ? word.heading : undefined;
@@ -101,7 +101,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
     observer.observe(box);
     return () => observer.disconnect();
   }, [sheetWidth]);
-  const parts = useMemo(() => headingParts(heading?.items ?? []), [heading]);
+  const parts = useMemo(() => headingParts(heading?.items ?? [], word.items, paper.header.totalPoints), [heading, word.items, paper.header.totalPoints]);
   // What a header asks the pupils stays, as when the file is opened.
   const asked = useMemo(() => askedOf([...parts.cut, ...(header && !header.printed ? header.cut : [])]), [parts, header]);
   const [headingLines, headerLines] = useMemo(() => {
@@ -111,7 +111,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
       .flatMap(linesIn).map(fold).filter((line) => !stays.has(line));
     return [gone(parts.cut), header?.printed ? header.header : gone(header?.cut ?? [])];
   }, [parts, header, asked]);
-  const scale = useMemo(() => (header?.printed ? null : wordScale([...(heading?.items ?? []), ...(header?.cut ?? [])], word.items)), [header, heading, word.items]);
+  const scale = useMemo(() => (header?.printed ? null : wordScale(heading?.items ?? [], word.items, paper.header.totalPoints)), [header, heading, word.items, paper.header.totalPoints]);
   const notes = useMemo(() => {
     // Word's page taken, what it would have lost is not told.
     // A correction is told apart, before anything else.

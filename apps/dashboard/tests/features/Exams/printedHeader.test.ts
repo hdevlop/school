@@ -25,7 +25,7 @@ const changed = (bytes: Uint8Array, change: (xml: string) => string) => {
 const headerOf = (bytes: Uint8Array) => {
   const read = readDocxWriting(bytes);
   const items = read.items as WordItem[];
-  return { items, found: wordHeaderOf(items, read.headerSignature) };
+  return { items, found: wordHeaderOf(items, 20, read.headerSignature) };
 };
 const words = (items: readonly WordItem[]) => items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.flat() : []));
 

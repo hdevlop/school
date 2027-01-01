@@ -10858,6 +10858,7 @@
         "group": "Question {{number}}: its sub-questions add up to {{points}} of the {{planned}} points planned",
         "correction": "This paper is a correction (“{{text}}”): its answers will be printed for the pupils",
         "scale": "{{text}}: the paper gives a mark out of {{written}}, the exam is out of {{expected}}",
+        "scaleAdded": "The marks written on the paper add up to {{written}}, the exam is out of {{expected}}",
         "mark": "Points to complete: “{{text}}”"
       },
       "allGood": "Everything is ready: nothing left to check.",

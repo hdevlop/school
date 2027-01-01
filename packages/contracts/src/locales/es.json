@@ -10151,6 +10151,7 @@
         "group": "Pregunta {{number}}: sus apartados suman {{points}} de {{planned}} p previstos",
         "correction": "Este examen es una corrección (« {{text}} »): sus respuestas se imprimirán para los alumnos",
         "scale": "{{text}}: la hoja indica una nota sobre {{written}}, el examen es sobre {{expected}}",
+        "scaleAdded": "Las notas escritas en la hoja suman {{written}}, el examen es sobre {{expected}}",
         "mark": "Puntos por completar: «{{text}}»"
       },
       "allGood": "Todo está listo: nada que revisar.",

@@ -472,6 +472,32 @@ async function testAsked(app) {
   }
 }
 
-const groups = [[testAsked], [testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], [testExam, testExamBare, testFilled], ...files.map((name) => [testFile(name)])];
+/** Inserted into a draft, an exercise keeps its mark, and the one of the whole exam goes with the file's header. */
+async function testMarks(app) {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const p = (words) => `<w:p><w:r><w:t xml:space="preserve">${words}</w:t></w:r></w:p>`;
+  const file = (rows, more = '') => Buffer.from(zipSync({ 'word/document.xml': strToU8(`<w:document ${W}><w:body><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>${rows.map((cells) => `<w:tr>${cells.map((cell) => `<w:tc>${p(cell)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>${more}</w:body></w:document>`) }));
+  const fields = ['Nom : …………', 'Classe : CE6'];
+  for (const [name, bytes, kept, told] of [
+    ['two', file([fields, ['Exercice 1. Calcule 7 + 5.', 'Note : …… / 10'], ['Exercice 2. Calcule 13 + 5.', 'Note : …… / 10']]), ['Exercice 1. Calcule 7 + 5.', 'Note : …… / 10', 'Exercice 2. Calcule 13 + 5.', 'Note : …… / 10'], 0],
+    ['four', file([fields, ['1) Complète.', 'Note : …… / 4']], p('Le Maroc.') + p('Note : …… / 16')), ['1) Complète.', 'Note : …… / 4', 'Le Maroc.', 'Note : …… / 16'], 0],
+    ['bare', file([fields, ['1) Calcule 3 × 4.', '…… / 10']], p('2) Écris.')), ['1) Calcule 3 × 4.', '…… / 10', '2) Écris.'], 1],
+    ['whole', file([fields, ['1) Calcule 3 × 4.', '…… / ٢٠']], p('2) Écris.')), ['1) Calcule 3 × 4.', '2) Écris.'], 0],
+    ['only', file([fields, ['Calcule le produit de 3 et 5.', 'Note : …… / 20']]), ['Calcule le produit de 3 et 5.'], 0],
+  ]) {
+    const school = server({ marks: 20, papers: { to: paperOf({ header: header(20), freeBlocks: [text('own', ['Mon brouillon.'])] }, 20) } });
+    const it = await start(app, school, 'to');
+    await choose(it, 'copie.docx', bytes);
+    await it.dialog.locator('.ne-page', { hasText: kept[0] }).first().waitFor();
+    assert.equal(await it.dialog.locator('[data-word-scale]').count(), told, name);
+    await submit(it);
+    const all = () => (school.papers.to.freeBlocks ?? []).flatMap((block) => block.paragraphs ?? block.rows?.flat() ?? []).map((line) => line.trim()).filter(Boolean);
+    await it.saved(() => all().includes(kept[0]));
+    assert.deepEqual(all().sort(), ['Mon brouillon.', ...kept].sort(), name);
+    await it.close();
+  }
+}
+
+const groups = [[testAsked, testMarks], [testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], [testExam, testExamBare, testFilled], ...files.map((name) => [testFile(name)])];
 // ONLY=testExam runs the checks of that name alone, while they are worked on.
 await run(process.env.ONLY ? groups.map((tests) => tests.filter((test) => test.name.includes(process.env.ONLY))) : groups);

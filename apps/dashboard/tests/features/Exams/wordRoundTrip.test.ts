@@ -200,7 +200,7 @@ describe('a paper exported then imported does not print its header twice', () =>
       paper.parts = [createPart('Lecture', 0, [createQuestion('short_answer', { prompt, lines: 1 })])];
       const { items } = await readDocxWriting(paperDocx(paper, { key: false, pictures, title: 'Contrôle' }).bytes);
       // No picture in this file: its items are the import's as they are.
-      const cut = openingHeader(items as WordItem[])!;
+      const cut = openingHeader(items as WordItem[], 20)!;
       expect(cut).not.toBeNull();
       const kept = JSON.stringify(cut.items);
       expect(kept).not.toContain(subject);

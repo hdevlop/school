@@ -10252,6 +10252,7 @@
         "group": "Question {{number}} : ses sous-questions font {{points}} p sur {{planned}} prévus",
         "correction": "Cette copie est un corrigé (« {{text}} ») : ses réponses seront imprimées pour les élèves",
         "scale": "{{text}} : la copie annonce une note sur {{written}}, l’examen est sur {{expected}}",
+        "scaleAdded": "Les notes écrites sur la copie font {{written}} en tout, l’examen est sur {{expected}}",
         "mark": "Points à compléter : « {{text}} »"
       },
       "allGood": "Tout est prêt : rien à vérifier.",
