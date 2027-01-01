@@ -9105,6 +9105,7 @@
         "done": "Documento de Word importado",
         "school": "Encabezado del centro aplicado",
         "original": "Encabezado original conservado",
+        "scale": "calificado sobre {{file}} en Word, sobre {{exam}} en el examen: compruebe la puntuación",
         "changed": "algunos elementos han cambiado",
         "kept": "su trabajo anterior queda en el historial",
         "correction": "Este documento es un solucionario: no lo imprima para los alumnos.",
@@ -10149,6 +10150,7 @@
         "key": "Pregunta {{number}}: corrección incompleta ({{answered}}/{{rows}} respuestas)",
         "group": "Pregunta {{number}}: sus apartados suman {{points}} de {{planned}} p previstos",
         "correction": "Este examen es una corrección (« {{text}} »): sus respuestas se imprimirán para los alumnos",
+        "scale": "{{text}}: la hoja indica una nota sobre {{written}}, el examen es sobre {{expected}}",
         "mark": "Puntos por completar: «{{text}}»"
       },
       "allGood": "Todo está listo: nada que revisar.",

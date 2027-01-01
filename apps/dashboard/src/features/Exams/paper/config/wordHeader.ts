@@ -1,12 +1,15 @@
 import type { FreeTableBlock, FreeTextBlock } from '@sms/contracts';
 import { correctionLabel } from './correctionSheet';
-import { DOCX_GAP_PATTERN } from './docxWriting';
+import { DOCX_GAPS, DOCX_GAP_PATTERN, PAPER_PT } from './docxWriting';
 import { editTable } from './freeTable';
-import { asksPupils, fieldsOf, isHeaderKnown, isHeaderLine, isLetterhead, mayBeLesson, namedAgain, repeatsField } from './headerLines';
-import { headerRows, holdsWork, isDrawn, linesIn } from './headerTable';
+import { asksPupils, bareScaleOf, fieldsOf, isExamScale, isExamWork, isHeaderKnown, isHeaderLine, isLetterhead, mayBeLesson, mayNameExam, namedAgain, repeatsField, scaleOf } from './headerLines';
+import { headerRows, holdsWork, isDrawn, linesIn, readRows } from './headerTable';
 import { fragmentOf, type WordItem } from './paperWordImport';
 import { headerSignature } from './printedHeader';
-import { freeValue, sliceWriting } from './writingFormat';
+import { cellFormat, cellText, withCellWriting } from './tableWriting';
+import { freeValue, joinWriting, sliceWriting, type WritingFragment } from './writingFormat';
+
+const holdsEquation = (text: string) => text.includes(DOCX_GAPS.equation) || text.includes(DOCX_GAPS.chart);
 
 /**
  * Where the header a Word file opens with ends. There is one answer, asked
@@ -60,6 +63,8 @@ export function openingHeader(items: readonly WordItem[]): WordHeader | null {
           if (!text.replace(DOCX_GAP_PATTERN, '').trim() && steps.length && !pending.length) steps.at(-1)!.end = next;
           continue;
         }
+        // A title of its own words, over the fields alone: whether they follow says whose it is.
+        if (lines.every(mayNameExam) && !steps.some((step) => step.lines.some((line) => fieldsOf(line).length))) { pending.push(...lines); continue; }
         if (++count > REACH || !lines.every((line) => isHeaderLine(line) && !mayBeLesson(line))) break scan;
         // That it is a correction is for the exam to say, unless more of the header follows.
         if (lines.every((line) => correctionLabel(line) !== null)) pending.push(...lines); else if (!take(lines, next)) break scan;
@@ -79,12 +84,149 @@ export function openingHeader(items: readonly WordItem[]): WordHeader | null {
   return { items: [...cut.filter(stays), ...rest], cut: cut.filter((item) => !stays(item)), header };
 }
 
+const linesOf = (items: readonly WordItem[]) => items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.flat() : [])).flatMap(linesIn);
+
+type WordTable = Extract<WordItem, { kind: 'table' }>;
+const AT = { id: 'header', partId: null, beforeQuestionId: null };
 /** Some of a table's rows, as they were; no merge may join them to the others. */
-function tableRows<T extends Extract<WordItem, { kind: 'table' }>>(table: T, from: number, to: number): T {
-  let block: FreeTableBlock = { ...table, id: 'header', partId: null, beforeQuestionId: null };
-  for (let row = table.rows.length - 1; row >= 0; row--) if (row < from || row >= to) block = editTable(block, { id: 'header', row, column: 0 }, 'deleteRow');
+function tableRows(table: WordTable, taken: (row: number) => boolean): WordTable {
+  let block: FreeTableBlock = { ...table, ...AT };
+  for (let row = table.rows.length - 1; row >= 0; row--) if (!taken(row)) block = editTable(block, { id: AT.id, row, column: 0 }, 'deleteRow');
+  return asItem(block, table, table.header && taken(0));
+}
+const asItem = (block: FreeTableBlock, { rightToLeft, layout }: WordTable, header = block.header): WordTable => {
   const { id: _id, partId: _part, beforeQuestionId: _before, ...rows } = block;
-  return { ...rows, header: table.header && from === 0, rightToLeft: table.rightToLeft, ...(table.layout && { layout: table.layout }) } as T;
+  return { ...rows, header, rightToLeft, ...(layout && { layout }) };
+};
+/** A table without what some of its cells hold. */
+const emptied = (table: WordTable, holds: (row: number, column: number) => boolean): WordTable => {
+  const words = table.rows.reduce((next, cells, row) => cells.reduce((each, cell, column) => (holds(row, column) && cell ? withCellWriting(each, { row, column }, { paragraphs: [''] }) : each), next), table);
+  const pictures = table.pictures?.filter((picture) => !holds(picture.row, picture.column));
+  const { pictures: _all, ...rest } = words;
+  return pictures?.length ? { ...rest, pictures } : rest;
+};
+
+/**
+ * A table whose rows are in part the exam's: these, and the header's. The
+ * pupil's mark (« Note : …… / 20 ») beside the first of them is the header's
+ * still: the paper prints its own, and two would not always agree. « …… / 4 »
+ * is its exercise's.
+ */
+function partTable(table: WordTable, own: (row: number) => boolean): { own: WordTable; cut: WordTable | null } {
+  const first = table.rows.findIndex((_cells, row) => own(row));
+  const merges = table.merges ?? [];
+  const alone = (column: number) => !merges.some((merge) => merge.rows > 1 && merge.row <= first && merge.row + merge.rows > first && merge.column <= column && merge.column + merge.columns > column)
+    && !table.pictures?.some((picture) => picture.row === first && picture.column === column);
+  const marks = new Set(table.rows[first].flatMap((cell, column) => {
+    const lines = linesIn(cell);
+    return lines.length && lines.every((line) => isExamScale(scaleOf(line) ?? 0) && isHeaderLine(line)) && alone(column) ? [column] : [];
+  }));
+  const crossed = (from: number) => merges.some((merge) => merge.row < from && merge.row + merge.rows > from);
+  const apart = marks.size > 0 && !crossed(first + 1) && !crossed(first);
+  const cut = apart || table.rows.some((_cells, row) => !own(row))
+    ? tableRows(apart ? emptied(table, (row, column) => row === first && !marks.has(column)) : table, (row) => !own(row) || (apart && row === first)) : null;
+  let kept = tableRows(apart ? emptied(table, (row, column) => row === first && marks.has(column)) : table, own);
+  // A column that held the mark alone goes with it.
+  if (apart && !kept.merges?.length) {
+    for (const column of [...marks].reverse()) {
+      if (kept.rows[0].length > 1 && kept.rows.every((cells) => !cells[column].trim()) && !kept.pictures?.some((picture) => picture.column === column)) {
+        kept = asItem(editTable({ ...kept, ...AT }, { id: AT.id, row: 0, column }, 'deleteColumn'), kept);
+      }
+    }
+  }
+  return { own: kept, cut };
+}
+
+const sliced = (fragment: WritingFragment, from: number, to: number): WordItem => {
+  const block: FreeTextBlock = { ...AT, kind: 'text', ...fragment };
+  const at = (index: number) => fragment.paragraphs.slice(0, index).reduce((sum, paragraph) => sum + paragraph.length + 1, 0);
+  return { kind: 'text', fragment: fragmentOf(sliceWriting(block, at(from), at(to) - 1)) };
+};
+
+/**
+ * The header Word repeats over its pages, which is the school's whatever it
+ * says, and what an exam has in it all the same: from the first thing it asks,
+ * all that is no header's, as it was drawn, with its pictures.
+ */
+export function headingParts(items: readonly WordItem[]): { items: WordItem[]; cut: WordItem[] } {
+  const own: WordItem[] = [], cut: WordItem[] = [];
+  const lines = linesOf(items);
+  const named = lines.some(isLetterhead), asks = lines.some(asksPupils);
+  let under = false, begun = false;
+  const seen = (text: string) => { under ||= linesIn(text).some((line) => isHeaderLine(line) && !isLetterhead(line)); };
+  for (const item of items) {
+    if (item.kind === 'text') {
+      const { paragraphs } = item.fragment;
+      const mine = paragraphs.map((text) => {
+        const said = linesIn(text);
+        begun ||= holdsWork(text) || said.some(asksPupils);
+        seen(text);
+        return begun && (holdsWork(text) || isDrawn(text) || said.some((line) => !isHeaderLine(line)));
+      });
+      for (let from = 0, to = 0; from < paragraphs.length; from = to) {
+        while (to < paragraphs.length && mine[to] === mine[from]) to++;
+        (mine[from] ? own : cut).push(sliced(item.fragment, from, to));
+      }
+      continue;
+    }
+    if (item.kind !== 'table' || (item.pictures?.length && !item.rows.flat().some((cell) => linesIn(cell).length || holdsWork(cell)))) {
+      (under || begun || (asks && !named) ? own : cut).push(item);
+      continue;
+    }
+    const rows = readRows(item, !under && !begun).map((row) => {
+      begun ||= row === 'exam' || row === 'pictured';
+      return begun && row !== 'header' && row !== 'asked' && row !== 'blank';
+    });
+    item.rows.flat().forEach(seen);
+    if (!rows.includes(true)) { cut.push(item); continue; }
+    // Cells joined over both: in doubt, the exam's.
+    if (item.merges?.some((merge) => rows.slice(merge.row, merge.row + merge.rows).some((mine) => mine !== rows[merge.row]))) { own.push(item); continue; }
+    const parts = partTable(item, (row) => rows[row]);
+    own.push(parts.own);
+    if (parts.cut) cut.push(parts.cut);
+  }
+  // Instructions alone are on the pupils' copy by `askedOf`, and in the header as they were should it come back.
+  const onlyAsked = own.every((item) => (item.kind === 'text' ? item.fragment.paragraphs.every((text) => !isDrawn(text))
+    : item.kind === 'table' && !item.pictures?.length && item.rows.every((cells) => cells.filter((cell) => cell.trim()).length < 2)));
+  if (onlyAsked && linesOf(askedOf(own)).length === linesOf(own).length) return { items: [], cut: [...items] };
+  return { items: own, cut };
+}
+
+/** What the lines of a header ask the pupils, or give them to work on, as it is written there: it is on their copy too. */
+export function askedOf(items: readonly WordItem[]): WordItem[] {
+  let asked: FreeTextBlock | null = null;
+  const look = (block: FreeTextBlock) => {
+    let at = 0;
+    for (const line of freeValue(block).split(/(?<=[\n\u2028])/u)) {
+      const words = line.replace(/[\n\u2028]$/u, '');
+      const start = at + words.length - words.trimStart().length, end = at + words.trimEnd().length;
+      at += line.length;
+      if (!linesIn(words).some((each) => asksPupils(each) || isExamWork(each)) && !holdsEquation(words)) continue;
+      const said = withoutUsualSize(sliceWriting(block, start, end));
+      asked = asked ? joinWriting(asked, said) : said;
+    }
+  };
+  for (const item of items) {
+    if (item.kind === 'text') look({ ...AT, kind: 'text', ...item.fragment });
+    else if (item.kind === 'table') item.rows.forEach((cells, row) => cells.forEach((words, column) => look(cellText(AT, words, cellFormat(item, { row, column })))));
+  }
+  return asked ? [{ kind: 'text', fragment: fragmentOf(asked) }] : [];
+}
+/** A table's words say their size; those of the paper's own need not. */
+const withoutUsualSize = (block: FreeTextBlock): FreeTextBlock => {
+  const usual = /\p{Script=Arabic}/u.test(freeValue(block)) ? PAPER_PT.cs : PAPER_PT.latin;
+  const runs = block.runs?.flatMap(({ pt, ...run }) => (pt !== usual ? [{ ...run, ...(pt !== undefined && { pt }) }] : Object.keys(run).length > 2 ? [run] : []));
+  const { runs: _runs, ...rest } = block;
+  return runs?.length ? { ...rest, runs } : rest;
+};
+
+/** What the file marks its exam out of, by the header it opens with or what is right under it; null when it does not say. A mark further down is a part's. */
+export function wordScale(header: readonly WordItem[], items: readonly WordItem[]): number | null {
+  const inHeader = linesOf(header);
+  for (const line of inHeader) { const scale = scaleOf(line); if (scale) return scale; }
+  for (const line of linesOf(items.slice(0, 1))) { const scale = scaleOf(line); if (scale && isExamScale(scale)) return scale; }
+  for (const line of inHeader) { const scale = bareScaleOf(line); if (scale) return scale; }
+  return null;
 }
 
 /** The items on both sides of a place: an item, a paragraph of a text, or a row of a table. */
@@ -92,17 +234,14 @@ export function partedAt(items: readonly WordItem[], from: { item: number; parag
   const rest = items.slice(from.item);
   const taken = items.slice(0, from.item);
   if (from.row && rest[0]?.kind === 'table') {
-    const table = rest[0];
-    rest[0] = tableRows(table, from.row, table.rows.length);
-    taken.push(tableRows(table, 0, from.row));
+    const { own, cut } = partTable(rest[0], (row) => row >= from.row!);
+    rest[0] = own;
+    if (cut) taken.push(cut);
   }
   if (from.paragraph && rest[0]?.kind === 'text') {
     const { fragment } = rest[0];
-    const block: FreeTextBlock = { id: 'header', kind: 'text', partId: null, beforeQuestionId: null, ...fragment };
-    const start = fragment.paragraphs.slice(0, from.paragraph).reduce((sum, paragraph) => sum + paragraph.length + 1, 0);
-    const kept = sliceWriting(block, start, freeValue(block).length);
-    rest[0] = { kind: 'text', fragment: fragmentOf(kept) };
-    taken.push({ kind: 'text', fragment: fragmentOf(sliceWriting(block, 0, start - 1)) });
+    rest[0] = sliced(fragment, from.paragraph, fragment.paragraphs.length);
+    taken.push(sliced(fragment, 0, from.paragraph));
   }
   return { items: rest, cut: taken };
 }

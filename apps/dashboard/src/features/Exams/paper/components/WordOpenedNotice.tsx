@@ -16,6 +16,8 @@ type Props = {
   header: WordOpened['header'];
   /** Some of the file is otherwise on the paper. */
   changed: boolean;
+  /** What the file is marked out of, when the exam is out of another number. */
+  scale?: { file: number; exam: number };
   /** The file's own header put back; absent when none is kept aside. */
   onRestore?: () => void;
   /** The work the file took the place of, put back. */
@@ -32,10 +34,10 @@ const LINK = 'shrink-0 whitespace-nowrap rounded font-medium text-primary underl
  * matters most, and the rest is in Options. It leaves by itself, unless it
  * is being read, or warns of something.
  */
-export function WordOpenedNotice({ correction, header, changed, onRestore, onBack, onOptions, onClose }: Props) {
+export function WordOpenedNotice({ correction, header, changed, scale, onRestore, onBack, onOptions, onClose }: Props) {
   const { t } = useTranslation();
   const [held, setHeld] = useState(false);
-  const warns = correction || changed;
+  const warns = correction || changed || scale !== undefined;
   const stays = warns || held ? null : onBack ? STAYS_MS.replaced : STAYS_MS.usual;
   useEffect(() => {
     if (stays === null) return;
@@ -52,7 +54,7 @@ export function WordOpenedNotice({ correction, header, changed, onRestore, onBac
       <Icon className={cn('size-4 shrink-0', correction ? 'text-destructive' : warns ? 'text-amber-600 dark:text-amber-400' : 'text-green-600')} aria-hidden />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4">
         {correction ? <p role="alert" className="font-semibold text-destructive">{t('examPaper.word.opened.correction')}</p>
-          : <p role="status">{t('examPaper.word.opened.done')} · {t(`examPaper.word.opened.${said}`)}</p>}
+          : <p role="status">{t('examPaper.word.opened.done')} · {scale ? t('examPaper.word.opened.scale', scale) : t(`examPaper.word.opened.${said}`)}</p>}
         {onBack && <button type="button" className={LINK} onClick={onBack}>{t('examPaper.word.opened.back')}</button>}
         {onRestore && <button type="button" className={cn(LINK, onBack && 'max-lg:hidden')} onClick={onRestore}>{t('examPaper.word.opened.restore')}</button>}
         <button type="button" className={LINK} onClick={onOptions}>{t(changed ? 'examPaper.word.opened.details' : 'examPaper.file.options')}</button>

@@ -9206,6 +9206,7 @@
         "done": "Document Word importé",
         "school": "En-tête de l’établissement appliqué",
         "original": "En-tête d’origine conservé",
+        "scale": "noté sur {{file}} dans Word, sur {{exam}} dans l’examen : vérifiez le barème",
         "changed": "quelques éléments ont changé",
         "kept": "votre travail précédent est gardé dans l’historique",
         "correction": "Ce document est un corrigé : ne l’imprimez pas pour les élèves.",
@@ -10250,6 +10251,7 @@
         "key": "Question {{number}} : corrigé incomplet ({{answered}}/{{rows}} réponses)",
         "group": "Question {{number}} : ses sous-questions font {{points}} p sur {{planned}} prévus",
         "correction": "Cette copie est un corrigé (« {{text}} ») : ses réponses seront imprimées pour les élèves",
+        "scale": "{{text}} : la copie annonce une note sur {{written}}, l’examen est sur {{expected}}",
         "mark": "Points à compléter : « {{text}} »"
       },
       "allGood": "Tout est prêt : rien à vérifier.",

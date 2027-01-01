@@ -22,6 +22,21 @@ const INSTITUTION = new RegExp(String.raw`(?:royaume|minist[eè]re|acad[ée]mie|
 const EXAM = new RegExp(String.raw`(?:contr[ôo]le|[ée]valuation|examen|[ée]preuve|devoir|test|interrogation|(?:ال)?امتحان|(?:ال)?فرض|(?:ال)?مراقبة|(?:ال)?تقويم|(?:ال)?اختبار)s?${END}`, 'iuy');
 const SUBJECT = new RegExp(String.raw`(?:math[ée]matiques|maths?|fran[çc]ais|arabe|anglais|[ée]veil(?: scientifique)?|sciences?|svt|physique|chimie|histoire|g[ée]ographie|informatique|technologie|[ée]ducation|(?:ال)?رياضيات|(?:ال)?لغة|(?:ال)?نشاط العلمي|(?:ال)?تربية|(?:ال)?علوم|(?:ال)?اجتماعيات)${END}`, 'iuy');
 const YEARS = /\d{4}\s*[-–/]\s*\d{4}/uy;
+/**
+ * The words an exam's own name is made of: « Contrôle continu n° 2 de
+ * mathématiques », « الامتحان الموحد المحلي ». With any other (« Test de
+ * combustion ») it may be the title of an exercise.
+ */
+const OF_EXAMS = new RegExp(String.raw`^(?:${[
+  'n|no|num[ée]ro|de|du|des|d|la|le|les|l|et|en|pour|[àa]|au|aux|sur|premi[eè]re?|deuxi[eè]me|second[e]?|troisi[eè]me|quatri[eè]me|cinqui[eè]me|sixi[eè]me|[èe]re?|[èe]me|er|nde|fin|mi|i{1,3}|iv|vi{0,3}|[a-h]',
+  'continus?|[ée]crite?s?|orale?s?|finale?s?|blancs?|blanches?|locale?s?|locaux|provincial(?:e|es)?|provinciaux|r[ée]gional(?:e|es)?|r[ée]gionaux|national(?:e|es)?|nationaux|normalis[ée]e?s?|unifi[ée]e?s?|communs?|surveill[ée]s?|diagnostiques?|formatives?|sommatives?|certificati(?:f|ve)s?|p[ée]riodiques?|mensuel(?:le)?s?|hebdomadaires?|trimestriel(?:le)?s?|semestriel(?:le)?s?|annuel(?:le)?s?|libres?|maison|classe|rattrapage|soutien|rem[ée]diation|consolidation|r[ée]vision|synth[eè]se|bilan|entr[ée]e|sortie|passage|certificat|[ée]tudes|brevet|baccalaur[ée]at',
+  'niveau|cycle|trimestre|semestre|session|p[ée]riode|unit[ée]s?|module|s[ée]quence|s[ée]ance|le[çc]on|semaine|ann[ée]e|scolaires?|primaires?|secondaires?|coll[eè]ges?|coll[ée]gial(?:e|es)?|lyc[ée]e|[ée]cole|[ée]tablissement|cp|ce|cm|ac|aep|ap|bac|tc|dur[ée]e|min|h|janvier|f[ée]vrier|mars|avril|mai|juin|septembre|octobre|novembre|d[ée]cembre',
+  'math[ée]matiques|maths?|fran[çc]ais|arabe|anglais|amazighe?|espagnol|[ée]veil|scientifiques?|sciences?|svt|physique|chimie|histoire|g[ée]ographie|informatique|technologie|[ée]ducation|islamique|civique|artistique|citoyennet[ée]|vie|terre|naturelles?|sociales?|mati[eè]re|discipline',
+  'lecture|[ée]criture|grammaire|conjugaison|orthographe|vocabulaire|lexique|dict[ée]e|compr[ée]hension|production|expression|r[ée]daction|po[ée]sie|r[ée]citation|langues?|langage|communication|calcul|mental|num[ée]ration|nombres?|op[ée]rations|g[ée]om[ée]trie|mesures?|grandeurs|probl[eè]mes|alg[eè]bre|activit[ée]s?|acquis|comp[ée]tences|connaissances|apprentissages',
+  '(?:و|ب|ل|في|على|من|رقم|صعيد|الخاص|الخاصة)|(?:ال|لل|وال|بال|[لبو])?(?:موحدة?|محلية?|[إا]قليمية?|جهوية?|وطنية?|مستمرة?|محروسة?|كتابية?|شفوية?|شفهية?|منزلية?|تشخيصية?|تكوينية?|[إا]جمالية?|نهائية?|تجريبية?|داعمة|دعم|مؤسسة|مدرسة|[أا]ول|[أا]ولى|ثانية?|ثالثة?|رابعة?|خامسة?|سادسة?|دورة|[أا]سدس|[أا]سدوس|مرحلة|وحدة|فترة|سنة|دراسية?|مستوى|قسم|سلك|تعليم|ابتدائية?|[إا]عدادية?|[إا]شهادية?|شهادة|دروس|نيل|مدة|دقيقة)',
+  '(?:ال|لل|وال|بال|[لبو])?(?:مادة|رياضيات|لغة|عربية|فرنسية|[إا]نجليزية|[أا]مازيغية|نشاط|[أا]نشطة|علمي|علمية|علوم|حياة|[أا]رض|فيزياء|كيمياء|تربية|[إا]سلامية|تشكيلية|فنية|مدنية|اجتماعيات|تاريخ|جغرافيا|قراءة|مقروء|فهم|[إا]ملاء|تعبير|[إا]نشاء|خط|صرف|تحويل|نحو|تراكيب|معجم|شكل|كتابة|تطبيقات|حساب|هندسة|قياس|قرآن|كريم|حديث|محفوظات|استماع|تحدث|مكون)',
+].join('|')})$`, 'iu');
+const namesExam = (words: string) => (words.replace(/[\u064B-\u0652\u0640]/gu, '').match(/\p{L}+/gu) ?? []).every((word) => OF_EXAMS.test(word));
 
 const DETERMINER = String.raw`(?:les?|la|l['’]|ces?(?!\s*\d)|cette|cet|chaque|chacun|une?|des|tous|toutes|ton|ta|tes|dans|chez|selon|par)`;
 /** What a teacher asks for, in the words exams are written in. */
@@ -63,8 +78,20 @@ const OPEN_DATE = /^\s*(?:[.…_]+\s*\/\s*){2}(?:(?:19|20)\d{2}|[.…_]+)\s*$/u;
 /** Room to write in. */
 const WRITING_ROOM = /\.{2,}|[…_]/u;
 const OUT_OF = /^[\s:.…_-]*\/\s*\d{1,3}\s*$|^\s*\d{1,3}\s*\/[\s.…_-]*$/u;
-/** A year and nothing else. */
-export const isYear = (words: string) => /^\s*(?:19|20)\d{2}\s*$/u.test(words);
+/** The first year a Word file of this kind could be written in: what is dated before is what an exam speaks of. */
+const FIRST_FILE = 2007;
+const HIJRI = { from: 1428, to: 1500 };
+/** Whether a date or a year in it is no exam's: « 11/01/1944 », « 1956 ». */
+function isPast(words: string) {
+  const years = [...words.matchAll(/(?<!\d)\d{4}(?!\d)/gu)].map(([year]) => Number(year));
+  const short = /(?<!\d)\d{1,2}\s*[-–/.]\s*\d{1,2}\s*[-–/.]\s*(\d{2})(?!\d)/u.exec(words);
+  if (!years.length && short) years.push(2000 + Number(short[1]));
+  return years.some((year) => (year < FIRST_FILE || year > 2050) && !(year >= HIJRI.from && year <= HIJRI.to && /\p{Script=Arabic}/u.test(words)));
+}
+/** The fields a date or a year goes in; a school year is the exam's, however old the file. */
+const DATED = /^(?:date|ann[ée]e(?!\s+scolaire)|session|التاريخ|السنة(?!\s+الدراسية)|الدورة)/iu;
+/** A year an exam may be of, and nothing else. */
+export const isYear = (words: string) => /^\s*20\d{2}\s*$/u.test(words) && !isPast(words);
 /** An operation between figures or places for them, a comparison, a list of figures. */
 const CALCULATION = new RegExp([
   String.raw`[=≠≤≥±√<>]`,
@@ -79,6 +106,7 @@ const CALCULATION = new RegExp([
  * is for what stands around it to say (`isYear`).
  */
 export function isExamWork(words: string): boolean {
+  if (!/\p{L}/u.test(words) && !OUT_OF.test(words) && /(?:19|20)\d{2}|\d\s*[-–/.]\s*\d+\s*[-–/.]\s*\d/u.test(words) && isPast(words)) return true;
   const line = words.replace(/\u00a0/gu, ' ').replace(DATE, ' ')
     .replace(SCHOOL_YEAR, (years, from, to) => (Number(to) === Number(from) + 1 ? ' ' : years)).trim();
   if (CALCULATION.test(line)) return true;
@@ -109,7 +137,8 @@ function readFields(line: string): HeaderField[] | null {
       at = next;
       continue;
     }
-    const named = about ? 0 : match(INSTITUTION, line, at) || match(EXAM, line, at) || match(SUBJECT, line, at) || match(YEARS, line, at);
+    const exam = about ? 0 : match(EXAM, line, at);
+    const named = about ? 0 : match(INSTITUTION, line, at) || exam || match(SUBJECT, line, at) || match(YEARS, line, at);
     const number = about || named ? 0 : /^\d+(?![\p{L}\d])/u.exec(line.slice(at))?.[0].length ?? 0;
     // « École, maison, jardin » is a list of words.
     if ((!about && !named && !number) || (named && /^\s*[,;]/u.test(line.slice(at + named)))) return null;
@@ -122,6 +151,7 @@ function readFields(line: string): HeaderField[] | null {
     while (end < line.length && !match(about ? ROOM_HERE : NAME_ENDS, line, end) && !(/[\s|,/(]/u.test(line[end - 1]) && fieldAt(line, end))) end++;
     const value = line.slice(from + colon, end).trim();
     if (value.length > (about ? VALUE.about : VALUE.named)) return null;
+    if ((exam && !namesExam(value)) || (about && DATED.test(line.slice(at)) && isPast(line.slice(at, end)))) return null;
     // « Année 1944 : …… » asks what goes with it.
     if (/\p{N}\s*:$/u.test(value) && WRITING_ROOM.test(line.slice(end))) return null;
     if (about && !/^date/iu.test(line.slice(at)) && OPENS_ON.test(value)) return null;
@@ -183,6 +213,23 @@ export const isHeaderLine = (words: string) => {
   const line = words.replace(/\u00a0/gu, ' ').trim();
   return correctionLabel(line) !== null || (!isExamWork(line) && isFields(line) && !asksPupils(line));
 };
+/** Whether it opens as the exam's name does, with words of its own: over the fields, « Évaluation sur les volcans » is its title. */
+export const mayNameExam = (words: string) => {
+  const line = words.replace(/\u00a0/gu, ' ').trim();
+  return match(EXAM, line, 0) > 0 && line.length <= VALUE.named && !isExamWork(line) && !asksPupils(line) && !isFields(line);
+};
+/** What a pupil's mark is written out of: 20 in « Note : …… / 20 », never in « Note : 15/20 ». */
+export const scaleOf = (words: string): number | null => {
+  const found = /(?<!\p{L})(?:notes?|(?:ال)?نقطة)(?!\p{L})[^\p{L}\d/]*(?:\/\s*(\d{1,3})(?![\d/])|(\d{1,3})\s*\/(?!\s*\d))/iu.exec(words.replace(/\u00a0/gu, ' '));
+  const scale = Number(found?.[1] ?? found?.[2]);
+  return scale > 0 ? scale : null;
+};
+/** The same written with no word, as a header may have it: « …… / 20 ». */
+export const bareScaleOf = (words: string): number | null => (OUT_OF.test(words) ? Number(/\d{1,3}/u.exec(words)![0]) || null : null);
+/** What a mark is out of for a whole exam; « …… / 4 » is rather an exercise's. */
+export const isExamScale = (scale: number) => [10, 20, 30, 40, 50, 60, 100].includes(scale);
+/** Whether a header's words have « Note », its number maybe in another line or cell. */
+export const namesMark = (words: string) => /(?<!\p{L})(?:notes?|(?:ال)?نقطة)(?!\p{L})/iu.test(words);
 /** Whether it opens with the school or who it answers to: « École Al Amal », « مدرسة الأمل ». */
 export const isInstitutionLine = (words: string) => match(INSTITUTION, words.trim(), 0) > 0 && isHeaderLine(words);
 
@@ -200,7 +247,7 @@ export const isOpenLabel = (words: string) => {
 /** What a header's field is filled with in a cell beside it: a class, a date, the teacher. Never a pupil's name, which a lesson's table has too. */
 export const isFieldValue = (words: string) => {
   const line = words.replace(/\u00a0/gu, ' ').trim();
-  return /^(?:cp|ce\s?\d|cm\s?\d|\d\s*(?:[èe]me|e|ac|bac))(?:\s?(?:[A-Z]|\/?\s?\d))?$/iu.test(line) || (/\d/u.test(line) && !line.replace(DATE, '').trim())
+  return /^(?:cp|ce\s?\d|cm\s?\d|\d\s*(?:[èe]me|e|ac|bac))(?:\s?(?:[A-Z]|\/?\s?\d))?$/iu.test(line) || (/\d/u.test(line) && !line.replace(DATE, '').trim() && !isPast(line))
     || /^(?:mme|mlle|mr?\.?|prof\.?|الأستاذة?)\s+\p{L}[\p{L}'’.-]*(?:\s+\p{L}[\p{L}'’.-]*)?$/iu.test(line);
 };
 /** « 45 دقيقة », « Une heure : 60 min »: how long the exam is, however the rest is written. */
@@ -208,8 +255,8 @@ export const tellsDuration = (words: string) => words.trim().length <= VALUE.abo
 
 /** What a header is known by: without one of these, fields and names alone are the exam's (« Date : …… », « Unité 2 »). */
 const KNOWN_BY = /(?<!\p{L})(?:(?:pr[ée])?noms?|[ée]l[èe]ve|classe|niveau|ann[ée]e scolaire|notes?|n\s*[°º] d['’]examen|contr[ôo]les?|[ée]valuations?|examens?|[ée]preuves?|devoirs?|tests?|interrogations?|royaume|minist[eè]re|acad[ée]mie|direction|d[ée]l[ée]gation|ال[اإ]سم|اسم التلميذ|النسب|رقم الامتحان|القسم|المستوى|السنة|النقطة|(?:ال)?امتحان|(?:ال)?فرض|(?:ال)?مراقبة|(?:ال)?تقويم|(?:ال)?اختبار|(?:ال)?مملكة|(?:ال)?وزارة|(?:ال)?أكاديمية|(?:ال)?مديرية)(?!\p{L})/iu;
-/** A school by its name: « École Al Amal », unlike « École buissonnière ». */
-const SCHOOL_NAME = /^(?:[ée]cole|groupe scolaire|[ée]tablissement|coll[eè]ge|lyc[ée]e|institution)\s+(?:priv[ée]e?\s+|primaire\s+)?\p{Lu}|^(?:ال)?(?:مدرسة|مؤسسة|مجموعة|ثانوية|إعدادية)\s+\p{L}/u;
+/** A school by its name: « École Al Amal », « Lycée 11 janvier », unlike « École buissonnière ». */
+const SCHOOL_NAME = /^(?:[ée]cole|groupe scolaire|[ée]tablissement|coll[eè]ge|lyc[ée]e|institution)\s+(?:priv[ée]e?\s+|primaire\s+)?(?:\p{Lu}|\d{1,2}\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)(?!\p{L}))|^(?:ال)?(?:مدرسة|مؤسسة|مجموعة|ثانوية|إعدادية)\s+\p{L}/u;
 export const isHeaderKnown = (words: string) => KNOWN_BY.test(words) || SCHOOL_NAME.test(words.trim().replace(/^\p{L}/u, (first) => first.toLowerCase()).replace(/^groupe Scolaire/u, 'groupe scolaire'));
 /**
  * Whether a line of text, all of it a header's words, may be the exam's all

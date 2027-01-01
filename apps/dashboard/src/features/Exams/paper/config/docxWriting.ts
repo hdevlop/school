@@ -2761,7 +2761,7 @@ function drawnBoxes(node: XmlNode, order: number): DrawnBox[] {
 // ---------------------------------------------------------------------------
 
 /** The paper's usual size, for Latin and Arabic words, in points. */
-const PAPER_PT = { latin: 11.5, cs: 12.5 } as const;
+export const PAPER_PT = { latin: 11.5, cs: 12.5 } as const;
 
 /**
  * A size read from Word, both in half points: the exact one, so that a paper

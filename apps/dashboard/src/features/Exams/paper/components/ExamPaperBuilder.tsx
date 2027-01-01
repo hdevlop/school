@@ -1198,9 +1198,9 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     if (issue.kind === 'total') { openQuestion(null); setPanel('details'); return; }
     if (issue.kind === 'group') { openQuestion(issue.questionId, { focus: true }); return; }
     if (issue.kind === 'correction' && issue.questionId) { openQuestion(issue.questionId, { focus: true }); return; }
-    if (issue.kind === 'mark' || (issue.kind === 'correction' && issue.blockId)) {
+    if (issue.kind === 'mark' || issue.kind === 'scale' || (issue.kind === 'correction' && issue.blockId)) {
       openQuestion(null);
-      const start = issue.kind === 'mark' ? issue.start : 0;
+      const start = issue.kind === 'correction' ? 0 : issue.start;
       const at = { partId: issue.partId, beforeQuestionId: issue.beforeQuestionId, id: issue.blockId!, start, end: start };
       if (inDocument) onSheet.current?.goTo(at); else setWritingFocus(at);
       return;
@@ -1795,6 +1795,7 @@ function Builder({ owner, state, examId, start, view, onExamChanged }: { owner: 
     onOptions: () => setDialog('options'),
     notice: canEdit && opened?.told && stillOpened ? (
       <WordOpenedNotice correction={opened.result.correction !== null} header={opened.result.header} changed={opened.result.notes.length > 0}
+        scale={opened.result.scale !== null && opened.result.scale !== paper.header.totalPoints ? { file: opened.result.scale, exam: paper.header.totalPoints } : undefined}
         onRestore={written.wordHeader?.length ? originalHeader : undefined}
         onBack={opened.replaced ? backToWork : undefined} onOptions={() => setDialog('options')} onClose={closeOpened} />
     ) : null,

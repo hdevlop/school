@@ -1,15 +1,14 @@
-import { EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, type ExamPaper, type ExamPaperLanguage, type FreeBlock } from '@sms/contracts';
+import { EXAM_PAPER_LIMITS, paperItemPictureCount, paperPictureCount, type ExamPaper, type ExamPaperLanguage, type FreeBlock, type FreeTextBlock } from '@sms/contracts';
 import { opensInEditor } from '../adapter/opensInEditor';
 import { paperCorrection, underCorrectionLabel, withoutAddedLabel, wordCorrection } from './correctionSheet';
 import { type DocxGap, type DocxNote, type DocxPage } from './docxWriting';
 import { clearedPaper, isPaperBlank } from './examPaperModel';
 import { editTable } from './freeTable';
-import { asksPupils, isExamWork } from './headerLines';
 import { linesIn } from './headerTable';
 import { writingAt, writingRequestFits, type FreeSelection } from './paperFreeText';
 import { changePage, pageSetup, type PageFrame } from './paperPage';
 import { fillDocxGaps, hasWordContent, placeBlocks, placeWordItems, withEachWriting, withWordPage, type WordItem } from './paperWordImport';
-import { openingHeader, printedHeaderOf } from './wordHeader';
+import { askedOf, headingParts, openingHeader, printedHeaderOf, wordScale } from './wordHeader';
 import { freeValue, replaceWriting, sliceWriting } from './writingFormat';
 
 /**
@@ -43,12 +42,11 @@ export type WordOpened = {
   notes: DocxNote[];
   /** What the file says it is when it is a correction. */
   correction: string | null;
+  /** What the file is marked out of, where it says so: the exam's own may be another. */
+  scale: number | null;
 };
 
 const TOP = { partId: null, beforeQuestionId: null };
-/** What the pupils are asked, or given to work on, in a file's header: it stays on their copy. */
-const askedIn = (items: readonly WordItem[]) => items.flatMap(textsOf).flatMap(linesIn).filter((line) => asksPupils(line) || isExamWork(line)).map((line) => line.trim());
-
 /** The paper a file is opened on: one written before gives its look and page away with its content, as a new one. */
 function freshPaper(paper: ExamPaper): ExamPaper {
   if (isPaperBlank(paper)) return clearedPaper(paper);
@@ -140,13 +138,13 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
   const headed = new Set((heading?.items ?? []).flatMap(textsOf).flatMap(wordsIn));
   const unheld = word.notes.filter((note) => note.kind === 'header' && note.near !== base.header.page?.header && wordsIn(note.near).some((each) => !headed.has(each)));
   const running: WordItem[] = unheld.map(({ near }) => ({ kind: 'text', fragment: { paragraphs: [near] } }));
-  const over = [...(heading?.items ?? []), ...running];
+  const parts = headingParts(heading?.items ?? []);
+  const scale = printed ? null : wordScale([...(heading?.items ?? []), ...(top?.cut ?? [])], word.items);
 
   const open = (replaced: boolean): WordOpened | { refused: 'empty' | 'tooLong' | 'unreadable' } => {
     const sure = replaced && top && hasWordContent(top.items) ? top : null;
-    const cut = replaced ? [...over, ...(sure && !printed ? sure.cut : [])] : [];
-    const asked = askedIn(cut);
-    const taken: WordItem[] = replaced ? [...(asked.length ? [{ kind: 'text' as const, fragment: { paragraphs: asked } }] : []), ...(sure?.items ?? word.items)] : [...over, ...word.items];
+    const cut = replaced ? [...parts.cut, ...running, ...(sure && !printed ? sure.cut : [])] : [];
+    const taken: WordItem[] = replaced ? [...askedOf(cut), ...parts.items, ...(sure?.items ?? word.items)] : [...(heading?.items ?? []), ...running, ...word.items];
     const filled = (items: readonly WordItem[]) => fillDocxGaps(items, gaps);
     const shown: ExamPaper = { ...base, header: { ...base.header, showLetterhead: replaced || !(heading || top) } };
     const { items, notes: lost } = withinRoom(clearedPaper(base), filled(underCorrectionLabel(taken, correction)));
@@ -162,7 +160,7 @@ export function openWord(paper: ExamPaper, word: WordFile, { newId, gaps, aside 
     const told = word.notes.filter((note) => note.kind !== 'answerKey' && note.kind !== 'headerLike' && !(note.kind === 'header')
       && !(note.kind === 'footer' && note.near === next.header.page?.footer) && !(note.kind === 'pageLayout' && next.header.page?.orientation === 'landscape')
       && !(fold(note.near) && lines.some((line) => line.includes(fold(note.near)))));
-    return { paper: next, focus: opening(next) ?? placed.focus, header: next.header.showLetterhead === false ? 'original' : 'school', notes: [...told, ...lost], correction };
+    return { paper: next, focus: opening(next) ?? placed.focus, header: next.header.showLetterhead === false ? 'original' : 'school', notes: [...told, ...lost], correction, scale };
   };
   return open(aside);
 }
@@ -192,6 +190,9 @@ function withoutAsked(blocks: readonly FreeBlock[], asked: readonly string[]): F
   });
 }
 
+/** How writing looks, in one order whoever wrote it down. */
+const looks = ({ runs = [], layout = [] }: Pick<FreeTextBlock, 'runs' | 'layout'>) => JSON.stringify([runs, layout].map((all) => all.map((each) => Object.entries(each).sort(([one], [other]) => (one < other ? -1 : 1)))));
+
 /**
  * The file's header put back at the top, in place of the school's. What it
  * asks the pupils is asked once: in the header again when their copy still
@@ -202,15 +203,17 @@ export function withOriginalHeader(paper: ExamPaper, newId: () => string): ExamP
   const { wordHeader, ...rest } = paper;
   if (!wordHeader?.length) return null;
   const top = writingAt(rest, null, null)[0];
-  const said = withoutAddedLabel(top, wordHeader);
-  const unlabelled = said ? said.block : top;
-  const asked = askedIn(itemsOf(wordHeader));
-  // Taken out of the header it was plain writing: any formatting of it is the teacher's too.
-  const untouched = unlabelled?.kind === 'text' && asked.every((line, index) => unlabelled.paragraphs[index] === line)
-    && !unlabelled.runs?.some((run) => run.start < asked.join('\n').length) && !unlabelled.layout?.some(({ index }) => index < asked.length);
-  const bare = !asked.length || !untouched ? unlabelled
-    : unlabelled.paragraphs.length > asked.length ? sliceWriting(unlabelled, asked.join('\n').length + 1, freeValue(unlabelled).length) : null;
-  const header = asked.length && !untouched ? withoutAsked(wordHeader, asked) : wordHeader;
+  const label = withoutAddedLabel(top, wordHeader);
+  const unlabelled = label ? label.block : top;
+  const [asked] = askedOf(itemsOf(wordHeader));
+  const said = asked?.kind === 'text' ? asked.fragment : null;
+  const end = said ? freeValue(said).length : 0;
+  // Its words as they were and looking as they did there: any other is the teacher's.
+  const untouched = said !== null && unlabelled?.kind === 'text' && said.paragraphs.every((line, index) => unlabelled.paragraphs[index] === line)
+    && looks(sliceWriting(unlabelled, 0, end)) === looks(said);
+  const bare = !untouched ? unlabelled
+    : unlabelled.paragraphs.length > said.paragraphs.length ? sliceWriting(unlabelled, end + 1, freeValue(unlabelled).length) : null;
+  const header = said && !untouched ? withoutAsked(wordHeader, said.paragraphs.flatMap(linesIn).map((line) => line.trim())) : wordHeader;
   const base: ExamPaper = { ...rest, header: { ...rest.header, showLetterhead: false },
     ...(bare !== top && { freeBlocks: rest.freeBlocks!.flatMap((block) => (block !== top ? [block] : bare ? [bare] : [])) }) };
   const first = writingAt(base, null, null)[0];
@@ -246,8 +249,7 @@ export function withSchoolHeader(paper: ExamPaper, newId: () => string): ExamPap
     return { ...table, ...at };
   });
   const correction = paperCorrection(paper);
-  const asked = askedIn(found.cut);
-  const kept = [...(asked.length ? made([{ kind: 'text', fragment: { paragraphs: asked } }], newId) : []), ...made(found.items, (index) => blocks[blocks.length - found.items.length + index].id)];
+  const kept = [...made(askedOf(found.cut), newId), ...made(found.items, (index) => blocks[blocks.length - found.items.length + index].id)];
   const next: ExamPaper = { ...shown, freeBlocks: [...kept, ...rest], wordHeader: made(found.cut, newId) };
   if (!correction || paperCorrection(next)) return next;
   const [label] = made(underCorrectionLabel(itemsOf(kept), correction.label), newId);

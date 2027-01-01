@@ -3,7 +3,7 @@
 // window, no AI and no question asked. What was done is told over the paper; the file's own header comes back from there
 // or from Options; earlier work is kept and one click away. Invented files only. SHOTS=<folder>: the screens.
 import assert from 'node:assert/strict';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 import { browser, build, editorStyles, fits, gap, header, open, paperOf, question, server, styles } from './exam-builder-page.mjs';
 
@@ -22,6 +22,20 @@ const pictured = (...body) => Buffer.from(zipSync({
   'word/_rels/document.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>'),
   'word/media/image1.png': new Uint8Array(SQUARE),
 }));
+
+/** Writing with that picture, in the header Word repeats over its pages; then the exam. */
+const running = (heading, ...body) => {
+  const parts = unzipSync(pictured(heading));
+  const open = strFromU8(parts['word/document.xml']);
+  const space = open.slice(open.indexOf(' '), open.indexOf('>'));
+  return Buffer.from(zipSync({
+    'word/document.xml': strToU8(`<w:document${space}><w:body>${body.join('')}<w:sectPr><w:headerReference w:type="default" r:id="rId9"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>`),
+    'word/_rels/document.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>'),
+    'word/header1.xml': strToU8(`<w:hdr${space}>${heading}</w:hdr>`),
+    'word/_rels/header1.xml.rels': parts['word/_rels/document.xml.rels'],
+    'word/media/image1.png': parts['word/media/image1.png'],
+  }));
+};
 
 const TOP = tbl([['Groupe scolaire Les Oliviers', 'Année scolaire : 2026/2027'], ['Nom et prénom : ……………', 'Classe : CE2']]);
 const EXERCISES = [p('Exercice 1 : Calcule', { bold: true }), p('12 + 5 = ……'), tbl([['5 + 3', '8 - 2'], ['……', '……']]), p('Exercice 2 : Écris une phrase.', { bold: true }), p('…………………………')];
@@ -283,7 +297,7 @@ const checks = {
     const fields = ['Nom : …………', 'Classe : CE6'];
     const figure = tbl([fields, ['Observe la figure.', 'Note : …… / 20']]).replace('Observe la figure.</w:t></w:r>', (words) => `${words}${PICTURE}`);
     for (const [name, lang, file, pupils, gone] of [
-      ['figure', 'fr', pictured(figure, p('Combien de triangles vois-tu ?')), ['Observe la figure.', 'Note : …… / 20', 'Combien de triangles vois-tu ?'], 'Classe : CE6'],
+      ['figure', 'fr', pictured(figure, p('Combien de triangles vois-tu ?')), ['Observe la figure.', 'Combien de triangles vois-tu ?'], 'Note : …… / 20'],
       ['years', 'fr', docx(p('École Al Amal'), p('Nom : ……… Classe : CE6'), p('Histoire'), p('1944 : ………………'), p('1956 : ………………'), p('Quel événement correspond à chaque année ?')), ['1944 : ………………', '1956 : ………………', 'Quel événement correspond à chaque année ?'], 'Histoire'],
       ['years-ar', 'ar', docx(...['الاسم : …… القسم : ……', 'التاريخ', '1944 : ……………', '1956 : ……………', 'ما الحدث المرتبط بكل سنة ؟'].map((line) => p(line, { rtl: true }))), ['1944 : ……………', '1956 : ……………', 'ما الحدث المرتبط بكل سنة ؟'], 'التاريخ'],
       ['pupils', 'fr', docx(tbl([['Nom : Ali', 'Classe : CE6'], ['Nom : Sara', 'Classe : CE5']]), p('Qui est en CE5 ?')), ['Nom : Ali', 'Classe : CE6', 'Nom : Sara', 'Classe : CE5', 'Qui est en CE5 ?'], null],
@@ -311,6 +325,50 @@ const checks = {
       } else assert.equal(aside(school.papers.to), '');
       await it.close();
     }
+  },
+  'a figure in Word’s page header, a past date, a title and a coloured instruction stay': async (app) => {
+    const fields = ['Nom : …………', 'Classe : CE6'];
+    const figure = tbl([fields, ['Observe la figure.', 'Note : …… / 20']]).replace('Observe la figure.</w:t></w:r>', (words) => `${words}${PICTURE}`);
+    const coloured = tbl([fields, ['Observe la figure.', 'Note : …… / 20']]).replace('<w:r><w:t xml:space="preserve">Observe', '<w:r><w:rPr><w:b/><w:u w:val="single"/><w:color w:val="932840"/></w:rPr><w:t xml:space="preserve">Observe');
+    const top = [p('École Al Amal'), p('Nom : ……… Classe : CE6')];
+    for (const [name, file, pupils, figures] of [
+      ['running', running(figure, p('Combien de triangles vois-tu ?')), ['Observe la figure.', 'Combien de triangles vois-tu ?'], 1],
+      ['date', docx(...top, p('Date : 11/01/1944'), p('Que s’est-il passé au Maroc ce jour-là ?')), ['Date : 11/01/1944', 'Que s’est-il passé au Maroc ce jour-là ?'], 0],
+      ['science', docx(...top, p('Test de combustion'), p('Matériel : une bougie et un verre.')), ['Test de combustion', 'Matériel : une bougie et un verre.'], 0],
+      ['emphasis', docx(coloured, p('Combien de triangles vois-tu ?')), ['Observe la figure.', 'Combien de triangles vois-tu ?'], 0],
+    ]) {
+      const school = server({ papers: { to: blank() } });
+      const it = await start(app, school);
+      await choose(it, file);
+      await it.saved(() => words(school.papers.to) === pupils.join('\n') && school.papers.to.header.showLetterhead !== false);
+      const { freeBlocks } = school.papers.to;
+      assert.equal(freeBlocks.reduce((sum, block) => sum + (block.kind === 'image' ? 1 : block.pictures?.length ?? 0), 0), figures, name);
+      if (name === 'emphasis') {
+        const look = await sheet(it).getByText('Observe la figure.', { exact: true }).evaluate((words) => { const { color, fontWeight } = getComputedStyle(words); return [color, Number(fontWeight) >= 600]; });
+        assert.deepEqual(look, ['rgb(147, 40, 64)', true]);
+      }
+      await it.shot(`word-first-whole-${name}`);
+      await act(it, 'restore').click();
+      await it.saved(() => school.papers.to.header.showLetterhead === false && pupils.every((line) => words(school.papers.to).split(line).length === 2));
+      await it.close();
+    }
+  },
+  'a file marked out of 20 for an exam out of 10 says so, and as long as the paper does': async (app) => {
+    const school = server({ marks: 10, papers: { to: paperOf({ header: { ...header(10), kind: 'continuous', numbering: undefined } }, 10, 'fr') } });
+    const it = await start(app, school);
+    await choose(it, docx(tbl([['Nom : …………', 'Classe : CE6'], ['1) Calcule 3 × 4.', 'Note : …… / 20']]), p('2) Calcule 7 × 8.')));
+    await notice(it).getByText(it.t.word.opened.scale.replace('{{file}}', '20').replace('{{exam}}', '10')).waitFor();
+    await apart(it);
+    await it.shot('word-first-scale');
+    // The school's header alone gives the mark: nothing to put right on the paper.
+    await it.saved(() => words(school.papers.to) === '1) Calcule 3 × 4.\n2) Calcule 7 × 8.' && aside(school.papers.to).includes('Note : …… / 20'));
+    assert.equal(school.papers.to.header.totalPoints, 10);
+    await act(it, 'restore').click();
+    await it.saved(() => words(school.papers.to).includes('Note : …… / 20'));
+    await it.page.getByRole('button', { name: new RegExp(`^${it.t.question.toCheck.replace('{{count}}', '[0-9]+')}`, 'u') }).first().hover();
+    await it.page.getByText(/Note : …… \/ 20.* : la copie annonce une note sur 20, l’examen est sur 10/u).first().waitFor();
+    await it.shot('word-first-scale-check');
+    await it.close();
   },
   'an instruction changed by the teacher is the only one once the original header is back': async (app) => {
     const ask = 'Réponds sur la feuille.', mine = 'Écris dans le cahier.', question = 'Exercice 1. Quelle est la capitale du Maroc ?';

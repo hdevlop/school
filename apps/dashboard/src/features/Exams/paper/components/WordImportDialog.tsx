@@ -12,7 +12,8 @@ import { DOCX_GAPS, groupDocxNotes, type DocxGap, type DocxPage } from '../confi
 import type { FreeSelection } from '../config/paperFreeText';
 import { sheetWidthPx } from '../config/paperPage';
 import { changesPage, fillDocxGaps, hasDocxGaps, hasWordContent, placeWordItems, withoutWordPictures, withWordPage, wordCaret, type WordItem, type WordPlacement } from '../config/paperWordImport';
-import { wordHeaderOf } from '../config/wordHeader';
+import { linesIn } from '../config/headerTable';
+import { askedOf, headingParts, wordHeaderOf, wordScale } from '../config/wordHeader';
 
 const DOCX_GAP_KINDS = Object.keys(DOCX_GAPS) as DocxGap[];
 import { framedExercises, readWrittenExercises } from '../config/writtenExercises';
@@ -83,11 +84,6 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
   const heading = word.heading && hasWordContent(word.heading.items) ? word.heading : undefined;
   const chooseHeader = wholePaper && Boolean(header || heading);
   // All that goes with the file's header, told before it is left out: its own lines, and those of Word's page header.
-  const headerLines = useMemo(() => [
-    ...(heading?.items ?? []).flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.map((row) => row.join(' ')) : []))
-      .map((line) => line.replace(/\s+/gu, ' ').trim()).filter(Boolean),
-    ...(header?.header ?? []),
-  ], [header, heading]);
   const showLetterhead = chooseHeader ? skipHeader : undefined;
   const keepHeading = chooseHeader && !skipHeader && heading;
   // Word's page (its orientation, margins and running lines), taken only when the teacher says so, and seen first in the preview.
@@ -105,28 +101,43 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
     observer.observe(box);
     return () => observer.disconnect();
   }, [sheetWidth]);
+  const parts = useMemo(() => headingParts(heading?.items ?? []), [heading]);
+  // What a header asks the pupils stays, as when the file is opened.
+  const asked = useMemo(() => askedOf([...parts.cut, ...(header && !header.printed ? header.cut : [])]), [parts, header]);
+  const [headingLines, headerLines] = useMemo(() => {
+    const fold = (line: string) => line.replace(/\s+/gu, ' ').trim();
+    const stays = new Set(asked.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : [])).flatMap(linesIn).map(fold));
+    const gone = (items: readonly WordItem[]) => items.flatMap((item) => (item.kind === 'text' ? item.fragment.paragraphs : item.kind === 'table' ? item.rows.flat() : []))
+      .flatMap(linesIn).map(fold).filter((line) => !stays.has(line));
+    return [gone(parts.cut), header?.printed ? header.header : gone(header?.cut ?? [])];
+  }, [parts, header, asked]);
+  const scale = useMemo(() => (header?.printed ? null : wordScale([...(heading?.items ?? []), ...(header?.cut ?? [])], word.items)), [header, heading, word.items]);
   const notes = useMemo(() => {
     // Word's page taken, what it would have lost is not told.
     // A correction is told apart, before anything else.
     const told = word.notes.filter((note) => note.kind !== 'answerKey' && !(page && note.kind === 'pageLayout') && !(note.kind === 'header' && (keepHeading || page?.header === note.near)) && !(note.kind === 'footer' && page?.footer === note.near));
     if (keepHeading) told.push(...keepHeading.notes.filter((note) => note.kind !== 'headerLike'));
-    if (!header) return groupDocxNotes(told);
+    // A page header read line by line: only what goes of it is told.
+    const partly = !keepHeading && (parts.items.length > 0 || asked.length > 0);
+    const said = partly ? told.flatMap((note) => (note.kind !== 'header' ? [note] : headingLines.length ? [{ ...note, near: headingLines.join(' – ') }] : [])) : told;
+    if (!header) return groupDocxNotes(said);
     // What stood in the header left out (its logo, the emblem) is not imported anyway: not told.
     const fold = (text: string) => text.replace(/…$/u, '').replace(/[|\s]+/gu, ' ').trim();
     const lines = header.header.map(fold);
     const inHeader = (near: string) => skipHeader && Boolean(fold(near)) && lines.some((line) => line.includes(fold(near)));
-    return groupDocxNotes(told.filter((note) => note.kind !== 'headerLike' && !inHeader(note.near)));
-  }, [word.notes, header, skipHeader, page, keepHeading]);
+    return groupDocxNotes(said.filter((note) => note.kind !== 'headerLike' && !inHeader(note.near)));
+  }, [word.notes, header, skipHeader, page, keepHeading, parts, asked, headingLines]);
   // What the paper cannot draw: a word saying what to redo where it stood, or nothing.
   const gaps = useMemo(() => hasDocxGaps(word.items) || (keepHeading && hasDocxGaps(keepHeading.items)), [word.items, keepHeading]);
   const [markGaps, setMarkGaps] = useState(true);
   // A correction keeps the heading that says so, even without its file's header: printing asks about it.
   const correction = useMemo(() => wordCorrection(word, paper.language), [word, paper.language]);
   const items = useMemo(() => {
-    const taken = header && skipHeader ? header.items : keepHeading ? [...keepHeading.items, ...word.items] : word.items;
-    const kept = withoutPictures ? withoutWordPictures(taken) : taken;
-    return fillDocxGaps(underCorrectionLabel(kept, correction), markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
-  }, [word.items, header, skipHeader, keepHeading, withoutPictures, markGaps, correction, t]);
+    // The page header's own words are never put into a paper being written, but what it has for the pupils is.
+    const kept = skipHeader ? [...asked, ...parts.items, ...(header?.items ?? word.items)] : [...(keepHeading ? keepHeading.items : [...askedOf(parts.cut), ...parts.items]), ...word.items];
+    const taken = withoutPictures ? withoutWordPictures(kept) : kept;
+    return fillDocxGaps(underCorrectionLabel(taken, correction), markGaps ? Object.fromEntries(DOCX_GAP_KINDS.map((kind) => [kind, t(`examPaper.word.gap.${kind}`)])) as Record<DocxGap, string> : null);
+  }, [word.items, header, skipHeader, keepHeading, asked, parts, withoutPictures, markGaps, correction, t]);
   const placed = useMemo(() => placeWordItems(paper, items, chosen, word.caret, previewId, page, showLetterhead, word.frame), [paper, items, chosen, word.caret, word.frame, page, showLetterhead]);
   // Nothing left once the teacher's choices are applied: there is nothing to import, and nothing to replace the paper with.
   const empty = !hasWordContent(items);
@@ -176,6 +187,12 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
             </p>
           )}
 
+          {scale !== null && scale !== paper.header.totalPoints && (
+            <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" data-word-scale>
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="first-letter:uppercase">{t('examPaper.word.opened.scale', { file: scale, exam: paper.header.totalPoints })}</span>
+            </p>
+          )}
+
           {!blank && (
             <fieldset className="min-w-0 space-y-2">
               <legend className="mb-2 text-sm font-semibold">{t('examPaper.word.place')}</legend>
@@ -218,7 +235,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
                 </label>
               ))}
               {skipHeader
-                ? <><p className="text-xs text-muted-foreground">{t('examPaper.word.headerSkipHint')}</p><HeaderLines lines={headerLines} /></>
+                ? <><p className="text-xs text-muted-foreground">{t('examPaper.word.headerSkipHint')}</p><HeaderLines lines={[...headingLines, ...headerLines]} /></>
                 : <p className="text-xs text-muted-foreground">{t('examPaper.word.headerChoiceHint')}</p>}
             </fieldset>
           )}
@@ -232,7 +249,7 @@ function WordImportContent({ word, paper, blank, logo, ministry, onClose, onImpo
                   <span className="text-xs text-muted-foreground">{t('examPaper.word.headerSkipHint')}</span>
                 </span>
               </label>
-              <HeaderLines lines={header.header} faded={!skipHeader} />
+              <HeaderLines lines={headerLines} faded={!skipHeader} />
             </fieldset>
           )}
 

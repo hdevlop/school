@@ -9812,6 +9812,7 @@
         "done": "Word document imported",
         "school": "School header applied",
         "original": "Original header kept",
+        "scale": "marked out of {{file}} in Word, out of {{exam}} in the exam: check the marks",
         "changed": "some items have changed",
         "kept": "your earlier work is kept in the history",
         "correction": "This document is an answer key: do not print it for the pupils.",
@@ -10856,6 +10857,7 @@
         "key": "Question {{number}}: answer key incomplete ({{answered}}/{{rows}} answers)",
         "group": "Question {{number}}: its sub-questions add up to {{points}} of the {{planned}} points planned",
         "correction": "This paper is a correction (“{{text}}”): its answers will be printed for the pupils",
+        "scale": "{{text}}: the paper gives a mark out of {{written}}, the exam is out of {{expected}}",
         "mark": "Points to complete: “{{text}}”"
       },
       "allGood": "Everything is ready: nothing left to check.",

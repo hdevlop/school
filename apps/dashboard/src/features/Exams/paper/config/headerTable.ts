@@ -33,9 +33,10 @@ const isOpen = (cell: string) => { const lines = linesIn(cell); return lines.len
 /**
  * `header`: fields, the school or the exam's name, and nothing else; `asked`:
  * these with an instruction in a cell of its own; `exam`: a question or a
- * calculation; `words`: nothing of a header; `unsure`: that and a header's.
+ * calculation; `words`: nothing of a header; `unsure`: that and a header's;
+ * `pictured`: a picture where no logo stands.
  */
-type Row = 'blank' | 'header' | 'asked' | 'exam' | 'words' | 'unsure';
+type Row = 'blank' | 'header' | 'asked' | 'exam' | 'words' | 'unsure' | 'pictured';
 function readRow(cells: readonly string[], letterhead: boolean): Row {
   if (cells.some(holdsWork)) return 'exam';
   const all = cells.map(linesIn);
@@ -59,14 +60,15 @@ const isFilledUnder = ({ rows }: Pick<Table, 'rows'>, row: number) => rows[row].
   return /^[\p{N}\s]+$/u.test(under) || (!holdsWork(under) && !linesIn(under).some((line) => isHeaders(line) || asksPupils(line)));
 });
 
-const readRows = ({ rows, pictures = [] }: Table, top: boolean) => {
+/** What each row is. `top`: nothing but the school's name stands over the table. */
+export const readRows = ({ rows, pictures = [] }: Table, top: boolean) => {
   const letterhead = rows.flat().flatMap(linesIn).some((line) => isLetterhead(line));
   const read = rows.map((cells) => readRow(cells, letterhead));
   const named = read.findIndex((row) => row !== 'blank');
   const shows = (row: number) => pictures.some((picture) => picture.row === row) || rows[row].some((cell) => isDrawn(cell) && !linesIn(cell).some(isHeaders));
   return read.map((row, index): Row => {
     const lines = rows[index].flatMap(linesIn);
-    if (shows(index) && (row === 'asked' || !(lines.some(isLetterhead) || (top && index <= named && !read.includes('asked'))))) return row === 'asked' || row === 'exam' ? 'exam' : 'unsure';
+    if (shows(index) && (row === 'asked' || !(lines.some(isLetterhead) || (top && index <= named && !read.includes('asked'))))) return row === 'asked' || row === 'exam' ? 'exam' : 'pictured';
     // A title alone between the school's name or the exam's and the fields is the header's.
     return row === 'words' && letterhead && lines.length === 1 && mayBeTitle(lines[0]) && read[index - 1] === 'header' && read[index + 1] === 'header' ? 'header' : row;
   });
@@ -76,7 +78,7 @@ const readRows = ({ rows, pictures = [] }: Table, top: boolean) => {
 export function headerRows(table: Table, top = true): number {
   const { rows, merges = [] } = table;
   const read = readRows(table, top);
-  const stops = read.findIndex((row) => row === 'exam' || row === 'words' || row === 'unsure');
+  const stops = read.findIndex((row) => row === 'exam' || row === 'words' || row === 'unsure' || row === 'pictured');
   const count = stops < 0 ? rows.length : stops;
   const taken = read.slice(0, count);
   if (!taken.some((row) => row === 'header' || row === 'asked')) return 0;

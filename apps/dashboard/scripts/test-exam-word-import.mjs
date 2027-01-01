@@ -430,6 +430,48 @@ const testFile = (name) => async function testFile(app) {
   assert.ok(pages.every((count) => count === pages[0]), `${name}: ${pages} pages, with each header, then on Word's page`);
 };
 
-const groups = [[testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], [testExam, testExamBare, testFilled], ...files.map((name) => [testFile(name)])];
+/** Inserted from Insertion, a file keeps what opening it keeps: what its header asks, and the figure in Word's page header. */
+async function testAsked(app) {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const p = (words, look = '', more = '') => `<w:p><w:r>${look && `<w:rPr>${look}</w:rPr>`}<w:t xml:space="preserve">${words}</w:t></w:r>${more}</w:p>`;
+  const table = (...rows) => `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>${rows.map((cells) => `<w:tr>${cells.map((cell) => `<w:tc>${cell}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
+  const picture = '<w:r><w:drawing><wp:inline><wp:extent cx="900000" cy="900000"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="900000" cy="900000"/></a:xfrm></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  const rel = (id, kind, target) => strToU8(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${target}"/></Relationships>`);
+  const ask = 'Réponds sur la feuille.', question = 'Quelle est la capitale du Maroc ?', figure = 'Observe la figure.';
+  const mixed = Buffer.from(zipSync({ 'word/document.xml': strToU8(`<w:document ${W}><w:body>${table([p('Nom : …………'), p('Classe : CE6') + p(ask, '<w:b/>')])}${p(question)}</w:body></w:document>`) }));
+  const running = Buffer.from(zipSync({
+    'word/document.xml': strToU8(`<w:document ${W}><w:body>${p(question)}<w:sectPr><w:headerReference w:type="default" r:id="rId9"/></w:sectPr></w:body></w:document>`),
+    'word/_rels/document.xml.rels': rel('rId9', 'header', 'header1.xml'),
+    'word/header1.xml': strToU8(`<w:hdr ${W}>${table([p('Nom : …………'), p('Classe : CE6')], [p(figure, '', picture), p('Note : …… / 20')])}</w:hdr>`),
+    'word/_rels/header1.xml.rels': rel('rId1', 'image', 'media/image1.png'),
+    'word/media/image1.png': new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC', 'base64')),
+  }));
+  const all = (paper) => (paper.freeBlocks ?? []).flatMap((block) => block.paragraphs ?? block.rows?.flat() ?? []).map((line) => line.trim()).filter(Boolean);
+  const figures = (paper) => (paper.freeBlocks ?? []).reduce((sum, block) => sum + (block.kind === 'image' ? 1 : block.pictures?.length ?? 0), 0);
+  const draft = () => paperOf({ header: header(10), freeBlocks: [text('own', ['Mon brouillon.'])] }, 10);
+  for (const [name, file, paper, before] of [['mixed', mixed, paperOf({}), []], ['mixed-draft', mixed, draft(), ['Mon brouillon.']], ['running', running, paperOf({}), []], ['running-draft', running, draft(), ['Mon brouillon.']]]) {
+    const pictured = name.startsWith('running'), kept = pictured ? figure : ask;
+    const school = server({ marks: before.length ? 10 : 20, papers: { to: paper } });
+    const it = await start(app, school, 'to');
+    await choose(it, 'copie.docx', file);
+    await it.dialog.locator('.ne-page', { hasText: kept }).first().waitFor();
+    const gone = await it.dialog.locator('[data-word-header-lines] li').allInnerTexts();
+    // A page header is never put into a draft, so nothing is said to go from it there.
+    assert.equal(gone.some((line) => line.includes('Classe : CE6')), name !== 'running-draft', `${name}: left out ${gone}`);
+    assert.ok(!gone.some((line) => line.includes(kept)), `${name}: left out ${gone}`);
+    assert.equal(await it.dialog.getByText(new RegExp(`« [^»]*${kept}`)).count(), 0, `${name}: what stays is told as lost`);
+    // Out of 20 in Word, and the draft's exam out of 10.
+    assert.equal(await it.dialog.locator('[data-word-scale]').count(), pictured && before.length ? 1 : 0, name);
+    await it.shot(`asked-${name}`);
+    await submit(it);
+    await it.saved(() => all(school.papers.to).includes(question));
+    assert.deepEqual(all(school.papers.to).sort(), [...before, kept, question].sort(), name);
+    assert.equal(figures(school.papers.to), pictured ? 1 : 0, name);
+    if (!pictured) assert.ok(school.papers.to.freeBlocks.some((block) => block.runs?.some((run) => run.bold)), `${name}: the instruction is no longer bold`);
+    await it.close();
+  }
+}
+
+const groups = [[testAsked], [testLikely, testOwn], [testCalculation, testYear, testRunning('header', 'Contrôle n°2 — 45 min')], [testPages, testRunning('footer', 'Bon travail à tous')], [testMargins, testSpacing, testCorrection], [testExam, testExamBare, testFilled], ...files.map((name) => [testFile(name)])];
 // ONLY=testExam runs the checks of that name alone, while they are worked on.
 await run(process.env.ONLY ? groups.map((tests) => tests.filter((test) => test.name.includes(process.env.ONLY))) : groups);
